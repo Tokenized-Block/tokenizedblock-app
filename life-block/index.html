@@ -326,8 +326,11 @@ if (!live) {
 const when = (blk) => live ? new Date(live.at - (live.readTo - blk) * 200) : new Date(Date.parse(data.luLe) - (data.a - blk) * 200);
 /* the top bar (Grok's UX pass, 2026-11-16): season, generation, players, the crown and the market round's countdown */
 let cmInfo = null;
+const BET_MARGIN_BLOCKS = 150; /* 30 s of chain: the time to sign an approval and a bet before the round's bets close */
 function hud() {
   if (!world) return;
+  /* between two market reads (20 s), the local clock closes the bets 30 s early: the button never stays live on a closing round */
+  if (cmInfo && cmInfo.open && cmInfo.closeAt && Date.now() > cmInfo.closeAt - BET_MARGIN_BLOCKS * 200) { cmInfo.open = false; cmInfo.min = 0; $('#cmBet').disabled = true; }
   const cr = world.crown >= 0 ? world.blocks[world.crown].sym : '—';
   const l = $('#hudLine');
   l.innerHTML = (live ? '<span class="open">● LIVE</span>' : '<span class="shut">REPLAY</span>') + '<span class="chip">GEN<strong></strong></span><span class="chip">PLAYERS<strong></strong></span><span class="chip">👑<strong></strong></span>' + (cmInfo ? '<span class="chip round">ROUND <strong></strong> <span class="' + (cmInfo.open ? 'open' : 'shut') + '"></span></span>' : '');
@@ -674,7 +677,7 @@ async function cmRefresh() {
     const R = await pubCall(CM, sel('rounds(uint256)') + w32(r)), pot = BigInt('0x' + R.slice(2, 66));
     const left = open ? (start + RB / 2 - head) * 0.2 : (start + RB - head) * 0.2;
     $('#cmLine').textContent = 'Round ' + r + ' · pot ' + tb(pot) + ' TBLOCK · ' + (open ? 'bets close in ' + Math.ceil(left / 60) + ' min' : 'bets closed, the round ends in ' + Math.ceil(left / 60) + ' min');
-    $('#cmBet').disabled = !open; cmInfo = { r, open, min: Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)) };
+    $('#cmBet').disabled = !open; cmInfo = { r, open, min: Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
     if (!$('#cmPick').options.length || $('#cmPick').options.length !== world.blocks.length) $('#cmPick').innerHTML = world.blocks.map((b, i) => '<option value="' + b.adr + '">' + (i === world.crown ? '👑 ' : '') + b.sym + '</option>').join('');
     cmRefresh.r = r;
   } catch (e) { $('#cmLine').textContent = 'The market could not be read just now.'; }
@@ -691,11 +694,20 @@ async function cmSend(calls, what) {
 }
 async function cmBet() {
   try {
-    const min = BigInt(await pubCall(CM, sel('minBet()'))), k = BigInt(Math.max(1, Math.floor(Number($('#cmAmt').value) || 1))), amt = min * k, blk = $('#cmPick').value, r = cmRefresh.r;
+    /* Grok's paid test (2026-11-17): a bet sent on a round whose bets had closed reverted (Closed). The round was the one read
+       at the last refresh (up to 20 s old): read the head NOW, and refuse when less than 30 s of betting is left (time to sign) */
+    const head = await pubHead(), G = CROWN_MARKET_DEPLOIEMENT.genesis, RB = CROWN_MARKET_DEPLOIEMENT.roundBlocks, r = Math.floor((head - G) / RB), openLeft = G + r * RB + RB / 2 - head;
+    if (openLeft < BET_MARGIN_BLOCKS) { $('#cmMsg').textContent = 'Bets for round ' + r + ' are closed or close in under 30 s: nothing was sent. The next round opens in ' + Math.max(1, Math.ceil((G + (r + 1) * RB - head) * 0.2 / 60)) + ' min.'; cmRefresh(); return; }
+    const min = BigInt(await pubCall(CM, sel('minBet()'))), k = BigInt(Math.max(1, Math.floor(Number($('#cmAmt').value) || 1))), amt = min * k, blk = $('#cmPick').value;
     await cmSend([{ to: TBLOCK_ADR, data: sel('approve(address,uint256)') + wa(CM) + w32(amt), value: '0x0' }, { to: CM, data: sel('bet(uint256,address,uint256)') + w32(r) + wa(blk) + w32(amt), value: '0x0' }],
       'one approval of exactly ' + tb(amt) + ' TBLOCK, then the bet on ' + (world.blocks.find((b) => b.adr === blk) || {}).sym + ' for round ' + r);
     cmRefresh();
-  } catch (e) { $('#cmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet: nothing was sent.' : (/StalePrice|revert/i.test(String(e && e.message)) ? 'The TBLOCK price is being refreshed on chain: try again in a few minutes. Nothing was sent.' : 'Not done: ' + String(e && e.message || e).slice(0, 120)); }
+  } catch (e) { const t = String(e && (e.shortMessage || e.message) || e); /* a revert is named by its cause, not always called a stale price (it was the closed round) */
+    $('#cmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet: nothing was sent.'
+      : /Closed/.test(t) ? 'The bet was refused: bets for this round had closed. No TBLOCK left your wallet for the bet (an approval may have gone through; it lets only this market take that exact amount).'
+      : /StalePrice/.test(t) ? 'The TBLOCK price is being refreshed on chain: try again in a few minutes. The bet was not taken.'
+      : /TooLow/.test(t) ? 'The bet is under the minimum: raise it and try again. The bet was not taken.'
+      : lisible(e); cmRefresh(); }
 }
 async function cmClaim() {
   try {
