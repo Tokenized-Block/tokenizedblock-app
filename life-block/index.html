@@ -249,7 +249,8 @@ import { TBLOCK as TBLOCK_ECO } from '../economie.js';
 const $ = (s) => document.querySelector(s);
 const cv = $('#c'), ctx = cv.getContext('2d');
 let world = null, data = null, playing = true, perSecond = 25, acc = 0, lastT = performance.now(), showTrails = true, glow = true, followI = -1, rate = 0, rateGens = 0, rateT = performance.now();
-const view = { x: 0, y: 0, z: 3 };               /* centre in cells, pixels per cell */
+const view = { x: 0, y: 0, z: 3 };
+let aim = null; /* a camera flight to a point { x, y, z } (cells, pixels per cell): drawing only */               /* centre in cells, pixels per cell */
 const trails = new Map();                        /* key -> [owner, age] : drawing only */
 const snaps = [];                                /* rewind: a snapshot every 100 generations, the last 80 */
 const faces = [], colours = [], ripples = [];
@@ -396,7 +397,8 @@ function loop(t) {
   if (playing) { acc += dt * perSecond; const n = Math.floor(acc); acc -= n; const t1 = performance.now(); let done = 0; while (done < n && performance.now() - t1 < 22) { advance(1); done++; } if (done < n) acc = 0;
     /* the speed shown is the one measured, not the one asked for */
     rateGens += done; if (t - rateT > 1000) { rate = rateGens * 1000 / (t - rateT); rateGens = 0; rateT = t; } }
-  if (followI >= 0) { const c = cluster(followI); if (c) { view.x += (c[0] - view.x) * 0.08; view.y += (c[1] - view.y) * 0.08; } }
+  if (aim) { view.x += (aim.x - view.x) * 0.14; view.y += (aim.y - view.y) * 0.14; view.z += (aim.z - view.z) * 0.14; if (Math.abs(aim.x - view.x) < 0.05 && Math.abs(aim.y - view.y) < 0.05 && Math.abs(aim.z - view.z) < 0.05) aim = null; }
+  else if (followI >= 0) { const c = cluster(followI); if (c) { view.x += (c[0] - view.x) * 0.08; view.y += (c[1] - view.y) * 0.08; } }
   else if (director && shot) { view.x += (shot.x - view.x) * 0.06; view.y += (shot.y - view.y) * 0.06; view.z += (shot.z - view.z) * 0.05; if (t > shot.until) shot = null; }
   draw(t); tooltip(); requestAnimationFrame(loop);
 }
@@ -428,9 +430,17 @@ function shareUrl(e) {
   const url = 'https://tokenizedblock.space/life-block/' + (b ? '?focus=' + encodeURIComponent(b.sym) : '');
   return 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
 }
-function focusFromFeed(e) { if (e.i >= 0) { followI = e.i; lockI = e.i; $('#follow').value = String(e.i); view.z = Math.max(view.z, 5); } }
+function focusFromFeed(e) { if (e.i < 0) return; lockI = e.i;
+  if (e.at) { followI = -1; $('#follow').value = '-1'; aim = { x: e.at[0], y: e.at[1], z: Math.max(view.z, 10) }; } /* where the action happened */
+  else { followI = e.i; $('#follow').value = String(e.i); view.z = Math.max(view.z, 5); } }
 function txLink(e) { const a = document.createElement('a'); a.className = 'xs'; a.href = 'https://basescan.org/tx/' + e.tx; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'tx'; a.title = 'The payment on Basescan'; return a; }
 function shareLink(e) { const a = document.createElement('a'); a.className = 'xs'; a.href = shareUrl(e); a.target = '_blank'; a.rel = 'noopener'; a.textContent = '𝕏 share'; a.title = 'Share this moment on X'; return a; }
+/* a line for the visitor's own confirmed action (a bet, a claim): it is not a game fact, so it lives only in this browser */
+function feedNote(text, tx, i) {
+  const li = document.createElement('li'); li.style.setProperty('--c', i >= 0 ? colours[i] : '#ffd76a'); li.textContent = text;
+  if (tx) li.append(txLink({ tx })); $('#feed').prepend(li); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500);
+  setTimeout(() => { li.classList.add('old'); setTimeout(() => li.remove(), 700); }, 15000);
+}
 function killFeed(evs) {
   const ol = $('#feed');
   for (const e of evs) {
@@ -461,9 +471,9 @@ function directorWatch(entries, evs) {
 /* ── hover: the faction under the cursor, read from the cells around it ── */
 let hoverI = -1, lockI = -1, mouse = null;
 function ownerAt(cx, cy) {
-  const W = innerWidth, H = innerHeight, wx = view.x + (cx - W / 2) / view.z, wy = view.y + (cy - H / 2) / view.z, R = Math.max(1, Math.ceil(6 / view.z));
+  ownerAt.at = null; const W = innerWidth, H = innerHeight, wx = view.x + (cx - W / 2) / view.z, wy = view.y + (cy - H / 2) / view.z, R = Math.max(1, Math.ceil(12 / view.z)); /* 12 px: a finger, not a mouse tip */
   let best = -1, bd = Infinity;
-  for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) { const o = world.cells.get(E.key(Math.floor(wx) + dx, Math.floor(wy) + dy)); if (o !== undefined && o >= 0) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = o; } } }
+  for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) { const o = world.cells.get(E.key(Math.floor(wx) + dx, Math.floor(wy) + dy)); if (o !== undefined && o >= 0) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = o; ; ownerAt.at = [Math.floor(wx) + dx + 0.5, Math.floor(wy) + dy + 0.5]; } } }
   return best;
 }
 /* the locked card's buttons: Revive opens the dialog on this block; Bet selects it in the Crown market card */
@@ -472,7 +482,7 @@ document.addEventListener('click', (ev) => {
   const b = world.blocks[lockI];
   if (btn.dataset.act === 'revive') { openAdd().then(() => pick({ adr: b.adr, sym: b.sym, nom: b.nom || '', action: !!b.action, trades: 0, inGame: true })); }
   if (btn.dataset.act === 'close') { lockI = -1; followI = -1; $('#follow').value = '-1'; tipKey = ''; return; }
-  if (btn.dataset.act === 'bet') { setPanel(true); $('#cmPick').value = b.adr; $('#cmCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  if (btn.dataset.act === 'bet') { setPanel(true); $('#cmPick').value = b.adr; $('#cmPick').dataset.touched = '1'; $('#cmCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 });
 let tipKey = '';
 function rankOf(i) { const n = new Array(world.blocks.length).fill(0); for (const o of world.cells.values()) if (o >= 0) n[o]++; return 1 + n.filter((x, j) => x > n[i] || (x === n[i] && j < i)).length; }
@@ -677,8 +687,13 @@ async function cmRefresh() {
     const R = await pubCall(CM, sel('rounds(uint256)') + w32(r)), pot = BigInt('0x' + R.slice(2, 66));
     const left = open ? (start + RB / 2 - head) * 0.2 : (start + RB - head) * 0.2;
     $('#cmLine').textContent = 'Round ' + r + ' · pot ' + tb(pot) + ' TBLOCK · ' + (open ? 'bets close in ' + Math.ceil(left / 60) + ' min' : 'bets closed, the round ends in ' + Math.ceil(left / 60) + ' min');
-    $('#cmBet').disabled = !open; cmInfo = { r, open, min: Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
-    if (!$('#cmPick').options.length || $('#cmPick').options.length !== world.blocks.length) $('#cmPick').innerHTML = world.blocks.map((b, i) => '<option value="' + b.adr + '">' + (i === world.crown ? '👑 ' : '') + b.sym + '</option>').join('');
+    const betable = open && start + RB / 2 - head >= BET_MARGIN_BLOCKS; /* same 30 s margin as the click and the clock (no 1 s re-enable) */
+    $('#cmBet').disabled = !betable; cmInfo = { r, open: betable, min: Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
+    /* Grok's paid test: the 👑 in this list was the crown at the FIRST read (MSTRc while the game bar said HSAIc), and the default
+       pick was simply the first block. Rebuilt at every read; the default is the block wearing the crown now, a person's own pick is kept */
+    const pk = $('#cmPick'), keep = pk.dataset.touched === '1' ? pk.value : (world.crown >= 0 ? world.blocks[world.crown].adr : '');
+    pk.innerHTML = world.blocks.map((b, i) => '<option value="' + b.adr + '">' + (i === world.crown ? '👑 ' : '') + b.sym + '</option>').join('');
+    if (keep) pk.value = keep; if (!pk.onchange) pk.onchange = () => { pk.dataset.touched = '1'; };
     cmRefresh.r = r;
   } catch (e) { $('#cmLine').textContent = 'The market could not be read just now.'; }
 }
@@ -690,7 +705,7 @@ async function cmSend(calls, what) {
   let r = await envoyerLotAtomique({ eth, rpc, chaineAttendue: 8453, compte, calls });
   if (r && r.sendCallsUnsupported) for (const c of calls) { r = await envoyerDepuisWallet({ eth, rpc, chaineAttendue: 8453, compte, to: c.to, data: c.data }); if (!r || r.etat !== 'CONFIRME') break; }
   msg(r && r.etat === 'CONFIRME' ? 'Done: ' + what + '.' : 'Not done: ' + ((r && r.pourquoi) || 'the wallet did not confirm') + '.');
-  return compte;
+  return { compte, ok: !!(r && r.etat === 'CONFIRME'), tx: r && (r.hash || (r.hashes && r.hashes[r.hashes.length - 1])) || null };
 }
 async function cmBet() {
   try {
@@ -700,7 +715,8 @@ async function cmBet() {
     if (openLeft < BET_MARGIN_BLOCKS) { $('#cmMsg').textContent = 'Bets for round ' + r + ' are closed or close in under 30 s: nothing was sent. The next round opens in ' + Math.max(1, Math.ceil((G + (r + 1) * RB - head) * 0.2 / 60)) + ' min.'; cmRefresh(); return; }
     const min = BigInt(await pubCall(CM, sel('minBet()'))), k = BigInt(Math.max(1, Math.floor(Number($('#cmAmt').value) || 1))), amt = min * k, blk = $('#cmPick').value;
     await cmSend([{ to: TBLOCK_ADR, data: sel('approve(address,uint256)') + wa(CM) + w32(amt), value: '0x0' }, { to: CM, data: sel('bet(uint256,address,uint256)') + w32(r) + wa(blk) + w32(amt), value: '0x0' }],
-      'one approval of exactly ' + tb(amt) + ' TBLOCK, then the bet on ' + (world.blocks.find((b) => b.adr === blk) || {}).sym + ' for round ' + r);
+      'one approval of exactly ' + tb(amt) + ' TBLOCK, then the bet on ' + (world.blocks.find((b) => b.adr === blk) || {}).sym + ' for round ' + r)
+      .then((s) => { if (s && s.ok) { const bi = world.blocks.findIndex((b) => b.adr === blk); feedNote('🎲 You bet ' + tb(amt) + ' TBLOCK on ' + (bi >= 0 ? world.blocks[bi].sym : 'a block') + ' · round ' + r, s.tx, bi); } });
     cmRefresh();
   } catch (e) { const t = String(e && (e.shortMessage || e.message) || e); /* a revert is named by its cause, not always called a stale price (it was the closed round) */
     $('#cmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet: nothing was sent.'
@@ -762,9 +778,23 @@ async function pay() {
         if (!r || r.etat !== 'CONFIRME') { if (k === 1) return msg('Not done: the approval went through (this exact amount only, no token moved), the entry did not. Try again to finish.'); break; }
       }
     }
-    if (r && r.etat === 'CONFIRME') { $('#addPay').disabled = true; setTimeout(() => { $('#addPay').disabled = false; }, 30000);
-      const tx = r.hash || (r.hashes && r.hashes[0]); if (tx) setTimeout(() => { const a = document.createElement('a'); a.href = 'https://basescan.org/tx/' + tx; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' View the transaction'; $('#addMsg').append(a); }, 0); }
-    if (r && r.etat === 'CONFIRME') return msg('✓ ' + (picked.inGame ? 'Paid. ' + picked.sym + ' gets a fresh colony and full gestures at the next read (about 10 s): watch the feed.' : 'Paid. ' + picked.sym + ' enters the live season at the next read (about 10 s): watch the feed.'));
+    if (r && r.etat === 'CONFIRME') {
+      /* Grok's paid revive (2026-11-17): paid at block 58,408,465, it landed at 58,409,000 (life-live: a payment in the SECOND half of a
+         crown round waits for the next round, so it cannot swing a round whose bets are closed). The page said "about 10 s" and showed
+         nothing for ~2 min. Now it says when, puts a pending line in the feed at once, closes, and follows the block. The tx is the LAST
+         hash (the batch's first one is the approval). */
+      $('#addPay').disabled = true; setTimeout(() => { $('#addPay').disabled = false; }, 30000);
+      const tx = r.hash || (r.hashes && r.hashes[r.hashes.length - 1]) || null;
+      let lands = 0, waitS = 10; try { const head = await pubHead(), G = CROWN_MARKET_DEPLOIEMENT.genesis, RB = CROWN_MARKET_DEPLOIEMENT.roundBlocks; lands = head;
+        if (CM && head >= G) { const k = (head - G) % RB; if (k >= RB / 2) lands = head + RB - k; } waitS = Math.max(10, Math.round((lands - head) * 0.2) + 10); } catch (_) {}
+      const when = waitS <= 15 ? 'in about 10 s' : 'in about ' + (waitS >= 90 ? Math.round(waitS / 60) + ' min' : waitS + ' s') + ', at block ' + lands.toLocaleString('en-US') + ' (the next crown round: a payment made while bets are closed waits, so it cannot swing that round)';
+      const bi = world.blocks.findIndex((b) => b.adr === picked.adr);
+      feedNote('⏳ ' + picked.sym + (picked.inGame ? ' revive' : ' entry') + ' paid · lands ' + (waitS <= 15 ? 'in ~10 s' : 'in ~' + (waitS >= 90 ? Math.round(waitS / 60) + ' min' : waitS + ' s')), tx, bi);
+      msg('✓ Paid. ' + picked.sym + (picked.inGame ? ' gets a fresh colony and full gestures ' : ' enters the live season ') + when + '. The feed will say it with your address.');
+      if (tx) { const a = document.createElement('a'); a.href = 'https://basescan.org/tx/' + tx; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' View the transaction'; $('#addMsg').append(a); }
+      setTimeout(() => { if ($('#addDlg').open) $('#addDlg').close(); if (bi >= 0) { followI = bi; lockI = bi; $('#follow').value = String(bi); view.z = Math.max(view.z, 6); } }, 5000);
+      return;
+    }
     return msg('Not done: ' + ((r && r.pourquoi) || 'the wallet did not confirm') + '.');
   } catch (e) { return msg(lisible(e)); }
   finally { $('#addPay').disabled = false; }
@@ -850,15 +880,20 @@ cv.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse' && !pts.size) { mouse = { x: e.clientX, y: e.clientY }; hoverI = ownerAt(e.clientX, e.clientY); return; }
   if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (drag.d) view.z = Math.max(0.3, Math.min(40, view.z * d / drag.d)); drag.d = d; drag.moved = true; return; }
-  if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { drag.moved = true; followI = -1; $('#follow').value = '-1'; shot = null; } view.x = drag.vx - (e.clientX - drag.x) / view.z; view.y = drag.vy - (e.clientY - drag.y) / view.z; }
+  if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { drag.moved = true; aim = null; followI = -1; $('#follow').value = '-1'; shot = null; } view.x = drag.vx - (e.clientX - drag.x) / view.z; view.y = drag.vy - (e.clientY - drag.y) / view.z; }
 });
 cv.addEventListener('pointerup', (e) => {
   /* a click (no drag): lock the faction under it and follow it; a click on empty space releases */
-  if (drag && !drag.moved && pts.size === 1) { const o = ownerAt(e.clientX, e.clientY); lockI = o; followI = o; $('#follow').value = String(o); if (o >= 0) view.z = Math.max(view.z, 3); }
+  if (drag && !drag.moved && pts.size === 1) { let o = ownerAt(e.clientX, e.clientY), at = ownerAt.at;
+    /* zoomed out, a cell is under a pixel: a tap on a block's start dot (the bright one) takes that block, to its densest cells */
+    if (o < 0) { let bd = 14 * 14; world.blocks.forEach((b, i) => { const x = b.home[0] * view.z + innerWidth / 2 - view.x * view.z, y = b.home[1] * view.z + innerHeight / 2 - view.y * view.z, d = (x - e.clientX) ** 2 + (y - e.clientY) ** 2; if (d < bd) { bd = d; o = i; } });
+      if (o >= 0) { const c = cluster(o); at = c ? [c[0], c[1]] : [world.blocks[o].home[0], world.blocks[o].home[1]]; } }
+    lockI = o; followI = -1; $('#follow').value = '-1';
+    if (o >= 0 && at) aim = { x: at[0], y: at[1], z: Math.min(40, Math.max(view.z * 1.8, 9)) }; } /* fly to the cells found under the finger */
   pts.delete(e.pointerId); if (!pts.size) drag = null;
 });
 cv.addEventListener('pointerleave', () => { mouse = null; hoverI = -1; });
-cv.addEventListener('wheel', (e) => { e.preventDefault(); const f = Math.exp(-e.deltaY * 0.0015), mx = e.clientX - innerWidth / 2, my = e.clientY - innerHeight / 2;
+cv.addEventListener('wheel', (e) => { e.preventDefault(); aim = null; const f = Math.exp(-e.deltaY * 0.0015), mx = e.clientX - innerWidth / 2, my = e.clientY - innerHeight / 2;
   const wx = view.x + mx / view.z, wy = view.y + my / view.z; view.z = Math.max(0.3, Math.min(40, view.z * f)); view.x = wx - mx / view.z; view.y = wy - my / view.z; }, { passive: false });
 cv.addEventListener('dblclick', (e) => { view.x += (e.clientX - innerWidth / 2) / view.z; view.y += (e.clientY - innerHeight / 2) / view.z; view.z = Math.min(40, view.z * 1.6); });
 
