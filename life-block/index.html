@@ -474,24 +474,32 @@ function killFeed(evs) {
       const k = Math.min(e.i, e.v) + ':' + Math.max(e.i, e.v), p = pairSeen.get(k);
       if (p && e.block - p.block < 300) { p.n += e.n; if (p.li && p.li.isConnected) p.li.querySelector('.tot').textContent = ' · ' + p.n + ' cells traded so far'; continue; }
       const li = document.createElement('li'); li.style.setProperty('--c', colours[e.i]);
-      li.innerHTML = feedText(e) + '<small class="tot"></small><small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li.addEventListener('click', (ev) => { if (!ev.target.closest('a')) focusFromFeed(e); }); li.style.cursor = 'pointer'; ol.prepend(li);
+      li.innerHTML = feedText(e) + '<small class="tot"></small><small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('a')) focusFromFeed(e); }); li.style.cursor = 'pointer'; ol.prepend(li);
       li.addEventListener('mouseenter', () => li.classList.add('hold')); li.addEventListener('mouseleave', () => li.classList.remove('hold'));
       pairSeen.set(k, { block: e.block, n: e.n, li });
       const fade = () => { if (li.classList.contains('hold')) { setTimeout(fade, 1500); return; } li.classList.add('old'); setTimeout(() => li.remove(), 700); }; setTimeout(fade, 12000); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500);
       continue;
     }
     const li = document.createElement('li'); li.style.setProperty('--c', colours[e.type === 'feast' || e.type === 'crown' ? e.i : e.i]);
-    li.innerHTML = feedText(e) + '<small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li.addEventListener('click', (ev) => { if (!ev.target.closest('a')) focusFromFeed(e); }); li.style.cursor = 'pointer'; ol.prepend(li);
+    li.innerHTML = feedText(e) + '<small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('a')) focusFromFeed(e); }); li.style.cursor = 'pointer'; ol.prepend(li);
     const fade = () => { if (li.classList.contains('hold')) { setTimeout(fade, 1500); return; } li.classList.add('old'); setTimeout(() => li.remove(), 700); }; setTimeout(fade, 12000); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500);
   }
   while (ol.children.length > 6) ol.lastChild.remove();
 }
 /* ── Director: an automatic camera that goes where the game turns (a bloom, a wall, the crown changing heads, a feast) ── */
 let director = false, shot = null;
+let directorTour = 0;
+function directorIdle() { /* nothing filmed for 6 s: visit the colonies, the crown first */
+  const now = performance.now(); if (!director || followI >= 0 || (shot && now < shot.until + 2500)) return;
+  const rk = E.ranking(world).rows; if (!rk.length) return; const pickI = directorTour % 3 === 0 && world.crown >= 0 ? world.crown : rk[directorTour % Math.min(6, rk.length)].i; directorTour++;
+  const c = cluster(pickI); if (c) shot = { x: c[0], y: c[1], z: 4, until: now + 4000, why: world.blocks[pickI].sym };
+}
+setInterval(directorIdle, 1000);
 function directorWatch(entries, evs) {
   if (!director || followI >= 0) return;
   const now = performance.now(), busy = shot && now < shot.until - 1200;
-  for (const l of entries) if ((l.g === 'bloom' || l.g === 'wall') && !busy) { shot = { x: l.at[0], y: l.at[1], z: 7, until: now + 3500, why: world.blocks[l.i].sym + (l.g === 'bloom' ? ' blooms' : ' builds a wall') }; return; }
+  const WHY = { bloom: ' blooms', wall: ' builds a wall', fleet: ' sends a fleet', fort: ' builds a fort', gun: ' builds a gun', hunt: ' hunts', rush: ' rushes', revenge: ' takes revenge', eater: ' sets an eater', chase: ' gives chase' };
+  for (const l of entries) if (WHY[l.g] && l.at && !busy) { shot = { x: l.at[0], y: l.at[1], z: 7, until: now + 3500, why: world.blocks[l.i].sym + WHY[l.g] }; return; }
   for (const e of evs) if ((e.type === 'crown' || e.type === 'feast') && !busy) { const c = cluster(e.type === 'feast' ? e.v : e.i); if (c) { shot = { x: c[0], y: c[1], z: 5, until: now + 3500, why: feedText(e).replace(/<[^>]+>/g, '') }; return; } }
 }
 /* ── hover: the faction under the cursor, read from the cells around it ── */
@@ -560,7 +568,7 @@ function centroid(i) {
 }
 
 /* ── MINIMAP (video-game style): the whole map at a glance; the frame is what the screen shows ── */
-const mini = $('#mini'), mctx = mini.getContext('2d'); let miniScale = 1, miniLast = 0, miniR = 60;
+const mini = $('#mini'), mctx = mini.getContext('2d', { willReadFrequently: true }); let miniScale = 1, miniLast = 0, miniR = 60;
 const rgbCache = new Map();
 function rgbOf(o) { /* the owner's colour as [r, g, b] (colours are hsl strings; the canvas parses them once) */
   if (rgbCache.has(o)) return rgbCache.get(o); mctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; mctx.clearRect(0, 0, 1, 1); mctx.fillRect(0, 0, 1, 1);
@@ -688,7 +696,7 @@ function panel() {
     return '<div>#' + l.block.toLocaleString('en-US') + ' <b>' + world.blocks[l.i].sym + '</b> reacts' + (why ? ' to ' + why : '') + ': ' + SAYS[l.g] + '</div>';
   }).join('');
 }
-$('#ranks').addEventListener('click', (e) => { const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); $('#follow').value = String(followI); view.z = Math.max(view.z, 4); });
+$('#ranks').addEventListener('pointerdown', (e) => { const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; aim = null; shot = null; $('#follow').value = String(followI); view.z = Math.max(view.z, 4); });
 
 /* ── controls ── */
 $('#play').onclick = () => { playing = !playing; $('#play').textContent = playing ? '❚❚ Pause' : '▶ Play'; $('#play').classList.toggle('on', playing); };
@@ -934,7 +942,7 @@ function setPanel(open) { document.querySelector('.panel').hidden = !open; $('#o
 $('#fold').onclick = () => setPanel(false);
 $('#openPanel').onclick = () => setPanel(true);
 if (innerWidth < 760) setPanel(false);
-$('#director').onclick = () => { director = !director; shot = null; $('#director').classList.toggle('on', director); if (director) { followI = -1; lockI = -1; $('#follow').value = '-1'; } };
+$('#director').onclick = () => { director = !director; shot = null; aim = null; $('#director').classList.toggle('on', director); if (director) { followI = -1; lockI = -1; $('#follow').value = '-1'; directorIdle(); } };
 $('#follow').addEventListener('change', () => { lockI = followI; });
 $('#follow').onchange = (e) => { followI = Number(e.target.value); if (followI < 0) fitAll(); else view.z = Math.max(view.z, 4); };
 $('#find').addEventListener('change', (e) => { if (!findBlock(e.target.value)) e.target.setCustomValidity('No block with that name in this game'); else e.target.setCustomValidity(''); e.target.reportValidity(); });
@@ -982,7 +990,7 @@ const verifyClick = async () => {
   const tv0 = performance.now(), g0 = w2.gen;
   while (w2.gen < goal && !verifyStop) { const t1 = performance.now(); while (w2.gen < goal && performance.now() - t1 < 30) E.stepWorld(w2); bar.style.width = (100 * w2.gen / goal).toFixed(1) + '%';
     const per = (performance.now() - tv0) / Math.max(1, w2.gen - g0), leftS = Math.round(per * (goal - w2.gen) / 1000 * 1.15); /* x1.15: the replay shares the page with the live game */
-    $('#verifyLine').textContent = 'Replaying from block ' + de.toLocaleString('en-US') + '… ' + w2.gen.toLocaleString('en-US') + ' / ' + goal.toLocaleString('en-US') + (w2.gen - g0 > 200 ? ' · about ' + (leftS >= 90 ? Math.ceil(leftS / 60) + ' min' : leftS + ' s') + ' left' : ''); await new Promise((r) => setTimeout(r, 0)); }
+    $('#verifyLine').textContent = 'Target, taken at your click: generation ' + goal.toLocaleString('en-US') + ', fingerprint ' + want + '. Replaying from block ' + de.toLocaleString('en-US') + '… ' + w2.gen.toLocaleString('en-US') + ' / ' + goal.toLocaleString('en-US') + (w2.gen - g0 > 200 ? ' · about ' + (leftS >= 90 ? Math.ceil(leftS / 60) + ' min' : leftS + ' s') + ' left' : ''); await new Promise((r) => setTimeout(r, 0)); }
   vb.textContent = label; vb.onclick = verifyClick;
   if (verifyStop) { $('#verifyLine').textContent = 'Replay stopped at generation ' + w2.gen.toLocaleString('en-US') + '. Nothing was checked yet: run it again to the end to compare fingerprints.'; bar.style.width = '0%'; return; }
   $('#verifyLine').textContent = w2.hash === want ? '✓ Same world: replayed from block 0 to generation ' + goal.toLocaleString('en-US') + ', fingerprint ' + want : '✗ Different fingerprint: ' + w2.hash + ' vs ' + want;
