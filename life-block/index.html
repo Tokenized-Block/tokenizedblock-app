@@ -378,7 +378,7 @@ function headerLines() {
   }
 }
 headerLines();
-fitAll();
+fitAll(); setTimeout(firstView, 0); /* firstView uses cluster(), whose cache is declared further down: run it once the module is done (TDZ) */
 $('#loading').hidden = true;
 try { panel(); } catch (_) {}
 let prices = null;
@@ -422,7 +422,7 @@ function loop(t) {
     perSecond = catchingUp ? Math.max(chosen, Math.min(2000, behind * 2)) : Math.min(60, Math.max(2, behind / 10)); }
   if (playing) { acc += dt * perSecond; const n = Math.floor(acc); acc -= n; const t1 = performance.now(); let done = 0; while (done < n && performance.now() - t1 < 22) { advance(1); done++; } if (done < n) acc = 0;
     /* the speed shown is the one measured, not the one asked for */
-    rateGens += done; if (t - rateT > 1000) { const inst = rateGens * 1000 / (t - rateT); rate = rate ? rate * 0.6 + inst * 0.4 : inst; rateGens = 0; rateT = t; } }
+    rateGens += done; if (t - rateT > 1000) { const inst = rateGens * 1000 / (t - rateT); rate = rate ? (live ? rate * 0.9 + inst * 0.1 : rate * 0.6 + inst * 0.4) : inst; rateGens = 0; rateT = t; } }
   if (aim) { view.x += (aim.x - view.x) * 0.14; view.y += (aim.y - view.y) * 0.14; view.z += (aim.z - view.z) * 0.14; if (Math.abs(aim.x - view.x) < 0.05 && Math.abs(aim.y - view.y) < 0.05 && Math.abs(aim.z - view.z) < 0.05) aim = null; }
   else if (followI >= 0) { const c = cluster(followI); if (c) { view.x += (c[0] - view.x) * 0.08; view.y += (c[1] - view.y) * 0.08; } }
   else if (director && shot) { view.x += (shot.x - view.x) * 0.06; view.y += (shot.y - view.y) * 0.06; view.z += (shot.z - view.z) * 0.05; if (t > shot.until) shot = null; }
@@ -675,7 +675,7 @@ function panel() {
   $('#sBlock').textContent = world.chainBlock.toLocaleString('en-US');
   $('#sTime').textContent = when(world.chainBlock).toISOString().slice(11, 19) + ' UTC';
   $('#sCells').textContent = world.cells.size.toLocaleString('en-US');
-  $('#sRate').textContent = playing ? rate.toFixed(0) + ' / s' + (live ? (catchingUp ? ' ⏩' : '') : '') : 'paused';
+  $('#sRate').textContent = !playing ? 'paused' : live && rate < 0.5 ? 'syncing…' : rate.toFixed(0) + ' / s' + (live && catchingUp ? ' ⏩' : '');
   $('#sRate').title = live ? (catchingUp ? 'Catching up with the chain after a reload or a rewind' : 'Riding the chain: about 5 blocks a second, one generation per Base block') : 'Generations per second, measured';
   if (world.gen > 0) $('#tiles').classList.remove('sk');
   $('#sNeutral').textContent = rk.neutral.toLocaleString('en-US');
@@ -980,7 +980,12 @@ const verifyClick = async () => {
 $('#verify').onclick = verifyClick;
 
 /* ── pan, zoom ── */
-function fitAll() { let r = 0; for (const b of world.blocks) r = Math.max(r, Math.hypot(b.home[0], b.home[1])); view.x = 0; view.y = 0; view.z = Math.max(0.6, Math.min(innerWidth, innerHeight) / (2 * r + 120)); }
+function fitAll() { let r = 0; for (const b of world.blocks) r = Math.max(r, Math.hypot(b.home[0], b.home[1]));
+  /* where the cells are: 90 % of them (a far glider does not zoom the whole map out) */
+  const d = []; let n = 0; for (const key of world.cells.keys()) { if (n++ % 5) continue; d.push(Math.hypot(E.kx(key), E.ky(key))); }
+  if (d.length > 20) { d.sort((a, b) => a - b); r = Math.max(r, d[Math.floor(d.length * 0.9)]); }
+  view.x = 0; view.y = 0; view.z = Math.max(0.3, Math.min(innerWidth, innerHeight) / (2 * r + 120)); }
+function firstView() { fitAll(); if (!live || world.crown < 0) return; const c = cluster(world.crown); if (c) { view.x = c[0]; view.y = c[1]; view.z = Math.max(view.z, 3); } }
 let drag = null; const pts = new Map();
 cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, d: null, moved: false }; });
 cv.addEventListener('pointermove', (e) => {
