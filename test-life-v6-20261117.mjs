@@ -13,6 +13,10 @@ const data = JSON.parse(readFileSync(new URL('./life-block/donnees.json', import
 t('V0 engine version 6 or later', E.ENGINE_VERSION >= 6);
 
 /* V1: a gun of block 0, registered as a structure (as the gun gesture does), and a field of still blocks of the same owner far away */
+/* ⛔ 2026-11-17 (v15, edge 2.5x): V1 used to read "the gun still fires at the end". It went red with NO wear involved: a glider that
+ *   the 2.25x edge erased flew on at 2.5x, the colony's edge (read from all its cells) moved, its gestures landed elsewhere, and one
+ *   hit the gun at generation 4772 — between wear checks. It passed at 2.25x and 2.75x by luck. V1 now measures the wear itself:
+ *   at each wear check, the cells of the gun box that plain Life would keep but the step removed. */
 function gunWorld(register) {
   const L = E.createLiveWorld(data.blocks.slice(0, 1), 5000, 'v6'); L.cells.clear();
   /* the gun sits BEHIND the block (its home is at +x, its gestures go +x from its colony's edge) and fires backwards (-1,+1),
@@ -22,16 +26,23 @@ function gunWorld(register) {
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i + j) % 3) L.cells.set(E.key(L.blocks[0].home[0] + i * 3, L.blocks[0].home[1] + j * 3), 0); /* its colony at home */
   for (let i = 0; i < 30; i++) for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) L.cells.set(E.key(x + i * 6, y + FY), 0);
   L.structs = register ? [{ i: 0, g: 'gun', x0: OX - 37, y0: OY - 2, x1: OX + 2, y1: OY + 10 }] : [];
-  E.appendFacts(L, [], 5000 + 3 * E.WEAR_EVERY + 60); while (L.chainBlock <= L.data.a) E.stepWorld(L);
+  const inGun = (k) => E.kx(k) >= OX - 37 && E.kx(k) <= OX + 2 && E.ky(k) >= OY - 2 && E.ky(k) <= OY + 10;
+  E.appendFacts(L, [], 5000 + 3 * E.WEAR_EVERY + 60); let worn = 0, checks = 0;
+  while (L.chainBlock <= L.data.a) {
+    /* the wear runs at the START of the step whose gen is a multiple of WEAR_EVERY; count the box cells it deletes, as it deletes them
+       (a before/after diff misses them: a 2 x 2 block missing one cell is whole again one generation later) */
+    if (L.gen > 0 && L.gen % E.WEAR_EVERY === 0) { const M = L.cells, del = M.delete.bind(M); M.delete = (k) => { if (inGun(k)) worn++; return del(k); };
+      E.stepWorld(L); delete M.delete; checks++; }
+    else E.stepWorld(L); }
   const inBox = [...L.cells].filter(([k, o]) => o === 0 && E.kx(k) >= OX - 37 && E.kx(k) <= OX + 2 && E.ky(k) >= -2 && E.ky(k) <= 10).length;
   const field = [...L.cells].filter(([k]) => E.ky(k) >= FY - 1 && E.ky(k) <= FY + 2).length;
   /* does it still fire? step 60 more generations of a copy of the box alone: a working gun adds 4 gliders (20 cells) in 120 */
   let M = new Map([...L.cells].filter(([k]) => E.kx(k) >= OX - 37 && E.kx(k) <= OX + 2 && E.ky(k) >= -2 && E.ky(k) <= 10)), a = M.size; for (let g = 0; g < 120; g++) M = E.lifeStep(M).next;
-  return { inBox, field, grows: M.size - a, structs: L.structs.length };
+  return { worn, checks, inBox, field, grows: M.size - a, structs: L.structs.length };
 }
 const kept = gunWorld(true), bare = gunWorld(false);
-t('V1 the wear spares a living gun: it keeps firing after 3 wear checks', kept.inBox >= 36 && kept.grows >= 15 && kept.structs === 1, JSON.stringify(kept));
-t('V1w red witness: the same gun with no structure is broken by the wear', bare.inBox < 36 || bare.grows < 15, JSON.stringify(bare));
+t('V1 the wear spares a living gun: 3 wear checks, not one of its cells worn', kept.checks === 3 && kept.worn === 0 && kept.structs === 1, JSON.stringify(kept));
+t('V1w red witness: the same gun with no structure loses cells to the wear', bare.checks === 3 && bare.worn > 0, JSON.stringify(bare));
 t('V2 still cells outside any structure are still worn (the field shrank)', kept.field < 120, 'field cells ' + kept.field + ' of 120');
 
 /* V3: on the real recorded data, fleets and forts fire, each only under its market condition; gliders per beat <= ceil(buys/2), max 5 */

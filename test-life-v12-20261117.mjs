@@ -24,15 +24,19 @@ t('E0 engine version 12 or later', E.ENGINE_VERSION >= 12);
   /* v13 (seen live: a 2 h glider cloud out to 9,700 cells crowned whoever fired most into the void): the map has an edge in build time */
   t('E1b v13: a cell past the map edge (3 x the old ring) is lost in build time', !E.mapEdge || !has(L, 0, Math.round(edge + 50), -1), 'edge ' + Math.round(edge)); }
 
-{ const L = world(); sq(L, 0, 40, -1); sq(L, 0, 600, -1); jump(L, at - 3, at + 40); while (L.gen < at + 2) E.stepWorld(L);
+/* v15: the ring is born at most at the playing area's edge (homeEdge + 20), so the far still life sits inside it */
+const FAR = E.homeEdge ? Math.min(600, Math.round(E.homeEdge(world()) * 0.9)) : 600;
+if (E.homeEdge) { const L = world(), h = E.homeEdge(L), far = Math.round(h * 1.3); sq(L, 0, 40, -1); sq(L, 0, far, -1); jump(L, at - 3, at + 40); while (L.gen < at + 2) E.stepWorld(L);
+  t('E2b v15: a stray far past the playing area does not push the ring out: it is born at homeEdge + 20', L.zoneR0 === Math.round(h) + 20 && far < E.mapEdge(L), JSON.stringify({ zoneR0: L.zoneR0, home: Math.round(h), far })); }
+{ const L = world(); sq(L, 0, 40, -1); sq(L, 0, FAR, -1); jump(L, at - 3, at + 40); while (L.gen < at + 2) E.stepWorld(L);
   const ds = [...L.cells.keys()].map((k) => Math.hypot(E.kx(k), E.ky(k))).sort((a, b) => a - b), want = Math.round(ds[Math.min(ds.length - 1, Math.floor(ds.length * 0.99))] + 20);
-  t('E2 at the signal the ring is born at the map edge (99th percentile + 20) and keeps both still lifes', Math.abs(L.zoneR0 - want) <= 2 && has(L, 0, 600, -1) && has(L, 0, 40, -1), JSON.stringify({ zoneR0: L.zoneR0, want }));
+  t('E2 at the signal the ring is born at the map edge (99th percentile + 20) and keeps both still lifes', Math.abs(L.zoneR0 - want) <= 2 && has(L, 0, FAR, -1) && has(L, 0, 40, -1), JSON.stringify({ zoneR0: L.zoneR0, want }));
   const S = E.deserializeWorld(JSON.parse(JSON.stringify(E.serializeWorld(L))));
   t('E4 zoneR0 survives serialize / deserialize, and so does the ring', S.zoneR0 === L.zoneR0 && E.zoneRadius(S) === E.zoneRadius(L), JSON.stringify([S.zoneR0, L.zoneR0]));
   /* later in the season: find the first generation where the ring is inside the far still life, run past the next check */
-  let g = at + 30; while (g < E.ZONE_SEASON && (L.gen = g, E.zoneRadius(L)) > 590) g += 30;
+  let g = at + 30; while (g < E.ZONE_SEASON && (L.gen = g, E.zoneRadius(L)) > FAR - 10) g += 30;
   jump(L, g, g + 40); while (L.gen < g + 31) E.stepWorld(L);
-  t('E3 once the ring has passed it, the far still life is erased and the near one kept', !has(L, 0, 600, -1) && has(L, 0, 40, -1), 'gen ' + g + ' R ' + Math.round(E.zoneRadius(L))); }
+  t('E3 once the ring has passed it, the far still life is erased and the near one kept', !has(L, 0, FAR, -1) && has(L, 0, 40, -1), 'gen ' + g + ' R ' + Math.round(E.zoneRadius(L))); }
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);
