@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 10; /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 11; /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -42,11 +42,11 @@ export const FEAST = 12;
 export const CHASE_REACH = 80;
 export const GUN_BUYS = 8;              /* buys in one beat that make a brain build a glider gun */          /* a block goes for the crown when the leader has a cell within 80 cells of its edge */
 export const SEASON_BLOCKS = 108000;    /* v9: a live season = 6 h of Base blocks (it was 24 h); the winner wore the crown for the most beats */
-export const ZONE_SEASON = SEASON_BLOCKS, ZONE_EVERY = 30;
+export const ZONE_SEASON = SEASON_BLOCKS, ZONE_EVERY = 30, ZONE_START = 1 / 3; /* v11: the zone holds still for a third of the season */
 export const CATALYST_R = 24, CATALYST_EVERY = 150, CATALYST_MIN = 6; /* v10: the centre's catalyst, every 30 s */
 export function zoneRadius(world) {
   let far = 60; for (const b of world.blocks) if (b.home) far = Math.max(far, Math.hypot(b.home[0], b.home[1]));
-  const r0 = far * 1.6 + 200, r1 = far * 0.6 + 120, t = Math.min(1, Math.max(0, (world.gen / ZONE_SEASON - 0.05) / 0.9));
+  const r0 = far * 1.6 + 200, r1 = far * 0.6 + 120, t = Math.min(1, Math.max(0, (world.gen / ZONE_SEASON - ZONE_START) / (0.95 - ZONE_START)));
   return r0 + (r1 - r0) * t;
 }
 function intoZone(world, p) { const R = zoneRadius(world) * 0.8, d = Math.hypot(p[0], p[1]); return d <= R ? p : [Math.round(p[0] * R / d), Math.round(p[1] * R / d)]; } /* a join or a revive outside the zone lands inside it, same direction */
@@ -309,7 +309,7 @@ function beat(world) {
   const T = territories(world.cells, world.blocks.length);
   feedEvents(world, T);
   world.capped = world.cells.size >= CELL_CAP;
-  const ZR = zoneRadius(world), homing = world.gen >= ZONE_SEASON * 0.05; /* v10: the zone is shrinking */
+  const ZR = zoneRadius(world), homing = world.gen >= ZONE_SEASON * ZONE_START; /* v11: the zone is shrinking, the signal has sounded */
   for (let i = 0; i < world.blocks.length; i++) {
     const b = world.blocks[i], p = world.players[i], mine = byBlock.get(i) || [];
     const holdersBefore = p.cum.detenteurs;
@@ -476,6 +476,7 @@ export function stepWorld(world) {
   if (world.gen > 0 && world.gen % RAIN_EVERY === 0) rain(world);
   if (world.gen > 0 && world.gen % WEAR_EVERY === 0) wear(world);
   if (world.gen > 0 && world.gen % ZONE_EVERY === 0) closeZone(world);
+  if (world.gen === Math.ceil(ZONE_SEASON * ZONE_START)) event(world, { type: 'signal', i: -1 }); /* v11: the zone starts closing, every colony heads for the centre */
   if (world.gen > 0 && world.gen % CATALYST_EVERY === 0) catalyst(world);
   if (world.gen === SEASON_BLOCKS / 2) catchUp(world);
   if (world.cells.size > HARD_CAP) { world.stopped = 'the world grew past ' + HARD_CAP + ' cells'; return world; }
