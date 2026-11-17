@@ -578,9 +578,9 @@ function drawMini(W, H, z, ox, oy) {
   x0 = Math.min(S - 2, Math.max(1 - fw + 2, x0)); y0 = Math.min(S - 2, Math.max(1 - fh + 2, y0));
   /* Grok game458: "no cyan frame" — zoomed in, the frame is 4 px lost in 27,000 coloured cells. A crosshair across the whole map at
      the view's centre, and the frame outlined in black under the cyan, make "you are here" readable at every zoom */
-  const cx = x0 + fw / 2, cy = y0 + fh / 2; mctx.strokeStyle = 'rgba(53,211,240,.55)'; mctx.lineWidth = 1; mctx.beginPath(); mctx.moveTo(cx, 0); mctx.lineTo(cx, S); mctx.moveTo(0, cy); mctx.lineTo(S, cy); mctx.stroke();
+  const cx = x0 + fw / 2, cy = y0 + fh / 2; mctx.strokeStyle = 'rgba(159,246,255,.7)'; mctx.lineWidth = 1; mctx.beginPath(); mctx.moveTo(cx, 0); mctx.lineTo(cx, S); mctx.moveTo(0, cy); mctx.lineTo(S, cy); mctx.stroke();
   const fw2 = Math.max(10, fw), fh2 = Math.max(10, fh), x2 = cx - fw2 / 2, y2 = cy - fh2 / 2;
-  mctx.strokeStyle = '#000'; mctx.lineWidth = 3.5; mctx.strokeRect(x2, y2, fw2, fh2); mctx.strokeStyle = '#35d3f0'; mctx.lineWidth = 1.5; mctx.strokeRect(x2, y2, fw2, fh2);
+  mctx.strokeStyle = '#000'; mctx.lineWidth = 4.5; mctx.strokeRect(x2, y2, fw2, fh2); mctx.strokeStyle = '#9ff6ff'; mctx.lineWidth = 2; mctx.strokeRect(x2, y2, fw2, fh2); /* game460: brighter and 2 px (Grok: "cyan terne") */
 }
 mini.addEventListener('click', (e) => { const r = mini.getBoundingClientRect(), R = miniR, css = mini.width / r.width; /* the canvas is drawn at 150 px, shown at its CSS size */
   view.x = (e.clientX - r.left) * css / miniScale - R; view.y = (e.clientY - r.top) * css / miniScale - R; aim = null; shot = null; followI = -1; lockI = -1; $('#follow').value = '-1'; });
