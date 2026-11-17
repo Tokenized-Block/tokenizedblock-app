@@ -372,7 +372,7 @@ function headerLines() {
   if (live) {
     const S = live.season, left = Math.max(0, S.end - world.chainBlock) * 0.2, h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60);
     $('#liveTag').hidden = false;
-    $('#seasonPill').hidden = false; $('#seasonPill').innerHTML = 'Season · ends in <b></b>'; $('#seasonPill b').textContent = h + ' h ' + String(m).padStart(2, '0') + ' min';
+    $('#seasonPill').hidden = false; $('#seasonPill').innerHTML = 'Season · ends in <b></b>' + (finalPhase() ? ' · <span style="color:#ff8fa3">final phase: no entry, no revive</span>' : (world.gen > (S.end - S.de) * 0.05 ? ' · <span style="color:#ff8fa3">zone closing</span>' : '')); $('#seasonPill b').textContent = h + ' h ' + String(m).padStart(2, '0') + ' min';
     $('#replayLine').textContent = 'Live season ' + (S.id || '') + ' · ' + world.blocks.length + ' blocks · started at Base block ' + S.de.toLocaleString('en-US') + ' · ends in ' + h + ' h ' + String(m).padStart(2, '0') + ' min.';
     $('#modeLine').innerHTML = '<a href="?replay">Watch the 2-hour replay</a> · <a href="/api/life/journal" target="_blank" rel="noopener">public journal</a>' + (S.hashes && S.hashes.length ? ' · last hourly hash <span class="hash">' + S.hashes[S.hashes.length - 1].hash.slice(0, 16) + '</span>' : '');
   } else {
@@ -609,7 +609,7 @@ function drawMini(W, H, z, ox, oy) {
   mctx.putImageData(img, 0, 0);
   for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
   if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3, 0, 7); mctx.fill(); } }
-  if (E.zoneRadius) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.8)'; mctx.lineWidth = 1; mctx.stroke(); }
+  if (E.zoneRadius) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
   let fw = Math.max(4, (W / z) * k), fh = Math.max(4, (H / z) * k), x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k;
   x0 = Math.min(S - 2, Math.max(1 - fw + 2, x0)); y0 = Math.min(S - 2, Math.max(1 - fh + 2, y0));
   /* Grok game458: "no cyan frame" — zoomed in, the frame is 4 px lost in 27,000 coloured cells. A crosshair across the whole map at
@@ -1047,7 +1047,12 @@ function fitAll() { let r = 0; for (const b of world.blocks) r = Math.max(r, Mat
   const d = []; let n = 0; for (const key of world.cells.keys()) { if (n++ % 5) continue; d.push(Math.hypot(E.kx(key), E.ky(key))); }
   if (d.length > 20) { d.sort((a, b) => a - b); r = Math.max(r, d[Math.floor(d.length * 0.9)]); }
   view.x = 0; view.y = 0; view.z = Math.max(0.3, Math.min(innerWidth, innerHeight) / (2 * r + 120)); }
-function firstView() { fitAll(); if (!live || world.crown < 0) return; const c = cluster(world.crown); if (c) { view.x = c[0]; view.y = c[1]; view.z = Math.max(view.z, 3); } }
+function firstView() {
+  fitAll(); if (!live) return;
+  if (E.zoneRadius) { view.x = 0; view.y = 0; view.z = Math.max(0.3, Math.min(innerWidth, innerHeight) / (2 * E.zoneRadius(world) * 1.08)); } /* the whole ring */
+  const v0 = { ...view }; setTimeout(() => { if (view.x !== v0.x || view.y !== v0.y || view.z !== v0.z || aim || followI >= 0 || world.crown < 0) return; /* the visitor moved: leave it */
+    const c = cluster(world.crown); if (c) aim = { x: c[0], y: c[1], z: 3 }; }, 2500);
+}
 let drag = null; const pts = new Map();
 cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, d: null, moved: false }; });
 cv.addEventListener('pointermove', (e) => {
