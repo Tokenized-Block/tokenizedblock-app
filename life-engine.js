@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 11; /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 12; /* 12 = open borders in build time, the ring is born at the map's edge at the signal (2026-11-17, Phil) */ /* 11 = build time + signal */ /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -46,8 +46,9 @@ export const ZONE_SEASON = SEASON_BLOCKS, ZONE_EVERY = 30, ZONE_START = 1 / 3; /
 export const CATALYST_R = 24, CATALYST_EVERY = 150, CATALYST_MIN = 6; /* v10: the centre's catalyst, every 30 s */
 export function zoneRadius(world) {
   let far = 60; for (const b of world.blocks) if (b.home) far = Math.max(far, Math.hypot(b.home[0], b.home[1]));
-  const r0 = far * 1.6 + 200, r1 = far * 0.6 + 120, t = Math.min(1, Math.max(0, (world.gen / ZONE_SEASON - ZONE_START) / (0.95 - ZONE_START)));
-  return r0 + (r1 - r0) * t;
+  const r1 = far * 0.6 + 120, r0 = world.gen >= Math.ceil(ZONE_SEASON * ZONE_START) && world.zoneR0 ? Math.max(world.zoneR0, r1) : far * 1.6 + 200,
+    t = Math.min(1, Math.max(0, (world.gen / ZONE_SEASON - ZONE_START) / (0.95 - ZONE_START)));
+  return r0 + (r1 - r0) * t; /* v12: before the signal r0 only lands joins and frames the view: nothing is erased (closeZone) */
 }
 function intoZone(world, p) { const R = zoneRadius(world) * 0.8, d = Math.hypot(p[0], p[1]); return d <= R ? p : [Math.round(p[0] * R / d), Math.round(p[1] * R / d)]; } /* a join or a revive outside the zone lands inside it, same direction */
 export { intoZone };
@@ -60,7 +61,11 @@ function catalyst(world) {
   const added = place(world.cells, P.rpent, at, best); if (!added) return; world.players[best].births += added; world.catalystLast = best;
   event(world, { type: 'catalyst', i: best, n: bn, at, added });
 }
-function closeZone(world) { const R = zoneRadius(world), R2 = R * R; let n = 0; for (const k of [...world.cells.keys()]) { const x = kx(k), y = ky(k); if (x * x + y * y > R2) { world.cells.delete(k); n++; } } world.zoneLast = n; }    /* a live season = 24 h of Base blocks; the winner wore the crown for the most beats */                /* a block that eats at least this many cells of ONE rival in a beat makes the feed */
+export function zoneBorn(world) { /* v12: the ring is born at the edge of the map: 99th percentile of the cells' distance, + 20 */
+  const d = []; for (const k of world.cells.keys()) d.push(Math.hypot(kx(k), ky(k))); d.sort((a, b) => a - b);
+  world.zoneR0 = Math.round((d.length ? d[Math.min(d.length - 1, Math.floor(d.length * 0.99))] : 0) + 20);
+}
+function closeZone(world) { if (world.gen < Math.ceil(ZONE_SEASON * ZONE_START)) { world.zoneLast = 0; return; } /* v12: open borders in build time */ const R = zoneRadius(world), R2 = R * R; let n = 0; for (const k of [...world.cells.keys()]) { const x = kx(k), y = ky(k); if (x * x + y * y > R2) { world.cells.delete(k); n++; } } world.zoneLast = n; }    /* a live season = 24 h of Base blocks; the winner wore the crown for the most beats */                /* a block that eats at least this many cells of ONE rival in a beat makes the feed */
 export const GESTURES = Object.freeze({
   glider: { mood: 'EXCITE', perHour: 60, grows: true, fromFacts: true, says: 'launches gliders' },
   rush: { mood: 'EXCITE', perHour: 12, grows: true, fromFacts: true, says: 'rushes a fast ship (buys far ahead of sells)' },
@@ -475,6 +480,7 @@ export function stepWorld(world) {
   if ((world.chainBlock - world.data.de) % BEAT_BLOCKS === 0) beat(world);
   if (world.gen > 0 && world.gen % RAIN_EVERY === 0) rain(world);
   if (world.gen > 0 && world.gen % WEAR_EVERY === 0) wear(world);
+  if (world.gen === Math.ceil(ZONE_SEASON * ZONE_START)) zoneBorn(world); /* v12: before closeZone reads it */
   if (world.gen > 0 && world.gen % ZONE_EVERY === 0) closeZone(world);
   if (world.gen === Math.ceil(ZONE_SEASON * ZONE_START)) event(world, { type: 'signal', i: -1 }); /* v11: the zone starts closing, every colony heads for the centre */
   if (world.gen > 0 && world.gen % CATALYST_EVERY === 0) catalyst(world);
@@ -494,7 +500,7 @@ export function stepWorld(world) {
 export function serializeWorld(w) {
   const cells = new Array(w.cells.size * 2); let j = 0; for (const [k, o] of w.cells) { cells[j++] = k; cells[j++] = o; }
   const perBeat = []; for (const [k, v] of w.perBeat) if (k * BEAT_BLOCKS + w.data.de >= w.chainBlock - BEAT_BLOCKS) perBeat.push([k, v]);
-  return { v: 1, de: w.data.de, a: w.data.a, gen: w.gen, chainBlock: w.chainBlock, crown: w.crown, crownAt: w.crownAt || 0, hash: w.hash, capped: w.capped, stopped: w.stopped,
+  return { v: 1, de: w.data.de, a: w.data.a, gen: w.gen, chainBlock: w.chainBlock, crown: w.crown, crownAt: w.crownAt || 0, zoneR0: w.zoneR0 || 0, hash: w.hash, capped: w.capped, stopped: w.stopped,
     eventCount: w.eventCount, logCount: w.logCount, events: w.events.slice(-40), log: w.log.slice(-60), cells, perBeat, joins: [...w.joins],
     recv: [...w.recv], allies: [...w.allies], wearRef: w.wearRef ? [...w.wearRef].flat() : null, structs: (w.structs || []).map((t) => ({ ...t })), boss: w.boss,
     blocks: w.blocks, players: w.players.map((p) => { const { c, ...brain } = p.brain; return { ...p, brain, seen: [...p.seen], lostBy: [...p.lostBy] }; }) };
@@ -506,7 +512,7 @@ export function deserializeWorld(s) {
   const players = s.players.map((p, i) => ({ ...p, brain: { ...p.brain, c: etatInitial(blocks[i].adr).c }, seen: new Set(p.seen), lostBy: new Map(p.lostBy), tank: { ...p.tank }, counts: { ...p.counts }, cum: { ...p.cum } }));
   return { data: { de: s.de, a: s.a, blocks, faits: [] }, blocks, players, cells, gen: s.gen, chainBlock: s.chainBlock, perBeat: new Map(s.perBeat), beats: Math.ceil((s.a - s.de + 1) / BEAT_BLOCKS),
     joins: new Map(s.joins), recv: new Map(s.recv || []), allies: new Map(s.allies || []), structs: (s.structs || []).map((t) => ({ ...t })), boss: s.boss === undefined ? -1 : s.boss,
-    wearRef: s.wearRef ? (() => { const m = new Map(); for (let j = 0; j < s.wearRef.length; j += 2) m.set(s.wearRef[j], s.wearRef[j + 1]); return m; })() : null, crown: s.crown, crownAt: s.crownAt || 0, events: s.events.slice(), eventCount: s.eventCount, log: s.log.slice(), logCount: s.logCount, hash: s.hash, capped: s.capped, stopped: s.stopped };
+    wearRef: s.wearRef ? (() => { const m = new Map(); for (let j = 0; j < s.wearRef.length; j += 2) m.set(s.wearRef[j], s.wearRef[j + 1]); return m; })() : null, crown: s.crown, crownAt: s.crownAt || 0, zoneR0: s.zoneR0 || 0, events: s.events.slice(), eventCount: s.eventCount, log: s.log.slice(), logCount: s.logCount, hash: s.hash, capped: s.capped, stopped: s.stopped };
 }
 /** a live world with no fact yet: the season starts at chain block `de` */
 export function createLiveWorld(blocks, de, salt = '', boss = null) { return createWorld({ blocks, faits: [], de, a: de - 1, salt, boss }); }
@@ -523,10 +529,10 @@ const copyPlayer = (p) => ({ brain: structuredClone(p.brain), cum: { ...p.cum },
 export function snapshot(world) {
   return { gen: world.gen, chainBlock: world.chainBlock, cells: new Map(world.cells), hash: world.hash, capped: world.capped, stopped: world.stopped, logLen: world.log.length, logCount: world.logCount,
     recv: new Map([...world.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])), allies: new Map(world.allies), wearRef: world.wearRef ? new Map(world.wearRef) : null, structs: (world.structs || []).map((t) => ({ ...t })),
-    blocksLen: world.blocks.length, joins: [...world.joins].map(([k, v]) => [k, v.slice()]), crown: world.crown, crownAt: world.crownAt || 0, eventsLen: world.events.length, eventCount: world.eventCount, players: world.players.map(copyPlayer) };
+    blocksLen: world.blocks.length, joins: [...world.joins].map(([k, v]) => [k, v.slice()]), crown: world.crown, crownAt: world.crownAt || 0, zoneR0: world.zoneR0 || 0, eventsLen: world.events.length, eventCount: world.eventCount, players: world.players.map(copyPlayer) };
 }
 export function restore(world, s) {
   world.gen = s.gen; world.chainBlock = s.chainBlock; world.cells = new Map(s.cells); world.hash = s.hash; world.capped = s.capped; world.stopped = s.stopped;
-  world.log.length = Math.min(world.log.length, s.logLen); world.logCount = s.logCount; world.blocks.length = s.blocksLen; world.recv = new Map([...s.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])); world.allies = new Map(s.allies); world.wearRef = s.wearRef ? new Map(s.wearRef) : null; world.structs = (s.structs || []).map((t) => ({ ...t })); world.joins = new Map(s.joins.map(([k, v]) => [k, v.slice()])); world.crown = s.crown; world.crownAt = s.crownAt || 0; world.events.length = Math.min(world.events.length, s.eventsLen); world.eventCount = s.eventCount; world.players = s.players.map(copyPlayer);
+  world.log.length = Math.min(world.log.length, s.logLen); world.logCount = s.logCount; world.blocks.length = s.blocksLen; world.recv = new Map([...s.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])); world.allies = new Map(s.allies); world.wearRef = s.wearRef ? new Map(s.wearRef) : null; world.structs = (s.structs || []).map((t) => ({ ...t })); world.joins = new Map(s.joins.map(([k, v]) => [k, v.slice()])); world.crown = s.crown; world.crownAt = s.crownAt || 0; world.zoneR0 = s.zoneR0 || 0; world.events.length = Math.min(world.events.length, s.eventsLen); world.eventCount = s.eventCount; world.players = s.players.map(copyPlayer);
   return world;
 }

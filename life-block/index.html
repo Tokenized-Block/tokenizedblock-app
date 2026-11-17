@@ -210,7 +210,7 @@
         <li>Absorption: a crowded cell surrounded by one rival (2 or 3 of its cells, more than its own kind) becomes that rival's cell instead of dying. Colonies really eat each other and grow.</li>
         <li>The catalyst (golden disk at the centre): every 30 s, the block with the most cells inside it (at least 6) gets a burst of growth: an R-pentomino of its colour, laid just past the disk on its side. The crown wearer cannot feed on it, and it pauses while the world is above 40,000 cells. The zone pushes everyone inward; the catalyst is what they fight for there.</li>
         <li>The signal: when the zone starts to shrink, a colony far from the centre turns its growth toward the centre and grows from its inner edge; gestures start no further out than 90 % of the ring.</li>
-        <li>The closing zone (red ring): for the first third of the season (2 h) it holds still: build time. Then it shrinks until the end, and every 30 blocks the cells outside it die. Colonies are pushed together; the end of a season is its most crowded part. New and revived colonies land inside it.</li>
+        <li>The closing zone (red ring): for the first third of the season (2 h) the borders are open: build time, nothing dies at the edge. At the signal the ring appears at the edge of the map (where the farthest colonies are) and closes slowly toward the centre until the end, and every 30 blocks the cells outside it die. Colonies are pushed together; the end of a season is its most crowded part. New and revived colonies land inside it.</li>
         <li>A heavy crown: the wearer's still cells wear twice as fast. A leader has to keep moving.</li>
         <li>The final phase (the last 10 % of a season, 36 min): no entry and no revive, so nobody buys the end of a season.</li>
         <li>The crown: the block with the most live cells wears it. To take it, a challenger needs 5 % more cells than the wearer (at least 25), and a reign lasts at least 150 blocks (30 s) unless the wearer is wiped out. The feed on the side tells who takes it, who eats whom, who is wiped out and who comes back.</li>
@@ -462,7 +462,7 @@ function feedText(e) {
   if (e.type === 'bonus') return '🎁 ' + sym(e.i) + ' gets a catch-up revive';
   if (e.type === 'boss') return '💀 ' + sym(e.i) + ' is the boss: it starts with a glider gun';
   if (e.type === 'rain') return '🌧 neutral seeds fall near the centre';
-  if (e.type === 'signal') return '📡 The zone starts closing: the colonies far out head for the centre';
+  if (e.type === 'signal') return '📡 The signal: the ring appears at the edge of the map and starts closing; the colonies far out head for the centre';
   if (e.type === 'catalyst') return '✷ ' + sym(e.i) + ' takes the catalyst: a burst of growth every 30 s while it holds the centre';
   if (e.type === 'reinforce') return '＋ ' + sym(e.i) + ' reinforced' + by;
   return '';
@@ -628,7 +628,7 @@ function drawMini(W, H, z, ox, oy) {
   mctx.putImageData(img, 0, 0);
   for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
   if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3, 0, 7); mctx.fill(); } }
-  if (E.zoneRadius && (zoneOn() || zoneAt() - world.gen <= 3000)) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
+  if (E.zoneRadius && zoneOn()) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
   if (E.CATALYST_R) { mctx.beginPath(); mctx.arc(R * k, R * k, Math.max(2, E.CATALYST_R * k), 0, Math.PI * 2); mctx.fillStyle = 'rgba(255,200,80,.14)'; mctx.fill(); mctx.strokeStyle = 'rgba(255,210,100,.95)'; mctx.lineWidth = 1.2; mctx.stroke(); }
   let fw = Math.max(4, (W / z) * k), fh = Math.max(4, (H / z) * k), x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k;
   x0 = Math.min(S - 2, Math.max(1 - fw + 2, x0)); y0 = Math.min(S - 2, Math.max(1 - fh + 2, y0));
@@ -695,7 +695,7 @@ function draw(t) {
     if (!crownPos || crownPos.i !== world.crown) crownPos = { i: world.crown, x: c0[0], y: c0[1] }; else { crownPos.x += (c0[0] - crownPos.x) * 0.08; crownPos.y += (c0[1] - crownPos.y) * 0.08; }
     const c = [crownPos.x, crownPos.y], x = c[0] * z + ox, y = c[1] * z + oy; ctx.save(); ctx.shadowColor = '#ffd76a'; ctx.shadowBlur = 14; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.fillText('👑', x, y - 10); ctx.restore();
     ctx.fillStyle = colours[world.crown]; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(world.blocks[world.crown].sym, x, y + 6); } }
-  if (E.zoneRadius && (zoneOn() || zoneAt() - world.gen <= 3000)) { const R = E.zoneRadius(world) * z, on = zoneOn(); ctx.save(); if (on) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(ox, oy, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(255,60,80,.07)'; ctx.fill('evenodd'); }
+  if (E.zoneRadius && zoneOn()) { const R = E.zoneRadius(world) * z, on = zoneOn(); ctx.save(); if (on) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(ox, oy, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(255,60,80,.07)'; ctx.fill('evenodd'); }
     ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.strokeStyle = on ? 'rgba(255,90,110,.75)' : 'rgba(255,90,110,.22)'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.restore(); } /* the closing zone (v8) */
   if (E.CATALYST_R) { const r = Math.max(4, E.CATALYST_R * z), p = 0.5 + 0.5 * Math.sin(performance.now() / 400); ctx.save(); ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,200,80,' + (0.06 + 0.05 * p).toFixed(3) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(255,210,100,.8)'; ctx.lineWidth = 1.5; ctx.stroke();

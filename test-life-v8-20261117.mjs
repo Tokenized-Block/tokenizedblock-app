@@ -20,8 +20,9 @@ t('A1w red witness: 2 rival + 2 own -> dies (rival does not outnumber)', centre(
 t('A1b 4 rival neighbours (above the 2-3 bound) -> dies', centre(0, 4) === undefined, 'got ' + centre(0, 4));
 t('A1c an ordinary survivor (2 own) stays itself', centre(2, 0) === 0, 'got ' + centre(2, 0));
 
-/* A2: the zone, one block's world: a 2x2 still life inside, one far outside; after the first 30-generation check */
-{ const L = E.createLiveWorld(data.blocks.slice(0, 1), 5000, 'v8'); L.cells.clear(); const R = E.zoneRadius(L);
+/* A2: the zone, one block's world: a 2x2 still life inside, one far outside; after the first 30-generation check.
+   v12 (open borders in build time) replaces it: test-life-v12 E1 (nothing erased early) and E3 (erased once the ring passes) */
+if (E.ENGINE_VERSION < 12) { const L = E.createLiveWorld(data.blocks.slice(0, 1), 5000, 'v8'); L.cells.clear(); const R = E.zoneRadius(L);
   const put = (x, y) => { for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) L.cells.set(E.key(x + a, y + b), 0); };
   put(0, Math.round(R * 0.5)); put(0, Math.round(R * 1.3));
   E.appendFacts(L, [], 5000 + 40); while (L.gen < 31) E.stepWorld(L);

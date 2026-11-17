@@ -1,0 +1,35 @@
+/* test-life-v12-20261117.mjs — engine v12 (Phil 2026-11-17: "you only made the zone invisible, the cells still die at once: open
+ *   borders, then a zone that comes from the edge of the map toward the centre, slowly").
+ * PROVES: in build time a still life far beyond the old ring survives the 30-generation checks (red on v11, which erased it); at the
+ *   signal the ring is born at the 99th percentile of the cells' distance + 20; later, once the ring has passed a far still life, the
+ *   next check erases it and keeps a near one; zoneR0 survives serialize/deserialize.
+ * The still lifes are NEUTRAL cells: a block's own gestures land on its own territory and would disturb them (seen: E1 was red for that).
+ * DOES NOT PROVE: the pace feels right (that is the season length) nor the fun. */
+import { readFileSync } from 'node:fs';
+import * as E from './life-engine.js';
+let ok = 0, ko = 0;
+const t = (m, c, v = '') => { if (c) ok++; else { ko++; console.log('KO', m, v); } };
+const data = JSON.parse(readFileSync(new URL('./life-block/donnees.json', import.meta.url), 'utf8'));
+const sq = (L, x, y, o) => { for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) L.cells.set(E.key(x + a, y + b), o); };
+const has = (L, x, y, o) => [[0, 0], [1, 0], [0, 1], [1, 1]].every(([a, b]) => L.cells.get(E.key(x + a, y + b)) === o);
+const at = Math.ceil(E.ZONE_SEASON * E.ZONE_START);
+const world = (n = 1) => { const L = E.createLiveWorld(data.blocks.slice(0, n), 5000, 'v12'); L.cells.clear(); return L; };
+const jump = (L, g, upTo) => { E.appendFacts(L, [], 5000 + upTo); L.gen = g; L.chainBlock = 5000 + g; };
+
+t('E0 engine version 12 or later', E.ENGINE_VERSION >= 12);
+
+{ const L = world(); sq(L, 0, 3000, -1); sq(L, 0, 40, -1); E.appendFacts(L, [], 5000 + 70); while (L.gen < 65) E.stepWorld(L);
+  t('E1 build time: a still life 3,000 cells out survives two zone checks (open borders)', has(L, 0, 3000, -1), 'old ring ' + Math.round(E.zoneRadius(L))); }
+
+{ const L = world(); sq(L, 0, 40, -1); sq(L, 0, 600, -1); jump(L, at - 3, at + 40); while (L.gen < at + 2) E.stepWorld(L);
+  const ds = [...L.cells.keys()].map((k) => Math.hypot(E.kx(k), E.ky(k))).sort((a, b) => a - b), want = Math.round(ds[Math.min(ds.length - 1, Math.floor(ds.length * 0.99))] + 20);
+  t('E2 at the signal the ring is born at the map edge (99th percentile + 20) and keeps both still lifes', Math.abs(L.zoneR0 - want) <= 2 && has(L, 0, 600, -1) && has(L, 0, 40, -1), JSON.stringify({ zoneR0: L.zoneR0, want }));
+  const S = E.deserializeWorld(JSON.parse(JSON.stringify(E.serializeWorld(L))));
+  t('E4 zoneR0 survives serialize / deserialize, and so does the ring', S.zoneR0 === L.zoneR0 && E.zoneRadius(S) === E.zoneRadius(L), JSON.stringify([S.zoneR0, L.zoneR0]));
+  /* later in the season: find the first generation where the ring is inside the far still life, run past the next check */
+  let g = at + 30; while (g < E.ZONE_SEASON && (L.gen = g, E.zoneRadius(L)) > 590) g += 30;
+  jump(L, g, g + 40); while (L.gen < g + 31) E.stepWorld(L);
+  t('E3 once the ring has passed it, the far still life is erased and the near one kept', !has(L, 0, 600, -1) && has(L, 0, 40, -1), 'gen ' + g + ' R ' + Math.round(E.zoneRadius(L))); }
+
+console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
+process.exit(ko ? 1 : 0);
