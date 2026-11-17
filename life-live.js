@@ -1,7 +1,7 @@
 // life-live.js — GAME OF LIFE BLOCK, LIVE (Phil 2026-11-16: "construis la partie en direct, sans paiement d'abord").
 // ONE game for everybody: the server reads the Transfer logs of the players' tokens at the head of Base, appends them as facts,
 // and steps the SAME engine the page uses (life-block/engine.js), one generation per Base block. A season lasts SEASON_BLOCKS
-// (24 h of chain); the winner is the block that wore the crown for the most beats. READ-ONLY on chain: nothing is signed here.
+// (6 h of chain since engine v9); the winner is the block that wore the crown for the most beats. READ-ONLY on chain: nothing is signed here.
 // VERIFIABLE: the season's facts are a public journal (one JSON line each) and a hash is recorded every hour of chain; anybody can
 //   replay the journal with the engine and must land on the same hashes.
 // NE PROUVE PAS: a buy/sell is inferred from a transfer touching the block's pool (as in tools/enregistrer-life-block.mjs).

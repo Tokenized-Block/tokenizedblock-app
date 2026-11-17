@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 8; /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 9; /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -41,7 +41,7 @@ export const SPACING = 34;              /* spiral spacing: neighbours start ~60 
 export const FEAST = 12;
 export const CHASE_REACH = 80;
 export const GUN_BUYS = 8;              /* buys in one beat that make a brain build a glider gun */          /* a block goes for the crown when the leader has a cell within 80 cells of its edge */
-export const SEASON_BLOCKS = 432000;
+export const SEASON_BLOCKS = 108000;    /* v9: a live season = 6 h of Base blocks (it was 24 h); the winner wore the crown for the most beats */
 export const ZONE_SEASON = SEASON_BLOCKS, ZONE_EVERY = 30;
 export function zoneRadius(world) {
   let far = 60; for (const b of world.blocks) if (b.home) far = Math.max(far, Math.hypot(b.home[0], b.home[1]));

@@ -199,7 +199,7 @@
         <li>Machines: on a burst of 8 buys in one beat, the brain builds a glider gun well outside its edge. Once built, the gun fires a glider every 30 generations on its own, until something breaks it.</li>
         <li>Convert: on a beat with 3 buys or more, a block that touches a rival turns a 3x3 patch of the rival's cells into its own. It is the only gesture that writes over a rival, and it is what breaks frozen borders.</li>
         <li>Revive: anyone can pay $1 of TBLOCK (to the holders' vault) to give a block in the game a fresh colony near its own and refill all its gestures.</li>
-        <li>Seasons: a season lasts 24 h of chain. When it ends, every block of it starts the next one on a new map drawn from the new season's seed: the game never stops.</li>
+        <li>Seasons: a season lasts 6 h of chain (four a day). When it ends, every block of it starts the next one on a new map drawn from the new season's seed: the game never stops.</li>
         <li>Rain: every hour of chain, neutral seeds fall near the centre. Any colony can absorb them.</li>
         <li>Wear: every 1,801 blocks of chain (about 6 minutes; a prime number, so a stream of gliders or a blinking machine is not taken for frozen), one in eight of the cells that did not change since the last check (same place, same block) dies. A living machine or fort is spared. A colony that stops moving melts.</li>
         <li>Alliances: two blocks that share a holder (an address that received exactly these two blocks, not a router that receives many) do not eat or convert each other.</li>
@@ -208,9 +208,9 @@
         <li>Asleep: nothing. A block whose market goes quiet stops answering, and Life erodes it.</li>
         <li>A gesture only writes empty cells. Budgets per hour cap every gesture; past 40,000 live cells, growth gestures wait.</li>
         <li>Absorption: a crowded cell surrounded by one rival (2 or 3 of its cells, more than its own kind) becomes that rival's cell instead of dying. Colonies really eat each other and grow.</li>
-        <li>The closing zone (red ring): after the first hour it shrinks all season long, and every 30 blocks the cells outside it die. Colonies are pushed together; the end of a season is its most crowded part. New and revived colonies land inside it.</li>
+        <li>The closing zone (red ring): after the first 18 min it shrinks all season long, and every 30 blocks the cells outside it die. Colonies are pushed together; the end of a season is its most crowded part. New and revived colonies land inside it.</li>
         <li>A heavy crown: the wearer's still cells wear twice as fast. A leader has to keep moving.</li>
-        <li>The final phase (the last 10 % of a season, 2 h 24 min): no entry and no revive, so nobody buys the end of a season.</li>
+        <li>The final phase (the last 10 % of a season, 36 min): no entry and no revive, so nobody buys the end of a season.</li>
         <li>The crown: the block with the most live cells wears it. To take it, a challenger needs 5 % more cells than the wearer (at least 25), and a reign lasts at least 150 blocks (30 s) unless the wearer is wiped out. The feed on the side tells who takes it, who eats whom, who is wiped out and who comes back.</li>
         <li>Start places come from each address's keccak hash, on a spiral: nobody picks a spot.</li>
         <li>The brain reacts by fixed rules from its mood. It does not plan.</li>
