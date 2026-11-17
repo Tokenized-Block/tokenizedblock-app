@@ -274,6 +274,7 @@ import { TBLOCK as TBLOCK_ECO } from '../economie.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#c'), ctx = cv.getContext('2d');
+const zoneOn = () => !E.ZONE_SEASON || world.gen >= E.ZONE_SEASON * 0.05; /* the zone shrinks from 5 % of the season (engine zoneRadius) */
 let catalystSeen = -1; /* the catalyst feeds every 30 s: the feed says it only when it changes hands (reset per season and on rewind) */
 let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0, panelTouchAt = 0; const COARSE = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 let panelHover = false; const listsFrozen = () => panelHover || performance.now() - panelTouchAt < 3000, LIST_EVERY = COARSE ? 10000 : 1000; /* touch: a list that moves under a finger opens the wrong card; refreshed at once when the panel opens */ /* the Territory and Reactions lists: declared before the first panel() (TDZ) */
@@ -375,7 +376,7 @@ function headerLines() {
   if (live) {
     const S = live.season, left = Math.max(0, S.end - world.chainBlock) * 0.2, h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60);
     $('#liveTag').hidden = false;
-    $('#seasonPill').hidden = false; $('#seasonPill').innerHTML = 'Season · ends in <b></b>' + (finalPhase() ? ' · <span style="color:#ff8fa3">final phase: no entry, no revive</span>' : (world.gen > (S.end - S.de) * 0.05 ? ' · <span style="color:#ff8fa3">zone closing</span>' : '')); $('#seasonPill b').textContent = h + ' h ' + String(m).padStart(2, '0') + ' min';
+    $('#seasonPill').hidden = false; $('#seasonPill').innerHTML = 'Season · ends in <b></b>' + (finalPhase() ? ' · <span style="color:#ff8fa3">final phase: no entry, no revive</span>' : (zoneOn() ? ' · <span style="color:#ff8fa3">zone closing</span>' : ' · zone closes in ' + Math.max(1, Math.ceil(((E.ZONE_SEASON || 0) * 0.05 - world.gen) * 0.2 / 60)) + ' min')); $('#seasonPill b').textContent = h + ' h ' + String(m).padStart(2, '0') + ' min';
     $('#replayLine').textContent = 'Live season ' + (S.id || '') + ' · ' + world.blocks.length + ' blocks · started at Base block ' + S.de.toLocaleString('en-US') + ' · ends in ' + h + ' h ' + String(m).padStart(2, '0') + ' min.';
     $('#modeLine').innerHTML = '<a href="?replay">Watch the 2-hour replay</a> · <a href="/api/life/journal" target="_blank" rel="noopener">public journal</a>' + (S.hashes && S.hashes.length ? ' · last hourly hash <span class="hash">' + S.hashes[S.hashes.length - 1].hash.slice(0, 16) + '</span>' : '');
   } else {
@@ -424,8 +425,8 @@ let catchingUp = false;
 function loop(t) {
   const dt = Math.min(0.25, (t - lastT) / 1000); lastT = t;
   /* live: chain speed, faster when the page is behind the last block read (it catches up, then rides the chain) */
-  if (live) { const behind = world.data.a - world.chainBlock + 1, chosen = Number($('#speed').value) || 5; catchingUp = behind > 600;
-    perSecond = catchingUp ? Math.max(chosen, Math.min(2000, behind * 2)) : Math.min(60, Math.max(2, behind / 10)); }
+  if (live) { const behind = world.data.a - world.chainBlock + 1, chosen = Number($('#speed').value) || 5; catchingUp = behind > 150;
+    perSecond = catchingUp ? Math.max(chosen, Math.min(2000, behind * 2)) : 5 * Math.min(1.6, Math.max(0.6, behind / 40)); }
   if (playing) { acc += dt * perSecond; const n = Math.floor(acc); acc -= n; const t1 = performance.now(); let done = 0; while (done < n && performance.now() - t1 < 22) { advance(1); done++; } if (done < n) acc = 0;
     /* the speed shown is the one measured, not the one asked for */
     rateGens += done; if (t - rateT > 1000) { const inst = rateGens * 1000 / (t - rateT); rate = rate ? (live ? rate * 0.9 + inst * 0.1 : rate * 0.6 + inst * 0.4) : inst; rateGens = 0; rateT = t; } }
@@ -681,8 +682,8 @@ function draw(t) {
     if (!crownPos || crownPos.i !== world.crown) crownPos = { i: world.crown, x: c0[0], y: c0[1] }; else { crownPos.x += (c0[0] - crownPos.x) * 0.08; crownPos.y += (c0[1] - crownPos.y) * 0.08; }
     const c = [crownPos.x, crownPos.y], x = c[0] * z + ox, y = c[1] * z + oy; ctx.save(); ctx.shadowColor = '#ffd76a'; ctx.shadowBlur = 14; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.fillText('👑', x, y - 10); ctx.restore();
     ctx.fillStyle = colours[world.crown]; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(world.blocks[world.crown].sym, x, y + 6); } }
-  if (E.zoneRadius) { const R = E.zoneRadius(world) * z; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(ox, oy, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(255,60,80,.07)'; ctx.fill('evenodd');
-    ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,90,110,.75)'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.restore(); } /* the closing zone (v8) */
+  if (E.zoneRadius) { const R = E.zoneRadius(world) * z, on = zoneOn(); ctx.save(); if (on) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(ox, oy, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(255,60,80,.07)'; ctx.fill('evenodd'); }
+    ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.strokeStyle = on ? 'rgba(255,90,110,.75)' : 'rgba(255,90,110,.22)'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.restore(); } /* the closing zone (v8) */
   if (E.CATALYST_R) { const r = Math.max(4, E.CATALYST_R * z), p = 0.5 + 0.5 * Math.sin(performance.now() / 400); ctx.save(); ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,200,80,' + (0.06 + 0.05 * p).toFixed(3) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(255,210,100,.8)'; ctx.lineWidth = 1.5; ctx.stroke();
     if (r > 30) { ctx.fillStyle = 'rgba(255,215,120,.9)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('catalyst', ox, oy - r - 6); } ctx.restore(); } /* the catalyst (v10) */
@@ -716,7 +717,7 @@ function panel() {
   $('#sTime').textContent = when(world.chainBlock).toISOString().slice(11, 19) + ' UTC';
   $('#sCells').textContent = world.cells.size.toLocaleString('en-US');
   $('#sRate').textContent = !playing ? 'paused' : live && rate < 0.5 ? 'syncing…' : rate.toFixed(0) + ' / s' + (live && catchingUp ? ' ⏩' : '');
-  $('#sRate').title = live ? (catchingUp ? 'Catching up with the chain after a reload or a rewind' : 'Riding the chain: about 5 blocks a second, one generation per Base block') : 'Generations per second, measured';
+  $('#sRate').title = live ? (catchingUp ? 'Catching up with the chain after a reload or a rewind' : 'Riding the chain: 5 Base blocks a second (one every 0.2 s), one generation per block; between 3 and 8 while it keeps a few seconds behind the last block read') : 'Generations per second, measured';
   if (world.gen > 0) $('#tiles').classList.remove('sk');
   $('#sNeutral').textContent = rk.neutral.toLocaleString('en-US');
   $('#sHash').textContent = world.hash;
