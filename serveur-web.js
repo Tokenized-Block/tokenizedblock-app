@@ -6734,6 +6734,9 @@ for (const nom of SERVIS) {
 }
 /* game428: /life-block/ is the page itself (its relative imports and data resolve from that folder) */
 if (cache.has('/life-block/index.html')) cache.set('/life-block/', cache.get('/life-block/index.html'));
+/* game472 (Phil: "fais le"): browsers ask /favicon.ico on their own and got a 404; it is the app icon, served as the PNG it is
+   (no new file: an alias of icon.png in the cache, typed image/png, which every browser reads for a favicon) */
+if (cache.has('/icon.png')) cache.set('/favicon.ico', cache.get('/icon.png'));
 
 
 /* 2026-11-08: @noble/curves + @noble/hashes for the fly's in-browser wallet, served ONLY if each file's sha256 matches
