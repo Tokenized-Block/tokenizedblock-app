@@ -113,7 +113,7 @@
 .feed li.old{opacity:0}.feed li{pointer-events:auto}.feed .xs{margin-left:8px;border:1px solid var(--ligne);border-radius:6px;padding:0 6px;color:#f2fbff;text-decoration:none;font-size:11px}.feed .xs:hover{background:#1f5bff;border-color:#1f5bff}.feed b{font-weight:700}.feed small{color:var(--doux);margin-left:6px}
 @keyframes feedIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.feed li{animation:none}}
-@media (max-width:760px){.feed{top:auto;bottom:64px;width:calc(100vw - 24px)}.feed li:nth-child(n+4){display:none}}
+@media (max-width:760px){.feed{top:auto;bottom:84px;width:calc(100vw - 24px)}.feed li:nth-child(n+4){display:none}}
 </style>
 </head>
 <body>
@@ -456,9 +456,9 @@ function shareUrl(e) {
   const url = 'https://tokenizedblock.space/life-block/' + (b ? '?focus=' + encodeURIComponent(b.sym) : '');
   return 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
 }
-function focusFromFeed(e) { if (e.i < 0) return; lockI = e.i;
-  if (e.at) { followI = -1; $('#follow').value = '-1'; aim = { x: e.at[0], y: e.at[1], z: Math.max(view.z, 10) }; } /* where the action happened */
-  else { followI = e.i; $('#follow').value = String(e.i); view.z = Math.max(view.z, 5); } }
+function focusFromFeed(e) { if (e.i < 0) return; lockI = e.i; shot = null; if (innerWidth < 760) setPanel(false); /* a phone: the panel would hide the flight */
+  if (e.at) { followI = -1; $('#follow').value = '-1'; aim = { x: e.at[0], y: e.at[1], z: Math.max(view.z, 6) }; } /* where the action happened */
+  else { followI = e.i; $('#follow').value = String(e.i); const c = cluster(e.i); aim = c ? { x: c[0], y: c[1], z: Math.max(view.z, 5) } : null; } }
 function txLink(e) { const a = document.createElement('a'); a.className = 'xs'; a.href = 'https://basescan.org/tx/' + e.tx; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'tx'; a.title = 'The payment on Basescan'; return a; }
 function shareLink(e) { const a = document.createElement('a'); a.className = 'xs'; a.href = shareUrl(e); a.target = '_blank'; a.rel = 'noopener'; a.textContent = '𝕏 share'; a.title = 'Share this moment on X'; return a; }
 /* a line for the visitor's own confirmed action (a bet, a claim): it is not a game fact, so it lives only in this browser */
@@ -467,9 +467,21 @@ function feedNote(text, tx, i) {
   if (tx) li.append(txLink({ tx })); $('#feed').prepend(li); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500);
   setTimeout(() => { li.classList.add('old'); setTimeout(() => li.remove(), 700); }, 15000);
 }
+const crownSeen = new Map();
 function killFeed(evs) {
   const ol = $('#feed');
   for (const e of evs) {
+    if (e.type === 'crown' && e.from >= 0) {
+      const k = Math.min(e.i, e.from) + ':' + Math.max(e.i, e.from), p = crownSeen.get(k);
+      if (p && e.block - p.block < 300 && p.li && p.li.isConnected) { p.n++; p.block = e.block; p.li.firstChild.textContent = ''; p.li.querySelector('.cw').innerHTML = sym(e.i) + ' and ' + sym(e.from) + ' fight for the crown · ' + p.n + ' swaps · ' + sym(e.i) + ' wears it'; p.e.i = e.i; continue; }
+      const li = document.createElement('li'); li.style.setProperty('--c', colours[e.i]); const ev = { ...e };
+      li.innerHTML = '<span class="cw">' + feedText(e) + '</span><small>#' + e.block.toLocaleString('en-US') + '</small>'; li.append(shareLink(e));
+      li.addEventListener('pointerdown', (x) => { if (!x.target.closest('a')) focusFromFeed(ev); }); li.style.cursor = 'pointer';
+      li.addEventListener('mouseenter', () => li.classList.add('hold')); li.addEventListener('mouseleave', () => li.classList.remove('hold'));
+      crownSeen.set(k, { block: e.block, n: 1, li, e: ev }); ol.prepend(li);
+      const fade = () => { if (li.classList.contains('hold')) { setTimeout(fade, 1500); return; } li.classList.add('old'); setTimeout(() => li.remove(), 700); }; setTimeout(fade, 12000);
+      continue;
+    }
     if (e.type === 'feast') {
       const k = Math.min(e.i, e.v) + ':' + Math.max(e.i, e.v), p = pairSeen.get(k);
       if (p && e.block - p.block < 300) { p.n += e.n; if (p.li && p.li.isConnected) p.li.querySelector('.tot').textContent = ' · ' + p.n + ' cells traded so far'; continue; }
@@ -499,7 +511,8 @@ function directorWatch(entries, evs) {
   if (!director || followI >= 0) return;
   const now = performance.now(), busy = shot && now < shot.until - 1200;
   const WHY = { bloom: ' blooms', wall: ' builds a wall', fleet: ' sends a fleet', fort: ' builds a fort', gun: ' builds a gun', hunt: ' hunts', rush: ' rushes', revenge: ' takes revenge', eater: ' sets an eater', chase: ' gives chase' };
-  for (const l of entries) if (WHY[l.g] && l.at && !busy) { shot = { x: l.at[0], y: l.at[1], z: 7, until: now + 3500, why: world.blocks[l.i].sym + WHY[l.g] }; return; }
+  for (const l of entries) if (WHY[l.g] && l.at && !busy) { const c = cluster(l.i); if (!c) continue; const d = Math.hypot(l.at[0] - c[0], l.at[1] - c[1]);
+    shot = { x: (l.at[0] + c[0]) / 2, y: (l.at[1] + c[1]) / 2, z: Math.max(2.5, Math.min(6, Math.min(innerWidth, innerHeight) / (d + 60))), until: now + 3500, why: world.blocks[l.i].sym + WHY[l.g] }; return; }
   for (const e of evs) if ((e.type === 'crown' || e.type === 'feast') && !busy) { const c = cluster(e.type === 'feast' ? e.v : e.i); if (c) { shot = { x: c[0], y: c[1], z: 5, until: now + 3500, why: feedText(e).replace(/<[^>]+>/g, '') }; return; } }
 }
 /* ── hover: the faction under the cursor, read from the cells around it ── */
@@ -696,7 +709,8 @@ function panel() {
     return '<div>#' + l.block.toLocaleString('en-US') + ' <b>' + world.blocks[l.i].sym + '</b> reacts' + (why ? ' to ' + why : '') + ': ' + SAYS[l.g] + '</div>';
   }).join('');
 }
-$('#ranks').addEventListener('pointerdown', (e) => { const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; aim = null; shot = null; $('#follow').value = String(followI); view.z = Math.max(view.z, 4); });
+$('#ranks').addEventListener('pointerdown', (e) => { const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; shot = null; if (innerWidth < 760) setPanel(false);
+  { const c = cluster(followI); aim = c ? { x: c[0], y: c[1], z: Math.max(view.z, 4) } : null; } $('#follow').value = String(followI); view.z = Math.max(view.z, 4); });
 
 /* ── controls ── */
 $('#play').onclick = () => { playing = !playing; $('#play').textContent = playing ? '❚❚ Pause' : '▶ Play'; $('#play').classList.toggle('on', playing); };
@@ -933,7 +947,11 @@ if (CM) { $('#cmBet').onclick = cmBet; $('#cmClaim').onclick = cmClaim; $('#cmFi
   $('#cmMinus').onclick = () => step(-1); $('#cmPlus').onclick = () => step(1); $('#cmAmt').oninput = cmCost;
   cmRefresh().then(() => cmMine(false)); setInterval(cmRefresh, 20000); }
 $('#hudBet').onclick = () => { setPanel(true); const c = $('#cmCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-$('#helpBtn').onclick = () => { const h = $('#helpBox'); h.hidden = !h.hidden; $('#helpBtn').setAttribute('aria-expanded', String(!h.hidden)); };
+const setHelp = (open) => { $('#helpBox').hidden = !open; $('#helpBtn').setAttribute('aria-expanded', String(open)); };
+$('#helpBtn').onclick = (e) => { e.stopPropagation(); setHelp($('#helpBox').hidden); };
+$('#helpBox').addEventListener('click', (e) => { if (!e.target.closest('a')) setHelp(false); });
+cv.addEventListener('pointerdown', () => setHelp(false));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') setHelp(false); });
 $('#addQ').oninput = listCandidates; $('#addPay').onclick = pay; $('#addClose').onclick = () => $('#addDlg').close();
 $('#speed').onchange = (e) => { perSecond = Number(e.target.value); };
 if (live) { $('#step').hidden = true; $('#speed').innerHTML = '<option value="5" selected>Chain speed · 5 blocks/s</option><option value="25">Catch up ×5</option><option value="100">Catch up ×20</option><option value="2000">Catch up max</option>'; $('#speed').title = 'Live: the game rides the chain at 5 blocks/s; after a rewind or a reload it catches up at this speed'; $('#verify').textContent = 'Verify: replay the public journal'; $('#verifyLine').textContent = 'The season\'s facts are public: replaying them with this engine from the season\'s first block must give the same fingerprint.'; }
@@ -976,17 +994,21 @@ $('#glow').onclick = () => { glow = !glow; $('#glow').classList.toggle('on', glo
 $('#trails').onclick = () => { showTrails = !showTrails; trails.clear(); $('#trails').classList.toggle('on', showTrails); };
 let verifyStop = false;
 const verifyClick = async () => {
-  const goal = world.gen, want = world.hash, bar = $('#progress i'); $('#verify').disabled = true;
+  verifyStop = false; const goal = world.gen, want = world.hash, bar = $('#progress i'); $('#verify').disabled = true;
   let w2;
   if (live) {
     /* the live check: the season's first players + the public journal, replayed here from the season's first block */
+    verifyStop = false; { const vb = $('#verify'); vb.disabled = false; vb.dataset.label = vb.dataset.label || vb.textContent; vb.textContent = 'Stop the replay'; vb.onclick = () => { verifyStop = true; }; }
     $('#verifyLine').textContent = 'Reading the public journal…';
-    const lines = (await (await fetch('/api/life/journal', { cache: 'no-store' })).text()).split('\n').filter(Boolean).map((x) => JSON.parse(x));
+    const resp = await fetch('/api/life/journal', { cache: 'no-store' }), total = Number(resp.headers.get('content-length')) || 0, rd = resp.body.getReader(), parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('#verifyLine').textContent = 'Reading the public journal… ' + (got / 1e6).toFixed(1) + (total ? ' / ' + (total / 1e6).toFixed(1) : '') + ' MB'; if (verifyStop) { rd.cancel(); break; } }
+    if (verifyStop) { const vb = $('#verify'); vb.textContent = vb.dataset.label; vb.onclick = verifyClick; $('#verifyLine').textContent = 'Stopped while reading the journal: nothing was checked.'; return; }
+    const lines = new TextDecoder().decode(await new Blob(parts).arrayBuffer()).split('\n').filter(Boolean).map((x) => JSON.parse(x));
     w2 = E.createLiveWorld(world.blocks.filter((b) => !b.joinedAt).map(({ i, home, ...b }) => b), live.season.de, live.season.salt || '', live.season.boss || null);
     const upTo = live.season.de + goal - 1; E.appendFacts(w2, lines.filter((x) => x.bloc <= upTo), upTo);
   } else w2 = E.createWorld(data);
   const de = live ? live.season.de : data.de;
-  verifyStop = false; const vb = $('#verify'), label = vb.textContent; vb.disabled = false; vb.textContent = 'Stop the replay'; vb.onclick = () => { verifyStop = true; };
+  const vb = $('#verify'), label = vb.dataset.label || vb.textContent; vb.disabled = false; vb.textContent = 'Stop the replay'; vb.onclick = () => { verifyStop = true; };
   const tv0 = performance.now(), g0 = w2.gen;
   while (w2.gen < goal && !verifyStop) { const t1 = performance.now(); while (w2.gen < goal && performance.now() - t1 < 30) E.stepWorld(w2); bar.style.width = (100 * w2.gen / goal).toFixed(1) + '%';
     const per = (performance.now() - tv0) / Math.max(1, w2.gen - g0), leftS = Math.round(per * (goal - w2.gen) / 1000 * 1.15); /* x1.15: the replay shares the page with the live game */
