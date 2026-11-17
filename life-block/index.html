@@ -715,7 +715,7 @@ function panel() {
   }).join(''); }
 }
 
-{ const p = document.querySelector('.panel'), mark = () => { panelTouchAt = performance.now(); }; p.addEventListener('touchstart', mark, { passive: true }); p.addEventListener('scroll', mark, { passive: true }); }
+{ const p = document.querySelector('.panel'), mark = () => { panelTouchAt = performance.now(); }; p.addEventListener('touchstart', mark, { passive: true }); p.addEventListener('scroll', mark, { passive: true }); p.addEventListener('pointermove', mark, { passive: true }); p.addEventListener('pointerdown', mark, { passive: true }); } /* Grok game467: freeze the whole panel, any pointer movement in it, not only the rows */
 $('#log').addEventListener('pointerenter', () => { logHeld = true; }); $('#log').addEventListener('pointerleave', () => { logHeld = false; });
 $('#log').addEventListener('touchend', () => setTimeout(() => { logHeld = false; }, 400), { passive: true });
 $('#log').addEventListener('pointerdown', (e) => { const d = e.target.closest('.lg'); if (!d) return; logHeld = true;
