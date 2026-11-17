@@ -369,7 +369,7 @@ function headerLines() {
     const S = live.season, left = Math.max(0, S.end - world.chainBlock) * 0.2, h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60);
     $('#liveTag').hidden = false;
     $('#seasonPill').hidden = false; $('#seasonPill').innerHTML = 'Season · ends in <b></b>'; $('#seasonPill b').textContent = h + ' h ' + String(m).padStart(2, '0') + ' min';
-    $('#replayLine').textContent = 'Live season · ' + world.blocks.length + ' blocks · started at Base block ' + S.de.toLocaleString('en-US') + ' · ends in ' + h + ' h ' + String(m).padStart(2, '0') + ' min.';
+    $('#replayLine').textContent = 'Live season ' + (S.id || '') + ' · ' + world.blocks.length + ' blocks · started at Base block ' + S.de.toLocaleString('en-US') + ' · ends in ' + h + ' h ' + String(m).padStart(2, '0') + ' min.';
     $('#modeLine').innerHTML = '<a href="?replay">Watch the 2-hour replay</a> · <a href="/api/life/journal" target="_blank" rel="noopener">public journal</a>' + (S.hashes && S.hashes.length ? ' · last hourly hash <span class="hash">' + S.hashes[S.hashes.length - 1].hash.slice(0, 16) + '</span>' : '');
   } else {
     $('#replayLine').textContent = 'Replay of ' + world.blocks.length + ' tokenized stocks on Base, blocks ' + data.de.toLocaleString('en-US') + ' → ' + data.a.toLocaleString('en-US') + ' (2 hours, ' + data.faits.length.toLocaleString('en-US') + ' transfers read on chain).';
