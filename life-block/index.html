@@ -55,6 +55,20 @@
 .lk{white-space:nowrap;margin-right:10px}.lk i{display:inline-block;vertical-align:-2px;margin-right:5px;border-radius:50%}
 .lkFlash{width:9px;height:9px;border:1.5px solid #f2fbff;opacity:.8}.lkSeed{width:6px;height:6px;background:#3ddc97;box-shadow:0 0 6px #3ddc97}
 .add{background:#1f5bff;color:#fff;border-color:#1f5bff;font-weight:700}
+/* crown market v2 (Phil 2026-11-17 "un meilleur UI") */
+.cmTop{display:flex;justify-content:space-between;align-items:center;gap:8px}.cmTop h2{margin:0}
+.cmPill{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--ligne);color:var(--accent)}
+.cmStats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 6px}.cmStats div{background:rgba(255,255,255,.03);border:1px solid var(--ligne);border-radius:12px;padding:8px 10px}
+.cmStats small{display:block;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.cmStats b{font-size:18px}
+.cmBar{height:6px;border-radius:3px;background:var(--ligne);overflow:hidden;margin-bottom:10px}.cmBar i{display:block;height:100%;width:0;background:var(--accent);transition:width .6s}
+.cmBar.shut i{background:#5b6f78}
+.cmLbl{display:block;font-size:12px;color:var(--doux);margin:2px 0 4px}.cmWide{width:100%;box-sizing:border-box}
+.cmAmtRow{display:flex;align-items:center;gap:6px;margin:8px 0}.cmAmtRow button{width:38px;padding:6px 0;font-weight:700}
+.cmAmtRow input{width:56px;text-align:center}.cmAmtRow span{color:var(--doux);font-size:13px;flex:1;text-align:right}
+.cmMine{margin-top:12px;padding-top:10px;border-top:1px solid var(--ligne)}.cmSmall{font-size:12px;padding:4px 10px}
+.cmList{list-style:none;margin:8px 0;padding:0;max-height:180px;overflow:auto}.cmList li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
+.cmList li em{font-style:normal;color:var(--doux)}.cmList li.win em{color:#6ff0a3}.cmList li.ref em{color:var(--accent)}
+.cmHow{margin-top:10px}.cmHow summary{cursor:pointer;color:var(--doux);font-size:13px}
 .addDlg{background:#081218;color:#f2fbff;border:1px solid var(--ligne);border-radius:16px;width:min(440px,calc(100vw - 32px));padding:16px}
 .addDlg::backdrop{background:rgba(0,0,0,.6)}
 .addDlg input{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;border:1px solid var(--ligne);background:#04090c;color:#f2fbff;font-size:14px;margin:6px 0}
@@ -199,12 +213,21 @@
     </details>
   </div>
   <div class="card" id="cmCard" hidden>
-    <h2>Crown market</h2>
-    <p class="sub" id="cmLine">Who wears the crown at the end of this round? Bets in TBLOCK, open in the first half of each 10-minute round.</p>
-    <div class="row" style="margin-top:6px"><select id="cmPick" title="The block you bet on"></select><input id="cmAmt" type="number" min="1" step="1" value="1" title="How many minimum bets" style="width:64px"><button id="cmBet" class="add">Bet</button></div>
-    <div class="row" style="margin-top:6px"><button id="cmClaim">Claim my rounds</button></div>
+    <div class="cmTop"><h2>Crown market</h2><span class="cmPill" id="cmRound">Round …</span></div>
+    <p class="sub" id="cmLine">Who wears the 👑 when this 10-minute round ends? Bet in TBLOCK during its first half.</p>
+    <div class="cmStats"><div><small>Pot</small><b id="cmPot">…</b></div><div><small id="cmClockLbl">Bets close in</small><b id="cmClock">…</b></div></div>
+    <div class="cmBar" title="Betting window"><i id="cmBarFill"></i></div>
+    <label class="cmLbl" for="cmPick">Your pick</label>
+    <select id="cmPick" class="cmWide" title="The block you bet on"></select>
+    <div class="cmAmtRow"><button id="cmMinus" aria-label="One less">−</button><input id="cmAmt" type="number" min="1" step="1" value="1" title="How many minimum bets" inputmode="numeric"><button id="cmPlus" aria-label="One more">+</button><span id="cmCost">× $0.50</span></div>
+    <button id="cmBet" class="add cmWide">Bet</button>
     <p class="sub" id="cmMsg" aria-live="polite"></p>
-    <p class="sub">Winners share the pot, 5 % goes to the holders' vault. A result can be challenged for 6 min (bond: the larger of $5 or 10 % of the pot): a challenged round is refunded. No result in time: refunded. Bets can be lost.</p>
+    <div class="cmMine">
+      <div class="cmTop"><b>Your rounds</b><button id="cmFind" class="cmSmall">Find my rounds</button></div>
+      <ul id="cmList" class="cmList"><li class="sub">Connect your wallet to see every round you bet on, won, or can get refunded.</li></ul>
+      <button id="cmClaim" class="add cmWide" hidden>Claim</button>
+    </div>
+    <details class="cmHow"><summary>How it pays</summary><p class="sub">Winners share the pot, 5 % goes to the holders' vault. A result can be challenged for 6 min (bond: the larger of $5 or 10 % of the pot): a challenged round is refunded. No result in time: refunded. Nobody on the winner: everyone is refunded. Bets can be lost. What you can claim waits on the contract with no time limit.</p></details>
   </div>
   <div class="card">
     <h2>Add your block</h2>
@@ -391,13 +414,15 @@ function advance(n) {
     if (world.gen % 100 === 0) { snaps.push(E.snapshot(world)); if (snaps.length > 80) snaps.shift(); }
   }
 }
+let catchingUp = false;
 function loop(t) {
   const dt = Math.min(0.25, (t - lastT) / 1000); lastT = t;
   /* live: chain speed, faster when the page is behind the last block read (it catches up, then rides the chain) */
-  if (live) { const behind = world.data.a - world.chainBlock + 1, chosen = Number($('#speed').value) || 5; perSecond = behind > 60 ? Math.max(chosen, Math.min(2000, behind * 2)) : behind > 1 ? Math.max(5, chosen) : 5; }
+  if (live) { const behind = world.data.a - world.chainBlock + 1, chosen = Number($('#speed').value) || 5; catchingUp = behind > 600;
+    perSecond = catchingUp ? Math.max(chosen, Math.min(2000, behind * 2)) : Math.min(60, Math.max(2, behind / 10)); }
   if (playing) { acc += dt * perSecond; const n = Math.floor(acc); acc -= n; const t1 = performance.now(); let done = 0; while (done < n && performance.now() - t1 < 22) { advance(1); done++; } if (done < n) acc = 0;
     /* the speed shown is the one measured, not the one asked for */
-    rateGens += done; if (t - rateT > 1000) { rate = rateGens * 1000 / (t - rateT); rateGens = 0; rateT = t; } }
+    rateGens += done; if (t - rateT > 1000) { const inst = rateGens * 1000 / (t - rateT); rate = rate ? rate * 0.6 + inst * 0.4 : inst; rateGens = 0; rateT = t; } }
   if (aim) { view.x += (aim.x - view.x) * 0.14; view.y += (aim.y - view.y) * 0.14; view.z += (aim.z - view.z) * 0.14; if (Math.abs(aim.x - view.x) < 0.05 && Math.abs(aim.y - view.y) < 0.05 && Math.abs(aim.z - view.z) < 0.05) aim = null; }
   else if (followI >= 0) { const c = cluster(followI); if (c) { view.x += (c[0] - view.x) * 0.08; view.y += (c[1] - view.y) * 0.08; } }
   else if (director && shot) { view.x += (shot.x - view.x) * 0.06; view.y += (shot.y - view.y) * 0.06; view.z += (shot.z - view.z) * 0.05; if (t > shot.until) shot = null; }
@@ -535,17 +560,26 @@ function centroid(i) {
 }
 
 /* ── MINIMAP (video-game style): the whole map at a glance; the frame is what the screen shows ── */
-const mini = $('#mini'), mctx = mini.getContext('2d'); let miniScale = 1, miniLast = 0;
+const mini = $('#mini'), mctx = mini.getContext('2d'); let miniScale = 1, miniLast = 0, miniR = 60;
+function miniRadius() {
+  let R = 60; for (const b of world.blocks) R = Math.max(R, Math.hypot(b.home[0], b.home[1]) + 40);
+  const d = []; let n = 0; for (const key of world.cells.keys()) { if (n++ % 7) continue; d.push(Math.max(Math.abs(E.kx(key)), Math.abs(E.ky(key)))); } /* a sample is enough */
+  if (d.length) { d.sort((a, b) => a - b); R = Math.max(R, d[Math.floor(d.length * 0.98)] + 20); }
+  return R;
+}
 function drawMini(W, H, z, ox, oy) {
   const now = performance.now(); if (now - miniLast < 250 || !mini.clientWidth) return; /* position:fixed has no offsetParent: the width tells if it is shown */ miniLast = now;
-  let R = 60; for (const b of world.blocks) R = Math.max(R, Math.hypot(b.home[0], b.home[1]) + 40);
+  const R = miniRadius(); miniR = R;
   const S = mini.width, k = S / (2 * R); miniScale = k; mctx.clearRect(0, 0, S, S);
+  for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.25)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
   for (const [key, o] of world.cells) { const x = (E.kx(key) + R) * k, y = (E.ky(key) + R) * k; if (x < 0 || y < 0 || x > S || y > S) continue; mctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; mctx.fillRect(x, y, 1.5, 1.5); }
   if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3, 0, 7); mctx.fill(); } }
-  const x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k; mctx.strokeStyle = '#35d3f0'; mctx.lineWidth = 1; mctx.strokeRect(x0, y0, (W / z) * k, (H / z) * k);
+  let fw = Math.max(4, (W / z) * k), fh = Math.max(4, (H / z) * k), x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k;
+  x0 = Math.min(S - 2, Math.max(1 - fw + 2, x0)); y0 = Math.min(S - 2, Math.max(1 - fh + 2, y0));
+  mctx.strokeStyle = '#35d3f0'; mctx.lineWidth = 1.5; mctx.strokeRect(x0, y0, fw, fh);
 }
-mini.addEventListener('click', (e) => { const r = mini.getBoundingClientRect(); let R = 60; for (const b of world.blocks) R = Math.max(R, Math.hypot(b.home[0], b.home[1]) + 40);
-  view.x = (e.clientX - r.left) / miniScale - R; view.y = (e.clientY - r.top) / miniScale - R; followI = -1; lockI = -1; $('#follow').value = '-1'; });
+mini.addEventListener('click', (e) => { const r = mini.getBoundingClientRect(), R = miniR, css = mini.width / r.width; /* the canvas is drawn at 150 px, shown at its CSS size */
+  view.x = (e.clientX - r.left) * css / miniScale - R; view.y = (e.clientY - r.top) * css / miniScale - R; aim = null; shot = null; followI = -1; lockI = -1; $('#follow').value = '-1'; });
 /* ── drawing ── */
 function draw(t) {
   const W = innerWidth, H = innerHeight, z = view.z, ox = W / 2 - view.x * z, oy = H / 2 - view.y * z;
@@ -629,7 +663,8 @@ function panel() {
   $('#sBlock').textContent = world.chainBlock.toLocaleString('en-US');
   $('#sTime').textContent = when(world.chainBlock).toISOString().slice(11, 19) + ' UTC';
   $('#sCells').textContent = world.cells.size.toLocaleString('en-US');
-  $('#sRate').textContent = playing ? rate.toFixed(0) + ' / s' : 'paused';
+  $('#sRate').textContent = playing ? rate.toFixed(0) + ' / s' + (live ? (catchingUp ? ' ⏩' : '') : '') : 'paused';
+  $('#sRate').title = live ? (catchingUp ? 'Catching up with the chain after a reload or a rewind' : 'Riding the chain: about 5 blocks a second, one generation per Base block') : 'Generations per second, measured';
   if (world.gen > 0) $('#tiles').classList.remove('sk');
   $('#sNeutral').textContent = rk.neutral.toLocaleString('en-US');
   $('#sHash').textContent = world.hash;
@@ -687,7 +722,11 @@ async function cmRefresh() {
     const r = Math.floor((head - G) / RB), start = G + r * RB, open = head < start + RB / 2;
     const R = await pubCall(CM, sel('rounds(uint256)') + w32(r)), pot = BigInt('0x' + R.slice(2, 66));
     const left = open ? (start + RB / 2 - head) * 0.2 : (start + RB - head) * 0.2;
-    $('#cmLine').textContent = 'Round ' + r + ' · pot ' + tb(pot) + ' TBLOCK · ' + (open ? 'bets close in ' + Math.ceil(left / 60) + ' min' : 'bets closed, the round ends in ' + Math.ceil(left / 60) + ' min');
+    $('#cmRound').textContent = 'Round ' + r; $('#cmPot').textContent = tb(pot) + ' TBLOCK';
+    $('#cmClockLbl').textContent = open ? 'Bets close in' : 'Round ends in'; $('#cmClock').textContent = Math.max(0, Math.ceil(left / 60)) + ' min';
+    $('#cmLine').textContent = open ? 'Who wears the 👑 when round ' + r + ' ends? Bet in TBLOCK now.' : 'Bets for round ' + r + ' are closed. The next round opens in ' + Math.max(1, Math.ceil(left / 60)) + ' min.';
+    document.querySelector('.cmBar').classList.toggle('shut', !open); $('#cmBarFill').style.width = (open ? Math.max(0, Math.min(100, 100 * (1 - (head - start) / (RB / 2)))) : 0) + '%';
+    try { cmMin = BigInt(await pubCall(CM, sel('minBet()'))); cmCost(); } catch { /* the cost line keeps "× $0.50" */ }
     const betable = open && start + RB / 2 - head >= BET_MARGIN_BLOCKS; /* same 30 s margin as the click and the clock (no 1 s re-enable) */
     $('#cmBet').disabled = !betable; cmInfo = { r, open: betable, min: Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
     /* Grok's paid test: the 👑 in this list was the crown at the FIRST read (MSTRc while the game bar said HSAIc), and the default
@@ -726,15 +765,59 @@ async function cmBet() {
       : /TooLow/.test(t) ? 'The bet is under the minimum: raise it and try again. The bet was not taken.'
       : lisible(e); cmRefresh(); }
 }
+/* ── YOUR ROUNDS (Grok's claim test 2026-11-17): "Claim my rounds" looked at the last 12 rounds only, so Grok's refund of round 41
+   was invisible at round 85, and so is everything of a player who comes back after 2 hours. The wallet's own Bet logs (bettor is
+   indexed) give EVERY round it bet on, from the market's genesis; each is then read with payable_ / claimed / rounds. ── */
+const LOGS_RPC = 'https://base-rpc.publicnode.com', LOGS_SPAN = 50000; /* publicnode answers eth_getLogs up to 50,000 blocks (measured); mainnet.base.org refused them */
+const BET_T0 = '0x' + keccak256Hex(new TextEncoder().encode('Bet(uint256,address,address,uint256)')).replace(/^0x/, '');
+let cmMin = 0n, cmClaimable = [];
+function cmCost() { const k = BigInt(Math.max(1, Math.floor(Number($('#cmAmt').value) || 1))); $('#cmCost').textContent = '× $0.50 = $' + (Number(k) / 2).toFixed(2) + (cmMin ? ' ≈ ' + tb(cmMin * k) + ' TBLOCK' : ''); }
+async function myBets(me) {
+  const head = await pubHead(), G = CROWN_MARKET_DEPLOIEMENT.genesis, jobs = [];
+  for (let a = G; a <= head; a += LOGS_SPAN) jobs.push(fetch(LOGS_RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ address: CM, fromBlock: '0x' + a.toString(16), toBlock: '0x' + Math.min(head, a + LOGS_SPAN - 1).toString(16), topics: [BET_T0, null, '0x' + wa(me)] }] }) }).then((x) => x.json()));
+  const out = new Map();
+  for (const j of await Promise.all(jobs)) {
+    if (j.error || !Array.isArray(j.result)) throw new Error('history not read: ' + JSON.stringify(j.error || {}).slice(0, 80)); /* a missing slice is an error, never "nothing" */
+    for (const l of j.result) { const r = parseInt(l.topics[1], 16), blk = ('0x' + l.topics[3].slice(26)).toLowerCase(), amt = BigInt(l.data.slice(0, 66)); const e = out.get(r) || { r, on: new Map(), total: 0n }; e.on.set(blk, (e.on.get(blk) || 0n) + amt); e.total += amt; out.set(r, e); }
+  }
+  return [...out.values()].sort((a, b) => b.r - a.r);
+}
+const symOf = (adr) => { const b = world.blocks.find((x) => x.adr.toLowerCase() === String(adr).toLowerCase()); return b ? b.sym : String(adr).slice(0, 6) + '…'; };
+const isClaimed = async (r, me) => BigInt(await pubCall(CM, sel('claimed(uint256,address)') + w32(r) + wa(me))) !== 0n;
+async function cmMine(ask) {
+  const ul = $('#cmList'), btn = $('#cmClaim'), eth = window.ethereum;
+  if (!eth) { if (ask) ul.innerHTML = '<li class="sub">No wallet in this browser: open this page in the Base app or a wallet browser.</li>'; return; }
+  let me; try { [me] = await eth.request({ method: ask ? 'eth_requestAccounts' : 'eth_accounts' }); } catch (e) { if (ask) $('#cmMsg').textContent = lisible(e); return; }
+  if (!me) return; /* not connected yet and not asked: keep the invitation */
+  ul.innerHTML = '<li class="sub">Reading your rounds since the market opened…</li>';
+  try {
+    const bets = await myBets(me), cur = cmRefresh.r || 0; cmClaimable = []; let due = 0n;
+    if (!bets.length) { ul.innerHTML = '<li class="sub">This wallet has not bet on the crown market yet.</li>'; btn.hidden = true; return; }
+    const rows = await Promise.all(bets.map(async (b) => {
+      const [p, R] = await Promise.all([pubCall(CM, sel('payable_(uint256,address)') + w32(b.r) + wa(me)), pubCall(CM, sel('rounds(uint256)') + w32(b.r))]);
+      const amount = BigInt(p.slice(0, 66)), refund = BigInt('0x' + p.slice(66, 130)) === 1n, state = Number(BigInt('0x' + R.slice(66, 130))), winner = ('0x' + R.slice(154, 194)).toLowerCase();
+      const picks = [...b.on.keys()].map(symOf).join(' + ');
+      let txt, cls = '';
+      if (amount > 0n) { txt = (refund ? 'refund ' : 'won ') + tb(amount) + ' TBLOCK'; cls = refund ? 'ref' : 'win'; cmClaimable.push(b.r); due += amount; }
+      else if (b.r >= cur) txt = 'in play';
+      else if (await isClaimed(b.r, me)) txt = 'claimed ✓'; /* a prize or refund already taken reads as zero: say claimed, never lost */
+      else if (state === 0) txt = 'waiting for the result';
+      else if (state === 1 && b.on.has(winner)) { txt = 'won · claimable after the 6-min challenge'; cls = 'win'; }
+      else if (state === 1) txt = 'lost · ' + symOf(winner) + ' won';
+      else txt = 'challenged · refund pending';
+      return '<li class="' + cls + '"><span>Round ' + b.r + ' · ' + picks + ' · ' + tb(b.total) + '</span><em>' + txt + '</em></li>';
+    }));
+    ul.innerHTML = rows.join('');
+    btn.hidden = !cmClaimable.length; btn.textContent = 'Claim ' + tb(due) + ' TBLOCK (' + cmClaimable.length + ' round' + (cmClaimable.length > 1 ? 's' : '') + ')';
+  } catch (e) { ul.innerHTML = '<li class="sub">Your rounds could not be read just now. Nothing is lost: what you can claim waits on the contract. Try again.</li>'; btn.hidden = true; console.warn('crown market history:', e); }
+}
 async function cmClaim() {
   try {
-    const eth = window.ethereum; if (!eth) { $('#cmMsg').textContent = 'No wallet in this browser.'; return; }
-    const [me] = await eth.request({ method: 'eth_requestAccounts' }); const calls = [];
-    for (let r = Math.max(0, (cmRefresh.r || 0) - 12); r <= (cmRefresh.r || 0); r++) { const p = await pubCall(CM, sel('payable_(uint256,address)') + w32(r) + wa(me)); if (BigInt('0x' + p.slice(2, 66)) > 0n) calls.push({ to: CM, data: sel('claim(uint256)') + w32(r), value: '0x0' }); }
-    if (!calls.length) { $('#cmMsg').textContent = 'Nothing to claim in the last 12 rounds (a result can still be in its challenge window).'; return; }
-    const s = await cmSend(calls, 'claim ' + calls.length + ' round' + (calls.length > 1 ? 's' : ''));
-    if (s && s.ok) feedNote('💰 You claimed ' + calls.length + ' round' + (calls.length > 1 ? 's' : '') + ' of the crown market', s.tx, -1); /* the line game455's commit announced but did not add */
-  } catch (e) { $('#cmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet: nothing was sent.' : 'Not done: ' + String(e && e.message || e).slice(0, 120); }
+    if (!cmClaimable.length) return cmMine(true);
+    const rs = [...cmClaimable], s = await cmSend(rs.map((r) => ({ to: CM, data: sel('claim(uint256)') + w32(r), value: '0x0' })), 'claim round' + (rs.length > 1 ? 's ' : ' ') + rs.join(', '));
+    if (s && s.ok) feedNote('💰 You claimed round' + (rs.length > 1 ? 's ' : ' ') + rs.join(', ') + ' of the crown market', s.tx, -1);
+    cmMine(false);
+  } catch (e) { $('#cmMsg').textContent = lisible(e); }
 }
 /* ── the payment (game431): approve exactly the entry, then LifeEntry.enter(block, that amount), from the visitor's own wallet ── */
 const LE = LIFE_ENTRY_DEPLOIEMENT.adresse, LR = LIFE_REVIVE_DEPLOIEMENT.adresse, TBLOCK_ADR = TBLOCK_ECO; /* from economie.js, never retyped */
@@ -814,7 +897,10 @@ function pick(c) {
 async function readPrices() { try { const [e, r] = await Promise.all([LE ? pubCall(LE, sel('entryPrice()')) : null, LR ? pubCall(LR, sel('entryPrice()')) : null]); prices = { enter: e ? tb(e) : null, revive: r ? tb(r) : null }; } catch (err) { console.warn("TBLOCK prices not read:", err && err.message); } }
 async function openAdd() { void readPrices().then(() => listCandidates()); if (candidates && !candidates.length) candidates = null; /* an empty list is read again */ $('#addDlg').showModal(); $('#addQ').focus(); listCandidates(); await loadCandidates(); listCandidates(); }
 $('#addBlock').onclick = openAdd; $('#addBlock2').onclick = openAdd; $('#addBlock3').onclick = openAdd;
-if (CM) { $('#cmBet').onclick = cmBet; $('#cmClaim').onclick = cmClaim; cmRefresh(); setInterval(cmRefresh, 20000); }
+if (CM) { $('#cmBet').onclick = cmBet; $('#cmClaim').onclick = cmClaim; $('#cmFind').onclick = () => cmMine(true);
+  const step = (d) => { const a = $('#cmAmt'); a.value = Math.max(1, Math.floor(Number(a.value) || 1) + d); cmCost(); };
+  $('#cmMinus').onclick = () => step(-1); $('#cmPlus').onclick = () => step(1); $('#cmAmt').oninput = cmCost;
+  cmRefresh().then(() => cmMine(false)); setInterval(cmRefresh, 20000); }
 $('#hudBet').onclick = () => { setPanel(true); const c = $('#cmCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 $('#helpBtn').onclick = () => { const h = $('#helpBox'); h.hidden = !h.hidden; $('#helpBtn').setAttribute('aria-expanded', String(!h.hidden)); };
 $('#addQ').oninput = listCandidates; $('#addPay').onclick = pay; $('#addClose').onclick = () => $('#addDlg').close();
