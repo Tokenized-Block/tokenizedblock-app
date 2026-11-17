@@ -468,6 +468,7 @@ function feedNote(text, tx, i) {
   setTimeout(() => { li.classList.add('old'); setTimeout(() => li.remove(), 700); }, 15000);
 }
 const crownSeen = new Map();
+$('#feed').addEventListener('pointerdown', (x) => { if (x.target.closest('a')) return; const li = x.target.closest('li'); if (li && li._e) focusFromFeed(li._e); });
 function killFeed(evs) {
   const ol = $('#feed');
   for (const e of evs) {
@@ -476,7 +477,7 @@ function killFeed(evs) {
       if (p && e.block - p.block < 300 && p.li && p.li.isConnected) { p.n++; p.block = e.block; p.li.firstChild.textContent = ''; p.li.querySelector('.cw').innerHTML = sym(e.i) + ' and ' + sym(e.from) + ' fight for the crown · ' + p.n + ' swaps · ' + sym(e.i) + ' wears it'; p.e.i = e.i; continue; }
       const li = document.createElement('li'); li.style.setProperty('--c', colours[e.i]); const ev = { ...e };
       li.innerHTML = '<span class="cw">' + feedText(e) + '</span><small>#' + e.block.toLocaleString('en-US') + '</small>'; li.append(shareLink(e));
-      li.addEventListener('pointerdown', (x) => { if (!x.target.closest('a')) focusFromFeed(ev); }); li.style.cursor = 'pointer';
+      li._e = ev; li.style.cursor = 'pointer';
       li.addEventListener('mouseenter', () => li.classList.add('hold')); li.addEventListener('mouseleave', () => li.classList.remove('hold'));
       crownSeen.set(k, { block: e.block, n: 1, li, e: ev }); ol.prepend(li);
       const fade = () => { if (li.classList.contains('hold')) { setTimeout(fade, 1500); return; } li.classList.add('old'); setTimeout(() => li.remove(), 700); }; setTimeout(fade, 12000);
@@ -486,14 +487,14 @@ function killFeed(evs) {
       const k = Math.min(e.i, e.v) + ':' + Math.max(e.i, e.v), p = pairSeen.get(k);
       if (p && e.block - p.block < 300) { p.n += e.n; if (p.li && p.li.isConnected) p.li.querySelector('.tot').textContent = ' · ' + p.n + ' cells traded so far'; continue; }
       const li = document.createElement('li'); li.style.setProperty('--c', colours[e.i]);
-      li.innerHTML = feedText(e) + '<small class="tot"></small><small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('a')) focusFromFeed(e); }); li.style.cursor = 'pointer'; ol.prepend(li);
+      li.innerHTML = feedText(e) + '<small class="tot"></small><small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li._e = e; li.style.cursor = 'pointer'; ol.prepend(li);
       li.addEventListener('mouseenter', () => li.classList.add('hold')); li.addEventListener('mouseleave', () => li.classList.remove('hold'));
       pairSeen.set(k, { block: e.block, n: e.n, li });
       const fade = () => { if (li.classList.contains('hold')) { setTimeout(fade, 1500); return; } li.classList.add('old'); setTimeout(() => li.remove(), 700); }; setTimeout(fade, 12000); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500);
       continue;
     }
     const li = document.createElement('li'); li.style.setProperty('--c', colours[e.type === 'feast' || e.type === 'crown' ? e.i : e.i]);
-    li.innerHTML = feedText(e) + '<small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('a')) focusFromFeed(e); }); li.style.cursor = 'pointer'; ol.prepend(li);
+    li.innerHTML = feedText(e) + '<small>#' + e.block.toLocaleString('en-US') + '</small>'; if (e.tx) li.append(txLink(e)); li.append(shareLink(e)); li._e = e; li.style.cursor = 'pointer'; ol.prepend(li);
     const fade = () => { if (li.classList.contains('hold')) { setTimeout(fade, 1500); return; } li.classList.add('old'); setTimeout(() => li.remove(), 700); }; setTimeout(fade, 12000); li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1500);
   }
   while (ol.children.length > 6) ol.lastChild.remove();
@@ -686,6 +687,7 @@ function draw(t) {
 /* ── panel ── */
 const SAYS = { fleet: 'sends a fleet of two fast ships', fort: 'builds a fort (a lighthouse that keeps blinking)', glider: 'launches a glider', rush: 'rushes a fast ship', colony: 'settles an outpost', hunt: 'hunts a rival', chase: 'goes for the crown', convert: 'converts rival cells', gun: 'builds a glider gun', revenge: 'strikes back', eater: 'lays an eater', spore: 'sends a spore away', bloom: 'blooms', scout: 'sends a scout ship', shield: 'sets a shield', wall: 'builds a wall', heartbeat: 'keeps a heartbeat' };
 let lastPanelGen = -1, growth = [];
+let ranksHeld = false, ranksAt = 0;
 function panel() {
   if (lastPanelGen === world.gen && playing) return; lastPanelGen = world.gen;
   const rk = E.ranking(world);
@@ -702,14 +704,16 @@ function panel() {
   $('#sNeutral').textContent = rk.neutral.toLocaleString('en-US');
   $('#sHash').textContent = world.hash;
   $('#capLine').textContent = world.stopped ? 'Stopped: ' + world.stopped + '.' : world.capped ? 'Past ' + E.CELL_CAP.toLocaleString('en-US') + ' live cells: growth gestures wait, shields go on.' : '';
-  $('#ranks').innerHTML = rk.rows.slice(0, 12).map((r, n) => '<div class="rank" data-i="' + r.i + '"><span>' + (n + 1) + '</span><img alt="" src="' + faces[r.i].src + '"><span class="sym">' + r.sym
-    + '<small>' + r.cells.toLocaleString('en-US') + ' cells' + (r.i === world.crown ? ' · 👑' : '') + '</small></span><span class="mood ' + r.mood + '">' + (NOMS_HUMEUR[r.mood] || r.mood).split(' ')[0] + '</span></div>').join('');
+  if (!ranksHeld && performance.now() - ranksAt > 1000) { ranksAt = performance.now(); $('#ranks').innerHTML = rk.rows.slice(0, 12).map((r, n) => '<div class="rank" data-i="' + r.i + '"><span>' + (n + 1) + '</span><img alt="" src="' + faces[r.i].src + '"><span class="sym">' + r.sym
+    + '<small>' + r.cells.toLocaleString('en-US') + ' cells' + (r.i === world.crown ? ' · 👑' : '') + '</small></span><span class="mood ' + r.mood + '">' + (NOMS_HUMEUR[r.mood] || r.mood).split(' ')[0] + '</span></div>').join(''); }
   $('#log').innerHTML = world.log.slice(-14).reverse().map((l) => {
     const why = l.g === 'bloom' ? l.buys + ' buys' : l.g === 'wall' ? l.sells + ' sells' : l.g === 'glider' ? (l.buys ? l.buys + ' buy' + (l.buys > 1 ? 's' : '') : 'new holders') : l.g === 'rush' ? l.buys + ' buys vs ' + l.sells + ' sells' : l.g === 'gun' ? l.buys + ' buys in one beat' : l.g === 'chase' ? 'the leader in reach' : l.g === 'hunt' || l.g === 'eater' ? 'a rival in reach' : l.g === 'spore' ? 'losing ground' : l.g === 'revenge' ? 'losing cells to a rival' : l.g === 'colony' ? l.holders + ' new holder' + (l.holders > 1 ? 's' : '') :l.g === 'shield' ? l.sells + ' sell' + (l.sells > 1 ? 's' : '') + ' vs ' + l.buys : '';
     return '<div>#' + l.block.toLocaleString('en-US') + ' <b>' + world.blocks[l.i].sym + '</b> reacts' + (why ? ' to ' + why : '') + ': ' + SAYS[l.g] + '</div>';
   }).join('');
 }
-$('#ranks').addEventListener('pointerdown', (e) => { const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; shot = null; if (innerWidth < 760) setPanel(false);
+$('#ranks').addEventListener('pointerenter', () => { ranksHeld = true; }); $('#ranks').addEventListener('pointerleave', () => { ranksHeld = false; });
+$('#ranks').addEventListener('touchend', () => setTimeout(() => { ranksHeld = false; }, 400), { passive: true });
+$('#ranks').addEventListener('pointerdown', (e) => { ranksHeld = true; const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; shot = null; if (innerWidth < 760) setPanel(false);
   { const c = cluster(followI); aim = c ? { x: c[0], y: c[1], z: Math.max(view.z, 4) } : null; } $('#follow').value = String(followI); view.z = Math.max(view.z, 4); });
 
 /* ── controls ── */
