@@ -460,7 +460,7 @@ function shareUrl(e) {
   const url = 'https://tokenizedblock.space/life-block/' + (b ? '?focus=' + encodeURIComponent(b.sym) : '');
   return 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
 }
-function focusFromFeed(e) { if (e.i < 0) return; lockI = e.i; shot = null; if (innerWidth < 760) setPanel(false); /* a phone: the panel would hide the flight */
+function focusFromFeed(e) { if (e.i < 0) return; lockI = e.i; tipOpenAt = performance.now(); shot = null; if (innerWidth < 760) setPanel(false); /* a phone: the panel would hide the flight */
   if (e.at) { followI = -1; $('#follow').value = '-1'; aim = { x: e.at[0], y: e.at[1], z: Math.max(view.z, 6) }; } /* where the action happened */
   else { followI = e.i; $('#follow').value = String(e.i); const c = cluster(e.i); aim = c ? { x: c[0], y: c[1], z: Math.max(view.z, 5) } : null; } }
 function txLink(e) { const a = document.createElement('a'); a.className = 'xs'; a.href = 'https://basescan.org/tx/' + e.tx; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'tx'; a.title = 'The payment on Basescan'; return a; }
@@ -531,14 +531,16 @@ function ownerAt(cx, cy) {
 /* the locked card's buttons: Revive opens the dialog on this block; Bet selects it in the Crown market card */
 document.addEventListener('click', (ev) => {
   const btn = ev.target.closest && ev.target.closest('#tip [data-act]'); if (!btn || lockI < 0) return;
+  if (performance.now() - tipOpenAt < 400) { ev.preventDefault(); return; } /* the tap that opened the card, not a press on it */
   const b = world.blocks[lockI];
   if (btn.dataset.act === 'revive') { openAdd().then(() => pick({ adr: b.adr, sym: b.sym, nom: b.nom || '', action: !!b.action, trades: 0, inGame: true })); }
   if (btn.dataset.act === 'close') { lockI = -1; followI = -1; $('#follow').value = '-1'; tipKey = ''; return; }
   if (btn.dataset.act === 'bet') { setPanel(true); $('#cmPick').value = b.adr; $('#cmPick').dataset.touched = '1'; $('#cmCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 });
-let tipKey = '';
+let tipKey = '', tipOpenAt = 0, tipLockSeen = -1;
 function rankOf(i) { const n = new Array(world.blocks.length).fill(0); for (const o of world.cells.values()) if (o >= 0) n[o]++; return 1 + n.filter((x, j) => x > n[i] || (x === n[i] && j < i)).length; }
 function tooltip() {
+  if (lockI !== tipLockSeen) { tipLockSeen = lockI; if (lockI >= 0) tipOpenAt = performance.now(); } /* a card just opened: its buttons wait 400 ms */
   const tip = $('#tip'), i = lockI >= 0 ? lockI : hoverI;
   if (i < 0 || (!mouse && lockI < 0)) { tip.hidden = true; tipKey = ''; return; }
   const b = world.blocks[i], p = world.players[i], rk = centroid(i), n = rk ? rk[2] : 0, nv = p.vu && p.vu.nouveaux;
@@ -723,7 +725,7 @@ $('#log').addEventListener('pointerdown', (e) => { const d = e.target.closest('.
   const i = Number(d.dataset.i); focusFromFeed(d.dataset.x !== undefined ? { i, at: [Number(d.dataset.x), Number(d.dataset.y)] } : { i }); });
 $('#ranks').addEventListener('pointerenter', () => { ranksHeld = true; }); $('#ranks').addEventListener('pointerleave', () => { ranksHeld = false; });
 $('#ranks').addEventListener('touchend', () => setTimeout(() => { ranksHeld = false; }, 400), { passive: true });
-$('#ranks').addEventListener('pointerdown', (e) => { ranksHeld = true; if (performance.now() - ranksAt < 700) return; const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; shot = null; if (innerWidth < 760) setPanel(false);
+$('#ranks').addEventListener('pointerdown', (e) => { ranksHeld = true; if (performance.now() - ranksAt < 700) return; const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; tipOpenAt = performance.now(); shot = null; if (innerWidth < 760) setPanel(false);
   { const c = cluster(followI); aim = c ? { x: c[0], y: c[1], z: Math.max(view.z, 4) } : null; } $('#follow').value = String(followI); view.z = Math.max(view.z, 4); });
 
 /* ── controls ── */
