@@ -273,7 +273,7 @@ import { TBLOCK as TBLOCK_ECO } from '../economie.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#c'), ctx = cv.getContext('2d');
-let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0, panelTouchAt = 0; const COARSE = matchMedia('(pointer: coarse)').matches;
+let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0, panelTouchAt = 0; const COARSE = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 let panelHover = false; const listsFrozen = () => panelHover || performance.now() - panelTouchAt < 3000, LIST_EVERY = COARSE ? 10000 : 1000; /* touch: a list that moves under a finger opens the wrong card; refreshed at once when the panel opens */ /* the Territory and Reactions lists: declared before the first panel() (TDZ) */
 let world = null, data = null, playing = true, perSecond = 25, acc = 0, lastT = performance.now(), showTrails = true, glow = true, followI = -1, rate = 0, rateGens = 0, rateT = performance.now();
 const view = { x: 0, y: 0, z: 3 };
@@ -719,11 +719,11 @@ function panel() {
 { const p = document.querySelector('.panel'), mark = () => { panelTouchAt = performance.now(); }; p.addEventListener('touchstart', mark, { passive: true }); p.addEventListener('scroll', mark, { passive: true }); p.addEventListener('pointermove', mark, { passive: true }); p.addEventListener('pointerdown', mark, { passive: true }); p.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') panelHover = true; }); p.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') panelHover = false; }); } /* Grok game467: freeze the whole panel, any pointer movement in it, not only the rows */
 $('#log').addEventListener('pointerenter', () => { logHeld = true; }); $('#log').addEventListener('pointerleave', () => { logHeld = false; });
 $('#log').addEventListener('touchend', () => setTimeout(() => { logHeld = false; }, 400), { passive: true });
-$('#log').addEventListener('pointerdown', (e) => { const d = e.target.closest('.lg'); if (!d) return; logHeld = true;
+$('#log').addEventListener('pointerdown', (e) => { const d = e.target.closest('.lg'); if (!d) return; logHeld = true; if (performance.now() - logAt < 700) return;
   const i = Number(d.dataset.i); focusFromFeed(d.dataset.x !== undefined ? { i, at: [Number(d.dataset.x), Number(d.dataset.y)] } : { i }); });
 $('#ranks').addEventListener('pointerenter', () => { ranksHeld = true; }); $('#ranks').addEventListener('pointerleave', () => { ranksHeld = false; });
 $('#ranks').addEventListener('touchend', () => setTimeout(() => { ranksHeld = false; }, 400), { passive: true });
-$('#ranks').addEventListener('pointerdown', (e) => { ranksHeld = true; const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; shot = null; if (innerWidth < 760) setPanel(false);
+$('#ranks').addEventListener('pointerdown', (e) => { ranksHeld = true; if (performance.now() - ranksAt < 700) return; const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; shot = null; if (innerWidth < 760) setPanel(false);
   { const c = cluster(followI); aim = c ? { x: c[0], y: c[1], z: Math.max(view.z, 4) } : null; } $('#follow').value = String(followI); view.z = Math.max(view.z, 4); });
 
 /* ── controls ── */
