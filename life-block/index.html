@@ -89,7 +89,7 @@
 /* a locked block card is DOCKED (its buttons stay reachable): bottom centre on a computer, a bottom sheet on a phone */
 .tip.locked{pointer-events:auto;left:50% !important;top:auto !important;bottom:16px;transform:translateX(-50%)}
 .tip .tipBtns{display:flex;gap:6px;margin-top:6px}.tip .tipBtns button{padding:5px 10px;font-size:12px}.tip .tipBtns .primary{background:var(--bleu);border-color:var(--bleu);color:#fff}
-.mini{position:fixed;right:12px;bottom:64px;z-index:2;border:1px solid var(--ligne);border-radius:10px;background:rgba(4,9,12,.86);cursor:pointer}
+.mini{position:fixed;right:12px;bottom:64px;z-index:2;width:180px;height:180px;border:1px solid rgba(120,220,255,.35);border-radius:12px;background:#03080c;cursor:pointer;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 18px rgba(80,200,255,.18),inset 0 0 24px rgba(0,0,0,.6)}
 .loading{position:fixed;inset:0;display:grid;place-items:center;z-index:5;color:var(--doux);font-size:14px;background:var(--fond)}.loading[hidden],.helpBox[hidden],.hud [hidden]{display:none}
 .card.head{position:relative}.corner{position:absolute;top:10px;right:10px;width:28px;height:28px;padding:0;border-radius:50%}
 .lead{color:var(--texte);margin:6px 0 0}.lead a{color:var(--accent);margin-left:4px}
@@ -255,7 +255,7 @@
 <div id="navHint" class="navHint" hidden>drag to move · pinch to zoom<button id="navHintX" title="Got it">×</button></div>
 <ol id="feed" class="feed" aria-live="polite" aria-label="Game events"></ol>
 <div id="hud" class="hud" aria-live="off"><span class="hl" id="hudLine">Reading the live game…</span><span class="gauge" id="hudGauge" hidden><i></i></span><button id="hudBet" class="betBtn" hidden>Bet</button><button id="helpBtn" class="helpBtn" title="How the game works" aria-expanded="false">?</button></div>
-<canvas id="mini" class="mini" width="150" height="150" title="The whole map: click to go there"></canvas>
+<canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
 <div id="loading" class="loading">Reading the live game…</div>
 <div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK, revive one for $1: paid to the holders' vault.</div>
 <div class="legend"><span class="lk">👑 = the largest colony</span> <span class="lk"><i class="lkFlash"></i>small flash + word = a block just reacted</span> <span class="lk"><i class="lkSeed"></i>dot = where a block started</span><br>hover a colony to see its faction · click to lock and follow it · drag · scroll or pinch to zoom</div>
@@ -614,23 +614,35 @@ const rgbCache = new Map();
 function rgbOf(o) { /* the owner's colour as [r, g, b] (colours are hsl strings; the canvas parses them once) */
   if (rgbCache.has(o)) return rgbCache.get(o); mctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; mctx.clearRect(0, 0, 1, 1); mctx.fillRect(0, 0, 1, 1);
   const p = mctx.getImageData(0, 0, 1, 1).data, v = [p[0], p[1], p[2]]; rgbCache.set(o, v); return v; }
-function miniRadius() {
+function miniRadius() { /* Phil 2026-11-17 (v15): "too zoomed out". The 99th percentile followed the gliders that fly out to the far edge
+     (2.5x): the colonies shrank to a dot. The map now frames 95 % of the cells, never past the playing area, and the ring once it shows */
   let R = 60; for (const b of world.blocks) R = Math.max(R, Math.hypot(b.home[0], b.home[1]) + 40);
   const d = []; let n = 0; for (const key of world.cells.keys()) { if (n++ % 7) continue; d.push(Math.max(Math.abs(E.kx(key)), Math.abs(E.ky(key)))); } /* a sample is enough */
-  if (d.length) { d.sort((a, b) => a - b); R = Math.max(R, d[Math.floor(d.length * 0.99)] + 20); }
-  return R;
+  if (d.length) { d.sort((a, b) => a - b); R = Math.max(R, d[Math.floor(d.length * 0.95)] + 30); }
+  if (E.homeEdge) R = Math.min(R, E.homeEdge(world) + 30);
+  if (E.zoneRadius && zoneOn()) R = Math.max(R, Math.min(E.zoneRadius(world) + 10, E.homeEdge ? E.homeEdge(world) + 40 : Infinity));
+  return Math.round(miniR + (R - miniR) * (Math.abs(R - miniR) > 0.5 * miniR ? 1 : 0.35)); /* eased: the map breathes, it does not jump */
 }
+const mbuf = document.createElement('canvas'), bctx = mbuf.getContext('2d');
 function drawMini(W, H, z, ox, oy) {
   const now = performance.now(); if (now - miniLast < 250 || !mini.clientWidth) return; /* position:fixed has no offsetParent: the width tells if it is shown */ miniLast = now;
   const R = miniRadius(); miniR = R;
-  const S = mini.width, k = S / (2 * R); miniScale = k; mctx.clearRect(0, 0, S, S);
-  const cnt = new Uint16Array(S * S), own = new Int16Array(S * S);
-  for (const [key, o] of world.cells) { const px = Math.min(S - 1, Math.max(0, Math.floor((E.kx(key) + R) * k))), py = Math.min(S - 1, Math.max(0, Math.floor((E.ky(key) + R) * k))), j = py * S + px; if (cnt[j] < 65535) cnt[j]++; own[j] = o; }
+  const S = mini.width, k = S / (2 * R); miniScale = k;
+  const cnt = new Uint16Array(S * S), own = new Int16Array(S * S); let off = 0;
+  for (const [key, o] of world.cells) { const px = Math.floor((E.kx(key) + R) * k), py = Math.floor((E.ky(key) + R) * k); if (px < 0 || py < 0 || px >= S || py >= S) { off++; continue; } const j = py * S + px; if (cnt[j] < 65535) cnt[j]++; own[j] = o; }
   const img = mctx.createImageData(S, S), D = img.data;
-  for (let j = 0; j < cnt.length; j++) { const c = cnt[j]; if (!c) continue; const rgb = rgbOf(own[j]); D[j * 4] = rgb[0]; D[j * 4 + 1] = rgb[1]; D[j * 4 + 2] = rgb[2]; D[j * 4 + 3] = Math.round(255 * Math.min(1, 0.22 + 0.26 * Math.log2(c))); }
-  mctx.putImageData(img, 0, 0);
+  for (let j = 0; j < cnt.length; j++) { const c = cnt[j]; if (!c) continue; const rgb = rgbOf(own[j]); D[j * 4] = rgb[0]; D[j * 4 + 1] = rgb[1]; D[j * 4 + 2] = rgb[2]; D[j * 4 + 3] = Math.round(255 * Math.min(1, 0.35 + 0.3 * Math.log2(c))); }
+  mbuf.width = S; mbuf.height = S; bctx.putImageData(img, 0, 0);
+  /* glow-up: a deep radial ground, faint range rings, the cells drawn twice — blurred and added for the bloom, then sharp on top */
+  const g = mctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.72); g.addColorStop(0, '#0d1f2b'); g.addColorStop(1, '#03080c');
+  mctx.fillStyle = g; mctx.fillRect(0, 0, S, S);
+  mctx.strokeStyle = 'rgba(120,220,255,.07)'; mctx.lineWidth = 1; for (const f of [0.25, 0.5, 0.75, 1]) { mctx.beginPath(); mctx.arc(S / 2, S / 2, f * S / 2, 0, 7); mctx.stroke(); }
+  if (E.homeEdge && !zoneOn()) { mctx.beginPath(); mctx.arc(S / 2, S / 2, E.homeEdge(world) * k, 0, 7); mctx.strokeStyle = 'rgba(120,220,255,.28)'; mctx.setLineDash([2, 4]); mctx.stroke(); mctx.setLineDash([]); } /* the playing area */
+  mctx.save(); mctx.globalCompositeOperation = 'lighter'; mctx.filter = 'blur(2.5px)'; mctx.globalAlpha = 0.9; mctx.drawImage(mbuf, 0, 0); mctx.restore();
+  mctx.drawImage(mbuf, 0, 0);
+  if (off) { mctx.fillStyle = 'rgba(159,246,255,.55)'; mctx.font = '600 9px system-ui, sans-serif'; mctx.textAlign = 'right'; mctx.fillText(off + ' far out', S - 5, S - 5); mctx.textAlign = 'left'; }
   for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
-  if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3, 0, 7); mctx.fill(); } }
+  if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.save(); mctx.shadowColor = '#ffd76a'; mctx.shadowBlur = 8; mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3.5, 0, 7); mctx.fill(); mctx.restore(); } }
   if (E.zoneRadius && zoneOn()) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
   if (E.CATALYST_R) { mctx.beginPath(); mctx.arc(R * k, R * k, Math.max(2, E.CATALYST_R * k), 0, Math.PI * 2); mctx.fillStyle = 'rgba(255,200,80,.14)'; mctx.fill(); mctx.strokeStyle = 'rgba(255,210,100,.95)'; mctx.lineWidth = 1.2; mctx.stroke(); }
   let fw = Math.max(4, (W / z) * k), fh = Math.max(4, (H / z) * k), x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k;
