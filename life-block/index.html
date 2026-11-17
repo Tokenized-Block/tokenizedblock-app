@@ -956,7 +956,7 @@ function pick(c) {
     pubCall(C, sel('entryPrice()')).then((r) => { q.textContent = (c.inGame ? 'Revive: $1' : 'Enter: $2') + ' of TBLOCK = ' + tb(r) + ' TBLOCK now, to the holders\' vault.'; }, () => { q.textContent = 'The TBLOCK price is being refreshed on chain: try again in a few minutes.'; }); }
 }
 async function readPrices() { try { const [e, r] = await Promise.all([LE ? pubCall(LE, sel('entryPrice()')) : null, LR ? pubCall(LR, sel('entryPrice()')) : null]); prices = { enter: e ? tb(e) : null, revive: r ? tb(r) : null }; } catch (err) { console.warn("TBLOCK prices not read:", err && err.message); } }
-async function openAdd() { void readPrices().then(() => listCandidates()); if (candidates && !candidates.length) candidates = null; /* an empty list is read again */ $('#addDlg').showModal(); $('#addQ').focus(); listCandidates(); await loadCandidates(); listCandidates(); }
+async function openAdd() { picked = null; $('#addPayRow').hidden = true; $('#addPick').hidden = true; /* Grok game475: the previous pick's 'Pay $2 ... and enter' showed while a revive loaded */ void readPrices().then(() => listCandidates()); if (candidates && !candidates.length) candidates = null; /* an empty list is read again */ $('#addDlg').showModal(); $('#addQ').focus(); listCandidates(); await loadCandidates(); listCandidates(); }
 $('#addBlock').onclick = openAdd; $('#addBlock2').onclick = openAdd; $('#addBlock3').onclick = openAdd;
 if (CM) { $('#cmBet').onclick = cmBet; $('#cmClaim').onclick = cmClaim; $('#cmFind').onclick = () => cmMine(true);
   const step = (d) => { const a = $('#cmAmt'); a.value = Math.max(1, Math.floor(Number(a.value) || 1) + d); cmCost(); };
