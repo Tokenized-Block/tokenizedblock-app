@@ -207,7 +207,7 @@
         <li>Catch-up: at mid-season, the five smallest colonies get a free revive.</li>
         <li>Asleep: nothing. A block whose market goes quiet stops answering, and Life erodes it.</li>
         <li>A gesture only writes empty cells. Budgets per hour cap every gesture; past 24,000 live cells, growth gestures wait.</li>
-        <li>The crown: each beat, the block with the most live cells wears it (a tie leaves it where it was). The feed on the side tells who takes it, who eats whom, who is wiped out and who comes back.</li>
+        <li>The crown: the block with the most live cells wears it. To take it, a challenger needs 5 % more cells than the wearer (at least 25), and a reign lasts at least 150 blocks (30 s) unless the wearer is wiped out. The feed on the side tells who takes it, who eats whom, who is wiped out and who comes back.</li>
         <li>Start places come from each address's keccak hash, on a spiral: nobody picks a spot.</li>
         <li>The brain reacts by fixed rules from its mood. It does not plan.</li>
       </ul>
@@ -229,11 +229,6 @@
       <button id="cmClaim" class="add cmWide" hidden>Claim</button>
     </div>
     <details class="cmHow"><summary>How it pays</summary><p class="sub">Winners share the pot, 5 % goes to the holders' vault. A result can be challenged for 6 min (bond: the larger of $5 or 10 % of the pot): a challenged round is refunded. No result in time: refunded. Nobody on the winner: everyone is refunded. Bets can be lost. What you can claim waits on the contract with no time limit.</p></details>
-  </div>
-  <div class="card">
-    <h2>Add your block</h2>
-    <p class="sub" style="margin:0 0 8px">Drop any block of the app into the live season for $2 of TBLOCK, or give a block already in the game a fresh colony for $1. Paid from your wallet straight to the holders' vault; your wallet signs, nothing is refunded.</p>
-    <div class="row"><button class="add" id="addBlock3">Add your block</button></div>
   </div>
 </div>
 <button id="openPanel" class="floating" hidden>☰ Game of Life Block</button>
@@ -957,7 +952,7 @@ function pick(c) {
 }
 async function readPrices() { try { const [e, r] = await Promise.all([LE ? pubCall(LE, sel('entryPrice()')) : null, LR ? pubCall(LR, sel('entryPrice()')) : null]); prices = { enter: e ? tb(e) : null, revive: r ? tb(r) : null }; } catch (err) { console.warn("TBLOCK prices not read:", err && err.message); } }
 async function openAdd() { picked = null; $('#addPayRow').hidden = true; $('#addPick').hidden = true; /* Grok game475: the previous pick's 'Pay $2 ... and enter' showed while a revive loaded */ void readPrices().then(() => listCandidates()); candidates = null; /* read again at every opening: who is in the game changes (Grok: CBBTC still "enter $2" after its entry) */ $('#addDlg').showModal(); $('#addQ').focus(); listCandidates(); await loadCandidates(); listCandidates(); }
-$('#addBlock').onclick = openAdd; $('#addBlock2').onclick = openAdd; $('#addBlock3').onclick = openAdd;
+$('#addBlock').onclick = openAdd; $('#addBlock2').onclick = openAdd;
 if (CM) { $('#cmBet').onclick = cmBet; $('#cmClaim').onclick = cmClaim; $('#cmFind').onclick = () => cmMine(true);
   const step = (d) => { const a = $('#cmAmt'); a.value = Math.max(1, Math.floor(Number(a.value) || 1) + d); cmCost(); };
   $('#cmMinus').onclick = () => step(-1); $('#cmPlus').onclick = () => step(1); $('#cmAmt').oninput = cmCost;

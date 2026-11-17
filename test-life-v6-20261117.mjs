@@ -10,7 +10,7 @@ let ok = 0, ko = 0;
 const t = (m, c, v = '') => { if (c) ok++; else { ko++; console.log('KO', m, v); } };
 const data = JSON.parse(readFileSync(new URL('./life-block/donnees.json', import.meta.url), 'utf8'));
 
-t('V0 engine version 6', E.ENGINE_VERSION === 6);
+t('V0 engine version 6 or later', E.ENGINE_VERSION >= 6);
 
 /* V1: a gun of block 0, registered as a structure (as the gun gesture does), and a field of still blocks of the same owner far away */
 function gunWorld(register) {

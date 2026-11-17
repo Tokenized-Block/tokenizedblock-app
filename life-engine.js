@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 6; /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 7; /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -170,7 +170,7 @@ export function createWorld(data) {
   const beats = Math.ceil((data.a - data.de + 1) / BEAT_BLOCKS), perBeat = new Map();
   for (const f of data.faits) { const k = beatOf(f.bloc, data.de); if (k < 1 || k > beats) continue; if (!perBeat.has(k)) perBeat.set(k, []); perBeat.get(k).push(f); }
   const players = blocks.map((b) => newPlayer(b));
-  const world0 = { data, blocks, players, cells, gen: 0, chainBlock: data.de, perBeat, beats, joins: new Map(), crown: -1, recv: new Map(), allies: new Map(), wearRef: null, structs: [], boss: -1, events: [], eventCount: 0, log: [], logCount: 0, hash: worldHash(cells), capped: false, stopped: null };
+  const world0 = { data, blocks, players, cells, gen: 0, chainBlock: data.de, perBeat, beats, joins: new Map(), crown: -1, crownAt: 0, recv: new Map(), allies: new Map(), wearRef: null, structs: [], boss: -1, events: [], eventCount: 0, log: [], logCount: 0, hash: worldHash(cells), capped: false, stopped: null };
   /* BOSS: the largest colony of the season before (data.boss = its address) starts with a glider gun beside its home */
   if (data.boss) { const bi = blocks.findIndex((b) => b.adr === String(data.boss).toLowerCase()); if (bi >= 0) {
     const h = blocks[bi].home, d = [h[0] >= 0 ? 1 : -1, h[1] >= 0 ? 1 : -1];
@@ -255,7 +255,8 @@ function feedEvents(world, T) {
 export const GUN = P.gun;
 /* A MARGIN (Phil 2026-11-16, the crown jumped MSFTc <-> GOOGLc every beat at near-equal sizes): a challenger takes the crown only when it
  *   has more than the head's cells + CROWN_MARGIN (1 %, at least 5 cells). With no head yet, the largest colony takes it. */
-export const crownMargin = (n) => Math.max(5, Math.ceil(n / 100));
+export const crownMargin = (n) => Math.max(25, Math.ceil(n * 5 / 100));
+export const CROWN_HOLD = 150;
 export function crownOf(cells, players, current) {
   const n = new Array(players).fill(0); for (const o of cells.values()) if (o >= 0) n[o]++;
   const cur = current >= 0 ? n[current] : 0, bar = current >= 0 && cur > 0 ? cur + crownMargin(cur) : 0; /* a wiped-out head defends nothing */
@@ -266,7 +267,12 @@ export function crownOf(cells, players, current) {
 }
 function holdCrown(world) {
   const [best, bn] = crownOf(world.cells, world.players.length, world.crown);
-  if (best >= 0 && best !== world.crown) { event(world, { type: 'crown', i: best, from: world.crown, n: bn }); world.crown = best; }
+  if (best >= 0 && best !== world.crown) {
+    if (world.crown >= 0 && world.gen - (world.crownAt || 0) < CROWN_HOLD) { let alive = false; for (const o of world.cells.values()) if (o === world.crown) { alive = true; break; } if (alive) return holdBeat(world); } /* a reign is held */
+    event(world, { type: 'crown', i: best, from: world.crown, n: bn }); world.crown = best; world.crownAt = world.gen; }
+  holdBeat(world);
+}
+function holdBeat(world) {
   if (world.crown >= 0) world.players[world.crown].crownBeats++;
 }
 
@@ -454,7 +460,7 @@ export function stepWorld(world) {
 export function serializeWorld(w) {
   const cells = new Array(w.cells.size * 2); let j = 0; for (const [k, o] of w.cells) { cells[j++] = k; cells[j++] = o; }
   const perBeat = []; for (const [k, v] of w.perBeat) if (k * BEAT_BLOCKS + w.data.de >= w.chainBlock - BEAT_BLOCKS) perBeat.push([k, v]);
-  return { v: 1, de: w.data.de, a: w.data.a, gen: w.gen, chainBlock: w.chainBlock, crown: w.crown, hash: w.hash, capped: w.capped, stopped: w.stopped,
+  return { v: 1, de: w.data.de, a: w.data.a, gen: w.gen, chainBlock: w.chainBlock, crown: w.crown, crownAt: w.crownAt || 0, hash: w.hash, capped: w.capped, stopped: w.stopped,
     eventCount: w.eventCount, logCount: w.logCount, events: w.events.slice(-40), log: w.log.slice(-60), cells, perBeat, joins: [...w.joins],
     recv: [...w.recv], allies: [...w.allies], wearRef: w.wearRef ? [...w.wearRef].flat() : null, structs: (w.structs || []).map((t) => ({ ...t })), boss: w.boss,
     blocks: w.blocks, players: w.players.map((p) => { const { c, ...brain } = p.brain; return { ...p, brain, seen: [...p.seen], lostBy: [...p.lostBy] }; }) };
@@ -466,7 +472,7 @@ export function deserializeWorld(s) {
   const players = s.players.map((p, i) => ({ ...p, brain: { ...p.brain, c: etatInitial(blocks[i].adr).c }, seen: new Set(p.seen), lostBy: new Map(p.lostBy), tank: { ...p.tank }, counts: { ...p.counts }, cum: { ...p.cum } }));
   return { data: { de: s.de, a: s.a, blocks, faits: [] }, blocks, players, cells, gen: s.gen, chainBlock: s.chainBlock, perBeat: new Map(s.perBeat), beats: Math.ceil((s.a - s.de + 1) / BEAT_BLOCKS),
     joins: new Map(s.joins), recv: new Map(s.recv || []), allies: new Map(s.allies || []), structs: (s.structs || []).map((t) => ({ ...t })), boss: s.boss === undefined ? -1 : s.boss,
-    wearRef: s.wearRef ? (() => { const m = new Map(); for (let j = 0; j < s.wearRef.length; j += 2) m.set(s.wearRef[j], s.wearRef[j + 1]); return m; })() : null, crown: s.crown, events: s.events.slice(), eventCount: s.eventCount, log: s.log.slice(), logCount: s.logCount, hash: s.hash, capped: s.capped, stopped: s.stopped };
+    wearRef: s.wearRef ? (() => { const m = new Map(); for (let j = 0; j < s.wearRef.length; j += 2) m.set(s.wearRef[j], s.wearRef[j + 1]); return m; })() : null, crown: s.crown, crownAt: s.crownAt || 0, events: s.events.slice(), eventCount: s.eventCount, log: s.log.slice(), logCount: s.logCount, hash: s.hash, capped: s.capped, stopped: s.stopped };
 }
 /** a live world with no fact yet: the season starts at chain block `de` */
 export function createLiveWorld(blocks, de, salt = '', boss = null) { return createWorld({ blocks, faits: [], de, a: de - 1, salt, boss }); }
@@ -483,10 +489,10 @@ const copyPlayer = (p) => ({ brain: structuredClone(p.brain), cum: { ...p.cum },
 export function snapshot(world) {
   return { gen: world.gen, chainBlock: world.chainBlock, cells: new Map(world.cells), hash: world.hash, capped: world.capped, stopped: world.stopped, logLen: world.log.length, logCount: world.logCount,
     recv: new Map([...world.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])), allies: new Map(world.allies), wearRef: world.wearRef ? new Map(world.wearRef) : null, structs: (world.structs || []).map((t) => ({ ...t })),
-    blocksLen: world.blocks.length, joins: [...world.joins].map(([k, v]) => [k, v.slice()]), crown: world.crown, eventsLen: world.events.length, eventCount: world.eventCount, players: world.players.map(copyPlayer) };
+    blocksLen: world.blocks.length, joins: [...world.joins].map(([k, v]) => [k, v.slice()]), crown: world.crown, crownAt: world.crownAt || 0, eventsLen: world.events.length, eventCount: world.eventCount, players: world.players.map(copyPlayer) };
 }
 export function restore(world, s) {
   world.gen = s.gen; world.chainBlock = s.chainBlock; world.cells = new Map(s.cells); world.hash = s.hash; world.capped = s.capped; world.stopped = s.stopped;
-  world.log.length = Math.min(world.log.length, s.logLen); world.logCount = s.logCount; world.blocks.length = s.blocksLen; world.recv = new Map([...s.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])); world.allies = new Map(s.allies); world.wearRef = s.wearRef ? new Map(s.wearRef) : null; world.structs = (s.structs || []).map((t) => ({ ...t })); world.joins = new Map(s.joins.map(([k, v]) => [k, v.slice()])); world.crown = s.crown; world.events.length = Math.min(world.events.length, s.eventsLen); world.eventCount = s.eventCount; world.players = s.players.map(copyPlayer);
+  world.log.length = Math.min(world.log.length, s.logLen); world.logCount = s.logCount; world.blocks.length = s.blocksLen; world.recv = new Map([...s.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])); world.allies = new Map(s.allies); world.wearRef = s.wearRef ? new Map(s.wearRef) : null; world.structs = (s.structs || []).map((t) => ({ ...t })); world.joins = new Map(s.joins.map(([k, v]) => [k, v.slice()])); world.crown = s.crown; world.crownAt = s.crownAt || 0; world.events.length = Math.min(world.events.length, s.eventsLen); world.eventCount = s.eventCount; world.players = s.players.map(copyPlayer);
   return world;
 }
