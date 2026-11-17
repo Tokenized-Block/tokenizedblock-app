@@ -273,7 +273,8 @@ import { TBLOCK as TBLOCK_ECO } from '../economie.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#c'), ctx = cv.getContext('2d');
-let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0; /* the Territory and Reactions lists: declared before the first panel() (TDZ) */
+let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0, panelTouchAt = 0; const COARSE = matchMedia('(pointer: coarse)').matches;
+const listsFrozen = () => performance.now() - panelTouchAt < 3000, LIST_EVERY = COARSE ? 10000 : 1000; /* touch: a list that moves under a finger opens the wrong card; refreshed at once when the panel opens */ /* the Territory and Reactions lists: declared before the first panel() (TDZ) */
 let world = null, data = null, playing = true, perSecond = 25, acc = 0, lastT = performance.now(), showTrails = true, glow = true, followI = -1, rate = 0, rateGens = 0, rateT = performance.now();
 const view = { x: 0, y: 0, z: 3 };
 let aim = null; /* a camera flight to a point { x, y, z } (cells, pixels per cell): drawing only */               /* centre in cells, pixels per cell */
@@ -706,14 +707,15 @@ function panel() {
   $('#sNeutral').textContent = rk.neutral.toLocaleString('en-US');
   $('#sHash').textContent = world.hash;
   $('#capLine').textContent = world.stopped ? 'Stopped: ' + world.stopped + '.' : world.capped ? 'Past ' + E.CELL_CAP.toLocaleString('en-US') + ' live cells: growth gestures wait, shields go on.' : '';
-  if (!ranksHeld && performance.now() - ranksAt > 1000) { ranksAt = performance.now(); $('#ranks').innerHTML = rk.rows.slice(0, 12).map((r, n) => '<div class="rank" data-i="' + r.i + '"><span>' + (n + 1) + '</span><img alt="" src="' + faces[r.i].src + '"><span class="sym">' + r.sym
+  if (!ranksHeld && !listsFrozen() && performance.now() - ranksAt > LIST_EVERY) { ranksAt = performance.now(); $('#ranks').innerHTML = rk.rows.slice(0, 12).map((r, n) => '<div class="rank" data-i="' + r.i + '"><span>' + (n + 1) + '</span><img alt="" src="' + faces[r.i].src + '"><span class="sym">' + r.sym
     + '<small>' + r.cells.toLocaleString('en-US') + ' cells' + (r.i === world.crown ? ' · 👑' : '') + '</small></span><span class="mood ' + r.mood + '">' + (NOMS_HUMEUR[r.mood] || r.mood).split(' ')[0] + '</span></div>').join(''); }
-  if (!logHeld && performance.now() - logAt > 1000) { logAt = performance.now(); $('#log').innerHTML = world.log.slice(-14).reverse().map((l) => {
+  if (!logHeld && !listsFrozen() && performance.now() - logAt > LIST_EVERY) { logAt = performance.now(); $('#log').innerHTML = world.log.slice(-14).reverse().map((l) => {
     const why = l.g === 'bloom' ? l.buys + ' buys' : l.g === 'wall' ? l.sells + ' sells' : l.g === 'glider' ? (l.buys ? l.buys + ' buy' + (l.buys > 1 ? 's' : '') : 'new holders') : l.g === 'rush' ? l.buys + ' buys vs ' + l.sells + ' sells' : l.g === 'gun' ? l.buys + ' buys in one beat' : l.g === 'chase' ? 'the leader in reach' : l.g === 'hunt' || l.g === 'eater' ? 'a rival in reach' : l.g === 'spore' ? 'losing ground' : l.g === 'revenge' ? 'losing cells to a rival' : l.g === 'colony' ? l.holders + ' new holder' + (l.holders > 1 ? 's' : '') :l.g === 'shield' ? l.sells + ' sell' + (l.sells > 1 ? 's' : '') + ' vs ' + l.buys : '';
     return '<div class="lg" data-i="' + l.i + '"' + (l.at ? ' data-x="' + l.at[0] + '" data-y="' + l.at[1] + '"' : '') + '>#' + l.block.toLocaleString('en-US') + ' <b>' + world.blocks[l.i].sym + '</b> reacts' + (why ? ' to ' + why : '') + ': ' + SAYS[l.g] + '</div>';
   }).join(''); }
 }
 
+{ const p = document.querySelector('.panel'), mark = () => { panelTouchAt = performance.now(); }; p.addEventListener('touchstart', mark, { passive: true }); p.addEventListener('scroll', mark, { passive: true }); }
 $('#log').addEventListener('pointerenter', () => { logHeld = true; }); $('#log').addEventListener('pointerleave', () => { logHeld = false; });
 $('#log').addEventListener('touchend', () => setTimeout(() => { logHeld = false; }, 400), { passive: true });
 $('#log').addEventListener('pointerdown', (e) => { const d = e.target.closest('.lg'); if (!d) return; logHeld = true;
@@ -967,7 +969,7 @@ $('#addQ').oninput = listCandidates; $('#addPay').onclick = pay; $('#addClose').
 $('#speed').onchange = (e) => { perSecond = Number(e.target.value); };
 if (live) { $('#step').hidden = true; $('#speed').innerHTML = '<option value="5" selected>Chain speed · 5 blocks/s</option><option value="25">Catch up ×5</option><option value="100">Catch up ×20</option><option value="2000">Catch up max</option>'; $('#speed').title = 'Live: the game rides the chain at 5 blocks/s; after a rewind or a reload it catches up at this speed'; $('#verify').textContent = 'Verify: replay the public journal'; $('#verifyLine').textContent = 'The season\'s facts are public: replaying them with this engine from the season\'s first block must give the same fingerprint.'; }
 /* the whole panel folds away behind one floating button, on every screen */
-function setPanel(open) { document.querySelector('.panel').hidden = !open; $('#openPanel').hidden = open; $('#addBlock2').hidden = open; }
+function setPanel(open) { if (open) { ranksAt = 0; logAt = 0; panelTouchAt = 0; } document.querySelector('.panel').hidden = !open; $('#openPanel').hidden = open; $('#addBlock2').hidden = open; }
 $('#fold').onclick = () => setPanel(false);
 $('#openPanel').onclick = () => { setPanel(true); if (innerWidth < 760) { lockI = -1; tipKey = ''; } };
 if (innerWidth < 760) setPanel(false);
