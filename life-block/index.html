@@ -172,7 +172,7 @@
         <li>Conway's rule: a cell is born with exactly 3 live neighbours and survives with 2 or 3.</li>
         <li>A newborn cell takes the block that owns at least 2 of its 3 parents; three different parents give a neutral cell.</li>
         <li>One generation is one Base block (0.2 s). The brain of each block beats every 10 blocks.</li>
-        <li>Excited (buys, new holders): it launches gliders, one per 3 buys (up to 3, fanned out); on a burst of 5 buys or more, it blooms.</li>
+        <li>Excited (buys, new holders): it launches gliders, one per 2 buys (up to 5, fanned out); on 4 buys or more, a fleet of two fast ships side by side; on a burst of 5 buys or more, it blooms.</li>
         <li>The market sets the speed: when buys run at least twice the sells (3 buys or more), the block rushes a fast ship, twice a glider's speed.</li>
         <li>Each new holder, whatever the mood, settles an outpost (a beehive) beyond the edge: the colony spreads where its holders arrive.</li>
         <li>Worried (more sells than buys): it sets a still shield toward its nearest rival; on a burst of 5 sells, a wall.</li>
@@ -180,12 +180,13 @@
         <li>Predation: a living cell with 2 neighbours of one rival block, and fewer of its own, is eaten: it takes that rival's colour. No cell appears or dies, so Conway's rule stays exact; only the owner changes.</li>
         <li>Combinations: excited with a rival in reach, it hunts (a glider aimed at the rival); curious with a rival in reach, it lays an eater in its path; worried and losing a fifth of its cells, it sends a spore away from danger; any block whose cells were eaten strikes back at the block that ate the most.</li>
         <li>The crown is the goal: an excited block that does not wear it aims one more glider at the leader when the leader is within 80 cells. Everybody plays for the crown, so the leader is everybody's target.</li>
+        <li>Forts: when new holders arrive, the brain also builds a fort beyond its edge: a pentadecathlon, a lighthouse that blinks with a period of 15 and that the wear spares while it lives. A brain never builds onto its own machine or fort.</li>
         <li>Machines: on a burst of 8 buys in one beat, the brain builds a glider gun well outside its edge. Once built, the gun fires a glider every 30 generations on its own, until something breaks it.</li>
         <li>Convert: on a beat with 3 buys or more, a block that touches a rival turns a 3x3 patch of the rival's cells into its own. It is the only gesture that writes over a rival, and it is what breaks frozen borders.</li>
         <li>Revive: anyone can pay $1 of TBLOCK (to the holders' vault) to give a block in the game a fresh colony near its own and refill all its gestures.</li>
         <li>Seasons: a season lasts 24 h of chain. When it ends, every block of it starts the next one on a new map drawn from the new season's seed: the game never stops.</li>
         <li>Rain: every hour of chain, neutral seeds fall near the centre. Any colony can absorb them.</li>
-        <li>Wear: every 2 minutes of chain, one in six of the cells that did not change since the last check (same place, same block) dies. A colony that stops moving melts.</li>
+        <li>Wear: every 1,801 blocks of chain (about 6 minutes; a prime number, so a stream of gliders or a blinking machine is not taken for frozen), one in eight of the cells that did not change since the last check (same place, same block) dies. A living machine or fort is spared. A colony that stops moving melts.</li>
         <li>Alliances: two blocks that share a holder (an address that received exactly these two blocks, not a router that receives many) do not eat or convert each other.</li>
         <li>Boss: the largest colony of the season before starts the next one with a glider gun already built. Everybody hunts it.</li>
         <li>Catch-up: at mid-season, the five smallest colonies get a free revive.</li>
@@ -616,7 +617,7 @@ function draw(t) {
 }
 
 /* ── panel ── */
-const SAYS = { glider: 'launches a glider', rush: 'rushes a fast ship', colony: 'settles an outpost', hunt: 'hunts a rival', chase: 'goes for the crown', convert: 'converts rival cells', gun: 'builds a glider gun', revenge: 'strikes back', eater: 'lays an eater', spore: 'sends a spore away', bloom: 'blooms', scout: 'sends a scout ship', shield: 'sets a shield', wall: 'builds a wall', heartbeat: 'keeps a heartbeat' };
+const SAYS = { fleet: 'sends a fleet of two fast ships', fort: 'builds a fort (a lighthouse that keeps blinking)', glider: 'launches a glider', rush: 'rushes a fast ship', colony: 'settles an outpost', hunt: 'hunts a rival', chase: 'goes for the crown', convert: 'converts rival cells', gun: 'builds a glider gun', revenge: 'strikes back', eater: 'lays an eater', spore: 'sends a spore away', bloom: 'blooms', scout: 'sends a scout ship', shield: 'sets a shield', wall: 'builds a wall', heartbeat: 'keeps a heartbeat' };
 let lastPanelGen = -1, growth = [];
 function panel() {
   if (lastPanelGen === world.gen && playing) return; lastPanelGen = world.gen;

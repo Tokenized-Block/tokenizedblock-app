@@ -21,7 +21,8 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 5; /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
+export const ENGINE_VERSION = 6; /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
  *   WEAR: every WEAR_EVERY generations, one in WEAR_DIV of the cells that did not change (same place, same owner) since the last check dies.
@@ -31,7 +32,7 @@ export const ENGINE_VERSION = 5; /* 3 = convert, revive, a seed per season; 4 = 
  *   CATCH-UP: at mid-season, the 5 smallest colonies get a free revive. */
 /* v5 (2026-11-16, Phil's screenshot: the map turned to dust): wear was 1 in 6 every 600 generations (9,000 gens: 25.7k -> 14k cells);
  *   1 in 8 every 1,800 keeps 20k cells and still melts frozen borders (1,806 cells worn). */
-export const WEAR_EVERY = 1800, WEAR_DIV = 8, RAIN_EVERY = 18000;
+export const WEAR_EVERY = 1801, WEAR_DIV = 8, RAIN_EVERY = 18000; /* v6: 1801 is prime. At 1800 (a multiple of 2, 3, 15, 30) a glider stream or an oscillator was in the SAME cells at both checks, so the wear ate moving machines and their streams. A cell lit in every phase of an oscillator can still look unchanged: the structure spare (STRUCT_ALIVE) covers machines and forts */
 export const BEAT_BLOCKS = 10;          /* the brain beats every 10 chain blocks = 2 s */
 export const BLOCKS_PER_HOUR = 18000;   /* 3600 s / 0.2 s */
 export const CELL_CAP = 24000;          /* above this, growth gestures pause (defence still allowed) */
@@ -64,6 +65,11 @@ export const GESTURES = Object.freeze({
   gun: { mood: 'EXCITE', perHour: 1, grows: true, fromFacts: true, says: 'builds a glider gun (a machine that fires on its own)' },
   chase: { mood: 'EXCITE', perHour: 12, grows: true, fromFacts: true, says: 'goes for the crown: a glider aimed at the leader' },
   spore: { mood: 'INQUIET', perHour: 8, grows: true, fromFacts: true, says: 'sends a spore away from danger (losing ground)' },
+  /* MORE AT ONCE AND STRUCTURES THAT LAST (Phil 2026-11-17: "plus de possibilites de faire des structures, elles se dissipent vite, ou
+   *   plusieurs creations en meme temps par reaction"): a fleet is two fast ships side by side; a fort is an oscillator (period 15) the
+   *   wear spares while it lives, built where new holders arrive */
+  fleet: { mood: 'EXCITE', perHour: 10, grows: true, fromFacts: true, says: 'sends a fleet: two fast ships side by side' },
+  fort: { mood: 'any', perHour: 6, grows: false, fromFacts: true, says: 'builds a fort: a lighthouse that keeps blinking (new holders)' },
 });
 const BURST = 5;
 
@@ -127,6 +133,8 @@ const P = {
   block: [[0, 0], [1, 0], [0, 1], [1, 1]],
   beehive: [[1, 0], [2, 0], [0, 1], [3, 1], [1, 2], [2, 2]],
   blinker: [[0, 0], [1, 0], [2, 0]],
+  /* the pentadecathlon: an oscillator of period 15, the "lighthouse" of a fort */
+  penta: [[2, 0], [7, 0], [0, 1], [1, 1], [3, 1], [4, 1], [5, 1], [6, 1], [8, 1], [9, 1], [2, 2], [7, 2]],
   eater: [[0, 0], [1, 0], [0, 1], [2, 1], [2, 2], [2, 3], [3, 3]],
   /* Gosper's glider gun (1970): period 30, fires toward (+1,+1); mirrored by orient() like a glider */
   gun: [[24, 0], [22, 1], [24, 1], [12, 2], [13, 2], [20, 2], [21, 2], [34, 2], [35, 2], [11, 3], [15, 3], [20, 3], [21, 3], [34, 3], [35, 3],
@@ -162,7 +170,7 @@ export function createWorld(data) {
   const beats = Math.ceil((data.a - data.de + 1) / BEAT_BLOCKS), perBeat = new Map();
   for (const f of data.faits) { const k = beatOf(f.bloc, data.de); if (k < 1 || k > beats) continue; if (!perBeat.has(k)) perBeat.set(k, []); perBeat.get(k).push(f); }
   const players = blocks.map((b) => newPlayer(b));
-  const world0 = { data, blocks, players, cells, gen: 0, chainBlock: data.de, perBeat, beats, joins: new Map(), crown: -1, recv: new Map(), allies: new Map(), wearRef: null, boss: -1, events: [], eventCount: 0, log: [], logCount: 0, hash: worldHash(cells), capped: false, stopped: null };
+  const world0 = { data, blocks, players, cells, gen: 0, chainBlock: data.de, perBeat, beats, joins: new Map(), crown: -1, recv: new Map(), allies: new Map(), wearRef: null, structs: [], boss: -1, events: [], eventCount: 0, log: [], logCount: 0, hash: worldHash(cells), capped: false, stopped: null };
   /* BOSS: the largest colony of the season before (data.boss = its address) starts with a glider gun beside its home */
   if (data.boss) { const bi = blocks.findIndex((b) => b.adr === String(data.boss).toLowerCase()); if (bi >= 0) {
     const h = blocks[bi].home, d = [h[0] >= 0 ? 1 : -1, h[1] >= 0 ? 1 : -1];
@@ -275,19 +283,23 @@ function beat(world) {
     refill(p);
     const buys = mine.filter((f) => f.kind === 'achat').length, sells = mine.filter((f) => f.kind === 'vente').length, newHolders = p.cum.detenteurs - holdersBefore;
     const base = Math.atan2(b.home[1], b.home[0]) + vu.virage * Math.PI / 2, dirAt = (a) => [Math.cos(a), Math.sin(a)], dir = dirAt(base);
-    const Ti = T[i], edge = edgePoint(Ti, b.home, dir), out = (d, n = 3) => [Math.round(edge[0] + d[0] * n), Math.round(edge[1] + d[1] * n)];
+    /* v6: the edge gestures start from is the COLONY's, not its own living structures' (a gun is territory; launching from it broke it) */
+    const own = (world.structs || []).filter((t) => t.i === i), inOwn = (k) => { const x = kx(k), y = ky(k); return own.some((t) => x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1); };
+    const Ti = T[i], Tc = own.length ? { ...Ti, list: Ti.list.filter((k) => !inOwn(k)) } : Ti, edge = edgePoint(Tc, b.home, dir), out = (d, n = 3) => [Math.round(edge[0] + d[0] * n), Math.round(edge[1] + d[1] * n)];
     /* THE MARKET MOVES THE COLONY (Phil 2026-11-16: "des regles qui lient le marche avec leur mouvement"): a beat can carry several
      *   gestures, each paid from its own tank — the mood picks the family, the numbers of the beat pick how much and how fast. */
     const plan = [];
     if (p.mood === 'EXCITE') {
       if (buys >= BURST) plan.push(['bloom', P.rpent, out(dir)]);
       /* a big burst of buys (GUN_BUYS in one beat): the brain builds a machine, well outside its edge */
-      if (buys >= GUN_BUYS) plan.push(['gun', orient(P.gun, dir, 'glider'), out(dir, 14)]);
+      if (buys >= GUN_BUYS) { const side = dirAt(base + (k % 2 ? 1 : -1) * Math.PI / 2); plan.push(['gun', orient(P.gun, dir, 'glider'), out(side, 16)]); } /* v6: across the heading, out of the traffic lane */
       /* buys far ahead of sells: a fast ship (c/2) instead of gliders (c/4) — the colony moves at the speed of its market */
       if (buys >= 3 && buys >= 2 * sells) plan.push(['rush', orient(P.lwss, dir, 'lwss'), out(dir, 4)]);
-      /* one glider per 3 buys (at least one, at most 3), fanned 25 degrees apart */
-      const n = Math.max(1, Math.min(3, Math.ceil(buys / 3)));
+      /* one glider per 2 buys (at least one, at most 5), fanned 25 degrees apart (v6: up to 5; it was 1 per 3, at most 3) */
+      const n = Math.max(1, Math.min(5, Math.ceil(buys / 2)));
       for (let j = 0; j < n; j++) { const d = dirAt(base + (j - (n - 1) / 2) * 0.44); plan.push(['glider', orient(P.glider, d, 'glider'), out(d, 3 + j)]); }
+      /* a fleet: on 4+ buys, two fast ships side by side, 6 cells apart across the heading */
+      if (buys >= 4) { const px = -dir[1], py = dir[0], L = orient(P.lwss, dir, 'lwss'); plan.push(['fleet', [...L.map(([x, y]) => [x + Math.round(px * 3), y + Math.round(py * 3)]), ...L.map(([x, y]) => [x - Math.round(px * 3), y - Math.round(py * 3)])], out(dir, 7)]); }
     } else if (p.mood === 'CURIEUX') plan.push(['scout', orient(P.lwss, dir, 'lwss'), out(dir)]);
     else if (p.mood === 'INQUIET') {
       const foe = nearestEnemy(world.cells, edge, i) || [edge[0] + dir[0] * 6, edge[1] + dir[1] * 6];
@@ -322,10 +334,20 @@ function beat(world) {
     p.lostBy = new Map(); p.lastN = Ti.n;
     /* new holders, whatever the mood: an outpost (a beehive) settled 9 to 14 cells beyond the edge, one per new receiver (max 2) */
     for (let j = 0; j < Math.min(2, newHolders); j++) { const d = dirAt(base + (j ? -0.9 : 0.9)); plan.push(['colony', P.beehive, out(d, 9 + j * 5)]); }
+    /* a fort where holders arrive: a pentadecathlon across the heading, 8 cells beyond the edge, laid whole or not at all */
+    if (newHolders >= 1 && p.mood !== 'DORMANT') { const across = Math.abs(dir[0]) >= Math.abs(dir[1]) ? P.penta.map(([x, y]) => [y, x]) : P.penta; plan.push(['fort', across, out(dir, 8)]); }
     for (const [g, pts, at] of plan) {
       if (!canUse(p, g) || (GESTURES[g].grows && world.capped)) continue;
+      /* a brain never builds onto its OWN living structure: its gestures start at the territory's edge, and a gun is territory, so a
+       *   scout or a glider laid next to the gun broke it within minutes (test V1, 2026-11-17) */
+      if (pts && g !== 'gun' && g !== 'fort' && (world.structs || []).length) { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        x0 += at[0] - 2; x1 += at[0] + 2; y0 += at[1] - 2; y1 += at[1] + 2;
+        if (world.structs.some((t) => t.i === i && x0 <= t.x1 && x1 >= t.x0 && y0 <= t.y1 && y1 >= t.y0)) continue; }
       if (g === 'convert') { if (!convertPatch(world, at, i)) continue; }
-      else if (!(g === 'gun' ? placeWhole : place)(world.cells, pts, at, i)) continue;
+      else if (!(g === 'gun' || g === 'fort' ? placeWhole : place)(world.cells, pts, at, i)) continue;
+      if (g === 'gun' || g === 'fort') { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        world.structs.push({ i, g, x0: at[0] + x0 - 2, y0: at[1] + y0 - 2, x1: at[0] + x1 + 2, y1: at[1] + y1 + 2 }); }
       p.tank[g] -= 1; p.counts[g]++; p.last = { g, block: world.chainBlock, at };
       if (g === 'gun') event(world, { type: 'machine', i, at });
       world.log.push({ block: world.chainBlock, i, g, buys, sells, holders: newHolders, mood: p.mood, at }); world.logCount++; /* the log keeps 400; the count never stops */
@@ -397,7 +419,10 @@ function rain(world) {
   event(world, { type: 'rain', i: -1 });
 }
 function wear(world) {
-  if (world.wearRef) { let n = 0; for (const [k, o] of world.wearRef) if (world.cells.get(k) === o && mix(k, world.gen) % WEAR_DIV === 0) { world.cells.delete(k); n++; } world.wornLast = n; }
+  const S = world.structs || [];
+  world.structs = S.filter((t) => { let n = 0; for (let x = t.x0; x <= t.x1 && n < STRUCT_ALIVE[t.g]; x++) for (let y = t.y0; y <= t.y1; y++) if (world.cells.get(key(x, y)) === t.i) n++; return n >= STRUCT_ALIVE[t.g]; });
+  const spared = (k, o) => { const x = kx(k), y = ky(k); return world.structs.some((t) => t.i === o && x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1); };
+  if (world.wearRef) { let n = 0; for (const [k, o] of world.wearRef) if (world.cells.get(k) === o && mix(k, world.gen) % WEAR_DIV === 0 && !(o >= 0 && spared(k, o))) { world.cells.delete(k); n++; } world.wornLast = n; }
   world.wearRef = new Map(world.cells);
 }
 export function catchUp(world) {
@@ -431,7 +456,7 @@ export function serializeWorld(w) {
   const perBeat = []; for (const [k, v] of w.perBeat) if (k * BEAT_BLOCKS + w.data.de >= w.chainBlock - BEAT_BLOCKS) perBeat.push([k, v]);
   return { v: 1, de: w.data.de, a: w.data.a, gen: w.gen, chainBlock: w.chainBlock, crown: w.crown, hash: w.hash, capped: w.capped, stopped: w.stopped,
     eventCount: w.eventCount, logCount: w.logCount, events: w.events.slice(-40), log: w.log.slice(-60), cells, perBeat, joins: [...w.joins],
-    recv: [...w.recv], allies: [...w.allies], wearRef: w.wearRef ? [...w.wearRef].flat() : null, boss: w.boss,
+    recv: [...w.recv], allies: [...w.allies], wearRef: w.wearRef ? [...w.wearRef].flat() : null, structs: (w.structs || []).map((t) => ({ ...t })), boss: w.boss,
     blocks: w.blocks, players: w.players.map((p) => { const { c, ...brain } = p.brain; return { ...p, brain, seen: [...p.seen], lostBy: [...p.lostBy] }; }) };
 }
 export function deserializeWorld(s) {
@@ -440,7 +465,7 @@ export function deserializeWorld(s) {
   const blocks = s.blocks.map((b) => ({ ...b }));
   const players = s.players.map((p, i) => ({ ...p, brain: { ...p.brain, c: etatInitial(blocks[i].adr).c }, seen: new Set(p.seen), lostBy: new Map(p.lostBy), tank: { ...p.tank }, counts: { ...p.counts }, cum: { ...p.cum } }));
   return { data: { de: s.de, a: s.a, blocks, faits: [] }, blocks, players, cells, gen: s.gen, chainBlock: s.chainBlock, perBeat: new Map(s.perBeat), beats: Math.ceil((s.a - s.de + 1) / BEAT_BLOCKS),
-    joins: new Map(s.joins), recv: new Map(s.recv || []), allies: new Map(s.allies || []), boss: s.boss === undefined ? -1 : s.boss,
+    joins: new Map(s.joins), recv: new Map(s.recv || []), allies: new Map(s.allies || []), structs: (s.structs || []).map((t) => ({ ...t })), boss: s.boss === undefined ? -1 : s.boss,
     wearRef: s.wearRef ? (() => { const m = new Map(); for (let j = 0; j < s.wearRef.length; j += 2) m.set(s.wearRef[j], s.wearRef[j + 1]); return m; })() : null, crown: s.crown, events: s.events.slice(), eventCount: s.eventCount, log: s.log.slice(), logCount: s.logCount, hash: s.hash, capped: s.capped, stopped: s.stopped };
 }
 /** a live world with no fact yet: the season starts at chain block `de` */
@@ -457,11 +482,11 @@ const copyPlayer = (p) => ({ brain: structuredClone(p.brain), cum: { ...p.cum },
   tank: { ...p.tank }, counts: { ...p.counts }, births: p.births, crownBeats: p.crownBeats, everAlive: p.everAlive, eaten: p.eaten, lost: p.lost, lostBy: new Map(p.lostBy), lastN: p.lastN, last: p.last });
 export function snapshot(world) {
   return { gen: world.gen, chainBlock: world.chainBlock, cells: new Map(world.cells), hash: world.hash, capped: world.capped, stopped: world.stopped, logLen: world.log.length, logCount: world.logCount,
-    recv: new Map([...world.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])), allies: new Map(world.allies), wearRef: world.wearRef ? new Map(world.wearRef) : null,
+    recv: new Map([...world.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])), allies: new Map(world.allies), wearRef: world.wearRef ? new Map(world.wearRef) : null, structs: (world.structs || []).map((t) => ({ ...t })),
     blocksLen: world.blocks.length, joins: [...world.joins].map(([k, v]) => [k, v.slice()]), crown: world.crown, eventsLen: world.events.length, eventCount: world.eventCount, players: world.players.map(copyPlayer) };
 }
 export function restore(world, s) {
   world.gen = s.gen; world.chainBlock = s.chainBlock; world.cells = new Map(s.cells); world.hash = s.hash; world.capped = s.capped; world.stopped = s.stopped;
-  world.log.length = Math.min(world.log.length, s.logLen); world.logCount = s.logCount; world.blocks.length = s.blocksLen; world.recv = new Map([...s.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])); world.allies = new Map(s.allies); world.wearRef = s.wearRef ? new Map(s.wearRef) : null; world.joins = new Map(s.joins.map(([k, v]) => [k, v.slice()])); world.crown = s.crown; world.events.length = Math.min(world.events.length, s.eventsLen); world.eventCount = s.eventCount; world.players = s.players.map(copyPlayer);
+  world.log.length = Math.min(world.log.length, s.logLen); world.logCount = s.logCount; world.blocks.length = s.blocksLen; world.recv = new Map([...s.recv].map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])); world.allies = new Map(s.allies); world.wearRef = s.wearRef ? new Map(s.wearRef) : null; world.structs = (s.structs || []).map((t) => ({ ...t })); world.joins = new Map(s.joins.map(([k, v]) => [k, v.slice()])); world.crown = s.crown; world.events.length = Math.min(world.events.length, s.eventsLen); world.eventCount = s.eventCount; world.players = s.players.map(copyPlayer);
   return world;
 }

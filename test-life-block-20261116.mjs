@@ -96,7 +96,8 @@ t('C5 the chain clock: one generation = one Base block', r1.w.chainBlock === dat
   for (let i = 0; i < GENS; i++) { const n0 = w.logCount; E.stepWorld(w); for (const l of w.log.slice(w.log.length - (w.logCount - n0))) { if (seen[l.g]) seen[l.g].push(l); const kb = l.block + ':' + l.i; if (l.g === 'glider') beats.set(kb, (beats.get(kb) || 0) + 1); } }
   t('D1 rush fired, always with buys >= 3 and buys >= 2x sells', seen.rush.length > 0 && seen.rush.every((l) => l.buys >= 3 && l.buys >= 2 * l.sells), seen.rush.length);
   t('D2 colony fired, always with at least one new holder', seen.colony.length > 0 && seen.colony.every((l) => l.holders >= 1), seen.colony.length);
-  t('D3 a beat never launches more gliders than ceil(buys/3), capped at 3', seen.glider.every((l) => beats.get(l.block + ':' + l.i) <= Math.max(1, Math.min(3, Math.ceil(l.buys / 3)))));
+  /* engine v6 (2026-11-17): one glider per 2 buys, at most 5 (it was 1 per 3, at most 3) */
+  t('D3 a beat never launches more gliders than ceil(buys/2), capped at 5', seen.glider.every((l) => beats.get(l.block + ':' + l.i) <= Math.max(1, Math.min(5, Math.ceil(l.buys / 2)))));
   t('D4 at least one beat launched a fan (2+ gliders)', [...beats.values()].some((n) => n >= 2), Math.max(...beats.values())); }
 { const c = {}; for (const p of r1.w.players) for (const [g, n] of Object.entries(p.counts)) c[g] = (c[g] || 0) + n;
   t('D5 the combination gestures fire (hunt, revenge, eater, spore)', ['hunt', 'revenge', 'eater', 'spore'].every((g) => c[g] > 0), JSON.stringify(c));
