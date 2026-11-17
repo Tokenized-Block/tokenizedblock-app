@@ -732,7 +732,8 @@ async function cmClaim() {
     const [me] = await eth.request({ method: 'eth_requestAccounts' }); const calls = [];
     for (let r = Math.max(0, (cmRefresh.r || 0) - 12); r <= (cmRefresh.r || 0); r++) { const p = await pubCall(CM, sel('payable_(uint256,address)') + w32(r) + wa(me)); if (BigInt('0x' + p.slice(2, 66)) > 0n) calls.push({ to: CM, data: sel('claim(uint256)') + w32(r), value: '0x0' }); }
     if (!calls.length) { $('#cmMsg').textContent = 'Nothing to claim in the last 12 rounds (a result can still be in its challenge window).'; return; }
-    await cmSend(calls, 'claim ' + calls.length + ' round' + (calls.length > 1 ? 's' : ''));
+    const s = await cmSend(calls, 'claim ' + calls.length + ' round' + (calls.length > 1 ? 's' : ''));
+    if (s && s.ok) feedNote('💰 You claimed ' + calls.length + ' round' + (calls.length > 1 ? 's' : '') + ' of the crown market', s.tx, -1); /* the line game455's commit announced but did not add */
   } catch (e) { $('#cmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet: nothing was sent.' : 'Not done: ' + String(e && e.message || e).slice(0, 120); }
 }
 /* ── the payment (game431): approve exactly the entry, then LifeEntry.enter(block, that amount), from the visitor's own wallet ── */
