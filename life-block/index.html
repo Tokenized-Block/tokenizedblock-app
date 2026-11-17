@@ -723,8 +723,19 @@ function listCandidates() {
 }
 /* ── CROWN MARKET (game437): read the round from Base, bet (approve exact + bet), claim; the visitor's wallet signs ── */
 const CM = CROWN_MARKET_DEPLOIEMENT.adresse;
-const pubCall = async (to, data) => { const r = await (await fetch('https://mainnet.base.org', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data }, 'latest'] }) })).json(); if (r.error) throw new Error(r.error.message || 'call failed'); return r.result; };
-const pubHead = async () => parseInt((await (await fetch('https://mainnet.base.org', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }) })).json()).result, 16);
+const PUB_RPCS = ['https://mainnet.base.org', 'https://base-rpc.publicnode.com'];
+async function pubRpc(method, params) {
+  let last = null;
+  for (const url of PUB_RPCS) {
+    try { const x = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+      if (!x.ok) { last = new Error(url + ' ' + x.status); continue; } /* 429, 5xx: the next node */
+      const r = await x.json(); if (r.error) { if (/limit|rate|busy|timeout/i.test(r.error.message || '')) { last = new Error(r.error.message); continue; } throw new Error(r.error.message || 'call failed'); } /* a revert is an answer, not a busy node */
+      return r.result; } catch (e) { if (/revert|execution/i.test(String(e && e.message))) throw e; last = e; }
+  }
+  throw last || new Error('no node answered');
+}
+const pubCall = (to, data) => pubRpc('eth_call', [{ to, data }, 'latest']);
+const pubHead = async () => parseInt(await pubRpc('eth_blockNumber', []), 16);
 const tb = (raw) => (Number(BigInt(raw) / 10n ** 14n) / 1e4).toLocaleString('en-US', { maximumFractionDigits: 0 });
 async function cmRefresh() {
   if (!CM || !live) return;
