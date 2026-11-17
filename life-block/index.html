@@ -354,6 +354,7 @@ function findBlock(q) {
 }
 async function loadLive() {
   const r = await fetch('/api/life/live', { cache: 'no-store' }); const st = await r.json(); catalystSeen = -1;
+  if (st.ok && st.season && st.season.engine && st.season.engine !== E.ENGINE_VERSION) { location.reload(); return new Promise(() => {}); } /* the game's rules changed: this page's code is old */
   if (!st.ok) throw new Error(st.pourquoi || st.etat || 'live game not running');
   world = E.deserializeWorld(st.world); live = { season: st.season, readTo: st.readTo, at: Date.now(), history: st.history || [] };
   snaps.length = 0; snaps.push(E.snapshot(world)); trails.clear(); ripples.length = 0; visuals();
@@ -406,6 +407,7 @@ async function pollLive() {
   if (!live) return;
   try {
     const j = await (await fetch('/api/life/faits?depuis=' + world.data.a + '&season=' + encodeURIComponent(live.season.id), { cache: 'no-store' })).json();
+    if (j.engine && j.engine !== E.ENGINE_VERSION) { location.reload(); return; } /* new rules on the server: reload the code, not only the state */
     if (j.ok && j.reload) await loadLive();
     else if (j.ok && Array.isArray(j.faits) && j.readTo >= world.data.a) { E.appendFacts(world, j.faits, j.readTo); live.readTo = j.readTo; live.at = Date.now(); }
   } catch (e) { /* the next poll tries again; the world waits where the reads stopped */ }
@@ -439,7 +441,7 @@ function loop(t) {
     perSecond = catchingUp ? Math.max(chosen, Math.min(2000, behind * 2)) : 5 * Math.min(1.6, Math.max(0.6, behind / 40)); }
   if (playing) { acc += dt * perSecond; const n = Math.floor(acc); acc -= n; const t1 = performance.now(); let done = 0; while (done < n && performance.now() - t1 < 22) { advance(1); done++; } if (done < n) acc = 0;
     /* the speed shown is the one measured, not the one asked for */
-    rateGens += done; if (t - rateT > 1000) { const inst = rateGens * 1000 / (t - rateT); rate = rate ? (live ? rate * 0.9 + inst * 0.1 : rate * 0.6 + inst * 0.4) : inst; rateGens = 0; rateT = t; } }
+    rateGens += done; if (t - rateT > 1000) { const inst = rateGens * 1000 / (t - rateT); rate = rate ? (live ? rate * 0.7 + inst * 0.3 : rate * 0.6 + inst * 0.4) : inst; rateGens = 0; rateT = t; } }
   if (aim) { view.x += (aim.x - view.x) * 0.14; view.y += (aim.y - view.y) * 0.14; view.z += (aim.z - view.z) * 0.14; if (Math.abs(aim.x - view.x) < 0.05 && Math.abs(aim.y - view.y) < 0.05 && Math.abs(aim.z - view.z) < 0.05) aim = null; }
   else if (followI >= 0) { const c = cluster(followI); if (c) { view.x += (c[0] - view.x) * 0.08; view.y += (c[1] - view.y) * 0.08; } }
   else if (director && shot) { view.x += (shot.x - view.x) * 0.06; view.y += (shot.y - view.y) * 0.06; view.z += (shot.z - view.z) * 0.05; if (t > shot.until) shot = null; }
@@ -626,7 +628,7 @@ function drawMini(W, H, z, ox, oy) {
   mctx.putImageData(img, 0, 0);
   for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
   if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3, 0, 7); mctx.fill(); } }
-  if (E.zoneRadius) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
+  if (E.zoneRadius && (zoneOn() || zoneAt() - world.gen <= 3000)) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
   if (E.CATALYST_R) { mctx.beginPath(); mctx.arc(R * k, R * k, Math.max(2, E.CATALYST_R * k), 0, Math.PI * 2); mctx.fillStyle = 'rgba(255,200,80,.14)'; mctx.fill(); mctx.strokeStyle = 'rgba(255,210,100,.95)'; mctx.lineWidth = 1.2; mctx.stroke(); }
   let fw = Math.max(4, (W / z) * k), fh = Math.max(4, (H / z) * k), x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k;
   x0 = Math.min(S - 2, Math.max(1 - fw + 2, x0)); y0 = Math.min(S - 2, Math.max(1 - fh + 2, y0));
@@ -693,7 +695,7 @@ function draw(t) {
     if (!crownPos || crownPos.i !== world.crown) crownPos = { i: world.crown, x: c0[0], y: c0[1] }; else { crownPos.x += (c0[0] - crownPos.x) * 0.08; crownPos.y += (c0[1] - crownPos.y) * 0.08; }
     const c = [crownPos.x, crownPos.y], x = c[0] * z + ox, y = c[1] * z + oy; ctx.save(); ctx.shadowColor = '#ffd76a'; ctx.shadowBlur = 14; ctx.font = '20px system-ui'; ctx.textAlign = 'center'; ctx.fillText('👑', x, y - 10); ctx.restore();
     ctx.fillStyle = colours[world.crown]; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(world.blocks[world.crown].sym, x, y + 6); } }
-  if (E.zoneRadius) { const R = E.zoneRadius(world) * z, on = zoneOn(); ctx.save(); if (on) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(ox, oy, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(255,60,80,.07)'; ctx.fill('evenodd'); }
+  if (E.zoneRadius && (zoneOn() || zoneAt() - world.gen <= 3000)) { const R = E.zoneRadius(world) * z, on = zoneOn(); ctx.save(); if (on) { ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(ox, oy, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(255,60,80,.07)'; ctx.fill('evenodd'); }
     ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.strokeStyle = on ? 'rgba(255,90,110,.75)' : 'rgba(255,90,110,.22)'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.restore(); } /* the closing zone (v8) */
   if (E.CATALYST_R) { const r = Math.max(4, E.CATALYST_R * z), p = 0.5 + 0.5 * Math.sin(performance.now() / 400); ctx.save(); ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,200,80,' + (0.06 + 0.05 * p).toFixed(3) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(255,210,100,.8)'; ctx.lineWidth = 1.5; ctx.stroke();
@@ -727,7 +729,7 @@ function panel() {
   $('#sBlock').textContent = world.chainBlock.toLocaleString('en-US');
   $('#sTime').textContent = when(world.chainBlock).toISOString().slice(11, 19) + ' UTC';
   $('#sCells').textContent = world.cells.size.toLocaleString('en-US');
-  $('#sRate').textContent = !playing ? 'paused' : live && rate < 0.5 ? 'syncing…' : rate.toFixed(0) + ' / s' + (live && catchingUp ? ' ⏩' : '');
+  $('#sRate').textContent = !playing ? 'paused' : live && rate < 0.5 ? 'syncing…' : (live && catchingUp ? '⏩ catching up' : rate.toFixed(0) + ' / s');
   $('#sRate').title = live ? (catchingUp ? 'Catching up with the chain after a reload or a rewind' : 'Riding the chain: 5 Base blocks a second (one every 0.2 s), one generation per block; between 3 and 8 while it keeps a few seconds behind the last block read') : 'Generations per second, measured';
   if (world.gen > 0) $('#tiles').classList.remove('sk');
   $('#sNeutral').textContent = rk.neutral.toLocaleString('en-US');

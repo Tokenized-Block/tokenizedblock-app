@@ -244,15 +244,15 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
     state() {
       if (!S.world) return JSON.stringify({ ok: false, etat: 'NOT_STARTED', pourquoi: S.lastError });
       const now = Date.now(); if (S.stateCache && now - S.stateCache.at < 3000) return S.stateCache.v;
-      const v = JSON.stringify({ ok: true, season: { id: S.season.id, de: S.season.de, end: S.season.end, players: S.season.blocks.length, hashes: S.season.hashes, salt: S.season.salt || '', boss: S.season.boss || null, startedAt: S.season.startedAt },
+      const v = JSON.stringify({ ok: true, season: { id: S.season.id, de: S.season.de, end: S.season.end, players: S.season.blocks.length, hashes: S.season.hashes, salt: S.season.salt || '', boss: S.season.boss || null, startedAt: S.season.startedAt, engine: E.ENGINE_VERSION },
         readTo: S.readTo, world: E.serializeWorld(S.world), history: S.history.slice(0, 5) });
       S.stateCache = { at: now, v }; return v;
     },
     /** facts after block `depuis` (the page appends them); `reload` when the page is too far behind the memory window or in another season */
     faits(depuis, seasonId) {
       if (!S.world) return { ok: false, etat: 'NOT_STARTED' };
-      if (seasonId !== S.season.id || !Number.isSafeInteger(depuis) || depuis < S.readTo - RECENT_BLOCKS + 1 || depuis > S.readTo) return { ok: true, reload: true, season: S.season.id, readTo: S.readTo };
-      return { ok: true, season: S.season.id, readTo: S.readTo, faits: S.recent.filter((x) => x.bloc > depuis) };
+      if (seasonId !== S.season.id || !Number.isSafeInteger(depuis) || depuis < S.readTo - RECENT_BLOCKS + 1 || depuis > S.readTo) return { ok: true, reload: true, season: S.season.id, readTo: S.readTo, engine: E.ENGINE_VERSION };
+      return { ok: true, season: S.season.id, readTo: S.readTo, engine: E.ENGINE_VERSION, faits: S.recent.filter((x) => x.bloc > depuis) };
     },
     /** the whole season journal, for anybody to replay and check the hashes */
     journal() { return S.season && dir && existsSync(f(journalName(S.season.id))) ? readFileSync(f(journalName(S.season.id)), 'utf8') : ''; },
