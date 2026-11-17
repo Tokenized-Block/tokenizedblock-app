@@ -410,6 +410,9 @@ async function pollLive() {
     if (j.engine && j.engine !== E.ENGINE_VERSION) { location.reload(); return; } /* new rules on the server: reload the code, not only the state */
     if (j.ok && j.reload) await loadLive();
     else if (j.ok && Array.isArray(j.faits) && j.readTo >= world.data.a) { E.appendFacts(world, j.faits, j.readTo); live.readTo = j.readTo; live.at = Date.now(); }
+    /* more than a minute of chain behind (a tab left in the background, a slow phone): computing it all back took minutes once the world
+       held 17,000 cells (game488, seen live). The server's state is always current: take it instead of replaying (it replays to the same hash) */
+    if (playing && world.data.a - world.chainBlock > 300) await loadLive();
   } catch (e) { /* the next poll tries again; the world waits where the reads stopped */ }
   headerLines();
 }
