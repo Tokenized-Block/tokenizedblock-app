@@ -105,6 +105,7 @@
 .navHint{position:fixed;left:50%;transform:translateX(-50%);top:45%;z-index:3;background:rgba(4,9,12,.9);border:1px solid var(--ligne);border-radius:99px;padding:6px 8px 6px 14px;font-size:12px;color:var(--texte);white-space:nowrap}.navHint[hidden]{display:none}.navHint button{margin-left:8px;padding:0 7px;border-radius:50%}
 @media (max-width:760px){.nav{display:flex}.hashRow .hash{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}}
 .findSug{flex:1 1 100%;max-height:220px;border:1px solid var(--ligne);border-radius:10px;background:#04090c}.findSug li{font-size:13px}.findSug small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.log .lg{cursor:pointer;border-radius:6px}.log .lg:hover{background:rgba(53,211,240,.08)}
 .feed li.flash{box-shadow:0 0 0 1px var(--accent),0 0 16px rgba(53,211,240,.45)}
 @media (max-width:760px){.legend{display:none}.hud{top:62px;bottom:auto;flex-wrap:wrap;justify-content:center;gap:6px;font-size:11px;width:calc(100vw - 24px);box-sizing:border-box}.hud .hl{white-space:normal;text-align:center}
   .tip.locked{left:8px !important;right:8px;width:auto;transform:none;bottom:96px}.mini{display:none}.helpBox{top:130px;bottom:auto}}
@@ -272,6 +273,7 @@ import { TBLOCK as TBLOCK_ECO } from '../economie.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#c'), ctx = cv.getContext('2d');
+let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0; /* the Territory and Reactions lists: declared before the first panel() (TDZ) */
 let world = null, data = null, playing = true, perSecond = 25, acc = 0, lastT = performance.now(), showTrails = true, glow = true, followI = -1, rate = 0, rateGens = 0, rateT = performance.now();
 const view = { x: 0, y: 0, z: 3 };
 let aim = null; /* a camera flight to a point { x, y, z } (cells, pixels per cell): drawing only */               /* centre in cells, pixels per cell */
@@ -687,7 +689,7 @@ function draw(t) {
 /* ── panel ── */
 const SAYS = { fleet: 'sends a fleet of two fast ships', fort: 'builds a fort (a lighthouse that keeps blinking)', glider: 'launches a glider', rush: 'rushes a fast ship', colony: 'settles an outpost', hunt: 'hunts a rival', chase: 'goes for the crown', convert: 'converts rival cells', gun: 'builds a glider gun', revenge: 'strikes back', eater: 'lays an eater', spore: 'sends a spore away', bloom: 'blooms', scout: 'sends a scout ship', shield: 'sets a shield', wall: 'builds a wall', heartbeat: 'keeps a heartbeat' };
 let lastPanelGen = -1, growth = [];
-let ranksHeld = false, ranksAt = 0;
+
 function panel() {
   if (lastPanelGen === world.gen && playing) return; lastPanelGen = world.gen;
   const rk = E.ranking(world);
@@ -706,11 +708,16 @@ function panel() {
   $('#capLine').textContent = world.stopped ? 'Stopped: ' + world.stopped + '.' : world.capped ? 'Past ' + E.CELL_CAP.toLocaleString('en-US') + ' live cells: growth gestures wait, shields go on.' : '';
   if (!ranksHeld && performance.now() - ranksAt > 1000) { ranksAt = performance.now(); $('#ranks').innerHTML = rk.rows.slice(0, 12).map((r, n) => '<div class="rank" data-i="' + r.i + '"><span>' + (n + 1) + '</span><img alt="" src="' + faces[r.i].src + '"><span class="sym">' + r.sym
     + '<small>' + r.cells.toLocaleString('en-US') + ' cells' + (r.i === world.crown ? ' · 👑' : '') + '</small></span><span class="mood ' + r.mood + '">' + (NOMS_HUMEUR[r.mood] || r.mood).split(' ')[0] + '</span></div>').join(''); }
-  $('#log').innerHTML = world.log.slice(-14).reverse().map((l) => {
+  if (!logHeld && performance.now() - logAt > 1000) { logAt = performance.now(); $('#log').innerHTML = world.log.slice(-14).reverse().map((l) => {
     const why = l.g === 'bloom' ? l.buys + ' buys' : l.g === 'wall' ? l.sells + ' sells' : l.g === 'glider' ? (l.buys ? l.buys + ' buy' + (l.buys > 1 ? 's' : '') : 'new holders') : l.g === 'rush' ? l.buys + ' buys vs ' + l.sells + ' sells' : l.g === 'gun' ? l.buys + ' buys in one beat' : l.g === 'chase' ? 'the leader in reach' : l.g === 'hunt' || l.g === 'eater' ? 'a rival in reach' : l.g === 'spore' ? 'losing ground' : l.g === 'revenge' ? 'losing cells to a rival' : l.g === 'colony' ? l.holders + ' new holder' + (l.holders > 1 ? 's' : '') :l.g === 'shield' ? l.sells + ' sell' + (l.sells > 1 ? 's' : '') + ' vs ' + l.buys : '';
-    return '<div>#' + l.block.toLocaleString('en-US') + ' <b>' + world.blocks[l.i].sym + '</b> reacts' + (why ? ' to ' + why : '') + ': ' + SAYS[l.g] + '</div>';
-  }).join('');
+    return '<div class="lg" data-i="' + l.i + '"' + (l.at ? ' data-x="' + l.at[0] + '" data-y="' + l.at[1] + '"' : '') + '>#' + l.block.toLocaleString('en-US') + ' <b>' + world.blocks[l.i].sym + '</b> reacts' + (why ? ' to ' + why : '') + ': ' + SAYS[l.g] + '</div>';
+  }).join(''); }
 }
+
+$('#log').addEventListener('pointerenter', () => { logHeld = true; }); $('#log').addEventListener('pointerleave', () => { logHeld = false; });
+$('#log').addEventListener('touchend', () => setTimeout(() => { logHeld = false; }, 400), { passive: true });
+$('#log').addEventListener('pointerdown', (e) => { const d = e.target.closest('.lg'); if (!d) return; logHeld = true;
+  const i = Number(d.dataset.i); focusFromFeed(d.dataset.x !== undefined ? { i, at: [Number(d.dataset.x), Number(d.dataset.y)] } : { i }); });
 $('#ranks').addEventListener('pointerenter', () => { ranksHeld = true; }); $('#ranks').addEventListener('pointerleave', () => { ranksHeld = false; });
 $('#ranks').addEventListener('touchend', () => setTimeout(() => { ranksHeld = false; }, 400), { passive: true });
 $('#ranks').addEventListener('pointerdown', (e) => { ranksHeld = true; const r = e.target.closest('.rank'); if (!r) return; followI = Number(r.dataset.i); lockI = followI; shot = null; if (innerWidth < 760) setPanel(false);
@@ -962,7 +969,7 @@ if (live) { $('#step').hidden = true; $('#speed').innerHTML = '<option value="5"
 /* the whole panel folds away behind one floating button, on every screen */
 function setPanel(open) { document.querySelector('.panel').hidden = !open; $('#openPanel').hidden = open; $('#addBlock2').hidden = open; }
 $('#fold').onclick = () => setPanel(false);
-$('#openPanel').onclick = () => setPanel(true);
+$('#openPanel').onclick = () => { setPanel(true); if (innerWidth < 760) { lockI = -1; tipKey = ''; } };
 if (innerWidth < 760) setPanel(false);
 $('#director').onclick = () => { director = !director; shot = null; aim = null; $('#director').classList.toggle('on', director); if (director) { followI = -1; lockI = -1; $('#follow').value = '-1'; directorIdle(); } };
 $('#follow').addEventListener('change', () => { lockI = followI; });
