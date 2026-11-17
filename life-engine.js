@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 13; /* 13 = the map has an edge in build time (3 x the old ring): no more glider clouds (2026-11-17) */ /* 12 = open borders */ /* 12 = open borders in build time, the ring is born at the map's edge at the signal (2026-11-17, Phil) */ /* 11 = build time + signal */ /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 14; /* 14 = guns and forts keep the colony's own outer side under homing (2026-11-17) */ /* 13 = map edge in build time */ /* 13 = the map has an edge in build time (3 x the old ring): no more glider clouds (2026-11-17) */ /* 12 = open borders */ /* 12 = open borders in build time, the ring is born at the map's edge at the signal (2026-11-17, Phil) */ /* 11 = build time + signal */ /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -328,6 +328,7 @@ function beat(world) {
     /* v6: the edge gestures start from is the COLONY's, not its own living structures' (a gun is territory; launching from it broke it) */
     const own = (world.structs || []).filter((t) => t.i === i), inOwn = (k) => { const x = kx(k), y = ky(k); return own.some((t) => x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1); };
     const Ti = T[i], Tc = own.length ? { ...Ti, list: Ti.list.filter((k) => !inOwn(k)) } : Ti; let edge = edgePoint(Tc, b.home, dir);
+    const base0 = base, dir0 = dir, edge0 = edge, out0 = (d, n = 3) => [Math.round(edge0[0] + d[0] * n), Math.round(edge0[1] + d[1] * n)]; /* v14: guns and forts */
     if (homing && Math.hypot(edge[0], edge[1]) > ZR * 0.7) { base = Math.atan2(-edge[1], -edge[0]) + vu.virage * Math.PI / 4; dir = dirAt(base); edge = edgePoint(Tc, b.home, dir); } /* v10 homing */
     const out = (d, n = 3) => [Math.round(edge[0] + d[0] * n), Math.round(edge[1] + d[1] * n)];
     /* THE MARKET MOVES THE COLONY (Phil 2026-11-16: "des regles qui lient le marche avec leur mouvement"): a beat can carry several
@@ -336,7 +337,7 @@ function beat(world) {
     if (p.mood === 'EXCITE') {
       if (buys >= BURST) plan.push(['bloom', P.rpent, out(dir)]);
       /* a big burst of buys (GUN_BUYS in one beat): the brain builds a machine, well outside its edge */
-      if (buys >= GUN_BUYS) { const side = dirAt(base + (k % 2 ? 1 : -1) * Math.PI / 2); plan.push(['gun', orient(P.gun, dir, 'glider'), out(side, 16)]); } /* v6: across the heading, out of the traffic lane */
+      if (buys >= GUN_BUYS) { const side = dirAt(base0 + (k % 2 ? 1 : -1) * Math.PI / 2); plan.push(['gun', orient(P.gun, dir0, 'glider'), out0(side, 16)]); } /* v6: across the heading, out of the traffic lane */
       /* buys far ahead of sells: a fast ship (c/2) instead of gliders (c/4) — the colony moves at the speed of its market */
       if (buys >= 3 && buys >= 2 * sells) plan.push(['rush', orient(P.lwss, dir, 'lwss'), out(dir, 4)]);
       /* one glider per 2 buys (at least one, at most 5), fanned 25 degrees apart (v6: up to 5; it was 1 per 3, at most 3) */
@@ -379,7 +380,7 @@ function beat(world) {
     /* new holders, whatever the mood: an outpost (a beehive) settled 9 to 14 cells beyond the edge, one per new receiver (max 2) */
     for (let j = 0; j < Math.min(2, newHolders); j++) { const d = dirAt(base + (j ? -0.9 : 0.9)); plan.push(['colony', P.beehive, out(d, 9 + j * 5)]); }
     /* a fort where holders arrive: a pentadecathlon across the heading, 8 cells beyond the edge, laid whole or not at all */
-    if (newHolders >= 1 && p.mood !== 'DORMANT') { const across = Math.abs(dir[0]) >= Math.abs(dir[1]) ? P.penta.map(([x, y]) => [y, x]) : P.penta; plan.push(['fort', across, out(dir, 8)]); }
+    if (newHolders >= 1 && p.mood !== 'DORMANT') { const across = Math.abs(dir0[0]) >= Math.abs(dir0[1]) ? P.penta.map(([x, y]) => [y, x]) : P.penta; plan.push(['fort', across, out0(dir0, 8)]); }
     for (let [g, pts, at] of plan) {
       if (!canUse(p, g) || (GESTURES[g].grows && world.capped)) continue;
       if (homing && g !== 'convert') { const d = Math.hypot(at[0], at[1]); /* a convert's point is the CONTACT with a rival, not a laying point: never moved */ if (d > ZR * 0.9) at = [Math.round(at[0] * ZR * 0.9 / d), Math.round(at[1] * ZR * 0.9 / d)]; } /* v10: never laid beyond 90 % of the ring */
