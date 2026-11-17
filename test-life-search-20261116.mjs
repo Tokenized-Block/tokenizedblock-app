@@ -41,6 +41,17 @@ for (const w of ['qxzjvkwq', 'zzqqxxjj', 'wqvzkxjq']) {
   if (all.some((b) => (b.sym + ' ' + b.nom).toLowerCase().includes(w))) { console.log('P5 witness ' + w + ' exists in a real name: skipped'); continue; }
   const r = smartFind(all, w, 3); check('P5 negative ' + w, r.length === 0, 'found ' + r.map((x) => x.sym).join(','));
 }
+/* P6 (Grok 2026-11-17: "tesla" brought TSLAc far down): the first real word of a tokenized stock's company name, typed alone, puts
+   that stock in the top 3 — when that word belongs to no more than 2 other tokenized stocks (a shared word cannot rank them all) */
+const FILL6 = new Set(['inc', 'corp', 'corporation', 'company', 'holdings', 'group', 'the', 'technologies', 'international', 'class', 'common', 'stock', 'ltd', 'plc']);
+let p6 = 0;
+for (const b of blocks.filter((x) => x.action)) {
+  const w = String(b.nom).toLowerCase().split(/[^a-z0-9]+/).find((x) => x.length >= 4 && !FILL6.has(x)); if (!w) continue;
+  if (blocks.filter((x) => x.action && String(x.nom).toLowerCase().split(/[^a-z0-9]+/).includes(w)).length > 3) continue;
+  if (all.some((x) => String(x.sym).toLowerCase() === w)) continue; /* "bloom" IS the symbol of other blocks (BLOOM): an exact symbol rightly wins */
+  p6++; const r = smartFind(all, w, 3); check('P6 name word ' + w + ' -> ' + b.sym, r.some((x) => x.adr === b.adr), 'top 3: ' + r.map((x) => x.sym).join(','));
+}
+console.log('P6 checked ' + p6 + ' company names');
 console.log(all.length + ' real blocks (' + blocks.length + ' in the season)');
 for (const f of fails) console.log('  KO ' + f);
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

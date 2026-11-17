@@ -315,6 +315,7 @@ function matchScore(c, raw) {
   const sym = norm(c.sym).replace(/ /g, ''), base = c.action && /c$/.test(sym) ? sym.slice(0, -1) : sym, nom = norm(c.nom), words = nom.split(' ').filter(Boolean), qs = q.replace(/ /g, '');
   if (qs === sym || qs === base) return 100;
   if (sym.startsWith(qs)) return 85;
+  if (q.length >= 3 && (nom === q || words.some((w) => w === qs))) return 90; /* the company's own name: "tesla" -> TSLAc */
   if (words.some((w) => w.startsWith(qs)) || nom.startsWith(q)) return 75;
   const toks = q.split(' '); if (toks.length > 1 && toks.every((t) => sym.includes(t) || words.some((w) => w.startsWith(t)))) return 65;
   if (sym.includes(qs) || nom.includes(q)) return 55;
@@ -328,7 +329,7 @@ function matchScore(c, raw) {
 }
 function smartFind(list, raw, max) {
   return list.map((c, k) => ({ c, k, s: matchScore(c, raw) })).filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s || (b.c.inGame ? 1 : 0) - (a.c.inGame ? 1 : 0) || (b.c.trades || 0) - (a.c.trades || 0) || a.k - b.k).slice(0, max).map((x) => x.c);
+    .sort((a, b) => b.s - a.s || (b.c.inGame ? 1 : 0) - (a.c.inGame ? 1 : 0) || (b.c.action ? 1 : 0) - (a.c.action ? 1 : 0) || (b.c.trades || 0) - (a.c.trades || 0) || a.k - b.k).slice(0, max).map((x) => x.c);
 }
 function findBlock(q) {
   if (!String(q || '').trim()) return false;
