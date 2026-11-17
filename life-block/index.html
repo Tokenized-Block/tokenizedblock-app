@@ -114,7 +114,7 @@
 .feed li.old{opacity:0}.feed li{pointer-events:auto}.feed .xs{margin-left:8px;border:1px solid var(--ligne);border-radius:6px;padding:0 6px;color:#f2fbff;text-decoration:none;font-size:11px}.feed .xs:hover{background:#1f5bff;border-color:#1f5bff}.feed b{font-weight:700}.feed small{color:var(--doux);margin-left:6px}
 @keyframes feedIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.feed li{animation:none}}
-@media (max-width:760px){.feed{top:auto;bottom:84px;width:calc(100vw - 24px)}.feed li:nth-child(n+4){display:none}}
+@media (max-width:760px){body:has(.tip.locked:not([hidden])) .feed{display:none}.feed{top:auto;bottom:84px;width:calc(100vw - 24px)}.feed li:nth-child(n+4){display:none}}
 </style>
 </head>
 <body>
