@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 7; /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 8; /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -35,13 +35,22 @@ export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure 
 export const WEAR_EVERY = 1801, WEAR_DIV = 8, RAIN_EVERY = 18000; /* v6: 1801 is prime. At 1800 (a multiple of 2, 3, 15, 30) a glider stream or an oscillator was in the SAME cells at both checks, so the wear ate moving machines and their streams. A cell lit in every phase of an oscillator can still look unchanged: the structure spare (STRUCT_ALIVE) covers machines and forts */
 export const BEAT_BLOCKS = 10;          /* the brain beats every 10 chain blocks = 2 s */
 export const BLOCKS_PER_HOUR = 18000;   /* 3600 s / 0.2 s */
-export const CELL_CAP = 24000;          /* above this, growth gestures pause (defence still allowed) */
+export const CELL_CAP = 40000;          /* above this, growth gestures pause (defence still allowed) */
 export const HARD_CAP = 400000;         /* the table size the engine accepts; past it the world stops and says so */
 export const SPACING = 34;              /* spiral spacing: neighbours start ~60 cells apart */
 export const FEAST = 12;
 export const CHASE_REACH = 80;
 export const GUN_BUYS = 8;              /* buys in one beat that make a brain build a glider gun */          /* a block goes for the crown when the leader has a cell within 80 cells of its edge */
-export const SEASON_BLOCKS = 432000;    /* a live season = 24 h of Base blocks; the winner wore the crown for the most beats */                /* a block that eats at least this many cells of ONE rival in a beat makes the feed */
+export const SEASON_BLOCKS = 432000;
+export const ZONE_SEASON = SEASON_BLOCKS, ZONE_EVERY = 30;
+export function zoneRadius(world) {
+  let far = 60; for (const b of world.blocks) if (b.home) far = Math.max(far, Math.hypot(b.home[0], b.home[1]));
+  const r0 = far * 1.6 + 200, r1 = far * 0.6 + 120, t = Math.min(1, Math.max(0, (world.gen / ZONE_SEASON - 0.05) / 0.9));
+  return r0 + (r1 - r0) * t;
+}
+function intoZone(world, p) { const R = zoneRadius(world) * 0.8, d = Math.hypot(p[0], p[1]); return d <= R ? p : [Math.round(p[0] * R / d), Math.round(p[1] * R / d)]; } /* a join or a revive outside the zone lands inside it, same direction */
+export { intoZone };
+function closeZone(world) { const R = zoneRadius(world), R2 = R * R; let n = 0; for (const k of [...world.cells.keys()]) { const x = kx(k), y = ky(k); if (x * x + y * y > R2) { world.cells.delete(k); n++; } } world.zoneLast = n; }    /* a live season = 24 h of Base blocks; the winner wore the crown for the most beats */                /* a block that eats at least this many cells of ONE rival in a beat makes the feed */
 export const GESTURES = Object.freeze({
   glider: { mood: 'EXCITE', perHour: 60, grows: true, fromFacts: true, says: 'launches gliders' },
   rush: { mood: 'EXCITE', perHour: 12, grows: true, fromFacts: true, says: 'rushes a fast ship (buys far ahead of sells)' },
@@ -100,8 +109,16 @@ export function lifeStep(cells, allies = null) {
   }
   const next = new Map(), births = new Map(), eaten = new Map(), lost = new Map(), pairs = new Map(); /* pairs: victim*4096+eater -> cells */ let hs = 0, hx = 0;
   for (let u = 0; u < used; u++) {
-    const s = tUsed[u], c = tCnt[s]; if (c !== 2 && c !== 3) continue;
+    const s = tUsed[u], c = tCnt[s]; if (c < 2) continue;
     const k = tKeys[s], cur = cells.get(k); let o;
+    if (c >= 4) {
+      if (cur === undefined || cur < 0) continue; let own = 0, r = -2, rn = 0; const cnt = [];
+      for (let j = 0; j < 8; j++) { const v = cells.get(k + NOFF[j]); if (v === undefined) continue; if (v === cur) own++; else if (v >= 0) { let f = false; for (const e of cnt) if (e[0] === v) { e[1]++; f = true; } if (!f) cnt.push([v, 1]); } }
+      for (const [v, n] of cnt) if (n > rn || (n === rn && v < r)) { r = v; rn = n; }
+      if (!(rn >= 2 && rn <= 3 && rn > own) || (allies && (allies.get(Math.min(cur, r) * 4096 + Math.max(cur, r)) || 0) > 0)) continue;
+      eaten.set(r, (eaten.get(r) || 0) + 1); lost.set(cur, (lost.get(cur) || 0) + 1); pairs.set(cur * 4096 + r, (pairs.get(cur * 4096 + r) || 0) + 1);
+      next.set(k, r); const m = mix(k, r); hs = (hs + m) >>> 0; hx = (hx ^ Math.imul(m, 2654435761)) >>> 0; continue;
+    }
     if (cur !== undefined) {
       /* PREDATION (Phil 2026-11-16: "les cellules peuvent manger celles des autres"): a surviving cell with 2 or more neighbours
        *   of ONE rival block, and fewer of its own kind, is eaten: it changes colour. Life's population is unchanged (no cell
@@ -384,7 +401,7 @@ export function joinPlayer(world, b0) {
   const adr0 = String(b.adr).toLowerCase(), h = seedBits(adr0, 'join:' + world.chainBlock);
   let R = SPACING; for (const x of world.blocks) R = Math.max(R, Math.hypot(x.home[0], x.home[1]));
   const ang = parseInt(h.slice(2, 10), 16) / 2 ** 32 * 2 * Math.PI, rad = (0.35 + 0.65 * Math.sqrt(parseInt(h.slice(10, 18), 16) / 2 ** 32)) * (R + SPACING / 2);
-  const spot = [Math.round(Math.cos(ang) * rad), Math.round(Math.sin(ang) * rad)];
+  const spot = intoZone(world, [Math.round(Math.cos(ang) * rad), Math.round(Math.sin(ang) * rad)]);
   const s = seedBits(adr0, 'soup') + seedBits(adr0, 'soup2').slice(2);
   /* A BLOCK ALREADY IN THE SEASON is not a second player: its entry REINFORCES it — a fresh soup of its own cells at a new drawn spot
    *   (empty cells only), announced in the feed. One address = one colour, whatever the number of entries. */
@@ -411,7 +428,7 @@ export function revivePlayer(world, b0) {
   if (i < 0) { const { revive, ...jb } = b; return joinPlayer(world, { ...jb, _tx, _payer }); }
   let sx = 0, sy = 0, sn = 0; for (const [k, o] of world.cells) if (o === i) { sx += kx(k); sy += ky(k); sn++; }
   const c = sn ? [Math.round(sx / sn), Math.round(sy / sn)] : world.blocks[i].home, h = seedBits(adr0, 'revive:' + world.chainBlock);
-  const spot = [c[0] + (parseInt(h.slice(2, 6), 16) % 49) - 24, c[1] + (parseInt(h.slice(6, 10), 16) % 49) - 24];
+  const spot = intoZone(world, [c[0] + (parseInt(h.slice(2, 6), 16) % 49) - 24, c[1] + (parseInt(h.slice(6, 10), 16) % 49) - 24]);
   const s = seedBits(adr0, 'soup:revive:' + world.chainBlock) + seedBits(adr0, 'soup2:revive:' + world.chainBlock).slice(2);
   for (let y = 0; y < 12; y++) for (let x = 0; x < 6; x++) if (parseInt(s[2 + ((y * 6 + x) % 128)], 16) < 6) for (const X of [spot[0] - 6 + x, spot[0] + 5 - x]) { const k = key(X, spot[1] - 6 + y); if (!world.cells.has(k)) world.cells.set(k, i); }
   const p = world.players[i]; for (const g of Object.keys(GESTURES)) p.tank[g] = tankOf(g);
@@ -428,7 +445,7 @@ function wear(world) {
   const S = world.structs || [];
   world.structs = S.filter((t) => { let n = 0; for (let x = t.x0; x <= t.x1 && n < STRUCT_ALIVE[t.g]; x++) for (let y = t.y0; y <= t.y1; y++) if (world.cells.get(key(x, y)) === t.i) n++; return n >= STRUCT_ALIVE[t.g]; });
   const spared = (k, o) => { const x = kx(k), y = ky(k); return world.structs.some((t) => t.i === o && x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1); };
-  if (world.wearRef) { let n = 0; for (const [k, o] of world.wearRef) if (world.cells.get(k) === o && mix(k, world.gen) % WEAR_DIV === 0 && !(o >= 0 && spared(k, o))) { world.cells.delete(k); n++; } world.wornLast = n; }
+  if (world.wearRef) { let n = 0; for (const [k, o] of world.wearRef) if (world.cells.get(k) === o && mix(k, world.gen) % (o === world.crown ? WEAR_DIV / 2 : WEAR_DIV) === 0 && !(o >= 0 && spared(k, o))) { world.cells.delete(k); n++; } world.wornLast = n; }
   world.wearRef = new Map(world.cells);
 }
 export function catchUp(world) {
@@ -444,6 +461,7 @@ export function stepWorld(world) {
   if ((world.chainBlock - world.data.de) % BEAT_BLOCKS === 0) beat(world);
   if (world.gen > 0 && world.gen % RAIN_EVERY === 0) rain(world);
   if (world.gen > 0 && world.gen % WEAR_EVERY === 0) wear(world);
+  if (world.gen > 0 && world.gen % ZONE_EVERY === 0) closeZone(world);
   if (world.gen === SEASON_BLOCKS / 2) catchUp(world);
   if (world.cells.size > HARD_CAP) { world.stopped = 'the world grew past ' + HARD_CAP + ' cells'; return world; }
   const { next, births, eaten, lost, pairs, hash } = lifeStep(world.cells, world.allies);

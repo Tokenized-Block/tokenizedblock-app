@@ -17,16 +17,16 @@ function gunWorld(register) {
   const L = E.createLiveWorld(data.blocks.slice(0, 1), 5000, 'v6'); L.cells.clear();
   /* the gun sits BEHIND the block (its home is at +x, its gestures go +x from its colony's edge) and fires backwards (-1,+1),
      so its stream never becomes the colony's leading edge: the realistic case of a machine away from the colony's traffic */
-  const OX = -3000, OY = 0;
+  const ZR = E.zoneRadius ? E.zoneRadius(L) : 5000, OX = -Math.round(ZR * 0.6), OY = 0, FY = Math.round(ZR * 0.45); /* inside the zone (v8) */
   for (const [x, y] of E.GUN) L.cells.set(E.key(OX - x, y + OY), 0);
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i + j) % 3) L.cells.set(E.key(L.blocks[0].home[0] + i * 3, L.blocks[0].home[1] + j * 3), 0); /* its colony at home */
-  for (let i = 0; i < 30; i++) for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) L.cells.set(E.key(x + i * 6, y + 400), 0);
+  for (let i = 0; i < 30; i++) for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) L.cells.set(E.key(x + i * 6, y + FY), 0);
   L.structs = register ? [{ i: 0, g: 'gun', x0: OX - 37, y0: OY - 2, x1: OX + 2, y1: OY + 10 }] : [];
   E.appendFacts(L, [], 5000 + 3 * E.WEAR_EVERY + 60); while (L.chainBlock <= L.data.a) E.stepWorld(L);
-  const inBox = [...L.cells].filter(([k, o]) => o === 0 && E.kx(k) >= -3037 && E.kx(k) <= -2998 && E.ky(k) >= -2 && E.ky(k) <= 10).length;
-  const field = [...L.cells].filter(([k]) => E.ky(k) >= 399 && E.ky(k) <= 402).length;
+  const inBox = [...L.cells].filter(([k, o]) => o === 0 && E.kx(k) >= OX - 37 && E.kx(k) <= OX + 2 && E.ky(k) >= -2 && E.ky(k) <= 10).length;
+  const field = [...L.cells].filter(([k]) => E.ky(k) >= FY - 1 && E.ky(k) <= FY + 2).length;
   /* does it still fire? step 60 more generations of a copy of the box alone: a working gun adds 4 gliders (20 cells) in 120 */
-  let M = new Map([...L.cells].filter(([k]) => E.kx(k) >= -3037 && E.kx(k) <= -2998 && E.ky(k) >= -2 && E.ky(k) <= 10)), a = M.size; for (let g = 0; g < 120; g++) M = E.lifeStep(M).next;
+  let M = new Map([...L.cells].filter(([k]) => E.kx(k) >= OX - 37 && E.kx(k) <= OX + 2 && E.ky(k) >= -2 && E.ky(k) <= 10)), a = M.size; for (let g = 0; g < 120; g++) M = E.lifeStep(M).next;
   return { inBox, field, grows: M.size - a, structs: L.structs.length };
 }
 const kept = gunWorld(true), bare = gunWorld(false);
