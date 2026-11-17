@@ -18,8 +18,11 @@ const jump = (L, g, upTo) => { E.appendFacts(L, [], 5000 + upTo); L.gen = g; L.c
 
 t('E0 engine version 12 or later', E.ENGINE_VERSION >= 12);
 
-{ const L = world(); sq(L, 0, 3000, -1); sq(L, 0, 40, -1); E.appendFacts(L, [], 5000 + 70); while (L.gen < 65) E.stepWorld(L);
-  t('E1 build time: a still life 3,000 cells out survives two zone checks (open borders)', has(L, 0, 3000, -1), 'old ring ' + Math.round(E.zoneRadius(L))); }
+{ const L = world(), edge = E.mapEdge ? E.mapEdge(L) : Infinity, mid = Math.round(Math.min(edge * 0.9, 1500)); sq(L, 0, mid, -1); sq(L, 0, 40, -1); if (E.mapEdge) sq(L, 0, Math.round(edge + 50), -1);
+  E.appendFacts(L, [], 5000 + 70); while (L.gen < 65) E.stepWorld(L);
+  t('E1 build time: a still life far beyond the old ring (inside the map edge) survives two zone checks', has(L, 0, mid, -1), 'old ring ' + Math.round(E.zoneRadius(L)) + ', mid ' + mid);
+  /* v13 (seen live: a 2 h glider cloud out to 9,700 cells crowned whoever fired most into the void): the map has an edge in build time */
+  t('E1b v13: a cell past the map edge (3 x the old ring) is lost in build time', !E.mapEdge || !has(L, 0, Math.round(edge + 50), -1), 'edge ' + Math.round(edge)); }
 
 { const L = world(); sq(L, 0, 40, -1); sq(L, 0, 600, -1); jump(L, at - 3, at + 40); while (L.gen < at + 2) E.stepWorld(L);
   const ds = [...L.cells.keys()].map((k) => Math.hypot(E.kx(k), E.ky(k))).sort((a, b) => a - b), want = Math.round(ds[Math.min(ds.length - 1, Math.floor(ds.length * 0.99))] + 20);

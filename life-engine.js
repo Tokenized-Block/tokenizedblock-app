@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 12; /* 12 = open borders in build time, the ring is born at the map's edge at the signal (2026-11-17, Phil) */ /* 11 = build time + signal */ /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 13; /* 13 = the map has an edge in build time (3 x the old ring): no more glider clouds (2026-11-17) */ /* 12 = open borders */ /* 12 = open borders in build time, the ring is born at the map's edge at the signal (2026-11-17, Phil) */ /* 11 = build time + signal */ /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -65,7 +65,10 @@ export function zoneBorn(world) { /* v12: the ring is born at the edge of the ma
   const d = []; for (const k of world.cells.keys()) d.push(Math.hypot(kx(k), ky(k))); d.sort((a, b) => a - b);
   world.zoneR0 = Math.round((d.length ? d[Math.min(d.length - 1, Math.floor(d.length * 0.99))] : 0) + 20);
 }
-function closeZone(world) { if (world.gen < Math.ceil(ZONE_SEASON * ZONE_START)) { world.zoneLast = 0; return; } /* v12: open borders in build time */ const R = zoneRadius(world), R2 = R * R; let n = 0; for (const k of [...world.cells.keys()]) { const x = kx(k), y = ky(k); if (x * x + y * y > R2) { world.cells.delete(k); n++; } } world.zoneLast = n; }    /* a live season = 24 h of Base blocks; the winner wore the crown for the most beats */                /* a block that eats at least this many cells of ONE rival in a beat makes the feed */
+export const MAP_EDGE = 1.5; /* v13: in build time the map ends at MAP_EDGE x the old ring */
+export function mapEdge(world) { let far = 60; for (const b of world.blocks) if (b.home) far = Math.max(far, Math.hypot(b.home[0], b.home[1])); return MAP_EDGE * (far * 1.6 + 200); }
+function closeZone(world) { if (world.gen < Math.ceil(ZONE_SEASON * ZONE_START)) { /* v13: open near the colonies, an edge far out */
+    const R2 = mapEdge(world) ** 2; let n = 0; for (const k of [...world.cells.keys()]) { const x = kx(k), y = ky(k); if (x * x + y * y > R2) { world.cells.delete(k); n++; } } world.zoneLast = n; return; } const R = zoneRadius(world), R2 = R * R; let n = 0; for (const k of [...world.cells.keys()]) { const x = kx(k), y = ky(k); if (x * x + y * y > R2) { world.cells.delete(k); n++; } } world.zoneLast = n; }    /* a live season = 24 h of Base blocks; the winner wore the crown for the most beats */                /* a block that eats at least this many cells of ONE rival in a beat makes the feed */
 export const GESTURES = Object.freeze({
   glider: { mood: 'EXCITE', perHour: 60, grows: true, fromFacts: true, says: 'launches gliders' },
   rush: { mood: 'EXCITE', perHour: 12, grows: true, fromFacts: true, says: 'rushes a fast ship (buys far ahead of sells)' },
@@ -314,7 +317,7 @@ function beat(world) {
   const T = territories(world.cells, world.blocks.length);
   feedEvents(world, T);
   world.capped = world.cells.size >= CELL_CAP;
-  const ZR = zoneRadius(world), homing = world.gen >= ZONE_SEASON * ZONE_START; /* v11: the zone is shrinking, the signal has sounded */
+  const building = world.gen < Math.ceil(ZONE_SEASON * ZONE_START), ZR = building ? mapEdge(world) : zoneRadius(world), homing = true; /* v13: in build time the map edge plays the ring */ /* v11: the zone is shrinking, the signal has sounded */
   for (let i = 0; i < world.blocks.length; i++) {
     const b = world.blocks[i], p = world.players[i], mine = byBlock.get(i) || [];
     const holdersBefore = p.cum.detenteurs;
