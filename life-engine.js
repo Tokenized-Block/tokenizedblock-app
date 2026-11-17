@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 9; /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 10; /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -43,6 +43,7 @@ export const CHASE_REACH = 80;
 export const GUN_BUYS = 8;              /* buys in one beat that make a brain build a glider gun */          /* a block goes for the crown when the leader has a cell within 80 cells of its edge */
 export const SEASON_BLOCKS = 108000;    /* v9: a live season = 6 h of Base blocks (it was 24 h); the winner wore the crown for the most beats */
 export const ZONE_SEASON = SEASON_BLOCKS, ZONE_EVERY = 30;
+export const CATALYST_R = 24, CATALYST_EVERY = 150, CATALYST_MIN = 6; /* v10: the centre's catalyst, every 30 s */
 export function zoneRadius(world) {
   let far = 60; for (const b of world.blocks) if (b.home) far = Math.max(far, Math.hypot(b.home[0], b.home[1]));
   const r0 = far * 1.6 + 200, r1 = far * 0.6 + 120, t = Math.min(1, Math.max(0, (world.gen / ZONE_SEASON - 0.05) / 0.9));
@@ -50,6 +51,15 @@ export function zoneRadius(world) {
 }
 function intoZone(world, p) { const R = zoneRadius(world) * 0.8, d = Math.hypot(p[0], p[1]); return d <= R ? p : [Math.round(p[0] * R / d), Math.round(p[1] * R / d)]; } /* a join or a revive outside the zone lands inside it, same direction */
 export { intoZone };
+function catalyst(world) {
+  if (world.capped) return; const R = CATALYST_R, R2 = R * R, n = new Map(), sx = new Map(), sy = new Map();
+  for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) { if (x * x + y * y > R2) continue; const o = world.cells.get(key(x, y)); if (o === undefined || o < 0 || o === world.crown) continue; n.set(o, (n.get(o) || 0) + 1); sx.set(o, (sx.get(o) || 0) + x); sy.set(o, (sy.get(o) || 0) + y); }
+  let best = -1, bn = CATALYST_MIN - 1; for (const [o, c] of n) if (c > bn || (c === bn && o < best)) { best = o; bn = c; }
+  if (best < 0) return;
+  const mx = sx.get(best) / bn, my = sy.get(best) / bn, d = Math.hypot(mx, my), D = Math.max(d + 6, CATALYST_R + 3), ux = d > 0.5 ? mx / d : 1, uy = d > 0.5 ? my / d : 0, at = [Math.round(ux * D), Math.round(uy * D)]; /* just past the disk, on the holder's side: a burst into free room, not inside its own solid core (review 2026-11-17) */
+  const added = place(world.cells, P.rpent, at, best); if (!added) return; world.players[best].births += added; world.catalystLast = best;
+  event(world, { type: 'catalyst', i: best, n: bn, at, added });
+}
 function closeZone(world) { const R = zoneRadius(world), R2 = R * R; let n = 0; for (const k of [...world.cells.keys()]) { const x = kx(k), y = ky(k); if (x * x + y * y > R2) { world.cells.delete(k); n++; } } world.zoneLast = n; }    /* a live season = 24 h of Base blocks; the winner wore the crown for the most beats */                /* a block that eats at least this many cells of ONE rival in a beat makes the feed */
 export const GESTURES = Object.freeze({
   glider: { mood: 'EXCITE', perHour: 60, grows: true, fromFacts: true, says: 'launches gliders' },
@@ -299,16 +309,19 @@ function beat(world) {
   const T = territories(world.cells, world.blocks.length);
   feedEvents(world, T);
   world.capped = world.cells.size >= CELL_CAP;
+  const ZR = zoneRadius(world), homing = world.gen >= ZONE_SEASON * 0.05; /* v10: the zone is shrinking */
   for (let i = 0; i < world.blocks.length; i++) {
     const b = world.blocks[i], p = world.players[i], mine = byBlock.get(i) || [];
     const holdersBefore = p.cum.detenteurs;
     const vu = feedBrain(world, i, mine, world.chainBlock);
     refill(p);
     const buys = mine.filter((f) => f.kind === 'achat').length, sells = mine.filter((f) => f.kind === 'vente').length, newHolders = p.cum.detenteurs - holdersBefore;
-    const base = Math.atan2(b.home[1], b.home[0]) + vu.virage * Math.PI / 2, dirAt = (a) => [Math.cos(a), Math.sin(a)], dir = dirAt(base);
+    const dirAt = (a) => [Math.cos(a), Math.sin(a)]; let base = Math.atan2(b.home[1], b.home[0]) + vu.virage * Math.PI / 2, dir = dirAt(base);
     /* v6: the edge gestures start from is the COLONY's, not its own living structures' (a gun is territory; launching from it broke it) */
     const own = (world.structs || []).filter((t) => t.i === i), inOwn = (k) => { const x = kx(k), y = ky(k); return own.some((t) => x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1); };
-    const Ti = T[i], Tc = own.length ? { ...Ti, list: Ti.list.filter((k) => !inOwn(k)) } : Ti, edge = edgePoint(Tc, b.home, dir), out = (d, n = 3) => [Math.round(edge[0] + d[0] * n), Math.round(edge[1] + d[1] * n)];
+    const Ti = T[i], Tc = own.length ? { ...Ti, list: Ti.list.filter((k) => !inOwn(k)) } : Ti; let edge = edgePoint(Tc, b.home, dir);
+    if (homing && Math.hypot(edge[0], edge[1]) > ZR * 0.7) { base = Math.atan2(-edge[1], -edge[0]) + vu.virage * Math.PI / 4; dir = dirAt(base); edge = edgePoint(Tc, b.home, dir); } /* v10 homing */
+    const out = (d, n = 3) => [Math.round(edge[0] + d[0] * n), Math.round(edge[1] + d[1] * n)];
     /* THE MARKET MOVES THE COLONY (Phil 2026-11-16: "des regles qui lient le marche avec leur mouvement"): a beat can carry several
      *   gestures, each paid from its own tank — the mood picks the family, the numbers of the beat pick how much and how fast. */
     const plan = [];
@@ -359,8 +372,9 @@ function beat(world) {
     for (let j = 0; j < Math.min(2, newHolders); j++) { const d = dirAt(base + (j ? -0.9 : 0.9)); plan.push(['colony', P.beehive, out(d, 9 + j * 5)]); }
     /* a fort where holders arrive: a pentadecathlon across the heading, 8 cells beyond the edge, laid whole or not at all */
     if (newHolders >= 1 && p.mood !== 'DORMANT') { const across = Math.abs(dir[0]) >= Math.abs(dir[1]) ? P.penta.map(([x, y]) => [y, x]) : P.penta; plan.push(['fort', across, out(dir, 8)]); }
-    for (const [g, pts, at] of plan) {
+    for (let [g, pts, at] of plan) {
       if (!canUse(p, g) || (GESTURES[g].grows && world.capped)) continue;
+      if (homing && g !== 'convert') { const d = Math.hypot(at[0], at[1]); /* a convert's point is the CONTACT with a rival, not a laying point: never moved */ if (d > ZR * 0.9) at = [Math.round(at[0] * ZR * 0.9 / d), Math.round(at[1] * ZR * 0.9 / d)]; } /* v10: never laid beyond 90 % of the ring */
       /* a brain never builds onto its OWN living structure: its gestures start at the territory's edge, and a gun is territory, so a
        *   scout or a glider laid next to the gun broke it within minutes (test V1, 2026-11-17) */
       if (pts && g !== 'gun' && g !== 'fort' && (world.structs || []).length) { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -462,6 +476,7 @@ export function stepWorld(world) {
   if (world.gen > 0 && world.gen % RAIN_EVERY === 0) rain(world);
   if (world.gen > 0 && world.gen % WEAR_EVERY === 0) wear(world);
   if (world.gen > 0 && world.gen % ZONE_EVERY === 0) closeZone(world);
+  if (world.gen > 0 && world.gen % CATALYST_EVERY === 0) catalyst(world);
   if (world.gen === SEASON_BLOCKS / 2) catchUp(world);
   if (world.cells.size > HARD_CAP) { world.stopped = 'the world grew past ' + HARD_CAP + ' cells'; return world; }
   const { next, births, eaten, lost, pairs, hash } = lifeStep(world.cells, world.allies);

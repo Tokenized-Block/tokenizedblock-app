@@ -208,6 +208,8 @@
         <li>Asleep: nothing. A block whose market goes quiet stops answering, and Life erodes it.</li>
         <li>A gesture only writes empty cells. Budgets per hour cap every gesture; past 40,000 live cells, growth gestures wait.</li>
         <li>Absorption: a crowded cell surrounded by one rival (2 or 3 of its cells, more than its own kind) becomes that rival's cell instead of dying. Colonies really eat each other and grow.</li>
+        <li>The catalyst (golden disk at the centre): every 30 s, the block with the most cells inside it (at least 6) gets a burst of growth: an R-pentomino of its colour, laid just past the disk on its side. The crown wearer cannot feed on it, and it pauses while the world is above 40,000 cells. The zone pushes everyone inward; the catalyst is what they fight for there.</li>
+        <li>Homing: once the zone starts to shrink, a colony far from the centre turns its growth toward the centre and grows from its inner edge; gestures start no further out than 90 % of the ring.</li>
         <li>The closing zone (red ring): after the first 18 min it shrinks all season long, and every 30 blocks the cells outside it die. Colonies are pushed together; the end of a season is its most crowded part. New and revived colonies land inside it.</li>
         <li>A heavy crown: the wearer's still cells wear twice as fast. A leader has to keep moving.</li>
         <li>The final phase (the last 10 % of a season, 36 min): no entry and no revive, so nobody buys the end of a season.</li>
@@ -272,6 +274,7 @@ import { TBLOCK as TBLOCK_ECO } from '../economie.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#c'), ctx = cv.getContext('2d');
+let catalystSeen = -1; /* the catalyst feeds every 30 s: the feed says it only when it changes hands (reset per season and on rewind) */
 let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0, panelTouchAt = 0; const COARSE = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 let panelHover = false; const listsFrozen = () => panelHover || performance.now() - panelTouchAt < 3000, LIST_EVERY = COARSE ? 10000 : 1000; /* touch: a list that moves under a finger opens the wrong card; refreshed at once when the panel opens */ /* the Territory and Reactions lists: declared before the first panel() (TDZ) */
 let world = null, data = null, playing = true, perSecond = 25, acc = 0, lastT = performance.now(), showTrails = true, glow = true, followI = -1, rate = 0, rateGens = 0, rateT = performance.now();
@@ -339,7 +342,7 @@ function findBlock(q) {
   return true;
 }
 async function loadLive() {
-  const r = await fetch('/api/life/live', { cache: 'no-store' }); const st = await r.json();
+  const r = await fetch('/api/life/live', { cache: 'no-store' }); const st = await r.json(); catalystSeen = -1;
   if (!st.ok) throw new Error(st.pourquoi || st.etat || 'live game not running');
   world = E.deserializeWorld(st.world); live = { season: st.season, readTo: st.readTo, at: Date.now(), history: st.history || [] };
   snaps.length = 0; snaps.push(E.snapshot(world)); trails.clear(); ripples.length = 0; visuals();
@@ -446,6 +449,7 @@ function feedText(e) {
   if (e.type === 'bonus') return '🎁 ' + sym(e.i) + ' gets a catch-up revive';
   if (e.type === 'boss') return '💀 ' + sym(e.i) + ' is the boss: it starts with a glider gun';
   if (e.type === 'rain') return '🌧 neutral seeds fall near the centre';
+  if (e.type === 'catalyst') return '✷ ' + sym(e.i) + ' takes the catalyst: a burst of growth every 30 s while it holds the centre';
   if (e.type === 'reinforce') return '＋ ' + sym(e.i) + ' reinforced' + by;
   return '';
 }
@@ -475,6 +479,7 @@ $('#feed').addEventListener('pointerdown', (x) => { if (x.target.closest('a')) r
 function killFeed(evs) {
   const ol = $('#feed');
   for (const e of evs) {
+    if (e.type === 'catalyst') { if (catalystSeen === e.i) continue; catalystSeen = e.i; }
     if (e.type === 'crown' && e.from >= 0) {
       const k = Math.min(e.i, e.from) + ':' + Math.max(e.i, e.from), p = crownSeen.get(k);
       if (p && e.block - p.block < 300 && p.li && p.li.isConnected) { p.n++; p.block = e.block; p.li.firstChild.textContent = ''; p.li.querySelector('.cw').innerHTML = sym(e.i) + ' and ' + sym(e.from) + ' fight for the crown · ' + p.n + ' swaps · ' + sym(e.i) + ' wears it'; p.e.i = e.i; continue; }
@@ -610,6 +615,7 @@ function drawMini(W, H, z, ox, oy) {
   for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
   if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3, 0, 7); mctx.fill(); } }
   if (E.zoneRadius) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
+  if (E.CATALYST_R) { mctx.beginPath(); mctx.arc(R * k, R * k, Math.max(2, E.CATALYST_R * k), 0, Math.PI * 2); mctx.fillStyle = 'rgba(255,200,80,.14)'; mctx.fill(); mctx.strokeStyle = 'rgba(255,210,100,.95)'; mctx.lineWidth = 1.2; mctx.stroke(); }
   let fw = Math.max(4, (W / z) * k), fh = Math.max(4, (H / z) * k), x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k;
   x0 = Math.min(S - 2, Math.max(1 - fw + 2, x0)); y0 = Math.min(S - 2, Math.max(1 - fh + 2, y0));
   /* Grok game458: "no cyan frame" — zoomed in, the frame is 4 px lost in 27,000 coloured cells. A crosshair across the whole map at
@@ -677,6 +683,9 @@ function draw(t) {
     ctx.fillStyle = colours[world.crown]; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(world.blocks[world.crown].sym, x, y + 6); } }
   if (E.zoneRadius) { const R = E.zoneRadius(world) * z; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(ox, oy, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(255,60,80,.07)'; ctx.fill('evenodd');
     ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,90,110,.75)'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.stroke(); ctx.restore(); } /* the closing zone (v8) */
+  if (E.CATALYST_R) { const r = Math.max(4, E.CATALYST_R * z), p = 0.5 + 0.5 * Math.sin(performance.now() / 400); ctx.save(); ctx.beginPath(); ctx.arc(ox, oy, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,200,80,' + (0.06 + 0.05 * p).toFixed(3) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(255,210,100,.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    if (r > 30) { ctx.fillStyle = 'rgba(255,215,120,.9)'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('catalyst', ox, oy - r - 6); } ctx.restore(); } /* the catalyst (v10) */
   drawMini(W, H, z, ox, oy);
   /* ripples where a gesture just landed */
   const now = performance.now();
@@ -735,7 +744,7 @@ $('#play').onclick = () => { playing = !playing; $('#play').textContent = playin
 $('#step').onclick = () => { playing = false; $('#play').textContent = '▶ Play'; $('#play').classList.remove('on'); advance(1); panel(); };
 $('#back').onclick = () => {
   const target = world.gen - 100; let s = null; for (let j = snaps.length - 1; j >= 0; j--) if (snaps[j].gen <= target) { s = snaps[j]; break; }
-  if (!s) return; E.restore(world, s); trails.clear(); ripples.length = 0; while (snaps.length && snaps[snaps.length - 1].gen > s.gen) snaps.pop(); advance(target - s.gen); panel();
+  if (!s) return; E.restore(world, s); catalystSeen = -1; trails.clear(); ripples.length = 0; while (snaps.length && snaps[snaps.length - 1].gen > s.gen) snaps.pop(); advance(target - s.gen); panel();
 };
 /* ── +1 BLOCK (Phil 2026-11-16: "on peut ajouter le block de son choix et payer en TBLOCK") — the choice; the payment is not built ── */
 let candidates = null;
