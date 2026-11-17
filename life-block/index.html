@@ -561,18 +561,26 @@ function centroid(i) {
 
 /* ── MINIMAP (video-game style): the whole map at a glance; the frame is what the screen shows ── */
 const mini = $('#mini'), mctx = mini.getContext('2d'); let miniScale = 1, miniLast = 0, miniR = 60;
+const rgbCache = new Map();
+function rgbOf(o) { /* the owner's colour as [r, g, b] (colours are hsl strings; the canvas parses them once) */
+  if (rgbCache.has(o)) return rgbCache.get(o); mctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; mctx.clearRect(0, 0, 1, 1); mctx.fillRect(0, 0, 1, 1);
+  const p = mctx.getImageData(0, 0, 1, 1).data, v = [p[0], p[1], p[2]]; rgbCache.set(o, v); return v; }
 function miniRadius() {
   let R = 60; for (const b of world.blocks) R = Math.max(R, Math.hypot(b.home[0], b.home[1]) + 40);
   const d = []; let n = 0; for (const key of world.cells.keys()) { if (n++ % 7) continue; d.push(Math.max(Math.abs(E.kx(key)), Math.abs(E.ky(key)))); } /* a sample is enough */
-  if (d.length) { d.sort((a, b) => a - b); R = Math.max(R, d[Math.floor(d.length * 0.98)] + 20); }
+  if (d.length) { d.sort((a, b) => a - b); R = Math.max(R, d[Math.floor(d.length * 0.99)] + 20); }
   return R;
 }
 function drawMini(W, H, z, ox, oy) {
   const now = performance.now(); if (now - miniLast < 250 || !mini.clientWidth) return; /* position:fixed has no offsetParent: the width tells if it is shown */ miniLast = now;
   const R = miniRadius(); miniR = R;
   const S = mini.width, k = S / (2 * R); miniScale = k; mctx.clearRect(0, 0, S, S);
-  for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.25)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
-  for (const [key, o] of world.cells) { const x = (E.kx(key) + R) * k, y = (E.ky(key) + R) * k; if (x < 0 || y < 0 || x > S || y > S) continue; mctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; mctx.fillRect(x, y, 1.5, 1.5); }
+  const cnt = new Uint16Array(S * S), own = new Int16Array(S * S);
+  for (const [key, o] of world.cells) { const px = Math.min(S - 1, Math.max(0, Math.floor((E.kx(key) + R) * k))), py = Math.min(S - 1, Math.max(0, Math.floor((E.ky(key) + R) * k))), j = py * S + px; if (cnt[j] < 65535) cnt[j]++; own[j] = o; }
+  const img = mctx.createImageData(S, S), D = img.data;
+  for (let j = 0; j < cnt.length; j++) { const c = cnt[j]; if (!c) continue; const rgb = rgbOf(own[j]); D[j * 4] = rgb[0]; D[j * 4 + 1] = rgb[1]; D[j * 4 + 2] = rgb[2]; D[j * 4 + 3] = Math.round(255 * Math.min(1, 0.22 + 0.26 * Math.log2(c))); }
+  mctx.putImageData(img, 0, 0);
+  for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
   if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3, 0, 7); mctx.fill(); } }
   let fw = Math.max(4, (W / z) * k), fh = Math.max(4, (H / z) * k), x0 = (-ox / z + R) * k, y0 = (-oy / z + R) * k;
   x0 = Math.min(S - 2, Math.max(1 - fw + 2, x0)); y0 = Math.min(S - 2, Math.max(1 - fh + 2, y0));
@@ -947,7 +955,8 @@ function hideHint() { $('#navHint').hidden = true; try { localStorage.setItem(HI
 if (innerWidth < 760 && !hintSeen()) { $('#navHint').hidden = false; $('#navHintX').onclick = hideHint; cv.addEventListener('pointerdown', hideHint, { once: true }); setTimeout(hideHint, 6000); }
 $('#glow').onclick = () => { glow = !glow; $('#glow').classList.toggle('on', glow); };
 $('#trails').onclick = () => { showTrails = !showTrails; trails.clear(); $('#trails').classList.toggle('on', showTrails); };
-$('#verify').onclick = async () => {
+let verifyStop = false;
+const verifyClick = async () => {
   const goal = world.gen, want = world.hash, bar = $('#progress i'); $('#verify').disabled = true;
   let w2;
   if (live) {
@@ -958,10 +967,17 @@ $('#verify').onclick = async () => {
     const upTo = live.season.de + goal - 1; E.appendFacts(w2, lines.filter((x) => x.bloc <= upTo), upTo);
   } else w2 = E.createWorld(data);
   const de = live ? live.season.de : data.de;
-  while (w2.gen < goal) { const t1 = performance.now(); while (w2.gen < goal && performance.now() - t1 < 30) E.stepWorld(w2); bar.style.width = (100 * w2.gen / goal).toFixed(1) + '%'; $('#verifyLine').textContent = 'Replaying from block ' + de.toLocaleString('en-US') + '… ' + w2.gen.toLocaleString('en-US') + ' / ' + goal.toLocaleString('en-US'); await new Promise((r) => setTimeout(r, 0)); }
+  verifyStop = false; const vb = $('#verify'), label = vb.textContent; vb.disabled = false; vb.textContent = 'Stop the replay'; vb.onclick = () => { verifyStop = true; };
+  const tv0 = performance.now(), g0 = w2.gen;
+  while (w2.gen < goal && !verifyStop) { const t1 = performance.now(); while (w2.gen < goal && performance.now() - t1 < 30) E.stepWorld(w2); bar.style.width = (100 * w2.gen / goal).toFixed(1) + '%';
+    const per = (performance.now() - tv0) / Math.max(1, w2.gen - g0), leftS = Math.round(per * (goal - w2.gen) / 1000 * 1.15); /* x1.15: the replay shares the page with the live game */
+    $('#verifyLine').textContent = 'Replaying from block ' + de.toLocaleString('en-US') + '… ' + w2.gen.toLocaleString('en-US') + ' / ' + goal.toLocaleString('en-US') + (w2.gen - g0 > 200 ? ' · about ' + (leftS >= 90 ? Math.ceil(leftS / 60) + ' min' : leftS + ' s') + ' left' : ''); await new Promise((r) => setTimeout(r, 0)); }
+  vb.textContent = label; vb.onclick = verifyClick;
+  if (verifyStop) { $('#verifyLine').textContent = 'Replay stopped at generation ' + w2.gen.toLocaleString('en-US') + '. Nothing was checked yet: run it again to the end to compare fingerprints.'; bar.style.width = '0%'; return; }
   $('#verifyLine').textContent = w2.hash === want ? '✓ Same world: replayed from block 0 to generation ' + goal.toLocaleString('en-US') + ', fingerprint ' + want : '✗ Different fingerprint: ' + w2.hash + ' vs ' + want;
   $('#verify').disabled = false;
 };
+$('#verify').onclick = verifyClick;
 
 /* ── pan, zoom ── */
 function fitAll() { let r = 0; for (const b of world.blocks) r = Math.max(r, Math.hypot(b.home[0], b.home[1])); view.x = 0; view.y = 0; view.z = Math.max(0.6, Math.min(innerWidth, innerHeight) / (2 * r + 120)); }
