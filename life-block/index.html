@@ -668,10 +668,10 @@ mini.addEventListener('click', (e) => { const r = mini.getBoundingClientRect(), 
   view.x = (e.clientX - r.left) * css / miniScale - R; view.y = (e.clientY - r.top) * css / miniScale - R; aim = null; shot = null; followI = -1; lockI = -1; $('#follow').value = '-1'; });
 /* ── drawing ── */
 const bloom = document.createElement('canvas'), bloomCtx = bloom.getContext('2d'), BLOOM_OK = typeof bloomCtx.filter === 'string';
-/* a slow device (frames over ~33 ms on average for 3 s) turns the glow off by itself, and the Glow button says so */
+/* a slow device (frames over ~40 ms on average for ~5 s) turns the glow off by itself, and the Glow button says so */
 let fwLast = 0, fwEma = 16, fwSlow = 0, fwDone = false;
-function frameWatch(t) { if (fwDone || !glow) { fwLast = t; return; } if (fwLast) { const dt = Math.min(200, t - fwLast); fwEma = fwEma * 0.95 + dt * 0.05; fwSlow = fwEma > 33 ? fwSlow + 1 : 0;
-  if (fwSlow > 180) { fwDone = true; glow = false; const b = $('#glow'); b.classList.remove('on'); b.title = 'The glow was turned off: this device drew it too slowly. Click to turn it back on.'; } } fwLast = t; }
+function frameWatch(t) { if (fwDone || !glow) { fwLast = t; return; } if (fwLast) { const dt = Math.min(200, t - fwLast); fwEma = fwEma * 0.95 + dt * 0.05; fwSlow = fwEma > 40 ? fwSlow + 1 : 0; /* Grok game495: cut after 131 s on a machine with no GPU at ~50 fps median: now only under 25 fps held ~5 s */
+  if (fwSlow > 300) { fwDone = true; glow = false; const b = $('#glow'); b.classList.remove('on'); b.title = 'The glow was turned off: this device drew it too slowly. Click to turn it back on.'; } } fwLast = t; }
 function draw(t) {
   const W = innerWidth, H = innerHeight, z = view.z, ox = W / 2 - view.x * z, oy = H / 2 - view.y * z;
   /* GLOW-UP 2 (Phil 2026-11-18, "as clean as the minimap"): the minimap's deep radial ground, centred on the map's centre, and faint
@@ -871,6 +871,9 @@ async function cmRefresh() {
     document.querySelector('.cmBar').classList.toggle('shut', !open); $('#cmBarFill').style.width = (open ? Math.max(0, Math.min(100, 100 * (1 - (head - start) / (RB / 2)))) : 0) + '%';
     try { cmMin = BigInt(await pubCall(CM, sel('minBet()'))); cmCost(); } catch { /* the cost line keeps "× $0.50" */ }
     const betable = open && start + RB / 2 - head >= BET_MARGIN_BLOCKS; /* same 30 s margin as the click and the clock (no 1 s re-enable) */
+    /* Grok game495: "bets closed · 1 min" stayed some dozens of blocks after the round ended — the 20 s poll. One more read is now
+       scheduled 1.5 s after the next boundary (bets close / round ends) when that comes before the next poll */
+    { const nextB = open ? start + RB / 2 : start + RB, ms = (nextB - head) * 200 + 1500; clearTimeout(cmEdgeT); if (ms > 0 && ms < 20000) cmEdgeT = setTimeout(cmRefresh, ms); }
     $('#cmBet').disabled = !betable; cmInfo = { r, open: betable, min: Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
     /* Grok's paid test: the 👑 in this list was the crown at the FIRST read (MSTRc while the game bar said HSAIc), and the default
        pick was simply the first block. Rebuilt at every read; the default is the block wearing the crown now, a person's own pick is kept */
@@ -913,7 +916,7 @@ async function cmBet() {
    indexed) give EVERY round it bet on, from the market's genesis; each is then read with payable_ / claimed / rounds. ── */
 const LOGS_RPC = 'https://base-rpc.publicnode.com', LOGS_SPAN = 50000; /* publicnode answers eth_getLogs up to 50,000 blocks (measured); mainnet.base.org refused them */
 const BET_T0 = '0x' + keccak256Hex(new TextEncoder().encode('Bet(uint256,address,address,uint256)')).replace(/^0x/, '');
-let cmMin = 0n, cmClaimable = [];
+let cmMin = 0n, cmClaimable = [], cmEdgeT = 0;
 function cmCost() { const k = BigInt(Math.max(1, Math.floor(Number($('#cmAmt').value) || 1))); $('#cmCost').textContent = '× $0.50 = $' + (Number(k) / 2).toFixed(2) + (cmMin ? ' ≈ ' + tb(cmMin * k) + ' TBLOCK' : ''); }
 async function myBets(me) {
   const head = await pubHead(), G = CROWN_MARKET_DEPLOIEMENT.genesis, jobs = [];
