@@ -441,6 +441,9 @@ function headerLines() {
     const S = live.season, left = Math.max(0, S.end - world.chainBlock) * 0.2, h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60);
     $('#liveTag').hidden = false;
     $('#seasonPill').hidden = false; $('#seasonPill').innerHTML = 'Season · ends in <b></b>' + (finalPhase() ? ' · <span style="color:#ff8fa3">final phase: no entry, no revive</span>' : (zoneOn() ? ' · <span style="color:#ff8fa3">zone closing</span>' : ' · build time: the zone closes in ' + inHM(zoneAt() - world.gen))); $('#seasonPill b').textContent = h + ' h ' + String(m).padStart(2, '0') + ' min';
+    /* Grok 2026-11-18 19:13: "Last season won by X" lives in #replayLine, inside the closed "How it works" box: no visitor saw it. The pill is always shown. textContent: the symbol comes from the chain. */
+    const lastWin = live.history && live.history[0] && live.history[0].winner;
+    if (lastWin) { const lw = document.createElement('span'); lw.append(' · last season: '); const wb = document.createElement('b'); wb.textContent = '👑 ' + lastWin; lw.append(wb); $('#seasonPill').append(lw); }
     $('#replayLine').textContent = 'Live season ' + (S.id || '') + ' · ' + world.blocks.length + ' blocks · started at Base block ' + S.de.toLocaleString('en-US') + ' · ends in ' + h + ' h ' + String(m).padStart(2, '0') + ' min.' + (live.history && live.history[0] && live.history[0].winner ? ' Last season won by ' + live.history[0].winner + '.' : '');
     $('#modeLine').innerHTML = '<a href="?replay">Watch the 2-hour replay</a> · <a href="/api/life/journal" target="_blank" rel="noopener">public journal</a>' + (S.hashes && S.hashes.length ? ' · last hourly hash <span class="hash">' + S.hashes[S.hashes.length - 1].hash.slice(0, 16) + '</span>' : '');
   } else {
