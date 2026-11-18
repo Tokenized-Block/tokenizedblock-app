@@ -335,6 +335,16 @@ export function signataire(wallet, tx, recu) {
   }
   return null;
 }
+/** the signed data IS the offered call: equal, or the offered call followed by a short wallet suffix. Phil 2026-11-18: his wallet sent
+ *  claim(0) + 3 bytes '62635f' (tx 0x926b3d98...ff45, status 1, Claimed in the receipt) and the page cried "not the offered call". Every
+ *  byte of the offered call (selector + all its words) must be there, unchanged, FIRST; the contract reads only those (static arguments),
+ *  and the receipt's own events are checked below. Suffix capped at SUFFIXE_MAX bytes (attribution data suffixes are short). */
+export const SUFFIXE_MAX = 256;
+export function memeAppel(signe, offert) {
+  const s = bas(signe), o = bas(offert);
+  if (!/^0x[0-9a-f]*$/.test(s) || !/^0x[0-9a-f]+$/.test(o) || (s.length % 2) !== 0) return false;
+  return s === o || (s.startsWith(o) && (s.length - o.length) / 2 <= SUFFIXE_MAX);
+}
 /** the receipt of a plan, judged. { ok, ko: [..], paye, signe } — paye = what really arrived (V: TBLOCK; R: {wtcoin, tblock}) */
 export function verifierRecu(plan, tx, recu, simule = null) {
   const ko = [], w = plan.wallet;
@@ -347,7 +357,7 @@ export function verifierRecu(plan, tx, recu, simule = null) {
   if (!signe) ko.push('signed by ' + bas(tx.from) + ', not by this wallet');
   if (signe === 'wallet') {
     if (bas(tx.to) !== bas(plan.appel.to)) ko.push('sent to ' + bas(tx.to) + ', not to the contract offered');
-    else if (bas(tx.input || tx.data) !== bas(plan.appel.data)) ko.push('the signed data is not the offered call');
+    else if (!memeAppel(tx.input || tx.data, plan.appel.data)) ko.push('the signed data is not the offered call');
     if (BigInt(tx.value || 0) !== 0n) ko.push('the transaction carried ETH');
   }
   if (ko.length) return { ok: false, ko, signe };
