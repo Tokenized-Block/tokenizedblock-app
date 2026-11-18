@@ -11,7 +11,7 @@ const faux0 = await G.integrite(D);
 t('the served record is intact', faux0.length === 0, faux0.join(', '));
 t('it names V', D.parametres.vault === String(ADRESSES_PACK_ECONOMIE_V2.V).toLowerCase());
 t('pret is a boolean (true only after the go of Phil, given 2026-11-18)', typeof D.pret === 'boolean');
-t('no address yet', D.adresse === null && D.tx === null);
+t('address and tx are both set or both null', (D.adresse === null) === (D.tx === null));
 const src = readFileSync(new URL('./contracts/src/TBlockClaimGuarantee.sol', import.meta.url), 'utf8');
 const k = (n) => { const m = src.match(new RegExp('constant ' + n + ' = ([0-9_]+)( days)?')); return m ? Number(m[1].replace(/_/g, '')) * (m[2] ? 86400 : 1) : null; };
 t('PHOTO_WINDOW = source', k('PHOTO_WINDOW') === G.REGLE.photoWindowS, k('PHOTO_WINDOW'));
@@ -27,7 +27,7 @@ t('another chain is refused', (await G.integrite({ ...D, chaine: 1 })).some((x) 
 const rpc = async () => { throw new Error('no read expected'); };
 const p = await G.planDeploiement({ ...D, pret: false }, rpc, D.deployeur);
 t('not ready: nothing to sign', p.pret === false && /not marked ready/.test(p.raison), p.raison);
-const p2 = await G.planDeploiement({ ...D, pret: true }, async (m) => (m === 'eth_chainId' ? '0x2105' : null), autre);
+const p2 = await G.planDeploiement({ ...D, pret: true, adresse: null, tx: null }, async (m) => (m === 'eth_chainId' ? '0x2105' : null), autre);
 t('ready but another wallet: refused', p2.pret === false && /not the deployer/.test(p2.raison), p2.raison);
 t('lines name V', G.lignes(D).some(([, v]) => v === D.parametres.vault));
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
