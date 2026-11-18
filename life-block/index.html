@@ -1453,7 +1453,7 @@ async function fmRefresh() {
     $('#fmClock').textContent = betable ? finSpan(until - head).replace(/^≈ /, '') : !opened ? 'next season' : 'closed';
     /* Phil 2026-11-19: explain the rule, not the state of the system */
     $('#fmLine').textContent = !opened ? 'No bets on this season. Bets open when a season starts (next one in ' + nextIn + ') and close one hour before its last block.'
-      : betable ? 'Which colony will be the largest at the last block of the season? Bet in TBLOCK. Bets close one hour before the end.'
+      : betable ? 'Which colony will be the largest at the ' + nth + '? Bet in TBLOCK. Bets close one hour before the end.'
       : 'Bets are closed. The largest colony at the ' + nth + ' wins the pot.';
     const pk = $('#fmPick'), keep = pk.dataset.touched === '1' ? pk.value : (world.crown >= 0 ? world.blocks[world.crown].adr : '');
     pk.innerHTML = world.blocks.map((b, i) => '<option value="' + b.adr + '">' + (i === world.crown ? '👑 ' : '') + b.sym + '</option>').join('');
