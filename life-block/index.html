@@ -1447,7 +1447,7 @@ async function fmRefresh() {
     const betable = opened && head < until - BET_MARGIN_BLOCKS;
     $('#fmBet').disabled = !betable; $('#finGo').hidden = !betable;
     const nextIn = finSpan(Math.max(0, last + 1 - head)).replace(/^≈ /, '');
-    $('#fmClock').textContent = betable ? Math.max(1, Math.ceil((until - head) * 0.2 / 60)) + ' min' : !opened ? 'next season' : 'closed';
+    $('#fmClock').textContent = betable ? finSpan(until - head).replace(/^≈ /, '') : !opened ? 'next season' : 'closed';
     /* Phil 2026-11-19: explain the rule, not the state of the system */
     $('#fmLine').textContent = !opened ? 'No bets on this season. Bets open when a season starts (next one in ' + nextIn + ') and close one hour before its last block.'
       : betable ? 'Which colony will be the largest at the last block of the season? Bet in TBLOCK. Bets close one hour before the end.'
@@ -1516,7 +1516,8 @@ if (FM) {
 }
 /* PHONE DOCK: every shortcut is one tap; Finale toggles the panel (a second tap closes it) */
 function dockPaint() { const f = document.querySelector('#dock [data-go="finale"]'); if (f) f.classList.toggle('on', finOpen); }
-function showCard(id) { setPanel(true); const c = $(id); if (!c || c.hidden) return; setTimeout(() => { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); }, 80); }
+function showCard(id) { setPanel(true); const c = $(id); if (!c || c.hidden) return; setTimeout(() => { /* measured: scrollIntoView left the panel at scrollTop 0; the panel is the scroller (zoomed on phones: rect px / zoom) */
+    const pn = document.querySelector('.panel'), z = parseFloat(getComputedStyle(pn).zoom) || 1; pn.scrollTop += (c.getBoundingClientRect().top - pn.getBoundingClientRect().top) / z - 8; c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); }, 80); }
 $('#dock').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const go = b.dataset.go;
   if (go === 'menu') setPanel(document.querySelector('.panel').hidden);
   else if (go === 'crown') showCard('#cmCard');
