@@ -1044,7 +1044,7 @@ async function pay() {
 }
 function pick(c) {
   $('#addPayRow').hidden = true; picked = c;
-  { const left = finalPhase(); if (left) { $('#addMsg').textContent = 'Final phase: entries and revives reopen with the next season, in ' + Math.ceil(left * 0.2 / 60) + ' min.'; return; } } if ((c.inGame || c.replay ? LR : LE) && live) { $('#addPayRow').hidden = false; $('#addPay').textContent = c.replay ? 'Pay $1 of TBLOCK and replay' : c.inGame ? 'Pay $1 of TBLOCK and revive' : 'Pay $2 of TBLOCK and enter'; }
+  { const left = finalPhase(); if (left) { $('#addMsg').textContent = 'Final phase: entries and revives reopen with the next season, in ' + Math.ceil(left * 0.2 / 60) + ' min.'; return; } } if ((c.inGame || c.replay ? LR : LE) && live) { $('#addPayRow').hidden = false; $('#addPay').textContent = c.replay ? 'Pay $1 of TBLOCK and replay ' + c.sym : c.inGame ? 'Pay $1 of TBLOCK and revive ' + c.sym : 'Pay $2 of TBLOCK and enter ' + c.sym; } /* Grok game501: the button did not say which block it pays for */
   const box = $('#addPick'); box.hidden = false; box.textContent = '';
   const h = document.createElement('div'); h.innerHTML = '<b></b> <small></small>'; h.querySelector('b').textContent = c.sym; h.querySelector('small').textContent = c.nom + (c.action ? ' · tokenized stock' : ' · app block');
   const p = document.createElement('div'); p.className = 'sub'; p.textContent = c.replay ? 'Entered in an earlier season, waiting: a replay drops it back into this season with a fresh colony, for this season only.' : c.inGame ? 'In the game: a revive drops a fresh colony of its cells near it and refills all its gestures.' : c.trades ? c.trades + ' trades in the last 24 h: its brain will have something to react to.' : 'Quiet market for now: its brain reacts when its trades start.';
@@ -1066,7 +1066,9 @@ $('#helpBtn').onclick = (e) => { e.stopPropagation(); setHelp($('#helpBox').hidd
 $('#helpBox').addEventListener('click', (e) => { if (!e.target.closest('a')) setHelp(false); });
 cv.addEventListener('pointerdown', () => setHelp(false));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') setHelp(false); });
-$('#addQ').oninput = listCandidates; $('#addPay').onclick = pay; $('#addClose').onclick = () => $('#addDlg').close();
+/* Grok game501: after a pick, a new search kept the old pick's "Pay $2 … and enter" under a list that no longer showed it. A new
+   search drops the pick: the pay button only ever stands under the block a person just chose */
+$('#addQ').oninput = () => { picked = null; $('#addPayRow').hidden = true; listCandidates(); }; $('#addPay').onclick = pay; $('#addClose').onclick = () => $('#addDlg').close();
 $('#speed').onchange = (e) => { perSecond = Number(e.target.value); };
 if (live) { $('#step').hidden = true; $('#speed').innerHTML = '<option value="5" selected>Chain speed · 5 blocks/s</option><option value="25">Catch up ×5</option><option value="100">Catch up ×20</option><option value="2000">Catch up max</option>'; $('#speed').title = 'Live: the game rides the chain at 5 blocks/s; after a rewind or a reload it catches up at this speed'; $('#verify').textContent = 'Verify: replay the public journal'; $('#verifyLine').textContent = 'The season\'s facts are public: replaying them with this engine from the season\'s first block must give the same fingerprint.'; }
 /* the whole panel folds away behind one floating button, on every screen */
