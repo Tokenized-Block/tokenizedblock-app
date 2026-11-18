@@ -151,7 +151,19 @@
 #finPot{margin-top:8px;padding-top:8px;border-top:1px solid var(--ligne)}.finPotStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 .finPotStats small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}.finPotStats b{font-size:15px;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.finRow,.finRow .bar i,.finProg i,.finRace{transition:none}}
-@media (max-width:760px){.finale{display:none}}
+/* CROWN BUBBLE (Phil 2026-11-18): a square crown button at the panel's bottom-right corner folds / unfolds the panel, on PC and phone;
+   it glows in the colour of the team wearing the crown (--king). Phones start folded: the panel only opens on a tap. */
+.finale{--king:#ffd76a;border-top-color:var(--king);box-shadow:0 10px 30px rgba(0,0,0,.4),0 0 22px color-mix(in srgb,var(--king) 22%,transparent)}
+.finale.closed{display:none}.finLead{padding-right:44px}
+.finBubble{position:fixed;right:20px;bottom:262px;z-index:3;width:42px;height:42px;padding:0;display:grid;place-items:center;font-size:21px;line-height:1;cursor:pointer;
+  border-radius:12px;border:2px solid var(--king,#ffd76a);background:rgba(4,9,12,.9);color:#ffd76a;--king:#ffd76a;
+  box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 14px var(--king),inset 0 0 10px color-mix(in srgb,var(--king) 35%,transparent);animation:finGlow 2.4s ease-in-out infinite}
+.finBubble[hidden]{display:none}.finBubble:hover{transform:scale(1.06)}.finBubble.closed{bottom:254px;right:12px}
+@keyframes finGlow{0%,100%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 10px var(--king),inset 0 0 8px color-mix(in srgb,var(--king) 30%,transparent)}
+  50%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 24px var(--king),inset 0 0 14px color-mix(in srgb,var(--king) 50%,transparent)}}
+@media (prefers-reduced-motion:reduce){.finBubble{animation:none}}
+@media (max-width:760px){.finale{right:12px;bottom:calc(70px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px));zoom:.88}
+  .finBubble,.finBubble.closed{right:12px;bottom:calc(16px + env(safe-area-inset-bottom))}}
 /* MOBILE PASS (Phil 2026-11-18, phone screenshots: "bad scale, the info takes too much room, and it overlaps"):
    - one tighter scale for everything that floats over the map (panel, colony card, dialogs, HUD): CSS zoom keeps their layout as is;
    - the HUD on two short lines; the zoom row and the feed are placed under it by layoutMobile() whatever its height;
@@ -310,6 +322,7 @@
   <!-- filled when the finale market is live; stays hidden until then -->
   <div id="finPot" hidden><div class="finPotStats"><div><small>Pot</small><b id="finPotTotal"></b></div><div><small>Bettors</small><b id="finPotBettors"></b></div></div><div id="finPotBars"></div></div>
 </aside>
+<button id="finBubble" class="finBubble" type="button" title="Season finale: show / hide" aria-controls="finale" aria-expanded="true" hidden>👑</button>
 <canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
 <div id="loading" class="loading">Reading the live game…</div>
 <div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK (one season), revive it or replay it in a later season for $1: paid to the holders' vault.</div>
@@ -1325,11 +1338,20 @@ function finLayout() {
   box.style.visibility = fit < 1 ? 'hidden' : '';
   if (fit !== finFit) { finFit = fit; finRace(); }
 }
+/* folded or not: remembered per viewer (localStorage may throw: then the default); phones start folded */
+let finOpen = (() => { try { const v = localStorage.getItem('finaleOpen'); if (v === '1' || v === '0') return v === '1'; } catch (_) {} return innerWidth >= 760; })();
+function finPaint() {
+  const box = $('#finale'), bub = $('#finBubble'); if (!box || !bub) return;
+  bub.hidden = box.hidden; box.classList.toggle('closed', !finOpen); bub.classList.toggle('closed', !finOpen); bub.setAttribute('aria-expanded', String(finOpen));
+  const king = world && world.crown >= 0 ? colours[world.crown] : null;
+  if (king) { box.style.setProperty('--king', king); bub.style.setProperty('--king', king); bub.title = (finOpen ? 'Hide' : 'Show') + ' the season finale · 👑 ' + world.blocks[world.crown].sym; }
+}
+$('#finBubble').onclick = () => { finOpen = !finOpen; try { localStorage.setItem('finaleOpen', finOpen ? '1' : '0'); } catch (_) {} finPaint(); if (finOpen) { try { finale(); } catch (_) {} } };
 function finale() {
   const box = $('#finale'); if (!box) return;
   const S = live && live.season, at = world ? world.chainBlock : NaN;
-  if (!S || !Number.isFinite(S.de) || !Number.isFinite(S.end) || S.end <= S.de || !Number.isFinite(at)) { box.hidden = true; return; } /* replay, or a season not read: no finale to show */
-  box.hidden = false;
+  if (!S || !Number.isFinite(S.de) || !Number.isFinite(S.end) || S.end <= S.de || !Number.isFinite(at)) { box.hidden = true; finPaint(); return; } /* replay, or a season not read: no finale to show */
+  box.hidden = false; finPaint(); if (!finOpen) return;
   const total = S.end - S.de, left = Math.max(0, S.end - at), betsLeft = S.end - FIN_BETS_BEFORE - at; /* the last block is end - 1: `left` blocks remain to be played */
   $('#finSeason').textContent = 'last block #' + (S.end - 1).toLocaleString('en-US');
   $('#finLeft').textContent = left ? left.toLocaleString('en-US') + ' blocks' : 'played';
