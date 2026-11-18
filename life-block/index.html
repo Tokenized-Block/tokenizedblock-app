@@ -1448,9 +1448,10 @@ async function fmRefresh() {
     $('#fmBet').disabled = !betable; $('#finGo').hidden = !betable;
     const nextIn = finSpan(Math.max(0, last + 1 - head)).replace(/^≈ /, '');
     $('#fmClock').textContent = betable ? Math.max(1, Math.ceil((until - head) * 0.2 / 60)) + ' min' : !opened ? 'next season' : 'closed';
-    $('#fmLine').textContent = !opened ? 'The finale market is new: betting starts with the next season, in ' + nextIn + '. No bets are taken on this one.'
-      : betable ? 'Which colony is the largest at block #' + last.toLocaleString('en-US') + '? Bet in TBLOCK until one hour before it.'
-      : 'Bets are closed for this season. The finale is at block #' + last.toLocaleString('en-US') + '.';
+    /* Phil 2026-11-19: explain the rule, not the state of the system */
+    $('#fmLine').textContent = !opened ? 'No bets on this season. Bets open when a season starts (next one in ' + nextIn + ') and close one hour before its last block.'
+      : betable ? 'Which colony will be the largest at the last block of the season? Bet in TBLOCK. Bets close one hour before the end.'
+      : 'Bets are closed. The largest colony at block #' + last.toLocaleString('en-US') + ' wins the pot.';
     const pk = $('#fmPick'), keep = pk.dataset.touched === '1' ? pk.value : (world.crown >= 0 ? world.blocks[world.crown].adr : '');
     pk.innerHTML = world.blocks.map((b, i) => '<option value="' + b.adr + '">' + (i === world.crown ? '👑 ' : '') + b.sym + '</option>').join('');
     if (keep) pk.value = keep; if (!pk.onchange) pk.onchange = () => { pk.dataset.touched = '1'; };
