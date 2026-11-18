@@ -162,8 +162,8 @@
 @keyframes finGlow{0%,100%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 10px var(--king),inset 0 0 8px color-mix(in srgb,var(--king) 30%,transparent)}
   50%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 24px var(--king),inset 0 0 14px color-mix(in srgb,var(--king) 50%,transparent)}}
 @media (prefers-reduced-motion:reduce){.finBubble{animation:none}}
-@media (max-width:760px){.finale{right:12px;bottom:calc(70px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px));zoom:.88}
-  .finBubble,.finBubble.closed{right:12px;bottom:calc(16px + env(safe-area-inset-bottom))}}
+@media (max-width:760px){.finale{right:12px;bottom:calc(112px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px));zoom:.88}
+  .finBubble,.finBubble.closed{right:12px;bottom:calc(62px + env(safe-area-inset-bottom))} /* above the floating "Add your block" (bottom 12, 40 high) */}
 /* MOBILE PASS (Phil 2026-11-18, phone screenshots: "bad scale, the info takes too much room, and it overlaps"):
    - one tighter scale for everything that floats over the map (panel, colony card, dialogs, HUD): CSS zoom keeps their layout as is;
    - the HUD on two short lines; the zoom row and the feed are placed under it by layoutMobile() whatever its height;
