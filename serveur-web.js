@@ -334,6 +334,8 @@ import { essaiServeur, urlLocale } from './mode-essai.js';
 import { createLifeLive } from './life-live.js';
 import { LIFE_ENTRY_DEPLOIEMENT } from './life-entry-deploiement.js';
 import { CROWN_MARKET_DEPLOIEMENT } from './crown-market-deploiement.js';
+import { FINALE_MARKET_DEPLOIEMENT } from './finale-market-deploiement.js';
+import { creerResolverFinale } from './finale-resolver.js';
 import { LIFE_REVIVE_DEPLOIEMENT } from './life-revive-deploiement.js';
 import { creerResolverCouronne } from './crown-resolver.js';
 import { POOL_MANAGER as LIFE_POOL_MANAGER } from './usage-onchain.js';
@@ -9590,6 +9592,7 @@ function traiterRequete(req, res) {
       closeKeeper: keeperClose.etat(),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),
+      finaleResolver: keeperFinale.etat(),
       /* 2026-11-15 : le keeper du LP lock (OFF et pourquoi / ON / ARRETE, compteurs, attente) et son index (curseur, a jour, positions) ; jamais la cle */
       lpLockKeeper: keeperLpLock.etat(),
       mcpWidget: widgetHtml !== null, trousCreations: trousCreations.slice(-10), trousRelus: trousRelus.slice(-10), noeuds: etatNoeuds, ...(ok ? {} : { modulesManquants }),
@@ -9692,6 +9695,11 @@ const keeperCouronne = ESSAI_SRV.actif
   ? creerResolverCouronne({ desactive: 'trial mode (ESSAI): the crown resolver never runs against a trial node' })
   : creerResolverCouronne({ cle: process.env.BUYBACK_KEEPER_KEY || null, marche: CROWN_MARKET_DEPLOIEMENT.adresse, chaine: CROWN_MARKET_DEPLOIEMENT.chaine, rpc: rpcServeur,
     crownOf: (r) => (LIFE ? LIFE.roundCrown(r) : null), journal: (t) => console.log(t), exclusif: verrouCleKeeper });
+/* FinaleMarket croupier (Phil 2026-11-18): the same gas-only keeper opens each season and posts its finale; OFF while not deployed */
+const keeperFinale = ESSAI_SRV.actif
+  ? creerResolverFinale({ desactive: 'trial mode (ESSAI): the finale croupier never runs against a trial node' })
+  : creerResolverFinale({ cle: process.env.BUYBACK_KEEPER_KEY || null, marche: FINALE_MARKET_DEPLOIEMENT.adresse, chaine: FINALE_MARKET_DEPLOIEMENT.chaine, rpc: rpcServeur,
+    seasonNow: () => (LIFE ? LIFE.seasonNow() : null), finales: () => (LIFE ? LIFE.finales() : []), journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 const LIFE = process.env.LIFE_LIVE === 'off' || (process.env.LIFE_LIVE !== 'on' && (process.env.NODE_ENV === 'test' || REPLIS_PUBLICS_COUPES || ESSAI_SRV.actif)) ? null : createLifeLive({
   rpc: rpcLife, poolManager: LIFE_POOL_MANAGER, log: (m) => console.log(m), lifeEntry: LIFE_ENTRY_DEPLOIEMENT.adresse, /* game431: "Add your block" entries */ lifeRevive: LIFE_REVIVE_DEPLOIEMENT.adresse, /* game436: revives */
   crownRounds: CROWN_MARKET_DEPLOIEMENT.adresse ? { genesis: CROWN_MARKET_DEPLOIEMENT.genesis, roundBlocks: CROWN_MARKET_DEPLOIEMENT.roundBlocks } : null, /* game435 */
@@ -9717,6 +9725,8 @@ createServer((req, res) => consommateurArchive.run(etiquetteRequete(req), () => 
   /* game435: the CrownMarket resolver (Phil 2026-11-16: "garde la cle actuelle du keeper"), only once the market is noted from its receipt */
   if (keeperCouronne.demarrer()) console.log('[crown-resolver] on, keeper ' + keeperCouronne.etat().adresse);
   else console.log('[crown-resolver] off: ' + keeperCouronne.etat().pourquoi);
+  if (keeperFinale.demarrer()) console.log('[finale-resolver] on, keeper ' + keeperFinale.etat().adresse);
+  else console.log('[finale-resolver] off: ' + keeperFinale.etat().pourquoi);
 });
 
 /* ── ⛔⛔ POURQUOI UN PRECHAUFFAGE, ET PAS UNE LECTURE A L OUVERTURE DE LA PAGE ──────────────────

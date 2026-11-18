@@ -102,13 +102,19 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
   async function call(m, p) { S.calls++; return rpc(m, p); }
   async function head() { return parseInt(await call('eth_blockNumber', []), 16) - 3; /* 3 blocks behind the tip: no reorg dance */ }
 
+  /* FINALE (Phil 2026-11-18, FinaleMarket): the crown (the largest colony) at the season's LAST block, with the world's fingerprint there.
+   *   Only for a season played to its end (last block read = end - 1); a season cut short has no finale and FinaleMarket refunds it. */
+  function finaleOf(w, s) {
+    if (!w || !s || w.chainBlock - 1 !== s.end - 1 || w.crown < 0 || !w.blocks[w.crown]) return null;
+    return { winner: w.blocks[w.crown].adr, sym: w.blocks[w.crown].sym, hash: w.hash, block: s.end - 1, gen: w.gen };
+  }
   function startSeason(h) {
     const blocks = playersFromTrending(lignes(), poolManager);
     if (blocks.length < 5) { S.lastError = 'not enough tokenized stocks read yet (' + blocks.length + ')'; return false; }
     if (S.season && S.world) {
       const rk = E.ranking(S.world), win = [...S.world.players.keys()].sort((a, b) => S.world.players[b].crownBeats - S.world.players[a].crownBeats || a - b)[0];
       S.history.unshift({ id: S.season.id, de: S.season.de, end: S.season.end, winner: S.world.blocks[win].sym, winnerAdr: S.world.blocks[win].adr, crownBeats: S.world.players[win].crownBeats,
-        top: rk.rows.slice(0, 3).map((r) => ({ sym: r.sym, cells: r.cells })), finalHash: S.world.hash });
+        top: rk.rows.slice(0, 3).map((r) => ({ sym: r.sym, cells: r.cells })), finalHash: S.world.hash, finale: finaleOf(S.world, S.season) });
       S.history = S.history.slice(0, 60); writeJson('seasons.json', S.history);
     }
     const id = 's' + h;
@@ -230,6 +236,9 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
     if (S.busy) return; S.busy = true; S.lastTickAt = Date.now();
     try {
       const h = await head();
+      /* 2026-11-18: the stepper plays the world apart from this tick: a season ends only once its LAST block is PLAYED (not just read),
+       *   so the season's winner and its finale (FinaleMarket) are the world at end - 1, never a few blocks before */
+      if (S.season && S.world && S.readTo >= S.season.end - 1 && S.world.chainBlock <= S.world.data.a) return;
       if (!S.season || S.readTo >= S.season.end - 1) { if (!startSeason(h)) return; }
       carryPaidEntries();
       const to = Math.min(h, S.readTo + READ_MAX, S.season.end - 1);
@@ -258,7 +267,7 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
   function stop() { clearInterval(timer); clearTimeout(stepper); }
 
   return {
-    start, stop, tick, load, stepFor, startSeason,
+    start, stop, tick, load, stepFor, startSeason, finaleOf,
     /** the current world as a JSON STRING, for a page to continue it locally (cached 3 s: many viewers, one serialisation).
      *  ⛔ A STRING, frozen at the moment it is made: serializeWorld shares nested objects with the living world (cum, tank, counts),
      *    so a cached OBJECT stringified 2 s later mixed the cells of T with the counters of T+2 s — measured 2026-11-16: the page's
@@ -280,6 +289,9 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
     /** the whole season journal, for anybody to replay and check the hashes */
     journal() { return S.season && dir && existsSync(f(journalName(S.season.id))) ? readFileSync(f(journalName(S.season.id)), 'utf8') : ''; },
     /** the crown noted at round r's last block, or null (not played yet, or another season) */
+    /** FinaleMarket: the running season's first block, and the finales of ended seasons (newest first) */
+    seasonNow() { return S.season ? { de: S.season.de } : null; },
+    finales() { return S.history.filter((h) => h && h.finale && h.finale.winner).map((h) => ({ de: h.de, ...h.finale })); },
     roundCrown(r) { return S.season && (S.season.rounds || []).find((x) => x.r === r) || null; },
     status() { return { season: S.season && S.season.id, players: S.season && S.season.blocks.length, gen: S.world && S.world.gen, chainBlock: S.world && S.world.chainBlock, readTo: S.readTo, behind: S.world ? S.readTo - S.world.chainBlock + 1 : null, calls: S.calls, reads: S.reads, lastError: S.lastError, lastTickAt: S.lastTickAt }; },
     /** TEST ONLY until the TBLOCK entry exists: a block enters at the next block read (the server wires this only in test mode) */

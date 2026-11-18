@@ -84,6 +84,8 @@ const replay = (() => { const w = E.createWorld({ ...data, salt: 's' + (data.de 
   await play(live, node, data.de + 499); live.stepFor(1e9);
   node.tip = data.de + 520; await live.tick();
   t('L6 a season ends at its block count, the next starts, the winner is recorded', live._S.season.de === data.de + 518 && live._S.history.length === 1 && !!live._S.history[0].winner, JSON.stringify(live._S.history[0]));
+  { const h0 = live._S.history[0], f = h0 && h0.finale; t('L6f the ended season records its FINALE: the crown at its LAST block (end - 1), as an address, with a world hash', !!f && f.block === h0.end - 1 && /^0x[0-9a-f]{40}$/.test(f.winner) && /^[0-9a-f]{16}:\d+$/.test(f.hash), JSON.stringify(f));
+    t('L6g finales() serves it for the croupier, seasonNow() the running season', live.finales()[0] && live.finales()[0].de === h0.de && live.seasonNow().de === live._S.season.de); }
   /* REPLAY (Phil 2026-11-18): a paid entry lasts ONE season — it waits for a $1 replay (test-life-replay-20261118.mjs) */
   t('L6b the base blocks start the next season on a new map (its own seed); the block that JOINED does not', live._S.season.blocks.length === data.blocks.length && !live._S.season.blocks.some((b) => b.adr === '0x' + '0f'.repeat(20)) && live._S.season.salt === live._S.season.id); }
 
