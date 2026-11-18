@@ -391,8 +391,11 @@ function showWinner(prevSeason) {
   if (!watched && (!early || seen === h.id)) return;
   $('#winSeason').textContent = 'Season over';
   $('#winTitle').textContent = h.winner + ' wins the season';
-  $('#winLine').textContent = 'It held the crown for ' + Number(h.crownBeats || 0).toLocaleString('en-US') + ' generations, longer than any other block.';
-  $('#winTop').textContent = Array.isArray(h.top) && h.top.length ? 'Biggest colonies at the end: ' + h.top.map((t) => t.sym + ' ' + t.cells + ' cells').join(' · ') + '.' : '';
+  /* Grok 2026-11-18 19:13: the card crowned GOOGLc while Territory showed 👑 AVGOc. Both true: the crown goes to the biggest colony at
+     each generation, the season to the longest reign. The card now says so, and names the last wearer when it is not the winner. */
+  $('#winLine').textContent = 'It wore the crown 👑 (the biggest colony) for ' + Number(h.crownBeats || 0).toLocaleString('en-US') + ' generations, longer than any other block. The season goes to the longest reign.';
+  const top = Array.isArray(h.top) ? h.top : [];
+  $('#winTop').textContent = top.length ? (top[0].sym !== h.winner ? 'At the end, ' + top[0].sym + ' wore the crown, but not for as long. ' : '') + 'Biggest colonies at the end: ' + top.map((t) => t.sym + ' ' + t.cells + ' cells').join(' · ') + '.' : '';
   $('#winShow').hidden = !world.blocks.some((b) => b.sym === h.winner);
   $('#winShow').textContent = 'Show ' + h.winner + ' in the new season';
   $('#winCard').hidden = false;
@@ -427,7 +430,9 @@ function hud() {
     $('#cmClock').textContent = cmInfo.min + ' min';
     if (!cmInfo.open) $('#cmLine').textContent = cmInfo.late ? 'Bets for round ' + cmInfo.r + ' close in under 30 s: too late to sign a bet. The next round opens in ' + cmInfo.min + ' min.' : 'Bets for round ' + cmInfo.r + ' are closed. The next round opens in ' + cmInfo.min + ' min.';
   }
-  const cr = world.crown >= 0 ? world.blocks[world.crown].sym : '—';
+  /* Grok 2026-11-18 19:13: ~10 s after the season switch the bar still said GEN 107,998. A crown index from the old world points past the
+     new block list, .sym throws, and the 1 s timer's catch keeps the old bar. Likely cause, NOT proven: the next switch tells. */
+  const cb = world.crown >= 0 ? world.blocks[world.crown] : null, cr = cb ? cb.sym : '—';
   const l = $('#hudLine');
   l.innerHTML = (live ? '<span class="open">● LIVE</span>' : '<span class="shut">REPLAY</span>') + '<span class="chip">GEN<strong></strong></span><span class="chip">PLAYERS<strong></strong></span><span class="chip">👑<strong></strong></span>' + (cmInfo ? '<span class="chip round">ROUND <strong></strong> <span class="' + (cmInfo.open ? 'open' : 'shut') + '"></span></span>' : '');
   const st = l.querySelectorAll('strong'); st[0].textContent = world.gen.toLocaleString('en-US'); st[1].textContent = world.blocks.length; st[2].textContent = cr;
