@@ -387,6 +387,7 @@ function hud() {
     cmInfo.open = false; $('#cmBet').disabled = true;
     cmInfo.min = Math.max(1, Math.ceil((cmInfo.closeAt - Date.now() + CROWN_MARKET_DEPLOIEMENT.roundBlocks / 2 * 200) / 60000));
     $('#cmLine').textContent = 'Bets for round ' + cmInfo.r + ' close in under 30 s: too late to sign a bet. The next round opens in ' + cmInfo.min + ' min.';
+    $('#cmClockLbl').textContent = 'Round ends in'; $('#cmClock').textContent = cmInfo.min + ' min';
   }
   const cr = world.crown >= 0 ? world.blocks[world.crown].sym : '—';
   const l = $('#hudLine');
@@ -882,7 +883,7 @@ async function cmRefresh() {
        scheduled 1.5 s after the next boundary (bets close / round ends) when that comes before the next poll */
     { const nextB = open ? start + RB / 2 : start + RB, ms = (nextB - head) * 200 + 1500; clearTimeout(cmEdgeT); if (ms > 0 && ms < 20000) cmEdgeT = setTimeout(cmRefresh, ms); }
     const toEnd = Math.max(1, Math.ceil((start + RB - head) * 0.2 / 60));
-    if (open && !betable) $('#cmLine').textContent = 'Bets for round ' + r + ' close in under 30 s: too late to sign a bet. The next round opens in ' + toEnd + ' min.';
+    if (open && !betable) { $('#cmLine').textContent = 'Bets for round ' + r + ' close in under 30 s: too late to sign a bet. The next round opens in ' + toEnd + ' min.'; $('#cmClockLbl').textContent = 'Round ends in'; $('#cmClock').textContent = toEnd + ' min'; }
     $('#cmBet').disabled = !betable; cmInfo = { r, open: betable, min: open && !betable ? toEnd : Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
     /* Grok's paid test: the 👑 in this list was the crown at the FIRST read (MSTRc while the game bar said HSAIc), and the default
        pick was simply the first block. Rebuilt at every read; the default is the block wearing the crown now, a person's own pick is kept */
