@@ -55,6 +55,7 @@ h1{font-size:24px;letter-spacing:-.3px;margin:6px 0 4px}
 .bouton{appearance:none;border:0;border-radius:var(--rs);padding:11px 16px;font:inherit;font-weight:600;letter-spacing:-.1px;cursor:pointer;background:var(--accent);
   color:hsl(var(--h) 60% 10%);min-height:42px;margin:10px 8px 0 0;transition:transform .12s ease,opacity .12s ease}
 .bouton:active{transform:scale(.985)}
+a.bouton{display:inline-flex;align-items:center;text-decoration:none} /* game510: an <a> stays inline, its padding drew over the line above (Phil's screenshot) */
 .bouton:disabled{opacity:.45;cursor:default}
 .bouton.sec{background:var(--fond2);color:var(--texte);border:1px solid var(--ligne)}
 .bouton.sec:hover{border-color:var(--accent)}
