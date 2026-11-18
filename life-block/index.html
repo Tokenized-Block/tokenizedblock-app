@@ -148,7 +148,12 @@
 .finRow .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}.finRow .bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--c,#9cc3cf);transition:width .9s cubic-bezier(.2,.8,.2,1)}
 .finRow .n{font-weight:600;font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
 .finLead{margin:6px 0 0;font-size:11px;color:var(--doux);min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.finLead b{color:var(--texte)}
-#finPot{margin-top:8px;padding-top:8px;border-top:1px solid var(--ligne)}.finPotStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+#finPot{margin-top:8px;padding-top:8px;border-top:1px solid var(--ligne);pointer-events:auto}
+.finTop{pointer-events:auto;cursor:pointer}.finTop:hover h2{text-decoration:underline}
+.finGo{width:100%;margin-top:7px;padding:7px 10px;font-weight:700}
+.finPB{display:grid;grid-template-columns:62px 1fr auto;gap:7px;align-items:center;font-size:11px;margin:2px 0}.finPB b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finPB i{height:5px;border-radius:3px;background:var(--c,#9cc3cf);display:block}.finPB span{font-variant-numeric:tabular-nums;color:var(--doux)}
+#fmClaims button{margin-top:6px;width:100%}#fmCard.flash{box-shadow:0 0 0 2px #ffd76a,0 0 24px rgba(255,215,106,.35);transition:box-shadow .3s}.finPotStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
 .finPotStats small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}.finPotStats b{font-size:15px;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.finRow,.finRow .bar i,.finProg i,.finRace{transition:none}}
 /* CROWN BUBBLE (Phil 2026-11-18): a square crown button at the panel's bottom-right corner folds / unfolds the panel, on PC and phone;
@@ -164,8 +169,6 @@
 @media (prefers-reduced-motion:reduce){.finBubble{animation:none}}
 /* Phil 2026-11-18: live speed is locked to the chain: no dropdown arrow on a menu with one choice */
 #speed:disabled{appearance:none;-webkit-appearance:none;background-image:none;cursor:default;opacity:1;color:var(--texte)}
-/* the minimap centred under the FINALE panel (panel: right 12, 300 wide; minimap 180 wide) */
-@media (min-width:761px){.mini{right:72px}}
 /* phone: the zoom row lives at the bottom-left, in the thumb's reach, and no longer jumps when the HUD wraps (Phil: "+ and - keep moving") */
 @media (max-width:760px){.nav{top:auto !important;bottom:calc(14px + env(safe-area-inset-bottom));left:12px}}
 @media (max-width:760px){.finale{right:12px;bottom:calc(112px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px));zoom:.88}
@@ -296,7 +299,19 @@
       <ul id="cmList" class="cmList"><li class="sub">Connect your wallet to see every round you bet on, won, or can get refunded.</li></ul>
       <button id="cmClaim" class="add cmWide" hidden>Claim</button>
     </div>
-    <details class="cmHow"><summary>How it pays</summary><p class="sub">Winners share the pot, 5 % goes to the holders' vault. A result can be challenged for 6 min (bond: the larger of $5 or 10 % of the pot): a challenged round is refunded. No result in time: refunded. Nobody on the winner: everyone is refunded. Bets can be lost. What you can claim waits on the contract with no time limit.</p></details>
+    <details class="cmHow" id="cmHowAnchor"><summary>How it pays</summary><p class="sub">Winners share the pot, 5 % goes to the holders' vault. A result can be challenged for 6 min (bond: the larger of $5 or 10 % of the pot): a challenged round is refunded. No result in time: refunded. Nobody on the winner: everyone is refunded. Bets can be lost. What you can claim waits on the contract with no time limit.</p></details>
+  </div>
+  <div class="card" id="fmCard" hidden>
+    <div class="cmTop"><h2>Finale market</h2><span class="cmPill" id="fmSeason">Season</span></div>
+    <p class="sub" id="fmLine">Which colony is the largest at the season's last block? Bet in TBLOCK.</p>
+    <div class="cmStats"><div><small>Pot</small><b id="fmPot">…</b></div><div><small>Bets close in</small><b id="fmClock">…</b></div></div>
+    <label class="cmLbl" for="fmPick">Your pick</label>
+    <select id="fmPick" class="cmWide" title="The colony you bet on"></select>
+    <div class="cmAmtRow"><button id="fmMinus" aria-label="One less">−</button><input id="fmK" type="number" min="1" step="1" value="1" title="How many minimum bets" inputmode="numeric"><button id="fmPlus" aria-label="One more">+</button><span id="fmCost">× $0.50</span></div>
+    <button id="fmBet" class="add cmWide">Bet</button>
+    <p class="sub" id="fmMsg" aria-live="polite"></p>
+    <div class="cmMine"><div class="cmTop"><b>Your finales</b><button id="fmFind" class="cmSmall">Find my finales</button></div><div id="fmClaims"><p class="sub">Connect your wallet to see what you can claim.</p></div></div>
+    <details class="cmHow"><summary>How it pays</summary><p class="sub">One pot per season, separate from the crown market. Bets close one hour before the last block. Winners share the pot in proportion to their stakes on the largest colony at that block; 5 % goes to the holders' vault. The result can be challenged for one hour; a challenged or unposted season is refunded in full, and so is a season where nobody backed the winner.</p></details>
   </div>
 </div>
 <button id="openPanel" class="floating" hidden>☰ Game of Life Block</button>
@@ -326,7 +341,11 @@
   <div id="finRace" class="finRace"></div>
   <p id="finLead" class="finLead"></p>
   <!-- filled when the finale market is live; stays hidden until then -->
-  <div id="finPot" hidden><div class="finPotStats"><div><small>Pot</small><b id="finPotTotal"></b></div><div><small>Bettors</small><b id="finPotBettors"></b></div></div><div id="finPotBars"></div></div>
+  <div id="finPot" hidden>
+    <div class="finPotStats"><div><small>Pot</small><b id="finPotTotal">…</b></div><div><small>Bettors</small><b id="finPotBettors">…</b></div></div>
+    <div id="finPotBars"></div>
+    <button id="finGo" class="add finGo" type="button">Bet on the finale</button>
+  </div>
 </aside>
 <button id="finBubble" class="finBubble" type="button" title="Season finale: show / hide" aria-controls="finale" aria-expanded="true" hidden>👑</button>
 <canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
@@ -342,6 +361,7 @@ import { logoSvg, paramsLogoDepuisApparence } from '../logo.js';
 import { LIFE_ENTRY_DEPLOIEMENT } from '../life-entry-deploiement.js';
 import { LIFE_REVIVE_DEPLOIEMENT } from '../life-revive-deploiement.js';
 import { CROWN_MARKET_DEPLOIEMENT } from '../crown-market-deploiement.js';
+import { FINALE_MARKET_DEPLOIEMENT } from '../finale-market-deploiement.js';
 import { envoyerLotAtomique, envoyerDepuisWallet, estRefusUtilisateur } from '../envoi.js';
 import { keccak256Hex } from '../keccak.js';
 import { TBLOCK as TBLOCK_ECO } from '../economie.js';
@@ -1354,10 +1374,12 @@ function finLayout() {
 let finOpen = (() => { try { const v = localStorage.getItem('finaleOpen'); if (v === '1' || v === '0') return v === '1'; } catch (_) {} return innerWidth >= 760; })();
 function finPaint() {
   const box = $('#finale'), bub = $('#finBubble'); if (!box || !bub) return;
-  bub.hidden = box.hidden; box.classList.toggle('closed', !finOpen); bub.classList.toggle('closed', !finOpen); bub.setAttribute('aria-expanded', String(finOpen));
+  bub.hidden = box.hidden || finOpen; box.classList.toggle('closed', !finOpen); /* Phil: no bubble while the panel is open: its title folds it */ bub.classList.toggle('closed', !finOpen); bub.setAttribute('aria-expanded', String(finOpen));
   const king = world && world.crown >= 0 ? colours[world.crown] : null;
   if (king) { box.style.setProperty('--king', king); bub.style.setProperty('--king', king); bub.title = (finOpen ? 'Hide' : 'Show') + ' the season finale · 👑 ' + world.blocks[world.crown].sym; }
 }
+document.querySelector('.finTop').onclick = () => { finOpen = false; try { localStorage.setItem('finaleOpen', '0'); } catch (_) {} finPaint(); };
+document.querySelector('.finTop').title = 'Hide the finale (the crown bubble brings it back)';
 $('#finBubble').onclick = () => { finOpen = !finOpen; try { localStorage.setItem('finaleOpen', finOpen ? '1' : '0'); } catch (_) {} finPaint(); if (finOpen) { try { finale(); } catch (_) {} } };
 function finale() {
   const box = $('#finale'); if (!box) return;
@@ -1375,6 +1397,105 @@ function finale() {
   $('#finProgBar').style.width = (100 * Math.max(0, Math.min(1, (at - S.de) / total))).toFixed(2) + '%';
   const mark = $('#finProgMark'); mark.hidden = total <= FIN_BETS_BEFORE; if (!mark.hidden) { mark.style.left = (100 * (total - FIN_BETS_BEFORE) / total).toFixed(2) + '%'; mark.title = 'Bets close'; }
   finRace(); finLayout();
+}
+/* ── FINALE MARKET (Phil 2026-11-18, deployed by his wallet, tx 0xe1149c61…): bets in TBLOCK on the largest colony at the season's
+   last block, its own pot. Read from Base: opened(de), rounds(de).pot, minBet(); the stakes per team and the bettors from the market's
+   own Bet logs for this season (logs kept only when emitted by the MARKET's address). The visitor's wallet signs approve(exact) + bet;
+   claims are read with payable_(de, wallet) for this season and the seasons the server remembers. The right panel shows the pot; its
+   button opens the betting card in the left panel (Phil: "a button that sends to the side page to bet"). ── */
+const FM = FINALE_MARKET_DEPLOIEMENT.adresse, FM_SB = FINALE_MARKET_DEPLOIEMENT.seasonBlocks || 108000;
+const FM_BET_T0 = '0x' + keccak256Hex(new TextEncoder().encode('Bet(uint256,address,address,uint256)')).replace(/^0x/, '');
+let fmMin = 0n, fmMe = null, fmBusy = false;
+function fmCost() { const k = BigInt(Math.max(1, Math.floor(Number($('#fmK').value) || 1))); $('#fmCost').textContent = '× $0.50 = $' + (Number(k) / 2).toFixed(2) + (fmMin ? ' ≈ ' + tb(fmMin * k) + ' TBLOCK' : ''); }
+async function fmLogs(de, head) { /* publicnode answers eth_getLogs up to 50,000 blocks (measured for the crown market) */
+  const out = [];
+  for (let f = de; f <= head; f += 50000) { const t = Math.min(head, f + 49999);
+    const r = await fetch(LOGS_RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ address: FM, fromBlock: '0x' + f.toString(16), toBlock: '0x' + t.toString(16), topics: [FM_BET_T0, '0x' + w32(de)] }] }) }).then((x) => x.json());
+    if (r.error) throw new Error(r.error.message); for (const l of r.result) if (String(l.address).toLowerCase() === FM) out.push(l); }
+  return out;
+}
+async function fmRefresh() {
+  if (!FM || !live || !live.season || fmBusy) return; fmBusy = true;
+  try {
+    const de = live.season.de, head = await pubHead(), until = de + FM_SB - FIN_BETS_BEFORE, last = de + FM_SB - 1;
+    $('#finPot').hidden = false; $('#fmCard').hidden = false;
+    const opened = BigInt(await pubCall(FM, sel('opened(uint256)') + w32(de))) === 1n;
+    const pot = BigInt('0x' + (await pubCall(FM, sel('rounds(uint256)') + w32(de))).slice(2, 66));
+    $('#finPotTotal').textContent = tb(pot) + ' TBLOCK'; $('#fmPot').textContent = tb(pot) + ' TBLOCK';
+    $('#fmSeason').textContent = 'Last block #' + last.toLocaleString('en-US');
+    try { fmMin = BigInt(await pubCall(FM, sel('minBet()'))); } catch (_) {} fmCost();
+    const by = new Map(), who = new Set();
+    if (opened) for (const l of await fmLogs(de, head)) { const blk = '0x' + l.topics[3].slice(26), v = BigInt(l.data.slice(0, 66)); by.set(blk, (by.get(blk) || 0n) + v); who.add(l.topics[2].slice(26)); }
+    $('#finPotBettors').textContent = opened ? String(who.size) : '—';
+    const bars = $('#finPotBars'); bars.textContent = '';
+    const tops = [...by.entries()].sort((x, y) => (y[1] > x[1] ? 1 : y[1] < x[1] ? -1 : 0)).slice(0, 5), mx = tops.length ? tops[0][1] : 0n;
+    for (const [adr, v] of tops) { const i = world.blocks.findIndex((x) => x.adr === adr), row = document.createElement('div'); row.className = 'finPB'; row.style.setProperty('--c', i >= 0 ? colours[i] : '#9cc3cf');
+      const nm = document.createElement('b'); nm.textContent = i >= 0 ? world.blocks[i].sym : adr.slice(0, 8);
+      const cell = document.createElement('div'), bar = document.createElement('i'); bar.style.width = (mx ? Number((v * 100n) / mx) : 0) + '%'; cell.append(bar);
+      const n = document.createElement('span'); n.textContent = tb(v); row.append(nm, cell, n); bars.append(row); }
+    const betable = opened && head < until - BET_MARGIN_BLOCKS;
+    $('#fmBet').disabled = !betable; $('#finGo').hidden = !betable;
+    $('#fmClock').textContent = betable ? Math.max(1, Math.ceil((until - head) * 0.2 / 60)) + ' min' : 'closed';
+    $('#fmLine').textContent = !opened ? 'This season started before the market could open it: bets open at the next season\'s first block.'
+      : betable ? 'Which colony is the largest at block #' + last.toLocaleString('en-US') + '? Bet in TBLOCK until one hour before it.'
+      : 'Bets are closed for this season. The finale is at block #' + last.toLocaleString('en-US') + '.';
+    const pk = $('#fmPick'), keep = pk.dataset.touched === '1' ? pk.value : (world.crown >= 0 ? world.blocks[world.crown].adr : '');
+    pk.innerHTML = world.blocks.map((b, i) => '<option value="' + b.adr + '">' + (i === world.crown ? '👑 ' : '') + b.sym + '</option>').join('');
+    if (keep) pk.value = keep; if (!pk.onchange) pk.onchange = () => { pk.dataset.touched = '1'; };
+    if (fmMe) await fmClaims();
+  } catch (e) { $('#fmLine').textContent = 'The finale market could not be read just now.'; }
+  finally { fmBusy = false; }
+}
+async function fmSend(calls, what) {
+  const msg = (t) => { $('#fmMsg').textContent = t; };
+  const eth = window.ethereum; if (!eth) { msg('No wallet in this browser: open this page in the Base app or a wallet browser.'); return null; }
+  const [compte] = await eth.request({ method: 'eth_requestAccounts' }); fmMe = String(compte).toLowerCase(); const rpc = (m, p) => eth.request({ method: m, params: p });
+  msg('Check your wallet: ' + what + '.');
+  let r = await envoyerLotAtomique({ eth, rpc, chaineAttendue: 8453, compte, calls });
+  if (r && r.sendCallsUnsupported) for (const c of calls) { r = await envoyerDepuisWallet({ eth, rpc, chaineAttendue: 8453, compte, to: c.to, data: c.data }); if (!r || r.etat !== 'CONFIRME') break; }
+  msg(r && r.etat === 'CONFIRME' ? 'Done: ' + what + '.' : 'Not done: ' + ((r && r.pourquoi) || 'the wallet did not confirm') + '.');
+  return { ok: !!(r && r.etat === 'CONFIRME'), tx: r && (r.hash || (r.hashes && r.hashes[r.hashes.length - 1])) || null };
+}
+async function fmBet() {
+  try {
+    const de = live.season.de, head = await pubHead();
+    if (BigInt(await pubCall(FM, sel('opened(uint256)') + w32(de))) !== 1n || head >= de + FM_SB - FIN_BETS_BEFORE - BET_MARGIN_BLOCKS) { $('#fmMsg').textContent = 'Bets for this season are not open, or close in under 30 s: nothing was sent.'; fmRefresh(); return; }
+    const min = BigInt(await pubCall(FM, sel('minBet()'))), k = BigInt(Math.max(1, Math.floor(Number($('#fmK').value) || 1))), amt = min * k, blk = $('#fmPick').value, bi = world.blocks.findIndex((b) => b.adr === blk);
+    const r = await fmSend([{ to: TBLOCK_ADR, data: sel('approve(address,uint256)') + wa(FM) + w32(amt), value: '0x0' }, { to: FM, data: sel('bet(uint256,address,uint256)') + w32(de) + wa(blk) + w32(amt), value: '0x0' }],
+      'one approval of exactly ' + tb(amt) + ' TBLOCK, then the finale bet on ' + (bi >= 0 ? world.blocks[bi].sym : 'a block'));
+    if (r && r.ok) feedNote('🏁 You bet ' + tb(amt) + ' TBLOCK on ' + (bi >= 0 ? world.blocks[bi].sym : 'a block') + ' for the finale', r.tx, bi);
+    fmRefresh();
+  } catch (e) { const t = String(e && (e.shortMessage || e.message) || e);
+    $('#fmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet: nothing was sent.'
+      : /Closed|NotOpened/.test(t) ? 'The bet was refused: bets for this season are not open. It was not taken.'
+      : /StalePrice/.test(t) ? 'The TBLOCK price is being refreshed on chain: try again in a few minutes. The bet was not taken.'
+      : /TooLow/.test(t) ? 'The bet is under the minimum. It was not taken.' : lisible(e); fmRefresh(); }
+}
+/* what the wallet can claim: this season and the ones the server remembers (payable_ is 0 for a season it never bet on) */
+async function fmClaims() {
+  const box = $('#fmClaims'); if (!fmMe) return;
+  const des = [...new Set([live.season.de, ...((live.history || []).map((h) => h && h.de).filter(Number.isFinite))])].filter((d) => d >= FINALE_MARKET_DEPLOIEMENT.bloc - FM_SB).slice(0, 12);
+  const found = [];
+  for (const de of des) { let r; try { r = await pubCall(FM, sel('payable_(uint256,address)') + w32(de) + wa(fmMe)); } catch (_) { continue; }
+    const amt = BigInt(r.slice(0, 66)), refund = BigInt('0x' + r.slice(66, 130)) === 1n; if (amt) found.push({ de, amt, refund }); }
+  box.textContent = '';
+  if (!found.length) { const q = document.createElement('p'); q.className = 'sub'; q.textContent = 'Nothing to claim for ' + fmMe.slice(0, 6) + '…' + fmMe.slice(-4) + ' right now.'; box.append(q); return; }
+  for (const f of found) { const b = document.createElement('button'); b.className = 'add cmWide'; b.textContent = (f.refund ? 'Refund ' : 'Claim ') + tb(f.amt) + ' TBLOCK · season #' + f.de.toLocaleString('en-US');
+    b.onclick = async () => { b.disabled = true;
+      try { const r = await fmSend([{ to: FM, data: sel('claim(uint256)') + w32(f.de), value: '0x0' }], (f.refund ? 'the refund' : 'the claim') + ' of ' + tb(f.amt) + ' TBLOCK');
+        if (r && r.ok) feedNote('🏁 You ' + (f.refund ? 'got back ' : 'won ') + tb(f.amt) + ' TBLOCK from a finale', r.tx, -1); }
+      catch (e) { $('#fmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet: nothing was sent.' : lisible(e); }
+      fmRefresh(); };
+    box.append(b); }
+}
+if (FM) {
+  $('#fmBet').onclick = fmBet;
+  $('#fmMinus').onclick = () => { $('#fmK').value = Math.max(1, (Number($('#fmK').value) || 1) - 1); fmCost(); };
+  $('#fmPlus').onclick = () => { $('#fmK').value = (Number($('#fmK').value) || 1) + 1; fmCost(); }; $('#fmK').oninput = fmCost;
+  $('#fmFind').onclick = async () => { try { const eth = window.ethereum; if (!eth) { $('#fmMsg').textContent = 'No wallet in this browser.'; return; } const [c] = await eth.request({ method: 'eth_requestAccounts' }); fmMe = String(c).toLowerCase(); await fmClaims(); } catch (e) { $('#fmMsg').textContent = estRefusUtilisateur(e) ? 'You declined in your wallet.' : lisible(e); } };
+  /* the right panel's button opens the left panel on the betting card */
+  $('#finGo').onclick = () => { setPanel(true); const c = $('#fmCard'); c.hidden = false; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); };
+  setInterval(() => { if (document.visibilityState === 'visible') fmRefresh(); }, 20000); setTimeout(fmRefresh, 3000);
 }
 try { finale(); } catch (_) {}
 setInterval(() => { try { finale(); } catch (_) {} }, 1000);
