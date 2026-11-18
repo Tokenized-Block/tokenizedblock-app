@@ -18,7 +18,15 @@
   h2 { margin: 0 0 6px; font-size: 14px; color: var(--doux); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; }
   .sub { color: var(--doux); margin: 4px 0 0; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .row[hidden] { display: none; } /* Grok game502: display:flex beat the hidden attribute, the Pay row showed with no pick */
+  .row[hidden] { display: none; }
+  #winCard { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; width: min(420px, calc(100vw - 32px)); text-align: center; border-color: #ffd34d; box-shadow: 0 0 60px rgba(255,211,77,.35); animation: winIn .7s ease-out; }
+  #winCard[hidden] { display: none; }
+  #winCard .crown { font-size: 46px; line-height: 1; animation: winPulse 1.6s ease-in-out infinite; }
+  #winCard h2 { margin: 6px 0 4px; font-size: 24px; color: #ffd34d; }
+  #winCard .row { justify-content: center; margin-top: 10px; }
+  @keyframes winIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.7); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+  @keyframes winPulse { 50% { transform: scale(1.18); } }
+  @media (prefers-reduced-motion: reduce) { #winCard, #winCard .crown { animation: none; } } /* Grok game502: display:flex beat the hidden attribute, the Pay row showed with no pick */
   button, select { background: #0c2530; color: var(--texte); border: 1px solid var(--ligne); border-radius: 10px; padding: 7px 10px; font: inherit; cursor: pointer; }
   button:hover, select:hover { border-color: var(--accent); }
   button.on { background: var(--bleu); border-color: var(--bleu); }
@@ -262,6 +270,7 @@
 <div id="nav" class="nav" aria-label="Map navigation"><button data-nav="in" title="Zoom in">+</button><button data-nav="out" title="Zoom out">−</button><button data-nav="fit" title="See the whole map">Recenter</button><button data-nav="crown" title="Go to the colony that wears the crown">👑</button></div>
 <div id="navHint" class="navHint" hidden>drag to move · pinch to zoom<button id="navHintX" title="Got it">×</button></div>
 <ol id="feed" class="feed" aria-live="polite" aria-label="Game events"></ol>
+<div id="winCard" class="card" role="dialog" aria-live="polite" hidden><div class="crown">👑</div><div class="sub" id="winSeason"></div><h2 id="winTitle"></h2><p class="sub" id="winLine"></p><p class="sub" id="winTop"></p><div class="row"><button id="winShow">Show the winner</button><button id="winClose">Close</button></div></div>
 <div id="hud" class="hud" aria-live="off"><span class="hl" id="hudLine">Reading the live game…</span><span class="gauge" id="hudGauge" hidden><i></i></span><button id="hudBet" class="betBtn" hidden>Bet</button><button id="helpBtn" class="helpBtn" title="How the game works" aria-expanded="false">?</button></div>
 <canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
 <div id="loading" class="loading">Reading the live game…</div>
@@ -365,8 +374,29 @@ async function loadLive() {
   const r = await fetch('/api/life/live', { cache: 'no-store' }); const st = await r.json(); catalystSeen = -1;
   if (st.ok && st.season && st.season.engine && st.season.engine !== E.ENGINE_VERSION) { location.reload(); return new Promise(() => {}); } /* the game's rules changed: this page's code is old */
   if (!st.ok) throw new Error(st.pourquoi || st.etat || 'live game not running');
+  const prevSeason = live && live.season ? live.season.id : null;
   world = E.deserializeWorld(st.world); live = { season: st.season, readTo: st.readTo, at: Date.now(), history: st.history || [] };
   snaps.length = 0; snaps.push(E.snapshot(world)); trails.clear(); ripples.length = 0; visuals();
+  showWinner(prevSeason);
+}
+/* Phil 2026-11-18: "the game ended and no animation of who won". The server kept the winner in history[0]; the page read it and threw it away.
+   Shown when this page watched the season change, or on a visit in the new season's first hour, once per season (Close remembers it). */
+function showWinner(prevSeason) {
+  const h = live && live.history && live.history[0];
+  if (!h || !h.winner || h.id === live.season.id) return;
+  const watched = prevSeason && prevSeason !== live.season.id, early = world.chainBlock - live.season.de < 18000;
+  let seen = null; try { seen = localStorage.getItem('lifeWinSeen'); } catch (_) {}
+  if (!watched && (!early || seen === h.id)) return;
+  $('#winSeason').textContent = 'Season over';
+  $('#winTitle').textContent = h.winner + ' wins the season';
+  $('#winLine').textContent = 'It held the crown for ' + Number(h.crownBeats || 0).toLocaleString('en-US') + ' generations, longer than any other block.';
+  $('#winTop').textContent = Array.isArray(h.top) && h.top.length ? 'Biggest colonies at the end: ' + h.top.map((t) => t.sym + ' ' + t.cells + ' cells').join(' · ') + '.' : '';
+  $('#winShow').hidden = !world.blocks.some((b) => b.sym === h.winner);
+  $('#winShow').textContent = 'Show ' + h.winner + ' in the new season';
+  $('#winCard').hidden = false;
+  const close = () => { $('#winCard').hidden = true; try { localStorage.setItem('lifeWinSeen', h.id); } catch (_) {} };
+  $('#winClose').onclick = close;
+  $('#winShow').onclick = () => { close(); findBlock(h.winner); };
 }
 const wantReplay = new URLSearchParams(location.search).has('replay');
 if (!wantReplay) { try { await loadLive(); } catch (e) { live = null; $('#modeLine').textContent = 'The live game is not running right now (' + String(e.message || e).slice(0, 80) + '): showing the 2-hour replay.'; } }
@@ -409,7 +439,7 @@ function headerLines() {
     const S = live.season, left = Math.max(0, S.end - world.chainBlock) * 0.2, h = Math.floor(left / 3600), m = Math.floor(left % 3600 / 60);
     $('#liveTag').hidden = false;
     $('#seasonPill').hidden = false; $('#seasonPill').innerHTML = 'Season · ends in <b></b>' + (finalPhase() ? ' · <span style="color:#ff8fa3">final phase: no entry, no revive</span>' : (zoneOn() ? ' · <span style="color:#ff8fa3">zone closing</span>' : ' · build time: the zone closes in ' + inHM(zoneAt() - world.gen))); $('#seasonPill b').textContent = h + ' h ' + String(m).padStart(2, '0') + ' min';
-    $('#replayLine').textContent = 'Live season ' + (S.id || '') + ' · ' + world.blocks.length + ' blocks · started at Base block ' + S.de.toLocaleString('en-US') + ' · ends in ' + h + ' h ' + String(m).padStart(2, '0') + ' min.';
+    $('#replayLine').textContent = 'Live season ' + (S.id || '') + ' · ' + world.blocks.length + ' blocks · started at Base block ' + S.de.toLocaleString('en-US') + ' · ends in ' + h + ' h ' + String(m).padStart(2, '0') + ' min.' + (live.history && live.history[0] && live.history[0].winner ? ' Last season won by ' + live.history[0].winner + '.' : '');
     $('#modeLine').innerHTML = '<a href="?replay">Watch the 2-hour replay</a> · <a href="/api/life/journal" target="_blank" rel="noopener">public journal</a>' + (S.hashes && S.hashes.length ? ' · last hourly hash <span class="hash">' + S.hashes[S.hashes.length - 1].hash.slice(0, 16) + '</span>' : '');
   } else {
     $('#replayLine').textContent = 'Replay of ' + world.blocks.length + ' tokenized stocks on Base, blocks ' + data.de.toLocaleString('en-US') + ' → ' + data.a.toLocaleString('en-US') + ' (2 hours, ' + data.faits.length.toLocaleString('en-US') + ' transfers read on chain).';
