@@ -26,6 +26,18 @@ const u = (n) => BigInt(n).toString(16).padStart(64, '0');
 const mot = (h, i = 0) => { const m = String(h || '').replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
 const msg = (e) => String((e && e.message) || e).slice(0, 240);
 export const donneesClose = (e) => SEL_CLOSE + u(e);
+/* 2026-11-18 (Phil: the price guarantee): the ONE other call this keeper may make is photo(uint256) on the guarantee G, in the first day of
+   each week (the contract refuses it after). Moves no token: it fixes the week's $15 need in TBLOCK. */
+export const SEL_PHOTO = selecteur('photo(uint256)').toLowerCase();
+export const donneesPhoto = (e) => SEL_PHOTO + u(e);
+
+/** Pure, G: photograph the current week once, inside the contract's first-day window (minus a safety minute) */
+export function deciderPhoto({ courant, debut, dejaPhoto, maintenantS, fenetreS = 86400n }) {
+  if (dejaPhoto) return { appeler: false, pourquoi: 'week ' + courant + ' already photographed' };
+  if (BigInt(maintenantS) < BigInt(debut)) return { appeler: false, pourquoi: 'week ' + courant + ' has not started' };
+  if (BigInt(maintenantS) >= BigInt(debut) + BigInt(fenetreS) - 60n) return { appeler: false, pourquoi: 'week ' + courant + ': the photo window is over (no guarantee this week)' };
+  return { appeler: true, periode: BigInt(courant) };
+}
 
 /** Pure, R and R2 (periods in order): close nextEpochToClose once it is over, plus the contract's grace, plus margeS. */
 export function deciderEnOrdre({ prochain, courant, fin, graceS, maintenantS, margeS }) {
@@ -47,13 +59,18 @@ export function deciderV({ semaines, maintenantS, margeS }) {
 }
 
 /** throws BEFORE any signature unless tx is exactly closeEpoch(e) to one of the admitted targets */
-export function verifierEnvoi(tx, { cibles, chainId, bornes = BORNES_DEFAUT }) {
-  const ok = (cibles || []).map(adr).filter(Boolean);
-  if (!ok.includes(bas(tx.to))) throw new Error('close keeper: destination is not V, R or R2');
+export function verifierEnvoi(tx, { cibles, chainId, bornes = BORNES_DEFAUT, garantie = null }) {
+  const ok = (cibles || []).map(adr).filter(Boolean), G = adr(garantie);
+  const d = bas(tx.data);
+  if (G && bas(tx.to) === G) {
+    /* the guarantee takes photo(uint256) and nothing else (never closeEpoch, never a claim / fund / returnToVault) */
+    if (!d.startsWith(SEL_PHOTO) || d.length !== 10 + 64) throw new Error('close keeper: only photo(uint256) is ever sent to the guarantee');
+  } else {
+    if (!ok.includes(bas(tx.to))) throw new Error('close keeper: destination is not V, R, R2 or the guarantee');
+    if (!d.startsWith(SEL_CLOSE) || d.length !== 10 + 64) throw new Error('close keeper: only closeEpoch(uint256) is ever sent');
+  }
   if (BigInt(tx.value || 0) !== 0n) throw new Error('close keeper: value must be 0');
   if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('close keeper: wrong chain');
-  const d = bas(tx.data);
-  if (!d.startsWith(SEL_CLOSE) || d.length !== 10 + 64) throw new Error('close keeper: only closeEpoch(uint256) is ever sent');
   if (BigInt(tx.gas) > BigInt(bornes.gasMaxParTx)) throw new Error('close keeper: gas above the cap');
   if (BigInt(tx.maxFeePerGas) > BigInt(bornes.maxFeeWei)) throw new Error('close keeper: fee above the cap');
   return true;
@@ -64,12 +81,12 @@ export function verifierEnvoi(tx, { cibles, chainId, bornes = BORNES_DEFAUT }) {
  * chaine = chain id; keeperAttendu = the only address this keeper may run as; cle from process.env only; rpc reads; rpcEnvoi sends;
  * exclusif(fn) = the lock shared with the other keepers on the same key.
  */
-export function creerKeeperClose({ cle = null, vault = null, horloge = null, mensuel = null, hebdo = null, chaine = null, keeperAttendu = null,
+export function creerKeeperClose({ cle = null, vault = null, horloge = null, mensuel = null, hebdo = null, garantie = null, chaine = null, keeperAttendu = null,
   rpc = null, rpcEnvoi = null, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
   if (desactive) return off(String(desactive));
-  const V = adr(vault), L = adr(horloge), R = adr(mensuel), R2 = adr(hebdo);
+  const V = adr(vault), L = adr(horloge), R = adr(mensuel), R2 = adr(hebdo), G = L ? adr(garantie) : null;
   const cibles = [V && L ? V : null, R, R2].filter(Boolean);
   if (!cibles.length) return off('no rewards contract is named: nothing is closed');
   if (!cle) return off('no keeper key is set: the server closes nothing (anyone may close from the app)');
@@ -101,6 +118,13 @@ export function creerKeeperClose({ cle = null, vault = null, horloge = null, men
       const d = deciderV({ semaines, maintenantS: ts, margeS: bornes.margeS });
       st.attente.vault = d.pourquoi || ('week ' + d.periode);
       if (d.appeler) out.push({ cible: V, nom: 'holders vault week', e: d.periode });
+    }
+    if (G) {
+      const cur = await lit(L, 'currentEpoch()');
+      const fin = await lit(L, 'epochEnd(uint256)', u(cur)), finSuiv = await lit(L, 'epochEnd(uint256)', u(cur + 1n));
+      const dp = deciderPhoto({ courant: cur, debut: fin - (finSuiv - fin), dejaPhoto: (await lit(G, 'weekNeed(uint256)', u(cur))) !== 0n, maintenantS: ts });
+      st.attente.garantie = dp.pourquoi || ('photo of week ' + dp.periode);
+      if (dp.appeler) out.unshift({ cible: G, nom: 'guarantee photo of week', e: dp.periode, photo: true }); /* first: its window is one day */
     }
     for (const [cible, nom, grace] of [[R, 'monthly lock rewards month', 0n], [R2, 'weekly lock rewards week', null]]) {
       if (!cible) continue;
@@ -140,7 +164,7 @@ export function creerKeeperClose({ cle = null, vault = null, horloge = null, men
       let liste;
       try { liste = await candidats(ts); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('periods not read: ' + msg(e)); return { fait: false, pourquoi: 'periods not read' }; }
       for (const k of liste) {
-        const data = donneesClose(k.e);
+        const data = k.photo ? donneesPhoto(k.e) : donneesClose(k.e);
         let estime;
         try { await rpc('eth_call', [{ from: moi, to: k.cible, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: k.cible, data }])); }
         catch (e) { st.compteurs.refusSimulation += 1; st.attente[k.nom] = 'simulation refused: ' + msg(e).slice(0, 80); continue; }
@@ -154,7 +178,7 @@ export function creerKeeperClose({ cle = null, vault = null, horloge = null, men
         return await exclusif(async () => {
           const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
           const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: k.cible, value: 0n, data };
-          verifierEnvoi(tx, { cibles, chainId, bornes });
+          verifierEnvoi(tx, { cibles, chainId, bornes, garantie: G });
           const signe = signerEip1559(tx, cle);
           if (bas(signe.de) !== moi) throw new Error('close keeper: the signature does not recover the keeper address');
           try { await envoi('eth_sendRawTransaction', [signe.brut]); }

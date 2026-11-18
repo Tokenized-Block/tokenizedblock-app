@@ -189,6 +189,8 @@ import { creerKeeperBuyback } from './buyback-keeper.js';
 import { creerKeeperSpinDev, creerExclusif } from './spin-dev-keeper.js';
 /* 2026-11-14 (Phil: « utilise deja le keeper qu'on a ») : le keeper des clotures (close-keeper.js) : n appelle que closeEpoch(uint256), sur V, R, R2 */
 import { creerKeeperClose } from './close-keeper.js';
+/* 2026-11-18 (Phil: the price guarantee): its address comes ONLY from the deployment record, null until read from the receipt -> no photo sent */
+import { GUARANTEE_DEPLOIEMENT } from './guarantee-deploiement.js';
 import { creerKeeperPrixHearts, prixDepuisDevis } from './hearts-price-keeper.js';
 /* 2026-11-15 (Phil: « Keeper hebdo. Collecter les frais et compter les joueurs ») : le keeper du LP lock (lp-lock-keeper.js) : n appelle que
  *   harvest(uint256[]) et markWeekBatch(uint256,address[]) sur TBlockLPLock ; son index des Locked/Unlocked sert aussi /api/lp-lock/positions */
@@ -5894,7 +5896,8 @@ else console.log('[spin-dev-keeper] off: ' + keeperSpinDev.etat().pourquoi);
 const keeperClose = ESSAI_SRV.actif
   ? creerKeeperClose({ desactive: 'trial mode (ESSAI): the close keeper never runs against a trial node' })
   : creerKeeperClose({ cle: process.env.BUYBACK_KEEPER_KEY || null, vault: EP_PACK.VAULT, horloge: EP_PACK.HEARTS, mensuel: EP_PACK.REWARDS,
-    hebdo: LOCK_WEEKLY_REC && LOCK_WEEKLY_REC.adresse ? LOCK_WEEKLY_REC.adresse : null, chaine: BUYBACK_VAULT_DEPLOIEMENT.chaine,
+    hebdo: LOCK_WEEKLY_REC && LOCK_WEEKLY_REC.adresse ? LOCK_WEEKLY_REC.adresse : null,
+    garantie: GUARANTEE_DEPLOIEMENT && GUARANTEE_DEPLOIEMENT.adresse ? GUARANTEE_DEPLOIEMENT.adresse : null, chaine: BUYBACK_VAULT_DEPLOIEMENT.chaine,
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 if (keeperClose.demarrer()) console.log('[close-keeper] on, keeper ' + keeperClose.etat().adresse);
 else console.log('[close-keeper] off: ' + keeperClose.etat().pourquoi);

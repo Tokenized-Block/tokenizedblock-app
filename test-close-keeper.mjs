@@ -29,6 +29,22 @@ t('refused: another selector', refuse({ data: '0xa9059cbb' + '0'.repeat(64) }));
 t('refused: extra bytes', refuse({ data: K.donneesClose(4n) + '00' }));
 t('refused: gas above the cap', refuse({ gas: K.BORNES_DEFAUT.gasMaxParTx + 1n }));
 t('refused: fee above the cap', refuse({ maxFeePerGas: K.BORNES_DEFAUT.maxFeeWei + 1n }));
+/* 2026-11-18: the guarantee G takes photo(uint256) only, in a week's first day */
+t('photo(uint256) is in TBlockClaimGuarantee', ids('TBlockClaimGuarantee').has(K.SEL_PHOTO.slice(2)));
+const ph = { courant: 9n, debut: 1000n, dejaPhoto: false };
+t('photo: inside the first day -> photograph week 9', K.deciderPhoto({ ...ph, maintenantS: 1000n }).periode === 9n);
+t('photo: already photographed -> nothing', K.deciderPhoto({ ...ph, dejaPhoto: true, maintenantS: 1000n }).appeler === false);
+t('photo: the last minute of the window -> nothing (the contract would refuse)', K.deciderPhoto({ ...ph, maintenantS: 1000n + 86400n - 60n }).appeler === false
+  && K.deciderPhoto({ ...ph, maintenantS: 1000n + 86400n - 61n }).appeler === true);
+t('photo: before the week starts -> nothing', K.deciderPhoto({ ...ph, maintenantS: 999n }).appeler === false);
+const Gx = '0x' + '44'.repeat(20);
+const refuseG = (m) => { try { K.verifierEnvoi({ ...tx, ...m }, { cibles: [A, B], chainId: 8453, garantie: Gx }); return false; } catch (_) { return true; } };
+t('admitted: photo(9) to the guarantee', !refuseG({ to: Gx, data: K.donneesPhoto(9n) }));
+t('refused: closeEpoch to the guarantee', refuseG({ to: Gx, data: K.donneesClose(9n) }));
+t('refused: photo to V', refuseG({ to: A, data: K.donneesPhoto(9n) }));
+t('refused: another selector to the guarantee (claim)', refuseG({ to: Gx, data: '0x379607f5' + '0'.repeat(64) }));
+t('refused: photo with value', refuseG({ to: Gx, data: K.donneesPhoto(9n), value: 1n }));
+t('refused: photo to the guarantee when none is named', refuse({ to: Gx, data: K.donneesPhoto(9n) }));
 const rpc = async () => '0x';
 t('OFF without a key', K.creerKeeperClose({ vault: A, horloge: B, keeperAttendu: A, rpc }).etat().etat === 'OFF');
 const cle = '0x' + '42'.repeat(32);
