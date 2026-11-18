@@ -437,6 +437,9 @@ function hud() {
   l.innerHTML = (live ? '<span class="open">● LIVE</span>' : '<span class="shut">REPLAY</span>') + '<span class="chip">GEN<strong></strong></span><span class="chip">PLAYERS<strong></strong></span><span class="chip">👑<strong></strong></span>' + (cmInfo ? '<span class="chip round">ROUND <strong></strong> <span class="' + (cmInfo.open ? 'open' : 'shut') + '"></span></span>' : '');
   const st = l.querySelectorAll('strong'); st[0].textContent = world.gen.toLocaleString('en-US'); st[1].textContent = world.blocks.length; st[2].textContent = cr;
   if (cmInfo) { st[3].textContent = cmInfo.r; l.querySelector('.round span').textContent = cmInfo.open ? 'bets open · ' + cmInfo.min + ' min' : 'bets closed · ' + cmInfo.min + ' min'; }
+  /* Phil 2026-11-18: on a phone the panel starts folded, so the season pill (and its "last season" winner) is out of sight: the bar names it */
+  const lastWin = innerWidth < 760 && live && live.history && live.history[0] && live.history[0].id !== live.season.id && live.history[0].winner;
+  if (lastWin) { const c = document.createElement('span'); c.className = 'chip'; c.title = 'Last season\'s winner: the longest reign'; c.append('LAST 👑'); const b = document.createElement('strong'); b.textContent = lastWin; c.append(b); l.append(c); }
   $('#hudGauge').hidden = !cmInfo; $('#hudBet').hidden = !(cmInfo && cmInfo.open);
   if (cmInfo) $('#hudGauge i').style.width = Math.round(100 * cmInfo.frac) + '%';
 }
