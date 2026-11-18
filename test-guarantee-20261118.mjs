@@ -10,7 +10,7 @@ const t = (m, c, vu = '') => { if (c) ok++; else { ko++; console.log('KO', m, vu
 const faux0 = await G.integrite(D);
 t('the served record is intact', faux0.length === 0, faux0.join(', '));
 t('it names V', D.parametres.vault === String(ADRESSES_PACK_ECONOMIE_V2.V).toLowerCase());
-t('it is not marked ready (Phil\'s go comes first)', D.pret === false);
+t('pret is a boolean (true only after the go of Phil, given 2026-11-18)', typeof D.pret === 'boolean');
 t('no address yet', D.adresse === null && D.tx === null);
 const src = readFileSync(new URL('./contracts/src/TBlockClaimGuarantee.sol', import.meta.url), 'utf8');
 const k = (n) => { const m = src.match(new RegExp('constant ' + n + ' = ([0-9_]+)( days)?')); return m ? Number(m[1].replace(/_/g, '')) * (m[2] ? 86400 : 1) : null; };
@@ -25,7 +25,7 @@ t('another deployer is refused', (await G.integrite({ ...D, deployeur: autre }))
 t('a changed byte of the data is refused', (await G.integrite({ ...D, creation: D.creation.slice(0, 100) + (D.creation[100] === 'a' ? 'b' : 'a') + D.creation.slice(101) })).some((x) => /sha256/.test(x)));
 t('another chain is refused', (await G.integrite({ ...D, chaine: 1 })).some((x) => /Base/.test(x)));
 const rpc = async () => { throw new Error('no read expected'); };
-const p = await G.planDeploiement(D, rpc, D.deployeur);
+const p = await G.planDeploiement({ ...D, pret: false }, rpc, D.deployeur);
 t('not ready: nothing to sign', p.pret === false && /not marked ready/.test(p.raison), p.raison);
 const p2 = await G.planDeploiement({ ...D, pret: true }, async (m) => (m === 'eth_chainId' ? '0x2105' : null), autre);
 t('ready but another wallet: refused', p2.pret === false && /not the deployer/.test(p2.raison), p2.raison);
