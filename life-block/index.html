@@ -245,7 +245,7 @@
   <input id="addQ" type="search" placeholder="Search: Tesla, TSLA, apple, 0x… (typos are fine)" autocomplete="off">
   <ul id="addList" class="addList"></ul>
   <div id="addPick" class="addPick" hidden></div>
-  <p class="sub" id="addPrice">Enter: $2 of TBLOCK. Revive a block already in the game: $1. At the price the hearts contract keeps on the market, paid from your wallet straight to the holders' vault.</p>
+  <p class="sub" id="addPrice">Enter: $2 of TBLOCK, for this season. Revive a block already in the game: $1. Replay a block entered in an earlier season: $1. At the price the hearts contract keeps on the market, paid from your wallet straight to the holders' vault.</p>
   <div class="row" id="addPayRow" hidden><button id="addPay" class="add">Pay $2 of TBLOCK and enter</button></div>
   <p class="sub" id="addMsg" aria-live="polite"></p>
   <div class="row"><button id="addClose">Close</button></div>
@@ -258,7 +258,7 @@
 <canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
 <div id="loading" class="loading">Reading the live game…</div>
 <div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK, revive one for $1: paid to the holders' vault.</div>
-<div class="legend"><span class="lk">👑 = the largest colony</span> <span class="lk"><i class="lkFlash"></i>small flash + word = a block just reacted</span> <span class="lk"><i class="lkSeed"></i>dot = where a block started</span><br>hover a colony to see its faction · click to lock and follow it · drag · scroll or pinch to zoom</div>
+<div class="legend"><span class="lk">👑 = the largest colony</span> <span class="lk"><i class="lkFlash"></i>small flash + word = a block just reacted</span> <span class="lk"><i class="lkSeed"></i>dot = where a block just started (first minute)</span><br>hover a colony to see its faction · click to lock and follow it · drag · scroll or pinch to zoom</div>
 
 <script type="module">
 import * as E from '../life-engine.js';
@@ -624,6 +624,10 @@ function miniRadius() { /* Phil 2026-11-17 (v15): "too zoomed out". The 99th per
   return Math.round(miniR + (R - miniR) * (Math.abs(R - miniR) > 0.5 * miniR ? 1 : 0.35)); /* eased: the map breathes, it does not jump */
 }
 const mbuf = document.createElement('canvas'), bctx = mbuf.getContext('2d');
+/* Phil 2026-11-18: "remove the dots once the first cells spawn, with more players there would be nothing else": a block's start dot
+   shows for its first HOME_DOT_GENS generations (the season's start, or its own join / replay), then the colony speaks for itself */
+const HOME_DOT_GENS = 300;
+function freshHome(b) { return world.gen < HOME_DOT_GENS || (b.joinedAt && world.chainBlock - b.joinedAt < HOME_DOT_GENS); }
 function drawMini(W, H, z, ox, oy) {
   const now = performance.now(); if (now - miniLast < 250 || !mini.clientWidth) return; /* position:fixed has no offsetParent: the width tells if it is shown */ miniLast = now;
   const R = miniRadius(); miniR = R;
@@ -641,7 +645,7 @@ function drawMini(W, H, z, ox, oy) {
   mctx.save(); mctx.globalCompositeOperation = 'lighter'; mctx.filter = 'blur(2.5px)'; mctx.globalAlpha = 0.9; mctx.drawImage(mbuf, 0, 0); mctx.restore();
   mctx.drawImage(mbuf, 0, 0);
   if (off) { mctx.fillStyle = 'rgba(159,246,255,.55)'; mctx.font = '600 9px system-ui, sans-serif'; mctx.textAlign = 'right'; mctx.fillText(off + ' far out', S - 5, S - 5); mctx.textAlign = 'left'; }
-  for (const b of world.blocks) { mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
+  for (const b of world.blocks) { if (!freshHome(b)) continue; mctx.fillStyle = 'rgba(255,255,255,.3)'; mctx.fillRect((b.home[0] + R) * k - 1, (b.home[1] + R) * k - 1, 2, 2); } /* where each block started */
   if (world.crown >= 0) { const c = cluster(world.crown); if (c) { mctx.save(); mctx.shadowColor = '#ffd76a'; mctx.shadowBlur = 8; mctx.fillStyle = '#ffd76a'; mctx.beginPath(); mctx.arc((c[0] + R) * k, (c[1] + R) * k, 3.5, 0, 7); mctx.fill(); mctx.restore(); } }
   if (E.zoneRadius && zoneOn()) { mctx.beginPath(); mctx.arc(R * k, R * k, E.zoneRadius(world) * k, 0, Math.PI * 2); mctx.strokeStyle = 'rgba(255,90,110,.85)'; mctx.lineWidth = 1.2; mctx.setLineDash([3, 3]); mctx.stroke(); mctx.setLineDash([]); }
   if (E.CATALYST_R) { mctx.beginPath(); mctx.arc(R * k, R * k, Math.max(2, E.CATALYST_R * k), 0, Math.PI * 2); mctx.fillStyle = 'rgba(255,200,80,.14)'; mctx.fill(); mctx.strokeStyle = 'rgba(255,210,100,.95)'; mctx.lineWidth = 1.2; mctx.stroke(); }
@@ -656,9 +660,17 @@ function drawMini(W, H, z, ox, oy) {
 mini.addEventListener('click', (e) => { const r = mini.getBoundingClientRect(), R = miniR, css = mini.width / r.width; /* the canvas is drawn at 150 px, shown at its CSS size */
   view.x = (e.clientX - r.left) * css / miniScale - R; view.y = (e.clientY - r.top) * css / miniScale - R; aim = null; shot = null; followI = -1; lockI = -1; $('#follow').value = '-1'; });
 /* ── drawing ── */
+const bloom = document.createElement('canvas'), bloomCtx = bloom.getContext('2d'), BLOOM_OK = typeof bloomCtx.filter === 'string';
+/* a slow device (frames over ~33 ms on average for 3 s) turns the glow off by itself, and the Glow button says so */
+let fwLast = 0, fwEma = 16, fwSlow = 0, fwDone = false;
+function frameWatch(t) { if (fwDone || !glow) { fwLast = t; return; } if (fwLast) { const dt = Math.min(200, t - fwLast); fwEma = fwEma * 0.95 + dt * 0.05; fwSlow = fwEma > 33 ? fwSlow + 1 : 0;
+  if (fwSlow > 180) { fwDone = true; glow = false; const b = $('#glow'); b.classList.remove('on'); b.title = 'The glow was turned off: this device drew it too slowly. Click to turn it back on.'; } } fwLast = t; }
 function draw(t) {
   const W = innerWidth, H = innerHeight, z = view.z, ox = W / 2 - view.x * z, oy = H / 2 - view.y * z;
-  ctx.fillStyle = '#04090c'; ctx.fillRect(0, 0, W, H);
+  /* GLOW-UP 2 (Phil 2026-11-18, "as clean as the minimap"): the minimap's deep radial ground, centred on the map's centre, and faint
+     range rings at quarters of the playing area */
+  { const bg = ctx.createRadialGradient(ox, oy, 0, ox, oy, Math.max(W, H) * 0.9); bg.addColorStop(0, '#0c1d28'); bg.addColorStop(1, '#03080c'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    if (E.homeEdge) { const R = E.homeEdge(world) * z; ctx.strokeStyle = 'rgba(120,220,255,.06)'; ctx.lineWidth = 1; for (const q of [0.25, 0.5, 0.75, 1]) { ctx.beginPath(); ctx.arc(ox, oy, R * q, 0, 7); ctx.stroke(); } } }
   /* a faint grid when zoomed in */
   if (z >= 6) { ctx.strokeStyle = 'rgba(22,50,60,.55)'; ctx.lineWidth = 1; ctx.beginPath(); const x0 = Math.floor(-ox / z), y0 = Math.floor(-oy / z); for (let x = x0; x * z + ox < W; x++) { ctx.moveTo(x * z + ox + .5, 0); ctx.lineTo(x * z + ox + .5, H); } for (let y = y0; y * z + oy < H; y++) { ctx.moveTo(0, y * z + oy + .5); ctx.lineTo(W, y * z + oy + .5); } ctx.stroke(); }
   /* trails (drawing only) */
@@ -678,13 +690,24 @@ function draw(t) {
   ctx.globalAlpha = 1;
   /* GLOW (Phil 2026-11-16 "glow up"): a soft bloom under every live cell, drawn additively, plus a small glowing seed at each
    *   block's home instead of a face (faces covered the view: only the focused block shows its face, and smaller). */
-  if (glow) {
+  if (glow && BLOOM_OK) {
+    /* GLOW-UP 1 + 3 (Phil 2026-11-18): the minimap's bloom on the big map. The cells are drawn once more into a HALF-resolution buffer,
+       then laid back blurred and ADDED: clusters add up and shine (density reads at a glance when zoomed out), lone cells barely glow.
+       Half resolution = a quarter of the pixels to blur. With a faction in focus, only that faction glows. */
+    const bw = Math.ceil(W / 2), bh = Math.ceil(H / 2); if (bloom.width !== bw || bloom.height !== bh) { bloom.width = bw; bloom.height = bh; }
+    bloomCtx.clearRect(0, 0, bw, bh); const bs = Math.max(1, s / 2);
+    for (const [k, o] of world.cells) { if (focus >= 0 && o !== focus) continue; const x = (E.kx(k) * z + ox) / 2, y = (E.ky(k) * z + oy) / 2; if (x < -bs || y < -bs || x > bw || y > bh) continue;
+      bloomCtx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; bloomCtx.fillRect(x, y, bs, bs); }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.filter = 'blur(' + Math.max(3, Math.min(9, s * 1.5)).toFixed(1) + 'px)'; ctx.globalAlpha = z < 2 ? 0.95 : 0.75;
+    ctx.drawImage(bloom, 0, 0, bw, bh, 0, 0, W, H); ctx.restore();
+  } else if (glow) { /* no canvas filter in this browser: the older per-cell glow */
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = Math.max(3, s * 3), gh = (g - s) / 2;
     for (const [k, o] of world.cells) { const x = E.kx(k) * z + ox - gh, y = E.ky(k) * z + oy - gh; if (x < -g || y < -g || x > W || y > H) continue;
       ctx.globalAlpha = (focus >= 0 && o !== focus ? 0.02 : 0.11); ctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; ctx.fillRect(x, y, g, g); }
     ctx.restore();
   }
-  for (let i = 0; i < world.blocks.length; i++) { if (i === focus) continue; const b = world.blocks[i], x = b.home[0] * z + ox, y = b.home[1] * z + oy; if (x < -8 || y < -8 || x > W + 8 || y > H + 8) continue;
+  frameWatch(t);
+  for (let i = 0; i < world.blocks.length; i++) { if (i === focus) continue; const b = world.blocks[i]; if (!freshHome(b)) continue; const x = b.home[0] * z + ox, y = b.home[1] * z + oy; if (x < -8 || y < -8 || x > W + 8 || y > H + 8) continue;
     ctx.save(); ctx.globalAlpha = focus >= 0 ? 0.25 : 0.9; ctx.shadowColor = colours[i]; ctx.shadowBlur = 10; ctx.fillStyle = colours[i]; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 7); ctx.fill(); ctx.restore(); }
   /* the focused faction: a halo on each of its cells, its face where it started, a line from there to its centre of mass */
   if (focus >= 0) {
@@ -780,11 +803,19 @@ let candidates = null;
 async function loadCandidates() {
   if (candidates) return candidates;
   try { const t = await (await fetch('/api/trending', { cache: 'no-store' })).json(); const inGame = new Set(world.blocks.map((b) => b.adr));
-    const outside = (t.lignes || []).filter((x) => x && /^0x[0-9a-fA-F]{40}$/.test(x.adr || '') && !inGame.has(String(x.adr).toLowerCase()) && !/xhamster|porn|sex/i.test((x.nom || '') + ' ' + (x.sym || '')))
+    /* REPLAY (Phil 2026-11-18): a paid entry lasts ONE season. A block entered in an earlier season waits; anybody can drop it back into
+       the running season for $1 (the LifeRevive payment: the server accepts it for an absent block only if that block was entered once).
+       The connected wallet's own blocks come first. */
+    let me = ''; try { const eth = window.ethereum; if (eth && eth.request) [me = ''] = await eth.request({ method: 'eth_accounts' }); } catch (_) {}
+    const waiting = LR && live && live.season && Array.isArray(live.season.waiting) ? live.season.waiting.filter((w) => !inGame.has(w.adr))
+      .map((w) => ({ adr: w.adr, sym: w.sym || '?', nom: w.nom || '', action: !!w.action, trades: 0, replay: true, mine: !!me && String(w.payer).toLowerCase() === String(me).toLowerCase() }))
+      .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0)) : [];
+    const wait = new Set(waiting.map((w) => w.adr));
+    const outside = (t.lignes || []).filter((x) => x && /^0x[0-9a-fA-F]{40}$/.test(x.adr || '') && !inGame.has(String(x.adr).toLowerCase()) && !wait.has(String(x.adr).toLowerCase()) && !/xhamster|porn|sex/i.test((x.nom || '') + ' ' + (x.sym || '')))
       .map((x) => ({ adr: String(x.adr).toLowerCase(), sym: x.sym || '?', nom: x.nom || '', action: !!x.emetteur, trades: Number(x.trades24h) || 0 })).sort((a, b) => b.trades - a.trades);
     /* Phil 2026-11-16 "revive": a block already in the game can be revived for $1 (only once LifeRevive is noted) */
     const inside = LR ? world.blocks.map((b) => ({ adr: b.adr, sym: b.sym, nom: b.nom || '', action: !!b.action, trades: 0, inGame: true })) : [];
-    candidates = [...inside, ...outside];
+    candidates = [...waiting.filter((w) => w.mine), ...inside, ...waiting.filter((w) => !w.mine), ...outside];
   } catch { candidates = []; }
   return candidates;
 }
@@ -795,7 +826,7 @@ function listCandidates() {
   for (const c of rows) {
     const li = document.createElement('li'); li.tabIndex = 0;
     const a = document.createElement('span'); a.innerHTML = '<b></b> <small></small>'; a.querySelector('b').textContent = c.sym; a.querySelector('small').textContent = c.nom;
-    const k = document.createElement('small'); k.textContent = c.inGame ? 'in the game · revive $1' + (prices && prices.revive ? ' = ' + prices.revive + ' TBLOCK' : '') : (c.action ? 'tokenized stock' : 'app block') + ' · enter $2' + (prices && prices.enter ? ' = ' + prices.enter + ' TBLOCK' : '');
+    const k = document.createElement('small'); k.textContent = c.replay ? (c.mine ? 'your block · ' : '') + 'waiting · replay $1' + (prices && prices.revive ? ' = ' + prices.revive + ' TBLOCK' : '') : c.inGame ? 'in the game · revive $1' + (prices && prices.revive ? ' = ' + prices.revive + ' TBLOCK' : '') : (c.action ? 'tokenized stock' : 'app block') + ' · enter $2' + (prices && prices.enter ? ' = ' + prices.enter + ' TBLOCK' : '');
     li.append(a, k); li.onclick = li.onkeydown = (e) => { if (e.type === 'keydown' && e.key !== 'Enter') return; pick(c); }; ul.append(li);
   }
 }
@@ -949,7 +980,7 @@ async function pay() {
     const [compte] = await eth.request({ method: 'eth_requestAccounts' });
     const rpc = (m, p) => eth.request({ method: m, params: p });
     let due;
-    const C = picked.inGame ? LR : LE, what = picked.inGame ? 'revive' : 'entry';
+    const C = picked.inGame || picked.replay ? LR : LE, what = picked.replay ? 'replay' : picked.inGame ? 'revive' : 'entry';
     if (!C) return msg('This block cannot be paid for here.');
     try { due = BigInt(await rpc('eth_call', [{ to: C, data: sel('entryPrice()') }, 'latest'])); }
     catch (e) { return msg('The TBLOCK price is being refreshed on chain: try again in a few minutes. Nothing was sent.'); }
@@ -977,8 +1008,8 @@ async function pay() {
         if (CM && head >= G) { const k = (head - G) % RB; if (k >= RB / 2) lands = head + RB - k; } waitS = Math.max(10, Math.round((lands - head) * 0.2) + 10); } catch (_) {}
       const when = waitS <= 15 ? 'in about 10 s' : 'in about ' + (waitS >= 90 ? Math.round(waitS / 60) + ' min' : waitS + ' s') + ', at block ' + lands.toLocaleString('en-US') + ' (the next crown round: a payment made while bets are closed waits, so it cannot swing that round)';
       const bi = world.blocks.findIndex((b) => b.adr === picked.adr);
-      feedNote('⏳ ' + picked.sym + (picked.inGame ? ' revive' : ' entry') + ' paid · lands ' + (waitS <= 15 ? 'in ~10 s' : 'in ~' + (waitS >= 90 ? Math.round(waitS / 60) + ' min' : waitS + ' s')), tx, bi);
-      msg('✓ Paid. ' + picked.sym + (picked.inGame ? ' gets a fresh colony and full gestures ' : ' enters the live season ') + when + '. The feed will say it with your address.');
+      feedNote('⏳ ' + picked.sym + ' ' + what + ' paid · lands ' + (waitS <= 15 ? 'in ~10 s' : 'in ~' + (waitS >= 90 ? Math.round(waitS / 60) + ' min' : waitS + ' s')), tx, bi);
+      msg('✓ Paid. ' + picked.sym + (picked.inGame ? ' gets a fresh colony and full gestures ' : picked.replay ? ' comes back into the live season ' : ' enters the live season ') + when + '. The feed will say it with your address.');
       if (tx) { const a = document.createElement('a'); a.href = 'https://basescan.org/tx/' + tx; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' View the transaction'; $('#addMsg').append(a); }
       setTimeout(() => { if ($('#addDlg').open) $('#addDlg').close(); if (bi >= 0) { followI = bi; lockI = bi; $('#follow').value = String(bi); view.z = Math.max(view.z, 6); } }, 5000);
       return;
@@ -989,14 +1020,14 @@ async function pay() {
 }
 function pick(c) {
   $('#addPayRow').hidden = true; picked = c;
-  { const left = finalPhase(); if (left) { $('#addMsg').textContent = 'Final phase: entries and revives reopen with the next season, in ' + Math.ceil(left * 0.2 / 60) + ' min.'; return; } } if ((c.inGame ? LR : LE) && live) { $('#addPayRow').hidden = false; $('#addPay').textContent = c.inGame ? 'Pay $1 of TBLOCK and revive' : 'Pay $2 of TBLOCK and enter'; }
+  { const left = finalPhase(); if (left) { $('#addMsg').textContent = 'Final phase: entries and revives reopen with the next season, in ' + Math.ceil(left * 0.2 / 60) + ' min.'; return; } } if ((c.inGame || c.replay ? LR : LE) && live) { $('#addPayRow').hidden = false; $('#addPay').textContent = c.replay ? 'Pay $1 of TBLOCK and replay' : c.inGame ? 'Pay $1 of TBLOCK and revive' : 'Pay $2 of TBLOCK and enter'; }
   const box = $('#addPick'); box.hidden = false; box.textContent = '';
   const h = document.createElement('div'); h.innerHTML = '<b></b> <small></small>'; h.querySelector('b').textContent = c.sym; h.querySelector('small').textContent = c.nom + (c.action ? ' · tokenized stock' : ' · app block');
-  const p = document.createElement('div'); p.className = 'sub'; p.textContent = c.inGame ? 'In the game: a revive drops a fresh colony of its cells near it and refills all its gestures.' : c.trades ? c.trades + ' trades in the last 24 h: its brain will have something to react to.' : 'Quiet market for now: its brain reacts when its trades start.';
+  const p = document.createElement('div'); p.className = 'sub'; p.textContent = c.replay ? 'Entered in an earlier season, waiting: a replay drops it back into this season with a fresh colony, for this season only.' : c.inGame ? 'In the game: a revive drops a fresh colony of its cells near it and refills all its gestures.' : c.trades ? c.trades + ' trades in the last 24 h: its brain will have something to react to.' : 'Quiet market for now: its brain reacts when its trades start.';
   box.append(h, p);
-  const C = c.inGame ? LR : LE;
-  if (C) { const q = document.createElement('div'); q.className = 'sub'; q.textContent = (c.inGame ? 'Revive: $1' : 'Enter: $2') + ' of TBLOCK = reading the price…'; box.append(q);
-    pubCall(C, sel('entryPrice()')).then((r) => { q.textContent = (c.inGame ? 'Revive: $1' : 'Enter: $2') + ' of TBLOCK = ' + tb(r) + ' TBLOCK now, to the holders\' vault.'; }, () => { q.textContent = 'The TBLOCK price is being refreshed on chain: try again in a few minutes.'; }); }
+  const C = c.inGame || c.replay ? LR : LE, lab = c.replay ? 'Replay: $1' : c.inGame ? 'Revive: $1' : 'Enter: $2 (this season)';
+  if (C) { const q = document.createElement('div'); q.className = 'sub'; q.textContent = lab + ' of TBLOCK = reading the price…'; box.append(q);
+    pubCall(C, sel('entryPrice()')).then((r) => { q.textContent = lab + ' of TBLOCK = ' + tb(r) + ' TBLOCK now, to the holders\' vault.'; }, () => { q.textContent = 'The TBLOCK price is being refreshed on chain: try again in a few minutes.'; }); }
 }
 async function readPrices() { try { const [e, r] = await Promise.all([LE ? pubCall(LE, sel('entryPrice()')) : null, LR ? pubCall(LR, sel('entryPrice()')) : null]); prices = { enter: e ? tb(e) : null, revive: r ? tb(r) : null }; } catch (err) { console.warn("TBLOCK prices not read:", err && err.message); } }
 async function openAdd() { picked = null; $('#addPayRow').hidden = true; $('#addPick').hidden = true; /* Grok game475: the previous pick's 'Pay $2 ... and enter' showed while a revive loaded */ void readPrices().then(() => listCandidates()); candidates = null; /* read again at every opening: who is in the game changes (Grok: CBBTC still "enter $2" after its entry) */ $('#addDlg').showModal(); $('#addQ').focus(); listCandidates(); await loadCandidates(); listCandidates(); }

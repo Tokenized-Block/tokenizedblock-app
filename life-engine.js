@@ -21,7 +21,7 @@ import { keccak256Hex } from './keccak.js';
 
 /* the RULES' version: a season is replayed with the engine of its version only. 2 = the crown margin (2026-11-16). A server that loads
  *   a season of another version closes it and starts a new one (life-live.js), so "Verify" never compares two rule sets. */
-export const ENGINE_VERSION = 15; /* 15 = the erasing edge far out, the pull home unchanged (2026-11-17) */ /* 14 = guns and forts keep the colony's own outer side under homing (2026-11-17) */ // /* 14 = guns and forts keep the colony's own outer side under homing (2026-11-17) */ /* 13 = map edge in build time */ /* 13 = the map has an edge in build time (3 x the old ring): no more glider clouds (2026-11-17) */ /* 12 = open borders */ /* 12 = open borders in build time, the ring is born at the map's edge at the signal (2026-11-17, Phil) */ /* 11 = build time + signal */ /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
+export const ENGINE_VERSION = 16; /* 16 = hunt the king + reign fatigue (2026-11-18) */ /* 15 = the erasing edge far out */ // /* 15 = the erasing edge far out, the pull home unchanged (2026-11-17) */ /* 14 = guns and forts keep the colony's own outer side under homing (2026-11-17) */ // /* 14 = guns and forts keep the colony's own outer side under homing (2026-11-17) */ /* 13 = map edge in build time */ /* 13 = the map has an edge in build time (3 x the old ring): no more glider clouds (2026-11-17) */ /* 12 = open borders */ /* 12 = open borders in build time, the ring is born at the map's edge at the signal (2026-11-17, Phil) */ /* 11 = build time + signal */ /* 11 = the zone waits a third of the season, then a signal sends every colony to the centre (2026-11-17, Phil) */ /* 10 = a catalyst at the centre */ /* 10 = a catalyst at the centre (2026-11-17, Phil) */ /* 9 = 6 h seasons */ /* 9 = 6 h seasons (2026-11-17, Phil); 8 = real absorption, 40,000 cells, a closing zone, a heavy crown */ /* 8 = real absorption, room to 40,000 cells, a closing zone, a heavy crown (2026-11-17) */ /* 7 = a crown that is held: 5 % margin (at least 25 cells) and 150 generations (30 s) of reign before it can change hands (2026-11-17) */ /* 6 = structures that last (wear spares a living machine or fort), fleets, forts, up to 5 gliders (2026-11-17) */
 export const STRUCT_ALIVE = Object.freeze({ gun: 20, fort: 6 }); /* a structure counts as alive while this many of its owner's cells remain in its box */ /* 3 = convert, revive, a seed per season; 4 = rain, wear, alliances, boss, catch-up (2026-11-16) */
 /* Phil 2026-11-16 ("j'adore tes idees 1 2 3 4 5"): the game must never freeze.
  *   RAIN: every hour of chain, neutral seeds fall near the centre; colonies absorb them (a neutral cell can be eaten).
@@ -65,6 +65,8 @@ export function zoneBorn(world) { /* v12: the ring is born at the edge of the ma
   const d = []; for (const k of world.cells.keys()) d.push(Math.hypot(kx(k), ky(k))); d.sort((a, b) => a - b);
   world.zoneR0 = Math.min(Math.round(homeEdge(world)) + 20, Math.round((d.length ? d[Math.min(d.length - 1, Math.floor(d.length * 0.99))] : 0) + 20)); /* v15: never past the playing area: stray gliders far out must not make the ring wait before it reaches anyone */
 }
+export const REIGN_STEP = 300; /* v16: every REIGN_STEP generations of one reign, the crown's wear gets heavier (2x, 2.7x, 4x) */
+export function crownDiv(world) { const r = world.gen - (world.crownAt || 0); return r < REIGN_STEP ? 4 : r < 2 * REIGN_STEP ? 3 : 2; }
 export const MAP_EDGE = 2.5; /* v15: cells are erased only past MAP_EDGE x the old ring */ export const HOME_EDGE = 1.5; /* v15: colonies turn home past 0.7 x HOME_EDGE x the old ring */
 export function homeEdge(world) { return mapEdge(world) * HOME_EDGE / MAP_EDGE; } // /* v13: in build time the map ends at MAP_EDGE x the old ring */
 export function mapEdge(world) { let far = 60; for (const b of world.blocks) if (b.home) far = Math.max(far, Math.hypot(b.home[0], b.home[1])); return MAP_EDGE * (far * 1.6 + 200); }
@@ -319,6 +321,7 @@ function beat(world) {
   feedEvents(world, T);
   world.capped = world.cells.size >= CELL_CAP;
   const building = world.gen < Math.ceil(ZONE_SEASON * ZONE_START), ZR = building ? homeEdge(world) : zoneRadius(world), homing = true; /* v13: in build time the map edge plays the ring */ /* v11: the zone is shrinking, the signal has sounded */
+  let KC = null; if (true && world.crown >= 0 && T[world.crown] && T[world.crown].list.length) { let sx = 0, sy = 0; for (const k of T[world.crown].list) { sx += kx(k); sy += ky(k); } KC = [sx / T[world.crown].list.length, sy / T[world.crown].list.length]; } /* v16: where the king is */
   for (let i = 0; i < world.blocks.length; i++) {
     const b = world.blocks[i], p = world.players[i], mine = byBlock.get(i) || [];
     const holdersBefore = p.cum.detenteurs;
@@ -343,7 +346,7 @@ function beat(world) {
       if (buys >= 3 && buys >= 2 * sells) plan.push(['rush', orient(P.lwss, dir, 'lwss'), out(dir, 4)]);
       /* one glider per 2 buys (at least one, at most 5), fanned 25 degrees apart (v6: up to 5; it was 1 per 3, at most 3) */
       const n = Math.max(1, Math.min(5, Math.ceil(buys / 2)));
-      for (let j = 0; j < n; j++) { const d = dirAt(base + (j - (n - 1) / 2) * 0.44); plan.push(['glider', orient(P.glider, d, 'glider'), out(d, 3 + j)]); }
+      for (let j = 0; j < n; j++) { const d = dirAt(base + (j - (n - 1) / 2) * 0.44); if (j === 0 && KC && i !== world.crown) { const vx = KC[0] - edge[0], vy = KC[1] - edge[1], L = Math.hypot(vx, vy); if (L > 12) { const dk = [vx / L, vy / L], ek = edgePoint(Tc, b.home, dk); plan.push(['glider', orient(P.glider, dk, 'glider'), [Math.round(ek[0] + dk[0] * 3), Math.round(ek[1] + dk[1] * 3)]]); continue; } } plan.push(['glider', orient(P.glider, d, 'glider'), out(d, 3 + j)]); } /* v16: the first glider hunts the king */
       /* a fleet: on 4+ buys, two fast ships side by side, 6 cells apart across the heading */
       if (buys >= 4) { const px = -dir[1], py = dir[0], L = orient(P.lwss, dir, 'lwss'); plan.push(['fleet', [...L.map(([x, y]) => [x + Math.round(px * 3), y + Math.round(py * 3)]), ...L.map(([x, y]) => [x - Math.round(px * 3), y - Math.round(py * 3)])], out(dir, 7)]); }
     } else if (p.mood === 'CURIEUX') plan.push(['scout', orient(P.lwss, dir, 'lwss'), out(dir)]);
@@ -469,7 +472,7 @@ function wear(world) {
   const S = world.structs || [];
   world.structs = S.filter((t) => { let n = 0; for (let x = t.x0; x <= t.x1 && n < STRUCT_ALIVE[t.g]; x++) for (let y = t.y0; y <= t.y1; y++) if (world.cells.get(key(x, y)) === t.i) n++; return n >= STRUCT_ALIVE[t.g]; });
   const spared = (k, o) => { const x = kx(k), y = ky(k); return world.structs.some((t) => t.i === o && x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1); };
-  if (world.wearRef) { let n = 0; for (const [k, o] of world.wearRef) if (world.cells.get(k) === o && mix(k, world.gen) % (o === world.crown ? WEAR_DIV / 2 : WEAR_DIV) === 0 && !(o >= 0 && spared(k, o))) { world.cells.delete(k); n++; } world.wornLast = n; }
+  if (world.wearRef) { let n = 0; for (const [k, o] of world.wearRef) if (world.cells.get(k) === o && mix(k, world.gen) % (o === world.crown ? crownDiv(world) : WEAR_DIV) === 0 && !(o >= 0 && spared(k, o))) { world.cells.delete(k); n++; } world.wornLast = n; }
   world.wearRef = new Map(world.cells);
 }
 export function catchUp(world) {

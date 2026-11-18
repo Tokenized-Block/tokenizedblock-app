@@ -6,7 +6,7 @@
 //   replay the journal with the engine and must land on the same hashes.
 // NE PROUVE PAS: a buy/sell is inferred from a transfer touching the block's pool (as in tools/enregistrer-life-block.mjs).
 // ⛔ The world NEVER steps past the last block whose logs were ALL read: a failed read waits, it is not a quiet beat.
-import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, renameSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import * as E from './life-engine.js';
 import { keccak256Hex } from './keccak.js';
@@ -57,9 +57,25 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
   const saveSeason = () => writeJson('season.json', { ...S.season, readTo: S.readTo });
   const saveCheckpoint = () => writeJson('cp-' + S.season.id + '.json', E.serializeWorld(S.world));
 
+  /* ── REPLAY (Phil 2026-11-18): a paid entry ($2) lasts ONE season. At a season's END its joined blocks do not start the next one,
+   *   except BASE_KEEP (OUSD, kept as a base player by Phil's choice); they wait. A LifeRevive payment ($1) for a block ABSENT from the
+   *   running season is a REPLAY: accepted only if that block was entered once with a paid entry (S.paid, read from the journals, the
+   *   payment checked by its receipt like every entry). Anything else for an absent block is refused and kept in season.refused, so a
+   *   $1 payment cannot buy a NEW block at half the entry price. A season CLOSED for a rules change still carries its paid entries. */
+  const BASE_KEEP = new Set(['0xb2000000000000000000002feb517dfec7415344']); /* OUSD, copied from its paid join line in the journal (tx 0x92b0d2…) */
+  S.paid = new Map();
+  const notePaid = (b, e) => { if (!b || !b.adr || S.paid.has(b.adr)) return false; S.paid.set(b.adr, { adr: b.adr, sym: b.sym, nom: b.nom || '', action: !!b.action, payer: e.payer || null, tx: e.tx || null }); return true; };
+  function loadPaid() {
+    for (const p of readJson('paid.json') || []) if (p && p.adr) S.paid.set(p.adr, p);
+    if (!dir) return; let n = 0;
+    try { for (const name of readdirSync(dir)) { if (!/^faits-.*\.jsonl$/.test(name)) continue;
+      for (const line of readFileSync(f(name), 'utf8').split('\n')) { if (!line) continue; let x; try { x = JSON.parse(line); } catch { continue; } if (x.join && x.tx && notePaid(x.join, x)) n++; } } } catch (e) { log('[life] paid backfill: ' + e.message); }
+    if (n) { writeJson('paid.json', [...S.paid.values()]); log('[life] paid entries read from the journals: ' + n); }
+  }
+
   /* ── load what a previous process left (a deploy must not reset the game) ── */
   function load() {
-    S.history = readJson('seasons.json') || [];
+    S.history = readJson('seasons.json') || []; loadPaid();
     const s = readJson('season.json'); if (!s || !s.id || !Array.isArray(s.blocks)) return;
     if ((s.engine || 1) !== E.ENGINE_VERSION) {
       S.history.unshift({ id: s.id, de: s.de, end: s.end, winner: null, closed: 'the game rules changed (engine ' + (s.engine || 1) + ' -> ' + E.ENGINE_VERSION + '): a new season starts' });
@@ -101,7 +117,9 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
      *   redraws the whole map. */
     /* BOSS (engine v4): the largest colony of the season that ends starts the next one with a glider gun */
     const boss = S.world ? (E.ranking(S.world).rows[0] || {}).i : undefined, bossAdr = boss !== undefined && S.world.blocks[boss] ? S.world.blocks[boss].adr : null;
-    if (S.season && Array.isArray(S.season.blocks)) for (const b of S.season.blocks) if (!blocks.some((x) => x.adr === b.adr)) { const { joinedAt, i, home, ...rest } = b; blocks.push(rest); }
+    /* REPLAY (2026-11-18): a block that JOINED this season (paid entry, replay, carried entry) does not start the next one — it waits
+     *   for a $1 replay — except BASE_KEEP. Base players (the stocks, and blocks that were base before) still go on. */
+    if (S.season && Array.isArray(S.season.blocks)) for (const b of S.season.blocks) if (!blocks.some((x) => x.adr === b.adr) && (!b.joinedAt || BASE_KEEP.has(b.adr))) { const { joinedAt, i, home, ...rest } = b; blocks.push(rest); }
     S.season = { id, de: h + 1, end: h + 1 + seasonBlocks, blocks, hashes: [], engine: E.ENGINE_VERSION, salt: id, boss: bossAdr, startedAt: new Date().toISOString() };
     S.world = E.createLiveWorld(blocks, h + 1, id, bossAdr); S.readTo = h; S.recent = [];
     saveSeason(); saveCheckpoint(); log('[life] season ' + id + ' starts at block ' + (h + 1) + ' with ' + blocks.length + ' players');
@@ -141,6 +159,9 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
     out.sort((x, y) => x.bloc - y.bloc || (x.adr < y.adr ? -1 : x.adr > y.adr ? 1 : 0) || (x.kind === 'revive' ? 1 : 0) - (y.kind === 'revive' ? 1 : 0));
     const facts = [];
     for (const e of out) {
+      if (e.kind === 'revive' && !S.season.blocks.some((x) => x.adr === e.adr) && !S.paid.has(e.adr)) { /* REPLAY of a block never entered: refused */
+        S.season.refused = (S.season.refused || []).concat({ ...e, why: 'a replay ($1) is for a block entered once with a paid entry ($2); this one never was' }).slice(-50);
+        log('[life] replay refused: ' + e.adr + ' was never entered (tx ' + e.tx + ')'); continue; }
       const line = (lignes() || []).find((x) => x && String(x.adr || '').toLowerCase() === e.adr);
       let sym = line && line.sym ? String(line.sym).slice(0, 16) : '', nom = line && line.nom ? String(line.nom).slice(0, 60) : '';
       if (!sym) { try { sym = texteAbi(await call('eth_call', [{ to: e.adr, data: SEL_SYMBOL }, 'latest'])); } catch { sym = ''; } } 
@@ -148,6 +169,7 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
         pools: line ? [...new Set([line.poolAdr, line.routeAction && line.routeAction.pool, line.emetteur ? null : poolManager].filter(Boolean).map((x) => String(x).toLowerCase()))] : [] };
       if (!S.season.blocks.some((x) => x.adr === b.adr)) S.season.blocks.push({ ...b, joinedAt: e.bloc });
       facts.push(e.kind === 'revive' ? { bloc: e.bloc, revive: b, tx: e.tx, payer: e.payer } : { bloc: e.bloc, join: b, tx: e.tx, payer: e.payer });
+      if (e.kind === 'join' && notePaid(b, e)) writeJson('paid.json', [...S.paid.values()]);
     }
     return facts;
   }
@@ -192,7 +214,7 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
       if (!h.closed || h.carried || h.id === S.season.id) continue;
       h.carried = true;
       let joins = [];
-      try { joins = readFileSync(f(journalName(h.id)), 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x)).filter((x) => x.join && x.tx); } catch { joins = []; }
+      try { joins = readFileSync(f(journalName(h.id)), 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x)).filter((x) => x.join && x.tx && (!x.carriedFrom || BASE_KEEP.has(x.join.adr))); } catch { joins = []; } /* REPLAY: a paid entry is carried over ONE cut season, not forever */
       for (const j of joins) {
         if (S.season.blocks.some((b) => b.adr === j.join.adr) || (S.pendingJoins || []).some((p) => p.join.adr === j.join.adr)) continue;
         const last = Math.max(0, ...S.season.blocks.map((x) => x.joinedAt || 0), ...(S.pendingJoins || []).map((p) => p.bloc)), at = Math.max(S.readTo + 1, last + 1);
@@ -244,7 +266,8 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
     state() {
       if (!S.world) return JSON.stringify({ ok: false, etat: 'NOT_STARTED', pourquoi: S.lastError });
       const now = Date.now(); if (S.stateCache && now - S.stateCache.at < 3000) return S.stateCache.v;
-      const v = JSON.stringify({ ok: true, season: { id: S.season.id, de: S.season.de, end: S.season.end, players: S.season.blocks.length, hashes: S.season.hashes, salt: S.season.salt || '', boss: S.season.boss || null, startedAt: S.season.startedAt, engine: E.ENGINE_VERSION },
+      const v = JSON.stringify({ ok: true, season: { id: S.season.id, de: S.season.de, end: S.season.end, players: S.season.blocks.length, hashes: S.season.hashes, salt: S.season.salt || '', boss: S.season.boss || null, startedAt: S.season.startedAt, engine: E.ENGINE_VERSION,
+          waiting: [...S.paid.values()].filter((p) => !S.season.blocks.some((b) => b.adr === p.adr) && !(S.pendingJoins || []).some((j) => j.join && j.join.adr === p.adr)).map(({ adr, sym, nom, action, payer }) => ({ adr, sym, nom, action, payer })) },
         readTo: S.readTo, world: E.serializeWorld(S.world), history: S.history.slice(0, 5) });
       S.stateCache = { at: now, v }; return v;
     },

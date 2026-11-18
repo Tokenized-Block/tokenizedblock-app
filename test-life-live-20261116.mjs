@@ -84,7 +84,8 @@ const replay = (() => { const w = E.createWorld({ ...data, salt: 's' + (data.de 
   await play(live, node, data.de + 499); live.stepFor(1e9);
   node.tip = data.de + 520; await live.tick();
   t('L6 a season ends at its block count, the next starts, the winner is recorded', live._S.season.de === data.de + 518 && live._S.history.length === 1 && !!live._S.history[0].winner, JSON.stringify(live._S.history[0]));
-  t('L6b every block of the ended season (the paid one included) starts the next, on a new map (its own seed)', live._S.season.blocks.some((b) => b.adr === '0x' + '0f'.repeat(20) && !b.joinedAt) && live._S.season.salt === live._S.season.id); }
+  /* REPLAY (Phil 2026-11-18): a paid entry lasts ONE season — it waits for a $1 replay (test-life-replay-20261118.mjs) */
+  t('L6b the base blocks start the next season on a new map (its own seed); the block that JOINED does not', live._S.season.blocks.length === data.blocks.length && !live._S.season.blocks.some((b) => b.adr === '0x' + '0f'.repeat(20)) && live._S.season.salt === live._S.season.id); }
 
 { /* L7: "Add your block" — Entered logs of LifeEntry become joins, only from LifeEntry's address and from a status-1 transaction */
   const LE = '0x' + 'e7'.repeat(20), NEW = '0x' + 'cd'.repeat(20), OTHER = '0x' + '99'.repeat(20), at = data.de + 700, at2 = data.de + 900;
