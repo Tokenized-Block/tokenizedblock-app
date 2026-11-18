@@ -3815,7 +3815,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game508" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game509" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -33120,7 +33120,9 @@ async function peindreLock(hote, { offre = false } = {}) {
       /* game357: no 'holder stage' amount while the v1 contracts read the wallet balance — the offer is 1,000 TBLOCK, or all you hold if less */
       const MILLE = 1000n * 10n ** 18n;
       /* 2026-11-14: when the margin line suggests a top-up this wallet can pay, the form offers exactly that (rounded up to whole TBLOCK) */
-      const UN = 10n ** 18n, sug = suggestionLock ? ((suggestionLock + UN - 1n) / UN) * UN : null;
+      /* 2026-11-18: claim.html's "Lock N more TBLOCK, then claim" link (/#wallet?lock=N, whole TBLOCK) names the exact top-up a past week needs */
+      const hv = /[?&]lock=(\d{1,15})(?:&|$)/.exec(location.hash || ''), voulu = hv && BigInt(hv[1]) > 0n ? BigInt(hv[1]) * 10n ** 18n : null;
+      const UN = 10n ** 18n, sug = voulu || (suggestionLock ? ((suggestionLock + UN - 1n) / UN) * UN : null);
       /*   (more than the wallet holds: all its whole TBLOCK, the most it can add now) */
       const propose = sug ? (sug <= bal ? sug : (bal / UN) * UN) : (bal < MILLE ? bal : MILLE);
       /* game356 (Grok's Wallet card plan, kept by Phil): amount chips, duration pills with the points they earn, a button that says

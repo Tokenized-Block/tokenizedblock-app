@@ -235,7 +235,13 @@ function peindre() {
       const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + s.e), pastille(st.cle)); box.append(haut);
       box.append(mk('p', null, st.texte));
       if (s.epoque && s.epoque.closed) box.append(mk('p', 'note', 'Closed ' + CV.minute(s.epoque.closedAt) + ' · claim window ends ' + (st.finFenetre === undefined || st.finFenetre === null ? CV.NON_LU : CV.minute(st.finFenetre))
-        + ' · played ' + CV.montant(s.jeu) + (s.owed ? ' · owed ' + CV.montant(s.owed.share + s.owed.bonus) : '')));
+        + ' · played ' + CV.montant(s.jeu) + (s.owed && st.cle !== 'LOCK_REQUIS' ? ' · owed ' + CV.montant(s.owed.share + s.owed.bonus) : '')));
+      /* Phil 2026-11-18 ("je peux pas"): week 0 said "lock needed" and "owed 0" (the vault reads 0 while the lock is short) with no way forward.
+         The row now offers the exact top-up: the app's lock form opens with that amount (whole TBLOCK, rounded up) */
+      if (st.cle === 'LOCK_REQUIS' && L.moi && typeof L.moi.locked === 'bigint' && typeof s.need === 'bigint' && L.moi.locked < s.need) {
+        const UN = 10n ** 18n, n = (s.need - L.moi.locked + UN - 1n) / UN;
+        const a = mk('a', 'bouton', 'Lock ' + n.toLocaleString('en-US') + ' more TBLOCK, then claim here'); a.href = '/#wallet?lock=' + n.toString(); box.append(a);
+      }
       if (st.cle === 'A_RECLAMER') { semAClaim++; box.append(bouton('Claim ' + CV.montant(st.attendu), () => CV.planClaimSemaine(L, s.e, wallet))); }
       if (st.cle === 'A_FERMER') box.append(bouton('Close week ' + s.e, () => CV.planCloseSemaine(L, s.e, wallet), true));
       sem.push(box);
