@@ -41,7 +41,16 @@ export function etapesPaiement({ wallet, locked, need, unlockAt, minCommit, main
   const e2 = { titre: 'Play this week', detail: 'a heart or a TAM art mint' }; /* 2026-11-14: a skin mint is not a play (V does not list the 1 USDC Skins) */
   const e3 = { titre: 'Claim after the close', detail: 'week ' + semaineNo + ' closes ' + minute(finSemaine) + (fenetreJours ? '; then ' + fenetreJours + ' days to claim' : '') };
   if (!wallet) return [{ ...e1, etat: 'info' }, { ...e2, etat: 'info' }, { ...e3, etat: 'info' }];
-  if (assez && dure !== false) { e1.etat = dure === null ? 'info' : 'fait'; e1.detail = fmt(L) + ' TBLOCK locked until ' + jour(U); }
+  if (assez && dure !== false) {
+    e1.etat = dure === null ? 'info' : 'fait'; e1.detail = fmt(L) + ' TBLOCK locked until ' + jour(U);
+    /* Phil 2026-11-18: week 0 showed "Done" with 3,000,000 locked; at the close $15 was 3,281,095 TBLOCK (the price had fallen ~9 %),
+       the claim refused. The need is photographed in TBLOCK when the week closes: under a 20 % margin, say so before the close */
+    if (L * 100n < N * 120n) {
+      const chute = Number((L - N) * 10000n / L) / 100, plus = N * 120n / 100n - L;
+      e1.alerte = 'Thin margin: if TBLOCK\'s price falls more than ' + chute.toFixed(1) + ' % before the week closes, $15 will be more than you have locked and the claim will be refused. Lock about ' + fmt(plus) + ' TBLOCK more to keep a 20 % margin.';
+      e1.detail += ' · ' + e1.alerte;
+    }
+  }
   else if (assez) { e1.etat = 'afaire'; e1.detail = 'your ' + fmt(L) + ' TBLOCK lock ends ' + jour(U) + ': it must last ' + Math.round(M / 86400) + ' more days'; }
   else { e1.etat = 'afaire'; e1.detail = 'you have ' + fmt(L) + ' TBLOCK locked; ' + e1.detail; }
   const joue = BigInt(mien || 0) > 0n;
