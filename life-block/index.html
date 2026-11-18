@@ -24,7 +24,9 @@
   #winCard .crown { font-size: 46px; line-height: 1; animation: winPulse 1.6s ease-in-out infinite; }
   #winCard h2 { margin: 6px 0 4px; font-size: 24px; color: #ffd34d; }
   #winCard .row { justify-content: center; margin-top: 10px; }
-  @keyframes winIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.7); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+  /* no opacity in the entrance: measured on game504, the page's catch-up after a load held this animation at its first frame for 14 s,
+     an opacity-0 card exactly when a visitor arrives. Scale only: a stalled frame is still readable */
+  @keyframes winIn { from { transform: translate(-50%, -50%) scale(.85); } to { transform: translate(-50%, -50%) scale(1); } }
   @keyframes winPulse { 50% { transform: scale(1.18); } }
   @media (prefers-reduced-motion: reduce) { #winCard, #winCard .crown { animation: none; } } /* Grok game502: display:flex beat the hidden attribute, the Pay row showed with no pick */
   button, select { background: #0c2530; color: var(--texte); border: 1px solid var(--ligne); border-radius: 10px; padding: 7px 10px; font: inherit; cursor: pointer; }
