@@ -162,6 +162,12 @@
 @keyframes finGlow{0%,100%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 10px var(--king),inset 0 0 8px color-mix(in srgb,var(--king) 30%,transparent)}
   50%{box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 24px var(--king),inset 0 0 14px color-mix(in srgb,var(--king) 50%,transparent)}}
 @media (prefers-reduced-motion:reduce){.finBubble{animation:none}}
+/* Phil 2026-11-18: live speed is locked to the chain: no dropdown arrow on a menu with one choice */
+#speed:disabled{appearance:none;-webkit-appearance:none;background-image:none;cursor:default;opacity:1;color:var(--texte)}
+/* the minimap centred under the FINALE panel (panel: right 12, 300 wide; minimap 180 wide) */
+@media (min-width:761px){.mini{right:72px}}
+/* phone: the zoom row lives at the bottom-left, in the thumb's reach, and no longer jumps when the HUD wraps (Phil: "+ and - keep moving") */
+@media (max-width:760px){.nav{top:auto !important;bottom:calc(14px + env(safe-area-inset-bottom));left:12px}}
 @media (max-width:760px){.finale{right:12px;bottom:calc(112px + env(safe-area-inset-bottom));width:min(300px,calc(100vw - 24px));zoom:.88}
   .finBubble,.finBubble.closed{right:12px;bottom:calc(62px + env(safe-area-inset-bottom))} /* above the floating "Add your block" (bottom 12, 40 high) */}
 /* MOBILE PASS (Phil 2026-11-18, phone screenshots: "bad scale, the info takes too much room, and it overlaps"):
@@ -1253,7 +1259,7 @@ let drag = null, pinch = null; const pts = new Map();
    the finger left after a pinch carries on from where it is, and the zoom goes down to ZMIN. */
 const stopCamera = () => { aim = null; shot = null; followI = -1; $('#follow').value = '-1'; };
 function startPinch() { const [a, b] = [...pts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-  pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), z: view.z, wx: view.x + (mx - innerWidth / 2) / view.z, wy: view.y + (my - innerHeight / 2) / view.z }; stopCamera(); if (drag) drag.moved = true; }
+  pinch = { mx, my, live: false, d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), z: view.z, wx: view.x + (mx - innerWidth / 2) / view.z, wy: view.y + (my - innerHeight / 2) / view.z }; stopCamera(); if (drag) drag.moved = true; }
 cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pts.size === 2) { startPinch(); return; } if (pts.size > 2) return;
   drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; });
@@ -1262,8 +1268,12 @@ cv.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse' && !pts.size) { mouse = { x: e.clientX, y: e.clientY }; hoverI = ownerAt(e.clientX, e.clientY); return; }
   if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
   if (pts.size >= 2 && pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    /* Phil 2026-11-18 (phone, "too sensitive"): nothing moves until the fingers spread 6 % or slide 12 px together */
+    if (!pinch.live) { if (Math.abs(d / pinch.d - 1) < 0.06 && Math.hypot(mx - pinch.mx, my - pinch.my) < 12) return; pinch.live = true; pinch.d = d; pinch.z = view.z; pinch.wx = view.x + (mx - innerWidth / 2) / view.z; pinch.wy = view.y + (my - innerHeight / 2) / view.z; }
     view.z = Math.max(ZMIN, Math.min(40, pinch.z * d / pinch.d)); view.x = pinch.wx - (mx - innerWidth / 2) / view.z; view.y = pinch.wy - (my - innerHeight / 2) / view.z; return; }
-  if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { drag.moved = true; aim = null; followI = -1; $('#follow').value = '-1'; shot = null; } view.x = drag.vx - (e.clientX - drag.x) / view.z; view.y = drag.vy - (e.clientY - drag.y) / view.z; }
+  if (drag) { const dead = e.pointerType === 'touch' ? 12 : 4; /* a finger is not a mouse: 12 px before the map follows it */
+    if (!drag.moved) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) <= dead) return; drag.moved = true; aim = null; followI = -1; $('#follow').value = '-1'; shot = null; drag.x = e.clientX; drag.y = e.clientY; drag.vx = view.x; drag.vy = view.y; }
+    view.x = drag.vx - (e.clientX - drag.x) / view.z; view.y = drag.vy - (e.clientY - drag.y) / view.z; }
 });
 cv.addEventListener('pointerup', (e) => {
   /* a click (no drag): lock the faction under it and follow it; a click on empty space releases */
@@ -1292,8 +1302,8 @@ requestAnimationFrame(loop);
 function layoutMobile() {
   const nav = $('#nav'), feed = $('#feed'), hud = $('#hud'); if (!nav || !feed || !hud) return;
   if (innerWidth > 760) { nav.style.top = ''; feed.style.top = ''; return; }
-  const h = hud.getBoundingClientRect(), nz = parseFloat(getComputedStyle(nav).zoom) || 1; nav.style.top = ((h.bottom + 6) / nz) + 'px';
-  feed.style.top = (nav.getBoundingClientRect().bottom + 6) + 'px';
+  const h = hud.getBoundingClientRect(); nav.style.top = '';
+  feed.style.top = (h.bottom + 6) + 'px';
 }
 addEventListener('resize', layoutMobile); setInterval(layoutMobile, 1000); layoutMobile();
 /* ── FINALE panel: the season's last block decides (largest colony). Read-only: season bounds from live.season, the clock from
@@ -1331,12 +1341,14 @@ function finRace() {
 }
 /* the panel is anchored above the minimap; the feed grows down from the top: show only the race rows that fit between the two */
 function finLayout() {
-  const box = $('#finale'); if (!box || box.hidden) return;
-  const b = box.getBoundingClientRect(); if (!b.height) return; /* display:none on a phone */
-  const f = $('#feed').getBoundingClientRect(), chrome = b.height - $('#finRace').offsetHeight, room = b.bottom - (f.bottom + 10) - chrome;
-  const fit = Math.max(0, Math.min(FIN_ROWS, Math.floor(room / FIN_ROW_H)));
-  box.style.visibility = fit < 1 ? 'hidden' : '';
-  if (fit !== finFit) { finFit = fit; finRace(); }
+  /* Phil 2026-11-18: "limit the finale box to 5 names and adapt the feed": the feed stops above the panel (or the bubble when folded) */
+  const feed = $('#feed'), bub = $('#finBubble'), box0 = $('#finale');
+  if (feed && innerWidth > 760) {
+    const lim = box0 && !box0.hidden && finOpen ? box0.getBoundingClientRect().top - 8 : bub && !bub.hidden ? bub.getBoundingClientRect().top - 8 : Infinity;
+    for (const li of feed.children) li.style.display = '';
+    let cut = false; /* newest on top: the first line that reaches the panel, and every older one after it, are hidden (no holes) */
+    for (const li of feed.children) { if (!cut && li.getBoundingClientRect().bottom > lim) cut = true; if (cut) li.style.display = 'none'; }
+  }
 }
 /* folded or not: remembered per viewer (localStorage may throw: then the default); phones start folded */
 let finOpen = (() => { try { const v = localStorage.getItem('finaleOpen'); if (v === '1' || v === '0') return v === '1'; } catch (_) {} return innerWidth >= 760; })();
