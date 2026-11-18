@@ -669,8 +669,9 @@ function draw(t) {
   const W = innerWidth, H = innerHeight, z = view.z, ox = W / 2 - view.x * z, oy = H / 2 - view.y * z;
   /* GLOW-UP 2 (Phil 2026-11-18, "as clean as the minimap"): the minimap's deep radial ground, centred on the map's centre, and faint
      range rings at quarters of the playing area */
-  { const bg = ctx.createRadialGradient(ox, oy, 0, ox, oy, Math.max(W, H) * 0.9); bg.addColorStop(0, '#0c1d28'); bg.addColorStop(1, '#03080c'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    if (E.homeEdge) { const R = E.homeEdge(world) * z; ctx.strokeStyle = 'rgba(120,220,255,.06)'; ctx.lineWidth = 1; for (const q of [0.25, 0.5, 0.75, 1]) { ctx.beginPath(); ctx.arc(ox, oy, R * q, 0, 7); ctx.stroke(); } } }
+  /* Phil 2026-11-18 (screenshot): "remove the lines, a darker, blacker ground is better": no rings, the ground almost black with only
+     a hint of depth at the centre */
+  { const bg = ctx.createRadialGradient(ox, oy, 0, ox, oy, Math.max(W, H) * 0.9); bg.addColorStop(0, '#060d12'); bg.addColorStop(1, '#010204'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
   /* a faint grid when zoomed in */
   if (z >= 6) { ctx.strokeStyle = 'rgba(22,50,60,.55)'; ctx.lineWidth = 1; ctx.beginPath(); const x0 = Math.floor(-ox / z), y0 = Math.floor(-oy / z); for (let x = x0; x * z + ox < W; x++) { ctx.moveTo(x * z + ox + .5, 0); ctx.lineTo(x * z + ox + .5, H); } for (let y = y0; y * z + oy < H; y++) { ctx.moveTo(0, y * z + oy + .5); ctx.lineTo(W, y * z + oy + .5); } ctx.stroke(); }
   /* trails (drawing only) */
@@ -680,14 +681,17 @@ function draw(t) {
   if (showTrails) for (const [k, [o, age]] of trails) { const x = E.kx(k) * z + ox, y = E.ky(k) * z + oy; if (x < -z || y < -z || x > W || y > H) continue; ctx.globalAlpha = 0.32 * (1 - age / 11) * (focus >= 0 && o !== focus ? dimA : 1); ctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; ctx.fillRect(x, y, s, s); }
   ctx.globalAlpha = 1;
   /* live cells */
-  let fx = 0, fy = 0, fn = 0;
+  let fx = 0, fy = 0, fn = 0; const round = s >= 6 && typeof ctx.roundRect === 'function', rr = s * 0.28, shine = [];
   for (const [k, o] of world.cells) {
     const x = E.kx(k) * z + ox, y = E.ky(k) * z + oy;
     if (o === focus) { fx += x; fy += y; fn++; }
     if (x < -z || y < -z || x > W || y > H) continue;
-    ctx.globalAlpha = focus >= 0 && o !== focus ? dimA : 1; ctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae'; ctx.fillRect(x, y, s, s);
+    ctx.globalAlpha = focus >= 0 && o !== focus ? dimA : 1; ctx.fillStyle = o >= 0 ? colours[o] : '#7fa3ae';
+    if (round) { ctx.beginPath(); ctx.roundRect(x + 0.5, y + 0.5, s - 1, s - 1, rr); ctx.fill(); if (ctx.globalAlpha === 1) shine.push(x, y); } else ctx.fillRect(x, y, s, s);
   }
   ctx.globalAlpha = 1;
+  /* GLOW-UP 4 (Phil 2026-11-18): zoomed in, each cell is a small square with soft corners and a light glint on its top-left */
+  if (round && shine.length) { ctx.fillStyle = 'rgba(255,255,255,.28)'; const g = s * 0.3, d = s * 0.2; for (let j = 0; j < shine.length; j += 2) ctx.fillRect(shine[j] + d, shine[j + 1] + d, g, g * 0.6); }
   /* GLOW (Phil 2026-11-16 "glow up"): a soft bloom under every live cell, drawn additively, plus a small glowing seed at each
    *   block's home instead of a face (faces covered the view: only the focused block shows its face, and smaller). */
   if (glow && BLOOM_OK) {
