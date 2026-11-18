@@ -286,6 +286,7 @@ const inHM = (blocks) => { const m = Math.max(1, Math.ceil(blocks * 0.2 / 60)); 
 let catalystSeen = -1; /* the catalyst feeds every 30 s: the feed says it only when it changes hands (reset per season and on rewind) */
 let ranksHeld = false, ranksAt = 0, logHeld = false, logAt = 0, panelTouchAt = 0; const COARSE = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 let panelHover = false; const listsFrozen = () => panelHover || performance.now() - panelTouchAt < 3000, LIST_EVERY = COARSE ? 10000 : 1000; /* touch: a list that moves under a finger opens the wrong card; refreshed at once when the panel opens */ /* the Territory and Reactions lists: declared before the first panel() (TDZ) */
+const ZMIN = 0.08; /* phone: the whole map fits at ~x0.2 (Phil 2026-11-18) */
 let world = null, data = null, playing = true, perSecond = 25, acc = 0, lastT = performance.now(), showTrails = true, glow = true, followI = -1, rate = 0, rateGens = 0, rateT = performance.now();
 const view = { x: 0, y: 0, z: 3 };
 let aim = null; /* a camera flight to a point { x, y, z } (cells, pixels per cell): drawing only */               /* centre in cells, pixels per cell */
@@ -1084,10 +1085,10 @@ function showFindSug() {
 }
 $('#find').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#findSug').hidden = true; if (e.key === 'ArrowDown') { const li = $('#findSug li[tabindex]'); if (li) { e.preventDefault(); li.focus(); } } });
 $('#find').addEventListener('blur', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.closest('#findSug')) $('#findSug').hidden = true; }, 150));
-function zoomBy(k) { view.z = Math.max(0.3, Math.min(40, view.z * k)); }
+function zoomBy(k) { aim = null; shot = null; view.z = Math.max(ZMIN, Math.min(40, view.z * k)); } /* a flight in progress would undo the button */
 $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (!b) return; const a = b.dataset.nav;
   if (a === 'in') zoomBy(1.5); if (a === 'out') zoomBy(1 / 1.5);
-  if (a === 'fit') { followI = -1; lockI = -1; $('#follow').value = '-1'; fitAll(); }
+  if (a === 'fit') { followI = -1; lockI = -1; aim = null; shot = null; $('#follow').value = '-1'; fitAll(); }
   if (a === 'crown' && world.crown >= 0) { followI = world.crown; lockI = -1; $('#follow').value = String(world.crown); view.z = Math.max(view.z, 4); } });
 /* the hint shows once per phone, until the first touch on the map */
 const HINT_KEY = 'lifeNavHint';
@@ -1129,20 +1130,30 @@ function fitAll() { let r = 0; for (const b of world.blocks) r = Math.max(r, Mat
   /* where the cells are: 90 % of them (a far glider does not zoom the whole map out) */
   const d = []; let n = 0; for (const key of world.cells.keys()) { if (n++ % 5) continue; d.push(Math.hypot(E.kx(key), E.ky(key))); }
   if (d.length > 20) { d.sort((a, b) => a - b); r = Math.max(r, d[Math.floor(d.length * 0.9)]); }
-  view.x = 0; view.y = 0; view.z = Math.max(0.3, Math.min(innerWidth, innerHeight) / (2 * r + 120)); }
+  view.x = 0; view.y = 0; view.z = Math.max(ZMIN, Math.min(innerWidth, innerHeight) / (2 * r + 120)); }
 function firstView() {
   fitAll(); if (!live) return;
-  if (E.zoneRadius) { view.x = 0; view.y = 0; view.z = Math.max(0.3, Math.min(innerWidth, innerHeight) / (2 * E.zoneRadius(world) * 1.08)); } /* the whole ring */
+  if (E.zoneRadius) { view.x = 0; view.y = 0; view.z = Math.max(ZMIN, Math.min(innerWidth, innerHeight) / (2 * E.zoneRadius(world) * 1.08)); } /* the whole ring */
   const v0 = { ...view }; setTimeout(() => { if (view.x !== v0.x || view.y !== v0.y || view.z !== v0.z || aim || followI >= 0 || world.crown < 0) return; /* the visitor moved: leave it */
     const c = cluster(world.crown); if (c) aim = { x: c[0], y: c[1], z: 3 }; }, 2500);
 }
-let drag = null; const pts = new Map();
-cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, d: null, moved: false }; });
+let drag = null, pinch = null; const pts = new Map();
+/* TOUCH (Phil 2026-11-18, phone: "I can't zoom out or move on the map properly"): the pinch zoomed on the screen's centre, never moved,
+   fought the camera's own flights (aim / director / follow), jumped when one finger lifted, and stopped at x0.3 — a phone needs ~x0.2 to
+   see the whole map. Now: the pinch keeps the map point between the fingers under them (zoom AND move), any gesture stops the camera,
+   the finger left after a pinch carries on from where it is, and the zoom goes down to ZMIN. */
+const stopCamera = () => { aim = null; shot = null; followI = -1; $('#follow').value = '-1'; };
+function startPinch() { const [a, b] = [...pts.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), z: view.z, wx: view.x + (mx - innerWidth / 2) / view.z, wy: view.y + (my - innerHeight / 2) / view.z }; stopCamera(); if (drag) drag.moved = true; }
+cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2) { startPinch(); return; } if (pts.size > 2) return;
+  drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; });
 cv.addEventListener('pointermove', (e) => {
   /* hover: the faction under the cursor (mouse only; on touch the tap does it) */
   if (e.pointerType === 'mouse' && !pts.size) { mouse = { x: e.clientX, y: e.clientY }; hoverI = ownerAt(e.clientX, e.clientY); return; }
   if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (drag.d) view.z = Math.max(0.3, Math.min(40, view.z * d / drag.d)); drag.d = d; drag.moved = true; return; }
+  if (pts.size >= 2 && pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    view.z = Math.max(ZMIN, Math.min(40, pinch.z * d / pinch.d)); view.x = pinch.wx - (mx - innerWidth / 2) / view.z; view.y = pinch.wy - (my - innerHeight / 2) / view.z; return; }
   if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) { drag.moved = true; aim = null; followI = -1; $('#follow').value = '-1'; shot = null; } view.x = drag.vx - (e.clientX - drag.x) / view.z; view.y = drag.vy - (e.clientY - drag.y) / view.z; }
 });
 cv.addEventListener('pointerup', (e) => {
@@ -1153,11 +1164,15 @@ cv.addEventListener('pointerup', (e) => {
       if (o >= 0) { const c = cluster(o); at = c ? [c[0], c[1]] : [world.blocks[o].home[0], world.blocks[o].home[1]]; } }
     lockI = o; followI = -1; $('#follow').value = '-1';
     if (o >= 0 && at) aim = { x: at[0], y: at[1], z: Math.min(40, Math.max(view.z * 1.8, 9)) }; } /* fly to the cells found under the finger */
-  pts.delete(e.pointerId); if (!pts.size) drag = null;
+  pts.delete(e.pointerId);
+  if (pts.size === 1 && pinch) { const [p] = [...pts.values()]; pinch = null; drag = { x: p[0], y: p[1], vx: view.x, vy: view.y, moved: true }; } /* carry on from here, no jump */
+  else if (pts.size === 2) startPinch();
+  if (!pts.size) { drag = null; pinch = null; }
 });
+cv.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; });
 cv.addEventListener('pointerleave', () => { mouse = null; hoverI = -1; });
 cv.addEventListener('wheel', (e) => { e.preventDefault(); aim = null; const f = Math.exp(-e.deltaY * 0.0015), mx = e.clientX - innerWidth / 2, my = e.clientY - innerHeight / 2;
-  const wx = view.x + mx / view.z, wy = view.y + my / view.z; view.z = Math.max(0.3, Math.min(40, view.z * f)); view.x = wx - mx / view.z; view.y = wy - my / view.z; }, { passive: false });
+  const wx = view.x + mx / view.z, wy = view.y + my / view.z; view.z = Math.max(ZMIN, Math.min(40, view.z * f)); view.x = wx - mx / view.z; view.y = wy - my / view.z; }, { passive: false });
 cv.addEventListener('dblclick', (e) => { view.x += (e.clientX - innerWidth / 2) / view.z; view.y += (e.clientY - innerHeight / 2) / view.z; view.z = Math.min(40, view.z * 1.6); });
 
 /* debugging hooks for the checks */
