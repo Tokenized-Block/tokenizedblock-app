@@ -346,8 +346,8 @@
 <div id="hud" class="hud" aria-live="off"><span class="hl" id="hudLine">Reading the live game…</span><span class="gauge" id="hudGauge" hidden><i></i></span><button id="hudBet" class="betBtn" hidden>Bet</button><button id="helpBtn" class="helpBtn" title="How the game works" aria-expanded="false">?</button></div>
 <aside id="finale" class="finale" aria-label="Season finale" hidden>
   <div class="finTop"><h2>Finale</h2><span id="finSeason"></span><b class="finX" aria-hidden="true">×</b></div>
-  <p class="finSub">Largest colony at the season's last block</p>
-  <div class="finClock"><div id="finLeftBox"><small>Last block in</small><b id="finLeft"></b><span id="finLeftT"></span></div><div id="finBetsBox" class="bets"><small>Bets close</small><b id="finBets"></b><span id="finBetsT"></span></div></div>
+  <p class="finSub">Largest colony at the season's 108,000th block</p>
+  <div class="finClock"><div id="finLeftBox"><small id="finLeftLbl">Block 108,000 in</small><b id="finLeft"></b><span id="finLeftT"></span></div><div id="finBetsBox" class="bets"><small>Bets close</small><b id="finBets"></b><span id="finBetsT"></span></div></div>
   <div class="finProg" title="Season progress"><i id="finProgBar"></i><u id="finProgMark" hidden></u></div>
   <div id="finRace" class="finRace"></div>
   <p id="finLead" class="finLead"></p>
@@ -1398,7 +1398,7 @@ function finale() {
   if (!S || !Number.isFinite(S.de) || !Number.isFinite(S.end) || S.end <= S.de || !Number.isFinite(at)) { box.hidden = true; finPaint(); return; } /* replay, or a season not read: no finale to show */
   box.hidden = false; finPaint(); if (!finOpen) return;
   const total = S.end - S.de, left = Math.max(0, S.end - at), betsLeft = S.end - FIN_BETS_BEFORE - at; /* the last block is end - 1: `left` blocks remain to be played */
-  $('#finSeason').textContent = 'last block #' + (S.end - 1).toLocaleString('en-US');
+  $('#finSeason').textContent = 'the ' + total.toLocaleString('en-US') + 'th block'; $('#finLeftLbl').textContent = 'Block ' + total.toLocaleString('en-US') + ' in';
   $('#finLeft').textContent = left ? left.toLocaleString('en-US') + ' blocks' : 'played';
   $('#finLeftT').textContent = left ? finSpan(left) : 'the season is over';
   $('#finLeftBox').classList.toggle('shut', !left);
@@ -1436,7 +1436,7 @@ async function fmRefresh() {
     const opened = BigInt(await pubCall(FM, sel('opened(uint256)') + w32(de))) === 1n; fmOpened = opened;
     const pot = BigInt('0x' + (await pubCall(FM, sel('rounds(uint256)') + w32(de))).slice(2, 66));
     $('#finPotTotal').textContent = tb(pot) + ' TBLOCK'; $('#fmPot').textContent = tb(pot) + ' TBLOCK';
-    $('#fmSeason').textContent = 'Last block #' + last.toLocaleString('en-US');
+    const nth = FM_SB.toLocaleString('en-US') + 'th block'; $('#fmSeason').textContent = 'The ' + nth;
     try { fmMin = BigInt(await pubCall(FM, sel('minBet()'))); } catch (_) {} fmCost();
     const by = new Map(), who = new Set();
     if (opened) for (const l of await fmLogs(de, head)) { const blk = '0x' + l.topics[3].slice(26), v = BigInt(l.data.slice(0, 66)); by.set(blk, (by.get(blk) || 0n) + v); who.add(l.topics[2].slice(26)); }
@@ -1454,7 +1454,7 @@ async function fmRefresh() {
     /* Phil 2026-11-19: explain the rule, not the state of the system */
     $('#fmLine').textContent = !opened ? 'No bets on this season. Bets open when a season starts (next one in ' + nextIn + ') and close one hour before its last block.'
       : betable ? 'Which colony will be the largest at the last block of the season? Bet in TBLOCK. Bets close one hour before the end.'
-      : 'Bets are closed. The largest colony at block #' + last.toLocaleString('en-US') + ' wins the pot.';
+      : 'Bets are closed. The largest colony at the ' + nth + ' wins the pot.';
     const pk = $('#fmPick'), keep = pk.dataset.touched === '1' ? pk.value : (world.crown >= 0 ? world.blocks[world.crown].adr : '');
     pk.innerHTML = world.blocks.map((b, i) => '<option value="' + b.adr + '">' + (i === world.crown ? '👑 ' : '') + b.sym + '</option>').join('');
     if (keep) pk.value = keep; if (!pk.onchange) pk.onchange = () => { pk.dataset.touched = '1'; };
