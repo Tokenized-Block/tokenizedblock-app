@@ -18,6 +18,7 @@
   h2 { margin: 0 0 6px; font-size: 14px; color: var(--doux); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; }
   .sub { color: var(--doux); margin: 4px 0 0; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .row[hidden] { display: none; } /* Grok game502: display:flex beat the hidden attribute, the Pay row showed with no pick */
   button, select { background: #0c2530; color: var(--texte); border: 1px solid var(--ligne); border-radius: 10px; padding: 7px 10px; font: inherit; cursor: pointer; }
   button:hover, select:hover { border-color: var(--accent); }
   button.on { background: var(--bleu); border-color: var(--bleu); }
@@ -384,10 +385,15 @@ function hud() {
   /* Grok game499: the HUD said "bets closed · 0 min" ~25 s before the card did, then "1 min". Both now close together, and the
      minutes are the time left until the round ends (what "bets closed · N min" means everywhere else) */
   if (cmInfo && cmInfo.open && cmInfo.closeAt && Date.now() > cmInfo.closeAt - BET_MARGIN_BLOCKS * 200) {
-    cmInfo.open = false; $('#cmBet').disabled = true;
-    cmInfo.min = Math.max(1, Math.ceil((cmInfo.closeAt - Date.now() + CROWN_MARKET_DEPLOIEMENT.roundBlocks / 2 * 200) / 60000));
-    $('#cmLine').textContent = 'Bets for round ' + cmInfo.r + ' close in under 30 s: too late to sign a bet. The next round opens in ' + cmInfo.min + ' min.';
-    $('#cmClockLbl').textContent = 'Round ends in'; $('#cmClock').textContent = cmInfo.min + ' min';
+    cmInfo.open = false; cmInfo.late = true; $('#cmBet').disabled = true; $('#cmClockLbl').textContent = 'Round ends in';
+  }
+  /* my recorder on game500/501: in the open phase the HUD showed the minutes of the PREVIOUS market read (the card wrote its clock
+     before an awaited RPC, the HUD took cmInfo after it). Both are now drawn here, every second, from the same two timestamps */
+  if (cmInfo) {
+    const now = Date.now();
+    cmInfo.min = cmInfo.open ? Math.max(0, Math.ceil((cmInfo.closeAt - now) / 60000)) : Math.max(1, Math.ceil((cmInfo.endAt - now) / 60000));
+    $('#cmClock').textContent = cmInfo.min + ' min';
+    if (!cmInfo.open) $('#cmLine').textContent = cmInfo.late ? 'Bets for round ' + cmInfo.r + ' close in under 30 s: too late to sign a bet. The next round opens in ' + cmInfo.min + ' min.' : 'Bets for round ' + cmInfo.r + ' are closed. The next round opens in ' + cmInfo.min + ' min.';
   }
   const cr = world.crown >= 0 ? world.blocks[world.crown].sym : '—';
   const l = $('#hudLine');
@@ -884,7 +890,7 @@ async function cmRefresh() {
     { const nextB = open ? start + RB / 2 : start + RB, ms = (nextB - head) * 200 + 1500; clearTimeout(cmEdgeT); if (ms > 0 && ms < 20000) cmEdgeT = setTimeout(cmRefresh, ms); }
     const toEnd = Math.max(1, Math.ceil((start + RB - head) * 0.2 / 60));
     if (open && !betable) { $('#cmLine').textContent = 'Bets for round ' + r + ' close in under 30 s: too late to sign a bet. The next round opens in ' + toEnd + ' min.'; $('#cmClockLbl').textContent = 'Round ends in'; $('#cmClock').textContent = toEnd + ' min'; }
-    $('#cmBet').disabled = !betable; cmInfo = { r, open: betable, min: open && !betable ? toEnd : Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
+    $('#cmBet').disabled = !betable; cmInfo = { r, open: betable, late: open && !betable, endAt: Date.now() + (start + RB - head) * 200, min: open && !betable ? toEnd : Math.max(0, Math.ceil(left / 60)), frac: Math.min(1, Math.max(0, (head - start) / RB)), closeAt: open ? Date.now() + (start + RB / 2 - head) * 200 : 0 };
     /* Grok's paid test: the 👑 in this list was the crown at the FIRST read (MSTRc while the game bar said HSAIc), and the default
        pick was simply the first block. Rebuilt at every read; the default is the block wearing the crown now, a person's own pick is kept */
     const pk = $('#cmPick'), keep = pk.dataset.touched === '1' ? pk.value : (world.crown >= 0 ? world.blocks[world.crown].adr : '');
@@ -1068,7 +1074,7 @@ cv.addEventListener('pointerdown', () => setHelp(false));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') setHelp(false); });
 /* Grok game501: after a pick, a new search kept the old pick's "Pay $2 … and enter" under a list that no longer showed it. A new
    search drops the pick: the pay button only ever stands under the block a person just chose */
-$('#addQ').oninput = () => { picked = null; $('#addPayRow').hidden = true; listCandidates(); }; $('#addPay').onclick = pay; $('#addClose').onclick = () => $('#addDlg').close();
+$('#addQ').oninput = () => { picked = null; $('#addPayRow').hidden = true; $('#addPick').hidden = true; listCandidates(); }; $('#addPay').onclick = pay; $('#addClose').onclick = () => $('#addDlg').close();
 $('#speed').onchange = (e) => { perSecond = Number(e.target.value); };
 if (live) { $('#step').hidden = true; $('#speed').innerHTML = '<option value="5" selected>Chain speed · 5 blocks/s</option><option value="25">Catch up ×5</option><option value="100">Catch up ×20</option><option value="2000">Catch up max</option>'; $('#speed').title = 'Live: the game rides the chain at 5 blocks/s; after a rewind or a reload it catches up at this speed'; $('#verify').textContent = 'Verify: replay the public journal'; $('#verifyLine').textContent = 'The season\'s facts are public: replaying them with this engine from the season\'s first block must give the same fingerprint.'; }
 /* the whole panel folds away behind one floating button, on every screen */
