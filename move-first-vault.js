@@ -43,6 +43,7 @@
  * An event is not a transaction: every check after a receipt reads the transaction itself (tx.from = the signer), its status, and only
  * the logs EMITTED BY TBLOCK / the first vault / the buyback inside that receipt. */
 import { selecteur, topic } from './keccak.js';
+import { memeAppel } from './appel-signe.js'; /* 2026-11-18: a short wallet suffix after the offered call is not a mismatch */
 import { TBLOCK as TBLOCK_ECO, VAULT as VAULT_ECO } from './economie.js';
 import { ECONOMIE_DEPLOIEMENT as D } from './economie-deploiement.js';
 import { ADRESSES_PACK_ECONOMIE_V2 as A } from './economie-v2-pack-deploye.js';
@@ -321,7 +322,7 @@ export function controleTx(appel, wallet, tx, recu) {
   if (bas(tx.from) !== bas(wallet)) ko.push('signed by ' + bas(tx.from) + ', not by ' + bas(wallet));
   if (appel) {
     if (bas(tx.to) !== bas(appel.to)) ko.push('sent to ' + bas(tx.to) + ', not to ' + appel.to);
-    if (bas(tx.input || tx.data) !== bas(appel.data)) ko.push('the signed data is not the offered call');
+    if (!memeAppel(tx.input || tx.data, appel.data)) ko.push('the signed data is not the offered call');
   }
   if (BigInt(tx.value || 0) !== 0n) ko.push('the transaction carried ETH');
   if (tx.hash && recu.transactionHash && bas(tx.hash) !== bas(recu.transactionHash)) ko.push('the receipt is for another transaction');

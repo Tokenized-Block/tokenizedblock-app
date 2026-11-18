@@ -9,6 +9,7 @@
  *   contracts/test/lockrewards/TBlockLockRewards.fork.t.sol  payees(PoolKey) -> (address to, uint16 shareBps)[], transferPayeeSlot(PoolKey, address)
  *   The fork tests show the CURRENT payee calls transferPayeeSlot itself; the slot keeps its share (3400 bps), only `to` changes. */
 import { keccak256Hex, selecteur } from './keccak.js';
+import { memeAppel } from './appel-signe.js'; /* 2026-11-18: a short wallet suffix after the offered call is not a mismatch */
 import { PACK_ECONOMIE_V2 as PACK } from './economie-v2-pack-deploiement.js';
 import { ADRESSES_PACK_ECONOMIE_V2 as A } from './economie-v2-pack-deploye.js';
 
@@ -130,7 +131,7 @@ export function controleEnvoi(appel, wallet, tx, recu) {
   if (!tx || !recu) return ko;
   if (bas(tx.from) !== bas(wallet)) ko.push('signed by ' + bas(tx.from) + ', not by the payee');
   if (bas(tx.to) !== bas(appel.to)) ko.push('sent to ' + bas(tx.to) + ', not to the hook');
-  if (bas(tx.input || tx.data) !== bas(appel.data)) ko.push('the signed data is not the offered call');
+  if (!memeAppel(tx.input || tx.data, appel.data)) ko.push('the signed data is not the offered call');
   if (BigInt(tx.value || 0) !== 0n) ko.push('the transaction carried value');
   if (bas(recu.status) !== '0x1') ko.push('the transaction failed (status ' + recu.status + ')');
   return ko;

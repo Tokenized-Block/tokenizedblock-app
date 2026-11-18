@@ -6567,6 +6567,8 @@ const SERVIS = [
   'deployer-lp-lock.html', 'lp-lock-deploiement.js', 'lp-lock.js',
   /* 2026-11-18: the price guarantee (TBlockClaimGuarantee): its unsigned deployment (generated, pret:false until the go of Phil), its pure module, its deploy page */
   'deployer-guarantee.html', 'guarantee-deploiement.js', 'guarantee.js',
+  /* 2026-11-18: the one rule for "the signed data is the offered call" (claim-vue.js, move-first-vault.js, payee-slot.js import it) */
+  'appel-signe.js',
   /* 2026-11-15: the LP lock card of the app (pure: reads + unsigned calls; imports keccak.js, lp-lock-deploiement.js, etat-naissance.js,
    *   pool.js), imported by app.html at the first paint of its card and by historique-recompenses.js */
   'lp-lock-app.js',

@@ -23,6 +23,7 @@ import { displayShort } from './frais-creation.js';
 import { ENTRY_POINTS } from './entry-points.js';
 /* 2026-11-14 (Phil: one place to claim): the WEEKLY lock rewards (R2) too; its address comes from its deploy record only */
 import * as LW from './lock-weekly-app.js';
+import { memeAppel, SUFFIXE_MAX } from './appel-signe.js';
 /* 2026-11-18 (Phil: the price guarantee): its address comes from its deploy record only (null until deployed: no section) */
 import { GUARANTEE_DEPLOIEMENT } from './guarantee-deploiement.js';
 
@@ -406,16 +407,8 @@ export function signataire(wallet, tx, recu) {
   }
   return null;
 }
-/** the signed data IS the offered call: equal, or the offered call followed by a short wallet suffix. Phil 2026-11-18: his wallet sent
- *  claim(0) + 3 bytes '62635f' (tx 0x926b3d98...ff45, status 1, Claimed in the receipt) and the page cried "not the offered call". Every
- *  byte of the offered call (selector + all its words) must be there, unchanged, FIRST; the contract reads only those (static arguments),
- *  and the receipt's own events are checked below. Suffix capped at SUFFIXE_MAX bytes (attribution data suffixes are short). */
-export const SUFFIXE_MAX = 256;
-export function memeAppel(signe, offert) {
-  const s = bas(signe), o = bas(offert);
-  if (!/^0x[0-9a-f]*$/.test(s) || !/^0x[0-9a-f]+$/.test(o) || (s.length % 2) !== 0) return false;
-  return s === o || (s.startsWith(o) && (s.length - o.length) / 2 <= SUFFIXE_MAX);
-}
+/* the signed-data rule lives in appel-signe.js (shared with move-first-vault.js and payee-slot.js) */
+export { memeAppel, SUFFIXE_MAX };
 /** the receipt of a plan, judged. { ok, ko: [..], paye, signe } — paye = what really arrived (V: TBLOCK; R: {wtcoin, tblock}) */
 export function verifierRecu(plan, tx, recu, simule = null) {
   const ko = [], w = plan.wallet;
