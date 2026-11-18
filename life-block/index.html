@@ -114,7 +114,14 @@
 .feed li.old{opacity:0}.feed li{pointer-events:auto}.feed .xs{margin-left:8px;border:1px solid var(--ligne);border-radius:6px;padding:0 6px;color:#f2fbff;text-decoration:none;font-size:11px}.feed .xs:hover{background:#1f5bff;border-color:#1f5bff}.feed b{font-weight:700}.feed small{color:var(--doux);margin-left:6px}
 @keyframes feedIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.feed li{animation:none}}
-@media (max-width:760px){body:has(.tip.locked:not([hidden])) .feed{display:none}.feed{top:206px;bottom:auto;width:calc(100vw - 24px)}.feed li{font-size:11px;padding:4px 8px;line-height:1.3}.feed li:nth-child(n+3){display:none}} /* Phil 2026-11-18 (phone): at bottom:84px the feed piled over the open panel (46vh from the bottom): it now sits under the zoom row, in the map's free band, 2 lines at most */
+@media (max-width:760px){body:has(.tip.locked:not([hidden])) .feed{display:none}.feed{top:206px;bottom:auto;width:calc(100vw - 24px)}.feed li{font-size:11px;padding:4px 8px;line-height:1.3}.feed li:nth-child(n+3){display:none}}
+/* MOBILE PASS (Phil 2026-11-18, phone screenshots: "bad scale, the info takes too much room, and it overlaps"):
+   - one tighter scale for everything that floats over the map (panel, colony card, dialogs, HUD): CSS zoom keeps their layout as is;
+   - the HUD on two short lines; the zoom row and the feed are placed under it by layoutMobile() whatever its height;
+   - a locked colony card and the open panel never share the screen: the card wins, the panel steps aside until the card is closed. */
+@media (max-width:760px){.panel{zoom:.84;max-height:54vh}.tip.locked{zoom:.86;bottom:calc(12px + env(safe-area-inset-bottom))}.addDlg,.helpBox{zoom:.88}
+  .hud{padding:4px 6px;gap:4px;row-gap:4px}.hud .hl{display:contents}.hud .chip{padding:1px 6px;font-size:10.5px}.hud .gauge{width:48px}.hud button{padding:2px 8px;font-size:11px}.nav{zoom:.9}.nav button{height:30px}
+  body:has(.tip.locked:not([hidden])) .panel{display:none}} /* Phil 2026-11-18 (phone): at bottom:84px the feed piled over the open panel (46vh from the bottom): it now sits under the zoom row, in the map's free band, 2 lines at most */
 </style>
 </head>
 <body>
@@ -257,7 +264,7 @@
 <div id="hud" class="hud" aria-live="off"><span class="hl" id="hudLine">Reading the live game…</span><span class="gauge" id="hudGauge" hidden><i></i></span><button id="hudBet" class="betBtn" hidden>Bet</button><button id="helpBtn" class="helpBtn" title="How the game works" aria-expanded="false">?</button></div>
 <canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
 <div id="loading" class="loading">Reading the live game…</div>
-<div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK, revive one for $1: paid to the holders' vault.</div>
+<div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK (one season), revive it or replay it in a later season for $1: paid to the holders' vault.</div>
 <div class="legend"><span class="lk">👑 = the largest colony</span> <span class="lk"><i class="lkFlash"></i>small flash + word = a block just reacted</span> <span class="lk"><i class="lkSeed"></i>dot = where a block just started (first minute)</span><br>hover a colony to see its faction · click to lock and follow it · drag · scroll or pinch to zoom</div>
 
 <script type="module">
@@ -556,7 +563,7 @@ document.addEventListener('click', (ev) => {
   const b = world.blocks[lockI];
   if (btn.dataset.act === 'revive') { openAdd().then(() => pick({ adr: b.adr, sym: b.sym, nom: b.nom || '', action: !!b.action, trades: 0, inGame: true })); }
   if (btn.dataset.act === 'close') { lockI = -1; followI = -1; $('#follow').value = '-1'; tipKey = ''; return; }
-  if (btn.dataset.act === 'bet') { setPanel(true); $('#cmPick').value = b.adr; $('#cmPick').dataset.touched = '1'; $('#cmCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  if (btn.dataset.act === 'bet') { if (innerWidth <= 760) { lockI = -1; tipKey = ''; $('#tip').hidden = true; $('#tip').classList.remove('locked'); } /* phone: the card steps aside so the panel can show the market */ setPanel(true); $('#cmPick').value = b.adr; $('#cmPick').dataset.touched = '1'; $('#cmCard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 });
 let tipKey = '', tipOpenAt = 0, tipLockSeen = -1;
 function rankOf(i) { const n = new Array(world.blocks.length).fill(0); for (const o of world.cells.values()) if (o >= 0) n[o]++; return 1 + n.filter((x, j) => x > n[i] || (x === n[i] && j < i)).length; }
@@ -1153,6 +1160,15 @@ cv.addEventListener('dblclick', (e) => { view.x += (e.clientX - innerWidth / 2) 
 /* debugging hooks for the checks */
 window.__life = { world: () => world, E, advance, view };
 requestAnimationFrame(loop);
+/* MOBILE PASS: the zoom row sits right under the HUD and the feed right under the zoom row, whatever height the HUD wraps to
+   (positions in a zoomed element are scaled by its zoom: divide by it) */
+function layoutMobile() {
+  const nav = $('#nav'), feed = $('#feed'), hud = $('#hud'); if (!nav || !feed || !hud) return;
+  if (innerWidth > 760) { nav.style.top = ''; feed.style.top = ''; return; }
+  const h = hud.getBoundingClientRect(), nz = parseFloat(getComputedStyle(nav).zoom) || 1; nav.style.top = ((h.bottom + 6) / nz) + 'px';
+  feed.style.top = (nav.getBoundingClientRect().bottom + 6) + 'px';
+}
+addEventListener('resize', layoutMobile); setInterval(layoutMobile, 1000); layoutMobile();
 </script>
 </body>
 </html>
