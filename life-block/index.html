@@ -126,6 +126,32 @@
 @keyframes feedIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.feed li{animation:none}}
 @media (max-width:760px){body:has(.tip.locked:not([hidden])) .feed{display:none}.feed{top:206px;bottom:auto;width:calc(100vw - 24px)}.feed li{font-size:11px;padding:4px 8px;line-height:1.3}.feed li:nth-child(n+3){display:none}}
+/* FINALE panel (right column, between the kill feed and the minimap): who is the largest colony at the season's last block.
+   Every figure is read from the game (live.season, world.chainBlock, E.ranking). It sits above the minimap and never moves;
+   when the feed grows down toward it, finLayout() shows fewer race rows instead of overlapping. Hidden on phones and in replay. */
+.finale{position:fixed;right:12px;bottom:254px;z-index:2;width:300px;box-sizing:border-box;padding:10px 12px 11px;background:rgba(4,9,12,.84);border:1px solid var(--ligne);border-top:2px solid rgba(255,215,106,.6);border-radius:14px;backdrop-filter:blur(6px);box-shadow:0 10px 30px rgba(0,0,0,.4),0 0 22px rgba(255,215,106,.07);pointer-events:none;font-size:12px;color:var(--texte)}
+.finale[hidden],#finPot[hidden]{display:none}
+.finTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.finTop h2{margin:0;font-size:13px;color:#ffd76a;letter-spacing:.14em}
+.finTop span{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux);font-variant-numeric:tabular-nums}
+.finSub{margin:1px 0 8px;font-size:11px;color:var(--doux)}
+.finClock{display:grid;grid-template-columns:1.25fr 1fr;gap:6px}.finClock div{border:1px solid var(--ligne);border-radius:10px;padding:5px 8px;background:rgba(255,255,255,.03);min-width:0}
+.finClock small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}
+.finClock b{display:block;font-size:16px;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}.finClock .bets b{font-size:13px;line-height:1.55}
+.finClock span{display:block;font-size:10.5px;color:var(--doux);font-variant-numeric:tabular-nums;white-space:nowrap}.finClock .shut b{color:var(--doux)}
+.finProg{position:relative;height:4px;border-radius:2px;background:var(--ligne);margin:8px 0 9px}.finProg i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,var(--accent),#ffd76a);transition:width .9s linear}
+.finProg u{position:absolute;top:-3px;width:2px;height:10px;border-radius:1px;background:#ffd76a;opacity:.85}.finProg u[hidden]{display:none}
+.finRace{position:relative;transition:height .4s ease}
+.finRow{position:absolute;left:0;right:0;top:0;height:22px;display:grid;grid-template-columns:10px 62px 1fr auto;align-items:center;gap:7px;border-radius:6px;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s,background .9s}
+.finRow.in{opacity:0}.finRow.moved{background:rgba(53,211,240,.14)}
+.finRow .sw{width:10px;height:10px;border-radius:3px;background:var(--c,#9cc3cf);box-shadow:0 0 8px var(--c,transparent)}
+.finRow .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.finRow.lead .nm{color:#ffd76a}
+.finRow .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}.finRow .bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--c,#9cc3cf);transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.finRow .n{font-weight:600;font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+.finLead{margin:6px 0 0;font-size:11px;color:var(--doux);min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.finLead b{color:var(--texte)}
+#finPot{margin-top:8px;padding-top:8px;border-top:1px solid var(--ligne)}.finPotStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+.finPotStats small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}.finPotStats b{font-size:15px;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.finRow,.finRow .bar i,.finProg i,.finRace{transition:none}}
+@media (max-width:760px){.finale{display:none}}
 /* MOBILE PASS (Phil 2026-11-18, phone screenshots: "bad scale, the info takes too much room, and it overlaps"):
    - one tighter scale for everything that floats over the map (panel, colony card, dialogs, HUD): CSS zoom keeps their layout as is;
    - the HUD on two short lines; the zoom row and the feed are placed under it by layoutMobile() whatever its height;
@@ -274,6 +300,16 @@
 <ol id="feed" class="feed" aria-live="polite" aria-label="Game events"></ol>
 <div id="winCard" class="card" role="dialog" aria-live="polite" hidden><div class="crown">👑</div><div class="sub" id="winSeason"></div><h2 id="winTitle"></h2><p class="sub" id="winLine"></p><p class="sub" id="winTop"></p><div class="row"><button id="winShow">Show the winner</button><button id="winClose">Close</button></div></div>
 <div id="hud" class="hud" aria-live="off"><span class="hl" id="hudLine">Reading the live game…</span><span class="gauge" id="hudGauge" hidden><i></i></span><button id="hudBet" class="betBtn" hidden>Bet</button><button id="helpBtn" class="helpBtn" title="How the game works" aria-expanded="false">?</button></div>
+<aside id="finale" class="finale" aria-label="Season finale" hidden>
+  <div class="finTop"><h2>Finale</h2><span id="finSeason"></span></div>
+  <p class="finSub">Largest colony at the season's last block</p>
+  <div class="finClock"><div id="finLeftBox"><small>Last block in</small><b id="finLeft"></b><span id="finLeftT"></span></div><div id="finBetsBox" class="bets"><small>Bets close</small><b id="finBets"></b><span id="finBetsT"></span></div></div>
+  <div class="finProg" title="Season progress"><i id="finProgBar"></i><u id="finProgMark" hidden></u></div>
+  <div id="finRace" class="finRace"></div>
+  <p id="finLead" class="finLead"></p>
+  <!-- filled when the finale market is live; stays hidden until then -->
+  <div id="finPot" hidden><div class="finPotStats"><div><small>Pot</small><b id="finPotTotal"></b></div><div><small>Bettors</small><b id="finPotBettors"></b></div></div><div id="finPotBars"></div></div>
+</aside>
 <canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
 <div id="loading" class="loading">Reading the live game…</div>
 <div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK (one season), revive it or replay it in a later season for $1: paid to the holders' vault.</div>
@@ -1247,6 +1283,69 @@ function layoutMobile() {
   feed.style.top = (nav.getBoundingClientRect().bottom + 6) + 'px';
 }
 addEventListener('resize', layoutMobile); setInterval(layoutMobile, 1000); layoutMobile();
+/* ── FINALE panel: the season's last block decides (largest colony). Read-only: season bounds from live.season, the clock from
+   world.chainBlock (the next block this page plays), the race from E.ranking(world). Nothing here is estimated except the
+   block → time conversion (1 block ≈ 0.2 s), which is written with "≈". ── */
+const FIN_ROWS = 5, FIN_ROW_H = 24, FIN_BETS_BEFORE = 18000; /* bets close 18,000 blocks (about one hour) before the season's end */
+const finRows = new Map(); /* colony index -> { el, rank } */
+let finFit = FIN_ROWS;
+function finSpan(blocks) {
+  const s = blocks * 0.2; if (s < 60) return '≈ ' + Math.ceil(s) + ' s';
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? '≈ ' + h + ' h ' + String(m).padStart(2, '0') + ' min' : '≈ ' + m + ' min';
+}
+function finRace() {
+  const race = $('#finRace'), rows = E.ranking(world).rows.filter((r) => r.cells > 0).slice(0, finFit), top = rows.length ? rows[0].cells : 0, seen = new Set();
+  race.style.height = (rows.length * FIN_ROW_H) + 'px';
+  rows.forEach((r, k) => {
+    let o = finRows.get(r.i);
+    if (!o) {
+      const el = document.createElement('div'); el.className = 'finRow in';
+      el.innerHTML = '<i class="sw"></i><span class="nm"></span><span class="bar"><i></i></span><b class="n"></b>'; /* static markup: every value below goes through textContent */
+      el.style.transform = 'translateY(' + (k * FIN_ROW_H) + 'px)'; race.append(el); o = { el, rank: k }; finRows.set(r.i, o);
+      requestAnimationFrame(() => el.classList.remove('in'));
+    } else if (o.rank !== k) { o.rank = k; o.el.classList.add('moved'); clearTimeout(o.t); o.t = setTimeout(() => o.el.classList.remove('moved'), 900); }
+    seen.add(r.i); const el = o.el, crowned = r.i === world.crown;
+    el.style.transform = 'translateY(' + (k * FIN_ROW_H) + 'px)'; el.style.setProperty('--c', colours[r.i] || '#9cc3cf'); el.classList.toggle('lead', crowned);
+    el.querySelector('.nm').textContent = (crowned ? '👑 ' : '') + r.sym;
+    el.querySelector('.n').textContent = r.cells.toLocaleString('en-US');
+    el.querySelector('.bar i').style.width = (top ? Math.max(2, 100 * r.cells / top) : 0) + '%';
+  });
+  for (const [i, o] of finRows) if (!seen.has(i)) { clearTimeout(o.t); o.el.remove(); finRows.delete(i); }
+  const lead = $('#finLead'); lead.textContent = '';
+  if (rows.length >= 2) { const gap = rows[0].cells - rows[1].cells, b = document.createElement('b');
+    if (gap > 0) { b.textContent = rows[0].sym; lead.append(b, ' leads ' + rows[1].sym + ' by ' + gap.toLocaleString('en-US') + ' cells'); }
+    else { b.textContent = rows[0].sym + ' and ' + rows[1].sym; lead.append(b, ' are level at ' + rows[0].cells.toLocaleString('en-US') + ' cells'); } }
+}
+/* the panel is anchored above the minimap; the feed grows down from the top: show only the race rows that fit between the two */
+function finLayout() {
+  const box = $('#finale'); if (!box || box.hidden) return;
+  const b = box.getBoundingClientRect(); if (!b.height) return; /* display:none on a phone */
+  const f = $('#feed').getBoundingClientRect(), chrome = b.height - $('#finRace').offsetHeight, room = b.bottom - (f.bottom + 10) - chrome;
+  const fit = Math.max(0, Math.min(FIN_ROWS, Math.floor(room / FIN_ROW_H)));
+  box.style.visibility = fit < 1 ? 'hidden' : '';
+  if (fit !== finFit) { finFit = fit; finRace(); }
+}
+function finale() {
+  const box = $('#finale'); if (!box) return;
+  const S = live && live.season, at = world ? world.chainBlock : NaN;
+  if (!S || !Number.isFinite(S.de) || !Number.isFinite(S.end) || S.end <= S.de || !Number.isFinite(at)) { box.hidden = true; return; } /* replay, or a season not read: no finale to show */
+  box.hidden = false;
+  const total = S.end - S.de, left = Math.max(0, S.end - at), betsLeft = S.end - FIN_BETS_BEFORE - at; /* the last block is end - 1: `left` blocks remain to be played */
+  $('#finSeason').textContent = 'last block #' + (S.end - 1).toLocaleString('en-US');
+  $('#finLeft').textContent = left ? left.toLocaleString('en-US') + ' blocks' : 'played';
+  $('#finLeftT').textContent = left ? finSpan(left) : 'the season is over';
+  $('#finLeftBox').classList.toggle('shut', !left);
+  $('#finBetsBox').classList.toggle('shut', betsLeft <= 0);
+  $('#finBets').textContent = betsLeft > 0 ? finSpan(betsLeft) : 'closed';
+  $('#finBetsT').textContent = betsLeft > 0 ? 'in ' + betsLeft.toLocaleString('en-US') + ' blocks' : 'since block ' + (S.end - FIN_BETS_BEFORE).toLocaleString('en-US');
+  $('#finProgBar').style.width = (100 * Math.max(0, Math.min(1, (at - S.de) / total))).toFixed(2) + '%';
+  const mark = $('#finProgMark'); mark.hidden = total <= FIN_BETS_BEFORE; if (!mark.hidden) { mark.style.left = (100 * (total - FIN_BETS_BEFORE) / total).toFixed(2) + '%'; mark.title = 'Bets close'; }
+  finRace(); finLayout();
+}
+try { finale(); } catch (_) {}
+setInterval(() => { try { finale(); } catch (_) {} }, 1000);
+addEventListener('resize', () => { try { finLayout(); } catch (_) {} });
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { try { finLayout(); } catch (_) {} }).observe($('#feed')); /* a feed line added between two ticks */
 </script>
 </body>
 </html>
