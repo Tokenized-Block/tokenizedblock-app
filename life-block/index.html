@@ -177,7 +177,10 @@
   .dock button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;font-size:11px;font-weight:700;line-height:1.15;border-radius:10px;min-height:46px}
   .dock button b{font-size:18px;line-height:1}.dock button.on{border-color:#ffd76a;color:#ffd76a}
   #addBlock2,.finBubble{display:none !important}
-  .tip.locked{bottom:calc(76px + env(safe-area-inset-bottom)) !important}}
+  .tip.locked{bottom:calc(76px + env(safe-area-inset-bottom)) !important}
+  /* measured at 375x812: the open menu reached 802 under the dock (749): it now stops above it (the panel is zoomed .84: 84 / .84 ~ 70 visual px);
+     the zoom column stepped 15 px onto the open menu: it hides while the menu is open (the map is covered anyway) */
+  .panel{bottom:calc(84px + env(safe-area-inset-bottom)) !important}body:has(.panel:not([hidden])) .nav{display:none}}
 @media (max-width:760px){.finale{right:12px;bottom:calc(76px + env(safe-area-inset-bottom));pointer-events:auto;width:min(300px,calc(100vw - 24px));zoom:.88}
   .finBubble,.finBubble.closed{right:12px;bottom:calc(62px + env(safe-area-inset-bottom))} /* above the floating "Add your block" (bottom 12, 40 high) */}
 /* MOBILE PASS (Phil 2026-11-18, phone screenshots: "bad scale, the info takes too much room, and it overlaps"):
