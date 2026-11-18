@@ -127,6 +127,12 @@ details.pli p{font-size:13px;color:var(--doux);line-height:1.55}
     <div id="semaines"></div>
   </div>
 
+  <div class="carte" id="cGarantie" hidden>
+    <p class="titre">Price guarantee · every week</p>
+    <p class="sous" style="margin-bottom:4px">On the first day of each week the $15 need is fixed in TBLOCK. If the price then falls and the holders vault refuses your claim, this guarantee pays it after the vault's window, as long as you keep that many TBLOCK locked.</p>
+    <div id="garantie"></div>
+  </div>
+
   <div class="carte" id="cMois">
     <p class="titre">Monthly lock rewards</p>
     <p class="sous" style="margin-bottom:4px">Paid in wtCOIN and TBLOCK to the lockers who played, for each whole month their lock covers.</p>
@@ -210,7 +216,9 @@ function bouton(texte, action, sec = false) {
 }
 function pastille(cle) {
   const m = { A_RECLAMER: ['to claim', 'ok'], RECLAMEE: ['claimed', 'ok'], A_FERMER: ['to close', 'att'], EN_COURS: ['running', 'att'], LOCK_REQUIS: ['lock needed', 'att'],
-    FENETRE_FINIE: ['window over', 'ko'], PAS_JOUE: ['not played', ''], PAS_COUVERT: ['not covered', ''], RIEN: ['nothing owed', ''], NON_LU: ['not read', 'ko'] }[cle] || [cle, ''];
+    FENETRE_FINIE: ['window over', 'ko'], PAS_JOUE: ['not played', ''], PAS_COUVERT: ['not covered', ''], RIEN: ['nothing owed', ''], NON_LU: ['not read', 'ko'],
+    COUVERT: ['covered', 'ok'], NON_COUVERT: ['not covered', 'att'], V_PAIE: ['vault pays', 'ok'], V_PAYE: ['paid by the vault', 'ok'], ATTENTE: ['opens soon', 'att'],
+    PAS_FINANCE: ['funding', 'att'] }[cle] || [cle, ''];
   return mk('span', 'pastille ' + m[1], m[0]);
 }
 
@@ -292,6 +300,28 @@ function peindre() {
     else he.push(mk('p', 'note', H.prochain === null || H.prochain === undefined ? 'The weeks were not read.' : H.prochain === 0n ? 'No week of the weekly lock rewards is closed yet: week 0 closes after ' + CV.minute(H.finProchain) + ' and its grace day.' : 'Nothing to claim for this wallet in the closed weeks.'));
   }
   $('hebdo').replaceChildren(...he);
+
+  /* 2026-11-18: the price guarantee (TBlockClaimGuarantee): only weeks it photographed; a Claim button only when the contract would pay */
+  const gc = $('cGarantie'), ga = [];
+  gc.hidden = !CV.G;
+  if (CV.G) {
+    if (!L.wallet) ga.push(mk('p', 'note', 'Connect a wallet to see whether its weeks are guaranteed.'));
+    else if (!L.g || !L.g.ok) ga.push(mk('p', 'note', 'The guarantee was not read just now. Read again in a moment.'));
+    else if (!L.g.semaines.length) ga.push(mk('p', 'note', 'No week is guaranteed yet: each week is guaranteed from its first day on.'));
+    for (const gs of (L.wallet && L.g && L.g.ok ? L.g.semaines : [])) {
+      const st = CV.etatGarantie(gs, L);
+      const box = mk('div', 'periode');
+      const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + gs.e), pastille(st.cle)); box.append(haut);
+      box.append(mk('p', null, st.texte));
+      if (st.cle === 'A_RECLAMER') box.append(bouton('Claim ' + CV.montant(st.attendu), () => CV.planClaimGarantie(L, gs.e, wallet)));
+      if (st.cle === 'NON_COUVERT' && typeof st.manque === 'bigint' && st.manque > 0n) {
+        const n = (st.manque + 10n ** 18n - 1n) / 10n ** 18n;
+        const a = mk('a', 'bouton', 'Lock ' + n.toLocaleString('en-US') + ' more TBLOCK'); a.href = '/#wallet?lock=' + n.toString(); box.append(a);
+      }
+      ga.push(box);
+    }
+  }
+  $('garantie').replaceChildren(...ga);
 
   /* the total at the top: what each contract would pay this wallet now (owed / claimable, read), never a promise */
   const tot = [];

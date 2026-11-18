@@ -23,6 +23,8 @@ import { displayShort } from './frais-creation.js';
 import { ENTRY_POINTS } from './entry-points.js';
 /* 2026-11-14 (Phil: one place to claim): the WEEKLY lock rewards (R2) too; its address comes from its deploy record only */
 import * as LW from './lock-weekly-app.js';
+/* 2026-11-18 (Phil: the price guarantee): its address comes from its deploy record only (null until deployed: no section) */
+import { GUARANTEE_DEPLOIEMENT } from './guarantee-deploiement.js';
 
 export const CHAINE = 8453;
 export const CHAINE_HEX = '0x2105';
@@ -33,6 +35,7 @@ export const V = adr(EP.VAULT);
 export const R = adr(EP.REWARDS);
 export const R2 = adr(LW.WEEKLY);
 const LW_MAX_CLAIM = 24; /* R2.MAX_CLAIM_EPOCHS */
+export const G = adr(GUARANTEE_DEPLOIEMENT && GUARANTEE_DEPLOIEMENT.adresse);
 export const TBLOCK = adr(EP.TBLOCK);
 export const WTCOIN = adr(WTCOIN_REC);
 export const NON_LU = 'not read';
@@ -50,12 +53,19 @@ export const SEL = Object.freeze({
   CLAIM_WINDOW: S_('CLAIM_WINDOW()'), closedAt: S_('closedAt(uint256)'), multiplierBps: S_('multiplierBps(uint256)'),
   closeEpoch: S_('closeEpoch(uint256)'), currentEpoch: S_('currentEpoch()'), epochEnd: S_('epochEnd(uint256)'),
 });
+/* the guarantee's views (contracts/src/TBlockClaimGuarantee.sol) and V's photo of the close need */
+export const SG = Object.freeze({
+  VAULT: S_('VAULT()'), weekNeed: S_('weekNeed(uint256)'), needOf: S_('needOf(uint256)'), windowOf: S_('windowOf(uint256)'),
+  owed: S_('owed(uint256,address)'), roomOf: S_('roomOf(uint256)'), fundedIn: S_('fundedIn(uint256)'), paidIn: S_('paidIn(uint256)'),
+  claimed: S_('claimed(uint256,address)'), claim: S_('claim(uint256)'), minHoldAt: S_('minHoldAt(uint256)'),
+});
 export const TOPIC = Object.freeze({
   Transfer: topic('Transfer(address,address,uint256)'),
   ClaimedV: topic('Claimed(uint256,address,uint256,uint256)'),
   ClaimedR: topic('Claimed(address,uint256,uint256,uint256)'),
   EpochClosedV: topic('EpochClosed(uint256,uint256,uint256)'),
   EpochClosedR: topic('EpochClosed(uint256,uint256,uint256,uint256,uint256)'),
+  GuaranteeClaimed: topic('GuaranteeClaimed(uint256,address,uint256,uint256)'),
   /* ERC-4337 EntryPoint v0.6 / v0.7: UserOperationEvent(userOpHash, sender indexed, paymaster indexed, nonce, success, gasCost, gasUsed) */
   UserOp: topic('UserOperationEvent(bytes32,address,address,uint256,bool,uint256,uint256)'),
 });
@@ -187,7 +197,68 @@ export async function lireTout(rpc, wallet, maintenant) {
       }
     }
   } else h.tokensOk = false;
+
+  /* ── G: the price guarantee. Only weeks it PHOTOGRAPHED have a guarantee; G.VAULT() must be V (read), or nothing is shown ── */
+  const g = out.g = { ok: false, semaines: [] };
+  if (G && L && semaine !== null && w) {
+    const gv = await lit(vue(G, SG.VAULT));
+    g.ok = gv !== null && motAdr(gv) === V;
+    const wA = w.slice(2).padStart(64, '0');
+    if (g.ok) {
+      for (let k = semaine; k >= 0n && k >= semaine - BigInt(SEMAINES_MAX); k--) {
+        const photo = await lit(vue(G, SG.weekNeed, EP.wUint(k)));
+        if (photo === 0n) continue; /* not photographed: no guarantee for that week, nothing to show */
+        const [need, win, owed, room, funded, paid, claimed, closeNeed] = await Promise.all([lit(vue(G, SG.needOf, EP.wUint(k))), lit2(vue(G, SG.windowOf, EP.wUint(k))),
+          lit2(vue(G, SG.owed, EP.wUint(k) + wA)), lit(vue(G, SG.roomOf, EP.wUint(k))), lit(vue(G, SG.fundedIn, EP.wUint(k))), lit(vue(G, SG.paidIn, EP.wUint(k))),
+          lit(vue(G, SG.claimed, EP.wUint(k) + wA)), lit(vue(V, SG.minHoldAt, EP.wUint(k)))]);
+        g.semaines.push({ e: k, photo, need, opensAt: win ? win[0] : null, closesAt: win ? win[1] : null, owed: owed ? { share: owed[0], bonus: owed[1] } : null,
+          room, funded, paid, claimed: claimed === null ? null : claimed !== 0n, closeNeed });
+      }
+    }
+  }
   return out;
+}
+
+/** the state of one photographed week of the price guarantee for the wallet read. cle: NON_LU | COUVERT | NON_COUVERT | V_PAIE | V_PAYE |
+ *  ATTENTE | RECLAMEE | FENETRE_FINIE | A_RECLAMER | PAS_FINANCE | RIEN. The contract's own rules (TBlockClaimGuarantee.claim):
+ *  opens at V's close + V.CLAIM_WINDOW, only for a wallet V did not pay and whose lock is under V's close need (minHoldAt) but at least the
+ *  guaranteed need (needOf); pays min(owed, room) from what was funded for that week. */
+export function etatGarantie(gs, L) {
+  const t = BigInt(Math.floor(Number(L.maintenant))), moi = L.moi || {};
+  const out = (cle, texte, extra = {}) => ({ cle, texte, e: gs.e, ...extra });
+  const locked = moi.locked, need = gs.need;
+  if (gs.claimed === null || need === null || typeof locked !== 'bigint') return out('NON_LU', 'week ' + gs.e + ': ' + NON_LU);
+  if (gs.claimed) return out('RECLAMEE', 'this wallet already claimed the guarantee of week ' + gs.e);
+  const sv = (L.v && L.v.semaines || []).find((x) => x.e === gs.e);
+  if (sv && sv.claimed) return out('V_PAYE', 'the holders vault paid this wallet for week ' + gs.e + ': nothing more here');
+  const garde = 'keep at least ' + montant(need, 'TBLOCK', 0) + ' locked';
+  if (gs.opensAt === null) return out('NON_LU', 'the window of week ' + gs.e + ': ' + NON_LU);
+  if (gs.opensAt === 0n) { /* V has not closed week e yet */
+    if (locked < need) return out('NON_COUVERT', 'week ' + gs.e + ' guarantees ' + montant(need, 'TBLOCK', 0) + ' locked; this wallet has ' + montant(locked, 'TBLOCK', 0) + '. Lock ' + montant(((need - locked + 10n ** 18n - 1n) / 10n ** 18n) * 10n ** 18n, 'TBLOCK', 0) + ' more to be covered.', { manque: need - locked });
+    return out('COUVERT', 'covered: if a price fall before the close makes the holders vault refuse your claim of week ' + gs.e + ', this guarantee pays it, 14 days after the close. ' + garde.charAt(0).toUpperCase() + garde.slice(1) + ' and play this week.');
+  }
+  if (gs.closeNeed !== null && locked >= gs.closeNeed) {
+    if (t < gs.opensAt) return out('V_PAIE', 'your lock passes the holders vault rule for week ' + gs.e + ': claim it from the vault above, not here');
+    return out('RIEN', 'your lock passed the holders vault rule for week ' + gs.e + ': the guarantee pays only those the vault refused for the price');
+  }
+  if (locked < need) return out('NON_COUVERT', 'the guarantee of week ' + gs.e + ' asks for ' + montant(need, 'TBLOCK', 0) + ' locked; this wallet has ' + montant(locked, 'TBLOCK', 0), { manque: need - locked });
+  if (t < gs.opensAt) return out('ATTENTE', 'the holders vault refuses this wallet for week ' + gs.e + ' (the price fell); the guarantee pays it from ' + minute(gs.opensAt) + '. ' + garde.charAt(0).toUpperCase() + garde.slice(1) + ' until then.');
+  if (gs.closesAt !== null && t >= gs.closesAt) return out('FENETRE_FINIE', 'the guarantee of week ' + gs.e + ' ended ' + minute(gs.closesAt));
+  if (!gs.owed || gs.room === null || gs.funded === null || gs.paid === null) return out('NON_LU', 'what the guarantee owes for week ' + gs.e + ': ' + NON_LU);
+  const total = gs.owed.share + gs.owed.bonus, attendu = total < gs.room ? total : gs.room;
+  if (attendu === 0n) return out('RIEN', 'the guarantee of week ' + gs.e + ' owes this wallet nothing');
+  const tenu = gs.funded - gs.paid;
+  if (tenu < attendu) return out('PAS_FINANCE', 'the guarantee owes ' + montant(attendu) + ' for week ' + gs.e + '; it holds ' + montant(tenu) + ' for that week so far. The claim opens as soon as the week is funded, before ' + minute(gs.closesAt) + '.');
+  return out('A_RECLAMER', 'week ' + gs.e + ': ' + montant(attendu) + ' guaranteed, to claim before ' + minute(gs.closesAt), { attendu });
+}
+/** the guarantee claim of week e: { ok, type: 'garantie', e, appel: G.claim(e), attendu } or a refusal */
+export function planClaimGarantie(L, e, compte) {
+  const no = memeWallet(L, compte); if (no) return no;
+  const gs = L.g && L.g.semaines.find((x) => x.e === BigInt(e));
+  if (!gs) return refus('the guarantee of week ' + e + ' was not read');
+  const st = etatGarantie(gs, L);
+  if (st.cle !== 'A_RECLAMER') return refus(st.texte);
+  return { ok: true, type: 'garantie', e: gs.e, appel: appel(G, '0x' + SG.claim + EP.wUint(gs.e)), attendu: st.attendu, wallet: L.wallet };
 }
 
 /* ═══════════════ deciding ═══════════════ */
@@ -309,7 +380,7 @@ export async function simuler(rpc, plan) {
     return { ok: false, why: 'the call reverts when simulated from your wallet: ' + (t || String((x && x.message) || x).slice(0, 140)) };
   }
   try {
-    if (plan.type === 'semaine') { const p = EP.word(h, 0); return p > 0n ? { ok: true, retour: p } : { ok: false, why: 'the simulation pays nothing' }; }
+    if (plan.type === 'semaine' || plan.type === 'garantie') { const p = EP.word(h, 0); return p > 0n ? { ok: true, retour: p } : { ok: false, why: 'the simulation pays nothing' }; }
     if (plan.type === 'mois' || plan.type === 'hebdo') { const a = EP.word(h, 0), b = EP.word(h, 1); return a + b > 0n ? { ok: true, retour: { wtcoin: a, tblock: b } } : { ok: false, why: 'the simulation pays nothing' }; }
     return { ok: true, retour: null };
   } catch (_) { return { ok: false, why: 'the simulation answered another shape' }; }
@@ -369,6 +440,16 @@ export function verifierRecu(plan, tx, recu, simule = null) {
     const t = transferts(recu, TBLOCK).filter((x) => x.from === V);
     if (t.length !== 1 || t[0].to !== w) ko.push('expected one TBLOCK transfer from the holders vault to this wallet, saw ' + t.length);
     else if (t[0].value !== du) ko.push('the holders vault paid ' + montant(t[0].value) + ', the contract owed ' + montant(du));
+    const paye = t.length === 1 && t[0].to === w ? t[0].value : null;
+    return { ok: !ko.length, ko, signe, paye, du, simule };
+  }
+  if (plan.type === 'garantie') {
+    const c = de(G, TOPIC.GuaranteeClaimed).filter((l) => l.topics.length === 3 && BigInt(l.topics[1]) === plan.e && motTopic(l.topics[2]) === w);
+    if (c.length !== 1) { ko.push('no guarantee claim of week ' + plan.e + ' by this wallet in the receipt'); return { ok: false, ko, signe }; }
+    const du = EP.word(c[0].data, 0) + EP.word(c[0].data, 1);
+    const t = transferts(recu, TBLOCK).filter((x) => x.from === G);
+    if (t.length !== 1 || t[0].to !== w) ko.push('expected one TBLOCK transfer from the guarantee to this wallet, saw ' + t.length);
+    else if (t[0].value > du || t[0].value === 0n) ko.push('the guarantee paid ' + montant(t[0].value) + ', the contract owed at most ' + montant(du));
     const paye = t.length === 1 && t[0].to === w ? t[0].value : null;
     return { ok: !ko.length, ko, signe, paye, du, simule };
   }
@@ -433,6 +514,7 @@ export function texteVerdict(plan, res) {
     const ecart = typeof v.simule === 'bigint' && v.simule !== v.paye ? ' The simulation showed ' + montant(v.simule) + ' a moment before: the lock time bonus is read at the block.' : '';
     return 'Claimed on Base' + sig + ': ' + montant(v.paye) + ' from the holders vault to your wallet, exactly what the contract owed for week ' + plan.e + '.' + ecart;
   }
+  if (plan.type === 'garantie') return 'Claimed on Base' + sig + ': ' + montant(v.paye) + ' from the price guarantee to your wallet, for week ' + plan.e + '.';
   if (plan.type === 'hebdo') return 'Claimed on Base' + sig + ': ' + montant(v.paye.tblock) + ' and ' + montant(v.paye.wtcoin, 'wtCOIN', 6) + ' from the weekly lock rewards to your wallet, exactly what the contract owed for week' + (plan.mois.length === 1 ? ' ' : 's ') + plan.mois.join(', ') + '.';
   if (plan.type === 'mois') return 'Claimed on Base' + sig + ': ' + montant(v.paye.tblock) + ' and ' + montant(v.paye.wtcoin, 'wtCOIN', 6) + ' from the lock rewards to your wallet, exactly what the contract owed for month' + (plan.mois.length === 1 ? ' ' : 's ') + plan.mois.join(', ') + '.';
   return 'Closed on Base' + sig + '.';
