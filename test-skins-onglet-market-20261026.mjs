@@ -216,7 +216,9 @@ const iTrade = html.indexOf('<section class="volet" id="v-trade"'), trade = iTra
 const sec = trade.slice(trade.indexOf('id="skinsMarche"'), trade.indexOf('id="skmListe"'));
 vu(/<button type="button" class="bouton" id="skmMint">Mint a skin · <span class="skinPrix"><\/span><\/button>/.test(sec) && /<p class="note" id="skmEtat"/.test(sec), 'C1 la section Skins du Market porte la phrase (#skmEtat) et Mint · prix');
 vu(html.split('id="skmMint"').length === 2 && html.split('id="skmEtat"').length === 2, 'C2 un seul #skmMint, un seul #skmEtat');
-vu(/\nfunction ouvrirMintSkin\(\) \{ try \{ choisirBrain\(UNIT_APP\); \} catch \(_\) \{\} try \{ bcOuvrirPop\(\{ vue: 'brain', deplier: true, sansBasculer: true \}\); \} catch \(_\) \{\} \}\n\$\('#skinMint'\)\.addEventListener\('click', ouvrirMintSkin\);\n\$\('#skmMint'\)\.addEventListener\('click', ouvrirMintSkin\);/.test(html),
+/* 2026-11-19 (Phil: Skin opened SPXC): an OPEN panel kept its view — ouvrirMintSkin now also calls bcVue('brain'); #jourSkin uses it too */
+vu(/\nfunction ouvrirMintSkin\(\) \{ try \{ choisirBrain\(UNIT_APP\); \} catch \(_\) \{\} try \{ bcOuvrirPop\(\{ vue: 'brain', deplier: true, sansBasculer: true \}\); bcVue\('brain'\); \} catch \(_\) \{\} \}\n\$\('#skinMint'\)\.addEventListener\('click', ouvrirMintSkin\);\n\$\('#skmMint'\)\.addEventListener\('click', ouvrirMintSkin\);/.test(html)
+  && /\$\('#jourSkin'\)\.addEventListener\('click', ouvrirMintSkin\);/.test(html),
   'C3 Mint (Market) = Mint (Game) : la MEME fonction, la vue Skin du panneau (aucun autre chemin de signature)');
 vu(/for \(const e of document\.querySelectorAll\('\.skinPrix'\)\) e\.textContent = '\$' \+ EP\.usdcTexte\(SKIN_MINT_USDC\);/.test(html) && iTrade < html.indexOf("for (const e of document.querySelectorAll('.skinPrix'))"), 'C4 le prix de Mint vient de SKIN_MINT_TEXTE (enregistrement), pose apres le HTML du Market');
 vu(/etat\.textContent = texteMarcheSkins\(r\.skins, moi\);/.test(SRC.peindreSkinsJeu) && /jb\('skmEtat', texteMarcheSkins\(skm\.liste, moi\)\);/.test(SRC.skmPeindreListe), 'C5 Game et Market appellent texteMarcheSkins (une phrase, pas deux copies)');

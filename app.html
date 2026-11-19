@@ -3849,7 +3849,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game567" hidden>Build <code>20261109-game567</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game568" hidden>Build <code>20261109-game568</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -7566,7 +7566,10 @@ async function peindreSkinsJeu() {
 for (const e of document.querySelectorAll('.skinPrix')) e.textContent = '$' + EP.usdcTexte(SKIN_MINT_USDC);
 /* Mint : LE MEME geste depuis le Game et depuis la section Skins de l onglet Market (2026-10-26) — il ouvre la vue Skin du panneau, ou
  *   bcAcheterSkin relit MINT_PRICE() et fait signer le wallet ; aucun autre chemin de signature */
-function ouvrirMintSkin() { try { choisirBrain(UNIT_APP); } catch (_) {} try { bcOuvrirPop({ vue: 'brain', deplier: true, sansBasculer: true }); } catch (_) {} }
+/* 2026-11-19 (Phil: "le bouton skin redirige vers SPXC au lieu de UNIT"): bcOuvrirPop only sets the view when the panel was CLOSED; an
+ *   open panel stayed on its Market view, whose Trade row names another block (an open market). The Skin buttons now always show
+ *   UNIT's skin view, open or not. */
+function ouvrirMintSkin() { try { choisirBrain(UNIT_APP); } catch (_) {} try { bcOuvrirPop({ vue: 'brain', deplier: true, sansBasculer: true }); bcVue('brain'); } catch (_) {} }
 $('#skinMint').addEventListener('click', ouvrirMintSkin);
 $('#skmMint').addEventListener('click', ouvrirMintSkin);
 /* 2026-10-23 : la section Skins de l onglet Market (toutes les skins, encheres en direct) — gardee telle quelle, atteinte depuis la salle */
@@ -9329,7 +9332,7 @@ $('#missionsListe').addEventListener('click', async (e) => {
   finally { b.disabled = false; }
 });
 /* skin = ticket du jour : le panneau de UNIT, vue Skin (essayer, puis Pay <prix du contrat actif>) ; l achat signale `skin_mint`, le serveur credite le ticket */
-$('#jourSkin').addEventListener('click', () => { try { choisirBrain(UNIT_APP); } catch (_) {} try { bcOuvrirPop({ vue: 'brain', deplier: true, sansBasculer: true }); } catch (_) {} });
+$('#jourSkin').addEventListener('click', ouvrirMintSkin); /* 2026-11-19: one path (UNIT, skin view, even if the panel is already open) */
 /* Refresh : mesure prod 21:05 — sans changement visible le bouton semblait mort ; il dit maintenant qu il relit, et quand */
 $('#jourMissions').addEventListener('click', async () => { const e = $('#missionsEtat'); if (e) e.textContent = 'Reading the board…'; await peindreMissions(); if (e) e.textContent += ' (read at ' + new Date().toISOString().slice(11, 16) + ' UTC)'; });
 setTimeout(() => { peindreTirage(); setInterval(() => { if (!document.hidden) peindreTirage(); }, 60000); }, 0);
