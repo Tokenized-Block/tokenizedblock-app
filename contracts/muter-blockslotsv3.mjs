@@ -7,7 +7,11 @@
  * well-formed data; a failing read is covered by the unreadable-hearts test through the whole condition).
  * Removed after the first run (79 mutants, 76 killed): the three survivors were EQUIVALENT and their code is gone: the expected-TBLOCK-0
  * check (a zero expected TBLOCK already fails tb != expectedTblock) and the two window clauses of settleMany (outside [t + 3, t + 256]
- * the EVM blockhash is 0, so the unreadable-hash skip already skips the spin: test_settleMany_window_edges_with_hashes_planted). */
+ * the EVM blockhash is 0, so the unreadable-hash skip already skips the spin: test_settleMany_window_edges_with_hashes_planted).
+ * Review 2026-11-19 (M-1, M-1b, M-2): with the EIP-2935 history the too-LATE clause of settleMany is no longer equivalent (the history
+ * serves hashes past target + 8000) and is back, with its mutant; too-early stays covered by hashOf(n >= block.number) = 0. NOT
+ * mutated: hashOf's HISTORY_WINDOW line (the real EIP-2935 code, etched in the tests, reverts beyond 8191 itself: equivalent there; it
+ * guards against a history contract that would answer further). */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { muter } from './muter-routeur-commun.mjs';
@@ -71,12 +75,29 @@ const M = [
   ['settle: after the window', '        if (block.number > t + SETTLE_WINDOW) revert TooLate();\n', ''],
   ['settle: unread hash accepted', '        if (!lu) revert HashUnavailable();\n', ''],
   ['settleMany: settled spin not skipped', '            if (s.status != Status.Pending) continue;\n', ''],
+  ['settleMany: after the window (M-2)', '            if (block.number > t + SETTLE_WINDOW) continue;\n', ''],
   ['settleMany: unread hash not skipped', '            if (!lu) continue;\n', ''],
   ['expire: inside the window', 'if (block.number <= uint256(s.targetBlock) + SETTLE_WINDOW) revert StillSettleable();', 'if (block.number <= uint256(s.targetBlock) + 2) revert StillSettleable();'],
   ['expire: a settled spin expired', '        if (s.status != Status.Pending) revert NotPending();\n        if (block.number <= uint256(s.targetBlock)', '        if (block.number <= uint256(s.targetBlock)'],
-  ['fund: zero accepted', '        if (amount == 0) revert ZeroAmount();\n', ''],
+  ['fund: zero accepted', '        if (!wired()) revert NotWired();\n        if (amount == 0) revert ZeroAmount();\n', '        if (!wired()) revert NotWired();\n'],
+  ['fund: before wiring (M-1)', '        if (!wired()) revert NotWired();\n        if (amount == 0) revert ZeroAmount();\n', '        if (amount == 0) revert ZeroAmount();\n'],
   ['fund: arrival not checked', '        if (_bal(TBLOCK, address(this)) - before != amount) revert TransferFailed();\n', ''],
   ['fund: pot not raised', '        pot += amount;\n', ''],
+  /* review M-2: the history window */
+  ['window: the live 256 blocks', 'uint256 public constant SETTLE_WINDOW = 8000;', 'uint256 public constant SETTLE_WINDOW = 256;'],
+  ['window: the history never read', '        if (back <= 256) return blockhash(t);', '        return blockhash(t);'],
+  ['window: this block read', '        if (t >= block.number) return bytes32(0);\n', ''],
+  ['window: faces from blockhash only', '            h[r] = hashOf(t + r);', '            h[r] = blockhash(t + r);'],
+  /* review M-1b: the sweep */
+  ['sweep: before 30 days idle', 'if (block.timestamp < lastPaidAt + SWEEP_IDLE || block.number <= lastTarget + SETTLE_WINDOW) revert NotIdle();', 'if (block.number <= lastTarget + SETTLE_WINDOW) revert NotIdle();'],
+  ['sweep: while a spin is settleable', 'if (block.timestamp < lastPaidAt + SWEEP_IDLE || block.number <= lastTarget + SETTLE_WINDOW) revert NotIdle();', 'if (block.timestamp < lastPaidAt + SWEEP_IDLE) revert NotIdle();'],
+  ['sweep: a spin does not restart the clock', '        lastPaidAt = block.timestamp;\n        lastTarget = t;\n', '        lastTarget = t;\n'],
+  ['sweep: last target not kept', '        lastPaidAt = block.timestamp;\n        lastTarget = t;\n', '        lastPaidAt = block.timestamp;\n'],
+  ['sweep: idle from time 0', '        SHARE_TABLE = packed;\n        lastPaidAt = block.timestamp;\n', '        SHARE_TABLE = packed;\n'],
+  ['sweep: pot not zeroed', '        amount = pot;\n        if (amount == 0) revert ZeroAmount();\n        pot = 0;\n', '        amount = pot;\n        if (amount == 0) revert ZeroAmount();\n'],
+  ['sweep: empty pot accepted', '        amount = pot;\n        if (amount == 0) revert ZeroAmount();\n', '        amount = pot;\n'],
+  ['sweep: to the caller', '        _push(DEST, amount);', '        _push(msg.sender, amount);'],
+  ['sweep: arrival at DEST not checked', '        if (_bal(TBLOCK, DEST) - destBefore != amount) revert TransferFailed();\n', ''],
   /* the constructor bounds */
   ['ctor: router without code', CTOR_ADR, 'if (c.dest == address(0) || c.devWallet == address(0)) revert BadConfig();'],
   ['ctor: dest 0', CTOR_ADR, 'if (c.router.code.length == 0 || c.devWallet == address(0)) revert BadConfig();'],

@@ -718,6 +718,18 @@ contract BlockSlotsV3Test is Test {
         assertEq(tb.balanceOf(address(vault)), 5e18);
     }
 
+    /// @dev the idle clock starts at deploy: a pot funded on a game that never had a spin cannot be swept before 30 days
+    function test_sweep_idle_clock_starts_at_deploy() public {
+        _seedPot(5e18);
+        vm.roll(W + 1);
+        assertEq(game.lastPaidAt(), 1_794_397_085, "the deploy time");
+        vm.warp(block.timestamp + 30 days - 1);
+        vm.expectRevert(BlockSlotsV3.NotIdle.selector);
+        game.sweep();
+        vm.warp(block.timestamp + 1);
+        game.sweep();
+    }
+
     function test_sweep_arrival_checked() public {
         _seedPot(5e18);
         vm.warp(block.timestamp + 30 days);
