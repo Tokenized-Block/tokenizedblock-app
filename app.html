@@ -3815,7 +3815,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game539" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game540" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4898,31 +4898,84 @@ details[open] > summary::before{transform:rotate(90deg)}
   <div class="bvBody" id="skBody">
     <div class="skStage">
       <!-- an ORIGINAL drawing (not any brand's mascot): an old-style auctioneer — top hat, round spectacles, moustache, bow tie, gavel -->
+      <!-- 2026-11-19 (Phil: glow-up with a top hat, design validated) drawn with Fable 5.2: plum top hat with a gold band, teal waistcoat, gold spectacles, gavel arm pivoting on the hand at 118,96. Same animated groups as before (skSouffle, skYeux, skPaupieres, skLunettes, skBouche, skMarteau/skMarteauRepos): the CSS is unchanged. 2026-10-27 (owner): he LIVES even with no auction; the idle lift never strikes, only a bid change read on chain plays the real tap (.tape). -->
       <svg class="skCrieur" id="skCrieur" viewBox="0 0 150 170" role="img" aria-label="The auctioneer, gavel in hand">
-        <!-- 2026-10-27 (owner): he LIVES even with no auction — breathing, blinking, looking around the room, adjusting his
-             spectacles, a small idle lift of the gavel, and a gesture when he says a new line. CSS only (no JS frame loop); paused
-             when the window is folded or the page hidden; none under prefers-reduced-motion. ⛔ The idle lift never strikes: only
-             a bid change read on chain plays the real tap (.tape). Nothing here stands for a bid or an event. -->
-        <g class="skSouffle">
-        <rect x="48" y="2" width="44" height="36" rx="4" fill="#15131c"/><rect x="36" y="34" width="68" height="8" rx="4" fill="#15131c"/>
-        <rect x="48" y="26" width="44" height="6" fill="#8b2b3a"/>
-        <circle cx="70" cy="62" r="22" fill="#f1c9a5"/>
-        <g class="skYeux"><circle cx="61" cy="57" r="1.8" fill="#222"/><circle cx="79" cy="57" r="1.8" fill="#222"/></g>
-        <g class="skPaupieres"><rect x="55" y="51" width="12" height="12" rx="6" fill="#e3b892"/><rect x="73" y="51" width="12" height="12" rx="6" fill="#e3b892"/></g>
-        <g class="skLunettes"><circle cx="61" cy="57" r="6" fill="none" stroke="#3a3326" stroke-width="2"/><circle cx="79" cy="57" r="6" fill="none" stroke="#3a3326" stroke-width="2"/>
-          <path d="M67 57h6" stroke="#3a3326" stroke-width="2"/></g>
-        <g class="skBouche"><path d="M52 70c6-6 12-4 18 0c6-4 12-6 18 0c-5 7-12 5-18 1c-6 4-13 6-18-1z" fill="#e8e2d6"/>
-          <path d="M64 77q6 4 12 0" stroke="#7a3b2e" stroke-width="2" fill="none"/></g>
-        <path d="M36 168l6-64q28-14 56 0l6 64z" fill="#1f2a44"/>
-        <path d="M58 92l12 30 12-30z" fill="#f4f1ea"/><path d="M60 96l10 10 10-10-10 6z" fill="#8b2b3a"/>
-        <path d="M62 88l8 6 8-6-8 3z" fill="#c9a227"/>
-        </g>
-        <g class="skMarteau"><g class="skMarteauRepos"><path d="M100 104l18-8" stroke="#1f2a44" stroke-width="9" stroke-linecap="round"/>
-          <rect x="112" y="64" width="8" height="40" rx="3" fill="#7a4a22" transform="rotate(-25 116 84)"/>
-          <rect x="104" y="58" width="26" height="14" rx="4" fill="#5b3415" transform="rotate(-25 117 65)"/></g></g>
-        <rect x="18" y="130" width="104" height="38" rx="4" fill="#5b3415"/><rect x="22" y="134" width="96" height="6" rx="2" fill="#7a4a22"/>
-        <text x="70" y="158" text-anchor="middle" font-size="12" font-family="Georgia,serif" fill="#f3d27a">LOT</text>
-      </svg>
+  <defs>
+    <radialGradient id="skc-glow" cx="50%" cy="46%" r="50%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".30"/><stop offset=".55" stop-color="#f3d27a" stop-opacity=".08"/><stop offset="1" stop-color="#f3d27a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="skc-skin" cx="42%" cy="35%" r="75%"><stop offset="0" stop-color="#f8d6b0"/><stop offset=".7" stop-color="#e6ae82"/><stop offset="1" stop-color="#c98a62"/></radialGradient>
+    <linearGradient id="skc-hair" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e0915a"/><stop offset=".5" stop-color="#b65f2c"/><stop offset="1" stop-color="#6f3217"/></linearGradient>
+    <linearGradient id="skc-shirt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f6f1e4"/><stop offset=".6" stop-color="#ddd9cf"/><stop offset="1" stop-color="#9fb8ba"/></linearGradient>
+    <linearGradient id="skc-vest" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c6670"/><stop offset=".55" stop-color="#0f3f48"/><stop offset="1" stop-color="#082329"/></linearGradient>
+    <linearGradient id="skc-tie" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ff3ec"/><stop offset="1" stop-color="#2aa39c"/></linearGradient>
+    <linearGradient id="skc-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a6"/><stop offset=".5" stop-color="#f3d27a"/><stop offset="1" stop-color="#b98a2c"/></linearGradient>
+    <linearGradient id="skc-wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9783a"/><stop offset="1" stop-color="#6a3d18"/></linearGradient>
+    <linearGradient id="skc-desk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4a22"/><stop offset="1" stop-color="#3a200d"/></linearGradient>
+    <linearGradient id="skc-top" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c58a4a"/><stop offset=".5" stop-color="#a26a30"/><stop offset="1" stop-color="#7a4a22"/></linearGradient>
+    <linearGradient id="skc-hat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a4aa0"/><stop offset=".5" stop-color="#55246a"/><stop offset="1" stop-color="#2a1136"/></linearGradient>
+  </defs>
+  <ellipse cx="72" cy="78" rx="74" ry="78" fill="url(#skc-glow)"/>
+  <g class="skSouffle">
+    <!-- body: shirt sleeves, teal waistcoat, cyan cravat, watch chain -->
+    <path d="M32 168l5-56q2-14 19-18h28q17 4 19 18l5 56z" fill="url(#skc-shirt)"/>
+    <path d="M47 168v-63q3-9 13-12l10 29 10-29q10 3 13 12v63z" fill="url(#skc-vest)"/>
+    <path d="M60 93l10 29 10-29" fill="none" stroke="#5ee7df" stroke-opacity=".45" stroke-width="1"/>
+    <path d="M56 94q-17 4-19 18" fill="none" stroke="#ffd76a" stroke-opacity=".45" stroke-width="1.2"/>
+    <path d="M84 94q17 4 19 18" fill="none" stroke="#5ee7df" stroke-opacity=".6" stroke-width="1.2"/>
+    <path d="M36.5 119h10.5" stroke="#5ee7df" stroke-width="2.4"/>
+    <rect x="63" y="79" width="14" height="16" fill="#c98a62"/>
+    <path d="M66 92h8l2 8-6 19-6-19z" fill="url(#skc-tie)"/><path d="M65 91h10l-1 5h-8z" fill="#c9fbf6"/>
+    <path d="M58 92l7-3 2 9zM82 92l-7-3-2 9z" fill="#fffdf6"/>
+    <circle cx="70" cy="126" r="1.6" fill="url(#skc-gold)"/>
+    <path d="M71.5 126q8 6 14-6" fill="none" stroke="url(#skc-gold)" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M82 119h8" stroke="#5ee7df" stroke-opacity=".5" stroke-width="1"/>
+    <ellipse cx="41" cy="125.5" rx="5.5" ry="4" fill="url(#skc-skin)"/>
+    <!-- head: long face, copper quiff, ears -->
+    <circle cx="51" cy="62" r="4" fill="#dba078"/><circle cx="89" cy="62" r="4" fill="#dba078"/>
+    <path d="M51 56q0-21 19-21t19 21l-1 12q-2 16-18 19q-16-3-18-19z" fill="url(#skc-skin)"/>
+    <path d="M50 58q-5-25 17-28q13-5 21 5q6 9 2 23q-1-11-9-16q-13 5-24 1q-6 5-7 15z" fill="url(#skc-hair)"/>
+    <path d="M57 36q10-6 22-3" fill="none" stroke="#ffd9a8" stroke-opacity=".6" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M89 37q5 9 1 21l-2 11" fill="none" stroke="#5ee7df" stroke-opacity=".6" stroke-width="1.2" stroke-linecap="round"/>
+    <!-- top hat: flared plum felt, gold band, cyan lot ticket, worn at a tilt -->
+    <g transform="rotate(-7 70 36)">
+      <path d="M52 36l-4-27q22-7 44 0l-4 27z" fill="url(#skc-hat)"/>
+      <path d="M51.1 28h37.8l-.9 6h-36z" fill="url(#skc-gold)"/>
+      <path d="M91.3 10l-3.6 24" fill="none" stroke="#5ee7df" stroke-opacity=".65" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M52 9.5q18-4.5 34-1" fill="none" stroke="#e7b6f2" stroke-opacity=".5" stroke-width="1" stroke-linecap="round"/>
+      <rect x="77" y="19" width="6.5" height="11" rx="1" fill="#5ee7df" transform="rotate(14 80 25)"/>
+      <ellipse cx="70" cy="36" rx="29" ry="4.6" fill="#2a1136"/>
+      <path d="M42 35q28-5 56 0" fill="none" stroke="#c98fd8" stroke-opacity=".7" stroke-width="1" stroke-linecap="round"/>
+    </g>
+    <path d="M55.5 48.5q5.5-2.5 11 0M73.5 48.5q5.5-2.5 11 0" fill="none" stroke="#8a4520" stroke-width="2" stroke-linecap="round"/>
+    <ellipse cx="61" cy="57" rx="4.3" ry="3.6" fill="#fffaf0"/><ellipse cx="79" cy="57" rx="4.3" ry="3.6" fill="#fffaf0"/>
+    <g class="skYeux"><circle cx="61" cy="57" r="1.9" fill="#12222a"/><circle cx="79" cy="57" r="1.9" fill="#12222a"/><circle cx="61.6" cy="56.3" r=".6" fill="#fff"/><circle cx="79.6" cy="56.3" r=".6" fill="#fff"/></g>
+    <g class="skPaupieres"><rect x="56" y="51" width="10" height="10.5" rx="4" fill="#dba078"/><rect x="74" y="51" width="10" height="10.5" rx="4" fill="#dba078"/></g>
+    <path d="M70 60q-3 6-1.5 7.500q1.5 1.5 3.5 0" fill="none" stroke="#b9764f" stroke-width="1.3" stroke-linecap="round"/>
+    <g class="skLunettes"><rect x="54.5" y="51.5" width="13" height="11" rx="4.5" fill="#5ee7df" fill-opacity=".10" stroke="url(#skc-gold)" stroke-width="1.5"/><rect x="72.5" y="51.5" width="13" height="11" rx="4.5" fill="#5ee7df" fill-opacity=".10" stroke="url(#skc-gold)" stroke-width="1.5"/>
+      <path d="M67.5 56q2.5-2 5 0M54.5 56l-4 2M85.5 56l4 2" fill="none" stroke="#f3d27a" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M57 54.500l3-1.500M75 54.500l3-1.5" stroke="#fff" stroke-opacity=".7" stroke-width="1" stroke-linecap="round"/></g>
+    <ellipse cx="70" cy="83" rx="2.2" ry="1.6" fill="#8a4520"/>
+    <g class="skBouche"><path d="M65 78.500q5 3.5 10 0" fill="none" stroke="#8a3d34" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M70 70c-4-3-10-2-14 2c-2 2-5 2-6-1c0 5 5 7 9 5c4-1 8-3 11-3c3 0 7 2 11 3c4 2 9 0 9-5c-1 3-4 3-6 1c-4-4-10-5-14-2z" fill="url(#skc-hair)"/></g>
+  </g>
+  <!-- gavel arm: pivots on the hand at 118,96 -->
+  <g class="skMarteau"><g class="skMarteauRepos">
+    <path d="M99 106l15-8" stroke="#e4dfd3" stroke-width="9" stroke-linecap="round"/>
+    <path d="M110.5 95.500l3.5 7" stroke="#5ee7df" stroke-width="2.2" stroke-linecap="round"/>
+    <g transform="rotate(18 118 96)">
+      <rect x="115.7" y="62" width="4.6" height="42" rx="2.3" fill="url(#skc-wood)"/>
+      <rect x="105" y="51" width="26" height="15" rx="4" fill="url(#skc-wood)"/>
+      <rect x="109" y="51" width="2.4" height="15" fill="url(#skc-gold)"/><rect x="124.6" y="51" width="2.4" height="15" fill="url(#skc-gold)"/>
+      <path d="M108 53h20" stroke="#ffe9a6" stroke-opacity=".55" stroke-width="1" stroke-linecap="round"/>
+    </g>
+    <circle cx="118" cy="96" r="5.6" fill="url(#skc-skin)"/><path d="M114.5 94.500q3.5-2 7 0" fill="none" stroke="#b9764f" stroke-width="1" stroke-linecap="round"/>
+  </g></g>
+  <!-- lectern -->
+  <rect x="18" y="131" width="104" height="38" rx="3" fill="url(#skc-desk)"/>
+  <rect x="13" y="127" width="114" height="8" rx="3" fill="url(#skc-top)"/>
+  <path d="M15 128.200h110" stroke="#ffe9a6" stroke-opacity=".6" stroke-width="1"/>
+  <rect x="42" y="141" width="56" height="22" rx="3" fill="#04090c" fill-opacity=".45" stroke="url(#skc-gold)" stroke-width="1.2"/>
+  <text x="71" y="156.5" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="2" font-family="Georgia,serif" fill="#ffd76a">LOT</text>
+</svg>
       <div class="skBulle" id="skBulle" aria-live="polite"><p>Reading the market on chain…</p></div>
     </div>
     <div class="skPodium" id="skPodium" hidden></div>
