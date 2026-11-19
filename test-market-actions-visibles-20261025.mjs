@@ -18,6 +18,8 @@ const { verdictRoutage, raisonSansBuy } = await imp('routage.js');
 const { avecPoolAction } = await imp('pools-actions-aerodrome.js');
 const { ACTIONS_COINBASE } = await imp('paires.js');
 const { TBLOCK } = await imp('tokenomics.js');
+/* 2026-11-19 (owner: « rewrite that whole list in plain user words »): the list's copy comes from stock-copy.js */
+const { noBuyLine, NO_BUY_LIST_TITLE } = await imp('stock-copy.js');
 const APP = fs.readFileSync(path.join(ICI, 'app.html'), 'utf8').replace(/\r\n/g, '\n');
 const PROD = JSON.parse(fs.readFileSync(path.join(ICI, 'mesures', 'trending-prod-20261025-tslac.json'), 'utf8'));
 /* ⛔⛔ REVUE ADVERSE (2026-10-25) : photo de prod lue a 19:21:48Z (x-ms-monitor: 1), juste apres un redemarrage — 142 actions a
@@ -29,7 +31,7 @@ const enTexte = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 const ACTIONS_PAR_ADR = new Set(ACTIONS_COINBASE.map((a) => String(a.adr).toLowerCase()));
 const TSLA = '0xb2000000000000000000001e800a7f5189430cd0';
 
-function peindre(app, d) {
+function peindre(app, d, recensementLu = undefined) {
   const a = app.indexOf('function peindreTrending() {');
   const b = app.indexOf('let trAffiches = 50;', a);
   if (a < 0 || b < 0) throw new Error('peindreTrending introuvable');
@@ -37,8 +39,8 @@ function peindre(app, d) {
   const ul = { innerHTML: '' }, note = { textContent: '' };
   const $ = (s) => (s === '#trListe' ? ul : s === '#trNote' ? note : null);
   const f = new Function('$', 'trDonnees', 'trTri', 'trAffiches', 'decouvrirPourTrending', 'enTexte', 'dessin', 'usdCourt', 'poolDecouvertPour', 'avecPoolAction',
-    'verdictRoutage', 'ACTIONS_PAR_ADR', 'LIQ_MIN_BUY_USD', 'TBLOCK', 'raisonSansBuy', corps);
-  f($, d, 'h1', 50, () => {}, enTexte, () => '<svg></svg>', (v) => '$' + Number(v || 0).toFixed(0), () => null, avecPoolAction, verdictRoutage, ACTIONS_PAR_ADR, 500, TBLOCK, raisonSansBuy);
+    'verdictRoutage', 'ACTIONS_PAR_ADR', 'LIQ_MIN_BUY_USD', 'TBLOCK', 'raisonSansBuy', 'noBuyLine', 'NO_BUY_LIST_TITLE', 'recensementLu', corps);
+  f($, d, 'h1', 50, () => {}, enTexte, () => '<svg></svg>', (v) => '$' + Number(v || 0).toFixed(0), () => null, avecPoolAction, verdictRoutage, ACTIONS_PAR_ADR, 500, TBLOCK, raisonSansBuy, noBuyLine, NO_BUY_LIST_TITLE, recensementLu);
   return { html: ul.innerHTML, note: note.textContent };
 }
 const lis = (html) => html.split('<li ').slice(1).map((x) => '<li ' + x);
@@ -76,18 +78,29 @@ function verifier(app) {
     if (!li) { ko.push((x.sym || x.adr) + ' (sans ligne) : absente'); continue; }
     if (!/<p class="note trRaison">[^<]{12,}<\/p><\/li>$/.test(li)) ko.push((x.sym || x.adr) + ' (sans ligne) : pas de raison en derniere ligne');
     if (/>Buy</.test(li)) ko.push((x.sym || x.adr) + ' (sans ligne) : un Buy sans ligne de marche');
+    /* 2026-11-19 : one plain line « SYM — reason », none of the repeated noise */
+    if (!new RegExp('<p class="note trRaison">' + (x.sym || x.adr).replace(/[^A-Za-z0-9]/g, '.') + ' — ').test(li)) ko.push((x.sym || x.adr) + ' (sans ligne) : the line is not « SYM — reason »');
+    if (/no market figures|Supply not read|class="trRang"|<svg/.test(li)) ko.push((x.sym || x.adr) + ' (sans ligne) : repeated noise is back (rank dot, face, « no market figures », « Supply not read »)');
   }
   /* 2026-11-19 (Phil: "simplify, just what the trending blocks are"): the header no longer carries the issuer-stock counts; the rows
    *   (line or reason) are still all shown, checked above. The header must not come back with that census sentence. */
   if (/with units in circulation|without a market row|issuer stocks proven/.test(m.note)) ko.push('la note reprend le recensement des actions (' + m.note.slice(0, 300) + ')');
   void sans;
+  if (sans.length && !m.html.includes('<b>' + enTexte(NO_BUY_LIST_TITLE) + '</b>')) ko.push('the list title is not « ' + NO_BUY_LIST_TITLE + ' »');
+  if (/Tokenized stocks with no market row/.test(m.html)) ko.push('the long old title is back');
   /* la raison MESUREE servie (serveur-web.js : `phrase` sur actionsChaine.liste, ajoutee ce jour) l emporte sur le repli generique */
   const d2 = JSON.parse(JSON.stringify(PROD));
   const x = d2.actionsChaine.liste.find((y) => y.adr === (sans[0] && sans[0].adr));
   if (x) {
     x.phrase = 'No buy: its pool this app\'s router can reach holds $4.94 of USDC (under $500).';
+    x.route = 'LIQUIDITE_SOUS_SEUIL';
     const r = lis(peindre(app, d2).html).find((li) => adrDe(li) === x.adr) || '';
-    if (!r.includes(enTexte(x.phrase))) ko.push('la raison mesuree servie n est pas dite sous ' + x.sym);
+    if (!r.includes('$4.94 of USDC')) ko.push('la raison mesuree servie n est pas dite sous ' + x.sym);
+    /* 2026-11-19 : with a census record, ITS numbers and venue name win (« only $25 of USDC in its best pool (Aerodrome) ») */
+    const rec = { adr: x.adr, supply: '7340046308', decimals: 8, code: 'LIQUIDITE_SOUS_SEUIL', passes: false,
+      best: { venue: 'aero-old', code: 'LIQUIDITE_SOUS_SEUIL', usdcPool: '25281685', usdcUtilisable: '272325', ecartBps: 40, perteBps: 90 } };
+    const rc = lis(peindre(app, d2, new Map([[x.adr, rec]])).html).find((li) => adrDe(li) === x.adr) || '';
+    if (!rc.includes('only $25 of USDC in its best pool (Aerodrome) · 73.4 units issued on Base')) ko.push('the census reason is not said under ' + x.sym + ' : ' + rc.slice(-200));
   }
   /* photo 18:43Z : aucune offre non lue -> « all shown » est vrai et dit */
   if (PROD.actionsChaine.liste.some((y) => y.unites === null)) ko.push('photo 18:43Z : une offre non lue (le banc suppose 0)');
@@ -104,7 +117,8 @@ function verifier(app) {
   for (const y of attendues) {
     const li = rangs2.find((r) => adrDe(r) === y.adr);
     if (!li) { ko.push('19:21Z : ' + y.sym + ' (offre non lue, route ' + y.route + ') absente de la liste'); continue; }
-    if (!/<p class="note trRaison">[^<]*[Ss]upply not read yet[^<]*<\/p><\/li>$/.test(li)) ko.push('19:21Z : ' + y.sym + ' sans « supply not read yet » en derniere ligne');
+    /* 2026-11-19 (owner): a supply the census did not read is NOT mentioned on each row (the note counts them) */
+    if (!/<p class="note trRaison">[^<]{12,}<\/p><\/li>$/.test(li) || /not read/i.test(li)) ko.push('19:21Z : ' + y.sym + ' : no plain reason in last line, or « not read » said on the row');
     if (/>Buy</.test(li)) ko.push('19:21Z : ' + y.sym + ' : un Buy sans ligne de marche');
   }
   /* jamais « all shown » tant qu une offre n est pas lue ; le compte des non lues est dit */
@@ -153,12 +167,16 @@ const MUTANTS = [
   ['les actions sont de nouveau coupees a 50', 'toutes.filter((l, k) => k < trAffiches || l.routeAction)', 'toutes.slice(0, trAffiches)'],
   ['le rang redevient la position a l ecran', "'<span class=\"trRang\">' + (rang.get(l) + 1) + '</span>'", "'<span class=\"trRang\">' + (i + 1) + '</span>'"],
   ['les actions sans ligne ne sont plus rendues', 'const sansLigne = listeAc.filter(', 'const sansLigne = [].filter('],
-  ['la raison servie est ignoree', "(typeof x.phrase === 'string' && x.phrase ? x.phrase", "(false ? x.phrase"],
+  ['la raison servie est ignoree', 'code: x.route, phrase: x.phrase });', 'code: null, phrase: null });'],
   ['« Show more » recompte sur la coupe', 'const cachees = toutes.length - lignes.length;', 'const cachees = toutes.length - trAffiches;'],
   /* revue adverse : offre non lue */
   ['les offres non lues a route lue disparaissent (2f201c5)', '(aUnites(x) || (offreNonLue(x) && x.route))', 'aUnites(x)'],
   ['les offres non lues sans route sont listees aussi', '(aUnites(x) || (offreNonLue(x) && x.route))', '(aUnites(x) || offreNonLue(x))'],
-  ['l etat « Supply not read yet » n est plus dit', "(offreNonLue(x) ? 'Supply not read yet. ' : '')", "''"],
+  /* 2026-11-19 : the census record is read for each line, and the noise does not come back */
+  ['the census record is ignored', "rec: typeof recensementLu !== 'undefined' && recensementLu ? recensementLu.get(x.adr) || null : null,", 'rec: null,'],
+  ['the « no market figures » noise is back', "+ sansLigneVues.map((x) => '<li class=\"filL trLigne trSansLigne\" data-block=\"' + enTexte(x.adr) + '\" data-sym=\"' + enTexte(x.sym || '') + '\">'",
+    "+ sansLigneVues.map((x) => '<li class=\"filL trLigne trSansLigne\" data-block=\"' + enTexte(x.adr) + '\" data-sym=\"' + enTexte(x.sym || '') + '\">' + '<p class=\"filS\">Tokenized stock · no market figures</p>'"],
+  /* « all shown » mutant dropped 2026-11-19: the header no longer says it (Phil: trending header simplified), so it cannot turn red */
   ['les faces redemandees sur la coupe brute (2f201c5)', "completerFaces([...document.querySelectorAll('#trListe li.trLigne[data-block]')].map((li) => li.getAttribute('data-block'))", 'completerFaces(trDonnees.lignes.slice(0, trAffiches).map((l) => l.adr)'],
   /* 2026-11-19: the header census is gone; a mutant that puts it back must turn red */
   ['le recensement revient dans l en-tete', "' traded across these markets in 24h · figures from DexScreener'", "' traded across these markets in 24h · figures from DexScreener · ' + avecUnites + ' with units in circulation'"],

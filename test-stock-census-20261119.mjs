@@ -213,6 +213,23 @@ const C = {
     assert.ok(!/<button/i.test(avec), 'the card never carries a button');
     assert.equal(estDeviseConnue(second.adr), false, 'a passing display-only stock is still not a known currency: no Buy enabled');
   },
+  /* I. the « Stocks you can't buy here yet » list (owner, 2026-11-19): plain words, the venue's real name, the measured number */
+  async plainList(m) {
+    const rec = (best, o = {}) => ({ supply: '7340046308', decimals: 8, code: best.code, passes: false, best, ...o });
+    assert.equal(m.copy.noBuyLine({ sym: 'RBLXc', rec: rec({ venue: 'aero-old', code: 'LIQUIDITE_SOUS_SEUIL', usdcPool: '25281685', usdcUtilisable: '272325' }) }),
+      'RBLXc — only $25 of USDC in its best pool (Aerodrome) · 73.4 units issued on Base');
+    assert.equal(m.copy.noBuyLine({ sym: 'SONYc', rec: rec({ venue: 'aero-new', code: 'ECART', usdcPool: '25382000000', ecartBps: 180 }, { supply: null }) }),
+      'SONYc — a $10 buy would cost 1.8 % on Aerodrome (we allow 1 %)');
+    assert.equal(m.copy.noBuyLine({ sym: 'NVAXc', rec: rec({ venue: 'uniswap-v4', code: 'LIQUIDITE_SOUS_SEUIL', usdcPool: null, usdcUtilisable: '448000000' }, { supply: null }) }),
+      'NVAXc — best pool is on Uniswap v4: selling $10,000 worth returns only $448');
+    assert.equal(m.copy.noBuyLine({ sym: 'DOCNc', rec: rec({ venue: null, code: null }, { supply: '0', code: 'SANS_POOL' }) }), 'DOCNc — 0 units issued on Base');
+    assert.equal(m.copy.noBuyLine({ sym: 'X', rec: rec({ venue: 'aero-old', code: 'POOL_VIDE' }, { supply: null }) }), 'X — no active liquidity yet (Aerodrome)');
+    /* no census record: the server's measured phrase, its number kept; a supply not read is never mentioned */
+    assert.equal(m.copy.noBuyLine({ sym: 'BUDc', code: 'ECART', phrase: 'No buy: on the pool this app\'s router can reach, 10 USDC buys 1.77% less than at its mid price (over the 1% this app accepts).' }),
+      'BUDc — a $10 buy would cost 1.8 % (we allow 1 %)');
+    const l = m.copy.noBuyLine({ sym: 'RIVNc', code: 'SANS_POOL_ROUTEUR', phrase: 'No buy here: no USDC pool of the pool factory this app\'s router uses (only other factories or Uniswap v4).' });
+    assert.ok(/^RIVNc — /.test(l) && !/not read|Supply/i.test(l), l);
+  },
   /* H. the v4 Buy needs a FRESH census record whose v4 venue PASSES; everything else (none, failing, stale, undated) = no such Buy */
   async v4Buy(m) {
     const now = Date.UTC(2026, 10, 19, 12);
@@ -270,7 +287,7 @@ await cas('the census route is served, GET only, and stock-copy.js is in the sta
 });
 await cas('app.html imports stock-copy.js and reads the census read-only', () => {
   const app = read('app.html');
-  assert.match(app, /import \{ stockCensusSentence, censusReadAt, v4BuyPassesCensus, v4NoBuyReason \} from '\.\/stock-copy\.js';/);
+  assert.match(app, /import \{ stockCensusSentence, censusReadAt, v4BuyPassesCensus, v4NoBuyReason, noBuyLine, NO_BUY_LIST_TITLE \} from '\.\/stock-copy\.js';/);
   assert.match(app, /fetch\('\/api\/actions\/recensement', \{ cache: 'no-store' \}\)/);
   assert.match(app, /displayOnlyStocksHtml\(\{ escape: enTexte, short: displayShort, census: recensementLu \}\)/);
 });
@@ -328,6 +345,9 @@ const MUTANTS = [
   ['app.html', "(v.achetableIci && registre && typeof achatV4Recense === 'function' && achatV4Recense(l.adr))", '(v.achetableIci && registre)', 'app', 'wiring'],
   ['app.html', "aBuy.hidden = !vRoutage.achetableIci || (ACTIONS_PAR_ADR.has(String(adr || '').toLowerCase()) && !achatV4Recense(adr));", 'aBuy.hidden = !vRoutage.achetableIci;', 'app', 'wiring'],
   ['app.html', 'enTexte(raisonV4 || raisonSb.phrase)', 'enTexte(raisonSb.phrase)', 'app', 'wiringReason'],
+  /* 2026-11-19, the plain list: the venue's real name, and the census's supply only when read */
+  ['stock-copy.js', "  const at = where ? ' (' + where + ')' : '', on = where ? ' on ' + where : '';", "  const at = '', on = '';", 'copy', 'plainList'],
+  ['stock-copy.js', "  const units = u && u !== '0 units issued on Base' ? ' · ' + u : '';", "  const units = ' · ' + (u || 'Supply not read yet');", 'copy', 'plainList'],
 ];
 let tues = 0;
 for (const [file, from, to, key, caseName] of MUTANTS) {

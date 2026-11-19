@@ -132,3 +132,58 @@ export function censusReadAt(rec) {
   const t = rec && Number(rec.t);
   return Number.isFinite(t) && t > 0 ? new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : null;
 }
+
+/* ══ 2026-11-19 (owner: « rewrite that whole list in plain user words ») — THE « STOCKS YOU CAN'T BUY HERE YET » LIST ══════════════════
+ *   One line per stock, « SYM — reason », the venue by its real name, the measured number kept; no repeated noise. Every number comes
+ *   from the census record (or, without one, the server's own measured phrase); a supply the census did not read is not mentioned. */
+export const NO_BUY_LIST_TITLE = 'Stocks you can’t buy here yet';
+/** the venue's real name, as a person reads it */
+export function venueName(id) {
+  if (id === 'uniswap-v4') return 'Uniswap v4';
+  if (id === 'uniswap-v3') return 'Uniswap v3';
+  if (id === 'aero-old' || id === 'aero-new' || id === 'aero-cl2') return 'Aerodrome';
+  return null;
+}
+/** the reason in plain words, from a census record's best pool; null when the record has nothing measured to say */
+export function plainReason(rec) {
+  if (!rec || typeof rec !== 'object') return null;
+  if (rec.code === 'SANS_POOL') return 'no pool with USDC on Base yet';
+  if (rec.code === 'NON_MESURE' || !rec.best || typeof rec.best !== 'object') return null;
+  const b = rec.best, where = venueName(b.venue);
+  const at = where ? ' (' + where + ')' : '', on = where ? ' on ' + where : '';
+  const depth = usdcRaw(b.usdcPool), usable = usdcRaw(b.usdcUtilisable);
+  const onV4 = b.venue === 'uniswap-v4' || b.venue === 'uniswap-v3';
+  switch (b.code || rec.code) {
+    case null: case undefined:
+      return rec.passes ? 'its pool passes' + at + ', its Buy is not wired here yet' : null;
+    case 'POOL_VIDE': return 'no active liquidity yet' + at;
+    case 'ECART': return finite(b.ecartBps) ? 'a $10 buy would cost ' + pct(Math.max(0, b.ecartBps)) + on + ' (we allow ' + RULE_WORDS.ecartMaxBps / 100 + ' %)' : null;
+    case 'ECART_NEGATIF': return 'its quote is above its own pool price, so it is not trusted' + at;
+    case 'ALLER_RETOUR': return finite(b.perteBps) ? 'buying $10 and selling it back' + on + ' would lose ' + pct(b.perteBps) + ' (we allow ' + RULE_WORDS.perteMaxBps / 100 + ' %)' : null;
+    case 'LIQUIDITE_SOUS_SEUIL':
+      if (depth !== null) return (onV4 ? 'best pool is on ' + where + ' with ' : 'only ') + usd(depth) + ' of USDC' + (onV4 ? '' : ' in its best pool' + at);
+      if (usable !== null) return 'best pool is on ' + (where || 'another venue') + ': selling $' + RULE_WORDS.usdcMin.toLocaleString('en-US') + ' worth returns only ' + usd(usable);
+      return null;
+    case 'NON_COTEE': return 'its pool gives no price for a $10 buy' + at;
+    case 'VENTE_NON_COTEE': return 'its pool gives no price to sell it back' + at;
+    case 'HORS_REGISTRE': return 'its pool passes' + at + ', but it is not in this app’s stock list yet';
+    default: return null;
+  }
+}
+/** the server's measured route phrase in plain words (without a census record): its numbers kept, the house wording dropped */
+export function plainServerReason(code, phrase) {
+  const p = typeof phrase === 'string' ? phrase : '';
+  const m = /buys ([0-9.]+)% less/.exec(p);
+  if (code === 'ECART' && m) return 'a $10 buy would cost ' + Number(m[1]).toFixed(1) + ' % (we allow 1 %)';
+  if (code === 'SANS_POOL_ROUTEUR') return 'no pool on the Aerodrome factory this app routes through; its pools are elsewhere';
+  if (code === 'POOL_VIDE') return 'no active liquidity yet';
+  if (code === 'ACHETABLE') return 'its pool passes, but no market figures reach this page, so nothing is priced here';
+  return p ? p.replace(/^No buy( here)?: /, '').replace(/\.$/, '') : (code ? 'its route does not pass this app’s checks' : 'its route is not read yet');
+}
+/** ONE LINE: « SYM — reason », the census's supply first when it was read (« 0 units issued on Base » says it all) */
+export function noBuyLine({ sym, rec = null, code = null, phrase = null }) {
+  const u = rec ? unitsText(rec.supply, rec.decimals) : null;
+  const why = u === '0 units issued on Base' ? u : (plainReason(rec) || plainServerReason(code, phrase));
+  const units = u && u !== '0 units issued on Base' ? ' · ' + u : '';
+  return String(sym || '') + ' — ' + why + units;
+}
