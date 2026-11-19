@@ -1519,7 +1519,7 @@ async function fmClaims() {
   for (const mk of FM_V1 ? [FM, FM_V1] : [FM]) for (const de of des) { let r; try { r = await pubCall(mk, sel('payable_(uint256,address)') + w32(de) + wa(fmMe)); } catch (_) { continue; }
     const amt = BigInt(r.slice(0, 66)), refund = BigInt('0x' + r.slice(66, 130)) === 1n; if (amt) found.push({ mk, de, amt, refund }); }
   box.textContent = '';
-  if (!found.length) { const q = document.createElement('p'); q.className = 'sub'; q.textContent = 'Nothing to claim for ' + fmMe.slice(0, 6) + '…' + fmMe.slice(-4) + ' right now.'; box.append(q); return; }
+  if (!found.length) { const q = document.createElement('p'); q.className = 'sub'; q.textContent = 'Nothing to claim for your wallet right now.'; box.append(q); return; }
   for (const f of found) { const b = document.createElement('button'); b.className = 'add cmWide'; b.textContent = (f.refund ? 'Refund ' : 'Claim ') + tb(f.amt) + ' TBLOCK · season #' + f.de.toLocaleString('en-US');
     b.onclick = async () => { b.disabled = true;
       try { const r = await fmSend([{ to: f.mk, data: sel('claim(uint256)') + w32(f.de), value: '0x0' }], (f.refund ? 'the refund' : 'the claim') + ' of ' + tb(f.amt) + ' TBLOCK');
