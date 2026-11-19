@@ -27,7 +27,10 @@ import { listerTransfers } from './index-blocks.js';
 import { USDC_BASE } from './prix-eth.js';
 
 /** ⛔ Montant FIXE choisi pour la mise en service (1 000 TBLOCK) : parametre nomme, a ajuster par decision de Phil. */
-export const FRAIS_MESSAGE_TBLOCK = 1000n * 10n ** 18n;
+/* 2026-11-19 (Phil: "pay the messages in TBLOCK"): the send asks 15,000 TBLOCK (about 0.10 USD at the 2026-11-19 price, the old USDC fee);
+ *   the READ floor stays 1,000 TBLOCK so every message already sent at 1,000 stays readable. */
+export const FRAIS_MESSAGE_TBLOCK = 15000n * 10n ** 18n;
+export const FRAIS_MESSAGE_TBLOCK_PLANCHER_LU = 1000n * 10n ** 18n;
 /** LE FRAIS D UN MESSAGE EN USDC (6 decimales) — son histoire, la plus ancienne d abord :
  *  ⛔ 0,01 $ : Phil (2026-09-23, capture a l appui) : « fais des actions
  *  courtes de contrat a 0.01 usdc comme ca envoie » — le message doit partir, pas faire reflechir.
@@ -56,7 +59,7 @@ export const FRAIS_MESSAGE_USDC_PLANCHER_LU = 10_000n;
  */
 export const DEVISES_MESSAGE = Object.freeze({
   /* `frais` = ce que l ENVOI demande ; `fraisLu` = le plancher au-dessus duquel un transfert est LU comme un message */
-  TBLOCK: Object.freeze({ token: TBLOCK, frais: FRAIS_MESSAGE_TBLOCK, fraisLu: FRAIS_MESSAGE_TBLOCK, decimales: 18, nom: 'TBLOCK' }),
+  TBLOCK: Object.freeze({ token: TBLOCK, frais: FRAIS_MESSAGE_TBLOCK, fraisLu: FRAIS_MESSAGE_TBLOCK_PLANCHER_LU, decimales: 18, nom: 'TBLOCK' }),
   USDC: Object.freeze({ token: USDC_BASE, frais: FRAIS_MESSAGE_USDC, fraisLu: FRAIS_MESSAGE_USDC_PLANCHER_LU, decimales: 6, nom: 'USDC' }),
 });
 /** Le prix d un message, tel que l ecran doit le DIRE : derive du frais reellement demande, jamais ecrit a cote.

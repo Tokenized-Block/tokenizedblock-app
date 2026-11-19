@@ -37,10 +37,12 @@ await ok('devises connues, devise inconnue -> null (pas de repli silencieux)', (
   assert.equal(FRAIS_MESSAGE_USDC, 100000n); /* 0,10 USDC a 6 decimales */
   assert.equal(FRAIS_MESSAGE_USDC_PLANCHER_LU, 10000n);
   assert.equal(deviseMessage('usdc').fraisLu, FRAIS_MESSAGE_USDC_PLANCHER_LU);
-  assert.equal(deviseMessage('TBLOCK').fraisLu, FRAIS_MESSAGE_TBLOCK);
+  /* 2026-11-19 (Phil: pay messages in TBLOCK): the send asks 15,000 TBLOCK; the READ floor stays 1,000 (old messages stay readable) */
+  assert.equal(deviseMessage('TBLOCK').fraisLu, 1000n * 10n ** 18n);
+  assert.ok(FRAIS_MESSAGE_TBLOCK === 15000n * 10n ** 18n && deviseMessage('TBLOCK').fraisLu < FRAIS_MESSAGE_TBLOCK);
   /* ce que l ecran DIT vient de la constante : pas de prix ecrit a cote */
   assert.equal(prixMessageLisible('USDC'), '0.10 USDC');
-  assert.equal(prixMessageLisible('tblock'), '1,000 TBLOCK');
+  assert.equal(prixMessageLisible('tblock'), '15,000 TBLOCK');
   assert.equal(prixMessageLisible('EUR'), null);
 });
 

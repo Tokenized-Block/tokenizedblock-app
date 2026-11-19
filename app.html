@@ -3842,7 +3842,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game555" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game556" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4367,7 +4367,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <!-- ⛔ 2026-10-04 : cette ligne affichait « 0.50 USDC » alors que le wallet debitait 0,01 (prix ecrit en dur, constante changee
              le 23/09). Le PRIX n est plus ecrit ici : il vient de `prixMessageLisible()` (messagerie-blocks.js) et s affiche sur le
              bouton. Un menu a UNE seule option n aidait personne : il reste dans la page (le code lit sa valeur), masque. -->
-        <label class="champ" hidden>Pay with<select id="pmsgDevise"><option value="USDC">USDC</option></select></label>
+        <label class="champ" hidden>Pay with<select id="pmsgDevise"><option value="TBLOCK">TBLOCK</option></select></label>
         <label class="champ">Speak as<select id="pmsgDe"></select></label>
         <label class="champ">Your message
           <textarea id="pmsgTexte" rows="3" maxlength="160" placeholder="e.g. gm, from my block" autocomplete="off" spellcheck="true"></textarea>
@@ -22482,7 +22482,7 @@ function blocsPourParler() {
 /* ⛔ DERIVE DU FRAIS REELLEMENT DEMANDE (messagerie-blocks.js), jamais ecrit ici : cette fonction rendait « 0.50 USDC » en dur
  *   pendant que le plan debitait 0,01 USDC (du 2026-09-23 au 2026-10-04). */
 function prixMessageTexte() {
-  return prixMessageLisible(($('#pmsgDevise') && $('#pmsgDevise').value) || 'USDC') || 'the message fee';
+  return prixMessageLisible(($('#pmsgDevise') && $('#pmsgDevise').value) || 'TBLOCK') || 'the message fee';
 }
 function raisonPrepMsgPaye() {
   if (!compte) return 'Connect your wallet first — it signs; this page never holds a key.';

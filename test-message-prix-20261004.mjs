@@ -25,7 +25,7 @@ const M = await imp('messagerie-blocks.js');
 const { FEE_WALLET } = await imp('frais-creation.js');
 const { encodeTransferAvecMemo } = await imp('messages.js');
 ok(M.FRAIS_MESSAGE_USDC === 100000n && M.DEVISES_MESSAGE.USDC.frais === 100000n && M.DEVISES_MESSAGE.USDC.decimales === 6, 'A envoyer un message coute 100 000 unites d USDC = 0,10 USDC');
-ok(M.prixMessageLisible('USDC') === '0.10 USDC' && M.prixMessageLisible('TBLOCK') === '1,000 TBLOCK' && M.prixMessageLisible('?') === null, 'A le texte du prix est DERIVE de la constante (« 0.10 USDC », « 1,000 TBLOCK » ; devise inconnue = null)');
+ok(M.prixMessageLisible('USDC') === '0.10 USDC' && M.prixMessageLisible('TBLOCK') === '15,000 TBLOCK' && M.prixMessageLisible('?') === null, 'A le texte du prix est DERIVE de la constante (« 0.10 USDC », « 15,000 TBLOCK » depuis le 2026-11-19 ; devise inconnue = null)');
 const COMPTE = '0x' + 'c'.repeat(40), DE = '0xb2' + '1'.repeat(38), A = '0xb2' + '2'.repeat(38);
 const noeud = (solde) => async (m, p) => (m === 'eth_getCode' ? '0x' : '0x' + solde.toString(16).padStart(64, '0'));
 {
@@ -47,14 +47,14 @@ const html = lire('app.html');
 const carte = html.slice(html.indexOf('<div class="pJeu" id="pMessages">'), html.indexOf('<p class="titre">Blocks</p>'));
 ok(carte.length > 800 && !/>\s*0\.\d+ USDC\s*</.test(carte) && !/<option[^>]*>[^<]*\d[^<]*<\/option>/.test(carte), 'B la carte ne contient AUCUN prix ecrit en dur (ni option, ni bouton)');
 ok(!/'0\.50 USDC'|'0\.01 USDC'|'0\.10 USDC'|'1,000 TBLOCK'/.test(html), 'B aucun prix de message ecrit en dur dans le script (« 0.50 USDC » y etait)');
-ok(/function prixMessageTexte\(\) \{\s+return prixMessageLisible\(\(\$\('#pmsgDevise'\) && \$\('#pmsgDevise'\)\.value\) \|\| 'USDC'\) \|\| 'the message fee';\s+\}/.test(html)
+ok(/function prixMessageTexte\(\) \{\s+return prixMessageLisible\(\(\$\('#pmsgDevise'\) && \$\('#pmsgDevise'\)\.value\) \|\| 'TBLOCK'\) \|\| 'the message fee';\s+\}/.test(html)
   && /import \{ planMessagePaye, prixMessageLisible \} from '\.\/messagerie-blocks\.js';/.test(html), 'B prixMessageTexte() rend le texte derive du module');
 ok(/const libelle = 'Prepare the message · ' \+ prixMessageTexte\(\);/.test(html) && /b\.textContent = 'Connect → ' \+ libelle;/.test(html), 'B le prix est SUR le bouton, lu a chaque peinture');
 ok(/const fraisBrut = bcDecimal\(p\.frais, p\.decimales\);/.test(html) && /'Fee: ' \+ fraisDuPlan \+ ' to the app’s fee wallet,/.test(html),
   'B la ligne « Fee: » juste avant la signature lit le montant DANS LE PLAN (celui que le wallet va debiter)');
 ok(/apercuTransaction\(\{ chaine: CHAINE, tx: p\.tx, compte, jeton: p\.tx\.to, symbole: p\.devise, decimales: p\.decimales \}\)/.test(html), 'B l apercu de la transaction recoit le jeton, la devise et les decimales du plan');
 ok(!/pays Holders|tip 2347\)\.'\]/.test(html.slice(html.indexOf("$('#pmsgPayeLignes').innerHTML"), html.indexOf("$('#pmsgPayeLignes').innerHTML") + 900)), 'B la ligne smart wallet ne dit plus « fee still pays Holders » (faux : le frais va au wallet des frais) ni un numero interne');
-ok(/<label class="champ" hidden>Pay with<select id="pmsgDevise"><option value="USDC">USDC<\/option><\/select><\/label>/.test(html), 'B le menu a une seule option est masque ; il reste dans la page (le code lit sa valeur)');
+ok(/<label class="champ" hidden>Pay with<select id="pmsgDevise"><option value="TBLOCK">TBLOCK<\/option><\/select><\/label>/.test(html), 'B le menu a une seule option (TBLOCK depuis le 2026-11-19, Phil) est masque ; il reste dans la page (le code lit sa valeur)');
 
 console.log('— C. les trois lecteurs comparent au plancher de LECTURE');
 const src = lire('messagerie-blocks.js'), fil = lire('fil-live.js');
