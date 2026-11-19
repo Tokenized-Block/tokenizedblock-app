@@ -13,9 +13,10 @@ export const coeursTexte = (n) => { const k = big(n); return k + (k === 1n ? ' h
  *   never by the block it created, which tied a wallet to its block on a public board. `sesBlocks` is kept in the signature (callers). */
 /*   2026-11-19 later (Phil: "tu peux la remettre, juste ne lie pas mon wallet; creator of <block>"): "creator of FOO" again; the SERVER
  *   serves no block for the team's wallets (WALLETS_PRIVES), so those stay a shortened address. */
+/*   then (Phil: "met juste les wallets — peur du favoritisme"): ALWAYS the wallet; the server serves no blocks on public boards. */
 export function nomDonneur(liker, sesBlocks, nom) {
-  const b = (sesBlocks || [])[0];
-  return b ? 'creator of ' + nom(b) : nom(liker);
+  void sesBlocks;
+  return nom(liker);
 }
 
 /** the wallet's own lines: given / received / per giver, with what was given back */

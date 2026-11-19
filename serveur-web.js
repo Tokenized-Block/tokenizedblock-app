@@ -339,7 +339,9 @@ import { evaluerJour as evaluerJourUnit } from './eligibilite-unit.js';
 import { moteurUsage, STATE_VIEW as STATE_VIEW_USAGE, EQUIPE as EQUIPE_USAGE } from './usage-onchain.js';
 /* 2026-11-19 (Phil: "ne lie pas mon wallet en tant que creator"): the team's wallets are never shown as a block's creator on a public board */
 const WALLETS_PRIVES = new Set(EQUIPE_USAGE.map((e) => String(e.adresse).toLowerCase()));
-const blocksPublics = (inv, a) => (WALLETS_PRIVES.has(String(a || '').toLowerCase()) ? [] : (inv.get(a) || []));
+/* later the same day (Phil: "met juste les wallets, pas creator of un block — j'ai peur du favoritisme"): public boards tie NO wallet to a
+ *   block, for anyone. WALLETS_PRIVES stays as the guard if a per-block view ever returns. */
+const blocksPublics = (inv, a) => { void inv; void a; void WALLETS_PRIVES; return []; };
 import { plancher7030, DESCRIPTEUR_7030 } from './hook-7030-descripteur.js';
 import { V4_ADRESSES } from './lancer-pool.js';
 /* 2026-10-04 : l etat des devises de paire de Create (born / not_born / not_read), lu une fois ici pour tous les visiteurs */

@@ -3851,7 +3851,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game573" hidden>Build <code>20261109-game573</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game574" hidden>Build <code>20261109-game574</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -34785,9 +34785,11 @@ async function peindreCoeursWallet() {
       const d = document.createElement('div'); d.className = 'stadeLigne' + (l.moi ? ' moi' : '');
       const a = document.createElement('span'); a.textContent = l.k; const b = document.createElement('b'); b.textContent = l.v; d.append(a, ' ', b);
       if (l.bloc) {
-        const k = document.createElement('button'); k.type = 'button'; k.className = 'lien'; k.textContent = '♥ open ' + nom(l.bloc);
-        k.title = 'Show ' + nom(l.bloc) + ' in the Brain panel, where its ♥ is one click';
-        k.addEventListener('click', () => { allerA('brain'); choisirBrain(l.bloc); bcRepeindre(); });
+        /* 2026-11-19 (Phil: "open TBOT ouvre que le brain, pas le panel, et c'est pas aligne"): opens the block's CONTROL PANEL (the tab stays);
+         *   inline, no wrap, so it stays on the row */
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'lien'; k.style.whiteSpace = 'nowrap'; k.style.marginLeft = 'auto'; k.textContent = '♥ open ' + nom(l.bloc); d.style.alignItems = 'baseline';
+        k.title = 'Open ' + nom(l.bloc) + ' in its control panel, where its ♥ is one click';
+        k.addEventListener('click', () => { try { choisirBrain(l.bloc); bcOuvrirPop({ vue: 'chat', deplier: true, sansBasculer: true }); bcRepeindre(); } catch (_) {} });
         d.append(' ', k);
       }
       hote.append(d);

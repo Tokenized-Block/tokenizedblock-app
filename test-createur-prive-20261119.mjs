@@ -16,7 +16,7 @@ function verifier(srv, hol) {
   const inv = new Map([['0x31e0dbc9038c82184b9fa6a90057a3ed500bde3b', ['0xb2aa']], ['0x1111111111111111111111111111111111111111', ['0xb2bb']]]);
   if (f(inv, '0x31e0dbc9038c82184b9fa6a90057a3ed500bde3b').length !== 0) ko.push('the owner wallet 0x31e0 is served as a creator');
   if (f(inv, '0x31E0DBC9038C82184B9FA6A90057A3ED500BDE3B').length !== 0) ko.push('case changes the answer');
-  if (f(inv, '0x1111111111111111111111111111111111111111').join() !== '0xb2aa'.replace('aa', 'bb')) ko.push('an outside holder lost its "creator of"');
+  if (f(inv, '0x1111111111111111111111111111111111111111').length !== 0) ko.push('an outside holder is tied to a block (Phil: wallets only, no favouritism)');
   if (!/board: tab\.lignes\.slice\(0, 20\)\.map\(\(x\) => \(\{ \.\.\.x, sesBlocks: blocksPublics\(inv, x\.holder\)/.test(srv)) ko.push('points board does not filter the team');
   if (!/const bs = blocksPublics\(inv, e\.liker\);/.test(srv)) ko.push('hearts board does not filter the team');
   if (!/\(\{ liker, likes: k, sesBlocks: blocksPublics\(inv, liker\)/.test(srv)) ko.push('signals do not filter the team');
@@ -26,7 +26,7 @@ function verifier(srv, hol) {
 const ko = verifier(SRV, HOL);
 for (const k of ko) console.log('KO', k);
 const MUT = [
-  ['const blocksPublics = (inv, a) => (WALLETS_PRIVES.has(String(a || \'\').toLowerCase()) ? [] : (inv.get(a) || []));', 'const blocksPublics = (inv, a) => (inv.get(a) || []);'],
+  ['const blocksPublics = (inv, a) => { void inv; void a; void WALLETS_PRIVES; return []; };', 'const blocksPublics = (inv, a) => (inv.get(a) || []);'],
   ['sesBlocks: blocksPublics(inv, x.holder)', 'sesBlocks: (inv.get(x.holder) || [])'],
   ['const bs = blocksPublics(inv, e.liker);', 'const bs = (inv.get(e.liker) || []);'],
 ];
