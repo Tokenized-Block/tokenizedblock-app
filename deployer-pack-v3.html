@@ -118,7 +118,7 @@ if (!D) {
     + row('first nonce (frozen)', D.nonceN + ' · read live at block ' + D.lu.bloc + '. The vault address and both reserved slot addresses follow from it: if this wallet has sent ANY transaction since, the page refuses (the live nonce is read before each step) and the pack must be prepared again at the new nonce.')
     + row('compiler', D.compilateur) + row('generated', D.genereLe)
     + row('first week paid', 'week ' + D.parametres.startEpoch + ' of the hearts, the week running now (it began 2026-11-18 00:00 UTC). Every step must be mined BEFORE 2026-11-25 00:00 UTC: after that the vault refuses to start in a past week.')
-    + D.slots.map((s, i) => row('reserved slot ' + (i + 1), s.nom + ' · at ' + s.adresse + ' = CREATE2 of the deterministic deployer ' + s.deployeur
+    + D.slots.map((s, i) => row('reserved slot ' + (i + 1), s.nom + ' · at ' + s.adresse + ' = the address fixed by its code, deployed through ' + s.deployeur
       + ' with salt ' + s.salt + ' and init code keccak ' + s.initcodeHash + ' · runtime code hash ' + s.codehash
       + '. The address pins the whole init code (constructor, ports, storage): only these exact bytes can ever land there, sent by any wallet.')).join('')
     + row('existing contracts (read only)', Object.entries(D.existants).map(([k, v]) => k + ' ' + v).join(' · '));
@@ -190,7 +190,7 @@ async function dessinerSlots() {
   if (!D) { $('#slotInfo').innerHTML = ''; return; }
   const lignes = await Promise.all(D.slots.map(async (s, k) => {
     const sha = await sha256Hex(donneesSlot(s)).catch(() => null);
-    return row('slot ' + (k + 1) + ' · ' + s.nom, 'send to ' + s.deployeur + ' (value 0) · ' + (donneesSlot(s).length - 2) / 2 + ' bytes of calldata = salt ++ init code · calldata sha256 '
+    return row('slot ' + (k + 1) + ' · ' + s.nom, 'send to ' + s.deployeur + ' (value 0) · ' + (donneesSlot(s).length - 2) / 2 + ' bytes to send (its code and fixed salt) · fingerprint '
       + (sha === s.calldataSha256 ? sha + ' · match' : (sha || '?') + ' · MISMATCH') + ' · lands at ' + s.adresse);
   }));
   $('#slotInfo').innerHTML = lignes.join('');
@@ -235,15 +235,15 @@ if (D) await dessinerSlots();
 async function majContest() {
   const p = await contestSuivant(D, rpc);
   $('#contestGo').disabled = !p.pret;
-  $('#contestState').innerHTML = p.pret ? 'Ready: lands at ' + esc(p.attendu) + ' · calldata sha256 ' + esc(p.sha256) + ' (recomputed now).' : (p.arret ? warn(p.raison) : esc(p.raison));
+  $('#contestState').innerHTML = p.pret ? 'Ready: lands at ' + esc(p.attendu) + ' · fingerprint ' + esc(p.sha256) + ' (recomputed now).' : (p.arret ? warn(p.raison) : esc(p.raison));
   return p;
 }
 if (D && D.contest) {
   $('#contest').hidden = false;
   const sha = await sha256Hex(donneesContest(D)).catch(() => null);
-  $('#contestInfo').innerHTML = row('contest address', D.contest.adresse + ' = CREATE2 of ' + D.contest.deployeur + ', salt ' + D.contest.salt + ', init code keccak ' + D.contest.initcodeHash)
+  $('#contestInfo').innerHTML = row('contest address', D.contest.adresse + ' = the address fixed by its code, through ' + D.contest.deployeur + ', salt ' + D.contest.salt + ', init code keccak ' + D.contest.initcodeHash)
     + row('the vault names it', D.existants.contest === D.contest.adresse ? 'yes (vault CONTEST = this address)' : 'NO')
-    + row('calldata sha256', sha === D.contest.calldataSha256 ? sha + ' · match' : (sha || '?') + ' · MISMATCH');
+    + row('fingerprint', sha === D.contest.calldataSha256 ? sha + ' · match' : (sha || '?') + ' · MISMATCH');
   $('#contestGo').disabled = !!(D.fixtureDeTest || D.provisoire);
   $('#contestGo').onclick = async () => {
     $('#contestGo').disabled = true;
