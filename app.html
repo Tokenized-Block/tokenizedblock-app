@@ -2673,6 +2673,8 @@ details[open] > summary::before{transform:rotate(90deg)}
         <p class="titre" style="margin:0">Control panel</p>
         <span class="bcPousse"></span>
         <span class="puce" id="bcAgent" title="Agent: not connected">Agent: not connected</span>
+        <!-- 2026-11-19 (Phil: "un bouton share dans le panneau de control, pour partager leurs blocks — partage organique") -->
+        <button type="button" class="bouton sec" id="bcPartager" aria-label="Share this block">Share</button>
         <button type="button" class="bouton sec" id="bcLier">Agent link</button>
         <!-- 2026-10-18 : la palette (Ctrl+K, Cmd+K, « / ») — chaque commande du Chat, chaque onglet, chaque jeu du Game -->
         <button type="button" class="bouton sec" id="bcPaletteBtn" aria-haspopup="dialog" aria-label="Search commands (Ctrl+K)" title="Commands · Ctrl+K"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -3860,7 +3862,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game575" hidden>Build <code>20261109-game575</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game576" hidden>Build <code>20261109-game576</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -31352,6 +31354,18 @@ function bcPoserTaille() {
 try { new ResizeObserver(() => bcPoserTaille()).observe(document.getElementById('bcPop')); } catch (_) { /* sans ResizeObserver : les appels explicites */ }
 window.addEventListener('resize', bcPoserTaille);
 /** Ouvre le pop-up (sur l onglet Brain : c est lui qui fait battre le cerveau). Sans effet s il est deja ouvert. */
+/* 2026-11-19 (Phil): Share — the block's own link (/?block=…&chain=…&ref=…, the server draws its face in the link preview), through the
+ *   phone's share sheet when there is one, otherwise copied. Nothing is signed or sent by the app. */
+function bcPartagerBlock() {
+  const a = brainAdr; const note = (t) => { try { bcMessage((bcResoudre(a).sym || court(a)), 'agent', t); } catch (_) {} };
+  if (!a || !ADRESSE.test(String(a).toLowerCase())) { note('Pick a block first, then Share.'); return; }
+  const adr = String(a).toLowerCase(), sym = bcResoudre(adr).sym || court(adr);
+  const url = location.origin + '/?block=' + adr + '&chain=' + CHAINE + '&ref=' + adr;
+  const texte = sym + ' is alive on Base: a living block with its own brain, face and market. Come see it on TokenizedBlock.';
+  if (navigator.share) { navigator.share({ title: sym + ' on TokenizedBlock', text: texte, url }).catch(() => {}); return; }
+  const copie = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(texte + ' ' + url) : Promise.reject(new Error('no clipboard'));
+  copie.then(() => note('Link copied: ' + url), () => note('Copy this link to share ' + sym + ': ' + url));
+}
 function bcOuvrirPop(opts = {}) {
   /* `sansBasculer` : ouvert depuis un autre onglet (Blocks) — on y RESTE ; le cerveau bat quand meme tant que le panneau est ouvert.
    * `vue` : la vue montree SI le panneau etait ferme (deja ouvert = on le laisse tel qu il est). */
@@ -37346,6 +37360,7 @@ $('#bcAiDevise').addEventListener('change', () => {
 { const carte = $('#bBotLoopCarte'), niche = $('#bcBotLoop'); if (carte && niche) niche.append(carte); }
 bcAifiCharger();
 bcAifiPeindre();
+$('#bcPartager').addEventListener('click', bcPartagerBlock); /* 2026-11-19: Share */
 $('#bcLier').addEventListener('click', async () => { await bcOuvrirSession(null); $('#bcDialogue').showModal(); });
 $('#bcLierFermer').addEventListener('click', () => $('#bcDialogue').close());
 $('#bcLierCopier').addEventListener('click', async () => {
