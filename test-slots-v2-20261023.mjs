@@ -78,7 +78,8 @@ const sansCom = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
 /* v3/v4 : le chemin Settle / Accept (v4 : plus de Refund) ; son COMPORTEMENT (une seule lecture avant le wallet, le recu relu) est execute par test-slots-v3 */
 /* 2026-10-24 : la fin du chemin Settle / Accept est l entree du « Pay with » du Spin (le `const r = await envoyerAppels` est devenu un
  *   `let r` partage par les deux chemins d envoi) */
-const regler = (t) => entre(bloc(t), "/* SETTLE / ACCEPT (R2", "const jt = quoi === 'spin' ? jetonChoisi() : null;");
+/* 2026-11-19 (BlockSlotsV3 wired): the end marker is the token-choice line, now skipped for a V3 spin */
+const regler = (t) => entre(bloc(t), "/* SETTLE / ACCEPT (R2", "const jt = quoi === 'spin' && !v3 ? jetonChoisi() : null;");
 const PLAN = lire('slots-plan.js');
 const checks = {
   /* D1 */
@@ -95,7 +96,8 @@ const checks = {
   troisBlocs: (t) => /const blocsFaces = Array\.from\(\{ length: Slots\.REELS \}, \(_, r\) => Slots\.DELAI_CIBLE \+ r\);/.test(bloc(t)) && /' blocks after the spin, one face each\. /.test(bloc(t)) && /Slots\.blocsDesFaces\(t\)/.test(bloc(t)),
   /* R2 */
   settleLeger: (t) => { const r = sansCom(regler(t)); return r.length > 50 && !/peindreSlots\(/.test(r) && !/eth_getLogs|eth_getBlockByNumber|eth_call/.test(r) && /rpc\('eth_blockNumber', \[\]\)/.test(r) && /Slots\.planReglement\(\{ \.\.\.vue, tete \}\)/.test(r); },
-  recuSansSettled: (t) => /window closed before your settle was included/.test(PLAN) && /bilan\.map\(\(b\) => Slots\.phraseApres\(b\)\)/.test(bloc(t)),
+  /* 2026-11-19 (BlockSlotsV3 wired): phraseApres now gets the unit of the served machine (fmtA, uniteA: USDC on the live Spin) */
+  recuSansSettled: (t) => /window closed before your settle was included/.test(PLAN) && /bilan\.map\(\(b\) => Slots\.phraseApres\(b, fmtA, uniteA\)\)/.test(bloc(t)),
 };
 for (const [k, c] of Object.entries(checks)) vu(c(APP) === true, 'app.html : ' + k);
 const mutants = [
@@ -107,7 +109,7 @@ const mutants = [
   ['troisBlocs', 'const blocsFaces = Array.from({ length: Slots.REELS }, (_, r) => Slots.DELAI_CIBLE + r);', 'const blocsFaces = [2, 2, 2];'],
   ['troisBlocs', "' blocks after the spin, one face each. ", "' blocks after the spin. "],
   ['settleLeger', "const tete = parseInt(await rpc('eth_blockNumber', []), 16);\n      const p = Slots.planReglement", "await peindreSlots(true); const tete = parseInt(await rpc('eth_blockNumber', []), 16);\n      const p = Slots.planReglement"],
-  ['recuSansSettled', 'bilan.map((b) => Slots.phraseApres(b))', "bilan.map((b) => 'Sent.')"],
+  ['recuSansSettled', 'bilan.map((b) => Slots.phraseApres(b, fmtA, uniteA))', "bilan.map((b) => 'Sent.')"],
 ];
 for (const [k, de, vers] of mutants) {
   const b = bloc(APP);

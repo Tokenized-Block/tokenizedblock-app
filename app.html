@@ -8898,15 +8898,15 @@ function peindreTextesSlotsV3(j, pot, prix, reg, fenetreTxt) {
   if (rg) rg.textContent = 'A spin costs ' + usdcTexte(prix) + ' USDC, paid through the TBLOCK payment router: ' + Slots.usdcPrecis(dev) + ' USDC goes to TokenizedBlock and ' + Slots.usdcPrecis(ach) + ' USDC buys TBLOCK. '
     + partPot + '% of that TBLOCK stays in the slots pot and ' + (100 - partPot) + '% goes to the holders vault, when you spin, whatever happens next. '
     + 'A win is a share of the pot, paid in TBLOCK to you by the contract: from 0 to ' + SV3.partTexte(haut) + ' of the pot a spin, never the whole pot. '
-    + 'A spin not settled in time is lost: nothing is returned. Settle within ' + Slots.FENETRE + ' blocks of the first face block — ' + fenetreTxt + '. '
+    + 'A spin left unsettled for ' + Slots.FENETRE + ' blocks after its first face block is lost, and nothing is returned — ' + fenetreTxt + '. '
     + 'The server settles spins automatically when its keeper is on (it is ' + reg + ' right now); anyone can settle, and the prize always goes to the spin\'s player.';
-  const blocsFaces = Array.from({ length: Slots.REELS }, (_, r) => Slots.DELAI_CIBLE + r);
+  const blocsV3 = Array.from({ length: Slots.REELS }, (_, k) => Slots.DELAI_CIBLE + k);
   const partMoy = /^\d+$/.test(String(ev.partBpsMillioniemes || '')) ? Number(BigInt(ev.partBpsMillioniemes)) / 1e8 : null;
-  if (rgPli) rgPli.textContent = 'Each spin draws three faces from three different blocks: the blocks ' + blocsFaces.slice(0, -1).join(', ') + ' and ' + blocsFaces[blocsFaces.length - 1] + ' blocks after the spin, one face each. For each trait, all three the same scores 3, two the same scores 1. '
+  if (rgPli) rgPli.textContent = 'Three different blocks give a spin its three faces, one each: the blocks ' + blocsV3.slice(0, -1).join(', ') + ' and ' + blocsV3[blocsV3.length - 1] + ' blocks after the spin. For each trait, all three the same scores 3, two the same scores 1. '
     + 'The points of a spin pick its share of the pot in the table below. '
     + (Number.isFinite(Number(ev.probGainBps)) ? Slots.pourcentTexte(ev.probGainBps) + '% of spins get a share of the pot; what a share is worth depends on the pot and on the TBLOCK price. ' : '')
     + (partMoy !== null ? 'On average a settled spin wins ' + partMoy.toFixed(4) + '% of the pot' + (pot === null ? '' : ' — ' + tbSlots((pot * BigInt(ev.partBpsMillioniemes)) / 10000000000n) + ' at the pot read now') + '. ' : '')
-    + 'Points also add up as a running total kept on chain; prizes are paid per spin, points pay nothing on their own.';
+    + 'Points also add up as a running total kept on chain; they pay nothing on their own — each spin is paid its own share.';
   if (rgPayer) rgPayer.textContent = 'This machine takes USDC only, through the TBLOCK payment router: your wallet approves exactly the spin price to the router, and the router buys the TBLOCK in the same transaction (at least a fresh quote less 1%, or nothing is paid). Prizes are paid in TBLOCK. '
     + 'The "Pay with" choice still pays the classic roll (its own fold, "Other ways to play: classic roll") and the Week pass.';
   const pl = $('#slotsPayeV3'); if (pl) { pl.textContent = SV3.textePayerAvec(rec); pl.hidden = false; }

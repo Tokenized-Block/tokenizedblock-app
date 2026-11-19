@@ -540,7 +540,8 @@ const MUT_RS = [
   ['A', 'regle ailleurs sans son resultat', "    else if (b && b.issue === 'REGLE_AILLEURS') res = { texte: regleAilleurs(b, fmt, U) + (b.source === 'evenement' ? net(b.paie) : ''), etat: 'fait' };\n", ''],
   /* 2026-10-25 : le net, et la phrase sans prix qui dit ce que fait le bouton */
   ['A', 'le signe du net inverse', "(recu >= prix ? '+' + fmt(recu - prix) : '−' + fmt(prix - recu))", "(recu >= prix ? '−' + fmt(recu - prix) : '+' + fmt(prix - recu))"],
-  ['A', 'le net dit quand le montant paye n est pas lu', "regleAilleurs(b, fmt) + (b.source === 'evenement' ? net(b.paie) : '')", "regleAilleurs(b, fmt) + net(typeof b.paie === 'bigint' ? b.paie : b.prix)"],
+/* 2026-11-19 (BlockSlotsV3 wired): same mutant, its line now carries the V3 unit argument */
+  ['A', 'le net dit quand le montant paye n est pas lu', "regleAilleurs(b, fmt, U) + (b.source === 'evenement' ? net(b.paie) : '')", "regleAilleurs(b, fmt, U) + net(typeof b.paie === 'bigint' ? b.paie : b.prix)"],
   ['A', 'le net d un plafonne pris sur la table (le pot a paye moins)', "'no prize') + net(b.paie), etat", "'no prize') + net(b.prix), etat"],
   ['A', 'le net d un pot court pris sur la table', "net(ligne.decision === 'COURT' ? ligne.paie : ligne.prix)", 'net(ligne.prix)'],
   ['A', 'le prix du spin tape au lieu de lu', "  const prix = typeof prixSpin === 'bigint' ? prixSpin : (/^\\d+$/.test(String(prixSpin ?? '')) ? BigInt(prixSpin) : null);", '  const prix = 500000n;'],
