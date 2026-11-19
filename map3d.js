@@ -276,8 +276,11 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
     cam.auto = false; cam.touchee = true;
     /* Phil : « centre de la map » = le MILIEU EXACT de l ecran (ox = oy = 0), et assez pres pour que le block se voie */
     /* ⛔ MESURE 0074 : a 0,08 S le block etait CACHE (la map masque tout block a moins de 0,12 S de la camera) */
-    const dist = Number.isFinite(proche) && proche > 0 ? S * Math.max(proche, ZC_MIN_PART * 1.6) : S * DIST_DEPART;
-    const c = { yaw: cam.yaw, pitch: cam.pitch, dist, ox: 0, oy: 0 };
+    const proch = Number.isFinite(proche) && proche > 0;
+    const dist = proch ? S * Math.max(proche, ZC_MIN_PART * 1.3) : S * DIST_DEPART;
+    /* with `proche` (a searched block): aim at the VISIBLE middle — the same point vers() uses (the side sheet takes 380 px on a wide screen) */
+    const ox = proch ? (L >= 700 ? (L - 380) / 2 : L / 2) - L / 2 : 0, oy = proch ? (L >= 700 ? H / 2 : H * 0.28) - H / 2 : 0;
+    const c = { yaw: cam.yaw, pitch: cam.pitch, dist, ox, oy };
     if (mouvementReduit) { Object.assign(cam, c); cam.cible = null; } else cam.cible = c;
   }
   function centrerSur(h) {
