@@ -11,7 +11,8 @@ const bouge = (parClic, mainRecente, mouvementReduit, cible) => parClic || (!mai
 assert.equal(bouge(false, false, false, true), false, 'targeted: the timed draw does not move the camera');
 assert.equal(bouge(false, false, false, false), true, 'nothing targeted: the draw shows the origin as before');
 assert.equal(bouge(true, false, false, true), true, 'the visitor clicked the draw: it moves');
-const cs = app.slice(app.indexOf('function centrerSur(h)'), app.indexOf('function centrerSur(h)') + 400);
-assert.ok(/if \(h && h === ce && typeof moteur3d\.montrerOrigine === 'function'\) moteur3d\.montrerOrigine\(\); else moteur3d\.centrerSur\(h\);/.test(cs), 'aiming at the drawn centre aims at the origin');
+const cs = app.slice(app.indexOf('function centrerSur(h)'), app.indexOf('function centrerSur(h)') + 700);
+/* 2026-11-19: still the origin, now close and in the visible middle (montrerOrigine(0.16)) so a search pick is not undone */
+assert.ok(/if \(h && h === ce && typeof moteur3d\.montrerOrigine === 'function'\) moteur3d\.montrerOrigine\(0\.16\); else moteur3d\.centrerSur\(h\);/.test(cs), 'aiming at the drawn centre aims at the origin, close');
 assert.ok(/try \{ ce = centreActuel; \} catch/.test(cs), 'no TDZ throw before the draw exists');
 console.log('test-centre-ciblage-20261027: 7 assertions, OK');
