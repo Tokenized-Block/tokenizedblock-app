@@ -1535,6 +1535,19 @@ body:not(.surMap) .mapCta{display:none}
 }
 /* la carte fermee disparait completement : c est la bulle qui la represente */
 .carte.plie:not(.ouverte){display:none}
+/* 2026-11-19 (Phil, sketch): Live and Blocks talking SIDE BY SIDE on wide screens, each scrolling on its own.
+   The class is set by ouvrirLesDeux() only; the media query keeps it inert below 1100 px (one at a time there).
+   --feedH is MEASURED in JS (viewport minus the columns' top minus the bottom bar), never guessed here. */
+.bulle.bulleDeux[hidden]{display:none}
+@media (min-width:1100px){
+  /* two columns need more than the 820 px one-column width every other tab keeps */
+  #v-social.on.feedDeux{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:14px;align-items:start;max-width:1320px}
+  #v-social.feedDeux > *{grid-column:1 / -1}
+  #v-social.feedDeux > .carte.ouverte[data-pli="Live"]{grid-column:1;grid-row:2}
+  #v-social.feedDeux > .carte.ouverte[data-pli="Blocks talking"]{grid-column:2;grid-row:2}
+  #v-social.feedDeux > .carte.ouverte{height:var(--feedH,70vh);box-sizing:border-box;margin-top:0;margin-bottom:0;
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin}
+}
 .plieTete{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;
   padding:10px 2px 12px;margin:0;font:inherit;color:inherit;cursor:pointer;border-radius:14px;min-height:52px}
 .plieTitre{transition:color .18s ease}
@@ -17387,7 +17400,7 @@ function plisEcrits(etat) { try { localStorage.setItem(PLI_CLE, JSON.stringify(e
 
 let plisPoses = false;
 function plierLesCartes() {
-  if (plisPoses) return;
+  if (plisPoses) { mesurerFeedDeux(); return; }
   const volet = document.querySelector('#v-social');
   if (!volet) return;
   const garde = plisLus();
@@ -17474,30 +17487,110 @@ function plierLesCartes() {
         catch (_) { carte.scrollIntoView(); }
       }
     });
-    /* l entete de la carte referme (elle est deja la, autant qu elle serve) */
-    tete.addEventListener('click', () => ouvrirSeule(null, true));
+    /* l entete de la carte referme (elle est deja la, autant qu elle serve) ;
+     * side by side, closing one column leaves the OTHER one, full width — never an empty screen */
+    tete.addEventListener('click', () => {
+      if (volet.classList.contains('feedDeux')) { ouvrirSeule(FEED_PAIRE.find((n) => n !== nom) || null, true); return; }
+      ouvrirSeule(null, true);
+    });
     posees += 1;
   }
   plisPoses = posees > 0;
   if (!plisPoses) return;
+  /* 2026-11-19 (Phil, sketch): the "Both" chip, first in the row, only when BOTH cards of the pair have a chip */
+  const paire = FEED_PAIRE.map((n) => barre.querySelector('.bulle[data-pli="' + n + '"]'));
+  if (paire.every(Boolean)) {
+    const deux = document.createElement('button');
+    deux.type = 'button';
+    deux.className = 'bulle bulleDeux';
+    deux.setAttribute('role', 'tab');
+    deux.dataset.vue = 'deux';
+    deux.title = 'Live and Blocks talking side by side, each scrolling on its own';
+    deux.textContent = 'Both';
+    /* chips read like the screen: Both, then Live (left column), then Blocks talking (right column) */
+    for (const b of [...paire].reverse()) barre.insertBefore(b, barre.firstElementChild);
+    barre.insertBefore(deux, barre.firstElementChild);
+    deux.addEventListener('click', () => ouvrirLesDeux(true));
+    /* Live scrolls inside its own column there: the same bottom-of-list check the page scroll runs */
+    const live = volet.querySelector('.carte.plie[data-pli="Live"]');
+    if (live) live.addEventListener('scroll', () => {
+      if (!volet.classList.contains('feedDeux')) return;
+      liveAuto = 0;
+      clearTimeout(liveDefile);
+      liveDefile = setTimeout(verifierBasLive, 250);
+    }, { passive: true });
+    /* crossing 1100 px (window resized, tablet turned): the view follows, without writing the choice */
+    let largeVu = feedLarge();
+    window.addEventListener('resize', () => {
+      const large = feedLarge();
+      if (large !== largeVu) { largeVu = large; appliquerVueFeed(plisLus()); return; }
+      if (volet.classList.contains('feedDeux')) mesurerFeedDeux();
+    }, { passive: true });
+  }
+  appliquerVueFeed(garde);
+}
+/* ══ BOTH, SIDE BY SIDE (Phil 2026-11-19, with a sketch) ══════════════════════════════════════════════
+ * ⛔ Wide screens (>= 1100 px) only: "Both" (the default) puts Live on the left and Blocks talking on the
+ *    right, each a column of MEASURED height that scrolls on its own. Below 1100 px, one at a time, as before.
+ * ⛔ The choice is kept in this browser under the same key: { ouverte, deux }. `deux: false` = the visitor
+ *    picked ONE; a missing `deux` (nothing chosen, or a choice kept before this change) = the default, Both. */
+const FEED_PAIRE = ['Live', 'Blocks talking'];
+const FEED_LARGE = '(min-width:1100px)';
+function feedLarge() { try { return !!(window.matchMedia && window.matchMedia(FEED_LARGE).matches); } catch (_) { return false; } }
+function appliquerVueFeed(garde) {
+  const volet = document.querySelector('#v-social');
+  if (!volet) return;
+  const deux = volet.querySelector('.bulle.bulleDeux');
+  const large = feedLarge();
+  if (deux) deux.hidden = !large;
+  if (deux && large && !(garde && garde.deux === false)) { ouvrirLesDeux(false); return; }
   const voulu = garde && typeof garde.ouverte === 'string' ? garde.ouverte : PLI_PAR_DEFAUT;
   const existe = [...volet.querySelectorAll('.carte.plie')].some((c) => c.dataset.pli === voulu);
-  ouvrirSeule(existe ? voulu : PLI_PAR_DEFAUT, false);
+  /* a visitor who closed everything keeps an empty choice; anyone else lands on a card */
+  ouvrirSeule(garde && garde.deux === false && garde.ouverte === null ? null : (existe ? voulu : PLI_PAR_DEFAUT), false);
+}
+function ouvrirLesDeux(garder) {
+  const volet = document.querySelector('#v-social');
+  if (!volet) return;
+  for (const carte of volet.querySelectorAll('.carte.plie')) basculerCarte(carte, FEED_PAIRE.includes(carte.dataset.pli), false);
+  for (const bulle of volet.querySelectorAll('.bulle')) {
+    const active = bulle.dataset.vue === 'deux';
+    bulle.classList.toggle('on', active);
+    bulle.setAttribute('aria-selected', active ? 'true' : 'false');
+  }
+  volet.classList.add('feedDeux');
+  if (garder) plisEcrits({ ouverte: PLI_PAR_DEFAUT, deux: true });
+  mesurerFeedDeux();
+  /* once more after the entry animation: a card still sliding in reads a few pixels off */
+  setTimeout(mesurerFeedDeux, 450);
+}
+/** The columns' height = from their top to just above the bottom bar, read on the page as it is. */
+function mesurerFeedDeux() {
+  const volet = document.querySelector('#v-social');
+  if (!volet || !volet.classList.contains('feedDeux') || !volet.classList.contains('on')) return;
+  const live = volet.querySelector('.carte.ouverte[data-pli="Live"]') || volet.querySelector('.carte.ouverte');
+  if (!live) return;
+  const haut = live.getBoundingClientRect().top + window.scrollY;
+  const nav = document.querySelector('.nav');
+  const bas = nav ? nav.getBoundingClientRect().height : 0;
+  const h = Math.max(320, Math.floor(window.innerHeight - haut - bas - 14));
+  volet.style.setProperty('--feedH', h + 'px');
 }
 /** ⛔ UNE SEULE A LA FOIS — c est ce qui fait la difference entre choisir et subir. `nom` a null
  *  referme tout : un visiteur doit pouvoir ne rien avoir sous les yeux. */
 function ouvrirSeule(nom, garder) {
   const volet = document.querySelector('#v-social');
   if (!volet) return;
+  volet.classList.remove('feedDeux');
   for (const carte of volet.querySelectorAll('.carte.plie')) {
     basculerCarte(carte, carte.dataset.pli === nom, false);
   }
   for (const bulle of volet.querySelectorAll('.bulle')) {
-    const active = bulle.dataset.pli === nom;
+    const active = !bulle.dataset.vue && bulle.dataset.pli === nom;
     bulle.classList.toggle('on', active);
     bulle.setAttribute('aria-selected', active ? 'true' : 'false');
   }
-  if (garder) plisEcrits({ ouverte: nom });
+  if (garder) plisEcrits({ ouverte: nom, deux: false });
 }
 function basculerCarte(carte, ouvrir, garder) {
   const corps = carte.querySelector(':scope > .plieCorps');
