@@ -3848,7 +3848,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game557" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game558" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -3897,7 +3897,8 @@ details[open] > summary::before{transform:rotate(90deg)}
 
     <!-- tip 0022 pont OpenLaunch : lecture seule de leur API (relayee par serveur-web.js /api/ol/list, pas de CORS chez eux).
          ⛔ Ce ne sont pas nos blocks : ERC-20, pool sans hook, TokenizedBlock touche $0 — l ecran le dit a chaque fois. -->
-    <div class="carte">
+    <!-- Phil 2026-11-19: removed from the app ("retire openlaunch") -->
+    <div class="carte" id="sfOlCarte" hidden>
       <p class="titre">OpenLaunch · live on Base</p>
       <!-- ⛔ REECRIT LE 2026-09-23. L ancien disait « 100% supply locked in a v4 pool with no hook
            — TB earns $0 there ». Trois choses qui ne concernent pas le lecteur : la version du
@@ -3912,7 +3913,8 @@ details[open] > summary::before{transform:rotate(90deg)}
          on-chain. Chiffree de bout en bout, HORS chaine. Le SDK n est charge qu au clic : 14 Mo que
          personne ne doit telecharger sans l avoir demande. Une signature du wallet la premiere fois,
          aucune ensuite sur ce navigateur. Aucune cle detenue par nous. -->
-    <div class="carte" id="xmCarte">
+    <!-- Phil 2026-11-19: removed from the app ("retire ca aussi … Private messages") -->
+    <div class="carte" id="xmCarte" hidden>
       <p class="titre">Private messages</p>
             <p class="sous">Encrypted wallet chats on XMTP — off chain, unlike public messages. One tab at a time.</p>
       <p class="note" id="xmEtat">Off.</p>
@@ -16674,6 +16676,7 @@ let olLuA = 0;
 async function lireOpenLaunch() {
   const note = $('#sfOlNote'), ul = $('#sfOl');
   if (!note || !ul || Date.now() - olLuA < 60_000) return;
+  { const c = $('#sfOlCarte'); if (c && c.hidden) return; } /* 2026-11-19: the card is removed — no read of OpenLaunch */
   olLuA = Date.now();
   if (CHAINE !== 8453) { ul.innerHTML = ''; note.textContent = 'OpenLaunch is read on Base mainnet only.'; return; }
   let d;
