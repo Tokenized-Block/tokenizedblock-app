@@ -163,7 +163,7 @@ contract BlockSlotsV3 {
         address tb = ISlotsV3Router(c.router).TBLOCK();
         address usdc = ISlotsV3Router(c.router).USDC();
         if (c.expectedTblock == address(0) || tb != c.expectedTblock || usdc != c.expectedUsdc) revert BadConfig();
-        if (tb.code.length == 0 || usdc.code.length == 0) revert BadConfig();
+        if (tb.code.length == 0) revert BadConfig(); // USDC: the decimals() read below fails on an address with no code
         (bool ok, bytes memory ret) = usdc.staticcall(abi.encodeWithSelector(0x313ce567)); // decimals()
         if (!ok || ret.length < 32 || abi.decode(ret, (uint256)) != 6) revert BadConfig();
         // the dev wallet and DEST are distinct from each other, the router, the two tokens and this game
@@ -218,7 +218,7 @@ contract BlockSlotsV3 {
         (bool ok, bytes memory r) = DEST.staticcall(abi.encodeWithSelector(ISlotsV3Vault.LIKES.selector));
         if (!ok || r.length < 32) return 0;
         address likes = abi.decode(r, (address));
-        if (likes.code.length == 0) return 0;
+        // a LIKES() with no code answers price() with empty data: the length check below returns 0
         (ok, r) = likes.staticcall(abi.encodeWithSelector(ISlotsV3PlayPrice.price.selector));
         if (!ok || r.length < 32) return 0;
         uint256 p = abi.decode(r, (uint256));
@@ -337,7 +337,7 @@ contract BlockSlotsV3 {
 
     /// @notice the share of the pot (bps) that `points` points win
     function shareBpsFor(uint8 points) public view returns (uint256) {
-        if (points > MAX_POINTS) return 0;
+        // points > 15 shifts past the 256-bit word: 0
         return uint16(SHARE_TABLE >> (16 * uint256(points)));
     }
 

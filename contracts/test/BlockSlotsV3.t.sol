@@ -711,6 +711,20 @@ contract BlockSlotsV3Test is Test {
         c = _cfg(); c.shareBps[15] = 3999; _bad(c);   // the top under tier 14
     }
 
+    /// @dev the witness read by test-slots-v3-codehash-20261119.mjs: the arguments of `game` and its real extcodehash, which
+    ///      codehash-blockslotsv3.mjs must reproduce from the artifact alone
+    function test_codehash_witness() public {
+        vm.createDir("scratch", true);
+        uint16[16] memory t = _table();
+        string memory s = "[";
+        for (uint256 k = 0; k < 16; k++) s = string.concat(s, k == 0 ? "" : ",", vm.toString(uint256(t[k])));
+        string memory j = string.concat('{"router":"', vm.toString(address(router)), '","devWallet":"', vm.toString(DEV),
+            '","dest":"', vm.toString(address(vault)), '","tblock":"', vm.toString(address(tb)), '","usdc":"', vm.toString(address(usdc)));
+        j = string.concat(j, '","spinPrice":"', vm.toString(SPIN), '","devBps":1000,"potShareBps":5000,"shareBps":', s,
+            '],"codehash":"', vm.toString(address(game).codehash), '"}');
+        vm.writeFile("scratch/blockslotsv3-codehash-witness.json", j);
+    }
+
     /// @dev review aid: the runtime code hash depends on the constructor arguments (they are immutables), not on the address
     function test_codehash_is_args_not_address() public {
         BlockSlotsV3 a = new BlockSlotsV3(_cfg());
