@@ -344,6 +344,13 @@ export const ACTIONS_COINBASE = [
   { symbole: 'ULc', nom: 'Unilever', adr: '0xb200000000000000000000349ef3aa93a0897476' },
   { symbole: 'NOKc', nom: 'Nokia', adr: '0xb2000000000000000000005ac674f707e357409c' },
   { symbole: 'LIc', nom: 'Li Auto', adr: '0xb200000000000000000000d61efd9f54a23ef9eb' },
+  /* 2026-11-19 (owner's go): MCDc enters, with the entry proof of 2026-10-25. Address and creation tx COPIED from actions-chaine-graine.js
+   *   (tx 0x6007fbf63c4808303e5103ccd9f2d575f8b698e7bc908b075a786912021c27b1, block 52564931); prouverAction (actions-chaine.js) re-read on chain: code === 0xef, B20Created log of the
+   *   factory in a status 0x1 receipt, tx.from = the issuer's creator; name read in that log: « McDonald's Corporation », 8 decimals.
+   *   Its pool is on the NEWER Aerodrome factory (0x743f…d711, tick spacing 10, ≈ 105k USDC on 2026-11-19; its market maker pulls it to
+   *   ≈ 200 USDC and back every few hundred blocks): the server judges it each route pass, the plan re-judges it at plan time
+   *   (porteAchatNeuve). Buys of $10 and $100 executed through planRail on a Base fork: banc-mcdc-registre-fork-20261119.mjs. */
+  { symbole: 'MCDc', nom: 'McDonald’s', adr: '0xb200000000000000000000d2f4cf2f7debb244bb' },
   /* ⛔⛔ 2026-10-03 (fondateur, « Oui, les 21 en Soon ») : LES 21 AUTRES ACTIONS DE L EMETTEUR entrent au registre pour
    *   l AFFICHAGE — la regle du 2026-09-27 (« supply nulle = dehors ») est levee pour l affichage SEULEMENT, jamais pour un
    *   achat : sans marche lu, pas de Buy ; sans contrat qui les admet, Create les montre « opens with our next contract ».
@@ -429,14 +436,23 @@ export const NOT_READ = 'not read';
 export function displayOnlyStockFacts() {
   return Object.freeze({ nav: NOT_READ, supply: NOT_READ, redeem: NOT_READ });
 }
-/** The Market card rows. `escape` = the page's HTML escaper, `short` = its address shortener (app.html passes displayShort). */
-export function displayOnlyStocksHtml({ escape, short }) {
+/** The Market card rows. `escape` = the page's HTML escaper, `short` = its address shortener (app.html passes displayShort).
+ *  2026-11-19 (owner's go, item 1): `census` = Map adr -> record of the daily census (/api/actions/recensement, stock-census.js).
+ *  With a record, the supply and the pool line are what the census READ (« 0 units issued on Base », the best pool's measured USDC and
+ *  verdict) and its read time; without one, the words of before (« not read », no digit). NAV and redeem status stay « not read ».
+ *  ⛔ The card never offers a Buy, whatever the census says: a stock leaves this list only by a human change. */
+export function displayOnlyStocksHtml({ escape, short, census = null }) {
   return DISPLAY_ONLY_STOCKS.map((s) => {
     const f = displayOnlyStockFacts(s);
+    const rec = census && typeof census.get === 'function' ? census.get(s.adr) || null : null;
+    const units = rec ? unitsText(rec.supply, rec.decimals) : null;
+    const lu = rec ? censusReadAt(rec) : null;
+    const pools = !rec ? 'No pool with liquidity yet: no pairing, no buy or sell here.'
+      : (units === '0 units issued on Base' ? 'Nothing to buy or sell: no unit exists yet.' : poolSentence(rec) + ' Listed for display only: no pairing, no buy or sell here.');
     return '<li class="filL" data-display-only="' + escape(s.adr) + '"><p class="note" style="margin:0"><b>' + escape(s.symbol) + '</b> '
       + escape(s.name) + ' · <span title="' + escape(s.adr) + '">' + escape(short(s.adr)) + '</span></p>'
-      + '<p class="note" style="margin:2px 0 0">NAV ' + escape(f.nav) + ' · Supply ' + escape(f.supply) + ' · Redeem status ' + escape(f.redeem)
-      + ' · No pool with liquidity yet: no pairing, no buy or sell here.</p></li>';
+      + '<p class="note" style="margin:2px 0 0">NAV ' + escape(f.nav) + ' · ' + (rec ? escape(units || 'Supply ' + NOT_READ) : 'Supply ' + escape(f.supply)) + ' · Redeem status ' + escape(f.redeem)
+      + ' · ' + escape(pools) + (lu ? ' (census ' + escape(lu) + ')' : '') + '</p></li>';
   }).join('');
 }
 /** The Create pair list: one group, every option disabled (shown, never choosable). */
@@ -531,6 +547,8 @@ export const DEVISES_ADMISES_V8 = Object.freeze([
 /** HOOK V9 constructor list (src/V9Devises.sol: 19 addresses, ETH implicit). NOT deployed: it only
  *  counts when the caller passes `{ v9: true }` (tokenomics `OPTIONS_LANCEMENT`, true once HOOK_V9 is set). */
 import { DEVISES_7030 } from './hook-7030-descripteur.js';
+/* 2026-11-19 : the per-stock census copy (pure) — the display-only card says what the daily census READ, or « not read » */
+import { unitsText, poolSentence, censusReadAt } from './stock-copy.js';
 export const DEVISES_ADMISES_V9 = Object.freeze([
   ...DEVISES_ADMISES_V8,
   '0xac1bd2486aaf3b5c0fc3fd868558b082a531b2b4', // TOSHI

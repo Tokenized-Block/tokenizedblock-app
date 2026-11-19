@@ -6006,6 +6006,13 @@ const STOCKS_BASE_REGISTRY = [
   { symbol: 'ULc', nom: 'Unilever', adr: '0xb200000000000000000000349ef3aa93a0897476' },
   { symbol: 'NOKc', nom: 'Nokia', adr: '0xb2000000000000000000005ac674f707e357409c' },
   { symbol: 'LIc', nom: 'Li Auto', adr: '0xb200000000000000000000d61efd9f54a23ef9eb' },
+  /* 2026-11-19 (owner's go): MCDc enters, with the entry proof of 2026-10-25. Address and creation tx COPIED from actions-chaine-graine.js
+   *   (tx 0x6007fbf63c4808303e5103ccd9f2d575f8b698e7bc908b075a786912021c27b1, block 52564931); prouverAction (actions-chaine.js) re-read on chain: code === 0xef, B20Created log of the
+   *   factory in a status 0x1 receipt, tx.from = the issuer's creator; name read in that log: « McDonald's Corporation », 8 decimals.
+   *   Its pool is on the NEWER Aerodrome factory (0x743f…d711, tick spacing 10, ≈ 105k USDC on 2026-11-19; its market maker pulls it to
+   *   ≈ 200 USDC and back every few hundred blocks): the server judges it each route pass, the plan re-judges it at plan time
+   *   (porteAchatNeuve). Buys of $10 and $100 executed through planRail on a Base fork: banc-mcdc-registre-fork-20261119.mjs. */
+  { symbol: 'MCDc', nom: 'McDonald’s', adr: '0xb200000000000000000000d2f4cf2f7debb244bb' },
   /* 2026-10-03 (fondateur) : les 21 autres actions de l emetteur, en « Soon » (affichage ; sans marche, pas d achat).
    *   Relues sur Base ce jour (0xef, symbole, 8 decimales) ; SOUNc 843 unites, les 20 autres supply nulle.
    *   TOUT AJOUT ICI DOIT L ETRE DANS `ACTIONS_COINBASE` (paires.js) : un test compare les deux. */

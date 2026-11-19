@@ -5244,6 +5244,8 @@ import { ORBITES_CREATE as ORBITES, FACETTES_CREATE as FACETTES, MATIERES_CREATE
 import { pairesProposees, qualifierPaire, etiquettePaire, ACTIONS_COINBASE, DEVISES_BASE, refusPrixNouveauBlock,
   libellePuceCreation, blockApresDevise, choixBuyHere, v8BlockDevant, hookDeLancementPour, minimumCautionCreateur,
   isDisplayOnlyStock, displayOnlyStocksHtml, displayOnlyPairOptionsHtml } from './paires.js';
+/* 2026-11-19 (owner's go, items 1 and 3): the per-stock census copy (pure) — the measured line under a stock with no Buy */
+import { stockCensusSentence, censusReadAt, v4BuyPassesCensus, v4NoBuyReason } from './stock-copy.js';
 /* 2026-10-04 : l etat des devises de paire, lu UNE fois par le serveur (GET /api/paires/etat), et LA regle qui grise une option de
  *   Create — seulement sur un « not_born » MESURE (voir `paireGrisee`, plus bas). */
 import { etatsDepuisReponse, estPasNeeMesuree, LIBELLE_PAS_NEE } from './etat-paires.js';
@@ -6140,7 +6142,7 @@ function achatMarcheDe(l) {
   const p = avecPoolAction(l);
   const v = verdictRoutage({ aMarche: true, dex: p.dex, poolAdr: p.poolAdr, routeAction: p.routeAction });
   const registre = ACTIONS_PAR_ADR.has(String(l.adr || '').toLowerCase());
-  if (assezLiquide && (v.achetableEnEth || v.achetableEnUsdc || (v.achetableIci && registre))) return 'fiche';
+  if (assezLiquide && (v.achetableEnEth || v.achetableEnUsdc || (v.achetableIci && registre && typeof achatV4Recense === 'function' && achatV4Recense(l.adr)))) return 'fiche';
   return null;
 }
 /* la ligne du Market d un jeton, sur la photo /api/trending deja lue (la Map ou l onglet Market) ; null si rien n est lu */
@@ -7426,12 +7428,55 @@ $('#missionForm').addEventListener('submit', async (e) => {
 /* Phil's GOs (2026-11-10, 2026-11-16): the Market card of the display-only Coinbase stocks — symbol, name, address, NAV / supply /
  *   redeem « not read ». Static rows from paires.js; no read, no button. Base mainnet only. Painted at start-up and on a network
  *   switch, next to peindrePaires (CHAINE is declared further down: calling it here would hit its temporal dead zone). */
+/* 2026-11-19 (owner's go, items 1 and 3): THE DAILY CENSUS, READ-ONLY (GET /api/actions/recensement, stock-census.js on the server) —
+ *   read at most once an hour per page. A failed read keeps what was shown (« not read » before the first one), never a made-up number.
+ *   ⛔ It never ADDS a Buy. It REMOVES one kind only: the Buy of a registry stock that rests on its v4 key alone (routage.js
+ *   `achetableIci`), unless the census judged that v4 pool as passing the rule (stock-copy.js v4BuyPassesCensus; fail-closed before
+ *   the first read). The Buys from the server's live route verdict (Aerodrome, 'aero-new') are untouched. */
+let recensementLu = null, recensementT = 0, recensementEnVol = null;
+/** may a registry stock keep the Buy that rests on its Uniswap v4 key? Only on a fresh census record whose v4 venue passes */
+function achatV4Recense(adr) {
+  return v4BuyPassesCensus(recensementLu ? recensementLu.get(String(adr || '').toLowerCase()) || null : null);
+}
+/** the measured reason under a registry stock row that lost that v4 Buy (stock-copy.js v4NoBuyReason; « not read » before the census) */
+function raisonV4Recensement(adr) {
+  return v4NoBuyReason(recensementLu ? recensementLu.get(String(adr || '').toLowerCase()) || null : null);
+}
+function lireRecensement() {
+  if (recensementLu && Date.now() - recensementT < 3600000) return Promise.resolve(recensementLu);
+  if (recensementEnVol) return recensementEnVol;
+  recensementEnVol = (async () => {
+    try {
+      const r = await fetch('/api/actions/recensement', { cache: 'no-store' });
+      const j = r.ok ? await r.json() : null;
+      if (j && j.etat === 'OK' && Array.isArray(j.records)) {
+        recensementLu = new Map(j.records.filter((x) => x && /^0x[0-9a-f]{40}$/.test(String(x.adr || ''))).map((x) => [x.adr, x]));
+        recensementT = Date.now();
+        /* the Market rows read the census for their v4 Buy (achatV4Recense): repaint them once it is in */
+        try { if (trDonnees) peindreTrending(); } catch (_) { /* Market not painted yet: it reads the census when it is */ }
+      }
+    } catch (_) { /* not read: the words of before stay */ }
+    finally { recensementEnVol = null; }
+    return recensementLu;
+  })();
+  return recensementEnVol;
+}
+/** the census line under a stock row with no Buy, or '' (no record, or a record that passes: its Buy reason is the route's) */
+function ligneRecensement(adr) {
+  const rec = recensementLu ? recensementLu.get(String(adr || '').toLowerCase()) : null;
+  if (!rec || rec.passes) return '';
+  const lu = censusReadAt(rec);
+  return '<p class="note trRaison">' + enTexte('Daily census' + (lu ? ' (' + lu + ')' : '') + ': ' + stockCensusSentence(rec)) + '</p>';
+}
 function peindreActionsSansPool() {
   const carte = $('#stocksNoPool'), liste = $('#stocksNoPoolListe');
   if (!carte || !liste) return;
   if (Number(CHAINE) !== 8453) { carte.hidden = true; return; }
-  liste.innerHTML = displayOnlyStocksHtml({ escape: enTexte, short: displayShort });
+  liste.innerHTML = displayOnlyStocksHtml({ escape: enTexte, short: displayShort, census: recensementLu });
   carte.hidden = false;
+  if (!recensementLu || Date.now() - recensementT >= 3600000) {
+    void lireRecensement().then((m) => { if (m && Number(CHAINE) === 8453) liste.innerHTML = displayOnlyStocksHtml({ escape: enTexte, short: displayShort, census: m }); });
+  }
 }
 /* game357 (Phil 2026-11-11: "tu peux retirer l unit"): the Game card "Swap UNIT" is gone; UNIT still trades from its own profile. */
 /* ══ SKIN MARKET dans Game (Phil 23:45) — lit le contrat BlockSkins (lireSkins), montre les skins EN VENTE (prix fixe / enchere) et les
@@ -10899,7 +10944,8 @@ $('#map').addEventListener('click', (e) => {
   const routeActionLue = mkPublic && !(mkPublic.achat && mkPublic.achat.cle) ? (mkPublic.routeAction || null) : null;
   const entreeRoutage = { aMarche, dex: dexLu, poolAdr: poolAdrLu, routeAction: routeActionLue };
   const vRoutage = verdictRoutage(entreeRoutage);
-  if (aBuy) aBuy.hidden = !vRoutage.achetableIci;
+  /* ⛔ 2026-11-19 (owner's go): a registry stock keeps this v4 Buy only if the daily census judged its v4 pool as passing (achatV4Recense) */
+  if (aBuy) aBuy.hidden = !vRoutage.achetableIci || (ACTIONS_PAR_ADR.has(String(adr || '').toLowerCase()) && !achatV4Recense(adr));
   /* ⛔⛔ L AFFORDANCE USDC EST PILOTEE PAR UN DRAPEAU DISTINCT, et les deux ne sont jamais vrais
    *     ensemble — un test l exige. Melanger les deux aurait soit tue le chemin v4 (qui exige NOTRE
    *     lecture on-chain), soit promis un achat en ETH qu on ne sait pas construire. */
@@ -24988,7 +25034,10 @@ function peindreTrending() {
          *   (cles-v4-actions.js) : la fiche sait acheter. Mesure avant de borner : sans la borne, 211 lignes sur 223 gagnaient un
          *   Buy — une decision produit qui n est pas la mienne ; les blocks v4 gardent le chemin d avant (pool decouverte). */
         const actionRegistre = ACTIONS_PAR_ADR.has(String(l.adr || '').toLowerCase());
-        if (liqOk && (vR.achetableEnEth || vR.achetableEnUsdc || (vR.achetableIci && actionRegistre))) {
+        /* ⛔ 2026-11-19 (owner's go, « never offer Buy on a stock that fails today »): 0 of those 20 v4 pools pass the rule that day; the v4
+         *   Buy of a registry stock now needs the daily census to judge its v4 pool as passing (achatV4Recense, stock-copy.js). typeof:
+         *   benches extract peindreTrending alone — without the census there is no such Buy (fail-closed). */
+        if (liqOk && (vR.achetableEnEth || vR.achetableEnUsdc || (vR.achetableIci && actionRegistre && typeof achatV4Recense === 'function' && achatV4Recense(l.adr)))) {
           return avecPair('<button type="button" class="bouton trAcheter" data-acheter-fiche="' + enTexte(l.adr) + '">Buy</button>');
         }
         /* ⛔⛔ LIBELLE CORRIGE LE 2026-09-23 (Phil : « ca aussi pourquoi ? »). Il disait « Trade on
@@ -25022,7 +25071,11 @@ function peindreTrending() {
          *   seul le bouton Pair reste a droite. Banc : test-ligne-raison-20261025.mjs (mesure 375 / 1280 px). */
         /* 2026-10-26 : `l.achatRefus` = la cause lue sur la chaine par le serveur (pool vide, taxe de revente du hook) — pool-lanceur-taxe.js */
         const raisonSb = raisonSansBuy(vR, { liqOk, liqMin: LIQ_MIN_BUY_USD, refusServi: l.achatRefus }) || raisonSansBuy(null);
-        const raison = '<p class="note trRaison">' + enTexte(raisonSb.phrase) + '</p>';
+        /* 2026-11-19 : a stock row also says what the daily census measured (units, best pool's USDC, cost of $10, verdict code) */
+        /* ⛔ a registry stock that reached here with a v4 verdict lost its Buy to the census gate: its reason is the census's, not the
+         *   generic « cannot be quoted » (its pool quotes; it fails the rule, or its depth is not read) */
+        const raisonV4 = liqOk && !l.achatRefus && vR.achetableIci && actionRegistre && typeof raisonV4Recensement === 'function' ? raisonV4Recensement(l.adr) : null;
+        const raison = '<p class="note trRaison">' + enTexte(raisonV4 || raisonSb.phrase) + '</p>' + (!raisonV4 && l.routeAction && typeof ligneRecensement === 'function' ? ligneRecensement(l.adr) : '') /* typeof: benches extract peindreTrending alone */;
         return pairable ? '<span class="trBoutons">' + pairer + '</span>' + raison : raison;
       })() + '</li>').join('')
     + (fq && !lignes.length && !sansLigneVues.length ? '<li class="filL"><p class="note">No market row here matches this filter — the search above covers every indexed block.</p></li>' : '')

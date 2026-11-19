@@ -19,7 +19,7 @@ const html = fs.readFileSync(path.join(ICI, 'app.html'), 'utf8').replace(/\r\n/g
 /* A. cablage */
 /* 2026-10-03 (soir) : + `achetableIci` — les 20 actions a pool v4 USDC (cles-v4-actions.js) rendent IN_APP ; la fiche sait les acheter. */
 /* 2026-10-25 : + `routeAction` (la route servie des actions prouvees sur la chaine, actions-chaine.js) */
-ok(/const vR = verdictRoutage\(\{ aMarche: true, dex: lA\.dex, poolAdr: lA\.poolAdr, routeAction: lA\.routeAction \}\);\n(\s+\/\*[^]*?\*\/\n)?\s+const actionRegistre = ACTIONS_PAR_ADR\.has\(String\(l\.adr \|\| ''\)\.toLowerCase\(\)\);\n\s+if \(liqOk && \(vR\.achetableEnEth \|\| vR\.achetableEnUsdc \|\| \(vR\.achetableIci && actionRegistre\)\)\) \{\n\s+return (avecPair\()?'<button type="button" class="bouton trAcheter" data-acheter-fiche="/.test(html),
+ok(/const vR = verdictRoutage\(\{ aMarche: true, dex: lA\.dex, poolAdr: lA\.poolAdr, routeAction: lA\.routeAction \}\);\n(\s+\/\*[^]*?\*\/\n)?\s+const actionRegistre = ACTIONS_PAR_ADR\.has\(String\(l\.adr \|\| ''\)\.toLowerCase\(\)\);\n(\s+\/\*[^]*?\*\/\n)?\s+if \(liqOk && \(vR\.achetableEnEth \|\| vR\.achetableEnUsdc \|\| \(vR\.achetableIci && actionRegistre && typeof achatV4Recense === 'function' && achatV4Recense\(l\.adr\)\)\)\) \{\n\s+return (avecPair\()?'<button type="button" class="bouton trAcheter" data-acheter-fiche="/.test(html),
   'ligne du Market : Buy si le MEME verdict que la fiche dit achetable (ETH, USDC, ou v4 lisible ici — actions du registre seulement), liquidite au seuil');
 /* ⛔⛔ mesure prod 2026-10-03 (build cles-mesurees-fusionnees) : LLYc, AMDc, PYPLc rendaient encore « Pair a block with it » — la garde
  *   testait `typeof STOCKS_BASE_BY_ADR`, un nom d index.html, TOUJOURS indefini dans app.html. Idem pour le Buy a trois sauts (ligne
@@ -63,7 +63,7 @@ if (typeof R.raisonSansBuy === 'function') {
   ok(R.raisonSansBuy(null) && R.raisonSansBuy(null).code === 'NON_COTEE', 'verdict absent : la raison generique, jamais un plantage');
 }
 /* 2026-10-26 : + `refusServi: l.achatRefus` (la cause lue par le serveur, pool-lanceur-taxe.js ; banc test-pool-lanceur-taxe-20261026) */
-ok(/const raisonSb = raisonSansBuy\(vR, \{ liqOk, liqMin: LIQ_MIN_BUY_USD, refusServi: l\.achatRefus \}\) \|\| raisonSansBuy\(null\);\r?\n\s+const raison = '<p class="note trRaison">' \+ enTexte\(raisonSb\.phrase\) \+ '<\/p>';/.test(html)
+ok(/const raisonSb = raisonSansBuy\(vR, \{ liqOk, liqMin: LIQ_MIN_BUY_USD, refusServi: l\.achatRefus \}\) \|\| raisonSansBuy\(null\);\r?\n(\s+\/\*[^]*?\*\/\n)?\s+const raisonV4 = liqOk && !l\.achatRefus && vR\.achetableIci && actionRegistre && typeof raisonV4Recensement === 'function' \? raisonV4Recensement\(l\.adr\) : null;\r?\n\s+const raison = '<p class="note trRaison">' \+ enTexte\(raisonV4 \|\| raisonSb\.phrase\) \+ '<\/p>'[^\n]*;/.test(html)
   && /import \{ verdictRoutage, phraseRoutage, raisonSansBuy \} from '\.\/routage\.js';/.test(html)
   && !/No buy: its pool cannot be quoted \(empty, or a third-party hook that taxes resale\)\.<\/(?:span|p)>';/.test(html),
   'app.html : la note sans Buy du Market vient de raisonSansBuy(vR) — plus de phrase fixe ecrite pour toutes les lignes');

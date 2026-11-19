@@ -76,7 +76,9 @@ cas('⛔⛔ Buy ne s affiche que si le chemin in-app peut aboutir', () => {
    *   ⚠️ CE QUI N A PAS ETE AFFAIBLI : la source du drapeau reste exigee, donc on ne peut pas
    *     satisfaire ce test en ecrivant `aBuy.hidden = false` — ni en rendant le module permissif,
    *     puisque les quatre cas ci-dessous incluent un temoin POSITIF. */
-  assert.ok(/aBuy\.hidden = !vRoutage\.achetableIci;/.test(nu),
+  /* 2026-11-19 (owner's go): the verdict still drives it; a registry stock ALSO needs the daily census to pass its v4 pool
+   *   (achatV4Recense, stock-copy.js v4BuyPassesCensus) — an added condition that can only HIDE the button, never show it. */
+  assert.ok(/aBuy\.hidden = !vRoutage\.achetableIci( \|\| \(ACTIONS_PAR_ADR\.has\(String\(adr \|\| ''\)\.toLowerCase\(\)\) && !achatV4Recense\(adr\)\))?;/.test(nu),
     'la visibilite de Buy n est plus pilotee par le verdict de routage : le bouton peut revenir sur '
     + 'des marches ou l echange in-app ne peut pas s ouvrir');
   /* ⛔ L ENTREE DU VERDICT EST EXIGEE LIGNE PAR LIGNE, ET PAS DANS L APPEL. L objet est construit

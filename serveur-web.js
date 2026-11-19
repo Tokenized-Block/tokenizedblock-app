@@ -56,6 +56,8 @@ import { coterVenueCL, venuesServies, lireCodeQuoteurNouvelle, overrideQuoteur }
 import { STABLES_NEUVE, verdictStableNeuve, STABLE_NEUVE_MAX_MS, STABLE_NEUVE_TOUR_MS } from './stables-neuve.js';
 import { QUOTEUR_AERODROME_CL as QUOTEUR_AERODROME_CL_LIQ } from './rolls-en-action.js';
 import { estDeviseConnue } from './pool-sans-hook.js';
+/* 2026-11-19 : the daily stock census (units + pools judged by the route pass code), served read-only at /api/actions/recensement */
+import { runStockCensus, censusServed, censusFromDisk, CENSUS_PERIOD_MS } from './stock-census.js';
 /* le rail fiat->Base : validation pure + transport, et la signature isolee dans son propre module */
 import { etatCdp, validerDemande, urlOnramp, creerSession, lireOptionsAchat, corpsReponseOptions, CHEMIN_OPTIONS_ACHAT } from './onramp-session.js';
 /* le post grave, demande a X depuis ICI — jamais par un script dans la page du visiteur */
@@ -1142,6 +1144,54 @@ async function mesurerStablesNeuve() {
 function venueStableServie(a) { return stablesNeuve.get(String(a || '').toLowerCase()) || null; }
 setTimeout(() => { void mesurerStablesNeuve(); }, 45000).unref?.();
 setInterval(() => { void mesurerStablesNeuve(); }, STABLE_NEUVE_TOUR_MS).unref?.();
+
+/* ══ 2026-11-19 — THE DAILY STOCK CENSUS (stock-census.js), owner's go item 3 ══════════════════════════════════════════════════════
+ *   Once a day: every registry stock and every display-only stock, totalSupply + decimals, then its USDC pools on both Aerodrome
+ *   factories and its measured v4 keys, quoted at a block pinned 10 under the head and judged by THE route pass's code
+ *   (coterVenueCL / coterVenueV4 / verdictVenue). Stored next to actions-chaine.json, served READ-ONLY at /api/actions/recensement.
+ *   ⛔ It enables nothing: a display-only stock that gets units and a passing pool is listed in summary.newlyEligible; Buy stays a
+ *   human decision (a commit to paires.js). A pass that fails keeps the census before it (served `stale` past 36 h). */
+let recensementActions = null;
+let recensementEnVol = false;
+function fichierRecensement() {
+  const dir = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
+  return dir ? join(dir, 'actions-recensement.json') : null;
+}
+try {
+  const f = fichierRecensement();
+  if (f && existsSync(f)) recensementActions = censusFromDisk(JSON.parse(readFileSync(f, 'utf8')));
+  if (recensementActions) console.log('[census] disk: ' + recensementActions.records.length + ' stock(s), read ' + new Date(recensementActions.t).toISOString());
+} catch (e) { console.log('[census] disk unread: ' + String((e && e.message) || e).slice(0, 120)); }
+async function recenserActions() {
+  if (recensementEnVol) return;
+  recensementEnVol = true;
+  try {
+    const bloc = parseInt(await rpcRails('eth_blockNumber', []), 16) - 10;
+    if (!(Number.isSafeInteger(bloc) && bloc > 0)) return;
+    const tag = '0x' + bloc.toString(16);
+    if (codeQuoteurLiq === null) codeQuoteurLiq = await lireCodeQuoteurNouvelle(rpcServeur);
+    const appel = (to, data) => rpcRails('eth_call', [{ to, data }, tag]);
+    const quoteur = String(QUOTEUR_AERODROME_CL_LIQ).toLowerCase();
+    /* without the patched quoter code the newer factory is NOT quoted: its venue reads NON_MESURE (said), never a guess */
+    const appelDevis = (to, data) => (String(to).toLowerCase() === quoteur
+      ? (codeQuoteurLiq ? rpcRails('eth_call', [{ to, data }, tag, overrideQuoteur(codeQuoteurLiq)]) : Promise.reject(new Error('quoter code not read')))
+      : appel(to, data));
+    const c = await runStockCensus({ appel, appelDevis, cachePools: poolsActionsCache, bloc, pause: 150 });
+    recensementActions = c;
+    const f = fichierRecensement();
+    if (f) { try { writeFileSync(f + '.tmp', JSON.stringify(c)); renameSync(f + '.tmp', f); } catch (e) { console.log('[census] disk write failed: ' + e.message); } }
+    const s = c.summary;
+    console.log('[census] ' + s.total + ' stock(s) at block ' + bloc + ' · ' + s.passes.length + ' pass · ' + s.registryFailsToday.length + ' registry stock(s) fail today · '
+      + s.notMeasured.length + ' not measured · newly eligible: ' + (s.newlyEligible.join(', ') || 'none'));
+  } catch (e) { console.log('[census] pass interrupted: ' + String((e && e.message) || e).slice(0, 120)); }
+  finally { recensementEnVol = false; }
+}
+if (process.env.TB_SONDES !== '0' && !ESSAI_SRV.actif) {
+  /* first pass 3 min after start-up only when the stored census is missing or older than a day; then once a day */
+  const ageRec = recensementActions ? Date.now() - recensementActions.t : Infinity;
+  setTimeout(() => { void recenserActions(); }, ageRec >= CENSUS_PERIOD_MS ? 180000 : CENSUS_PERIOD_MS - ageRec).unref?.();
+  setInterval(() => { void recenserActions(); }, CENSUS_PERIOD_MS).unref?.();
+}
 
 async function alternativeAerodrome(jeton, famille) {
   const cle = String(jeton || '').toLowerCase();
@@ -6399,6 +6449,8 @@ const SERVIS = [
   /* 2026-10-04 : l etat des devises de paire (born / not_born / not_read) et LA regle de l ecran qui grise (importe par app.html :
    *   absent d ici = 404 = app morte). Sa seule dependance, keccak.js, est deja servie plus haut. */
   'etat-paires.js',
+  /* 2026-11-19 : the per-stock census copy (pure, no import), imported by paires.js and app.html: absent here = 404 = Market card dead */
+  'stock-copy.js',
   /* 2026-10-04 : deployer-blockskins.html proposait AU WALLET CONNECTE le deploiement standalone de BlockSkins v3.
    * 2026-11-12: RETIRED, deliberately NOT served any more (same rule as economie-v2-deploiement.js): BlockSkins.sol is now a router
    *   game, deployed as step S of the economy pack (deployer-economie-v2.html). The standalone v3 creation frozen in
@@ -8285,6 +8337,13 @@ function traiterRequete(req, res) {
    * ⛔ RIEN N EST SIGNE ICI : la reponse porte des appels NON SIGNES, construits par les planificateurs de l app. Le wallet
    *   de l agent les signe, dans l ordre de `aSigner`. Le budget ne se compte qu AU MOMENT DU RESEAU. */
   /* 2026-10-27 — la mesure servie des stables 'aero-new' (stables-neuve.js), pour la carte du Wallet : lecture de la Map, aucun reseau */
+  /* 2026-11-19 — the daily stock census (stock-census.js), READ-ONLY: the Map in memory, no network, GET only */
+  if (chemin === '/api/actions/recensement') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', allow: 'GET' }); res.end(JSON.stringify({ etat: 'REFUSE', pourquoi: 'GET only' })); return; }
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : JSON.stringify(censusServed(recensementActions)));
+    return;
+  }
   if (chemin === '/api/stables-neuve') {
     const lignes = [...STABLES_NEUVE].map(([adr, s]) => {
       const r = stablesNeuve.get(adr);
