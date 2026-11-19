@@ -3605,10 +3605,11 @@ details[open] > summary::before{transform:rotate(90deg)}
       <label class="champ">Your country (2 letters)<input id="wfPays" maxlength="2" autocomplete="off" spellcheck="false" placeholder="FR" style="text-transform:uppercase"></label>
       <p class="titre" style="font-size:1em;margin-top:12px">Buy with a card or a bank</p>
       <div id="wfAchat"><p class="note">Reading…</p></div>
-      <p class="titre" style="font-size:1em;margin-top:12px">Stablecoins in a local currency</p>
+      <!-- Phil 2026-11-19: "remove this, it does not work" — the local stablecoins and the measured-not-routed list are hidden -->
+      <div hidden><p class="titre" style="font-size:1em;margin-top:12px">Stablecoins in a local currency</p>
       <div id="wfLocales"></div>
       <p class="titre" style="font-size:1em;margin-top:12px">Measured, not routed yet</p>
-      <ul class="wListe" id="wfAVenir"></ul>
+      <ul class="wListe" id="wfAVenir"></ul></div>
       <p class="note" id="wfEtat" role="status"></p>
     </div>
 
@@ -3847,7 +3848,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game556" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game557" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4777,7 +4778,8 @@ details[open] > summary::before{transform:rotate(90deg)}
   <!-- 2026-10-31 (TAM phase C) : l onglet TAM. Le contenu est peint par tam-onglet.js a la premiere ouverture (ouvrirTam). -->
 <section class="volet" id="v-tam" aria-label="TAM math art">
   <div id="tamRacine"><p class="note">Loading…</p></div></section>
-<section class="volet" id="v-bridge" aria-label="Bridge">
+<!-- Phil 2026-11-19: "remove this, it duplicates" — the Bridge section under the Wallet is hidden (Swap and Fund live in the Wallet) -->
+<section class="volet" id="v-bridge" aria-label="Bridge" hidden>
     <div class="carte">
       <p class="titre">Bridge</p>
       <p class="sous">Move value through a <b>Bridge block</b> hub — not a naked external Dex.
@@ -34448,7 +34450,7 @@ async function peindreVaultWallet() {
     bp.append(HV.etapes(document, HV.etapesPaiement({ wallet: pour, locked: w ? w.locked : 0n, need, unlockAt: w ? w.unlockAt : 0n, minCommit: regle ? regle.MIN_COMMIT : null,
       maintenant, mien: w ? w.mien : 0n, finSemaine: fin, semaineNo: ep, accesUsd: regle ? regle.ACCESS_USD : null, fmt: EP.fmt, fenetreJours: regle ? Math.round(Number(regle.CLAIM_WINDOW) / 86400) : null }), 'How you get paid'));
     const bj = bloc('hvJeu', 'play');
-    bj.append(mk('p', 'hvTitreBloc', 'Play this week'), mk('p', 'hvDetail', 'from hearts and TAM art'));
+    bj.append(mk('p', 'hvTitreBloc', 'Play this week'), mk('p', 'hvDetail', 'counts now: hearts and TAM art · coming with the new holders vault: the $1 skin and Game of Life entries from 2 December, then rolls, the Week pass and slots'));
     const rang = (cle, k, v, p, txt) => { const d = mk('div', 'hvRang'); d.dataset.l = cle; d.append(tete(k, v), HV.barre(document, { pct: p, role: 'meter', etiquette: k, texte: txt })); bj.append(d); };
     if (w) rang('play-mine', 'You', EP.fmt(w.mien) + ' TBLOCK', HV.pct(w.mien, jeu), EP.fmt(w.mien) + ' TBLOCK, ' + HV.pct(w.mien, jeu) + '% of this week’s play');
     rang('play-all', 'All players', EP.fmt(jeu) + ' TBLOCK' + (joueurs === null ? '' : ' · ' + joueurs + (joueurs === 1 ? ' wallet' : ' wallets') + ' gave a heart'), jeu > 0n ? 100 : 0, EP.fmt(jeu) + ' TBLOCK in all this week');
