@@ -3823,7 +3823,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game546" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game547" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -37512,6 +37512,9 @@ async function verifierVersion() {
     const r = await fetch('/sante', { cache: 'no-store' });
     const d = await r.json();
     if (!d || typeof d.build !== 'string' || d.build === BUILD_PAGE) return;
+    /* 2026-11-19 (Grok: the banner stayed after Ctrl+F5): right after a deploy, the page and /sante can come from two instances during the
+     *   rollover; a page NEWER than the instance answering /sante is not stale. Same build family: offer a reload only for a higher game number. */
+    { const n = (x) => { const m = /-game(\d+)$/.exec(String(x)); return m ? Number(m[1]) : null; }; const np = n(BUILD_PAGE), ns = n(d.build); if (np !== null && ns !== null && ns <= np) return; }
     if ($('#vNouvelle')) return;
     const b = document.createElement('div');
     b.id = 'vNouvelle';
