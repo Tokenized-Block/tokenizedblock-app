@@ -131,6 +131,8 @@ function monde(liste, { moi = MOI } = {}) {
     nomSkin: S.nomSkin, texteSkin: S.texteSkin, detailSkin: S.detailSkin, cleSkin: S.cleSkin, /* game390: the skin's app-wide name, rows keyed by contract + token id */
     /* 2026-11-19: bcActionMarche checks the contract's sale rules (SALE_FEE_BPS, MAX_AUCTION) read on chain ; the room's credits cache */
     bcReglesSkin: async () => ({ etat: 'LU', feeBps: S.SKIN_FRAIS_BPS, maxAuction: S.SKIN_ENCHERE_MAX_S }), SKIN_FRAIS_BPS: S.SKIN_FRAIS_BPS, appelCredit: S.appelCredit, salle: {},
+    /* 2026-11-19: a stock price's USD estimate (bcUsdSkin, bcCleUsd in the row key) — this bench lists ETH / USDC only: nothing added */
+    bcCleUsd: () => '', bcUsdSkin: () => '',
   };
   vm.createContext(ctx);
   vm.runInContext([SRC.bcEl, SRC.jb, SRC.bcMontantSkin, SRC.bcDureeSkin, SRC.bcPastilleSkin, SRC.bcFormVendreSkin, SRC.bcLigneSkin, SRC.skmPouls, SRC.skmLigne, SRC.skmPeindreListe,
@@ -231,7 +233,8 @@ if (!process.env.TB_SKO_SANS_MUTANTS) {
     ['app', 'le Market montre un autre prix sur Buy', "if (g.genre === 'ACHETER') bouton(g.libelle + ' · ' + bcMontantSkin(s.prix, s.devise), 'ACHETER');", "if (g.genre === 'ACHETER') bouton(g.libelle + ' · ' + bcMontantSkin(BigInt(s.prix) + 1000n, s.devise), 'ACHETER');"],
     ['app', 'le statut prix fixe montre l offre', "if (st === 'FIXE') statut.textContent = 'For sale · ' + bcMontantSkin(s.prix, s.devise)", "if (st === 'FIXE') statut.textContent = 'For sale · ' + bcMontantSkin(s.offre, s.devise)"],
     ['app', 'le clic Buy envoie une autre skin que celle montree', "const bouton = (texte, genre, x) => { const b = bcEl('button', { type: 'button', cls: 'bouton sec', text: texte }); b.addEventListener('click', () => void bcActionMarche(genre, s, x)); gestes.append(b); return b; };", "const bouton = (texte, genre, x) => { const b = bcEl('button', { type: 'button', cls: 'bouton sec', text: texte }); b.addEventListener('click', () => void bcActionMarche(genre, { ...s, prix: BigInt(s.prix) * 2n }, x)); gestes.append(b); return b; };"],
-    ['app', 'montants coupes a 8 decimales (bcUnites)', 'return d ? brutVersTexteSkin(BigInt(brut), d.dec) + \' \' + d.sym', "return d ? bcUnites(brut, d.dec) + ' ' + d.sym"],
+    /* 2026-11-19: bcMontantSkin now appends a stock's USD estimate; the exact-amount line is the same guard */
+    ['app', 'montants coupes a 8 decimales (bcUnites)', "return brutVersTexteSkin(BigInt(brut), d.dec) + ' ' + d.sym", "return bcUnites(brut, d.dec) + ' ' + d.sym"],
     ['app', 'le Market dit une autre phrase', "  jb('skmEtat', texteMarcheSkins(skm.liste, moi));", "  jb('skmEtat', 'Nothing listed yet.');"],
     ['app', 'le Market ne peint pas sa phrase', "  jb('skmEtat', texteMarcheSkins(skm.liste, moi));\n", ''],
     ['app', 'le Market peint une autre liste', 'const vues = ordonnerSkins(filtrerSkins(skm.liste, skm.filtre, moi, t), t).slice(0, 60);', 'const vues = ordonnerSkins(filtrerSkins(skm.liste.slice(1), skm.filtre, moi, t), t).slice(0, 60);'],

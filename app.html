@@ -7491,7 +7491,7 @@ function salleLignes(zone, skins, moi, t) {
   const offertesCle = Object.keys(bcDevisesOffertes()).join(','), enfants = [];
   for (const s of skins) {
     /* game390: a row is kept by its skin's contract AND token id (two contracts both have a token 1) */
-    const id = cleSkin(s), cle = cleLigneSkin(s, moi, t) + '|' + offertesCle, ancien = salle.lignes.get(zone.id + id);
+    const id = cleSkin(s), cle = cleLigneSkin(s, moi, t) + '|' + offertesCle + '|' + bcCleUsd(s.devise), ancien = salle.lignes.get(zone.id + id);
     const occupe = !!ancien && (ancien.el.contains(document.activeElement) || [...ancien.el.querySelectorAll('input')].some((i) => i.value && i.value !== i.defaultValue));
     const garder = !!ancien && (occupe || ancien.cle === cle);
     const el = garder ? ancien.el : skmLigne(s, moi, t);
@@ -32306,8 +32306,34 @@ function bcTexteDevisesOffertes() {
  *   bcUnites coupait a 8 decimales sans le dire : un prix de 0.123456789 ETH s affichait 0.12345678 ETH pendant que le wallet en payait plus */
 function bcMontantSkin(brut, devise) {
   const d = bcDevisesSkin()[String(devise).toLowerCase()];
-  return d ? brutVersTexteSkin(BigInt(brut), d.dec) + ' ' + d.sym : String(brut) + ' units of ' + court(devise);
+  if (!d) return String(brut) + ' units of ' + court(devise);
+  /* 2026-11-19: a stock amount carries its USD estimate (bcUsdSkin); guarded: some benches run this function alone */
+  const usd = typeof bcUsdSkin === 'function' ? bcUsdSkin(brut, devise) : '';
+  return brutVersTexteSkin(BigInt(brut), d.dec) + ' ' + d.sym + (usd ? ' (' + usd + ')' : '');
 }
+/* 2026-11-19 (Grok, real-wallet test: a skin at « 0.013 NVDAc » showed no dollar value; he looked up ~$154 in the Market tab) — THE USD
+ *   ESTIMATE of a stock-denominated skin amount. Source = THE Market tab's own price: marcheParAdr (GET /api/trending, prixUsd), no new
+ *   feed. Only for a stock (ETH and USDC: nothing added). A price not read says « USD not read », never a number. Labelled an estimate:
+ *   an index price, not a quote. */
+function bcPrixUsdStock(devise) {
+  const mk = marcheParAdr.get(String(devise).toLowerCase());
+  return mk && Number(mk.prixUsd) > 0 && Number.isFinite(Number(mk.prixUsd)) ? Number(mk.prixUsd) : null;
+}
+function bcTexteUsd(v) {
+  if (!(v >= 0) || !Number.isFinite(v)) return null;
+  return v >= 1 ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v > 0 ? '$' + String(Number(v.toPrecision(2))) : '$0';
+}
+function bcUsdSkin(brut, devise) {
+  const k = String(devise).toLowerCase();
+  if (DEVISES_SKIN[k]) return '';
+  const d = bcDevisesSkin()[k], p = bcPrixUsdStock(k);
+  if (!d || p === null) return 'USD not read';
+  let t = null;
+  try { t = bcTexteUsd(Number(brutVersTexteSkin(BigInt(brut), d.dec)) * p); } catch (_) { t = null; }
+  return t ? '≈ ' + t + ' estimate' : 'USD not read';
+}
+/* a row repaints when the USD price it shows changes (or arrives) */
+const bcCleUsd = (devise) => (DEVISES_SKIN[String(devise).toLowerCase()] ? '' : String(bcPrixUsdStock(devise)));
 function bcDureeSkin(s) {
   const n = Math.max(0, Math.floor(Number(s)));
   return n >= 86400 ? Math.floor(n / 86400) + ' d ' + Math.floor((n % 86400) / 3600) + ' h' : n >= 3600 ? Math.floor(n / 3600) + ' h ' + Math.floor((n % 3600) / 60) + ' min' : Math.max(1, Math.ceil(n / 60)) + ' min';
@@ -32420,11 +32446,23 @@ function bcFormVendreSkin(s, texteVente) {
   for (const [lib, sec] of BC_DUREES_ENCHERE) duree.append(bcEl('option', { value: String(sec), text: lib }));
   duree.value = '86400';
   const lire = () => { const d = offertes[dev.value]; if (!d) throw new Error('choose a currency this market accepts'); return { devise: dev.value, brut: montantVersBrut(prix.value, d.dec), duree: BigInt(duree.value) }; };
+  /* 2026-11-19: next to the price, its USD estimate when the currency is a stock (bcUsdSkin: the Market tab's price; « USD not read »
+   *   when it was not read). Empty field: the estimate of 1 unit. Nothing for ETH / USDC, nothing for an amount that does not parse. */
+  const usd = bcEl('span', { cls: 'note bcUsdPrix', 'aria-live': 'polite' });
+  const majUsd = () => {
+    const d = offertes[dev.value];
+    if (!d || DEVISES_SKIN[dev.value]) { usd.textContent = ''; return; }
+    if (!String(prix.value).trim()) { const u = bcUsdSkin(10n ** BigInt(d.dec), dev.value); usd.textContent = u === 'USD not read' ? u : u.replace(' estimate', '') + ' per 1 ' + d.sym + ' (estimate)'; return; }
+    let b = null; try { b = montantVersBrut(prix.value, d.dec); } catch (_) { b = null; }
+    usd.textContent = b === null ? '' : bcUsdSkin(b, dev.value);
+  };
+  prix.addEventListener('input', majUsd); dev.addEventListener('change', majUsd);
   const vendre = (genre) => { let x; try { x = lire(); } catch (e) { prix.setCustomValidity(String(e.message)); prix.reportValidity(); return; } prix.setCustomValidity(''); void bcActionMarche(genre, s, x); };
   /* Phil 2026-10-18 : « Sell at a price » / « Start an auction » */
   const bv = bcEl('button', { type: 'button', cls: 'bouton sec', text: texteVente }), be = bcEl('button', { type: 'button', cls: 'bouton sec', text: 'Start an auction' });
   bv.addEventListener('click', () => vendre('VENDRE')); be.addEventListener('click', () => vendre('ENCHERE'));
-  return bcEl('div', { cls: 'bcVendre' }, [prix, dev, duree, bv, be]);
+  majUsd();
+  return bcEl('div', { cls: 'bcVendre' }, [prix, usd, dev, duree, bv, be]);
 }
 /* ══ LA SECTION SKINS DE L ONGLET MARKET (Phil 2026-10-23 : « build the market for skins and the auctions » ; « je ne vois pas de
  *   market »). CHAQUE skin du contrat, lue par lireSkins (totalSupply + pages de 100 : 1 + ceil(n/100) eth_call par lecture, jamais un
@@ -32492,7 +32530,7 @@ function skmPeindreListe() {
   const lignes = new Map(), enfants = [];
   for (const s of vues) {
     /* game390: a row is kept by its skin's contract AND token id (cleSkin: two contracts both have a token 1) */
-    const id = String(s.tokenId), k = cleSkin(s), cle = cleLigneSkin(s, moi, t) + '|' + offertesCle, ancien = skm.lignes.get(k);
+    const id = String(s.tokenId), k = cleSkin(s), cle = cleLigneSkin(s, moi, t) + '|' + offertesCle + '|' + bcCleUsd(s.devise), ancien = skm.lignes.get(k);
     /* une ligne ou l on tape (focus, ou un prix / une offre ecrits) n est pas repeinte : sa cle reste l ancienne, elle le sera ensuite */
     const occupe = !!ancien && (ancien.el.contains(document.activeElement) || [...ancien.el.querySelectorAll('input')].some((i) => i.value && i.value !== i.defaultValue));
     const garder = !!ancien && (ancien.cle === cle || occupe);
