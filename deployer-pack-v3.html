@@ -1,0 +1,268 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Deploy the holders vault V3</title>
+<!--
+  Holders vault V3 pack (plan 2026-11-19). Offers the UNSIGNED deploy of seven contracts to the CONNECTED wallet, one signature per step,
+  in order, at the nonces FROZEN in the record: TAM art (N), Skins (N+1), Life entry $2 (N+2), Life revive $1 (N+3), the holders vault
+  (N+4), the weekly lock rewards (N+5), the claim guarantee (N+6).
+  ⛔ The data is EXACTLY economie-v3-pack-deploiement.js (contracts/preparer-deploiement-pack-v3.mjs). The page recomputes, IN THE PAGE,
+     the sha256 of every step's template and of every step's full creation bytes, and the pack sha256; any mismatch = nothing offered.
+     A TEST FIXTURE record, or one that pins a PROVISIONAL slot code hash, is refused.
+  ⛔ No address is typed: every pack address is the CREATE address of (deployer, nonceN + k). The vault pins the code hash of its two
+     reserved slot games, which depends on the vault's own address: so the live nonce must be EXACTLY the record's nonceN at step 1.
+     Before each signature the page re-reads the chain (network, every earlier receipt, the live nonce, no pending transaction, the two
+     slot deployers' nonces, no code at the next address); after each one it checks tx.from, the nonce, the signed data and that the
+     contract landed at its predicted address. Any difference = STOP.
+  ⛔ This page never signs: the wallet shows each creation and the owner signs it. A smart-contract wallet cannot follow the nonce chain.
+  After step 7 the page runs the same read-only checks as contracts/noter-deploiement-pack-v3.mjs and shows each line.
+-->
+<style>
+:root{--bg:#050d24;--card:#0f1d3d;--line:#1e2f57;--fg:#e9f0ff;--dim:#8ba0c9;--or:#f7a318;--ok:#3ecf8e;--ko:#ff6b6b}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:16px}
+main{max-width:760px;margin:0 auto}h1{font-size:19px}h2{font-size:15px;margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.k{color:var(--dim);flex:0 0 170px;font-size:12px}.v{flex:1;font-size:12px;word-break:break-all;min-width:0}
+@media (max-width:560px){.row{flex-direction:column;gap:2px}.k{flex:none}}
+button{width:100%;background:var(--or);color:#20160a;border:0;border-radius:8px;padding:14px;font:inherit;font-weight:700;margin-top:10px;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}.note{color:var(--dim);font-size:12px}
+a{color:var(--or);word-break:break-all}
+.etape{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.etape:first-of-type{border:0;margin:0;padding:0}
+.st{font-weight:700}.st.ok{color:var(--ok)}.st.ko{color:var(--ko)}.warn{color:var(--ko);font-weight:700}
+.ln{font-size:12px;padding:2px 0}.ln.ok{color:var(--ok)}.ln.ko{color:var(--ko)}
+</style>
+<main>
+<h1>Deploy the holders vault V3 (Base)</h1>
+<p class="note">Seven contracts, seven signatures, ONE wallet, consecutive nonces fixed in advance. First the four games that pay the
+new vault (TAM art and Skins through the TBLOCK payment router, the Life entry and the Life revive at the hearts' price), each built with
+the vault address PREDICTED at nonce N+4; then the vault, which lists those four games and reserves two places for games that come later
+(each with the exact code it will accept); then the weekly lock rewards and the claim guarantee, built on the vault.</p>
+<div class="card" id="rec"><span class="note">Loading the frozen record…</span></div>
+<!-- optional step 0 (owner decision 2026-11-19): the vault's NEW hearts contest, through the CREATE2 deployer, any wallet, before or
+     after the seven steps (the vault only stores its address). Shown only when the record carries a contest. -->
+<div class="card" id="contest" hidden>
+  <h2>Step 0 (optional, any wallet): the weekly hearts contest</h2>
+  <div id="contestInfo"></div>
+  <button id="contestGo" disabled>Deploy the hearts contest (sign in the wallet)</button>
+  <div id="contestState" class="note" style="margin-top:10px"></div>
+</div>
+<div class="card" id="steps"></div>
+<div class="card">
+  <button id="connect" disabled>Connect wallet</button>
+  <button id="go" disabled>Sign the next step</button>
+  <div id="state" class="note" style="margin-top:10px"></div>
+</div>
+<div class="card" id="verif" hidden><h2>After step 7: read-only checks</h2><div id="lines"></div></div>
+<!-- the two reserved games, after the pack: ANY wallet sends each one's frozen deploy to the deterministic CREATE2 deployer (value 0),
+     then anyone arms the slot. Built and judged by pack-v3.js slotSuivant / controleSlot; this card only shows and asks the wallet. -->
+<div class="card" id="slots">
+  <h2>After the pack: the two reserved games</h2>
+  <p class="note">Each game is sent, unchanged, to the deterministic deployer, which can only create it at its reserved address. Any
+  wallet can send it. Then anyone arms the slot: the holders vault checks the code is exactly the pinned one, and the game counts at once.</p>
+  <div id="slotInfo"></div>
+  <button id="slotConnect" disabled>Connect a wallet (any)</button>
+  <button id="slot0" disabled>Slot 1</button>
+  <button id="slot1" disabled>Slot 2</button>
+  <div id="slotState" class="note" style="margin-top:10px"></div>
+</div>
+</main>
+<script type="module">
+import { LETTRES, PRODUIT, integrite, adressesPack, creationEtape, sha256Hex, etapeSuivante, controleEtape, verifierPack, slotSuivant, controleSlot, donneesSlot,
+  contestSuivant, controleContest, donneesContest } from './pack-v3.js';
+const $ = (s) => document.querySelector(s);
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const row = (k, v) => '<div class="row"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>';
+const lien = (h) => '<a href="https://basescan.org/tx/' + esc(h) + '" target="_blank" rel="noopener">' + esc(h) + '</a>';
+const warn = (s) => '<span class="warn">' + esc(s) + '</span>';
+let D = null;
+try { ({ PACK_V3: D } = await import('./economie-v3-pack-deploiement.js')); } catch (_) { D = null; }
+let acct = null, etat = { hashes: [] }, pred = null, recalc = [];
+const rpc = (method, params) => window.ethereum.request({ method, params });
+const cle = () => 'pack-v3:' + (D && D.sha256Pack) + ':' + acct;
+function charger() { try { const j = JSON.parse(localStorage.getItem(cle()) || 'null'); if (j && Array.isArray(j.hashes)) etat = { hashes: j.hashes }; } catch (_) {} }
+function garder() { try { localStorage.setItem(cle(), JSON.stringify(etat)); } catch (_) {} }
+const val = (v) => (typeof v === 'string' && v[0] === '@') ? pred[v.slice(1)] + ' = ' + PRODUIT[v.slice(1)] + ' (predicted)'
+  : Array.isArray(v) ? v.map(val).join(' , ') : (v && typeof v === 'object') ? JSON.stringify(v) : v;
+
+function dessinerEtapes() {
+  $('#steps').innerHTML = '<h2>What each signature deploys</h2>' + D.etapes.map((e, k) => {
+    const h = etat.hashes[k];
+    const st = h ? '<span class="st ok">sent · ' + lien(h) + '</span>' : '<span class="st">not signed</span>';
+    const rc = recalc[k];
+    const cfg = Object.entries(e.config).filter(([c]) => c !== 'reserved').map(([c, v]) => row(c, val(v))).join('')
+      + (e.config.reserved ? e.config.reserved.map((s, i) => row('reserved slot ' + (i + 1), D.slots[i].nom + ' at ' + s.adresse + ' · ' + (s.direct ? 'direct' : 'router') + ' game · code hash ' + s.codehash)).join('') : '');
+    return '<div class="etape"><b>' + (k + 1) + '. ' + esc(PRODUIT[e.lettre]) + '</b> · nonce ' + esc(BigInt(D.nonceN) + BigInt(k)) + ' (N+' + k + ') · at ' + esc(pred[e.lettre]) + '<br>' + st
+      + cfg + row('source sha256', e.sha256Source)
+      + row('creation sha256 (frozen)', e.sha256Creation)
+      + row('creation sha256 (this page)', rc ? (rc === e.sha256Creation ? rc + ' · match' : rc + ' · MISMATCH') : 'computing…')
+      + row('creation size', e.octetsCreation + ' bytes') + '</div>';
+  }).join('');
+}
+
+if (!D) {
+  $('#rec').innerHTML = warn('No deploy record here yet: nothing can be signed until the pack is prepared at the live nonce, with the FINAL code hashes of the two reserved games.');
+} else {
+  pred = adressesPack(D);
+  const faux = await integrite(D);
+  recalc = await Promise.all(D.etapes.map((_, k) => sha256Hex(creationEtape(D, k, pred)).catch(() => null)));
+  const ecarts = recalc.map((h, k) => (h === D.etapes[k].sha256Creation ? null : k + 1)).filter(Boolean);
+  const bloque = D.fixtureDeTest || D.provisoire || faux.length || ecarts.length || D.etapes.length !== LETTRES.length;
+  $('#rec').innerHTML = '<h2>Frozen record</h2>'
+    + (D.fixtureDeTest ? '<p class="warn">TEST FIXTURE: never sign this.</p>' : '')
+    + (D.provisoire ? '<p class="warn">The code hashes of the two reserved games are PROVISIONAL (their contracts are still under review): never sign this.</p>' : '')
+    + row('integrity', faux.length ? 'MISMATCH: ' + faux.join(', ') : 'OK (sha256 of the seven templates, the seven creations and the pack, and the wiring)')
+    + row('creations recomputed here', ecarts.length ? 'MISMATCH at step ' + ecarts.join(', ') : 'all seven match their frozen sha256')
+    + row('pack sha256', D.sha256Pack) + row('deployer (only wallet allowed)', D.deployeur)
+    + row('first nonce (frozen)', D.nonceN + ' · read live at block ' + D.lu.bloc + '. The vault address and both reserved slot addresses follow from it: if this wallet has sent ANY transaction since, the page refuses (the live nonce is read before each step) and the pack must be prepared again at the new nonce.')
+    + row('compiler', D.compilateur) + row('generated', D.genereLe)
+    + row('first week paid', 'week ' + D.parametres.startEpoch + ' of the hearts, the week running now (it began 2026-11-18 00:00 UTC). Every step must be mined BEFORE 2026-11-25 00:00 UTC: after that the vault refuses to start in a past week.')
+    + D.slots.map((s, i) => row('reserved slot ' + (i + 1), s.nom + ' · at ' + s.adresse + ' = CREATE2 of the deterministic deployer ' + s.deployeur
+      + ' with salt ' + s.salt + ' and init code keccak ' + s.initcodeHash + ' · runtime code hash ' + s.codehash
+      + '. The address pins the whole init code (constructor, ports, storage): only these exact bytes can ever land there, sent by any wallet.')).join('')
+    + row('existing contracts (read only)', Object.entries(D.existants).map(([k, v]) => k + ' ' + v).join(' · '));
+  dessinerEtapes();
+  $('#connect').disabled = !!bloque;
+  if (bloque) $('#state').innerHTML = warn('Nothing is offered: ' + [D.fixtureDeTest && 'test fixture', D.provisoire && 'provisional slot code hashes', faux.length && 'integrity', ecarts.length && 'creation sha256'].filter(Boolean).join(', ') + '.');
+}
+
+async function rafraichir() {
+  const r = await etapeSuivante(D, rpc, acct, etat);
+  dessinerEtapes();
+  if (r.pret) {
+    $('#go').disabled = false;
+    $('#go').textContent = (r.k + 1) + '. Deploy ' + PRODUIT[D.etapes[r.k].lettre] + ' (sign in the wallet, nonce ' + BigInt(r.nonce) + ')';
+    $('#state').innerHTML = 'Ready: step ' + (r.k + 1) + ' lands at ' + esc(r.attendu) + ' · creation sha256 ' + esc(r.sha256) + ' (recomputed now). Send nothing else from this wallet until step 7.';
+  } else {
+    $('#go').disabled = true;
+    $('#state').innerHTML = r.arret ? warn(r.raison) : esc(r.raison);
+  }
+  if (r.fini) await verifierFin();
+  return r;
+}
+
+$('#connect').onclick = async () => {
+  if (!window.ethereum) { $('#state').textContent = 'No wallet in this browser.'; return; }
+  try { [acct] = await rpc('eth_requestAccounts', []); acct = String(acct).toLowerCase(); } catch (e) { $('#state').textContent = 'Wallet refused: ' + (e.message || e); return; }
+  const code = await rpc('eth_getCode', [acct, 'latest']).catch(() => null);
+  if (code === null || (code !== '0x' && code !== '0x0')) { $('#state').innerHTML = warn('This wallet has contract code (smart wallet or delegated account): it cannot follow the CREATE nonce chain. Use the plain wallet named in the record.'); return; }
+  charger();
+  await rafraichir();
+};
+
+async function receipt(h) {
+  for (let i = 0; i < 120; i++) { const r = await rpc('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await new Promise((o) => setTimeout(o, 2000)); }
+  return null;
+}
+
+$('#go').onclick = async () => {
+  $('#go').disabled = true;
+  const [now] = await rpc('eth_accounts', []).catch(() => []);
+  if (String(now || '').toLowerCase() !== acct) { $('#state').innerHTML = warn('The wallet account changed: connect again.'); return; }
+  const r = await rafraichir(); /* fresh chain reads and a fresh sha256 right before the wallet opens */
+  if (!r.pret) return;
+  $('#go').disabled = true;
+  let h;
+  try { h = await rpc('eth_sendTransaction', [{ from: acct, data: r.data, nonce: r.nonce }]); }
+  catch (e) { $('#state').textContent = 'Not sent: ' + (e.message || e); $('#go').disabled = false; return; }
+  etat.hashes = [...etat.hashes, String(h).toLowerCase()]; garder();
+  $('#state').innerHTML = esc(PRODUIT[D.etapes[r.k].lettre]) + ' sent: ' + lien(h) + ' · waiting for the receipt…';
+  const recu = await receipt(h);
+  if (!recu) { $('#state').innerHTML += '<br>' + warn('No receipt yet: check Basescan, then reload this page (progress is kept).'); return; }
+  const t = await rpc('eth_getTransactionByHash', [h]).catch(() => null);
+  const ko = controleEtape(D, r.k, t, recu);
+  if (ko.length) { $('#state').innerHTML = warn('STOP at step ' + (r.k + 1) + ': ' + ko.join(' · ')); dessinerEtapes(); return; }
+  await rafraichir();
+};
+
+async function verifierFin() {
+  $('#verif').hidden = false;
+  const res = await verifierPack(D, etat.hashes, rpc);
+  $('#lines').innerHTML = res.lignes.map((l) => '<div class="ln ' + (l.ok ? 'ok' : 'ko') + '">' + (l.ok ? 'ok ' : 'KO ') + esc(l.quoi) + (l.ok ? '' : ' · seen ' + esc(l.vu)) + '</div>').join('')
+    + '<p class="st ' + (res.ok ? 'ok' : 'ko') + '">' + (res.ok ? 'ALL CHECKS HOLD. Next: note the pack from a terminal (it reads the seven receipts on two nodes).' : 'NOT VERIFIED: do not announce it.') + '</p>'
+    + '<p class="note">node contracts/noter-deploiement-pack-v3.mjs ' + esc(etat.hashes.join(' ')) + '</p>';
+}
+
+/* ---------- the two reserved games (any wallet; offered only for a real, intact record) ---------- */
+let slotAcct = null;
+async function dessinerSlots() {
+  if (!D) { $('#slotInfo').innerHTML = ''; return; }
+  const lignes = await Promise.all(D.slots.map(async (s, k) => {
+    const sha = await sha256Hex(donneesSlot(s)).catch(() => null);
+    return row('slot ' + (k + 1) + ' · ' + s.nom, 'send to ' + s.deployeur + ' (value 0) · ' + (donneesSlot(s).length - 2) / 2 + ' bytes of calldata = salt ++ init code · calldata sha256 '
+      + (sha === s.calldataSha256 ? sha + ' · match' : (sha || '?') + ' · MISMATCH') + ' · lands at ' + s.adresse);
+  }));
+  $('#slotInfo').innerHTML = lignes.join('');
+  $('#slotConnect').disabled = !!(D.fixtureDeTest || D.provisoire);
+}
+async function majSlots() {
+  for (const k of [0, 1]) {
+    const p = await slotSuivant(D, rpc, k);
+    const b = $('#slot' + k);
+    b.disabled = !p.pret;
+    b.textContent = 'Slot ' + (k + 1) + ' (' + D.slots[k].nom + '): ' + (p.pret ? (p.quoi === 'deployer' ? 'deploy it (sign in the wallet)' : 'arm it (sign in the wallet)') : (p.fait ? 'armed' : 'not now'));
+    b.dataset.raison = p.pret ? '' : (p.raison || '');
+  }
+  $('#slotState').innerHTML = [0, 1].map((k) => $('#slot' + k).dataset.raison).filter(Boolean).map(esc).join('<br>');
+}
+$('#slotConnect').onclick = async () => {
+  if (!window.ethereum) { $('#slotState').textContent = 'No wallet in this browser.'; return; }
+  try { [slotAcct] = await rpc('eth_requestAccounts', []); slotAcct = String(slotAcct).toLowerCase(); } catch (e) { $('#slotState').textContent = 'Wallet refused: ' + (e.message || e); return; }
+  await majSlots();
+};
+for (const k of [0, 1]) $('#slot' + k).onclick = async () => {
+  const b = $('#slot' + k); b.disabled = true;
+  const p = await slotSuivant(D, rpc, k); /* fresh reads and a fresh sha256 right before the wallet opens */
+  if (!p.pret) { await majSlots(); return; }
+  let h;
+  try { h = await rpc('eth_sendTransaction', [{ from: slotAcct, to: p.to, data: p.data, value: '0x0' }]); }
+  catch (e) { $('#slotState').textContent = 'Not sent: ' + (e.message || e); await majSlots(); return; }
+  $('#slotState').innerHTML = 'Sent: ' + lien(h) + ' · waiting for the receipt…';
+  const recu = await receipt(h);
+  if (!recu) { $('#slotState').innerHTML += '<br>' + warn('No receipt yet: check Basescan, then reload and connect again.'); return; }
+  if (p.quoi === 'deployer') {
+    const tx = await rpc('eth_getTransactionByHash', [h]).catch(() => null);
+    const code = await rpc('eth_getCode', [D.slots[k].adresse, 'latest']).catch(() => null);
+    const ko = controleSlot(D, k, tx, recu, code);
+    if (ko.length) { $('#slotState').innerHTML = warn('STOP: ' + ko.join(' · ')) + '<br>' + lien(h); return; }
+  } else if (String(recu.status) !== '0x1') { $('#slotState').innerHTML = warn('The arm transaction failed on chain.') + '<br>' + lien(h); return; }
+  await majSlots();
+};
+if (D) await dessinerSlots();
+
+/* ---------- optional step 0: the hearts contest (any wallet) ---------- */
+async function majContest() {
+  const p = await contestSuivant(D, rpc);
+  $('#contestGo').disabled = !p.pret;
+  $('#contestState').innerHTML = p.pret ? 'Ready: lands at ' + esc(p.attendu) + ' · calldata sha256 ' + esc(p.sha256) + ' (recomputed now).' : (p.arret ? warn(p.raison) : esc(p.raison));
+  return p;
+}
+if (D && D.contest) {
+  $('#contest').hidden = false;
+  const sha = await sha256Hex(donneesContest(D)).catch(() => null);
+  $('#contestInfo').innerHTML = row('contest address', D.contest.adresse + ' = CREATE2 of ' + D.contest.deployeur + ', salt ' + D.contest.salt + ', init code keccak ' + D.contest.initcodeHash)
+    + row('the vault names it', D.existants.contest === D.contest.adresse ? 'yes (vault CONTEST = this address)' : 'NO')
+    + row('calldata sha256', sha === D.contest.calldataSha256 ? sha + ' · match' : (sha || '?') + ' · MISMATCH');
+  $('#contestGo').disabled = !!(D.fixtureDeTest || D.provisoire);
+  $('#contestGo').onclick = async () => {
+    $('#contestGo').disabled = true;
+    if (!window.ethereum) { $('#contestState').textContent = 'No wallet in this browser.'; return; }
+    let who;
+    try { [who] = await rpc('eth_requestAccounts', []); } catch (e) { $('#contestState').textContent = 'Wallet refused: ' + (e.message || e); return; }
+    const p = await majContest(); /* fresh reads and a fresh sha256 right before the wallet opens */
+    if (!p.pret) return;
+    let h;
+    try { h = await rpc('eth_sendTransaction', [{ from: String(who).toLowerCase(), to: p.to, data: p.data, value: '0x0' }]); }
+    catch (e) { $('#contestState').textContent = 'Not sent: ' + (e.message || e); await majContest(); return; }
+    $('#contestState').innerHTML = 'Sent: ' + lien(h) + ' · waiting for the receipt…';
+    const recu = await receipt(h);
+    if (!recu) { $('#contestState').innerHTML += '<br>' + warn('No receipt yet: check Basescan, then reload.'); return; }
+    const tx = await rpc('eth_getTransactionByHash', [h]).catch(() => null);
+    const code = await rpc('eth_getCode', [D.contest.adresse, 'latest']).catch(() => null);
+    const ko = controleContest(D, tx, recu, code);
+    $('#contestState').innerHTML = ko.length ? warn('STOP: ' + ko.join(' · ')) + '<br>' + lien(h) : '<span class="st ok">The hearts contest is deployed at ' + esc(D.contest.adresse) + '.</span><br>' + lien(h);
+  };
+  $('#contestState').textContent = D.fixtureDeTest || D.provisoire ? 'Not offered for this record.' : 'Any wallet: the button checks the chain, then asks the wallet.';
+}
+</script>
