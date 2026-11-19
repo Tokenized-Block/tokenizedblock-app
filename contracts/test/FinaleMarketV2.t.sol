@@ -167,12 +167,12 @@ contract FinaleMarketV2Test is Test {
         m.roll(de2); assertEq(m.carry(), 2 * min); assertEq(t.balanceOf(address(m)), 2 * min);
     }
 
-    function test_v2_aCarryNeverStaysStuck_sentToTheDeadAddress_onlyAfter28IdleSeasons() public {
+    function test_v2_aCarryNeverStaysStuck_sentToTheDeadAddress_onlyAfter8IdleSeasons() public {
         uint256 min = m.minBet(); _lose(DE, 4);
         vm.roll(DE + SB + CH + 1); m.roll(DE);
         vm.expectRevert(FinaleMarketV2.TooEarly.selector); m.sweepCarry();
-        vm.roll(m.lastOpenAt() + 28 * SB); vm.expectRevert(FinaleMarketV2.TooEarly.selector); m.sweepCarry();
-        vm.roll(m.lastOpenAt() + 28 * SB + 1); vm.prank(c); m.sweepCarry();
+        vm.roll(m.lastOpenAt() + 8 * SB); vm.expectRevert(FinaleMarketV2.TooEarly.selector); m.sweepCarry();
+        vm.roll(m.lastOpenAt() + 8 * SB + 1); vm.prank(c); m.sweepCarry();
         assertEq(t.balanceOf(m.DEAD()), 4 * min); assertEq(t.balanceOf(vault), 0);  /* burnt, never to the vault */
         assertEq(m.carry(), 0); assertEq(t.balanceOf(address(m)), 0);
     }

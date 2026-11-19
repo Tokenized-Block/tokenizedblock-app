@@ -80,7 +80,7 @@ contract FinaleMarketV2 {
     uint256 public constant CARRY_MULT = 10;                      // a season's winners take at most 10 x its own bets out of the carry
     uint256 public constant CARRY_RELEASE_BPS = 2_500;            // ... and at most 25 % of the carry it received
     address public constant DEAD = 0x000000000000000000000000000000000000dEaD;
-    uint256 public constant IDLE_SEASONS = 28;                    // 28 seasons (7 days of 6 h) without a season opened: the carry is swept
+    uint256 public constant IDLE_SEASONS = 8;                     // 8 seasons (2 days of 6 h, Phil 2026-11-19) without a season opened: the carry goes to the dead address
     uint256 public lastOpenAt = block.number;                     // block of the last openSeason (deployment at first)
 
     event SeasonOpened(uint256 indexed round, uint256 lastBlock, uint256 betsUntil);
