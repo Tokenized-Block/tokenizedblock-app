@@ -162,7 +162,7 @@ contract BlockSlotsV3 {
         if (c.router.code.length == 0 || c.dest == address(0) || c.devWallet == address(0)) revert BadConfig();
         address tb = ISlotsV3Router(c.router).TBLOCK();
         address usdc = ISlotsV3Router(c.router).USDC();
-        if (c.expectedTblock == address(0) || tb != c.expectedTblock || usdc != c.expectedUsdc) revert BadConfig();
+        if (tb != c.expectedTblock || usdc != c.expectedUsdc) revert BadConfig(); // a zero expected TBLOCK fails here too
         if (tb.code.length == 0) revert BadConfig(); // USDC: the decimals() read below fails on an address with no code
         (bool ok, bytes memory ret) = usdc.staticcall(abi.encodeWithSelector(0x313ce567)); // decimals()
         if (!ok || ret.length < 32 || abi.decode(ret, (uint256)) != 6) revert BadConfig();
@@ -299,9 +299,9 @@ contract BlockSlotsV3 {
         for (uint256 i = 0; i < ids.length; i++) {
             Spin storage s = spins[ids[i]];
             if (s.status != Status.Pending) continue;
-            uint256 t = s.targetBlock;
-            if (block.number <= t + (REELS - 1) || block.number > t + SETTLE_WINDOW) continue;
-            (bool lu, bytes32[3] memory h) = _hashes(t);
+            // the window is the EVM's own: blockhash(n) is 0 for n >= block.number (too early) and for n < block.number - 256
+            // (too late), so a spin outside [t + 3, t + 256] always has an unreadable hash here and is skipped by this one check
+            (bool lu, bytes32[3] memory h) = _hashes(s.targetBlock);
             if (!lu) continue;
             _settle(ids[i], s, h);
             done++;

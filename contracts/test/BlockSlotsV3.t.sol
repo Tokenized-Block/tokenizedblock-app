@@ -582,6 +582,25 @@ contract BlockSlotsV3Test is Test {
         assertEq(game.settleMany(ids), 0);
     }
 
+    /// @dev the window edges of settleMany with the three hashes PLANTED (forge serves them): only the window decides
+    function test_settleMany_window_edges_with_hashes_planted() public {
+        _seedPot(100e18);
+        (, uint256 id) = _spin(payer);
+        uint256 t = _target(id);
+        bytes32[3] memory h = _hashesFor(id, 3);
+        uint256[] memory ids = new uint256[](1);
+        ids[0] = id;
+        vm.roll(t + 2);
+        _setHashes(t, h);
+        assertEq(game.settleMany(ids), 0, "t + 2: too early, skipped");
+        vm.roll(t + 257);
+        _setHashes(t, h);
+        assertEq(game.settleMany(ids), 0, "t + 257: out of the window, skipped");
+        vm.roll(t + 256);
+        _setHashes(t, h);
+        assertEq(game.settleMany(ids), 1, "t + 256: settled");
+    }
+
     function test_expire_rules() public {
         (, uint256 id) = _spin(payer);
         uint256 t = _target(id);
