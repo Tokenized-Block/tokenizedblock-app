@@ -14,11 +14,17 @@ import { selecteur, topic } from './keccak.js';
 import { ROUTER, USDC, TBLOCK, minimumDepuisDevis, usdcEchange, DELAI_PAIEMENT_S } from './economie-pack.js';
 import { distributionExacte, SPINS_MAX } from './slots-plan.js';
 
-/** ⛔ EMPTY until a BlockSlotsV3 is deployed: { game, spinPrice, devBps, potShareBps, shareBps: [16], bloc } from its receipt */
-export const SLOTS_V3_DEPLOIEMENT = null;
+/* ⛔ EMPTY until a BlockSlotsV3 is deployed: { game, spinPrice, devBps, potShareBps, shareBps: [16], bloc } from its receipt — the record
+ *   lives in slots-v3-deploiement.js (2026-11-19: wired; the server serves it only once read on chain, spin-actif.js sonderV3) */
+import { SLOTS_V3_DEPLOIEMENT } from './slots-v3-deploiement.js';
+export { SLOTS_V3_DEPLOIEMENT };
 
 export const PAY_WITH_TODAY = 'Pay with: USDC';
-export const PAY_WITH_ROUTER = 'Pay with USDC · it buys TBLOCK for the holders';
+/* 2026-11-19: the line says where the USDC goes: it BUYS TBLOCK, part kept in the pot, the rest sent to the holders vault (POT_SHARE_BPS) */
+export const PAY_WITH_ROUTER = 'Pay with: USDC → TBLOCK · your USDC buys TBLOCK for the pot and the holders';
+/** the gas headroom of each router pay() (+30 %, bps): the V3 pack rehearsal saw pay() revert at the node's own eth_estimateGas
+ *   (PlayGasTooLow: the game's record call needs its full gas after the swap); the app's senders read `margeGazBps` on a call */
+export const MARGE_GAZ_PAY_BPS = 13000;
 export const MAX_POT_SHARE_BPS = 5000;
 export const MAX_PRIZE_BPS = 5000;
 export const EV_ROUTER_PAID = 'RouterPaid(address,uint256,uint256,uint256,uint256,uint256,uint256,uint256)';
@@ -114,7 +120,8 @@ export function payBatchSlotsV3({ d = SLOTS_V3_DEPLOIEMENT, n = 1, devis, planch
   const t = Number(maintenantSec);
   if (!Number.isSafeInteger(t) || t <= 0) return { ok: false, why: 'the current time is required for the deadline' };
   const prix = BigInt(d.spinPrice), deadline = BigInt(t + DELAI_PAIEMENT_S), game = adr(d.game);
-  const pay = Object.freeze({ to: ROUTER, data: '0x' + SEL_PAY + wa(game) + w(prix) + w(m.minOut) + w(deadline) + w(5 * 32) + w(0), value: '0x0' });
+  const pay = Object.freeze({ to: ROUTER, data: '0x' + SEL_PAY + wa(game) + w(prix) + w(m.minOut) + w(deadline) + w(5 * 32) + w(0), value: '0x0',
+    margeGazBps: MARGE_GAZ_PAY_BPS });
   return { ok: true, minOut: m.minOut, swapped: usdcEchange(prix, d.devBps), appels: Object.freeze([
     Object.freeze({ to: USDC, data: '0x' + SEL_APPROVE + wa(ROUTER) + w(prix * BigInt(k)), value: '0x0' }),
     ...new Array(k).fill(pay),
@@ -142,4 +149,25 @@ export function lireRouterPaidTous(logs, contrat) {
     return { payer: '0x' + String(l.topics[1]).slice(-40).toLowerCase(), spinId: BigInt(l.topics[2]), usdcIn: m[0], devUsdc: m[1],
       tblockBought: m[2], toPot: m[3], toDest: m[4], playRecorded: m[5] };
   }).filter(Boolean);
+}
+
+/** a raw TBLOCK amount (18 decimals) as text, ROUNDED DOWN (never more than held): 1234567890000000000000n -> '1,234.56';
+ *   under 1 TBLOCK, up to 6 decimals ('0.000123'); a positive amount under 0.000001 -> 'under 0.000001'; 0n -> '0' */
+export function tblockTexte(raw) {
+  const v = BigInt(raw);
+  if (v < 0n) throw new Error('a TBLOCK amount is never negative');
+  if (v === 0n) return '0';
+  const ent = v / 10n ** 18n, frac = (v % 10n ** 18n).toString().padStart(18, '0');
+  if (ent > 0n) { const f = frac.slice(0, 2).replace(/0+$/, ''); return ent.toLocaleString('en-US') + (f ? '.' + f : ''); }
+  const f = frac.slice(0, 6).replace(/0+$/, '');
+  return f ? '0.' + f : 'under 0.000001';
+}
+/** a share in bps as a percent: 5000 -> '50%', 150 -> '1.5%', 50 -> '0.5%' */
+export const partTexte = (bps) => String(Number(bps) / 100) + '%';
+/** a USD estimate of a TBLOCK amount at a MEASURED price (USD per TBLOCK, a positive finite number); null without one (never a guess) */
+export function usdEstime(raw, usdParTblock) {
+  const p = Number(usdParTblock);
+  if (!(p > 0) || !Number.isFinite(p)) return null;
+  const x = (Number(BigInt(raw) / 10n ** 12n) / 1e6) * p;
+  return x >= 0.01 ? '$' + x.toFixed(2) : 'under $0.01';
 }

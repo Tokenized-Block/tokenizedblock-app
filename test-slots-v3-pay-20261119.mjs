@@ -1,6 +1,7 @@
 /* test-slots-v3-pay-20261119.mjs — slots-v3-pay.js, the app side of BlockSlotsV3, written but NOT wired (2026-11-19).
- *   A. today: no BlockSlotsV3 is deployed (SLOTS_V3_DEPLOIEMENT = null): the line is "Pay with: USDC" and app.html imports nothing from
- *      slots-v3-pay.js;
+ *   A. today: no BlockSlotsV3 is deployed (SLOTS_V3_DEPLOIEMENT = null, its record slots-v3-deploiement.js): the line is "Pay with: USDC".
+ *      2026-11-19 (rewritten: the module is now WIRED): app.html imports it, and only ever calls it behind /api/slots version 3 (the
+ *      router line is never typed in app.html: it comes from textePayerAvec); every pay() carries +30 % gas headroom (margeGazBps 13000);
  *   B. with a valid record the line is the router copy; an incomplete record (truncated address, price 0, dev cut above 10 %, pot share
  *      0 or above 50 %, a decreasing table, a top share above 50 %) keeps today's line;
  *   C. the batch: approve EXACTLY n x the price to the router (never unlimited), then n x pay(game, price, minOut, deadline, ""),
@@ -33,7 +34,10 @@ async function verifier(M) {
   v(M.textePayerAvec() === 'Pay with: USDC', 'A: today the line is "Pay with: USDC"');
   v(M.texteRegle() === null, 'A: no rule text without a record');
   /* B */
-  v(M.textePayerAvec(REC) === 'Pay with USDC · it buys TBLOCK for the holders', 'B: router copy with a valid record');
+  v(M.textePayerAvec(REC) === 'Pay with: USDC → TBLOCK · your USDC buys TBLOCK for the pot and the holders', 'B: router copy with a valid record (says the USDC buys TBLOCK)');
+  v(M.tblockTexte(1234567890000000000000n) === '1,234.56' && M.tblockTexte(123456789000000n) === '0.000123' && M.tblockTexte(5n) === 'under 0.000001' && M.tblockTexte(0n) === '0', 'B: TBLOCK text rounded down');
+  v(M.usdEstime(10n ** 21n, 0.0001234) === '$0.12' && M.usdEstime(10n ** 21n, null) === null && M.usdEstime(10n ** 21n, 0) === null, 'B: a USD estimate only from a measured price');
+  v(M.partTexte(150) === '1.5%' && M.partTexte(5000) === '50%', 'B: a share as a percent');
   const bad = [['game', '0x12'], ['spinPrice', '0'], ['devBps', 1001], ['potShareBps', 0], ['potShareBps', 5001]];
   for (const [k, x] of bad) v(M.textePayerAvec({ ...REC, [k]: x }) === 'Pay with: USDC', 'B: ' + k + ' = ' + x + ' keeps today\'s line');
   const dec = [...TABLE]; dec[4] = 10;
@@ -60,6 +64,7 @@ async function verifier(M) {
       v(mot(ph, 2) === devis * 9900n / 10000n && r.minOut === devis * 9900n / 10000n, 'C: minOut = quote x 0.99');
       v(mot(ph, 3) === 1_800_000_600n, 'C: deadline = now + 600 s');
       v(mot(ph, 4) === 160n && mot(ph, 5) === 0n && ph.length === 6 * 64, 'C: empty data (offset 160, length 0)');
+      v(p.margeGazBps === 13000, 'C: the pay() asks +30 % gas headroom');
     }
     v(r.swapped === 450000n, 'C: 0.45 USDC swapped per spin (10 % dev cut)');
   }
@@ -104,11 +109,14 @@ const charger = async (src) => {
 
 const e0 = await verifier(await import('./slots-v3-pay.js'));
 vu(e0.length === 0, 'A-D on slots-v3-pay.js: ' + (e0.join(' | ') || 'all green'));
-vu(!/slots-v3-pay\.js/.test(APP), 'A: app.html does not import slots-v3-pay.js (unwired until a deploy)');
-vu(!APP.includes('Pay with USDC · it buys TBLOCK for the holders'), 'A: the router line is not on the page yet');
+/* 2026-11-19 (rewritten, was "app.html does not import slots-v3-pay.js"): the module is wired behind /api/slots version 3 */
+vu(/import \* as SV3 from '\.\/slots-v3-pay\.js';/.test(APP), 'A: app.html imports slots-v3-pay.js (wired)');
+vu(APP.includes('const slotsV3 = (j = slotsCfg.j) => !!(j && j.ok && j.version === 3 && Array.isArray(j.shareBps) && j.shareBps.length === 16);'), 'A: the app switches to V3 only on a served version 3 with 16 shares');
+vu(!APP.includes('Pay with: USDC → TBLOCK'), 'A: the router line is never typed in app.html (textePayerAvec says it)');
 
 const MUT = [
   ['router copy shown without a deploy', 'return deploiementValide(d) ? PAY_WITH_ROUTER : PAY_WITH_TODAY;', 'return PAY_WITH_ROUTER;'],
+  ['no gas headroom on pay()', "    margeGazBps: MARGE_GAZ_PAY_BPS });", '    });'],
   ['unlimited approval', "'0x' + SEL_APPROVE + wa(ROUTER) + w(prix * BigInt(k))", "'0x' + SEL_APPROVE + wa(ROUTER) + 'f'.repeat(64)"],
   ['approval of one price for n spins', "'0x' + SEL_APPROVE + wa(ROUTER) + w(prix * BigInt(k))", "'0x' + SEL_APPROVE + wa(ROUTER) + w(prix)"],
   ['no minimum out', 'w(prix) + w(m.minOut) + w(deadline)', 'w(prix) + w(1n) + w(deadline)'],
@@ -131,4 +139,4 @@ for (const [nom, de, vers] of MUT) {
   vu(e.length > 0, 'MUTANT "' + nom + '" turns red');
   if (e.length > 0) tues += 1;
 }
-console.log('ok slots-v3-pay - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE a deployed BlockSlotsV3 (none exists), the page painting anything (unwired), a real wallet');
+console.log('ok slots-v3-pay - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE a deployed BlockSlotsV3 (none exists), the page painting anything (test-slots-v3-app-20261119.mjs), a real wallet');
