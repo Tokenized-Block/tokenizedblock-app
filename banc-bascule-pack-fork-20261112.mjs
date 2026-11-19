@@ -11,6 +11,7 @@ import { devisUsdcVersTblock } from './tblock-route.js';
 import * as LK from './lock.js';
 import { passSkinVerifie } from './volume-tirage.js';
 import { FEE_WALLET } from './frais-creation.js';
+import { readFileSync } from 'node:fs';
 
 const U = process.env.BANC_RPC || 'http://127.0.0.1:9561';
 let id = 0;
@@ -38,18 +39,22 @@ const ME = '0x00000000000000000000000000000000000be7f1', BLK = '0xb2000000000000
 
 t('chain id 8453 (a Base fork)', BigInt(await rpc('eth_chainId')) === 8453n);
 for (const k of ['HEARTS', 'ROUTER', 'TAM', 'SKINS', 'VAULT', 'REWARDS']) t(k + ' has code on the fork', (await rpc('eth_getCode', [EP[k], 'latest'])).length > 2);
-for (const a of [ME, DEAD, AERO]) { await rpc('anvil_impersonateAccount', [a]); await rpc('anvil_setBalance', [a, '0x' + (10n ** 18n).toString(16)]); }
-t('fund ME locally: 8,000,000 TBLOCK from 0x…dEaD', (await send(DEAD, { to: EP.TBLOCK, data: selecteur('transfer(address,uint256)') + wa(ME) + w(8_000_000n * E) })).status === '0x1');
+/* 2026-11-19: TBLOCK comes from the v4 PoolManager (0x…dEaD held under 5 M on the fork, below what the lock now needs); the lock follows the
+   hearts minimum of the day (minHold tracks $15: a fixed 3,500,000 fell under it and silently made every play uncounted) */
+const PM = readFileSync(new URL('./usage-onchain.js', import.meta.url), 'utf8').match(/POOL_MANAGER = '(0x[0-9a-f]{40})'/)[1];
+const NEED0 = await lit(EP.VIEW.minHold()), LOCK_AMT = (NEED0 * 105n) / 100n;
+for (const a of [ME, DEAD, AERO, PM]) { await rpc('anvil_impersonateAccount', [a]); await rpc('anvil_setBalance', [a, '0x' + (10n ** 18n).toString(16)]); }
+t('fund ME locally: ' + EP.fmt(LOCK_AMT + 4_000_000n * E) + ' TBLOCK from the PoolManager', (await send(PM, { to: EP.TBLOCK, data: selecteur('transfer(address,uint256)') + wa(ME) + w(LOCK_AMT + 4_000_000n * E) })).status === '0x1');
 t('fund ME locally: 40 USDC from the Aerodrome pool', (await send(AERO, { to: EP.USDC, data: selecteur('transfer(address,uint256)') + wa(ME) + w(40_000_000n) })).status === '0x1');
 
 /* 1. lock + enroll, ONE batch built by the app */
 const t0 = await maintenant();
 const need = await lit(EP.VIEW.minHold());
-const lb = EP.lockEtInscrire({ amount: 3_500_000n * E, jours: 60, maintenantSec: t0, holder: ME });
+const lb = EP.lockEtInscrire({ amount: LOCK_AMT, jours: 60, maintenantSec: t0, holder: ME });
 const rl = await sendAll(ME, lb);
 t('lock + enroll: approve, lock, enroll all status 1', rl.every((r) => r.status === '0x1'), rl.map((r) => r.status).join(','));
 const locked = await lit(LK.VIEW.activeLockedOf(ME)), unlockAt = await lit(LK.VIEW.unlockAtOf(ME));
-t('the lock holds 3,500,000 TBLOCK, >= the hearts minimum ' + EP.fmt(need), locked === 3_500_000n * E && locked >= need);
+t('the lock holds ' + EP.fmt(LOCK_AMT) + ' TBLOCK, >= the hearts minimum ' + EP.fmt(need), locked >= LOCK_AMT && locked >= need);
 const enr = await rpc('eth_call', [EP.VIEW.enrollmentOf(ME), 'latest']);
 t('enrolled: enrollmentOf(ME).unlockAt = the lock date', EP.word(enr, 0) === unlockAt);
 const mois = EP.decoderMois(await rpc('eth_call', [EP.VIEW.rewardEpochsFor(unlockAt), 'latest']));
@@ -91,23 +96,23 @@ t('TAM: the dev wallet received exactly 10% in USDC', BigInt(await call(EP.USDC,
 const ep = await lit(EP.VIEW.currentEpoch());
 t('TAM: counted as play in the vault for ME this week', (await lit(EP.VIEW.playOf(ep, ME))) >= prix + mo.minOut);
 
-/* 4. a skin through the router */
-const prixS = await lit(EP.VIEW.mintPriceSkin()), devS = EP.word(await rpc('eth_call', [EP.VIEW.partJeu(EP.SKINS), 'latest']), 1);
+/* 4. a skin through the router, on the contract the app mints on (EP.SKINS_MINT: the 1 USDC skins since 2026-11-12) */
+const prixS = await lit(EP.VIEW.mintPriceSkin()), devS = EP.word(await rpc('eth_call', [EP.VIEW.partJeu(EP.SKINS_MINT), 'latest']), 1);
 const spendS = EP.usdcEchange(prixS, devS), dS = await devisUsdcVersTblock({ rpc, montant: spendS });
 const moS = EP.minimumDepuisDevis({ devis: dS.devis || 0n, plancher: await lit(EP.VIEW.minOutFloor(spendS)) });
 const recette = { id: 'random', angle: 10, h: [20, 30, 40], cube: 50, noyau: 60, fond: 70 };
-const sk0 = BigInt(await call(EP.SKINS, 'totalSupply()'));
-const rs = moS.ok ? await sendAll(ME, EP.payBatch({ game: EP.SKINS, usdcIn: prixS, minOut: moS.minOut, deadline: (await maintenant()) + 600, data: EP.dataSkin({ block: BLK, recipe: packRecette(recette) }) })) : [];
+const sk0 = BigInt(await call(EP.SKINS_MINT, 'totalSupply()'));
+const rs = moS.ok ? await sendAll(ME, EP.payBatch({ game: EP.SKINS_MINT, usdcIn: prixS, minOut: moS.minOut, deadline: (await maintenant()) + 600, data: EP.dataSkin({ block: BLK, recipe: packRecette(recette) }) })) : [];
 t('skin: approve + pay status 1 (' + EP.usdcTexte(prixS) + ' USDC)', rs.length === 2 && rs.every((r) => r.status === '0x1'));
 const sv = await lireSkins({ rpc });
-const mienne = sv.etat === 'LU' ? sv.skins.find((s) => s.contrat === EP.SKINS && s.tokenId === sk0 + 1n) : null;
+const mienne = sv.etat === 'LU' ? sv.skins.find((s) => s.contrat === EP.SKINS_MINT && s.tokenId === sk0 + 1n) : null;
 t('skin: read back by the app on the pack\'s Skins, ME holds it, bound to the block, same hues', !!mienne && mienne.detenteur === ME && mienne.block === BLK && mienne.recette.h.join() === '20,30,40');
 if (rs.length === 2) {
   const txS = await rpc('eth_getTransactionByHash', [rs[1].transactionHash]);
-  t('skin pass (server): a router mint is recognized when the price must leave the payer for the ROUTER', passSkinVerifie({ tx: txS, recu: rs[1], skins: EP.SKINS, usdc: EP.USDC, wallet: EP.ROUTER, prix: prixS }).ok === true);
-  t('skin pass (server): the old rule (price to the fee wallet) would refuse it — why the server now names the router', passSkinVerifie({ tx: txS, recu: rs[1], skins: EP.SKINS, usdc: EP.USDC, wallet: FEE_WALLET, prix: prixS }).ok === false);
+  t('skin pass (server): a router mint is recognized when the price must leave the payer for the ROUTER', passSkinVerifie({ tx: txS, recu: rs[1], skins: EP.SKINS_MINT, usdc: EP.USDC, wallet: EP.ROUTER, prix: prixS }).ok === true);
+  t('skin pass (server): the old rule (price to the fee wallet) would refuse it — why the server now names the router', passSkinVerifie({ tx: txS, recu: rs[1], skins: EP.SKINS_MINT, usdc: EP.USDC, wallet: FEE_WALLET, prix: prixS }).ok === false);
 }
-t('skin: the earlier skins contracts are still read (' + BLOCKSKINS_LUS.length + ' contracts)', sv.etat === 'LU' && sv.skins.some((s) => s.contrat !== EP.SKINS));
+t('skin: the earlier skins contracts are still read (' + BLOCKSKINS_LUS.length + ' contracts)', sv.etat === 'LU' && sv.skins.some((s) => s.contrat !== EP.SKINS_MINT));
 
 /* 5. the vault week: close it, ME claims (checked first by the app's rule) */
 const fin = await lit(EP.VIEW.epochEnd(ep));
