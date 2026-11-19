@@ -98,10 +98,23 @@ contract BlockRollsV3Port {
 ///     never inflate a prize. Invariant: held == pot + sum(dayPots[d].pot) <= TBLOCK.balanceOf(this).
 ///   - the wired() gate is FIRST in portPaid: no payment is taken (the whole router call reverts) unless DEST lists this game. DEST is
 ///     the PREDICTED address of a vault V3 slot, so it is not code-checked here (BlockSkinsV3's rule).
-///   - the play recorded in DEST is the router's measured output (never a balance a donation could inflate), times the DEST share,
-///     capped by playCap (the hearts' bounded price + 20 %; 0 when that price is stale or missing: the payment is NOT refused).
-///   - the roll's face is the hash of a block produced by Base's SEQUENCER: same trust as the app's draw, said, not hidden. A roll not
-///     settled within 256 blocks of its target is LOST (no refund: a refund would let the player reveal only his winners).
+///   - the play offered to DEST is the router's measured output (never a balance a donation could inflate), times the DEST share,
+///     capped by playCap (the hearts' bounded price + 20 %). Review F3: when playCap is 0 (the hearts' price is stale or missing) the
+///     payment is REFUSED (StalePrice), as TamArtV3 and BlockSkinsV3: no payment is taken that the vault would count as no play.
+///   - the roll's face is the hash of a block produced by Base's SEQUENCER: same trust as the app's draw, said, not hidden. Review F1/F2:
+///     blockhash() reads only 256 blocks (51 s at Base's 0.2 s blocks). Hashes older than that are read from the EIP-2935 history
+///     contract (BLOCK_HISTORY, 8191 blocks), and every window is SETTLE_WINDOW = 8000 blocks (1,600 s = 26.7 min at 0.2 s, 4.4 h
+///     at 2 s). A roll not settled within it is LOST (no refund: a refund would let the player reveal only his winners). A day draw pays
+///     DRAW_BOUNTY_BPS of the day pot to whoever calls drawDay, so any bot draws at once and a silent closer cannot re-arm until the
+///     window has passed with nobody drawing.
+///   - review F4: a pass's 3..N free rolls are drawn on the ROLL pot. At each pass, the pass sends to the roll pot what its free rolls
+///     are expected to take from it right now: pot x PASS_ROLLS x EXPECTED_TAKE (the share of the pot one roll takes on average, for
+///     the BEST possible guess: an upper bound for every guess), at most the pass's pot share; the rest is the day pot.
+///   - review F5: after SWEEP_IDLE (30 days) with no paid roll and no pass, anyone may send the leftover pots to DEST (sweep,
+///     sweepDay). No owner, no withdrawal: the TBLOCK can only go to the holders.
+///   - review F8: pay ONLY from the player's own account (an EOA, or an EIP-5792 wallet batch of his own smart account). The router
+///     pays the PAYER (its msg.sender): through a shared multicall contract the roll, the pass and the play would belong to that
+///     contract, never to the player.
 ///   - EVENTS: Rolled / Settled / PassBought / DayClosed / DayDrawn / Expired / Funded keep the old BlockRolls SIGNATURES (the server
 ///     reads them). Their UNITS: PassBought.paid and Rolled.toPot + Rolled.toDev stay USDC (toPot = the USDC swapped to TBLOCK, toDev
 ///     = the dev's USDC cut, so their sum is still the USDC spent); every pot, payout and Funded amount is now TBLOCK (18 decimals).
@@ -114,7 +127,25 @@ contract BlockRollsV3 {
     uint8 public constant ORNAMENTS = 8;
     uint16 internal constant BPS = 10_000;
     uint256 public constant TARGET_DELAY = 2;
-    uint256 public constant SETTLE_WINDOW = 256;
+    /// @notice review F1/F2: how many blocks after its target a roll can be settled, or a day drawn (EIP-2935 serves 8191)
+    uint256 public constant SETTLE_WINDOW = 8000;
+    /// @notice the EIP-2935 block-hash history contract (system contract; on the Base fork at block 59,443,061 it answers
+    ///         abi.encode(t) with the hash of block t for t up to 8191 blocks back and reverts beyond: probed with eth_call)
+    address public constant BLOCK_HISTORY = 0x0000F90827F1C53a10cb7A02335B175320002935;
+    uint256 public constant HISTORY_WINDOW = 8191;
+    /// @notice review F1: the share of a day pot paid to whoever draws it (0.5 %)
+    uint16 public constant DRAW_BOUNTY_BPS = 50;
+    /// @notice review F5: the pots can be swept to DEST after this long with no paid roll and no pass
+    uint256 public constant SWEEP_IDLE = 30 days;
+    /// @notice review F4: the exact distribution of the score of the BEST guess (each trait guessed at its most likely value), over
+    ///         2^48 = 65536 (the hue's 2 bytes) x 256^4; derived in node from apparence.js / face-du-jour.js (test-checked: they sum to 2^48)
+    uint256 public constant P_DENOM = 1 << 48;
+    uint256 internal constant P0 = 154146825571200;
+    uint256 internal constant P1 = 99389760277120;
+    uint256 internal constant P2 = 24783728632576;
+    uint256 internal constant P3 = 2979348817152;
+    uint256 internal constant P4 = 171573717376;
+    uint256 internal constant P5 = 3739695232;
     uint64 public constant DAY = 86400;
 
     /* ---------------------------------------------------------------- the money bounds */
@@ -150,6 +181,8 @@ contract BlockRollsV3 {
     /// @notice the router "game" of a paid roll (PRICE_USDC = ROLL_PRICE) and of a week pass (PRICE_USDC = PASS_PRICE)
     address public immutable ROLL_PORT;
     address public immutable PASS_PORT;
+    /// @notice review F4: the share of the roll pot one roll takes on average (x 1e18), for the best guess, under these prizes
+    uint256 public immutable EXPECTED_TAKE_E18;
 
     /* ---------------------------------------------------------------- state */
     enum Status { None, Pending, Settled, Expired }
@@ -183,6 +216,8 @@ contract BlockRollsV3 {
     mapping(uint32 => Day) public dayPots;
     mapping(uint32 => address[]) internal _buyers;
     mapping(uint32 => mapping(address => bool)) public entered;
+    /// @notice the last paid roll or pass (review F5: sweep only after SWEEP_IDLE of none); the deploy time to begin with
+    uint256 public lastPaidAt;
     uint256 private _lock = 1;
 
     /* ---------------------------------------------------------------- events (old BlockRolls signatures; units: see @dev) */
@@ -194,7 +229,16 @@ contract BlockRollsV3 {
     event DayClosed(uint32 indexed day, uint256 targetBlock, uint256 buyers, uint256 dayPot, address by);
     event DayDrawn(uint32 indexed day, address indexed winner, bytes32 blockHash, uint256 amount, uint256 buyers);
     /// @notice V3: one router payment, split. kind 0 = roll, 1 = pass. All TBLOCK amounts raw (18 decimals).
-    event RouterPaid(address indexed payer, uint8 indexed kind, uint256 usdcIn, uint256 devUsdc, uint256 tblockBought, uint256 toPot, uint256 toDest, uint256 playRecorded);
+    /// @dev review F6: playOffered is what this game ASKED the vault to record. The vault may store less or nothing (its own hold rule,
+    ///      or a failed call, whose outcome is ignored here). The server must NEVER sum it as recorded play: read the vault's
+    ///      GamePlayed events / gamePlayIn instead. toPot = the TBLOCK kept here (a pass: its roll-pot part + its day-pot part).
+    event RouterPaid(address indexed payer, uint8 indexed kind, uint256 usdcIn, uint256 devUsdc, uint256 tblockBought, uint256 toPot, uint256 toDest, uint256 playOffered);
+    /// @notice review F4: the part of a pass's pot share sent to the roll pot
+    event PassFedRollPot(address indexed player, uint256 amount, uint256 potAfter);
+    /// @notice review F1: the bounty of a day draw, to its caller
+    event DrawBounty(uint32 indexed day, address indexed by, uint256 amount);
+    /// @notice review F5: a leftover pot sent to DEST (day = type(uint32).max for the roll pot)
+    event Swept(uint32 indexed day, uint256 amount, address by);
 
     /* ---------------------------------------------------------------- errors */
     error BadConfig();
@@ -216,6 +260,8 @@ contract BlockRollsV3 {
     error NotPort();
     error NotWired();
     error PlayGasTooLow();
+    error StalePrice();
+    error NotIdle();
 
     modifier nonReentrant() {
         if (_lock != 1) revert Reentrancy();
@@ -276,6 +322,14 @@ contract BlockRollsV3 {
         PRIZE3_BPS = c.prize3Bps;
         PRIZE2_BPS = c.prize2Bps;
         MIN_SCORE = c.minScore;
+        {
+            uint256[6] memory pz = [uint256(0), 0, c.prize2Bps, c.prize3Bps, c.prize4Bps, c.prize5Bps];
+            uint256[6] memory ps = [P0, P1, P2, P3, P4, P5];
+            uint256 sum;
+            for (uint256 k = c.minScore; k <= 5; k++) sum += ps[k] * pz[k];
+            EXPECTED_TAKE_E18 = sum * 1e18 / (P_DENOM * BPS);
+        }
+        lastPaidAt = block.timestamp;
         ROLL_PORT = address(new BlockRollsV3Port(c.router, tb, c.rollPrice, c.devWallet, c.devBps));
         PASS_PORT = address(new BlockRollsV3Port(c.router, tb, c.passPrice, c.devWallet, c.devBps));
     }
@@ -330,6 +384,8 @@ contract BlockRollsV3 {
         if (!wired()) revert NotWired(); // never pay a vault, or report a play, to an address that does not list this game
         bool isPass = msg.sender == PASS_PORT;
         if (!isPass && msg.sender != ROLL_PORT) revert NotPort();
+        if (playCap(usdcIn) == 0) revert StalePrice(); // review F3: a payment the vault would record as no play is refused
+        lastPaidAt = block.timestamp;
 
         uint256 toPot = got * POT_SHARE_BPS / BPS;
         held += toPot;
@@ -386,6 +442,14 @@ contract BlockRollsV3 {
     /// @dev PASS_ROLLS rolls for PASS_WINDOW + one entry (per wallet) in the draw of the UTC day of the purchase. Refused while an
     ///      ACTIVE pass still has rolls: buying again would erase rolls already paid for.
     function _buyPass(address payer, uint256 toPot) private {
+        // review F4: what the pass's free rolls are expected to take from the roll pot now, at most its pot share, feeds the roll pot
+        uint256 toRoll = pot * PASS_ROLLS * EXPECTED_TAKE_E18 / 1e18;
+        if (toRoll > toPot) toRoll = toPot;
+        if (toRoll != 0) {
+            pot += toRoll;
+            emit PassFedRollPot(payer, toRoll, pot);
+        }
+        uint256 toDay = toPot - toRoll;
         Pass storage p = passes[payer];
         if (p.rollsLeft != 0 && block.timestamp < p.expiresAt) revert PassActive();
         uint64 exp = uint64(block.timestamp) + PASS_WINDOW;
@@ -397,7 +461,7 @@ contract BlockRollsV3 {
             entered[day][payer] = true;
             _buyers[day].push(payer);
         }
-        d.pot += toPot;
+        d.pot += toDay;
         emit PassBought(payer, day, PASS_ROLLS, exp, PASS_PRICE, d.pot);
     }
 
@@ -413,22 +477,28 @@ contract BlockRollsV3 {
         emit DayClosed(day, d.targetBlock, _buyers[day].length, d.pot, msg.sender);
     }
 
-    /// @notice anyone draws: buyers[uint(blockhash(target)) % n] receives the WHOLE day pot (TBLOCK).
+    /// @notice anyone draws: buyers[uint(hash(target)) % n] receives the day pot (TBLOCK) minus DRAW_BOUNTY_BPS, paid to the caller.
     function drawDay(uint32 day) external nonReentrant returns (address winner, uint256 amount) {
         Day storage d = dayPots[day];
         if (d.state != DayState.Armed) revert DayNotArmed();
         uint256 t = d.targetBlock;
         if (block.number <= t) revert TooEarly();
         if (block.number > t + SETTLE_WINDOW) revert TooLate();
-        bytes32 h = blockhash(t);
+        bytes32 h = hashOf(t);
         if (h == bytes32(0)) revert HashUnavailable();
         address[] storage b = _buyers[day];
         winner = b[uint256(h) % b.length];
-        amount = d.pot;
+        uint256 all = d.pot;
         d.pot = 0;
         d.state = DayState.Drawn;
-        held -= amount;
+        held -= all;
+        uint256 bounty = all * DRAW_BOUNTY_BPS / BPS;
+        amount = all - bounty;
         if (amount != 0) _push(winner, amount);
+        if (bounty != 0) {
+            _push(msg.sender, bounty);
+            emit DrawBounty(day, msg.sender, bounty);
+        }
         emit DayDrawn(day, winner, h, amount, b.length);
     }
 
@@ -452,7 +522,7 @@ contract BlockRollsV3 {
         uint256 t = r.targetBlock;
         if (block.number <= t) revert TooEarly();
         if (block.number > t + SETTLE_WINDOW) revert TooLate();
-        bytes32 h = blockhash(t);
+        bytes32 h = hashOf(t);
         if (h == bytes32(0)) revert HashUnavailable();
         return _settle(rollId, r, h);
     }
@@ -464,7 +534,7 @@ contract BlockRollsV3 {
             if (r.status != Status.Pending) continue;
             uint256 t = r.targetBlock;
             if (block.number <= t || block.number > t + SETTLE_WINDOW) continue;
-            bytes32 h = blockhash(t);
+            bytes32 h = hashOf(t);
             if (h == bytes32(0)) continue;
             _settle(ids[i], r, h);
             done++;
@@ -493,7 +563,51 @@ contract BlockRollsV3 {
         emit Expired(rollId, r.player);
     }
 
+    /* ================================================================ review F5: the leftover pots, after a long silence */
+
+    /// @notice after SWEEP_IDLE with no paid roll and no pass, ANYONE sends the roll pot to DEST
+    function sweep() external nonReentrant returns (uint256 amount) {
+        if (block.timestamp < lastPaidAt + SWEEP_IDLE) revert NotIdle();
+        amount = pot;
+        if (amount == 0) revert ZeroAmount();
+        pot = 0;
+        held -= amount;
+        _toDest(amount);
+        emit Swept(type(uint32).max, amount, msg.sender);
+    }
+
+    /// @notice after SWEEP_IDLE with no paid roll and no pass, ANYONE sends a day pot never drawn to DEST (that day can no longer draw)
+    function sweepDay(uint32 day) external nonReentrant returns (uint256 amount) {
+        if (block.timestamp < lastPaidAt + SWEEP_IDLE) revert NotIdle();
+        Day storage d = dayPots[day];
+        if (d.state == DayState.Drawn) revert DayDone();
+        amount = d.pot;
+        if (amount == 0) revert ZeroAmount();
+        d.pot = 0;
+        d.state = DayState.Drawn;
+        held -= amount;
+        _toDest(amount);
+        emit Swept(day, amount, msg.sender);
+    }
+
+    function _toDest(uint256 amount) private {
+        uint256 destBefore = _bal(TBLOCK, DEST);
+        _push(DEST, amount);
+        if (_bal(TBLOCK, DEST) - destBefore != amount) revert TransferFailed();
+    }
+
     /* ================================================================ reads */
+
+    /// @notice the hash of block t: blockhash() for the last 256 blocks, the EIP-2935 history contract up to 8191 back, else 0
+    function hashOf(uint256 t) public view returns (bytes32 h) {
+        if (t >= block.number) return bytes32(0);
+        uint256 back = block.number - t;
+        if (back <= 256) return blockhash(t);
+        if (back > HISTORY_WINDOW) return bytes32(0);
+        (bool ok, bytes memory r) = BLOCK_HISTORY.staticcall(abi.encode(t));
+        if (ok && r.length == 32) h = abi.decode(r, (bytes32));
+    }
+
 
     /// @notice the share of the roll pot (bps) a score wins
     function prizeBpsFor(uint8 score) public view returns (uint256) {

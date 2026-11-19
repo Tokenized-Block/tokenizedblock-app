@@ -1,6 +1,9 @@
 /* muter-blockrollsv3.mjs — each money guard of BlockRollsV3 (src/BlockRollsV3.sol: the game and its two price ports) is removed or
  * falsified, one at a time, in a COPY; BlockRollsV3Test (through the real TblockPayRouter source on mock pools) must turn red.
  * Never touches the repo. Usage (from contracts/): node muter-blockrollsv3.mjs   [FORGE=path/to/forge] [MUT_DIR=folder for the copies]
+ * 2026-11-19 review: + the F1..F5 guards, + the review suite (test/BlockRollsV3.review.t.sol). NOT mutated either: hashOf's
+ * "t >= block.number" and "back > HISTORY_WINDOW" early returns (blockhash() of the current block and the history contract beyond its
+ * ring already answer 0 / revert: equivalent mutants).
  * NOT mutated, and why: the nonReentrant locks (no reentry path reaches them with the payrouter mocks: a TBLOCK reentry fires on the
  * router's transfer to the port, before the game is entered); the `!ok` of the port's transfer and the return-data checks of _push /
  * fund (the balance-delta check right after catches the same failure: equivalent mutants). */
@@ -29,7 +32,7 @@ const M = [
   ['game: arrival at DEST not checked', '            if (_bal(TBLOCK, DEST) - destBefore != toDest) revert TransferFailed();\n', ''],
   ['game: held not raised', '        held += toPot;\n        if (isPass)', '        if (isPass)'],
   ['game: roll pot not raised', '        uint256 rollId = _record(payer, g);\n        pot += toPot;', '        uint256 rollId = _record(payer, g);'],
-  ['game: pass share into the roll pot', '        d.pot += toPot;\n        emit PassBought', '        pot += toPot;\n        emit PassBought'],
+  ['game: pass day share into the roll pot', '        d.pot += toDay;\n        emit PassBought', '        pot += toDay;\n        emit PassBought'],
   ['game: roll recorded for the port', '        uint256 rollId = _record(payer, g);', '        uint256 rollId = _record(msg.sender, g);'],
   ['game: pass for the port', '        if (isPass) _buyPass(payer, toPot);', '        if (isPass) _buyPass(msg.sender, toPot);'],
   /* the play recorded in DEST */
@@ -49,13 +52,45 @@ const M = [
   ['prize: tier 4 pays tier 5', '        if (score == 4) return PRIZE4_BPS;', '        if (score == 4) return PRIZE5_BPS;'],
   ['prize: tier 3 pays tier 4', '        if (score == 3) return PRIZE3_BPS;', '        if (score == 3) return PRIZE4_BPS;'],
   ['prize: tier 2 pays tier 3', '        if (score == 2) return PRIZE2_BPS;', '        if (score == 2) return PRIZE3_BPS;'],
-  ['day: held not lowered', '        d.state = DayState.Drawn;\n        held -= amount;', '        d.state = DayState.Drawn;'],
-  ['day: pot not zeroed', '        amount = d.pot;\n        d.pot = 0;', '        amount = d.pot;'],
+  ['day: held not lowered', '        d.state = DayState.Drawn;\n        held -= all;', '        d.state = DayState.Drawn;'],
+  ['day: pot not zeroed', '        uint256 all = d.pot;\n        d.pot = 0;', '        uint256 all = d.pot;'],
   ['fund: arrival not checked', '        if (_bal(TBLOCK, address(this)) - before != amount) revert TransferFailed();\n', ''],
   ['fund: held not raised', '        pot += amount;\n        held += amount;', '        pot += amount;'],
   ['fund: zero accepted', '        if (amount == 0) revert ZeroAmount();\n', ''],
   ['pass: second pass erases the first', '        if (p.rollsLeft != 0 && block.timestamp < p.expiresAt) revert PassActive();\n', ''],
   ['pass: free rolls without a pass', '        if (p.rollsLeft == 0 || block.timestamp >= p.expiresAt) revert NoPass();\n', ''],
+  /* review F3: a stale price refuses the payment */
+  ['F3: stale price accepted', '        if (playCap(usdcIn) == 0) revert StalePrice(); // review F3: a payment the vault would record as no play is refused\n', ''],
+  /* review F1 / F2: the bounty, the window, the history contract */
+  ['F1: no bounty', '        uint256 bounty = all * DRAW_BOUNTY_BPS / BPS;', '        uint256 bounty = 0;'],
+  ['F1: bounty to the winner', '            _push(msg.sender, bounty);', '            _push(winner, bounty);'],
+  ['F1: bounty 5 %', 'uint16 public constant DRAW_BOUNTY_BPS = 50;', 'uint16 public constant DRAW_BOUNTY_BPS = 500;'],
+  ['F2: window back to 256', 'uint256 public constant SETTLE_WINDOW = 8000;', 'uint256 public constant SETTLE_WINDOW = 256;'],
+  ['F2: window 8001', 'uint256 public constant SETTLE_WINDOW = 8000;', 'uint256 public constant SETTLE_WINDOW = 8001;'],
+  ['F2: no history read', '        if (back <= 256) return blockhash(t);', '        if (back <= 8191) return blockhash(t);'],
+  ['F2: another history address', 'address public constant BLOCK_HISTORY = 0x0000F90827F1C53a10cb7A02335B175320002935;', 'address public constant BLOCK_HISTORY = 0x0000000000000000000000000000000000002935;'],
+  ['F2: settle without history', '        bytes32 h = hashOf(t);\n        if (h == bytes32(0)) revert HashUnavailable();\n        return _settle', '        bytes32 h = blockhash(t);\n        if (h == bytes32(0)) revert HashUnavailable();\n        return _settle'],
+  ['F2: settleMany without history', '            bytes32 h = hashOf(t);', '            bytes32 h = blockhash(t);'],
+  ['F2: drawDay without history', '        bytes32 h = hashOf(t);\n        if (h == bytes32(0)) revert HashUnavailable();\n        address[]', '        bytes32 h = blockhash(t);\n        if (h == bytes32(0)) revert HashUnavailable();\n        address[]'],
+  /* review F4: a pass feeds the roll pot */
+  ['F4: no feed', '        uint256 toRoll = pot * PASS_ROLLS * EXPECTED_TAKE_E18 / 1e18;', '        uint256 toRoll = 0;'],
+  ['F4: feed for one roll only', '        uint256 toRoll = pot * PASS_ROLLS * EXPECTED_TAKE_E18 / 1e18;', '        uint256 toRoll = pot * EXPECTED_TAKE_E18 / 1e18;'],
+  ['F4: feed not capped', '        if (toRoll > toPot) toRoll = toPot;\n', ''],
+  ['F4: feed counted twice', '        uint256 toDay = toPot - toRoll;', '        uint256 toDay = toPot;'],
+  ['F4: minScore ignored in the expectation', 'for (uint256 k = c.minScore; k <= 5; k++)', 'for (uint256 k = 2; k <= 5; k++)'],
+  ['F4: a wrong score probability', 'uint256 internal constant P5 = 3739695232;', 'uint256 internal constant P5 = 0;'],
+  ['F4: expectation not divided by BPS', 'EXPECTED_TAKE_E18 = sum * 1e18 / (P_DENOM * BPS);', 'EXPECTED_TAKE_E18 = sum * 1e18 / P_DENOM;'],
+  /* review F5: the sweep */
+  ['F5: sweep any time', '    function sweep() external nonReentrant returns (uint256 amount) {\n        if (block.timestamp < lastPaidAt + SWEEP_IDLE) revert NotIdle();\n', '    function sweep() external nonReentrant returns (uint256 amount) {\n'],
+  ['F5: sweepDay any time', '    function sweepDay(uint32 day) external nonReentrant returns (uint256 amount) {\n        if (block.timestamp < lastPaidAt + SWEEP_IDLE) revert NotIdle();\n', '    function sweepDay(uint32 day) external nonReentrant returns (uint256 amount) {\n'],
+  ['F5: idle 29 days', 'uint256 public constant SWEEP_IDLE = 30 days;', 'uint256 public constant SWEEP_IDLE = 29 days;'],
+  ['F5: a payment does not reset the clock', '        lastPaidAt = block.timestamp;\n\n        uint256 toPot', '\n        uint256 toPot'],
+  ['F5: sweep to the dev', '        _push(DEST, amount);', '        _push(DEV_WALLET, amount);'],
+  ['F5: sweep arrival not checked', '        if (_bal(TBLOCK, DEST) - destBefore != amount) revert TransferFailed();\n', ''],
+  ['F5: swept pot not zeroed', '        pot = 0;\n        held -= amount;\n        _toDest', '        held -= amount;\n        _toDest'],
+  ['F5: swept day still drawable', '        d.pot = 0;\n        d.state = DayState.Drawn;\n        held -= amount;', '        d.pot = 0;\n        held -= amount;'],
+  ['F5: drawn day swept again', '        if (d.state == DayState.Drawn) revert DayDone();\n        amount = d.pot;', '        amount = d.pot;'],
+  ['F5: empty sweep accepted', '        amount = pot;\n        if (amount == 0) revert ZeroAmount();', '        amount = pot;'],
   /* the constructor bounds */
   ['ctor: dev share above 10 %', 'if (c.devBps > MAX_DEV_BPS || c.potShareBps > MAX_POT_SHARE_BPS) revert BadConfig();', 'if (c.potShareBps > MAX_POT_SHARE_BPS) revert BadConfig();'],
   ['ctor: pot share above 50 %', 'if (c.devBps > MAX_DEV_BPS || c.potShareBps > MAX_POT_SHARE_BPS) revert BadConfig();', 'if (c.devBps > MAX_DEV_BPS) revert BadConfig();'],
@@ -85,6 +120,6 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 muter({
   SRC, nom: 'blockrollsv3', source: 'src/BlockRollsV3.sol',
   sources: ['src/BlockRollsV3.sol', 'src/TblockPayRouter.sol'],
-  tests: ['test/BlockRollsV3.t.sol', 'test/payrouter/Mocks.sol'],
-  suites: 'BlockRollsV3Test', M,
+  tests: ['test/BlockRollsV3.t.sol', 'test/BlockRollsV3.review.t.sol', 'test/payrouter/Mocks.sol'],
+  suites: 'BlockRollsV3Test|BlockRollsV3Review', M,
 });

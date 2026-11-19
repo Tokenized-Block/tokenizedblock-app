@@ -69,7 +69,7 @@ contract BlockRollsV3Fork is Test {
         assertEq(IRouterRF(ROUTER).USDC(), USDC);
         dest = new ForkVaultV3Stub(TBLOCK, HEARTS);
         game = new BlockRollsV3(BlockRollsV3.Config({router: ROUTER, devWallet: DEV, dest: address(dest), expectedTblock: TBLOCK,
-            expectedUsdc: USDC, rollPrice: ROLL, passPrice: PASS, passRolls: 3, passWindow: 1 days, devBps: 1000, potShareBps: 5000,
+            expectedUsdc: USDC, rollPrice: ROLL, passPrice: PASS, passRolls: 30, passWindow: 1 days, devBps: 1000, potShareBps: 5000,
             prize5Bps: 5000, prize4Bps: 1000, prize3Bps: 200, prize2Bps: 20, minScore: 2}));
         dest.list(address(game));
         rollPort = game.ROLL_PORT();
@@ -98,6 +98,7 @@ contract BlockRollsV3Fork is Test {
         assertEq(tb.balanceOf(address(game)) - b.gameTb, toPot, "the pot share stayed in the game");
         assertEq(game.held() - b.held, toPot, "and is accounted");
         if (!isPass) assertEq(game.pot() - b.pot, toPot, "in the roll pot");
+        else assertLe(game.pot() - b.pot, toPot, "a pass feeds the roll pot with at most its pot share");
         assertEq(tb.balanceOf(rollPort) + tb.balanceOf(passPort), 0, "the ports keep nothing");
         assertEq(usdc.balanceOf(address(game)) + usdc.balanceOf(rollPort) + usdc.balanceOf(passPort), 0, "no USDC in the game");
         assertEq(tb.balanceOf(address(game)), game.held(), "the game holds exactly its pots");
@@ -137,13 +138,16 @@ contract BlockRollsV3Fork is Test {
         uint256 outP = IRouterRF(ROUTER).pay(passPort, PASS, floorP, block.timestamp + 600, "");
         uint256 potP = _check(b, PASS, outP, true);
         (dp,,) = game.dayPots(day);
-        assertEq(dp, potP, "the pass share in the day pot");
-        assertEq(game.pot(), potR, "a pass does not feed the roll pot");
+        uint256 fed = potR * 30 * game.EXPECTED_TAKE_E18() / 1e18; // review F4: what its 30 free rolls are expected to take
+        assertEq(game.pot(), potR + fed, "the pass feeds the roll pot with its free rolls' expected take");
+        assertEq(dp, potP - fed, "the rest of its pot share is the day pot");
+        emit log_named_uint("pass: fed to the roll pot (raw)", fed);
         (uint32 left,) = game.passes(payer);
-        assertEq(left, 3);
+        assertEq(left, 30);
         emit log_named_uint("pass: TBLOCK bought (raw)", outP);
         emit log_named_uint("pass: router floor (raw)", floorP);
-        emit log_named_uint("pass: to the day pot (raw)", potP);
+        emit log_named_uint("pass: pot share, roll pot part + day pot (raw)", potP);
+        emit log_named_uint("pass: to the day pot (raw)", dp);
         emit log_named_uint("pass: to DEST (raw)", outP - potP);
         emit log_named_uint("pass: play recorded (raw)", dest.lastAmount());
         emit log_named_uint("DEV USDC total (raw)", usdc.balanceOf(DEV));
@@ -180,10 +184,14 @@ contract BlockRollsV3Fork is Test {
         vm.roll(uint256(dt) + 1);
         vm.setBlockhash(uint256(dt), keccak256("day"));
         uint256 w0 = tb.balanceOf(payer);
+        uint256 bounty = dp * 50 / 10_000;
         (address w, uint256 amt) = game.drawDay(day);
         assertEq(w, payer);
-        assertEq(amt, dp, "the whole day pot");
-        assertEq(tb.balanceOf(payer) - w0, dp);
+        assertEq(amt, dp - bounty, "the day pot minus the 0.5 % draw bounty");
+        assertEq(tb.balanceOf(payer) - w0, dp - bounty);
+        assertEq(tb.balanceOf(address(this)), bounty, "the bounty to the caller");
+        emit log_named_uint("draw: to the winner (raw)", amt);
+        emit log_named_uint("draw: bounty to the caller (raw)", bounty);
         assertEq(game.held(), game.pot(), "held = what is left in the roll pot");
         assertEq(tb.balanceOf(address(game)), game.held());
     }

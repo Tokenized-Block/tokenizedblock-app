@@ -62,7 +62,7 @@ contract BlockRollsV3Test is Test {
 
     function _cfg() internal view returns (BlockRollsV3.Config memory c) {
         c = BlockRollsV3.Config({router: address(router), devWallet: DEV, dest: address(vault), expectedTblock: address(tb),
-            expectedUsdc: address(usdc), rollPrice: ROLL, passPrice: PASS, passRolls: 3, passWindow: 1 days, devBps: 1000,
+            expectedUsdc: address(usdc), rollPrice: ROLL, passPrice: PASS, passRolls: 30, passWindow: 1 days, devBps: 1000,
             potShareBps: 5000, prize5Bps: 5000, prize4Bps: 1000, prize3Bps: 200, prize2Bps: 20, minScore: 2});
     }
 
@@ -157,14 +157,14 @@ contract BlockRollsV3Test is Test {
         assertEq(tb.balanceOf(address(vault)), out - toPot, "the rest in DEST");
         assertEq(game.held(), dp);
         (uint32 left, uint64 exp) = game.passes(payer);
-        assertEq(left, 3);
+        assertEq(left, 30);
         assertEq(exp, uint64(block.timestamp + 1 days));
         assertEq(game.buyerCount(day), 1);
-        for (uint256 i = 0; i < 3; i++) { vm.prank(payer); game.rollWithPass(_g(0, 0, 0, 0, 0)); }
+        for (uint256 i = 0; i < 30; i++) { vm.prank(payer); game.rollWithPass(_g(0, 0, 0, 0, 0)); }
         vm.prank(payer);
         vm.expectRevert(BlockRollsV3.NoPass.selector);
         game.rollWithPass(_g(0, 0, 0, 0, 0));
-        assertEq(game.rollCount(), 3);
+        assertEq(game.rollCount(), 30);
     }
 
     function test_pass_event_fields_kept() public {
@@ -182,7 +182,7 @@ contract BlockRollsV3Test is Test {
             assertEq(address(uint160(uint256(logs[i].topics[1]))), payer);
             assertEq(uint32(uint256(logs[i].topics[2])), day);
             (uint32 left, uint64 exp, uint256 paid, uint256 potAfter) = abi.decode(logs[i].data, (uint32, uint64, uint256, uint256));
-            assertEq(left, 3); assertEq(exp, uint64(block.timestamp + 1 days));
+            assertEq(left, 30); assertEq(exp, uint64(block.timestamp + 1 days));
             assertEq(paid, PASS, "paid stays the USDC price");
             assertEq(potAfter, out / 2, "dayPotAfter = TBLOCK in the day pot");
         }
@@ -280,12 +280,16 @@ contract BlockRollsV3Test is Test {
         uint256 cap = (ROLL - ROLL / 10) * 1e30 * 12_000 / (1e18 * 10_000);
         assertLt(cap, out, "the cap binds in this case");
         assertEq(vault.lastAmount(), cap / 2, "cap x the DEST share");
-        // stale price: 0 recorded, the payment still goes through
+        // review F3: a stale price REFUSES the payment (StalePrice), nothing is taken
         vault.likes().set(PRICE_E18, block.timestamp - 6 hours - 1);
-        _roll(payer, _g(1, 1, 1, 1, 1));
-        assertEq(vault.lastAmount(), 0, "stale price records 0");
-        assertEq(vault.records(), 2);
-        assertEq(game.rollCount(), 2);
+        uint256 p0 = usdc.balanceOf(payer);
+        uint256 floor = router.minOutFloor(ROLL - ROLL / 10);
+        vm.prank(payer);
+        vm.expectRevert(BlockRollsV3.StalePrice.selector);
+        router.pay(rollPort, ROLL, floor, block.timestamp, abi.encode(_g(1, 1, 1, 1, 1)));
+        assertEq(usdc.balanceOf(payer), p0, "nothing taken");
+        assertEq(vault.records(), 1);
+        assertEq(game.rollCount(), 1);
     }
 
     function test_vault_record_revert_does_not_block() public {
@@ -389,6 +393,11 @@ contract BlockRollsV3Test is Test {
         game.settle(1);
         (, uint40 tgt,,) = game.rolls(1);
         vm.roll(uint256(tgt) + 257);
+        vm.expectRevert(BlockRollsV3.HashUnavailable.selector); // past blockhash(), and no history contract in this test chain
+        game.settle(1);
+        vm.expectRevert(BlockRollsV3.StillSettleable.selector);
+        game.expire(1);
+        vm.roll(uint256(tgt) + 8001);
         vm.expectRevert(BlockRollsV3.TooLate.selector);
         game.settle(1);
         game.expire(1);
@@ -411,10 +420,12 @@ contract BlockRollsV3Test is Test {
         vm.roll(uint256(tgt) + 1);
         vm.setBlockhash(uint256(tgt), keccak256("day"));
         uint256 a0 = tb.balanceOf(payer) + tb.balanceOf(payer2);
+        uint256 bounty = dp * 50 / 10_000;
         (address w, uint256 amt) = game.drawDay(day);
         assertTrue(w == payer || w == payer2);
-        assertEq(amt, dp);
-        assertEq(tb.balanceOf(payer) + tb.balanceOf(payer2) - a0, dp);
+        assertEq(amt, dp - bounty, "the winner gets the day pot minus the 0.5 % bounty");
+        assertEq(tb.balanceOf(payer) + tb.balanceOf(payer2) - a0, dp - bounty);
+        assertEq(tb.balanceOf(address(this)), bounty, "the caller gets the bounty");
         assertEq(game.held(), 0);
         (uint256 after_,, BlockRollsV3.DayState st) = game.dayPots(day);
         assertEq(after_, 0, "the drawn day pot reads 0");
