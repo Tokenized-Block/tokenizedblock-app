@@ -1361,9 +1361,9 @@ function finRace() {
       el.style.transform = 'translateY(' + (k * FIN_ROW_H) + 'px)'; race.append(el); o = { el, rank: k }; finRows.set(r.i, o);
       requestAnimationFrame(() => el.classList.remove('in'));
     } else if (o.rank !== k) { o.rank = k; o.el.classList.add('moved'); clearTimeout(o.t); o.t = setTimeout(() => o.el.classList.remove('moved'), 900); }
-    seen.add(r.i); const el = o.el, crowned = r.i === world.crown;
+    seen.add(r.i); const el = o.el, crowned = k === 0; /* the finale goes to the strictly largest colony, not to the king (the crown keeps a 5 % margin): the panel marks the leader (Grok 2026-11-19) */
     el.style.transform = 'translateY(' + (k * FIN_ROW_H) + 'px)'; el.style.setProperty('--c', colours[r.i] || '#9cc3cf'); el.classList.toggle('lead', crowned);
-    el.querySelector('.nm').textContent = (crowned ? '👑 ' : '') + r.sym;
+    el.querySelector('.nm').textContent = r.sym;
     el.querySelector('.n').textContent = r.cells.toLocaleString('en-US');
     el.querySelector('.bar i').style.width = (top ? Math.max(2, 100 * r.cells / top) : 0) + '%';
   });
