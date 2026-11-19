@@ -39,7 +39,8 @@ vu(/phraseSettle\(st\)/.test(rp) && !/no prize this time \(min/.test(rp + lot), 
 const regle = tranche('<div class="carte" id="regleCarte">', '</details>');
 vu(!/03 · ROLLS<\/b><p[^>]*>[^<]*Practice: no prize yet/.test(regle) && /never more than the pot holds/.test(regle), 'tuile ROLLS : plus « Practice: no prize yet », le plafond du pot est dit');
 /* Phil 2026-10-18 : le pass devient le Week pass (meme contrat, meme prix) */
-vu(/paid rolls and the Week pass all count/.test(regle), 'tuile TICKET : rolls payes et Week pass comptent dans les 10 $');
+/* 2026-11-19 (Phil: "replace the ticket principle"): tile THE TICKET is gone; the same rule now lives in tile 04 (the day credit that opens tasks) */
+vu(/04 · MISSIONS<\/b><p>[^<]*today has \$10 of verified play, a skin minted or held, or a Week pass/.test(regle) && /paid rolls\), a skin minted or held, or a Week pass — the server checks it/.test(app), 'tuile MISSIONS et regle des taches : rolls payes et Week pass comptent');
 const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 vu(/what you spend in BlockRolls \(paid rolls and the Week pass/.test(srv), 'regle servie : la depense BlockRolls compte');
 /* (4) */

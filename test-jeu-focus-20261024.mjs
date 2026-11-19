@@ -16,6 +16,7 @@
  * ⛔ NE PROUVE PAS : le rendu au navigateur (hauteurs, defilement doux, scroll-snap), un vrai clic tactile, Base. */
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
+import * as HV_MOD from './holders-vue.js';
 import { entreesJeu, entreesOnglets } from './palette.js';
 
 let n = 0;
@@ -142,6 +143,7 @@ function monter(texte, { stock = 'ok', garde = null, hash = '', avant = null } =
     verifierRollsEnAttente: async () => ({ reglables: [{ blocsRestants: 12 }], tropTot: [], perdus: [] }), texteBlocs: () => '12 blocks', sParBlocApp: 2, intervalleJeuMs: () => 5000,
     duelsCfg: {}, peindreDuels: null,
     /* poserBoutonsRolls */
+    HV: HV_MOD, PASS_FENETRE_S: 86400, /* 2026-11-19 : the pass tile text (holders-vue.js textePassSemaine) */
     rollsCfg: null, Rg: { gainMax: () => null, gainMaxReel: () => null /* game367 */, texteGains: () => '', PHRASE_GAINS_NON_LUS: 'Prizes not read' }, usdcTexte: (x) => (Number(x) / 1e6).toFixed(2), jb: () => {},
     peindrePayerAvec: async () => {},
   };

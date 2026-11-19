@@ -35,8 +35,9 @@ ok(/<button type="button" class="bouton sec" id="jourSkin">Skin · <span class="
 ok(iG > 0 && carte.length > 5000 && !/today's ticket/.test(carte), 'no "today\'s ticket" left in the Game tab');
 const ligne = (app.match(/<p class="note" id="jourSkinVault"[^>]*>([\s\S]*?)<\/p>/) || [])[1] || '';
 ok(/hearts and TAM art count, with the TBLOCK lock a heart asks for/.test(ligne), 'the skin line says what counts this week (hearts + TAM art, with the lock)');
-ok(/The <span class="skinPrix"><\/span> skin counts from the V3 vault, planned for the week of 2 December\./.test(ligne), 'the skin line says the skin counts from V3, planned (week of 2 Dec)');
-ok(!/\blive\b|deployed|today's ticket|entr(y|ies)/i.test(ligne), 'the skin line never says V3 is live, nor speaks of tickets or entries');
+/* the V3 vault is said without a version tag on screen (test-copy-sans-jargon-375: no "V3" a visitor reads) */
+ok(/The <span class="skinPrix"><\/span> skin counts from the new holders vault, planned to start the week of 2 December\./.test(ligne), 'the skin line says the skin counts from the new (V3) vault, planned (week of 2 Dec)');
+ok(!/\blive\b|deployed|today's ticket|entr(y|ies)|\bV\d/i.test(ligne), 'the skin line never says the new vault is live, has no version tag, no tickets or entries');
 const iSkin = app.indexOf('id="jourSkin"'), iLigne = app.indexOf('id="jourSkinVault"'), iCarteFin = app.indexOf('<div class="carte" id="brainJeuCarte">');
 ok(iSkin > 0 && iLigne > iSkin && iLigne < iCarteFin, 'the line sits right after the skin button row, in the same card');
 
@@ -102,7 +103,9 @@ ok(/'game {35}the Game: your play this week for the holders vault, whether today
 ok(/'wallet \[address\] {23}what a wallet holds: ETH, USDC, stocks, blocks, whether today’s tasks are open, rolls waiting/.test(cp), 'help line `wallet` (commandes-panel.js): no ticket');
 /* the sweep: every quoted / tag string that says "ticket", comments removed — only the TicketPot contract name and selectors may stay */
 const vis = (src) => { const t = src.replace(/<!--[\s\S]*?-->/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' '); return (t.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|>[^<>\n]*</g) || [])
-  .filter((x) => /ticket/i.test(x.replace(/TicketPot/g, '')) && !/^['"][#.]?[\w-]*['"]$/.test(x) && !/\/api\/|getElementById|querySelector|class=|\bid=|ticketpot-|\.html|\[data-cote\]/.test(x)); };
+  /* one exception, the TRADE form's "ticket" inside bcProposerSwap, pinned byte for byte by test-wallet-swap-20261025 (rule D) */
+  .filter((x) => x !== "' — nothing was sent. Press Review again on the ticket.'")
+  .filter((x) => /ticket/i.test(x.replace(/TicketPot/g, '')) &&!/^['"][#.]?[\w-]*['"]$/.test(x) && !/\/api\/|getElementById|querySelector|class=|\bid=|ticketpot-|\.html|\[data-cote\]/.test(x)); };
 const restes = [...vis(app), ...vis(cp), ...vis(lire(path.join(ICI, 'panneau-commandes.js'))), ...vis(lire(path.join(ICI, 'brain-os.js'))), ...vis(lire(path.join(ICI, 'brain-jeu.js')))];
 ok(restes.length === 0, 'no "ticket" a player reads in app.html, the panel help, the panel answers, the wallet reading, the brain proposals' + (restes.length ? ': ' + restes.slice(0, 4).join(' | ') : ''));
 

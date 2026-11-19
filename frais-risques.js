@@ -429,7 +429,7 @@ export function rendre(C, live) {
       + 'After the week ends (UTC), the pot is split by entries: each share is paid only when TokenizedBlock\'s verifier signs it and the holder (or anyone) claims it within '
       + jours(tpr.graceS) + '; what is not claimed can then be rolled into a later day\'s pot. '
       + (potSemLu ? 'Read from the TicketPot contract by our server (pot of ' + esc(String(ps.jourId).slice(1)) + ', the week\'s last day).' : 'The week\'s pot was not read just now.')),
-    ligne('Skin and tasks', jours(ti.joursPassSkin * 86400), 'Minting a skin opens the tasks of the day it is minted. It is not play for the holders vault: the skin counts from the V3 vault, planned for the week of 2 December.'),
+    ligne('Skin and tasks', jours(ti.joursPassSkin * 86400), 'Minting a skin opens the tasks of the day it is minted. It is not play for the holders vault: the skin counts from the new holders vault, planned to start the week of 2 December.'),
   ]) + '<p class="note">BlockRolls contract: ' + (deploye(ro.adresse) ? lienBase(ro.adresse) + ' (it has no withdraw function: USDC leaves only through a winning settle or a day draw; who can change the prizes is under Risks).' : 'coming soon.') + '</p>'
     + (C.ticketpot.deploye ? '' : pasDeploye('The week\'s reward pot, shared by entries.'))
     + (C.duels.deploye ? '' : pasDeploye('Duels.')));

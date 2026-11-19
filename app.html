@@ -4601,7 +4601,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- 2026-11-19 (Phil): the ONE line next to the skin button. True today: TBlockVaultV2 counts hearts burned and TAM art bought through the
            router, for a wallet with the lock a heart asks for; the 1 USDC skin is not in V2's list (EP.SKINS_JOUE false). The V3 vault that
            counts it is PLANNED for the week of Wednesday 2026-12-02 and not deployed: said "planned", never "live". The price is the span. -->
-      <p class="note" id="jourSkinVault" style="margin:4px 0 0">Holders vault this week: hearts and TAM art count, with the TBLOCK lock a heart asks for. The <span class="skinPrix"></span> skin counts from the V3 vault, planned for the week of 2 December.</p>
+      <p class="note" id="jourSkinVault" style="margin:4px 0 0">Holders vault this week: hearts and TAM art count, with the TBLOCK lock a heart asks for. The <span class="skinPrix"></span> skin counts from the new holders vault, planned to start the week of 2 December.</p>
       <!-- 2026-10-24 (revue adverse) : la ligne d etat de CETTE rangee — Week pass, Add to this week's pot, Claim my share, Close the pot
            (avant : #rollsEtat, sous la rangee du Roll, ~1 000 px plus haut) ; puis celle du pot des pass (#jourPassEtat, son bouton est ici) -->
       <p class="note" id="potEtat" style="margin:6px 0 0" hidden></p>
@@ -4754,11 +4754,11 @@ details[open] > summary::before{transform:rotate(90deg)}
         <!-- 2026-11-19 (Phil): tile 01 is the holders vault (was THE TICKET); tile 02 keeps the older TicketPot's CLAIM path for shares already signed -->
         <p class="sous" id="tirSous" style="margin:6px 0 0">Your play this week counts for the holders vault: hearts and TAM art, with the TBLOCK lock a heart asks for.</p>
         <div class="jeuGrille">
-          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>A heart, or a TAM art bought in the app, is play for the holders vault this week — for a wallet with the TBLOCK lock a heart asks for. After the week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders. The 1 USDC skin is not counted yet: it counts from the V3 vault, planned for the week of 2 December.</p></div>
+          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>A heart, or a TAM art bought in the app, is play for the holders vault this week — for a wallet with the TBLOCK lock a heart asks for. After the week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders. The <span class="skinPrix"></span> skin is not counted yet: it counts from the new holders vault, planned to start the week of 2 December.</p></div>
           <div class="jeuTuile"><b>02 · THE WEEK'S POT</b><p>The older weekly pot (TicketPot): a share already signed for you by the verifier wallet is still claimed here, from your own wallet, until its claim window ends.</p></div>
           <div class="jeuTuile"><b>03 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC and a winning score pays from the roll pot the prize set by the current rules (read live); the UNIT creator can change them for later rolls — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
           <div class="jeuTuile"><b>04 · MISSIONS</b><p>Anyone posts a task and locks its reward. A wallet that holds the block — and today has $10 of verified play, a skin minted or held, or a Week pass (the server checks it) — does it, a person or an AI agent, and the chain proves it. Doer 90%, community earn pool 7%, TokenizedBlock 3%.</p></div>
-          <div class="jeuTuile"><b>05 · SKINS</b><p>Mint a skin for your block, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). A skin minted or held also opens that day's tasks; it is play for the holders vault only from the V3 vault (planned, week of 2 December).</p></div>
+          <div class="jeuTuile"><b>05 · SKINS</b><p>Mint a skin for your block, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). A skin minted or held also opens that day's tasks; it is play for the holders vault only from the new holders vault, planned to start the week of 2 December.</p></div>
           <!-- DUELS : la regle, et « opens with its contract » tant que le contrat n est pas servi (peindreDuels remplace la derniere phrase) -->
           <div class="jeuTuile"><b>06 · DUELS</b><p>Two wallets — a person, or a block's brain proposing to its owner — stake the same in USDC or an admitted tokenized stock. Each plays a new random block face; the block 2 blocks after the join draws its face; the most traits in common out of 5 wins 90% of the pot, 7% goes to the community reward pool, 3% to TokenizedBlock. A tie refunds both, no fee. <span id="regleDuelsFenetre">Not accepted in time, or not settled within 256 blocks: refunded in full.</span> <span id="regleDuelsEtat">Coming soon.</span></p></div>
         </div>
@@ -30834,7 +30834,7 @@ async function bcProposerSwap(qui, classe, { de, vers, montant }, ref, suivi = n
   const tient = () => {
     const pq = garde ? garde() : null;
     if (!pq) return true;
-    bcEtape(m, 'Stopped: ' + pq + ' — nothing was sent. Press Review again on the trade form.', 'non');
+    bcEtape(m, 'Stopped: ' + pq + ' — nothing was sent. Press Review again on the ticket.', 'non');
     bcBoutons(m, []);
     bcOpMaj(op, 'declined');
     return false;
@@ -31432,7 +31432,7 @@ async function bcCommandeGame() {
   /* ⛔ 2026-11-19 (Phil: "there is still the mention of ticket, change it"): the same words as the Game tab — the holders vault, read on chain
    *   (lireJeuVault: playOf of the week + the lock), then the day credit that opens tasks (the server's rule, unchanged). No ticket. */
   const jv = await lireJeuVault(moi);
-  bcEtape(m, jv.semaine + ' The ' + SKIN_MINT_TEXTE + ' skin counts from the V3 vault, planned for the week of 2 December.');
+  bcEtape(m, jv.semaine + ' The ' + SKIN_MINT_TEXTE + ' skin counts from the new holders vault, planned to start the week of 2 December.');
   if (moi) {
     bcEtape(m, jv.jeu + (jv.verrou ? ' ' + jv.verrou : ''));
     const w = (t.jour.wallets || []).find((x) => String(x.adresse).toLowerCase() === moi), seuil = Number(t.seuilVolumeUsd) || 10, fait = w ? Number(w.volumeUsd) : 0;

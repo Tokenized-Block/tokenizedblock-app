@@ -19,6 +19,7 @@
  *   message est execute ; les autres ecrivent par la MEME variable `e`/`p`/`etat`, verifie ici par le premier). */
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
+import * as HV_MOD from './holders-vue.js';
 
 let n = 0;
 const vu = (c, m) => { assert.ok(c, m); n += 1; };
@@ -108,6 +109,8 @@ async function executer(t, appel, extra = {}) {
     logoSvg: () => '', paramsLogoDepuisApparence: () => ({}), faceRevelee: () => null, rollDerniers: [],
     rpc: async (m) => (m === 'eth_blockNumber' ? '0x10' : null), setTimeout: (f) => { f(); return 0; }, clearTimeout: () => {},
     /* 2026-10-24 « Pay with » : USDC par defaut (aucun jeton choisi) — le scenario JETON en choisit un */
+    /* 2026-11-19 : the pass text (holders-vue.js textePassSemaine) and the sheet's pass window */
+    HV: HV_MOD, PASS_FENETRE_S: 86400,
     jetonChoisi: () => null, preparerPaiementJeton: async () => ({ ok: false, pourquoi: 'stub.' }), envoyerPaiementJeton: async () => null,
     /* integration 2026-10-25 : passPaye dit la fenetre du tirage (texteBlocs) et pose un lien Fees & risks (document, append) */
     texteBlocs: (n) => n + ' blocks', FENETRE_ROLLS: 256, sParBlocApp: null, document: { createElement: () => ({ className: '', href: '', textContent: '' }) },

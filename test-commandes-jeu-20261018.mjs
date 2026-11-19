@@ -60,13 +60,15 @@ ok(/rollDerniers\.slice\(0, n\)/.test(R) && /practice, no prize/.test(R), 'pract
 ok(/fetch\('\/api\/tirage'/.test(G) && /fetch\('\/api\/jeu\/rolls'/.test(G), 'game lit /api/tirage et /api/jeu/rolls');
 const iRc = G.indexOf('const rc = t.rolls && t.rolls.contrat ? t.rolls : null;'), iPot = G.indexOf("appelPot()");
 ok(iRc > 0 && iPot > iRc && /if \(rc\) \{/.test(G) && /Pot: none yet — practice rolls are free/.test(G), 'le pot est lu sur le contrat SEULEMENT s il est servi ; sinon « none yet, practice »');
-ok(/Tickets today: ' \+ tickets\.length/.test(G) && /Your ticket: held/.test(G) && /Connect a wallet to see your ticket\./.test(G) && /Last rolls shown on the map/.test(G) && /since the server restarted \(paid rolls are on chain\)/.test(G) && !/No roll yet today/.test(G) && /Your last rolls: /.test(G),
-  'game dit : tickets du jour, ton ticket (ou « connect »), les derniers rolls (tous, et les tiens)');
+/* 2026-11-19 (Phil: "there is still the mention of ticket, change it"): re-pointed — `game` says the holders vault (read on chain, the Game
+ *   tab's lireJeuVault; no wallet -> its "connect" line) and whether today's tasks are open, then the rolls; no ticket */
+ok(/const jv = await lireJeuVault\(moi\);/.test(G) && /Tasks today: open for this wallet\./.test(G) && /\} else bcEtape\(m, jv\.jeu\);/.test(G) && /Last rolls shown on the map/.test(G) && /since the server restarted \(paid rolls are on chain\)/.test(G) && !/No roll yet today/.test(G) && /Your last rolls: /.test(G),
+  'game dit : le holders vault (ou « connect »), les taches du jour, les derniers rolls (tous, et les tiens)');
 ok(/The game could not be read just now\./.test(G) && /Recent rolls could not be read\./.test(G), 'une lecture ratee est DITE, jamais remplacee par un chiffre');
 /* 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll ») : game dit la MEME regle que l onglet Game — plus de tirage du jour */
-ok(/Today\\'s ticket = 1 entry in this week\\'s reward pot; the pot is shared by entries after the week closes \(UTC\)\./.test(G) && !/today\\'s draw|ticket draw|no prize yet/i.test(G),
-  'game : « 1 entry in this week\'s reward pot », plus aucun tirage du jour ni « no prize yet »');
-ok(/this week\\'s pot: ' \+ \(ps \? usdcTexte\(ps\.ferme \? ps\.potAtClose : ps\.reste\) \+ ' USDC' : '\(not read\)'\)/.test(G), 'game : le pot de la semaine LU par le serveur, sinon « (not read) »');
+ok(!(G.replace(/\/\*[\s\S]*?\*\//g, '').match(/'(?:[^'\\\n]|\\.)*'/g) || []).some((s) => /ticket/i.test(s)) && !/today\\'s draw|ticket draw|no prize yet/i.test(G),
+  'game : plus de « ticket » dit au joueur, plus aucun tirage du jour ni « no prize yet »');
+ok(/HV\.textePassSemaine\(\{ prix: usdcTexte\(rc\.prixPass\), rolls: rc\.passRolls, fenetreS: PASS_FENETRE_S \}\)\.long/.test(G), 'game : le Week pass dit par HV.textePassSemaine (contrat, serveur, pas du jeu pour le vault)');
 
 /* (5) post task */
 ok(/\$\('#mfReward'\)\.value = c\.reward; \$\('#mfMax'\)\.value = String\(c\.players\); \$\('#mfHold'\)\.value = c\.hold;/.test(T), 'post task pre-remplit reward / players / hold');

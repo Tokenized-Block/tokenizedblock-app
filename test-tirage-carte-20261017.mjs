@@ -36,7 +36,7 @@ vu(/<p class="titre jeuTitre jeuCentreTitre"[^>]*>Three Base blocks draw three f
 /* Phil 2026-10-18 09:50 : seulement ce qui marche aujourd hui — aucune promesse de contrat a venir dans les tuiles.
  * 2026-11-19 : tuile 01 = le holders vault (plus THE TICKET) ; tuile 02 = la reclamation du TicketPot seulement */
 const carteVisible = carte.replace(/<!--[\s\S]*?-->/g, '');
-vu(/<b>01 · THE HOLDERS VAULT<\/b><p>A heart, or a TAM art bought in the app, is play for the holders vault this week/.test(carte) && /<b>02 · THE WEEK'S POT<\/b><p>The older ticket pot \(TicketPot\): a share already signed for you by the verifier wallet is still claimed here/.test(carte)
+vu(/<b>01 · THE HOLDERS VAULT<\/b><p>A heart, or a TAM art bought in the app, is play for the holders vault this week/.test(carte) && /<b>02 · THE WEEK'S POT<\/b><p>The older weekly pot \(TicketPot\): a share already signed for you by the verifier wallet is still claimed here/.test(carte)
   && !/THE TICKET<\/b>/.test(carte)
   && !/DAILY DRAW|Face of the Day|no prize yet|draws one ticket among the day's holders|winner of the day|day's winner/i.test(carteVisible) && /Doer 90%, community earn pool 7%, TokenizedBlock 3%/.test(carte) && /05 · SKINS/.test(carte)
   && !/contract opens once signed|With the contract|claims the pot/i.test(app.slice(app.indexOf('id="regleCarte"'), app.indexOf('</section>', app.indexOf('id="regleCarte"'))).replace(/<!--[\s\S]*?-->/g, '')),
