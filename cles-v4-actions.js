@@ -17,7 +17,12 @@
  *   liquidite) ; et l en-tete (« 692 $ » pour NVAXc) contredit le commentaire de NVAXc lui-meme. DUOLc, PTONc et NVAXc avaient une
  *   liquidite active nulle, CAKEc un prix degenere : leurs devis revertent. La seule mesure qui vaut est le devis a la taille
  *   demandee — c est ce que le planificateur fait (impactBps, refus « too thin », echange.js).
- * Genere depuis les logs lus (scratch gen-cles-v4-actions.mjs) ; test : test-cles-v4-actions-20261003.mjs. */
+ * Genere depuis les logs lus (scratch gen-cles-v4-actions.mjs) ; test : test-cles-v4-actions-20261003.mjs.
+ * ⛔⛔ 2026-11-19 — RE-LABELED: READ AND SELL KEYS, NOT A BUY ROUTE. Measured that day (public Base node, coterVenueV4 + verdictVenue of
+ *   liquidite-actions.js, the app's rule): 0 of these 20 pools pass it — their LP fees (3 % to 8 %) alone cost more than the 1 % the
+ *   rule accepts at $10. rails-api.js porteAchatV4 now plans a v4 BUY of a stock only if its key passes that rule at plan time; a sale
+ *   through these keys is unchanged. The daily census (stock-census.js, /api/actions/recensement) judges each key again every day. */
+export const V4_KEYS_ROLE = 'read-and-sell: a v4 buy needs the liquidity rule to pass at plan time (rails-api.js porteAchatV4)';
 export const LOGS_INITIALIZE_ACTIONS = Object.freeze([
   /* MSTRc/USDC — bloc 50877363, fee 30000, tickSpacing 300, sans hook ; ~5,191 $ d USDC lus le 2026-10-03 */
   Object.freeze({

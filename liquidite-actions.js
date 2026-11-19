@@ -423,6 +423,36 @@ export async function lireCodeQuoteurNouvelle(rpc) {
   return c;
 }
 
+/**
+ * ⛔⛔ 2026-11-19 — THE DEPTH GATE AT PLAN TIME, for a BUY on 'aero-new' (owner's go: « the app's slippage and depth gate must stay in
+ *   charge, so a drained pool must refuse »). Measured the same day: MCDc's 'aero-new' pool (0x743f…d711) held ≈ 105k USDC, and its
+ *   market maker pulls it to ≈ 200 USDC and puts it back every few hundred blocks (Mint/Burn logs of 0x4857…c60b, 59 240 700 ->
+ *   59 266 131). The served verdict is up to ROUTE_TTL_MS (30 min) old: a buy planned on it could meet the drained pool. planVenueNeuve
+ *   refuses only past 50 % impact. This gate RE-QUOTES that pool NOW ('latest', quoter override) with coterVenueCL and judges it with
+ *   jugerPool (REGLES: 1 % at $10, 2 % round trip, $10,000 usable) — the served verdict's pool, not another one.
+ * Rend { etat: 'OK' } (it passes), { etat: 'REFUSE', code, pourquoi } (measured, the verdict code named) or { etat: 'NON_MESURE', pourquoi }.
+ */
+export async function porteAchatNeuve({ rpc, action, verdict, regles = REGLES, usdc = USDC_BASE }) {
+  if (!verdict || !ADR.test(String(verdict.pool || ''))) return { etat: 'NON_MESURE', pourquoi: 'the newer-factory pool of this stock is not known yet' };
+  let code;
+  try { code = await lireCodeQuoteurNouvelle(rpc); } catch (e) { return { etat: 'NON_MESURE', pourquoi: 'quoter code not read: ' + court(e) }; }
+  if (!code) return { etat: 'NON_MESURE', pourquoi: 'the quoter code no longer has the measured shape: no quote on the newer factory' };
+  const appel = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+  const appelDevis = (to, data) => (bas(to) === bas(QUOTEUR_AERODROME_CL) ? rpc('eth_call', [{ to, data }, 'latest', overrideQuoteur(code)]) : appel(to, data));
+  let c;
+  try { c = await coterVenueCL({ appel, appelDevis, venue: 'aero-new', adr: action, usdc, regles }); } catch (e) { return { etat: 'NON_MESURE', pourquoi: 'depth not read: ' + court(e) }; }
+  if (!c || c.etat !== 'OK') return { etat: 'NON_MESURE', pourquoi: 'depth not read: ' + ((c && c.pourquoi) || 'no answer') };
+  const p = c.pools.find((x) => bas(x.pool) === bas(verdict.pool));
+  if (!p) return { etat: 'NON_MESURE', pourquoi: 'the served pool is not among the pools read now' };
+  if (p.erreur) return { etat: 'NON_MESURE', pourquoi: p.erreur };
+  const j = jugerPool(p, regles);
+  if (j.passe) return { etat: 'OK', pool: bas(p.pool), usdcPool: String(p.usdcPool), usdcUtilisable: String(p.usdcUtilisable), ecartBps: p.ecartBps, perteBps: p.perteBps };
+  const d = (x) => (typeof x === 'bigint' ? '$' + (Number(x) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 2 }) : 'not read');
+  return { etat: 'REFUSE', code: j.code, usdcPool: typeof p.usdcPool === 'bigint' ? String(p.usdcPool) : null, usdcUtilisable: typeof p.usdcUtilisable === 'bigint' ? String(p.usdcUtilisable) : null,
+    pourquoi: 'not offered: this stock’s pool fails this app’s liquidity rules right now (' + j.code + '; the pool holds ' + d(p.usdcPool)
+      + ' of USDC, selling $10,000 worth would return ' + d(p.usdcUtilisable) + '). Its depth moves: try again later.' };
+}
+
 const SEL_ALLOWANCE = selecteur('allowance(address,address)');
 const SEL_DECIMALS = selecteur('decimals()');
 const estRevert = (e) => /revert|execution/i.test(court(e)) && !/rate|limit|timeout|busy/i.test(court(e));

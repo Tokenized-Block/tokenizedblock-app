@@ -121,6 +121,9 @@ function chaine({ devis = (m) => (m * 999n) / 1000n, ignoreOverride = false, all
       return w(avecOv && !ignoreOverride ? devis(m) : (m * 12n) / 10n); /* sans override : la pool de l ANCIENNE factory, autre prix */
     }
     if (bas(to) === POOL && data === selecteur('slot0()')) { if (slot0Ko) throw new Error('timeout'); return w(Q96) + '0'.repeat(64 * 6); }
+    /* 2026-11-19 : the plan-time depth gate (porteAchatNeuve) re-reads the pool through the newer factory: the pool at tick spacing 10, live */
+    if (bas(to) === FACTORY_AERO_NOUVELLE && data.startsWith(selecteur('getPool(address,address,int24)'))) return w(/0{63}a$/.test(data) ? BigInt(POOL) : 0n);
+    if (bas(to) === POOL && data === selecteur('liquidity()')) return w(10n ** 18n);
     if (data.startsWith(selecteur('balanceOf(address)'))) return w(solde);
     if (data.startsWith(selecteur('allowance(address,address)'))) return w(allowance);
     if (data === selecteur('decimals()')) return w(8);

@@ -42,10 +42,11 @@ import { CLES_PRIX } from './prix-eth.js';
 import { V4_ADRESSES } from './lancer-pool.js';
 import { RE_B20 } from './pool-sans-hook.js';
 import { LOGS_INITIALIZE_MESURES } from './cles-v4-mesurees.js';
+import { poolSentence } from './stock-copy.js';
 import { decoderInitialize } from './pools-du-jeton.js';
 /* 2026-10-25 — LE LIEU 'aero-new' (factory 0x9cb2…7a76, routeur 0x9ee3…d418, prouve sur fork) quand le serveur le sert comme MEILLEUR
  *   lieu d une action (`deps.venueAction(action).meilleure === 'aero-new'`) ; sinon les routes ci-dessous, inchangees octet pour octet */
-import { planVenueNeuve, planVenueNeuveFraisEntree, venteParVenues, choisirVenteVenue, lieuxVente, phraseVente, referenceRepli } from './liquidite-actions.js';
+import { planVenueNeuve, planVenueNeuveFraisEntree, porteAchatNeuve, coterVenueV4, verdictVenue, verdictServi, venteParVenues, choisirVenteVenue, lieuxVente, phraseVente, referenceRepli } from './liquidite-actions.js';
 /* 2026-10-27 — USDC <-> CADD / MXNB / USDT par le meme lieu 'aero-new', derriere la mesure FRAICHE du serveur (stables-neuve.js) */
 import { estStableNeuve, porteStableNeuve, CHOIX_STABLE_NEUVE } from './stables-neuve.js';
 import { planRouteTblock, routeTblockDe, cheminRouteTblock } from './tblock-route.js';
@@ -338,6 +339,19 @@ async function attacherVente(plan, vente, { refUsd, lirePlusTard }) {
   return plan;
 }
 /** le verdict 'aero-new' servi, SEULEMENT quand le serveur le dit meilleur lieu (et qu il passe) ; sinon null et la route d avant — pour l ACHAT */
+/* ⛔⛔ 2026-11-19 (owner's go, item 1: « so the app never offers Buy on a stock that fails today ») — THE v4 KEYS OF cles-v4-actions.js
+ *   ARE NO LONGER A BUY ROUTE BY THEMSELVES. Measured the same day: 0 of their 20 pools pass this app's rule (REGLES of
+ *   liquidite-actions.js: 1 % over the pool price at $10, 2 % round trip, $10,000 usable) — their LP fees are 3 % to 8 %. A v4 BUY of a
+ *   stock is planned only if its key passes that rule NOW (coterVenueV4 + verdictVenue, 'latest'); otherwise REFUSE, with the measured
+ *   verdict (stock-copy.js poolSentence). Sales through v4 are unchanged: a holder can always get out. */
+export async function porteAchatV4({ rpc, action, cle }) {
+  const appel = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+  let v;
+  try { v = verdictVenue(await coterVenueV4({ appel, cles: [cle], adr: action })); } catch (e) { return { etat: 'NON_MESURE', pourquoi: 'v4 pool not read: ' + String((e && e.message) || e).slice(0, 120) }; }
+  if (v.passe) return { etat: 'OK' };
+  if (v.etat !== 'OK') return { etat: 'NON_MESURE', pourquoi: 'its v4 pool was not read just now: ' + (v.pourquoi || 'no answer') };
+  return { etat: 'REFUSE', code: v.code, pourquoi: 'not offered on its Uniswap v4 pool: ' + poolSentence({ code: v.code, passes: false, best: { ...verdictServi(v), venue: 'uniswap-v4' } }) };
+}
 function venueNeuveDe(deps, action) {
   if (!deps || typeof deps.venueAction !== 'function') return null;
   let r = null; try { r = deps.venueAction(action); } catch (_) { r = null; }
@@ -676,6 +690,10 @@ async function planRailBrut(q, deps) {
       /* 2026-10-25 : USDC -> action sur le lieu 'aero-new' quand le serveur l a juge MEILLEUR (liquidite-actions.js) ; sinon la suite, inchangee */
       const vNeuve = nd === 'USDC' ? venueNeuveDe(deps, vers) : null;
       if (vNeuve) {
+        /* ⛔ 2026-11-19 : the depth gate AT PLAN TIME (porteAchatNeuve) — the served verdict can be 30 min old, a market maker can drain
+         *   the pool in the meantime (MCDc: ≈ 105k -> ≈ 200 USDC within a few hundred blocks). A pool that fails now is refused, named. */
+        const porte = await porteAchatNeuve({ rpc, action: vers, verdict: vNeuve.v });
+        if (porte.etat !== 'OK') return normaliser(route, { etat: porte.etat, pourquoi: porte.pourquoi }, { via: 'porteAchatNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', codePorte: porte.code || null });
         return normaliser(route, await planVenueNeuve({ rpc, sens: 'ACHAT', action: vers, montant: m, compte, verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant }),
           { via: 'planVenueNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', choix: vNeuve.usuellePasse ? CHOIX_NEUVE_ACHAT_MIEUX : CHOIX_NEUVE_ACHAT_SEULE });
       }
@@ -707,8 +725,16 @@ async function planRailBrut(q, deps) {
               block: vers, montant: m, compte, beneficiaireFrais: FEE_WALLET, maintenant, sortieCotee: alt.sortie });
             if (pa && pa.etat === 'PRET') return normaliser(route, pa, { via: 'planAerodromeSegment', cotation: USDC, pool: 'aerodrome', choix: alt.phrase });
           }
+          /* ⛔ 2026-11-19 : the v4 plan only if its pool passes the rule now (porteAchatV4) */
+          if (pv4 && (pv4.etat === 'PRET' || pv4.etat === 'APPROBATIONS')) {
+            const porteV4 = await porteAchatV4({ rpc, action: vers, cle: marcheV.cle });
+            if (porteV4.etat !== 'OK') return normaliser(route, { etat: porteV4.etat, pourquoi: porteV4.pourquoi }, { via: 'porteAchatV4', cotation: USDC, pool: 'uniswap-v4', codePorte: porteV4.code || null });
+          }
           return normaliser(route, pv4, { via: 'planEchange', cotation: USDC, pool: 'uniswap-v4', ...(alt.phrase ? { choix: alt.phrase } : {}) });
         }
+        /* ⛔ 2026-11-19 : ETH -> USDC -> stock on v4, only if the stock's v4 pool passes the rule now (porteAchatV4) */
+        const porteV4e = await porteAchatV4({ rpc, action: vers, cle: marcheV.cle });
+        if (porteV4e.etat !== 'OK') return normaliser(route, { etat: porteV4e.etat, pourquoi: porteV4e.pourquoi }, { via: 'porteAchatV4', cotation: USDC, pool: 'uniswap-v4', codePorte: porteV4e.code || null });
         const chemin = [{ de: ETH, vers: USDC, famille: 'uniswap-v4' }, { de: USDC, vers, famille: 'uniswap-v4' }];
         const b = await sautsDepuisChemin({ chemin, montant: m, resoudre: resolveurAvec(marcheV.cle) });
         if (b.etat !== 'OK') return normaliser(route, { etat: b.etat === 'NON_MESURE' ? 'NON_MESURE' : 'REFUSE', pourquoi: b.pourquoi }, { via: 'sautsDepuisChemin', chemin });
