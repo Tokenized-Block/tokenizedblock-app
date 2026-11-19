@@ -317,13 +317,14 @@
     <div class="cmTop"><h2>Finale market</h2><span class="cmPill" id="fmSeason">Season</span></div>
     <p class="sub" id="fmLine">Which colony is the largest at the season's last block? Bet in TBLOCK.</p>
     <div class="cmStats"><div><small>Pot</small><b id="fmPot">…</b></div><div><small>Bets close in</small><b id="fmClock">…</b></div></div>
+    <p class="sub" id="fmCarry" hidden></p>
     <label class="cmLbl" for="fmPick">Your pick</label>
     <select id="fmPick" class="cmWide" title="The colony you bet on"></select>
     <div class="cmAmtRow"><button id="fmMinus" aria-label="One less">−</button><input id="fmK" type="number" min="1" step="1" value="1" title="How many minimum bets" inputmode="numeric"><button id="fmPlus" aria-label="One more">+</button><span id="fmCost">× $0.50</span></div>
     <button id="fmBet" class="add cmWide">Bet</button>
     <p class="sub" id="fmMsg" aria-live="polite"></p>
     <div class="cmMine"><div class="cmTop"><b>Your finales</b><button id="fmFind" class="cmSmall">Find my finales</button></div><div id="fmClaims"><p class="sub">Connect your wallet to see what you can claim.</p></div></div>
-    <details class="cmHow"><summary>How it pays</summary><p class="sub">One pot per season, separate from the crown market. Bets close one hour before the last block. Winners share the pot in proportion to their stakes on the largest colony at that block; 5 % goes to the holders' vault. The result can be challenged for one hour; a challenged or unposted season is refunded in full, and so is a season where nobody backed the winner.</p></details>
+    <details class="cmHow"><summary>How it pays</summary><p class="sub" id="fmHow">One pot per season, separate from the crown market. Bets close one hour before the last block. Winners share the pot in proportion to their stakes on the largest colony at that block; 5 % goes to the holders' vault. The result can be challenged for one hour; a challenged or unposted season is refunded in full, and so is a season where nobody backed the winner.</p></details>
   </div>
 </div>
 <button id="openPanel" class="floating" hidden>☰ Game of Life Block</button>
@@ -1424,6 +1425,10 @@ function finale() {
    claims are read with payable_(de, wallet) for this season and the seasons the server remembers. The right panel shows the pot; its
    button opens the betting card in the left panel (Phil: "a button that sends to the side page to bet"). ── */
 const FM = FINALE_MARKET_DEPLOIEMENT.adresse, FM_SB = FINALE_MARKET_DEPLOIEMENT.seasonBlocks || 108000;
+/* FinaleMarketV2 (Phil 2026-11-19, "report"): the record written by noter-finale-market-v2.mjs says report: true and keeps the v1 market,
+   whose seasons stay claimable here. The rules shown are the rules of the market read; the croupier's trust is said, not hidden. */
+const FM_V2 = FINALE_MARKET_DEPLOIEMENT.report === true, FM_V1 = FM_V2 && /^0x[0-9a-f]{40}$/.test(String(FINALE_MARKET_DEPLOIEMENT.v1 || '')) ? FINALE_MARKET_DEPLOIEMENT.v1 : null;
+const FM_HOW_V2 = 'One pot per season, separate from the crown market. Bets close one hour before the last block. Winners share the pot in proportion to their stakes on the largest colony at that block; 5 % goes to the holders\u2019 vault. If nobody backed the winner, the pot is not refunded: after the one-hour challenge window it rolls into the next season. A season pays out at most a quarter of the carry it receives, and at most 10 times its own bets; the rest keeps rolling. A carry left 2 days without a new season is sent to the dead address. The result is posted by the game\u2019s server from the public, replayable journal: anyone can challenge it within one hour (bond: $5 or 10 % of the season\u2019s bets, whichever is more), and a challenged or unposted season refunds its bets.';
 const FM_BET_T0 = '0x' + keccak256Hex(new TextEncoder().encode('Bet(uint256,address,address,uint256)')).replace(/^0x/, '');
 let fmMin = 0n, fmMe = null, fmBusy = false, fmOpened = null; /* null: not read yet */
 function fmCost() { const k = BigInt(Math.max(1, Math.floor(Number($('#fmK').value) || 1))); $('#fmCost').textContent = '× $0.50 = $' + (Number(k) / 2).toFixed(2) + (fmMin ? ' ≈ ' + tb(fmMin * k) + ' TBLOCK' : ''); }
@@ -1442,6 +1447,14 @@ async function fmRefresh() {
     const opened = BigInt(await pubCall(FM, sel('opened(uint256)') + w32(de))) === 1n; fmOpened = opened;
     const pot = BigInt('0x' + (await pubCall(FM, sel('rounds(uint256)') + w32(de))).slice(2, 66));
     $('#finPotTotal').textContent = tb(pot) + ' TBLOCK'; $('#fmPot').textContent = tb(pot) + ' TBLOCK';
+    if (FM_V2) {
+      const cin = BigInt(await pubCall(FM, sel('carryIn(uint256)') + w32(de))), wait = BigInt(await pubCall(FM, sel('carry()')));
+      const parts = [];
+      if (cin > 0n) parts.push('The pot includes ' + tb(cin) + ' TBLOCK carried from earlier seasons: this season pays out at most a quarter of it.');
+      if (wait > 0n) parts.push(tb(wait) + ' TBLOCK are waiting to join the next season.');
+      $('#fmCarry').hidden = !parts.length; $('#fmCarry').textContent = parts.join(' ');
+      $('#fmHow').textContent = FM_HOW_V2;
+    }
     const nth = FM_SB.toLocaleString('en-US') + 'th block'; $('#fmSeason').textContent = 'The ' + nth;
     try { fmMin = BigInt(await pubCall(FM, sel('minBet()'))); } catch (_) {} fmCost();
     const by = new Map(), who = new Set();
@@ -1498,15 +1511,15 @@ async function fmBet() {
 /* what the wallet can claim: this season and the ones the server remembers (payable_ is 0 for a season it never bet on) */
 async function fmClaims() {
   const box = $('#fmClaims'); if (!fmMe) return;
-  const des = [...new Set([live.season.de, ...((live.history || []).map((h) => h && h.de).filter(Number.isFinite))])].filter((d) => d >= FINALE_MARKET_DEPLOIEMENT.bloc - FM_SB).slice(0, 12);
+  const des = [...new Set([live.season.de, ...((live.history || []).map((h) => h && h.de).filter(Number.isFinite))])].filter((d) => d >= (FM_V1 && Number.isSafeInteger(FINALE_MARKET_DEPLOIEMENT.v1Bloc) ? FINALE_MARKET_DEPLOIEMENT.v1Bloc : FINALE_MARKET_DEPLOIEMENT.bloc) - FM_SB).slice(0, 12);
   const found = [];
-  for (const de of des) { let r; try { r = await pubCall(FM, sel('payable_(uint256,address)') + w32(de) + wa(fmMe)); } catch (_) { continue; }
-    const amt = BigInt(r.slice(0, 66)), refund = BigInt('0x' + r.slice(66, 130)) === 1n; if (amt) found.push({ de, amt, refund }); }
+  for (const mk of FM_V1 ? [FM, FM_V1] : [FM]) for (const de of des) { let r; try { r = await pubCall(mk, sel('payable_(uint256,address)') + w32(de) + wa(fmMe)); } catch (_) { continue; }
+    const amt = BigInt(r.slice(0, 66)), refund = BigInt('0x' + r.slice(66, 130)) === 1n; if (amt) found.push({ mk, de, amt, refund }); }
   box.textContent = '';
   if (!found.length) { const q = document.createElement('p'); q.className = 'sub'; q.textContent = 'Nothing to claim for ' + fmMe.slice(0, 6) + '…' + fmMe.slice(-4) + ' right now.'; box.append(q); return; }
   for (const f of found) { const b = document.createElement('button'); b.className = 'add cmWide'; b.textContent = (f.refund ? 'Refund ' : 'Claim ') + tb(f.amt) + ' TBLOCK · season #' + f.de.toLocaleString('en-US');
     b.onclick = async () => { b.disabled = true;
-      try { const r = await fmSend([{ to: FM, data: sel('claim(uint256)') + w32(f.de), value: '0x0' }], (f.refund ? 'the refund' : 'the claim') + ' of ' + tb(f.amt) + ' TBLOCK');
+      try { const r = await fmSend([{ to: f.mk, data: sel('claim(uint256)') + w32(f.de), value: '0x0' }], (f.refund ? 'the refund' : 'the claim') + ' of ' + tb(f.amt) + ' TBLOCK');
         if (r && r.ok) feedNote('🏁 You ' + (f.refund ? 'got back ' : 'won ') + tb(f.amt) + ' TBLOCK from a finale', r.tx, -1); }
       catch (e) { $('#fmMsg').textContent = estRefusUtilisateur(e) ? 'Cancelled in your wallet: nothing was claimed.' : lisible(e); }
       fmRefresh(); };
