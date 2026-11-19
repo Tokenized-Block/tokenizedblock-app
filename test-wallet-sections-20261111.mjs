@@ -1,7 +1,7 @@
 /* test-wallet-sections-20261111.mjs — game357 (Phil 2026-11-11: "refonte ui de la section wallet, ya trop d'info et faut scroller";
  *   "le lock qui est important"; "tu peux retirer l'unit"). AFFIRME on the REAL app.html / holders.html / lock.js:
  *   - the Wallet tab shows ONE section at a time (Holders default / Assets / Cash in / Bank) and the Holders card ONE panel at a time
- *     (Lock default / Points / Hearts / How it works), by CSS on data-w / data-v — never by the hidden attribute the painters own;
+ *     (Lock default / Points / Hearts / Ranking / How it works), by CSS on data-w / data-v — never by the hidden attribute the painters own;
  *   - the switch code is EXECUTED here (extracted from the file) on a tiny fake DOM: a click moves data-* and aria-pressed;
  *   - the lock links (holders.html /#wallet, the "?" step) select Holders + Lock before scrolling;
  *   - no visible text says the hearts / channel / vault payouts count the LOCK (v1 reads the wallet balance; v2 not deployed);
@@ -20,14 +20,15 @@ t('the Wallet tab opens on Holders', APP.includes('<section class="volet" id="v-
 t('the Assets section button is hidden', APP.includes('<button type="button" class="lkPuce" data-w="actifs" aria-pressed="false" hidden>Assets</button>'));
 for (const w of ['hold', 'fiat', 'bank']) t('section button ' + w, new RegExp('<button type="button" class="lkPuce[^"]*" data-w="' + w + '" aria-pressed="(true|false)">').test(APP));
 /* 2026-11-19 (Phil): the Points button stays in the source but HIDDEN (its code kept); the 3 others stay visible */
-for (const v of ['lock', 'coeurs', 'how']) t('holders panel button ' + v, new RegExp('<button type="button" class="lkPuce[^"]*" data-v="' + v + '" aria-pressed="(true|false)">').test(APP));
+/* 2026-11-19 (owner: "un sous-onglet classement"): + Ranking (rang), visible, right after Hearts */
+for (const v of ['lock', 'coeurs', 'rang', 'how']) t('holders panel button ' + v, new RegExp('<button type="button" class="lkPuce[^"]*" data-v="' + v + '" aria-pressed="(true|false)">').test(APP));
 t('holders panel button pts: hidden', APP.includes('<button type="button" class="lkPuce" data-v="pts" aria-pressed="false" hidden>Points</button>'));
 t('Holders and Lock are the pressed defaults', APP.includes('<button type="button" class="lkPuce on" data-w="hold" aria-pressed="true">Holders</button>')
   && APP.includes('<button type="button" class="lkPuce on" data-v="lock" aria-pressed="true">Lock</button>'));
 const css = APP.slice(APP.indexOf('/* game357: Wallet one section at a time'), APP.indexOf('/* game357: Wallet one section at a time') + 700);
 t('CSS hides the 4 sections that are not chosen', ['#v-wallet:not([data-w="hold"]) #wVault', '#v-wallet:not([data-w="actifs"]) #wActifsCarte', '#v-wallet:not([data-w="fiat"]) #wFiat', '#v-wallet:not([data-w="bank"]) #wBankCarte'].every((x) => css.includes(x)));
-t('CSS hides the 4 holders panels that are not chosen', ['#wVault:not([data-v="lock"]) #wLock', '#wVault:not([data-v="pts"]) #wPoints', '#wVault:not([data-v="coeurs"]) #wCoeurs', '#wVault:not([data-v="how"]) #wVaultHow'].every((x) => css.includes(x)));
-t('each panel id exists once', ['wLock', 'wPoints', 'wCoeurs', 'wVaultHow', 'wVaultComment', 'wActifsCarte', 'wFiat', 'wBankCarte'].every((id) => APP.split('id="' + id + '"').length === 2));
+t('CSS hides the 5 holders panels that are not chosen', ['#wVault:not([data-v="lock"]) #wLock', '#wVault:not([data-v="pts"]) #wPoints', '#wVault:not([data-v="coeurs"]) #wCoeurs', '#wVault:not([data-v="rang"]) #wRang', '#wVault:not([data-v="how"]) #wVaultHow'].every((x) => css.includes(x)));
+t('each panel id exists once', ['wLock', 'wPoints', 'wCoeurs', 'wRang', 'wVaultHow', 'wVaultComment', 'wActifsCarte', 'wFiat', 'wBankCarte'].every((id) => APP.split('id="' + id + '"').length === 2));
 
 /* EXECUTE brancherSeg (extracted) on a fake DOM */
 const src = APP.slice(APP.indexOf('function brancherSeg(seg, hote, cle) {'), APP.indexOf("brancherSeg($('#wSeg')"));

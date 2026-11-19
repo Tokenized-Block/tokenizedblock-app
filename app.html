@@ -1715,7 +1715,7 @@ button.mienTuile:hover{border-color:var(--accent)}
 /* game357: Wallet one section at a time; Holders one panel at a time */
 .wSeg{margin:12px 0 4px}
 #v-wallet:not([data-w="hold"]) #wVault,#v-wallet:not([data-w="actifs"]) #wActifsCarte,#v-wallet:not([data-w="fiat"]) #wFiat,#v-wallet:not([data-w="bank"]) #wBankCarte{display:none!important}
-#wVault:not([data-v="lock"]) #wLock,#wVault:not([data-v="lock"]) #wLpLock,#wVault:not([data-v="pts"]) #wPoints,#wVault:not([data-v="coeurs"]) #wCoeurs,#wVault:not([data-v="how"]) #wVaultHow{display:none!important}
+#wVault:not([data-v="lock"]) #wLock,#wVault:not([data-v="lock"]) #wLpLock,#wVault:not([data-v="pts"]) #wPoints,#wVault:not([data-v="coeurs"]) #wCoeurs,#wVault:not([data-v="rang"]) #wRang,#wVault:not([data-v="how"]) #wVaultHow{display:none!important}
 .lkPuce.on{border-color:var(--accent);background:rgba(var(--accentRgb,90,140,255),.18);font-weight:700}
 /* lot 378 task 6 (Phil 2026-11-12): the Holders cards drawn (holders-vue.js) — the page's tokens only, flat fills, two radii */
 .hvBloc{margin:10px 0;padding:12px 14px;border:1px solid var(--ligne);border-radius:var(--rs);background:rgb(var(--accentRgb) / .04)}
@@ -3538,6 +3538,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <button type="button" class="lkPuce on" data-v="lock" aria-pressed="true">Lock</button>
         <button type="button" class="lkPuce" data-v="pts" aria-pressed="false" hidden>Points</button>
         <button type="button" class="lkPuce" data-v="coeurs" aria-pressed="false">Hearts ♥</button>
+        <button type="button" class="lkPuce" data-v="rang" aria-pressed="false">Ranking</button>
         <button type="button" class="lkPuce" data-v="how" aria-pressed="false">Rules</button>
       </div>
       <!-- game346 (Phil 2026-11-10): the hearts in YOUR wallet — given, received on your blocks, who gave and what you gave back — and the live
@@ -3557,6 +3558,14 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div class="wCoeurs" id="wCoeurs" hidden>
         <p class="sousTitre">Your hearts ♥</p><div id="wCoeursMoi"></div>
         <p class="sousTitre" id="wCoeursBoardTitre">Most active holders</p><div id="wCoeursBoard"></div>
+      </div>
+      <!-- 2026-11-19 (owner: "un sous-onglet classement avec le block le plus aimé parmi les blocks du holders vault"): the holders' blocks
+           ranked by hearts received, this week and all time, from /api/holders-ranking (holders-ranking.js says who counts as a holder).
+           Blocks only: never a creator's wallet. A row opens its block in the Brain panel. -->
+      <div class="wCoeurs" id="wRang" hidden>
+        <p class="sousTitre">Most loved holders’ blocks — this week</p><div id="wRangSemaine"></div>
+        <p class="sousTitre" id="wRangToutTitre">All time</p><div id="wRangTout"></div>
+        <p class="note" id="wRangRegle"></p>
       </div>
       <!-- game356 (Grok's Wallet card plan): how the vault works, folded; the hold amounts are READ from the frozen deploy data -->
       <div class="wCoeurs" id="wVaultHow"><p class="sous">TBLOCK set aside for the players. Each week it pays them back part of what they put in — hearts ♥ and TAM art — never more than they put in. Every TAM art and skin mint, and the Spin's dev share, send the TBLOCK they buy here.</p><div class="note" id="wVaultComment"></div></div>
@@ -5597,6 +5606,7 @@ import { BLOCKROLLS_DEPLOIEMENT as BR_FICHE } from './blockrolls-deploiement.js'
 const PASS_FENETRE_S = BR_FICHE && BR_FICHE.constructeur && Number(BR_FICHE.constructeur.passWindow) > 0 ? Number(BR_FICHE.constructeur.passWindow) : null;
 import * as LW from './lock-weekly-app.js'; /* 2026-11-14: the WEEKLY lock rewards (R2), address from its deploy record */
 import * as LM from './lock-marge.js'; /* 2026-11-14: how far a lock is above the hearts' hold line (Phil, item 1) */
+import * as HR from './holders-ranking.js'; /* 2026-11-19: Holders > Ranking — the holders' most loved blocks (text only) */
 import * as CV from './coeurs-vue.js'; /* game346: hearts given / received, the board, the signals between blocks (text only) */
 import * as PTS from './points.js'; /* game356: the server's own points function, for the lock pills */
 import * as PV from './points-vue.js'; /* game353: the community points (text only) */
@@ -34744,6 +34754,7 @@ async function peindreVaultWallet() {
   if (wc) wc.textContent = (wVaultRegle || 'Each week the vault keeps a budget for the players, never more than part of what each one put in; claiming needs TBLOCK locked.')
     + ' You must play that week: a heart or a TAM art mint. Community points are separate: they decide your share of a later community drop.';
   void peindreCoeursWallet();
+  void peindreClassementWallet(); /* 2026-11-19: Holders > Ranking */
   void peindreLock($('#wLock'));
   void peindrePointsWallet();
   /* 2026-11-15: the LP lock card (guarded: benches run peindreVaultWallet alone, without it) */
@@ -34809,6 +34820,38 @@ async function peindreCoeursWallet() {
   peindre($('#wCoeursBoard'), CV.lignesBoard(r, nom, compte));
   /* 2026-11-19 (Phil): never "live" — the block the served hearts index has read up to, or no claim at all */
   { const t = $('#wCoeursBoardTitre'), n = r && r.ok ? Number(r.lusJusqua) : NaN; if (t) t.textContent = 'Most active holders' + (Number.isInteger(n) && n > 0 ? ' — read up to block ' + n.toLocaleString('en-US') : ''); }
+  box.hidden = false;
+}
+/* 2026-11-19 (owner: "dans le wallet onglet tu rajoutes un sous-onglet classement avec le block le plus aimé parmi les blocks du holders
+ *   vault"): Holders > Ranking — the holders' blocks ranked by hearts received, this week and all time, from /api/holders-ranking (the rule is
+ *   holders-ranking.js's). Painted with the holders vault card (same 60 s pace). The same for every wallet: it names blocks, never a creator.
+ *   A row's button opens its block in the Brain panel, as the hearts rows do. */
+async function peindreClassementWallet() {
+  const box = $('#wRang');
+  if (!box) return;
+  let r = null;
+  try { r = await fetch('/api/holders-ranking', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json()); } catch (_) { r = null; }
+  const nom = (b) => (r && r.symboles && r.symboles[b]) || bcResoudre(b).sym || court(b);
+  const peindre = (hote, lignes) => {
+    if (!hote) return;
+    hote.textContent = '';
+    for (const l of lignes) {
+      const d = document.createElement('div'); d.className = 'stadeLigne';
+      const a = document.createElement('span'); a.textContent = l.k; const b = document.createElement('b'); b.textContent = l.v; d.append(a, ' ', b);
+      if (l.bloc) {
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'lien'; k.textContent = 'open';
+        k.setAttribute('aria-label', 'Open ' + nom(l.bloc) + ' in the Brain panel');
+        k.addEventListener('click', () => { allerA('brain'); choisirBrain(l.bloc); bcRepeindre(); });
+        d.append(' ', k);
+      }
+      hote.append(d);
+    }
+  };
+  peindre($('#wRangSemaine'), HR.rankingLines(r, 'week', nom));
+  peindre($('#wRangTout'), HR.rankingLines(r, 'allTime', nom));
+  /* never "live": the block the served hearts index has read up to, or no claim at all */
+  { const t = $('#wRangToutTitre'), n = r && r.ok && r.lusJusqua ? Number(r.lusJusqua.hearts) : NaN; if (t) t.textContent = 'All time' + (Number.isInteger(n) && n > 0 ? ' — read up to block ' + n.toLocaleString('en-US') : ''); }
+  const regle = $('#wRangRegle'); if (regle) regle.textContent = HR.rankingRule(r);
   box.hidden = false;
 }
 setInterval(() => { try { wLockSuitCompte(); } catch (_) { /* next tick */ } void peindreVaultWallet().catch(() => {}); }, 5000);

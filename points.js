@@ -39,19 +39,31 @@ export function pointsLockIntervalle(amount, unlockAt, t0, t1, engageA = t0) {
 }
 
 /* one replay of a holder's lock events (sorted by time): the state after them, and the points up to `maintenant` */
+/* one event applied to a lock state { amount, unlockAt, requested, engage } — TBlockLock's own transitions (lock / extend / request /
+ *   cancel / withdraw), shared by the points replay and by lockActifDe so the two never disagree */
+function appliquerLock(s, e) {
+  if (e.type === 'Locked') { s.amount = BigInt(e.total); s.unlockAt = Number(e.unlockAt); s.requested = false; s.engage = e.t; }
+  else if (e.type === 'Extended') { s.unlockAt = Number(e.unlockAt); s.requested = false; s.engage = e.t; }
+  else if (e.type === 'WithdrawRequested') s.requested = true;
+  else if (e.type === 'WithdrawCancelled') s.requested = false;
+  else if (e.type === 'Withdrawn') { s.amount = 0n; s.requested = false; }
+  return s;
+}
 function rejouer(evs, maintenant) {
-  let amount = 0n, unlockAt = 0, requested = false, depuis = null, engage = 0, pts = 0;
-  const avancer = (t) => { if (depuis !== null && !requested && amount > 0n) pts += pointsLockIntervalle(amount, unlockAt, depuis, t, engage); depuis = t; };
-  for (const e of evs) {
-    avancer(e.t);
-    if (e.type === 'Locked') { amount = BigInt(e.total); unlockAt = Number(e.unlockAt); requested = false; engage = e.t; }
-    else if (e.type === 'Extended') { unlockAt = Number(e.unlockAt); requested = false; engage = e.t; }
-    else if (e.type === 'WithdrawRequested') requested = true;
-    else if (e.type === 'WithdrawCancelled') requested = false;
-    else if (e.type === 'Withdrawn') { amount = 0n; requested = false; }
-  }
+  const s = { amount: 0n, unlockAt: 0, requested: false, engage: 0 };
+  let depuis = null, pts = 0;
+  const avancer = (t) => { if (depuis !== null && !s.requested && s.amount > 0n) pts += pointsLockIntervalle(s.amount, s.unlockAt, depuis, t, s.engage); depuis = t; };
+  for (const e of evs) { avancer(e.t); appliquerLock(s, e); }
   avancer(maintenant);
-  return { pts, amount, unlockAt, requested, engage };
+  return { pts, amount: s.amount, unlockAt: s.unlockAt, requested: s.requested, engage: s.engage };
+}
+/** 2026-11-19 (holders ranking): what TBlockLock.activeLockedOf(holder) answers at `maintenant` (unix seconds), rebuilt from that holder's
+ *  events: the amount when no exit is requested and `maintenant < unlockAt` (the contract's strict test), else 0n. Ordered by block, then
+ *  log index — no block time needed. */
+export function lockActifDe(evs, maintenant) {
+  const s = { amount: 0n, unlockAt: 0, requested: false, engage: 0 };
+  for (const e of [...evs].sort((a, b) => a.blockNumber - b.blockNumber || a.i - b.i)) appliquerLock(s, e);
+  return !s.requested && Number(maintenant) < s.unlockAt ? s.amount : 0n;
 }
 /** lock points of a holder up to `maintenant` */
 export function pointsLock(evs, maintenant) { return rejouer(evs, maintenant).pts; }

@@ -311,6 +311,8 @@ import * as EP_PACK from './economie-pack.js'; /* 2026-11-12: the live economy p
 import { creerIndexLogs, versDisque, depuisDisque } from './index-logs.js'; /* game353: the community points; 2026-11-19: saved to the volume */
 import { TOPICS as TOPICS_LOCK, decoderLock, LOCK_DEPLOY_BLOC } from './lock-evenements.js';
 import { tableauPoints } from './points.js';
+import { lockActifDe } from './points.js'; /* 2026-11-19: activeLockedOf rebuilt from the lock events (holders ranking) */
+import { buildHoldersRanking } from './holders-ranking.js'; /* 2026-11-19: Wallet > Holders > Ranking (/api/holders-ranking) */
 import { TBLOCK_PAR_POINT_JEU } from './points.js'; /* 2026-11-12: /api/points says the hearts rule from points.js, never typed */
 import { LOCK_DEPLOIEMENT } from './lock-deploiement.js';
 const TBLOCK_ADR = '0xb200000000000000000000ba9bf8330307f8830e';
@@ -4389,6 +4391,23 @@ if (LOCK_DEPLOIEMENT.adresse) {
     setTimeout(() => { void POINTS.index.avancer(); setInterval(() => { void POINTS.index.avancer(); }, 60000).unref?.(); }, 25000).unref?.();
   }
 }
+/* 2026-11-19: Wallet > Holders > Ranking (/api/holders-ranking). The two chain values it needs — Hearts.minHold() (the minimum locked a heart
+ *   and a vault claim ask) and Hearts.currentEpoch() (this hearts week) — read at most once a minute, the reads shared by concurrent calls.
+ *   A value not read stays null (the route then says "still reading" / no week), never a typed one; a failed read is tried again after 15 s. */
+const CLASSEMENT_HOLDERS = { minute: 0, parIp: new Map(), chaine: { t: 0, minHold: null, epoch: null }, enVol: null };
+function lireChaineClassement() {
+  const c = CLASSEMENT_HOLDERS.chaine, age = Date.now() - c.t;
+  if ((c.minHold !== null && c.epoch !== null && age < 60000) || age < 15000) return Promise.resolve(c);
+  if (CLASSEMENT_HOLDERS.enVol) return CLASSEMENT_HOLDERS.enVol;
+  const lire = async (v) => EP_PACK.word(await rpcCoeurs('eth_call', [{ to: v.to, data: v.data }, 'latest']));
+  CLASSEMENT_HOLDERS.enVol = (async () => {
+    const [m, e] = await Promise.allSettled([lire(EP_PACK.VIEW.minHold()), lire(EP_PACK.VIEW.currentEpoch())]);
+    const ep = e.status === 'fulfilled' && e.value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(e.value) : null;
+    CLASSEMENT_HOLDERS.chaine = { t: Date.now(), minHold: m.status === 'fulfilled' ? m.value : null, epoch: ep };
+    return CLASSEMENT_HOLDERS.chaine;
+  })().finally(() => { CLASSEMENT_HOLDERS.enVol = null; });
+  return CLASSEMENT_HOLDERS.enVol;
+}
 
 
 let faitsDepuis = null;
@@ -6729,7 +6748,7 @@ const SERVIS = [
   /* holders economy: the +1 burn and the holders vault, their page module, the unsigned deployment (generated) and its page.
    * 2026-11-12: deployer-economie-v2.html is the six-step pack (economie-v2-pack-deploiement.js + pack-economie-v2.js); the stale
    * two-signature record economie-v2-deploiement.js is deliberately NOT served any more, so no page can offer it. */
-  'economie.js', 'economie-deploiement.js', 'deployer-economie.html', 'create-vault-tip.js', 'relais-rpc.js', 'etat-naissance.js', 'coffre-paye.js', 'carte-naissance.js', 'coeurs-vue.js', 'coeurs-fil.js', 'lock.js', 'lock-deploiement.js', 'deployer-lock.html', 'deployer-economie-v2.html', 'economie-v2-pack-deploiement.js', 'pack-economie-v2.js', 'points-vue.js', 'points.js',
+  'economie.js', 'economie-deploiement.js', 'deployer-economie.html', 'create-vault-tip.js', 'relais-rpc.js', 'etat-naissance.js', 'coffre-paye.js', 'carte-naissance.js', 'coeurs-vue.js', 'coeurs-fil.js', 'holders-ranking.js', 'lock.js', 'lock-deploiement.js', 'deployer-lock.html', 'deployer-economie-v2.html', 'economie-v2-pack-deploiement.js', 'pack-economie-v2.js', 'points-vue.js', 'points.js',
   /* 2026-11-12: the economy pack is live: its deployment record (generated from the six receipts) and the page module that reads it */
   'economie-v2-pack-deploye.js', 'economie-pack.js', 'v3-live.js',
   /* 2026-11-12 (Phil): the 1 USDC Skins and the Spin whose dev share goes through the router — the deploy page (noindex, no link), its
@@ -8576,6 +8595,35 @@ function traiterRequete(req, res) {
     corps.symboles = {};
     for (const b of adrsC) { const f = faitsCreation.get(b); const s = (f && f.symbole) || trendC.get(b); if (s) corps.symboles[b] = String(s).slice(0, 16); }
     rendreC(200, corps);
+    return;
+  }
+  /* 2026-11-19 (owner: "dans le wallet onglet tu rajoutes un sous-onglet classement avec le block le plus aimé parmi les blocks du holders
+   *   vault"): GET /api/holders-ranking — the holders' blocks ranked by hearts received, this week and all time. Who counts as a holder is
+   *   holders-ranking.js's rule: the block's creator (createurParBlock) has an ACTIVE lock now (lockActifDe over the lock index) of at least
+   *   Hearts.minHold (read on chain, kept 60 s). Either index not at the chain head, or the minimum not read: `complete: false`, no list.
+   *   Read-only; names blocks only, never a creator; the team's wallets never count as creators. 60 / min per IP, like /api/coeurs. */
+  if (chemin === '/api/holders-ranking') {
+    const rendreR = (code, corps) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(JSON.stringify(corps, (k, v) => (typeof v === 'bigint' ? v.toString() : v))); };
+    if (req.method !== 'GET') { rendreR(405, { ok: false, pourquoi: 'GET only' }); return; }
+    const ipR = ipClient(req), minR = Math.floor(Date.now() / 60000);
+    if (CLASSEMENT_HOLDERS.minute !== minR) { CLASSEMENT_HOLDERS.minute = minR; CLASSEMENT_HOLDERS.parIp.clear(); }
+    const nR = (CLASSEMENT_HOLDERS.parIp.get(ipR) || 0) + 1;
+    if (nR > 60) { rendreR(429, { ok: false, pourquoi: 'busy: retry in a minute' }); return; }
+    CLASSEMENT_HOLDERS.parIp.set(ipR, nR);
+    if (!COEURS.index || !POINTS.index || !EP_PACK.HEARTS) { rendreR(200, { ok: false, pourquoi: 'the ranking is coming soon' }); return; }
+    lireChaineClassement().then((ch) => {
+      const parHolder = new Map();
+      for (const r of POINTS.index.recs()) { if (!r || !r.holder) continue; const l = parHolder.get(r.holder); if (l) l.push(r); else parHolder.set(r.holder, [r]); }
+      const maintenant = Math.floor(Date.now() / 1000);
+      const out = buildHoldersRanking({ hearts: COEURS.index.coeurs(), creatorOf: (b) => createurParBlock.get(b) || null,
+        activeLockOf: (h) => lockActifDe(parHolder.get(h) || [], maintenant), minHold: ch.minHold, currentEpoch: ch.epoch, liveHearts: EP_PACK.HEARTS,
+        privateWallets: WALLETS_PRIVES, heartsComplete: COEURS.index.complet(), lockComplete: POINTS.index.complet() });
+      const trendR = new Map((lignesNomsTrending.lignes || []).map((l) => [String(l.adr || '').toLowerCase(), l.sym]));
+      const symboles = {};
+      for (const e of [...(out.week || []), ...(out.allTime || [])]) { const f = faitsCreation.get(e.block); const s = (f && f.symbole) || trendR.get(e.block); if (s) symboles[e.block] = String(s).slice(0, 16); }
+      rendreR(200, { ok: true, ...out, lusJusqua: { hearts: COEURS.index.etat.prochain - 1, lock: POINTS.index.etat.prochain - 1 }, symboles });
+    }).catch((e) => rendreR(200, { ok: false, pourquoi: String((e && e.message) || e).slice(0, 120) }));
     return;
   }
   if (chemin === '/api/rpc') {
