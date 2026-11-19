@@ -41,7 +41,19 @@ export function creerIndexCoeurs({ rpc, likes, depuis = LIKES_DEPLOY_BLOC, fenet
   }
   /** complete = every block from the deploy block up to the head read last was read */
   const complet = () => etat.tete !== null && etat.prochain > etat.tete && etat.trou === null;
-  return { avancer, etat, complet, coeurs: () => etat.coeurs };
+  /* 2026-11-19 (Phil: "il est pas a jour, ya eu de nouveaux entrants"): the index lived in memory only, so EVERY deploy restarted it from
+   *   the deploy block (≈ 3.9 M blocks, 40 windows a minute, 429s on top) and it never reached the head on a day of many deploys. It is now
+   *   saved to the volume and reloaded at boot. A reload sets the cursor and the hearts already read; it NEVER says complete by itself:
+   *   `tete` stays null until a real pass reads the head. A snapshot for another contract, or a cursor before the deploy block, is refused. */
+  const exporter = () => ({ likes, prochain: etat.prochain, coeurs: etat.coeurs });
+  function importer(x) {
+    if (!x || String(x.likes || '').toLowerCase() !== likes || !Number.isSafeInteger(x.prochain) || x.prochain < depuis || !Array.isArray(x.coeurs)) return false;
+    const ok = x.coeurs.filter((c) => c && typeof c.likes === 'bigint' && typeof c.burned === 'bigint' && Number.isSafeInteger(c.blockNumber) && c.blockNumber < x.prochain);
+    if (ok.length !== x.coeurs.length) return false;
+    etat.prochain = Math.max(etat.prochain, x.prochain); etat.coeurs = dedoublonner(etat.coeurs.concat(ok));
+    return true;
+  }
+  return { avancer, etat, complet, coeurs: () => etat.coeurs, exporter, importer };
 }
 
 /** 2026-11-12 (the economy pack is live): hearts now go to Hearts (BlockLikesV2, the same `Liked` event); the first contract's hearts stay
@@ -61,5 +73,9 @@ export function creerIndexCoeursSuite({ rpc, sources, fenetre = FENETRE, parPass
   const complet = () => ix.every((x) => x.i.complet());
   const coeurs = () => ix.flatMap((x) => x.i.coeurs().map((c) => (c.contrat ? c : Object.assign(c, { contrat: x.likes }))));
   const contrats = () => ix.map((x) => ({ adresse: x.likes, depuis: x.depuis, complet: x.i.complet(), lusJusqua: x.i.etat.prochain - 1, coeurs: x.i.coeurs().length }));
-  return { avancer, etat, complet, coeurs, contrats };
+  /** the saved form (bigints kept: write it with versDisque, read it with depuisDisque from index-logs.js) */
+  const exporter = () => ({ v: 1, sources: ix.map((x) => x.i.exporter()) });
+  /** reload what a snapshot holds for each of OUR contracts; returns how many contracts were reloaded */
+  const importer = (snap) => (snap && snap.v === 1 && Array.isArray(snap.sources) ? ix.filter((x) => { const s = snap.sources.find((y) => y && String(y.likes || '').toLowerCase() === x.likes); return s ? x.i.importer(s) : false; }).length : 0);
+  return { avancer, etat, complet, coeurs, contrats, exporter, importer };
 }

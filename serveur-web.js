@@ -298,7 +298,7 @@ import { creerSante } from './rpc-sante.js'; /* game362: one health state per RP
 import { creerIndexCoeursSuite, LIKES_DEPLOY_BLOC } from './coeurs-index.js';
 import { creerSignataires, derniersCoeurs, coeursPourLeFil } from './coeurs-fil.js'; /* game378: hearts in the Live feed, each checked on its receipt (tx.from) */
 import * as EP_PACK from './economie-pack.js'; /* 2026-11-12: the live economy pack (addresses from its deployment record) */
-import { creerIndexLogs } from './index-logs.js'; /* game353: the community points */
+import { creerIndexLogs, versDisque, depuisDisque } from './index-logs.js'; /* game353: the community points; 2026-11-19: saved to the volume */
 import { TOPICS as TOPICS_LOCK, decoderLock, LOCK_DEPLOY_BLOC } from './lock-evenements.js';
 import { tableauPoints } from './points.js';
 import { TBLOCK_PAR_POINT_JEU } from './points.js'; /* 2026-11-12: /api/points says the hearts rule from points.js, never typed */
@@ -4304,9 +4304,31 @@ if (ECONOMIE_DEPLOIEMENT.adresseLikes || EP_PACK.HEARTS) {
   COEURS.signataires = creerSignataires({ rpc: rpcCoeurs });
   const avancerIndexCoeurs = COEURS.index.avancer;
   COEURS.index.avancer = async () => { const e = await avancerIndexCoeurs(); try { await COEURS.signataires.resoudre(derniersCoeurs(COEURS.index.coeurs().filter((c) => c.contrat === EP_PACK.HEARTS))); } catch (_) { /* read again next pass */ } return e; };
+  persisterIndex('coeurs-index.json', COEURS.index);
   if (process.env.TB_SONDES !== '0' && !ESSAI_SRV.actif) {
     setTimeout(() => { void COEURS.index.avancer(); setInterval(() => { void COEURS.index.avancer(); }, 60000).unref?.(); }, 20000).unref?.();
   }
+}
+/* 2026-11-19 (Phil: "il est pas a jour, ya eu de nouveaux entrants"): the hearts and lock indexes lived in memory only, so every deploy
+ *   re-read millions of blocks from the deploy block and the boards stayed days behind. persisterIndex reloads the saved cursor and records at
+ *   boot (index.importer refuses another contract or a cursor before the deploy block, and never says complete before a real pass), then
+ *   saves after each pass (write to .tmp, then rename: a crash mid-write leaves the previous file). No volume: memory only, as before. */
+function persisterIndex(nom, index) {
+  const dir = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
+  if (!dir || !index || typeof index.exporter !== 'function') return;
+  const f = join(dir, nom);
+  try {
+    if (existsSync(f)) {
+      const r = index.importer(depuisDisque(readFileSync(f, 'utf8')));
+      console.log('[index] ' + nom + ' reloaded from disk: ' + (r === true || r > 0 ? 'yes' : 'REFUSED (another contract or a bad cursor) — read from the deploy block'));
+    }
+  } catch (e) { console.log('[index] ' + nom + ' unread: ' + String((e && e.message) || e).slice(0, 120)); }
+  const avancer = index.avancer;
+  index.avancer = async () => {
+    const e = await avancer();
+    try { writeFileSync(f + '.tmp', versDisque(index.exporter())); renameSync(f + '.tmp', f); } catch (er) { console.log('[index] ' + nom + ' write failed: ' + String((er && er.message) || er).slice(0, 120)); }
+    return e;
+  };
 }
 /** creator -> its blocks (from createurParBlock), rebuilt at most once a minute */
 function blocksDuCreateur() {
@@ -4322,6 +4344,7 @@ function blocksDuCreateur() {
 const POINTS = { index: null, minute: 0, parIp: new Map() };
 if (LOCK_DEPLOIEMENT.adresse) {
   POINTS.index = creerIndexLogs({ rpc: rpcCoeurs, adresse: String(LOCK_DEPLOIEMENT.adresse).toLowerCase(), topics: Object.values(TOPICS_LOCK), decoder: decoderLock, depuis: LOCK_DEPLOY_BLOC });
+  persisterIndex('lock-index.json', POINTS.index);
   if (process.env.TB_SONDES !== '0' && !ESSAI_SRV.actif) {
     setTimeout(() => { void POINTS.index.avancer(); setInterval(() => { void POINTS.index.avancer(); }, 60000).unref?.(); }, 25000).unref?.();
   }

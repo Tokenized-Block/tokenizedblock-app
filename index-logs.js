@@ -45,5 +45,22 @@ export function creerIndexLogs({ rpc, adresse, topics, decoder, depuis, fenetre 
     return etat;
   }
   const complet = () => etat.tete !== null && etat.prochain > etat.tete && etat.trou === null && etat.sansTemps === 0;
-  return { avancer, etat, complet, recs: () => etat.recs };
+  /* 2026-11-19: saved to the volume and reloaded at boot (a deploy no longer restarts it from the deploy block). A reload never says
+   *   complete: `tete` stays null until a real pass. A snapshot of another contract, or a cursor before the deploy block, is refused. */
+  const exporter = () => ({ adresse: String(adresse).toLowerCase(), prochain: etat.prochain, recs: etat.recs, temps: [...etat.temps] });
+  function importer(x) {
+    if (!x || String(x.adresse || '').toLowerCase() !== String(adresse).toLowerCase() || !Number.isSafeInteger(x.prochain) || x.prochain < depuis
+      || !Array.isArray(x.recs) || !Array.isArray(x.temps)) return false;
+    if (!x.recs.every((r) => r && Number.isSafeInteger(r.blockNumber) && r.blockNumber < x.prochain && r.tx !== undefined)) return false;
+    for (const [b, t] of x.temps) if (Number.isSafeInteger(b) && Number.isSafeInteger(t) && t > 0) etat.temps.set(b, t);
+    for (const r of x.recs) { const k = r.tx + ':' + r.i; if (etat.vus.has(k)) continue; etat.vus.add(k); etat.recs.push(r); }
+    etat.prochain = Math.max(etat.prochain, x.prochain);
+    etat.sansTemps = etat.recs.filter((r) => r.t === undefined).length;
+    return true;
+  }
+  return { avancer, etat, complet, recs: () => etat.recs, exporter, importer };
 }
+
+/** JSON that keeps bigints (an index holds amounts as bigint): { "$big": "123" } on disk, a bigint back in memory */
+export const versDisque = (x) => JSON.stringify(x, (k, v) => (typeof v === 'bigint' ? { $big: v.toString() } : v));
+export const depuisDisque = (t) => JSON.parse(t, (k, v) => (v && typeof v === 'object' && Object.keys(v).length === 1 && typeof v.$big === 'string' && /^-?\d+$/.test(v.$big) ? BigInt(v.$big) : v));

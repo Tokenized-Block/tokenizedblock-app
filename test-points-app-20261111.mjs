@@ -5,7 +5,7 @@ const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8').rep
 const APP = lire('app.html'), SRV = lire('serveur-web.js'), HOLD = lire('holders.html');
 let ok = 0, ko = 0;
 const t = (m, c) => { if (c) ok++; else { ko++; console.log('KO', m); } };
-t('server imports the index, the decoder, the points and the lock data', /import \{ creerIndexLogs \} from '\.\/index-logs\.js';/.test(SRV) && /decoderLock, LOCK_DEPLOY_BLOC \} from '\.\/lock-evenements\.js';/.test(SRV) && /import \{ tableauPoints \} from '\.\/points\.js';/.test(SRV));
+t('server imports the index, the decoder, the points and the lock data', /import \{ creerIndexLogs, versDisque, depuisDisque \} from '\.\/index-logs\.js';/.test(SRV) /* 2026-11-19: + the disk helpers */ && /decoderLock, LOCK_DEPLOY_BLOC \} from '\.\/lock-evenements\.js';/.test(SRV) && /import \{ tableauPoints \} from '\.\/points\.js';/.test(SRV));
 t('the lock index starts from the deploy block, on the lock address', /creerIndexLogs\(\{ rpc: rpcCoeurs, adresse: String\(LOCK_DEPLOIEMENT\.adresse\)\.toLowerCase\(\), topics: Object\.values\(TOPICS_LOCK\), decoder: decoderLock, depuis: LOCK_DEPLOY_BLOC \}\)/.test(SRV));
 t('route /api/points: complete only when BOTH indexes are', /chemin === '\/api\/points'[\s\S]{0,1500}const lockOk = POINTS\.index\.complet\(\), coeursOk = COEURS\.index\.complet\(\);[\s\S]{0,400}complet: lockOk && coeursOk/.test(SRV));
 t('route counts only stamped lock events', /POINTS\.index\.recs\(\)\.filter\(\(r\) => r\.t !== undefined\)/.test(SRV));
