@@ -690,18 +690,24 @@ export function planRejeuMintee(paramsTexte, donnees) {
  *   TAM art went live — N is its totalSupply READ at TAM art's deploy block —, then TAM art's token k is #(N+k). Nothing is guessed: N not
  *   read, or a first-collection token above N (minted there after TAM art went live), and the work is named by its contract and token id.
  *   Pure: the gallery, the Replay lines and the card all show what this returns. */
-export function nomPublicTam(id, premiere, nPremiere) {
+export function nomPublicTam(id, premiere, nPremiere, rang = null) {
   const k = Number(id);
   const detail = (premiere ? 'First collection' : 'TAM art') + ' · token ' + k;
   const nLu = Number.isSafeInteger(nPremiere) && nPremiere >= 0;
-  const numero = !Number.isSafeInteger(k) || k < 1 || !nLu ? null : premiere ? (k <= nPremiere ? k : null) : nPremiere + k;
+  /* 2026-11-19 (TAM art moved to the V3 contract): rang = { decalage, max } of a TAM art collection — its works come after the `decalage`
+   *   works of the earlier TAM art (read at the new contract's deploy block); a token above `max` (minted on the earlier contract after the
+   *   switch) has no number. rang null = the earlier behaviour (one TAM art collection). A decalage not read = no number, never a guess. */
+  const dec = rang ? rang.decalage : 0, max = rang ? rang.max : null;
+  const decLu = Number.isSafeInteger(dec) && dec >= 0;
+  const numero = !Number.isSafeInteger(k) || k < 1 || !nLu ? null : premiere ? (k <= nPremiere ? k : null)
+    : !decLu || (Number.isSafeInteger(max) && k > max) ? null : nPremiere + dec + k;
   return { numero, nom: numero === null ? detail : 'TAM #' + numero, detail };
 }
 /* the gallery's order: every work read ([{ s: { contrat, premiere }, id }], in the order read) named once, newest first — the highest
  *   number on top ; a work without a number (N not read) keeps the order it was read in (TAM art first, as before) */
 export function ordreGalerie(lus, nPremiere) {
   const cle = (x) => (x.nom.numero === null ? Infinity : x.nom.numero);
-  return (lus || []).map((x, i) => ({ ...x, i, nom: nomPublicTam(x.id, x.s.premiere, nPremiere) }))
+  return (lus || []).map((x, i) => ({ ...x, i, nom: nomPublicTam(x.id, x.s.premiere, nPremiere, x.s.rang || null) }))
     .sort((a, b) => (cle(b) - cle(a)) || (a.i - b.i)).map(({ i, ...x }) => x);
 }
 
@@ -2627,7 +2633,13 @@ export function monter(racine, ctx = {}) {
   /* ── la galerie : lue sur la chaine, GRATUIT ── */
   /* 2026-11-12: the works of TAM art (minted now) first, then those of the first TamArt — both read from Base, both replayable */
   async function galerie() {
-    const sources = [{ contrat: adresseTam(EP.TAM_DEPLOIEMENT), premiere: false }, { contrat: adresseTam(TAMART_DEPLOIEMENT), premiere: true }].filter((x) => x.contrat);
+    /* 2026-11-19: TAM art mints on the V3 contract (EP.TAM_DEPLOIEMENT); the earlier TAM art (EP.TAM_V2_DEPLOIEMENT) and the first
+     *   collection stay read. With two TAM art contracts, the new one's works are numbered after the earlier one's (rangsTam). */
+    const deux = adresseTam(EP.TAM_V2_DEPLOIEMENT) !== adresseTam(EP.TAM_DEPLOIEMENT);
+    const rg = deux ? await rangsTam() : null;
+    const sources = [{ contrat: adresseTam(EP.TAM_DEPLOIEMENT), premiere: false, rang: rg ? rg.neuf : null },
+      ...(deux ? [{ contrat: adresseTam(EP.TAM_V2_DEPLOIEMENT), premiere: false, rang: rg ? rg.avant : null }] : []),
+      { contrat: adresseTam(TAMART_DEPLOIEMENT), premiere: true }].filter((x) => x.contrat);
     if (!sources.length) { galEtat.textContent = 'No work is minted yet.'; gal.replaceChildren(); racine.dataset.galerie = 'pas-deploye'; return; }
     let j = null;
     try { j = await fetch('/api/tam/oeuvres', { cache: 'no-store' }).then((r) => r.json()); } catch (_) { j = null; }
@@ -2651,8 +2663,19 @@ export function monter(racine, ctx = {}) {
     if (S.P && !S.science) { try { peindreCarte(); } catch (_) { /* the card repaints on the next change */ } }
   }
   /* game378 : N = the first collection's totalSupply at TAM art's deploy block (its works minted before TAM art went live) — read, or null */
+  /* 2026-11-19: the earlier TAM art's totalSupply at the new TAM art's deploy block, read; the new works are numbered after them */
+  async function rangsTam() {
+    const avant = adresseTam(EP.TAM_V2_DEPLOIEMENT), bloc = EP.TAM_DEPLOIEMENT && EP.TAM_DEPLOIEMENT.bloc;
+    let n = null;
+    if (avant && Number.isSafeInteger(bloc) && bloc > 0) {
+      try { n = Number(BigInt(decoderMot(await ctx.rpc('eth_call', [appelLecture(avant, SIG_TAM.totalSupply), '0x' + bloc.toString(16)])))); } catch (_) { n = null; }
+    }
+    const lu = Number.isSafeInteger(n) && n >= 0 ? n : null;
+    return { neuf: { decalage: lu, max: null }, avant: { decalage: lu === null ? null : 0, max: lu } };
+  }
   async function lireNPremiere() {
-    const premiere = adresseTam(TAMART_DEPLOIEMENT), bloc = EP.TAM_DEPLOIEMENT && EP.TAM_DEPLOIEMENT.bloc;
+    /* N is read at the deploy block of the FIRST TAM art of the economy pack (its numbering never moves when TAM art moves contract) */
+    const premiere = adresseTam(TAMART_DEPLOIEMENT), bloc = EP.TAM_V2_DEPLOIEMENT && EP.TAM_V2_DEPLOIEMENT.bloc;
     if (!premiere || !Number.isSafeInteger(bloc) || bloc <= 0) return null;
     try {
       const n = Number(BigInt(decoderMot(await ctx.rpc('eth_call', [appelLecture(premiere, SIG_TAM.totalSupply), '0x' + bloc.toString(16)]))));

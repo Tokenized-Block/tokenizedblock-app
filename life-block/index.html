@@ -383,6 +383,9 @@ import { FINALE_MARKET_DEPLOIEMENT } from '../finale-market-deploiement.js';
 import { envoyerLotAtomique, envoyerDepuisWallet, estRefusUtilisateur } from '../envoi.js';
 import { keccak256Hex } from '../keccak.js';
 import { TBLOCK as TBLOCK_ECO } from '../economie.js';
+/* 2026-11-19 (the holders vault V3 pack is live): entries ($2) and revives ($1) are paid to the V3 entry contracts (E, Rv), which record
+ *   the play in the holders vault; the earlier ones stay read by the server for this season's entries (life-live.js) */
+import { choisir, LIFE_ENTRY_V3, LIFE_REVIVE_V3 } from '../economie-v3.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#c'), ctx = cv.getContext('2d');
@@ -1118,7 +1121,7 @@ async function cmClaim() {
   } catch (e) { $('#cmMsg').textContent = lisible(e); }
 }
 /* ── the payment (game431): approve exactly the entry, then LifeEntry.enter(block, that amount), from the visitor's own wallet ── */
-const LE = LIFE_ENTRY_DEPLOIEMENT.adresse, LR = LIFE_REVIVE_DEPLOIEMENT.adresse, TBLOCK_ADR = TBLOCK_ECO; /* from economie.js, never retyped */
+const LE = choisir(LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), LR = choisir(LIFE_REVIVE_V3, LIFE_REVIVE_DEPLOIEMENT.adresse), TBLOCK_ADR = TBLOCK_ECO; /* from the records and economie.js, never retyped */
 const sel = (sig) => '0x' + keccak256Hex(new TextEncoder().encode(sig)).replace(/^0x/, '').slice(0, 8);
 if (live) { void readPrices(); setInterval(() => void readPrices(), 600000); } /* after LE, LR, sel, pubCall and tb exist (a call above them died silently in their dead zone) */
 const w32 = (x) => BigInt(x).toString(16).padStart(64, '0'), wa = (a) => String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');

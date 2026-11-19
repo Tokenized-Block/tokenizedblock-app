@@ -13,7 +13,7 @@
  * ⛔ `live` = la reponse de /api/tirage (mode du tirage, pot des rolls lu par le serveur), ou null : non lu -> « not read », jamais 0.
  * ⛔ Les risques disent la STRUCTURE (qui signe, d ou vient le hasard, ce que le contrat permet), jamais l intention de quiconque. */
 import { HOOK_7030, HOOK_7030_PPM, HOOKS_PAIENT_DEJA_A6CF } from './tokenomics.js';
-import { V3_LIVE } from './v3-live.js';
+import { V3_LIVE, ROLLS_SPINS_V3_LIVE } from './v3-live.js';
 import { FRAIS_OUVERTURE_WEI, CREATE_FEE_WEI_FLOOR, displayShort } from './frais-creation.js';
 import { FRAIS_INTERFACE_BPS } from './echange.js';
 import { PALIERS } from './frais-degressif.js';
@@ -369,7 +369,7 @@ export function rendre(C, live) {
      *   The page used to list it twice ("Roll pass" here + a price-less "Week pass" in the Game card). */
     ligne('Week pass', usdc(ro.passPrice),
       'From the BlockRolls contract: ' + ro.passRolls + ' rolls to use within ' + heures(ro.passWindow) + ' and one entry per wallet in that UTC day\'s pass pot (a second pass the same day adds to the pot but not a second entry); ' + pctBps(partPot) + ' of the price goes to that pot, ' + pctBps(partDev) + ' to TokenizedBlock. '
-      + (V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.')),
+      + (V3_LIVE && ROLLS_SPINS_V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.')), /* a roll: only once the rolls V3 is armed */
     ligne('Skin', usdc(sk.mintUsdc),
       (pk ? 'Paid through the TBLOCK payment router, like TAM art: ' + pctBps(pk.skinDevBps) + ' (' + usdc(sk.mintUsdc * pk.skinDevBps / 10000n) + ') stays USDC for TokenizedBlock, the rest buys TBLOCK, all of it for the holders vault. ' : 'All of it to TokenizedBlock. ')
       + 'On a resale (fixed price or auction), the contract takes ' + pctBps(sk.venteBps) + ' of each sale; the seller gets the rest.' + (pk ? ' Skins bought earlier stay yours, each on its own contract and market.' : '')

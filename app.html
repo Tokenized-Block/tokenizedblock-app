@@ -3418,7 +3418,7 @@ details[open] > summary::before{transform:rotate(90deg)}
     </details>
 
     <details class="carte lPli" id="lNouveau"><summary class="titre">After your first block</summary>
-      <p class="sous"><b>1. TBLOCK in one minute.</b> TBLOCK is this app's token on Base. When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders' vault. Hearts are paid in TBLOCK. If you lock at least $15 of TBLOCK and play during the week (a heart or a TAM art), you can claim a share of the holders' vault after the week closes. You hold the risk of the TBLOCK price.</p>
+      <p class="sous"><b>1. TBLOCK in one minute.</b> TBLOCK is this app's token on Base. When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders' vault. Hearts are paid in TBLOCK. If you lock at least $15 of TBLOCK and play during the week (<span class="jeuUn"></span>), you can claim a share of the holders' vault after the week closes. You hold the risk of the TBLOCK price.</p>
       <p class="sous"><b>2. You just created a block — now what?</b></p>
       <ul class="pmLignes">
         <li>It is live: find it on the Map, and its page shows its price and trades.</li>
@@ -4640,7 +4640,8 @@ details[open] > summary::before{transform:rotate(90deg)}
            Wallet → Holders card (V.playOf(currentEpoch) + the lock against the hearts' minHold; holders-vue.js jeuVaultLignes). The bar = the
            lock against what a heart asks for. Unread -> "not read", never a number of its own. -->
       <div class="jourVault" id="jourVault">
-        <p class="note" id="jvSemaine" style="margin:0">Reading the holders vault…</p>
+        <!-- 2026-11-19 (Grok live test): the "Holders vault · week N closes" line is not shown here any more (it lives in Wallet) -->
+        <p class="note" id="jvSemaine" style="margin:0" hidden></p>
         <div class="tirBarre" aria-hidden="true"><span id="jvBarre" style="width:0%"></span></div>
         <p class="note" id="jvJeu" style="margin:4px 0 0">Connect a wallet to see your play this week for the holders vault.</p>
         <p class="note" id="jvVerrou" style="margin:2px 0 0"></p>
@@ -5655,7 +5656,7 @@ import { confirmerBridgeStub, planBridgeFeeSkim, buildBridgeFeeCall, lireBridgeB
 import { recordPropose, recordPay, recordJournalHook, feeAlreadyRecognized, phraseOptionA, mayUseX402, assertNoDoubleChargeWithBridge, listX402Events } from './x402-pay.js';
 import { repartitionFrappe, TBLOCK_TEST_ANCIEN as TBLOCK, TBLOCK as TBLOCK_REEL, estJetonMasque, TBGAS, SUPPLY_FIXE, DECIMALES_FIXES, HOOK_PREVU, HOOK_V2, HOOK_V3, HOOK_V4, HOOK_V5, HOOK_V6, HOOK_V7, HOOK_V8, HOOK_V9, HOOK_7030_ACTIF, estHook7030, fraisHookBps, OPTIONS_LANCEMENT, estHookDeNaissance, estNotreHook, hookCourant, hookDeploye, hookV3Deploye, hookV8Deploye, blockPorteLeLabel, HOOKS_PAIENT_DEJA_A6CF } from './tokenomics.js'; /* game354: in this file TBLOCK = the OLD test token, only to read its LEGACY pools (never shown as "TBLOCK"); the real TBLOCK is tokenomics.TBLOCK */
 import * as ECO from './economie.js'; /* holders economy, FIRST contracts: their hearts stay counted, their past vault weeks stay claimable */
-import { PHRASE_JEUX } from './v3-live.js'; /* 2026-11-19: what counts as play, one source (flips with the V3 switch) */
+import { PHRASE_JEUX, JEU_UN, JEU_HEBDO, JEU_V2 } from './v3-live.js'; /* 2026-11-19: what counts as play, one source (flips with the V3 switch) */
 import * as EP from './economie-pack.js'; /* 2026-11-12: the live economy pack — Hearts, the payment router, TAM art, Skins, the vault, the lock rewards */
 /* 2026-11-19: the Week pass window (passWindow, seconds) of the BlockRolls sheet — said on the pass tile and before a pass is bought */
 import { BLOCKROLLS_DEPLOIEMENT as BR_FICHE } from './blockrolls-deploiement.js';
@@ -5982,8 +5983,11 @@ async function peindreJeuVault() {
 async function lireJeuVault(moi) {
   const lit = async (v) => { try { return EP.word(await rpc('eth_call', [{ to: v.to, data: v.data }, 'latest'])); } catch (_) { return null; } };
   const ep = await lit(EP.VIEW.currentEpoch());
-  const [fin, mien, locked, need] = await Promise.all([ep === null ? null : lit(EP.VIEW.epochEnd(ep)), moi && ep !== null ? lit(EP.VIEW.playOf(ep, moi)) : null,
-    moi && LK.LOCK ? lit(LK.VIEW.activeLockedOf(moi)) : null, moi ? lit(EP.VIEW.minHold()) : null]);
+  /* 2026-11-19 (V3 live): this wallet's play of the week = its hearts (vault V2) + its games (vault V3), both read; one unread = not read */
+  const deuxV = EP.VIEW_JEUX.vault !== EP.VIEW_V2.vault;
+  const [fin, mienV2, mienV3, locked, need] = await Promise.all([ep === null ? null : lit(EP.VIEW.epochEnd(ep)), moi && ep !== null ? lit(EP.VIEW_V2.playOf(ep, moi)) : null,
+    moi && ep !== null && deuxV ? lit(EP.VIEW_JEUX.playOf(ep, moi)) : 0n, moi && LK.LOCK ? lit(LK.VIEW.activeLockedOf(moi)) : null, moi ? lit(EP.VIEW.minHold()) : null]);
+  const mien = mienV2 === null || mienV3 === null ? null : mienV2 + mienV3;
   return HV.jeuVaultLignes({ wallet: moi, semaineNo: ep, fin, mien, locked, need, fmt: EP.fmt });
 }
 /* the face the ROLL scores against the latest block (peindreDernierBlock) and the 5-trait guess jeu-agent.js derives the same way:
@@ -6050,7 +6054,7 @@ function poserBoutonsRolls(t, c) {
   rollsCfg = t && t.rolls && t.rolls.contrat ? t.rolls : null;
   if (!bp || !bd) return;
   const on = !!(rollsCfg && c);
-  bp.hidden = !on; bd.hidden = !on;
+  bp.hidden = !on; bd.hidden = true; /* 2026-11-19 (Grok live test): the Week pass button is never shown (never used) */
   /* Phil 14:45 : « j ai rien signe pour jouer » — contrat servi + wallet : le roll d entrainement s efface, le roll PAYE est LE bouton */
   const bpr = $('#jourRoll'); if (bpr) bpr.hidden = on;
   /* les tuiles de choix disent le PRIX servi (jamais tape) ; un score deja peint sur la tuile Roll n est pas ecrase */
@@ -6069,7 +6073,7 @@ function poserBoutonsRolls(t, c) {
   if (ba) ba.textContent = on ? 'Auto-roll ×5 · pass or ' + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC' : 'Auto-roll ×5';
   const rg = $('#regleRolls');
   if (rg && rollsCfg) rg.textContent = 'Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll costs '
-    + usdcTexte(rollsCfg.prixRoll) + ' USDC (or one of the ' + rollsCfg.passRolls + ' rolls of a ' + usdcTexte(rollsCfg.prixPass) + ' USDC Week pass) and a winning score pays from the roll pot the prize set by the current rules, read live ('
+    + usdcTexte(rollsCfg.prixRoll) + ' USDC and a winning score pays from the roll pot the prize set by the current rules, read live ('
     + (Rg.texteGains(rollsCfg, usdcTexte) || Rg.PHRASE_GAINS_NON_LUS.toLowerCase()) + ') — never more than the pot holds'
     + (rollsCfg.pot != null ? ' (' + usdcTexte(rollsCfg.pot) + ' USDC at the last read)' : '') + '. The UNIT creator wallet can change the prizes (up to '
     + (rollsCfg.regles && rollsCfg.regles.maxPrize ? usdcTexte(rollsCfg.regles.maxPrize) + ' USDC' : 'a cap set in the contract') + ' each); a change applies to rolls made after it. Without a wallet the roll is practice: no prize.';
@@ -29529,7 +29533,7 @@ const ETAPES = [
   { t: 'Create — make your own block', ic: 0,
     d: 'Pick a name and a symbol: its face and its brain are ready. For $5 in all it is born on Base, its tokens are minted to you and its market opens. Then lock some TBLOCK (step 4): that is what makes your play count for the holders vault.' },
   { t: 'Game — roll, spin, skins, Game of Life', ic: 3,
-    d: 'Roll: the next Base block draws a face, matching traits win. Slots: three blocks draw three faces. Skins: dress a block, resell it or auction it. The Game of Life Block opens its own page. ' + PHRASE_JEUX },
+    d: 'Roll: the next Base block draws a face, matching traits win. Slots: three blocks draw three faces. Skins: dress a block, resell it or auction it. The Game of Life Block opens its own page. ' + HV.PHRASE_JEUX },
   { t: 'Brain — what a block feels', ic: 9,
     d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders. Open its control panel to talk to it and trade; switch S.I on and it proposes trades inside your limits — it never signs: you do.' },
   { t: 'Wallet — the holders vault, cash in, the bank', ic: 2,
@@ -29548,6 +29552,7 @@ const ETAPES = [
 
 /* the line under the Game strip (Phil 2026-11-19): what counts as play, from the one source */
 for (const je of document.querySelectorAll('#jeuEligible, .phraseJeux')) je.textContent = PHRASE_JEUX;
+for (const je of document.querySelectorAll('.jeuUn')) je.textContent = JEU_UN; /* 2026-11-19: the help sheet's play list, one source */
 function peindreLearn() {
   $('#lEtapes').innerHTML = ETAPES.map((s) => '<div class="etape"><div class="etapeIc">'
     + iconeEtape(s.ic) + '</div><div style="min-width:0"><p class="etapeT">' + enTexte(s.t) + '</p>'
@@ -33592,7 +33597,7 @@ async function bcCoeur(a, dire = null) {
       try {
         const sc = await lit(LW.VIEW.currentEpoch());
         const [fin, poids, mq] = await Promise.all([lit(LW.VIEW.epochEnd(sc)), lit(LW.VIEW.weightOf(moi, sc)), lit(LW.VIEW.marked(moi, sc))]);
-        compter = LW.marquageApresJeu({ holder: moi, courant: sc, finSemaineS: fin, maintenantS: BigInt(Math.floor(Date.now() / 1000)), poids, marque: mq === 1n });
+        compter = LW.marquageApresCoeur({ holder: moi, courant: sc, finSemaineS: fin, maintenantS: BigInt(Math.floor(Date.now() / 1000)), poids, marque: mq === 1n }); /* 2026-11-19: null once the weekly rewards are V3's (hearts are V2's play) */
       } catch (_) { compter = null; }
     }
     const r = await envoyerAppels([...EP.likeBatch({ block: a, n: 1, likePrice: prix }), ...(compter ? [compter] : [])].map((c) => ({ to: c.to, data: c.data, value: c.value })), compte);
@@ -33736,7 +33741,7 @@ async function peindreLock(hote, { offre = false } = {}) {
   if (lockEtat.lecture.get(hote) === moi) return; /* this card is already reading this wallet */
   const recent = hote.dataset.pour === moi && hote.dataset.lu && Date.now() - Number(hote.dataset.lu) < 30000;
   if (recent && (hote.dataset.compte === moi || hote.dataset.nonLu === moi)) return;
-  const titreCarte = offre ? 'Lock your TBLOCK — earn points and monthly rewards' : 'Your TBLOCK lock';
+  const titreCarte = offre ? 'Lock your TBLOCK — earn points and weekly rewards' : 'Your TBLOCK lock';
   const attente = (txt) => { hote.textContent = ''; const t = document.createElement('p'); t.className = 'titre'; t.textContent = titreCarte; const p = document.createElement('p'); p.className = 'note'; p.setAttribute('role', 'status'); p.textContent = txt; hote.append(t, p); };
   /* the card shows another wallet, nothing, or the connect message: it says at once that this wallet's lock is being read */
   if (hote.dataset.compte !== moi && hote.dataset.nonLu !== moi) { hote.dataset.compte = ''; attente('Reading your TBLOCK lock…'); }
@@ -33760,7 +33765,7 @@ async function peindreLock(hote, { offre = false } = {}) {
      *   first the lock itself (the figures a holder looks for), then the monthly rewards and the form once THEIR reads are back. A read that
      *   a switch or a newer read replaced paints neither pass. ONE primary button per card, chosen by the state:
      *   period over -> Take back · something to claim -> Claim (claim.html) · locked, not enrolled -> Join monthly rewards · else -> Lock. */
-    const vue = [el('p', 'titre', offre ? 'Lock your TBLOCK — earn points and monthly rewards' : 'Your TBLOCK lock')];
+    const vue = [el('p', 'titre', offre ? 'Lock your TBLOCK — earn points and weekly rewards' : 'Your TBLOCK lock')];
     /* lot 378 task 6 (Phil 2026-11-12: "better than plain text"): the long explanations go in a folded How it works, put at the end of the card */
     const pli = el('details', 'wPli hvPli', null); pli.append(el('summary', 'note', 'How it works'));
     /* 2026-11-12: the live Hearts and holders vault read the LOCK (activeLockedOf); the holders' channel still reads the wallet balance
@@ -33844,7 +33849,7 @@ async function peindreLock(hote, { offre = false } = {}) {
       });
       if (principal) suite.append(w); else sortie = w;
     }
-    const attenteR = EP.REWARDS ? el('p', 'note', 'Reading your monthly lock rewards…') : null;
+    const attenteR = EP.REWARDS ? el('p', 'note', 'Reading your lock rewards…') : null;
     if (autreWallet()) return;
     hote.dataset.lu = String(Date.now()); hote.dataset.compte = moi; hote.dataset.pour = moi; hote.dataset.nonLu = ''; /* game377: the account this card shows (wLockSuitCompte) */
     hote.textContent = '';
@@ -33858,7 +33863,7 @@ async function peindreLock(hote, { offre = false } = {}) {
     /* the whole months each duration earns, READ from the rewards contract (rewardEpochsFor) for the date the lock would have */
     const moisPour = new Map();
     const finPour = (j, t0) => Math.max(t0 + j * 86400 + LK.MARGE_SECONDES, Number(unlockAt) > t0 && locked > 0n && requestedAt === 0n ? Number(unlockAt) : 0);
-    if (EP.REWARDS && bal > 0n) {
+    if (EP.REWARDS && !MENSUEL_RETIRE && bal > 0n) { /* 2026-11-19 (owner: weekly only): no month count on the duration pills */
       const t0m = Math.floor(Date.now() / 1000);
       await Promise.all(durees.map(async (j) => { try { moisPour.set(j, EP.decoderMois(await rpc('eth_call', [EP.VIEW.rewardEpochsFor(finPour(j, t0m)), 'latest'])).n); } catch (_) { /* not read: no month count */ } }));
     }
@@ -33871,20 +33876,7 @@ async function peindreLock(hote, { offre = false } = {}) {
       a.setAttribute('aria-label', 'Claim ' + R.texte + ' — opens the claim page');
       suite.append(a);
     }
-    if (!MENSUEL_RETIRE && !principal && R && R.inscrit === false) {
-      principal = 'enroll';
-      const b = el('button', 'bouton', 'Join monthly rewards'); b.type = 'button'; b.id = 'wLockEnroll';
-      b.addEventListener('click', async () => {
-        if (autreCompte()) { dire('Your wallet changed: this card is being read again for it.', 'wKo'); return; }
-        b.disabled = true; dire('Waiting for your wallet: enroll your lock in the monthly lock rewards…');
-        try {
-          const r = await envoyerAppels([EP.enrollCall(moi)].map((x) => ({ to: x.to, data: x.data, value: x.value })), compte);
-          if (r && r.etat === 'CONFIRME') { dire('Enrolled: your lock counts for the monthly lock rewards from next month.', 'wOk'); b.hidden = true; relire(); }
-          else { dire('Not done: ' + String((r && (r.pourquoi || r.etat)) || 'no answer').slice(0, 160), 'wKo'); b.disabled = false; }
-        } catch (err) { dire('Not sent: ' + String((err && err.message) || err).slice(0, 160), 'wKo'); b.disabled = false; }
-      });
-      suite.append(b, el('p', 'note hvSuiteNote', 'Your lock earns monthly rewards only once it is enrolled. One signature.'));
-    }
+    /* 2026-11-19 (owner: weekly only): no "join" for the monthly lock rewards any more; joining the weekly ones is in the weekly box */
     let form = null;
     if (bal > 0n) {
       /* game357: no 'holder stage' amount while the v1 contracts read the wallet balance — the offer is 1,000 TBLOCK, or all you hold if less */
@@ -33926,7 +33918,7 @@ async function peindreLock(hote, { offre = false } = {}) {
       /* game386: the lock button is the primary action only when nothing above comes first (take back, claim, join the rewards) */
       const go = el('button', principal ? 'bouton sec' : 'bouton', ''); go.type = 'button';
       if (!principal) principal = 'lock';
-      const demande = el('p', 'note', EP.REWARDS ? (LW.WEEKLY ? 'Approve, lock, then join the monthly and weekly lock rewards: your wallet may ask up to four times.' : 'Approve, lock, then join the monthly lock rewards: your wallet may ask up to three times.') : 'Approve, then lock: your wallet may ask twice.');
+      const demande = el('p', 'note', LW.WEEKLY ? 'Approve, lock, then join the weekly lock rewards: your wallet may ask up to three times.' : 'Approve, then lock: your wallet may ask twice.');
       /* the live words: the button names the amount and the days; each pill the points THAT amount earns over THAT lock (points.js) */
       function majLock() {
         const m = brut(inp.value);
@@ -33935,15 +33927,14 @@ async function peindreLock(hote, { offre = false } = {}) {
           const j = Number(b.dataset.jours);
           b.classList.toggle('on', j === jours);
           b.setAttribute('aria-pressed', j === jours ? 'true' : 'false');
-          b.textContent = ''; b.append(el('b', null, j + ' days'), ' ', el('span', 'hvPuceSous', moisPour.has(j) ? (moisPour.get(j) > 0 ? moisPour.get(j) + (moisPour.get(j) === 1 ? ' month' : ' months') + ' earned' : 'no month earned') : ''));
+          b.textContent = ''; b.append(el('b', null, j + ' days'));
         }
         /* review 356: TBlockLock keeps the LATER of the stored date and the asked one — a top-up onto a longer lock stays until that date */
         const fin = Math.max(t0 + jours * 86400, Number(unlockAt) > t0 && locked > 0n && requestedAt === 0n ? Number(unlockAt) : 0);
         const garde = fin > t0 + jours * 86400;
         const pts = m > 0n ? PTS.pointsLockIntervalle(m, fin, t0, fin) : 0;
-        const nm = moisPour.get(jours);
         ptsNote.textContent = m > 0n ? (garde ? 'Your lock already runs until ' + new Date(fin * 1000).toISOString().slice(0, 10) + ': added TBLOCK stays locked until then too. ' : '') + 'Until that date these TBLOCK earn about ' + PV.fmtPts(pts) + ' community points'
-          + (EP.REWARDS && nm !== undefined ? '; this lock ' + EP.texteMois(nm) + ' of monthly lock rewards' : '') + '. No rate is promised.' : '';
+          + '. No rate is promised.' : '';
         go.textContent = m > 0n ? (garde ? 'Add ' + LK.fmt(m) + ' TBLOCK to your lock (until ' + new Date(fin * 1000).toISOString().slice(0, 10) + ')' : 'Lock ' + LK.fmt(m) + ' TBLOCK for ' + jours + ' days') : 'Lock — enter a whole number of TBLOCK';
       }
       inp.addEventListener('input', majLock);
@@ -33955,13 +33946,12 @@ async function peindreLock(hote, { offre = false } = {}) {
         if (!chk.ok) { dire('Not sent: ' + chk.why + '.', 'wKo'); return; }
         go.disabled = true; dire('Waiting for your wallet: lock ' + LK.fmt(montant) + ' TBLOCK for ' + jours + ' days…');
         try {
-          /* 2026-11-12: the lock and its enrollment in the monthly lock rewards, in ONE batch (enroll re-reads the lock it just made) */
-          const appels0 = EP.REWARDS ? EP.lockEtInscrire({ amount: montant, jours, maintenantSec: Math.floor(Date.now() / 1000), holder: moi })
-            : LK.lockBatch({ amount: montant, jours, maintenantSec: Math.floor(Date.now() / 1000) });
+          /* 2026-11-19 (owner: weekly only): the lock batch no longer enrolls in the monthly lock rewards (EP.lockEtInscrire is not used) */
+          const appels0 = LK.lockBatch({ amount: montant, jours, maintenantSec: Math.floor(Date.now() / 1000) });
           /* 2026-11-14: and the weekly lock rewards too — R2's enroll never reverts (no lock = it records nothing), so it cannot break the lock */
           const appels = LW.WEEKLY ? [...appels0, LW.enrollWeeklyCall(moi)] : appels0;
           const r = await envoyerAppels(appels.map((c) => ({ to: c.to, data: c.data, value: c.value })), compte);
-          if (r && r.etat === 'CONFIRME') { dire('🔒 Locked' + (EP.REWARDS ? ' and enrolled in the ' + (LW.WEEKLY ? 'weekly and ' : '') + 'monthly lock rewards' : '') + '. Your community points count from now on.', 'wOk'); relire(); }
+          if (r && r.etat === 'CONFIRME') { dire('🔒 Locked' + (LW.WEEKLY ? ' and enrolled in the weekly lock rewards' : '') + '. Your community points count from now on.', 'wOk'); relire(); }
           else { dire('Not done: ' + String((r && (r.pourquoi || r.etat)) || 'no answer').slice(0, 160), 'wKo'); go.disabled = false; }
         } catch (err) { dire('Not sent: ' + String((err && err.message) || err).slice(0, 160), 'wKo'); go.disabled = false; }
       });
@@ -34029,8 +34019,8 @@ async function peindreRecompensesLock(hote, { moi, locked, active, unlockAt, req
     box.append(HV.puces(document, HV.moisPuces({ courant: c, premier: moisLu ? moisLu.premier : 0, dernier: moisLu ? moisLu.dernier : 0, n: moisLu ? moisLu.n : 0, joue: joue === 1n }), 'Months of the lock rewards'));
     /* review 2026-11-12: "play this month to be paid for it" only when the rewards contract counts this lock for THIS month (weightOf > 0):
      *   enroll writes the weight from the NEXT month on, so a lock enrolled this month (Grok, month 0) cannot be paid for it, played or not */
-    if (joue !== 1n && typeof poidsMois === 'bigint' && poidsMois > 0n) box.append(el('p', 'hvDetail', 'Play this month (a heart or a TAM art mint) to be paid for it.'));
-    else if (joue !== 1n && poidsMois === 0n && moisLu && moisLu.n > 0 && R.inscrit) box.append(el('p', 'hvDetail', 'Your lock counts from month ' + moisLu.premier + ': play in it (a heart or a TAM art mint) to be paid for it.'));
+    if (joue !== 1n && typeof poidsMois === 'bigint' && poidsMois > 0n) box.append(el('p', 'hvDetail', 'Play this month (' + HV.JEU_V2 + ') to be paid for it.'));
+    else if (joue !== 1n && poidsMois === 0n && moisLu && moisLu.n > 0 && R.inscrit) box.append(el('p', 'hvDetail', 'Your lock counts from month ' + moisLu.premier + ': play in it (' + HV.JEU_V2 + ') to be paid for it.'));
     if (prochain === 0n) ligne('Last closed month', 'none yet: month 0 closes after ' + quand(await lit(EP.VIEW.rEpochEnd(0n))));
     else {
       const e = prochain - 1n;
@@ -34125,7 +34115,7 @@ async function peindreRecompensesHebdo(hote, { moi, locked, active, unlockAt, re
       ligne('Yours to claim', aPayer.length ? texte + ' (' + aPayer.length + (aPayer.length === 1 ? ' week' : ' weeks') + ')' : 'nothing for this wallet');
       if (aPayer.length) bouton('Claim ' + texte, () => [LW.claimWeeklyCall(aPayer)], 'claim ' + texte, 'Claimed: ' + texte + ' sent to your wallet.');
     } else ligne('Last closed week', 'none yet: week ' + c + ' closes after ' + quand(fin) + ' and its grace day');
-    box.append(el('p', 'note', 'Each week pays only the locks that joined before it AND whose holder played in it (a heart or a TAM art mint) and was counted before it closed. What it pays is what has gathered in the weekly rewards contract; an amount is never promised.'));
+    box.append(el('p', 'note', 'Each week pays only the locks that joined before it AND whose holder played in it (' + HV.JEU_HEBDO + ') and was counted before it closed. What it pays is what has gathered in the weekly rewards contract; an amount is never promised.'));
   } catch (_) { ligne('Weekly lock rewards', 'not read just now'); }
   if (String(compte || '').toLowerCase() !== moi || (perime && perime())) return null;
   return { box };
@@ -34304,7 +34294,7 @@ async function peindreLpLock(hote, { force = false } = {}) {
   /* the week to count, and what to claim */
   const sem2 = el('div', 'hvBloc hvRecomp', null); sem2.dataset.l = 'lp-gains';
   sem2.append(el('p', 'hvTitreBloc', 'Your weeks'));
-  if (E.cetteSemaine.liquidite !== null && E.cetteSemaine.liquidite > 0n) ligne(sem2, 'This week', E.cetteSemaine.joue === null ? NL : E.cetteSemaine.joue > 0n ? 'your liquidity counts and you played' : 'your liquidity counts: play this week (a heart or a TAM art mint) to be paid for it');
+  if (E.cetteSemaine.liquidite !== null && E.cetteSemaine.liquidite > 0n) ligne(sem2, 'This week', E.cetteSemaine.joue === null ? NL : E.cetteSemaine.joue > 0n ? 'your liquidity counts and you played' : 'your liquidity counts: play this week (' + HV.JEU_V2 + ') to be paid for it');
   /* the week to count: shown only to a wallet that has (or had last week) liquidity locked */
   if (E.marquage && ((E.lockedCount !== null && E.lockedCount > 0n) || (E.marquage.liquidite !== null && E.marquage.liquidite > 0n) || E.marquage.liquidite === null)) {
     ligne(sem2, 'Last week (' + sem(E.marquage.semaine) + ')', E.marquage.texte);
@@ -34539,7 +34529,7 @@ async function peindreLpLock(hote, { force = false } = {}) {
   vue.push(ex);
   vue.push(etat);
   const pli = el('details', 'wPli hvPli', null); pli.append(el('summary', 'note', 'How it works'));
-  pli.append(el('p', 'note', 'You add wtCOIN and TBLOCK to the wtCOIN/TBLOCK pool over its full price range (step 1) and lock that position for 4 to 12 weeks (step 2). It counts from the week after you lock it. Each week, the trading fees earned by the LOCKED positions only (not the rest of the pool), plus anything anyone deposits, are shared among the lockers who played that week (a heart or a TAM art mint), by the square root of their liquidity times what they played. Nobody funds it: a small position gets a small share of a pot that can be close to nothing, and no amount is promised.'),
+  pli.append(el('p', 'note', 'You add wtCOIN and TBLOCK to the wtCOIN/TBLOCK pool over its full price range (step 1) and lock that position for 4 to 12 weeks (step 2). It counts from the week after you lock it. Each week, the trading fees earned by the LOCKED positions only (not the rest of the pool), plus anything anyone deposits, are shared among the lockers who played that week (' + HV.JEU_V2 + '), by the square root of their liquidity times what they played. Nobody funds it: a small position gets a small share of a pot that can be close to nothing, and no amount is promised.'),
     el('p', 'note', 'If you do not play in a week, your position’s fees that week go to the lockers who did. A week pays you only if you are counted within 6 days after it ends: your own lock, claim or take-back counts you, or the Count button above. Then claim it.'),
     el('p', 'note', 'At the end, your position comes back to you with the same liquidity, plus only the rewards of the weeks you played and were counted, if any; the last week is claimed 6 days after the end. Until then it cannot be taken out, even if the price falls. The two tokens in it move with the price: their value can go down, and the mix of wtCOIN and TBLOCK it holds changes as the price moves.'));
   vue.push(pli);
@@ -34825,12 +34815,15 @@ async function peindreVaultWallet() {
   /* game386 (Phil: "claimable -> Claim -> claim.html"): a week of the live vault this wallet can claim is claimed on claim.html (same claimCall) */
   const lienClaim = (d, id, nom) => { const a = document.createElement('a'); a.className = 'bouton hvLigneAction'; a.id = id; a.href = '/claim.html'; a.textContent = 'Claim'; a.setAttribute('aria-label', nom + ' — opens the claim page'); d.append(a); return a; };
   try {
-    const [bal, res, ep] = await Promise.all([lit(EP.VIEW.vaultBalance()), lit(EP.VIEW.reserved()), lit(EP.VIEW.currentEpoch())]);
+    /* 2026-11-19 (the holders vault V3 is live): the card shows the vault the games pay (EP.VIEW_JEUX: V3) on the hearts' clock; the hearts'
+     *   vault (V2) keeps its weeks: a week it owes this wallet is a line below, claimed on claim.html */
+    const VJ = EP.VIEW_JEUX, deuxV = VJ.vault !== EP.VIEW_V2.vault;
+    const [bal, res, ep] = await Promise.all([lit(VJ.vaultBalance()), lit(VJ.reserved()), lit(EP.VIEW.currentEpoch())]);
     /* game359 (Phil: "valeur en $, date de fin de semaine, montant réservé attendu, combien de joueurs") — on the live vault: the play of
      *   the week = hearts burned + TBLOCK bought by TAM art and skins (TBlockVaultV2.totalPlayIn) */
     const lirePrixCoeur = lit(EP.VIEW.likePrice()).then((p) => { wLikePrix = p; }, () => { /* not read: the rule says the burn rule alone */ });
-    const [fin, jeu, libre, rBps, rbBps, maxB, need] = await Promise.all([lit(EP.VIEW.epochEnd(ep)), lit(EP.VIEW.totalPlayIn(ep)), lit(EP.VIEW.free()),
-      lit(EP.VIEW.rewardBps()), lit(EP.VIEW.rebateBps()), lit(EP.VIEW.maxEpochBudget()), lit(EP.VIEW.minHold())]);
+    const [fin, jeu, libre, rBps, rbBps, maxB, need] = await Promise.all([lit(EP.VIEW.epochEnd(ep)), lit(VJ.totalPlayIn(ep)), lit(VJ.free()),
+      lit(VJ.rewardBps()), lit(VJ.rebateBps()), lit(VJ.maxEpochBudget()), lit(EP.VIEW.minHold())]);
     await lirePrixCoeur;
     let px = null; try { const h = await fetch('/api/tblock/hold', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json()); px = h && h.ok && Number(h.priceNow) > 0 ? Number(h.priceNow) : null; } catch (_) { px = null; }
     const usd = (raw) => (px === null ? '' : ' ≈ $' + (Number(raw) / 1e18 * px).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 }));
@@ -34839,13 +34832,13 @@ async function peindreVaultWallet() {
     const maintenant = Math.floor(Date.now() / 1000);
     const resteS = Number(fin) - maintenant, dans = resteS > 0 ? ' (in ' + Math.floor(resteS / 86400) + ' d ' + Math.floor((resteS % 86400) / 3600) + ' h)' : ' (over — waiting for its close)';
     /* the vault's rules (read once) give the claim step its $ and days and the factor gauge its marks; the hearts' EPOCH gives the week its start */
-    if (!wVaultRegle) { try { const r = {}; for (const k of EP.REGLES_VAULT) r[k] = await lit(EP.VIEW.regleVault(k)); wVaultRegle = EP.texteRegleVault(r); wVaultRegleBrut = r; } catch (_) { wVaultRegle = null; } }
+    if (!wVaultRegle) { try { const r = {}; for (const k of EP.REGLES_VAULT) r[k] = await lit(VJ.regleVault(k)); wVaultRegle = EP.texteRegleVault(r); wVaultRegleBrut = r; } catch (_) { wVaultRegle = null; } }
     if (wVaultSemaineS === null) { try { wVaultSemaineS = Number(await lit({ to: EP.HEARTS, data: '0x' + EP.SEL.EPOCH })); } catch (_) { wVaultSemaineS = null; } }
     const regle = wVaultRegleBrut;
     let w = null; /* this wallet's figures, read before anything is drawn */
     if (pour) {
       const moi = pour;
-      const [fac, mien, locked, unlockAt] = await Promise.all([lit(EP.VIEW.lockFactor(moi)), lit(EP.VIEW.playOf(ep, moi)), lit(LK.VIEW.activeLockedOf(moi)), lit(LK.VIEW.unlockAtOf(moi))]);
+      const [fac, mien, locked, unlockAt] = await Promise.all([lit(VJ.lockFactor(moi)), lit(VJ.playOf(ep, moi)), lit(LK.VIEW.activeLockedOf(moi)), lit(LK.VIEW.unlockAtOf(moi))]);
       w = { fac, mien, locked, unlockAt };
     }
     const hero = bloc('hvHero', 'vault');
@@ -34863,10 +34856,10 @@ async function peindreVaultWallet() {
     bp.append(HV.etapes(document, HV.etapesPaiement({ wallet: pour, locked: w ? w.locked : 0n, need, unlockAt: w ? w.unlockAt : 0n, minCommit: regle ? regle.MIN_COMMIT : null,
       maintenant, mien: w ? w.mien : 0n, finSemaine: fin, semaineNo: ep, accesUsd: regle ? regle.ACCESS_USD : null, fmt: EP.fmt, fenetreJours: regle ? Math.round(Number(regle.CLAIM_WINDOW) / 86400) : null }), 'How you get paid'));
     const bj = bloc('hvJeu', 'play');
-    bj.append(mk('p', 'hvTitreBloc', 'Play this week'), mk('p', 'hvDetail', PHRASE_JEUX));
+    bj.append(mk('p', 'hvTitreBloc', 'Play this week'), mk('p', 'hvDetail', HV.PHRASE_JEUX));
     const rang = (cle, k, v, p, txt) => { const d = mk('div', 'hvRang'); d.dataset.l = cle; d.append(tete(k, v), HV.barre(document, { pct: p, role: 'meter', etiquette: k, texte: txt })); bj.append(d); };
     if (w) rang('play-mine', 'You', EP.fmt(w.mien) + ' TBLOCK', HV.pct(w.mien, jeu), EP.fmt(w.mien) + ' TBLOCK, ' + HV.pct(w.mien, jeu) + '% of this week’s play');
-    rang('play-all', 'All players', EP.fmt(jeu) + ' TBLOCK' + (joueurs === null ? '' : ' · ' + joueurs + (joueurs === 1 ? ' wallet' : ' wallets') + ' gave a heart'), jeu > 0n ? 100 : 0, EP.fmt(jeu) + ' TBLOCK in all this week');
+    rang('play-all', 'All players', EP.fmt(jeu) + ' TBLOCK' + (joueurs === null || deuxV ? '' : ' · ' + joueurs + (joueurs === 1 ? ' wallet' : ' wallets') + ' gave a heart'), jeu > 0n ? 100 : 0, EP.fmt(jeu) + ' TBLOCK in all this week');
     if (w) {
       const bf = bloc('hvFacteur', 'factor');
       bf.append(tete('Lock factor', EP.texteFacteur(w.fac) + ' (' + EP.fmt(w.locked) + ' TBLOCK locked)'));
@@ -34881,18 +34874,29 @@ async function peindreVaultWallet() {
     if (pour) {
       const moi = pour;
       const { locked, unlockAt } = w;
-      if (ep > 0n) {
+      /* the games' vault pays from its START_EPOCH (read): before it, no "week 0" line and no close button that would revert */
+      const debutJeux = deuxV ? await lit({ to: VJ.vault, data: '0x' + EP.SEL.START_EPOCH }) : 0n;
+      if (ep > 0n && ep - 1n >= debutJeux) {
         const e = ep - 1n;
-        const o = await rpc('eth_call', [EP.VIEW.owed(e, moi), 'latest']);
+        const o = await rpc('eth_call', [VJ.owed(e, moi), 'latest']);
         const s = EP.word(o, 0) + EP.word(o, 1);
-        const ferme = EP.decoderEpoque(await rpc('eth_call', [EP.VIEW.epochs(e), 'latest'])).closed;
-        const d = ligne('Yours from week ' + e, s > 0n ? EP.fmt(s) + ' TBLOCK to claim' : (ferme ? 'nothing to claim for this wallet' : 'the week is not closed yet'));
-        if (!ferme && resteS < 7 * 86400) bouton(d, 'Close week ' + e, 'wVaultClose', async () => { const r = await envoyerAppels([EP.closeEpochCall(e)], compte); wVaultLu = 0; d.lastChild.textContent = r && r.etat === 'CONFIRME' ? 'Closed' : 'Not closed'; });
+        const ferme = EP.decoderEpoque(await rpc('eth_call', [VJ.epochs(e), 'latest'])).closed;
+        const d = ligne((deuxV ? 'Games, yours from week ' : 'Yours from week ') + e, s > 0n ? EP.fmt(s) + ' TBLOCK to claim' : (ferme ? 'nothing to claim for this wallet' : 'the week is not closed yet'));
+        if (!ferme && resteS < 7 * 86400) bouton(d, 'Close week ' + e, 'wVaultClose', async () => { const r = await envoyerAppels([VJ.closeEpochCall(e)], compte); wVaultLu = 0; d.lastChild.textContent = r && r.etat === 'CONFIRME' ? 'Closed' : 'Not closed'; });
         if (s > 0n) {
-          const [needE, mc] = await Promise.all([lit(EP.VIEW.needFor(e)), lit(EP.VIEW.minCommit())]);
+          const [needE, mc] = await Promise.all([lit(VJ.needFor(e)), lit(VJ.minCommit())]);
           const chk = EP.claimCheck({ locked, need: needE, unlockAt, minCommit: mc, maintenantSec: Date.now() / 1000, owed: s });
           if (chk.ok) lienClaim(d, 'wVaultClaim', 'Claim ' + EP.fmt(s) + ' TBLOCK from week ' + e);
           else ligne('Not claimable yet', chk.why);
+        }
+      }
+      /* 2026-11-19: the hearts' vault (V2) — the last two weeks it owes this wallet, claimed on claim.html (never lost) */
+      if (deuxV) {
+        for (const e of [ep - 1n, ep - 2n].filter((x) => x >= 0n)) {
+          let s2 = 0n; try { const o2 = await rpc('eth_call', [EP.VIEW_V2.owed(e, moi), 'latest']); s2 = EP.word(o2, 0) + EP.word(o2, 1); } catch (_) { s2 = 0n; }
+          if (s2 <= 0n) continue;
+          const d = ligne('Hearts, yours from week ' + e, EP.fmt(s2) + ' TBLOCK to claim');
+          lienClaim(d, 'wVaultClaimH-' + e, 'Claim ' + EP.fmt(s2) + ' TBLOCK from hearts week ' + e);
         }
       }
       /* the FIRST vault: a week it still owes this wallet is shown and claimable (its rule: TBLOCK held in the wallet), never lost */
@@ -34905,8 +34909,8 @@ async function peindreVaultWallet() {
         }
       }
     }
-    const ra = await lit(EP.VIEW.rescueAmount());
-    if (ra > 0n) ligne('Dev rescue announced', 'up to ' + EP.fmt(ra) + ' TBLOCK of the free part, after ' + new Date(Number(await lit(EP.VIEW.rescueAt())) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+    const ra = await lit(VJ.rescueAmount());
+    if (ra > 0n) ligne('Dev rescue announced', 'up to ' + EP.fmt(ra) + ' TBLOCK of the free part, after ' + new Date(Number(await lit(VJ.rescueAt())) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
     /* game345 (Phil): a visible link to the holders' channel for an ELIGIBLE wallet only (the server's $15 rule, /api/tblock/hold) */
     if (pour) {
       try {
@@ -34930,7 +34934,7 @@ async function peindreVaultWallet() {
   const wc = $('#wVaultComment');
   /* 2026-11-12: the rules are READ from the live vault (EP.REGLES_VAULT); unread = a sentence without numbers, never typed ones */
   if (wc) wc.textContent = (wVaultRegle || 'Each week the vault keeps a budget for the players, never more than part of what each one put in; claiming needs TBLOCK locked.')
-    + ' You must play that week: a heart or a TAM art mint. Community points are separate: they decide your share of a later community drop.';
+    + ' You must play that week: ' + HV.JEU_UN + '. Community points are separate: they decide your share of a later community drop.';
   void peindreCoeursWallet();
   void peindreClassementWallet(); /* 2026-11-19: Holders > Ranking */
   void peindreLock($('#wLock'));

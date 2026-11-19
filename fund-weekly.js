@@ -5,13 +5,15 @@
  *   2. anyone: deposit TBLOCK into R2 (approve EXACTLY the amount, then R2.deposit(TBLOCK, amount)). Never an unlimited approval.
  * ⛔ No address is typed here: R and TBLOCK come from economie-pack.js, R2 from the deploy record (lock-weekly-app.js). */
 import { selecteur } from './keccak.js';
-import { WEEKLY, wAddr, wUint } from './lock-weekly-app.js';
+import { WEEKLY_V2, wAddr, wUint } from './lock-weekly-app.js';
 import { REWARDS, TBLOCK } from './economie-pack.js';
 
 const S_ = (sig) => String(selecteur(sig)).replace(/^0x/, '');
 const adr = (a) => (/^0x[0-9a-fA-F]{40}$/.test(String(a || '')) ? String(a).toLowerCase() : null);
 export const R = adr(REWARDS);
-export const R2 = adr(WEEKLY);
+/* 2026-11-19 (V3 live): this page keeps the EARLIER weekly lock rewards as its destination — a move requested on 2026-11-14 names them,
+ *   and the page must recognise it (versR2) to offer its execution. Pointing it at Wk is an owner decision, not part of the switch. */
+export const R2 = adr(WEEKLY_V2);
 export const TOKEN = adr(TBLOCK);
 export const DELAI_RESCUE_S = 72 * 3600;
 

@@ -17,7 +17,9 @@ const S_ = (sig) => String(selecteur(sig)).replace(/^0x/, '');
 const u = (x) => BigInt(x).toString(16).padStart(64, '0');
 const ADR = /^0x[0-9a-f]{40}$/;
 const adr = (x) => (ADR.test(String(x || '').toLowerCase()) ? String(x).toLowerCase() : null);
-export const V = adr(EP.VAULT), HEARTS = adr(EP.HEARTS), R = adr(EP.REWARDS), R2 = adr(LW.WEEKLY);
+/* 2026-11-19 (V3 live): this history keeps reading the vault V2 and the earlier weekly lock rewards (their past periods); the V3 vault and
+ *   the new weekly rewards have no closed period yet (their first close is 2026-11-25) and are not listed here yet */
+export const V = adr(EP.VAULT), HEARTS = adr(EP.HEARTS), R = adr(EP.REWARDS), R2 = adr(LW.WEEKLY_V2);
 export const LPL = LP_LOCK_DEPLOIEMENT && LP_LOCK_DEPLOIEMENT.pret === true ? adr(LP_LOCK_DEPLOIEMENT.adresse) : null;
 export const MAX_PERIODES = 26;
 /* the LP lock's grace after a week ends (TBlockLPLock MARK_GRACE, 6 days; test-historique-recompenses reads it from the source) */

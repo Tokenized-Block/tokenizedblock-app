@@ -14,6 +14,8 @@ import { SKINS as SKINS_PACK_ADR, SKINS_DEPLOIEMENT, ROUTER as ROUTEUR_PACK, USD
 import { FRAIS_CONTRATS } from './frais-contrats.js';
 import { SKINS_SPIN_DEPLOIEMENT } from './skins-spin-deploiement.js';
 import { deployes as deployesSkinsSpin } from './skins-spin.js';
+/* 2026-11-19 (the holders vault V3 pack is live): Skins V3 (K), 1 USDC through the same router, listed by the vault V3 */
+import * as E3 from './economie-v3.js';
 
 const ADR = /^0x[0-9a-fA-F]{40}$/;
 
@@ -59,7 +61,17 @@ export function skinsUnDepuis(rec, precedent) {
     imageDansLeWallet: true, constructeur: Object.freeze({ usdc: String(d.config.expectedUsdc).toLowerCase() }), precedent });
 }
 export const SKINS_UN = skinsUnDepuis(SKINS_SPIN_DEPLOIEMENT, SKINS_PACK || BLOCKSKINS_DEPLOIEMENT);
-const RACINE = SKINS_UN || SKINS_PACK || BLOCKSKINS_DEPLOIEMENT;
+/* 2026-11-19: Skins V3 (K of the V3 pack). Its address and block from economie-v3-pack-deploye.js (the noter's record), the router from the
+ *   economy pack (the same TblockPayRouter), its price = the 1 USDC of the Skins it replaces (BlockSkinsV3.MINT_PRICE = 1_000_000, the
+ *   value of BlockSkins1.sol in frais-contrats.js; the test reads the V3 source, the app re-reads MINT_PRICE() on chain before paying).
+ *   null unless V3_LIVE: then nothing changes. `precedent` = every earlier Skins: their skins stay readable and sellable. */
+export function skinsV3Depuis(live = E3.V3_LIVE, precedent = SKINS_UN || SKINS_PACK || BLOCKSKINS_DEPLOIEMENT) {
+  if (!live || !E3.SKINS_V3) return null;
+  return Object.freeze({ version: 'v3', adresse: E3.SKINS_V3, blocDeploiement: E3.SKINS_V3_DEPLOIEMENT.bloc, routeur: ROUTEUR_PACK,
+    mintPriceUsdc: FRAIS_CONTRATS.BlockSkinsUn.MINT_PRICE, imageDansLeWallet: true, constructeur: Object.freeze({ usdc: USDC_PACK }), precedent });
+}
+export const SKINS_V3 = skinsV3Depuis();
+const RACINE = SKINS_V3 || SKINS_UN || SKINS_PACK || BLOCKSKINS_DEPLOIEMENT;
 export const BLOCKSKINS_ACTIF = contratActif(RACINE);
 export const BLOCKSKINS = String(BLOCKSKINS_ACTIF.adresse).toLowerCase();
 /** every deployed skins contract, OLDEST FIRST (the active one last): the skins of each stay readable, each with its own market */
@@ -72,10 +84,10 @@ export const BLOCKSKINS_SUITE = Object.freeze(chaineDeploiements(RACINE).filter(
 /** the XP sources of the server, one per skins contract the app minted on, each with its OWN key and creation block (never another
  *  contract's cursor). Kept as before the 1 USDC Skins: 'skins' = the last contract before the pack (its cursor is the one already saved),
  *  'skinsPack' = the pack's Skins; then 'skinsUn' = the 1 USDC Skins once recorded. */
-export function sourcesSkins(pack = SKINS_PACK, un = SKINS_UN, base = BLOCKSKINS_DEPLOIEMENT) {
+export function sourcesSkins(pack = SKINS_PACK, un = SKINS_UN, base = BLOCKSKINS_DEPLOIEMENT, v3 = SKINS_V3) {
   const anc = contratActif(pack ? pack.precedent : base);
   const s = (cle, x) => Object.freeze({ cle, contrat: String(x.adresse).toLowerCase(), bloc: x.blocDeploiement });
-  return [s('skins', anc), ...(pack ? [s('skinsPack', pack)] : []), ...(un ? [s('skinsUn', un)] : [])];
+  return [s('skins', anc), ...(pack ? [s('skinsPack', pack)] : []), ...(un ? [s('skinsUn', un)] : []), ...(v3 ? [s('skinsV3', v3)] : [])];
 }
 
 /** The body of GET /api/skins/prix (2026-11-11): how a skin is bought TODAY, on the active BlockSkins contract.

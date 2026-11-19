@@ -7,13 +7,23 @@
  *   pays msg.sender only, for closed, unreleased, marked weeks. */
 import { selecteur } from './keccak.js';
 import { LOCK_WEEKLY_DEPLOIEMENT as REC } from './lock-weekly-deploiement.js';
+/* 2026-11-19 (the holders vault V3 pack is live): the weekly lock rewards Wk of the V3 pack (vault = V3) become THE weekly lock rewards;
+ *   the earlier ones (vault = V2) stay claimable on claim.html (WEEKLY_V2, vuesWeekly) and closed by the keeper. */
+import { choisir, WEEKLY_V3, WEEKLY_V3_DEPLOIEMENT, V3_LIVE } from './economie-v3.js';
+import { JEU_HEBDO } from './v3-live.js'; /* what the weekly lock rewards count as play: one source */
 
 const strip = (h) => String(h).replace(/^0x/, '');
 const adr = (a) => (/^0x[0-9a-fA-F]{40}$/.test(String(a || '')) ? String(a).toLowerCase() : null);
 const S_ = (sig) => strip(selecteur(sig));
 
-export const WEEKLY = adr(REC && REC.adresse);
-export const WEEKLY_BLOC = REC && REC.adresse ? REC.bloc : null;
+/** the earlier weekly lock rewards (vault V2): claims of their weeks stay offered on claim.html */
+export const WEEKLY_V2 = adr(REC && REC.adresse);
+export const WEEKLY = choisir(WEEKLY_V3, WEEKLY_V2);
+export const WEEKLY_BLOC = WEEKLY && WEEKLY === WEEKLY_V3 ? WEEKLY_V3_DEPLOIEMENT.bloc : REC && REC.adresse ? REC.bloc : null;
+/** true when THE weekly lock rewards count a heart: their vault (V2) records hearts. Wk's vault (V3) records game play only (hearts
+ *  are V2's), so markPlayed after a heart would revert NotPlayed there and an atomic batch would drop the heart. */
+export const COEUR_COMPTE_HEBDO = WEEKLY === WEEKLY_V2;
+export { V3_LIVE };
 export const SEMAINE_S = 604800;
 export const GRACE_S = 86400;
 
@@ -42,6 +52,24 @@ export function claimWeeklyCall(semaines) {
   const e = [...new Set((semaines || []).map((x) => BigInt(x)))].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
   if (!e.length || e.length > 24) throw new Error('1 to 24 weeks per claim');
   return call(SEL.claim, wUint(32) + tableau(e));
+}
+
+/** the views and the claim of ONE weekly lock rewards contract (THE one, or the earlier one): same contract, same names */
+export function vuesWeekly(adresse) {
+  const W = adr(adresse);
+  if (!W || ![WEEKLY, WEEKLY_V2].includes(W)) return null;
+  const v = (sel, args = '') => ({ to: W, data: '0x' + sel + args });
+  return Object.freeze({
+    adresse: W,
+    currentEpoch: () => v(SEL.currentEpoch), epochEnd: (e) => v(SEL.epochEnd, wUint(e)), nextEpochToClose: () => v(SEL.nextEpochToClose),
+    nextEpochToRelease: () => v(SEL.nextEpochToRelease), claimable: (a, es) => v(SEL.claimable, wAddr(a) + wUint(64) + tableau(es.map((x) => BigInt(x)))),
+    WTCOIN: () => v(SEL.WTCOIN), TBLOCK: () => v(strip(selecteur('TBLOCK()'))),
+    claimCall: (semaines) => {
+      const e = [...new Set((semaines || []).map((x) => BigInt(x)))].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+      if (!e.length || e.length > 24) throw new Error('1 to 24 weeks per claim');
+      return Object.freeze({ to: W, data: '0x' + SEL.claim + wUint(32) + tableau(e), value: '0x0' });
+    },
+  });
 }
 
 export const VIEW = Object.freeze({
@@ -73,7 +101,7 @@ export function semainesMarquables({ courant, prochainAFermer }) {
 export function etatSemaine({ poids, joue, marque }) {
   if (BigInt(poids) === 0n) return { action: null, texte: 'your lock does not count for this week' };
   if (marque) return { action: null, texte: 'played and counted' };
-  if (!joue) return { action: null, texte: 'not played yet: a heart or a TAM art mint' };
+  if (!joue) return { action: null, texte: 'not played yet: ' + JEU_HEBDO };
   return { action: 'mark', texte: 'played, not counted yet: one signature counts it' };
 }
 
@@ -81,6 +109,8 @@ export function etatSemaine({ poids, joue, marque }) {
  *   append, or null. null when it would no-op (marked) or revert (no weight), and in the last 10 minutes of the week — the batch could land
  *   in the next week, where markPlayed(old week) reverts NotPlayed if nothing was played in it, and an atomic batch would drop the heart. */
 export const MARGE_FIN_S = 600;
+/** after a HEART only: nothing when THE weekly lock rewards do not count hearts (V3 live: their vault records game play only) */
+export function marquageApresCoeur(semaine) { return COEUR_COMPTE_HEBDO ? marquageApresJeu(semaine) : null; }
 export function marquageApresJeu({ holder, courant, finSemaineS, maintenantS, poids, marque }) {
   if (!WEEKLY || BigInt(poids) === 0n || marque) return null;
   if (BigInt(finSemaineS) - BigInt(maintenantS) < BigInt(MARGE_FIN_S)) return null;

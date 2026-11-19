@@ -359,6 +359,9 @@ import { CROWN_MARKET_DEPLOIEMENT } from './crown-market-deploiement.js';
 import { FINALE_MARKET_DEPLOIEMENT } from './finale-market-deploiement.js';
 import { creerResolverFinale } from './finale-resolver.js';
 import { LIFE_REVIVE_DEPLOIEMENT } from './life-revive-deploiement.js';
+/* 2026-11-19: the holders vault V3 pack (economie-v3.js): Life entries / revives, the vault V3, the guarantee G, the weekly Wk, the contest */
+import * as EP_V3 from './economie-v3.js';
+import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* the contest V3 feeds: the close keeper's public triggers */
 import { creerResolverCouronne } from './crown-resolver.js';
 import { POOL_MANAGER as LIFE_POOL_MANAGER } from './usage-onchain.js';
 /* tip 20260923-map-trending: rotate public Base RPCs — mainnet.base.org alone 413/rate-limits eth_getLogs (Map soleils die). */
@@ -6136,8 +6139,14 @@ else console.log('[spin-dev-keeper] off: ' + keeperSpinDev.etat().pourquoi);
 const keeperClose = ESSAI_SRV.actif
   ? creerKeeperClose({ desactive: 'trial mode (ESSAI): the close keeper never runs against a trial node' })
   : creerKeeperClose({ cle: process.env.BUYBACK_KEEPER_KEY || null, vault: EP_PACK.VAULT, horloge: EP_PACK.HEARTS, mensuel: EP_PACK.REWARDS,
-    hebdo: LOCK_WEEKLY_REC && LOCK_WEEKLY_REC.adresse ? LOCK_WEEKLY_REC.adresse : null,
-    garantie: GUARANTEE_DEPLOIEMENT && GUARANTEE_DEPLOIEMENT.adresse ? GUARANTEE_DEPLOIEMENT.adresse : null, chaine: BUYBACK_VAULT_DEPLOIEMENT.chaine,
+    /* 2026-11-19 (V3 live): the vault V3 (closeEpoch, feedContest), its weekly lock rewards Wk and its guarantee G FIRST, then the earlier
+     *   ones (still closed / photographed), and the hearts contest's public triggers. V3_LIVE false = exactly the earlier targets. */
+    vaultV3: EP_V3.choisir(EP_V3.VAULT_V3, null),
+    hebdo: [EP_V3.choisir(EP_V3.WEEKLY_V3, null), LOCK_WEEKLY_REC && LOCK_WEEKLY_REC.adresse ? LOCK_WEEKLY_REC.adresse : null].filter(Boolean),
+    garantie: [EP_V3.choisir(EP_V3.GUARANTEE_V3, null), GUARANTEE_DEPLOIEMENT && GUARANTEE_DEPLOIEMENT.adresse ? GUARANTEE_DEPLOIEMENT.adresse : null].filter(Boolean),
+    contest: EP_V3.choisir(HEARTS_CONTEST_DEPLOIEMENT.adresse, null), contestBloc: HEARTS_CONTEST_DEPLOIEMENT.bloc || 0,
+    rafraichirPrix: () => keeperPrixHearts.tour(), /* (0) the hearts price first when it is older than 5 h (same key, same lock) */
+    chaine: BUYBACK_VAULT_DEPLOIEMENT.chaine,
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 if (keeperClose.demarrer()) console.log('[close-keeper] on, keeper ' + keeperClose.etat().adresse);
 else console.log('[close-keeper] off: ' + keeperClose.etat().pourquoi);
@@ -6828,6 +6837,8 @@ const SERVIS = [
   'economie.js', 'economie-deploiement.js', 'deployer-economie.html', 'create-vault-tip.js', 'relais-rpc.js', 'etat-naissance.js', 'coffre-paye.js', 'carte-naissance.js', 'coeurs-vue.js', 'coeurs-fil.js', 'holders-ranking.js', 'lock.js', 'lock-deploiement.js', 'deployer-lock.html', 'deployer-economie-v2.html', 'economie-v2-pack-deploiement.js', 'pack-economie-v2.js', 'points-vue.js', 'points.js',
   /* 2026-11-12: the economy pack is live: its deployment record (generated from the six receipts) and the page module that reads it */
   'economie-v2-pack-deploye.js', 'economie-pack.js', 'v3-live.js',
+  /* 2026-11-19: the holders vault V3 pack is live: the record of the noter (from the seven receipts) and the module the app reads it through */
+  'economie-v3-pack-deploye.js', 'economie-v3.js',
   /* 2026-11-12 (Phil): the 1 USDC Skins and the Spin whose dev share goes through the router — the deploy page (noindex, no link), its
    *   record (generated, adresse null until noted), the pure module (record -> transactions, checks, what the app may follow), and the
    *   served-Spin choice imported by the fees page. ⛔ absent here = 404 = a dead page */
@@ -9588,7 +9599,8 @@ function traiterRequete(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, pourquoi: 'GET only' })); return; }
     /* le cerveau d un block est nourri comme sonderLeReste nourrit celui de IB022 : sa vie lue par vieDuBlock (rpcRails), la tete de lecture, son symbol() */
     /* 2026-11-12: works are minted on TAM art of the economy pack (EP_PACK.TAM_DEPLOIEMENT); the first TamArt stays read (gallery, distinctness) */
-    if (!tamSrv) tamSrv = serveurTam({ rpc: rpcServeur, deploiement: EP_PACK.TAM_DEPLOIEMENT, autres: [TAMART_DEPLOIEMENT],
+    /* 2026-11-19 (V3 live): new works mint on TAM art V3; the earlier TAM art of the pack is read too (gallery, distinctness) */
+    if (!tamSrv) tamSrv = serveurTam({ rpc: rpcServeur, deploiement: EP_PACK.TAM_DEPLOIEMENT, autres: [...(EP_PACK.TAM_V2_DEPLOIEMENT.adresse !== EP_PACK.TAM_DEPLOIEMENT.adresse ? [EP_PACK.TAM_V2_DEPLOIEMENT] : []), TAMART_DEPLOIEMENT],
       lireVie: async (jeton) => {
         const v = await vieDuBlock({ rpc: rpcRails, stateView: V4_ADRESSES[8453].stateView, jeton, clesExactes: await clesRails(jeton) });
         let bloc = null; try { bloc = parseInt(await rpcServeur('eth_blockNumber', []), 16); } catch (_) { bloc = null; }
@@ -10003,7 +10015,7 @@ const keeperFinale = ESSAI_SRV.actif
     report: FINALE_MARKET_DEPLOIEMENT.report === true, saisons: () => (LIFE ? LIFE.endedSeasons() : []), /* V2 only: roll the pots nobody won */
     journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 const LIFE = process.env.LIFE_LIVE === 'off' || (process.env.LIFE_LIVE !== 'on' && (process.env.NODE_ENV === 'test' || REPLIS_PUBLICS_COUPES || ESSAI_SRV.actif)) ? null : createLifeLive({
-  rpc: rpcLife, poolManager: LIFE_POOL_MANAGER, log: (m) => console.log(m), lifeEntry: LIFE_ENTRY_DEPLOIEMENT.adresse, /* game431: "Add your block" entries */ lifeRevive: LIFE_REVIVE_DEPLOIEMENT.adresse, /* game436: revives */
+  rpc: rpcLife, poolManager: LIFE_POOL_MANAGER, log: (m) => console.log(m), lifeEntry: [EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, null), LIFE_ENTRY_DEPLOIEMENT.adresse].filter(Boolean), /* game431: "Add your block" entries; 2026-11-19: V3 first, the earlier one still read */ lifeRevive: [EP_V3.choisir(EP_V3.LIFE_REVIVE_V3, null), LIFE_REVIVE_DEPLOIEMENT.adresse].filter(Boolean), /* game436: revives */
   crownRounds: CROWN_MARKET_DEPLOIEMENT.adresse ? { genesis: CROWN_MARKET_DEPLOIEMENT.genesis, roundBlocks: CROWN_MARKET_DEPLOIEMENT.roundBlocks } : null, /* game435 */
   dir: process.env.RAILWAY_VOLUME_MOUNT_PATH ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH, 'life') : (process.env.TB_LIFE_DIR || null),
   lignes: () => {

@@ -42,11 +42,16 @@ export function factFromLog(l, index, blocks) {
 }
 
 export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () => {}, seasonBlocks = E.SEASON_BLOCKS, stepBudgetMs = 1200, lifeEntry = null, crownRounds = null, lifeRevive = null }) {
-  const LIFE_REVIVE = /^0x[0-9a-fA-F]{40}$/.test(String(lifeRevive || '')) ? String(lifeRevive).toLowerCase() : null;
+  /* 2026-11-19 (the holders vault V3 pack): lifeEntry / lifeRevive may each be ONE address or a LIST (the V3 contracts the page pays now,
+   *   then the earlier ones, still read so an entry paid before the switch keeps its place). Each address is read with its own filter. */
+  const liste = (x) => [...new Set((Array.isArray(x) ? x : [x]).filter((a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || ''))).map((a) => String(a).toLowerCase()))];
+  const REVIVES = liste(lifeRevive);
+  const LIFE_REVIVE = REVIVES[0] || null;
   /* CrownMarket rounds (game433): who wears the crown at each round's LAST block, with the world's fingerprint there. crownRounds =
    *   { genesis, roundBlocks } read from the deployed market. Kept in memory (the last 200 rounds) and in season.json. */
   const CR = crownRounds && Number.isSafeInteger(crownRounds.genesis) && Number.isSafeInteger(crownRounds.roundBlocks) && crownRounds.roundBlocks > 0 ? crownRounds : null;
-  const LIFE_ENTRY = /^0x[0-9a-fA-F]{40}$/.test(String(lifeEntry || '')) ? String(lifeEntry).toLowerCase() : null;
+  const ENTRIES = liste(lifeEntry);
+  const LIFE_ENTRY = ENTRIES[0] || null;
   const S = { season: null, world: null, readTo: 0, recent: [], busy: false, lastError: null, lastTickAt: 0, calls: 0, reads: 0, stateCache: null, history: [] };
   const f = (n) => (dir ? join(dir, n) : null);
   if (dir) mkdirSync(dir, { recursive: true });
@@ -139,7 +144,7 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
   async function readEntries(from, to) {
     if (!LIFE_ENTRY && !LIFE_REVIVE) return [];
     const r = [];
-    for (const [src, kind] of [[LIFE_ENTRY, 'join'], [LIFE_REVIVE, 'revive']]) {
+    for (const [src, kind] of [...ENTRIES.map((a) => [a, 'join']), ...REVIVES.map((a) => [a, 'revive'])]) {
       if (!src) continue;
       const x = await call('eth_getLogs', [{ fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16), address: src, topics: [ENTERED] }]);
       if (!Array.isArray(x)) throw new Error('eth_getLogs (entries) did not answer a list');

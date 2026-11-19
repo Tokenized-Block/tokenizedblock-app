@@ -12,7 +12,7 @@ const court = (a) => (/^0x[0-9a-fA-F]{40}$/.test(String(a)) ? displayShort(a) : 
 const STAT = { FAIT: 'DONE', SUIVANT: 'NEXT', ATTENTE: 'WAITING' };
 const SOUS = {
   1: 'Only if this wallet lacks it · no app fee',
-  2: '0.001 ETH in all + ≈ $1 deposit that stays yours',
+  2: 'Part of your $5 Instant Birth, $5 in all', /* 2026-11-19 (Grok live test): the price the Create card says, not the old ETH + deposit line */
   3: 'The rest of your $5, in TBLOCK, to the holders vault',
   4: 'Optional · never blocks your birth',
 };

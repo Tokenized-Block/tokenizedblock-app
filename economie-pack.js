@@ -14,6 +14,9 @@ import { USDC_BASE } from './frais-creation.js';
 import { LOCK, lockBatch } from './lock.js';
 import { SKINS_SPIN_DEPLOIEMENT } from './skins-spin-deploiement.js';
 import { deployes as deployesSkinsSpin } from './skins-spin.js';
+/* 2026-11-19 (the holders vault V3 pack is live): TAM art and Skins are paid on the V3 contracts (T, K) when v3-live.js says so */
+import * as E3 from './economie-v3.js';
+import { JEUX_COURT } from './v3-live.js'; /* what counts as play: one source */
 
 export { TBLOCK };
 export const USDC = String(USDC_BASE).toLowerCase();
@@ -22,20 +25,29 @@ const ADR = /^0x[0-9a-f]{40}$/;
 const adr = (x) => { const s = String(x || '').toLowerCase(); return ADR.test(s) ? s : null; };
 export const HEARTS = adr(A.L);
 export const ROUTER = adr(A.P);
-export const TAM = adr(A.T);
+/** TAM art of the economy pack (V2's T): its works stay readable (gallery, distinctness); new mints go to TAM (V3's T once live) */
+export const TAM_V2 = adr(A.T);
+export const TAM = E3.choisir(E3.TAM_V3, TAM_V2);
 export const SKINS = adr(A.S);
 /* 2026-11-12 (Phil): the Skins contract the app MINTS on — the 1 USDC Skins once skins-spin-deploiement.js names it (the CREATE address of
  *   its deployer, skins-spin.js deployes), else the pack's Skins (S). A mint on the 1 USDC Skins is NOT a play for the vault or the lock
  *   rewards (they list S, for ever): SKINS_JOUE says whether a skin mint counts as play, for every sentence that says so. */
 const SKINS_UN_DEPLOYE = deployesSkinsSpin(SKINS_SPIN_DEPLOIEMENT).skins;
-export const SKINS_MINT = SKINS_UN_DEPLOYE ? adr(SKINS_UN_DEPLOYE.adresse) : SKINS;
-export const SKINS_JOUE = SKINS_MINT === SKINS;
+/* 2026-11-19: with V3 live, the app mints on Skins V3 (K, 1 USDC through the same router), which V3 lists: a skin mint IS play again */
+export const SKINS_MINT = E3.choisir(E3.SKINS_V3, SKINS_UN_DEPLOYE ? adr(SKINS_UN_DEPLOYE.adresse) : SKINS);
+export const SKINS_JOUE = SKINS_MINT === SKINS || (E3.V3_LIVE && SKINS_MINT === E3.SKINS_V3);
 export const VAULT = adr(A.V);
+/* 2026-11-19: the holders vault V3 (game play: TAM art, skins, Game of Life Block; later rolls and spins). The hearts stay on VAULT (V2).
+ *   VAULT_JEUX = the vault the games pay and the Wallet card shows: V3 once live, else V2. */
+export const V3_LIVE = E3.V3_LIVE;
+export const VAULT_V3 = E3.VAULT_V3;
+export const VAULT_JEUX = E3.choisir(E3.VAULT_V3, VAULT);
 export const REWARDS = adr(A.R);
 /** the block of each creation receipt (the first block an index of that contract must read) */
 export const BLOC_DEPLOIEMENT = Object.freeze(Object.fromEntries(REC.etapes.map((e) => [e.lettre, e.bloc])));
 /** TAM art (T) and Skins (S) as a deployment sheet { adresse, bloc } — the shape tam-plan.js adresseTam() and the indexes read */
-export const TAM_DEPLOIEMENT = Object.freeze({ adresse: TAM, bloc: BLOC_DEPLOIEMENT.T });
+export const TAM_V2_DEPLOIEMENT = Object.freeze({ adresse: TAM_V2, bloc: BLOC_DEPLOIEMENT.T });
+export const TAM_DEPLOIEMENT = E3.choisir(E3.TAM_V3_DEPLOIEMENT, TAM_V2_DEPLOIEMENT);
 export const SKINS_DEPLOIEMENT = Object.freeze({ adresse: SKINS, bloc: BLOC_DEPLOIEMENT.S });
 
 const strip = (h) => String(h).replace(/^0x/, '');
@@ -58,7 +70,7 @@ export const SEL = Object.freeze({
   hasPlayed: S_('hasPlayed(address,uint256)'), claimable: S_('claimable(address,uint256[])'), nextEpochToClose: S_('nextEpochToClose()'),
   nextEpochToRelease: S_('nextEpochToRelease()'), pot: S_('pot(uint256)'), playedWeight: S_('playedWeight(uint256)'), totalWeight: S_('totalWeight(uint256)'),
   weightOf: S_('weightOf(address,uint256)'), enrollmentOf: S_('enrollmentOf(address)'), rewardsClaimed: S_('claimed(address,uint256)'),
-  T0: S_('T0()'), EPOCH: S_('EPOCH()'),
+  T0: S_('T0()'), EPOCH: S_('EPOCH()'), START_EPOCH: S_('START_EPOCH()'),
   /* game398: what has gathered and is not yet given to a month (the next close draws 25% of it), and the weight a month will count */
   unassigned: S_('unassigned(address)'), projectedTotalWeight: S_('projectedTotalWeight(uint256)'), WTCOIN: S_('WTCOIN()'),
 });
@@ -122,7 +134,7 @@ export function texteRegleVault(r) {
   const pc = (bps) => '+' + (Number(bps) / 100) + '%', j = (s) => Math.round(Number(s) / 86400);
   const d = (x) => '$' + Number(x).toLocaleString('en-US');
   return 'Each week the vault keeps a budget for the players: ' + (Number(r.REWARD_BPS) / 100) + '% of its free TBLOCK at most, and never more than '
-    + (Number(r.REBATE_BPS) / 100) + '% of what each player put in (' + (SKINS_JOUE ? 'hearts, TAM art, skins' : 'hearts, TAM art') + '). To claim a week: ' + d(r.ACCESS_USD) + ' of TBLOCK locked at the contract price, a lock that lasts at least '
+    + (Number(r.REBATE_BPS) / 100) + '% of what each player put in (' + (E3.V3_LIVE ? JEUX_COURT : SKINS_JOUE ? 'hearts, TAM art, skins' : 'hearts, TAM art') + '). To claim a week: ' + d(r.ACCESS_USD) + ' of TBLOCK locked at the contract price, a lock that lasts at least '
     + j(r.MIN_COMMIT) + ' more days, within ' + j(r.CLAIM_WINDOW) + ' days of the close. Your share grows with your lock: ' + pc(r.TIER1_BONUS) + ' from ' + d(r.TIER1_USD) + ' locked, '
     + pc(r.TIER2_BONUS) + ' from ' + d(r.TIER2_USD) + ', ' + pc(r.TIER3_BONUS) + ' from ' + d(r.TIER3_USD) + ', and up to ' + pc(r.TIME_BONUS) + ' more for ' + j(r.TIME_FULL)
     + ' days left on the lock (at most ×' + (Number(r.MAX_FACTOR) / 10000) + '). The top player of the week gets up to ' + (Number(r.TOP_BPS) / 100) + '% of the budget on top. No rate is promised.';
@@ -135,8 +147,11 @@ export function claimCheck({ locked, need, unlockAt, minCommit, maintenantSec, o
   if (u < t + m) return { ok: false, why: 'claiming needs your lock to last at least ' + Math.round(Number(m) / 86400) + ' more days after the claim' };
   return { ok: true };
 }
-export const claimCall = (e) => call(VAULT, SEL.claim, wUint(e));
-export const closeEpochCall = (e) => call(VAULT, SEL.closeEpoch, wUint(e));
+/** the vaults a claim or a close may name: V2 (hearts) and V3 (games); any other address throws before a wallet opens */
+export const VAULTS = Object.freeze([VAULT, VAULT_V3].filter(Boolean));
+const unVault = (v) => { const a = adr(v); if (!a || !VAULTS.includes(a)) throw new Error('not a holders vault of this app: ' + v); return a; };
+export const claimCall = (e, vault = VAULT) => call(unVault(vault), SEL.claim, wUint(e));
+export const closeEpochCall = (e, vault = VAULT) => call(unVault(vault), SEL.closeEpoch, wUint(e));
 /** what V.closeEpoch(e) would reserve if it ran now — the contract's three caps in its order: free × REWARD_BPS, MAX_EPOCH_BUDGET, then
  *  totalPlayIn × REBATE_BPS × 2 (every share + the top bonus). A read, not a promise. */
 export function budgetAttendu({ free, totalPlay, rewardBps, rebateBps, maxBudget }) {
@@ -248,3 +263,24 @@ export const VIEW = Object.freeze({
   rewardsClaimed: (a, e) => vue(REWARDS, SEL.rewardsClaimed, wAddr(a) + wUint(e)),
   rUnassigned: (token) => vue(REWARDS, SEL.unassigned, wAddr(token)), projectedWeight: (e) => vue(REWARDS, SEL.projectedTotalWeight, wUint(e)), rWtcoin: () => vue(REWARDS, SEL.WTCOIN),
 });
+
+/* ═══════════════ one vault's views (2026-11-19: V2 keeps the hearts, V3 the games) ═══════════════ */
+/** the views of ONE holders vault (V2 or V3: the same names, TBlockVaultV3 keeps V2's surface); null for an address not in VAULTS */
+export function vuesVault(vault) {
+  const V = adr(vault);
+  if (!V || !VAULTS.includes(V)) return null;
+  return Object.freeze({
+    vault: V,
+    owed: (e, a) => vue(V, SEL.owed, wUint(e) + wAddr(a)), epochs: (e) => vue(V, SEL.epochs, wUint(e)), claimed: (e, a) => vue(V, SEL.claimed, wUint(e) + wAddr(a)),
+    needFor: (e) => vue(V, SEL.needFor, wUint(e)), lockFactor: (a) => vue(V, SEL.lockFactor, wAddr(a)), playOf: (e, a) => vue(V, SEL.playOf, wUint(e) + wAddr(a)),
+    totalPlayIn: (e) => vue(V, SEL.totalPlayIn, wUint(e)), free: () => vue(V, SEL.free), reserved: () => vue(V, SEL.reserved),
+    vaultBalance: () => vue(TBLOCK, SEL.balanceOf, wAddr(V)), rewardBps: () => vue(V, SEL.REWARD_BPS), rebateBps: () => vue(V, SEL.REBATE_BPS),
+    maxEpochBudget: () => vue(V, SEL.MAX_EPOCH_BUDGET), claimWindow: () => vue(V, SEL.CLAIM_WINDOW), minCommit: () => vue(V, SEL.MIN_COMMIT),
+    rescueAmount: () => vue(V, SEL.rescueAmount), rescueAt: () => vue(V, SEL.rescueAt), minHoldAt: (e) => vue(V, S_('minHoldAt(uint256)'), wUint(e)),
+    regleVault: (nom) => { if (!REGLES_VAULT.includes(nom)) throw new Error('not a vault rule: ' + nom); return vue(V, S_(nom + '()')); },
+    claimCall: (e) => claimCall(e, V), closeEpochCall: (e) => closeEpochCall(e, V),
+  });
+}
+/** the vault the games pay and the Wallet card shows (V3 once live), and the earlier one that keeps the hearts (V2) */
+export const VIEW_JEUX = vuesVault(VAULT_JEUX);
+export const VIEW_V2 = vuesVault(VAULT);

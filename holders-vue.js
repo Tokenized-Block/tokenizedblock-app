@@ -1,4 +1,6 @@
-import { V3_LIVE } from './v3-live.js';
+import { V3_LIVE, ROLLS_SPINS_V3_LIVE, JEUX_COURT, JEU_UN, JEU_HEBDO, JEU_V2, PHRASE_JEUX } from './v3-live.js';
+/* 2026-11-19: re-exported so every app function reads them through HV (one source: v3-live.js) */
+export { JEU_UN, JEU_HEBDO, JEU_V2, PHRASE_JEUX };
 /* holders-vue.js — the visual parts of the Wallet → Holders cards (lot 378, Phil 2026-11-12: "visually easy to understand, better than plain
  *   text"). Pure: no network, no signing, no number of its own. Every figure it draws is passed in by the page, which READ it on chain
  *   (holders vault, hearts, lock, monthly lock rewards) or from the server (/api/points). The builders take the `document` to use, so a test
@@ -39,7 +41,7 @@ export function etapesPaiement({ wallet, locked, need, unlockAt, minCommit, main
   const assez = L >= N && N > 0n, dure = M === null ? null : U >= t + M;
   const e1 = { titre: accesUsd !== null ? 'Lock $' + Number(accesUsd).toLocaleString('en-US') + ' of TBLOCK' : 'Lock ' + fmt(N) + ' TBLOCK',
     detail: (accesUsd !== null ? fmt(N) + ' TBLOCK at the contract price' : 'at least that much locked') + (M === null ? '' : ', in a lock that lasts ' + Math.round(M / 86400) + ' more days') };
-  const e2 = { titre: 'Play this week', detail: 'a heart or a TAM art mint' }; /* 2026-11-14: a skin mint is not a play (V does not list the 1 USDC Skins) */
+  const e2 = { titre: 'Play this week', detail: JEU_UN }; /* 2026-11-19: one source (v3-live.js), flips with V3 */
   const e3 = { titre: 'Claim after the close', detail: 'week ' + semaineNo + ' closes ' + minute(finSemaine) + (fenetreJours ? '; then ' + fenetreJours + ' days to claim' : '') };
   if (!wallet) return [{ ...e1, etat: 'info' }, { ...e2, etat: 'info' }, { ...e3, etat: 'info' }];
   if (assez && dure !== false) {
@@ -66,17 +68,17 @@ export const MOT_ETAT = Object.freeze({ fait: 'Done', afaire: 'To do', attente: 
  *  the holders vault this week, from the SAME reads as the Wallet → Holders card: V.playOf(currentEpoch, wallet) and the lock
  *  (TBlockLock.activeLockedOf) against the hearts' L.minHold(). Any figure passed as null was not read: its line says "not read", never 0.
  *  Returns { tuile, tuileTxt, jeu, verrou, semaine, pct } (pct = locked / need for the bar, 0 when unread). */
-export const JEU_VAULT_COMPTE = 'hearts and TAM art';
+export const JEU_VAULT_COMPTE = JEUX_COURT; /* 2026-11-19: one source (v3-live.js), flips with the V3 switch */
 export function jeuVaultLignes({ wallet, semaineNo = null, fin = null, mien = null, locked = null, need = null, fmt }) {
   const lu = (x) => x !== null && x !== undefined;
   const semaine = lu(semaineNo) && lu(fin) ? 'Holders vault · week ' + semaineNo + ' closes ' + minute(fin) + '. Play this week = ' + JEU_VAULT_COMPTE + ', with the TBLOCK lock a heart asks for.'
     : 'Holders vault · this week could not be read just now. Play this week = ' + JEU_VAULT_COMPTE + ', with the TBLOCK lock a heart asks for.';
   /* no wallet: how to become eligible (the vault's own rule), no figure */
-  if (!wallet) return { tuile: '—', tuileTxt: 'lock, then a heart or TAM art', jeu: 'Connect a wallet to see your play this week for the holders vault. To count: lock the TBLOCK a heart asks for, then give a heart or buy a TAM art in the app.', verrou: '', semaine, pct: 0 };
+  if (!wallet) return { tuile: '—', tuileTxt: 'lock, then play', jeu: 'Connect a wallet to see your play this week for the holders vault. To count: lock the TBLOCK a heart asks for, then play in the app: ' + JEU_UN + '.', verrou: '', semaine, pct: 0 };
   let jeu, tuile, tuileTxt;
   if (!lu(mien)) { jeu = 'Your play this week for the holders vault: not read just now.'; tuile = '—'; tuileTxt = 'play not read'; }
   else if (BigInt(mien) > 0n) { jeu = 'Your play this week for the holders vault: ' + fmt(mien) + ' TBLOCK.'; tuile = '✓'; tuileTxt = 'you played this week'; }
-  else { jeu = 'Your play this week for the holders vault: none yet — a heart or a TAM art mint counts.'; tuile = '0'; tuileTxt = 'no play yet this week'; }
+  else { jeu = 'Your play this week for the holders vault: none yet — ' + JEU_UN + ' counts.'; tuile = '0'; tuileTxt = 'no play yet this week'; }
   let verrou = '', pctL = 0;
   if (!lu(locked) || !lu(need)) verrou = 'Your lock: not read just now.';
   else {
@@ -95,7 +97,8 @@ export function jeuVaultLignes({ wallet, semaineNo = null, fin = null, mien = nu
  *  counts it from the week of 2 December. Unread figure -> not said. `serveur` stays (empty) for older callers. */
 /** the pass and the holders vault, said once (the pass card, the panel) */
 /* 2026-11-19 (Phil): no date; flips with the V3 switch (v3-live.js) */
-export const PASS_VAULT = V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.';
+/* 2026-11-19 (V3 live): the week pass is a ROLL; rolls count only once the rolls V3 is deployed and armed (v3-live.js ROLLS_SPINS_V3_LIVE) */
+export const PASS_VAULT = V3_LIVE && ROLLS_SPINS_V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.';
 export function textePassSemaine({ prix = null, rolls = null, fenetreS = null }) {
   const r = Number.isInteger(rolls) && rolls > 0 ? rolls : null, f = Number(fenetreS) > 0 ? Number(fenetreS) : null;
   const duree = f === null ? 'for the pass window' : 'for ' + (f % 3600 === 0 ? f / 3600 + ' h' : Math.round(f / 60) + ' min');
