@@ -56,7 +56,7 @@ const M = [
   ['day: pot not zeroed', '        uint256 all = d.pot;\n        d.pot = 0;', '        uint256 all = d.pot;'],
   ['fund: arrival not checked', '        if (_bal(TBLOCK, address(this)) - before != amount) revert TransferFailed();\n', ''],
   ['fund: held not raised', '        pot += amount;\n        held += amount;', '        pot += amount;'],
-  ['fund: zero accepted', '        if (amount == 0) revert ZeroAmount();\n', ''],
+  ['fund: zero accepted', '    function fund(uint256 amount) external nonReentrant {\n        if (amount == 0) revert ZeroAmount();\n', '    function fund(uint256 amount) external nonReentrant {\n'],
   ['pass: second pass erases the first', '        if (p.rollsLeft != 0 && block.timestamp < p.expiresAt) revert PassActive();\n', ''],
   ['pass: free rolls without a pass', '        if (p.rollsLeft == 0 || block.timestamp >= p.expiresAt) revert NoPass();\n', ''],
   /* review F3: a stale price refuses the payment */
