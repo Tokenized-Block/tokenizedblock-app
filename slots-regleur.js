@@ -134,6 +134,8 @@ export const BORNES_DEFAUT = Object.freeze({
   intervalleMinMs: 2000,
   intervalleMaxMs: 10000,
   reculLogs: 300, /* > 256 + 2 : un spin / un duel plus vieux ne se regle plus */
+  /* 2026-11-19 (BlockSlotsV3, an 8000-block window): the spins followed on a long-window slots machine, at most */
+  suivisMaxLong: 4000,
   suivisMax: 200, /* duels : au-dela, les rejoignants gagnants sortent (jamais un createur gagnant dans sa fenetre) */
   suivisDurMax: 5000, /* duels : au-dela, les NON classes sortent aussi (le plus de temps d abord) — une borne memoire, pas une politique */
   closMax: 20000, /* duels : egalites et finals retenus (jamais relus) jusqu a la fin de leur fenetre, au plus */
@@ -299,7 +301,10 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   /* 2026-11-19 (BlockSlotsV3): partsDuPot = true when `contrat` is the router slots machine — `table` is then its 16 SHARES of the pot
    *   (shareTable()), and each spin wins pot x share in settle order (slots-plan.js planReglement parts): nothing is ever short, nothing is
    *   left out for the pot. The earlier Spin (slotsAvant) keeps its USDC prize table. */
-  partsDuPot = false } = {}) {
+  partsDuPot = false,
+  /* review M-2: fenetreSlots = the settle window of `contrat` in blocks (its SETTLE_WINDOW(): 8000 on BlockSlotsV3); 256 = the live Spin.
+   *   The earlier Spin (slotsAvant) keeps 256. */
+  fenetreSlots = FENETRE } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bornesIn };
   const c = adresseOk(contrat);
   const off = (pourquoi) => ({
@@ -340,7 +345,8 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   const suivis = new Map(); /* slots : id -> { t, player } */
   const ecartes = new Map(); /* slots : id -> t — settle seul qui ne se simule pas (paiement refuse) : ecarte jusqu a la fin de sa fenetre */
   /* the slots contexts: the slots contract (its scan cursor stays st.scanne) and, when given, the earlier Spin with its OWN ids and cursor */
-  const principal = { c, tb, blocDeploiement, suivis, ecartes, scan: st, parts: partsDuPot === true };
+  const fenP = Number.isSafeInteger(fenetreSlots) && fenetreSlots >= 3 ? fenetreSlots : FENETRE;
+  const principal = { c, tb, blocDeploiement, suivis, ecartes, scan: st, parts: partsDuPot === true, fenetre: fenP };
   const avant = cAvant ? { c: cAvant, tb: slotsAvant.table.map((x) => BigInt(x)), blocDeploiement: Number(slotsAvant.bloc) || 0, suivis: new Map(), ecartes: new Map(), scan: { scanne: null } } : null;
   const slotsDe = (to) => (avant && bas(to) === avant.c ? avant : principal);
   const hashes = new Map(); /* bloc -> hash */
@@ -526,24 +532,28 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
 
   /* ---------------------------------------------------------------- slots : le lot settleMany du tour (au plus un candidat) */
   async function candidatsSlots(tete, info, x = principal) {
-    const { c, tb, suivis, ecartes, blocDeploiement } = x, st = x.scan, parts = x.parts === true;
-    /* les Spun d une fenetre BORNEE : jamais plus de reculLogs blocs, jamais avant le deploiement ; puis les seuls blocs nouveaux (+ 8) */
-    const plancher = Math.max(Number(blocDeploiement) || 0, tete - bornes.reculLogs + 1);
+    const { c, tb, suivis, ecartes, blocDeploiement } = x, st = x.scan, parts = x.parts === true, fen = x.fenetre || FENETRE;
+    /* les Spun d une fenetre BORNEE : jamais plus de reculLogs blocs, jamais avant le deploiement ; puis les seuls blocs nouveaux (+ 8).
+     *   2026-11-19 (review M-2): a long window (BlockSlotsV3, 8000 blocks) is read back over the WHOLE window after a restart, in slices of
+     *   Slots.PLAGE_LOGS blocks (a node refuses more in one getLogs); the cursor moves slice by slice, so a refused slice is read again */
+    const recul = Math.max(bornes.reculLogs, fen > FENETRE ? fen + Slots.DELAI_CIBLE + 40 : 0);
+    const plancher = Math.max(Number(blocDeploiement) || 0, tete - recul + 1);
     const de = st.scanne === null ? plancher : Math.max(plancher, st.scanne + 1 - 8);
-    if (de <= tete) {
-      const logs = await rpc('eth_getLogs', [{ address: c, topics: [Slots.TOPIC_SPUN], fromBlock: '0x' + de.toString(16), toBlock: '0x' + tete.toString(16) }]);
+    for (let a = de; a <= tete; a += Slots.PLAGE_LOGS) {
+      const b = Math.min(tete, a + Slots.PLAGE_LOGS - 1);
+      const logs = await rpc('eth_getLogs', [{ address: c, topics: [Slots.TOPIC_SPUN], fromBlock: '0x' + a.toString(16), toBlock: '0x' + b.toString(16) }]);
       if (!Array.isArray(logs)) throw new Error('getLogs did not return a list');
       for (const s of Slots.lireSpunTous(logs, c)) { const id = String(s.spinId); if (!suivis.has(id)) suivis.set(id, { t: s.targetBlock, player: s.player }); }
-      st.scanne = tete;
+      st.scanne = b;
     }
     /* hors fenetre (une tx signee maintenant ne passerait plus) : perdu, plus rien a faire ; la liste suivie est bornee */
-    for (const [id, s] of suivis) if (Slots.etatReglement(s.t, tete).etat === 'PERDU') { suivis.delete(id); ecartes.delete(id); }
-    for (const [id, t] of ecartes) if (Slots.etatReglement(t, tete).etat === 'PERDU') ecartes.delete(id);
-    while (suivis.size > bornes.suivisMax) suivis.delete(suivis.keys().next().value);
+    for (const [id, s] of suivis) if (Slots.etatReglement(s.t, tete, 1, fen).etat === 'PERDU') { suivis.delete(id); ecartes.delete(id); }
+    for (const [id, t] of ecartes) if (Slots.etatReglement(t, tete, 1, fen).etat === 'PERDU') ecartes.delete(id);
+    while (suivis.size > (fen > FENETRE ? bornes.suivisMaxLong : bornes.suivisMax)) suivis.delete(suivis.keys().next().value);
     /* review L-1 (BlockSlotsV3, 2026-11-19): a router-slots prize is a SHARE of the pot at settle, so the order of the settles decides
      *   what each winner of the same blocks gets. The rule kept here: every spin in ASCENDING id, sent as soon as it is REGLABLE
      *   (target + 3), so the order of payment is the order of the spins. Do not reorder (e.g. by prize) when wiring BlockSlotsV3. */
-    const reglables = [...suivis.entries()].filter(([id, s]) => Slots.etatReglement(s.t, tete).etat === 'REGLABLE' && !ecartes.has(id))
+    const reglables = [...suivis.entries()].filter(([id, s]) => Slots.etatReglement(s.t, tete, 1, fen).etat === 'REGLABLE' && !ecartes.has(id))
       .sort((a, b) => (BigInt(a[0]) < BigInt(b[0]) ? -1 : 1)).slice(0, bornes.statutsParTour);
     if (!reglables.length) return [];
     const spins = [];
@@ -559,7 +569,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
     if (!spins.length) return [];
     const pot = Slots.lireUint(await appel(c, Slots.appelPot()));
     if (pot === null) throw new Error('pot not read');
-    const plan = Slots.planReglement({ spins, pot, table: tb, tete, parts });
+    const plan = Slots.planReglement({ spins, pot, table: tb, tete, parts, fenetre: fen });
     info.courts = plan.courts.length;
     const lignes = plan.lignes.filter((l) => l.decision === 'LOT').slice(0, bornes.spinsParTx);
     if (!lignes.length) return [];
@@ -1121,7 +1131,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
         envoisDerniereHeure: CONTRATS.reduce((s, x) => s + heure(x), 0), compteurs: { ...st.compteurs },
         /* 2026-10-24 : l activite PAR CONTRAT (/sante) ; revue keeper 2 : son plafond horaire et ses envois de l heure */
         contrats: {
-          slots: { contrat: c, partsDuPot: principal.parts, suivis: suivis.size, ecartes: [...ecartes.keys()], envoisDerniereHeure: heure('slots'), plafondHeure: plafondHeure(bornes, 'slots'), ...st.parContrat.slots },
+          slots: { contrat: c, partsDuPot: principal.parts, fenetre: principal.fenetre, suivis: suivis.size, ecartes: [...ecartes.keys()], envoisDerniereHeure: heure('slots'), plafondHeure: plafondHeure(bornes, 'slots'), ...st.parContrat.slots },
           slotsAvant: avant ? { contrat: avant.c, suivis: avant.suivis.size, ecartes: [...avant.ecartes.keys()] } : null,
           /* revue duels-gate D1 : lu (derniere lecture REUSSIE des duels, ISO) et erreurLecture (la derniere ratee ; null apres un succes) —
            *   duels-plan-app.js regleurCouvre les exige frais et sans erreur ; clos = egalites / finals jamais relus */

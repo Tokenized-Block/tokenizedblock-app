@@ -107,7 +107,7 @@ export function reponseSpin({ moi, suivi = null, plan = null, tete = null, posee
   if (vide) return action(ACTIONS.POT_VIDE, 'Nothing to do now: the pot is empty — wait for it to grow (' + (String(vide.id) !== id || nomme ? 'spin #' + vide.id + ', ' : '') + secondesTexte(vide.blocsRestants, msParBloc) + ' left).');
   /* un spin perdu : celui suivi, ou (aucun spin suivi : les rouleaux ne montrent pas un spin sans faces) le premier perdu de la liste */
   const perdu = ligne && ligne.decision === 'PERDU' ? ligne : !ligne && !b ? lignes.find((l) => l.decision === 'PERDU') || null : null;
-  if (perdu || (b && (b.issue === 'FENETRE' || b.issue === 'PERDU'))) return action(ACTIONS.PERDU, 'Lost: the ' + FENETRE + '-block window of spin #' + (perdu ? perdu.id : b.id) + ' closed.');
+  if (perdu || (b && (b.issue === 'FENETRE' || b.issue === 'PERDU'))) return action(ACTIONS.PERDU, 'Lost: the ' + ((perdu && perdu.fenetre) || (b && b.fenetre) || FENETRE) + '-block window of spin #' + (perdu ? perdu.id : b.id) + ' closed.');
   if (b && b.issue === 'PAYE') return b.paie > 0n ? action(ACTIONS.PAYE, rien + fmt(b.paie) + U + ' is in your wallet.') : action(ACTIONS.SANS_PRIX, rien + 'no prize.');
   if (b && b.issue === 'PLAFONNE') return action(ACTIONS.PLAFONNE, rien + 'the pot paid ' + fmt(b.paie) + ' USDC to your wallet.');
   /* 2026-10-24 (revue 3, defaut 2) : regle par une AUTRE transaction (le regleur du serveur, ou n importe qui) : dit, avec ce qu il a paye s il est lu */

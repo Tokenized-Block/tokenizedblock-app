@@ -55,6 +55,10 @@ import { selecteur as selV3 } from './keccak.js';
  */
 export function spinV3(rec = SLOTS_V3_DEPLOIEMENT, v1 = SPIN_ACTIF) {
   if (!deploiementValide(rec) || !Number.isSafeInteger(rec.bloc) || rec.bloc <= 0) return null;
+  /* review M-2 / M-1b: the settle window (blocks after the target; EIP-2935 history beyond 256, at most 8191 back) and the idle delay of the
+   *   sweep come from the record, and the probe compares both to the contract's SETTLE_WINDOW() and SWEEP_IDLE() */
+  if (!Number.isSafeInteger(rec.settleWindow) || rec.settleWindow < 3 || rec.settleWindow > 8189) return null;
+  if (!Number.isSafeInteger(rec.sweepIdleS) || rec.sweepIdleS <= 0) return null;
   if (rec.chaine !== undefined && Number(rec.chaine) !== 8453) return null;
   const contrat = bas(rec.game);
   const ev = esperancePart(rec.shareBps);
@@ -62,7 +66,7 @@ export function spinV3(rec = SLOTS_V3_DEPLOIEMENT, v1 = SPIN_ACTIF) {
     ? Object.freeze({ contrat: bas(v1.contrat), bloc: v1.bloc, table: Object.freeze(v1.config.prizes.map(String)) }) : null;
   return Object.freeze({
     version: 3, contrat, bloc: rec.bloc, routeur: ROUTEUR_PACK, tblock: bas(TBLOCK_PACK), usdc: USDC_PACK,
-    spinPrice: String(BigInt(rec.spinPrice)), devBps: Number(rec.devBps), potShareBps: Number(rec.potShareBps),
+    spinPrice: String(BigInt(rec.spinPrice)), devBps: Number(rec.devBps), potShareBps: Number(rec.potShareBps), fenetre: rec.settleWindow, sweepIdleS: rec.sweepIdleS,
     shareBps: Object.freeze(rec.shareBps.map((x) => String(BigInt(x)))),
     esperance: Object.freeze({ partBpsMillioniemes: String(ev.partBpsMillioniemes), probGainBps: ev.probGainBps, potEquilibre: ev.potEquilibre }),
     avant,
@@ -78,7 +82,7 @@ export function cibleDevKeeper(v1 = SPIN_ACTIF, v3 = SPIN_V3) {
 
 const mot = (h, i = 0) => { const m = String(h || '').replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
 export const APPELS_SONDE_V3 = Object.freeze({
-  ROUTER: selV3('ROUTER()'), PRICE_USDC: selV3('PRICE_USDC()'), USDC_SPLIT: selV3('USDC_SPLIT()'), POT_SHARE_BPS: selV3('POT_SHARE_BPS()'),
+  ROUTER: selV3('ROUTER()'), PRICE_USDC: selV3('PRICE_USDC()'), USDC_SPLIT: selV3('USDC_SPLIT()'), POT_SHARE_BPS: selV3('POT_SHARE_BPS()'), SETTLE_WINDOW: selV3('SETTLE_WINDOW()'), SWEEP_IDLE: selV3('SWEEP_IDLE()'),
   shareTable: selV3('shareTable()'), TBLOCK: selV3('TBLOCK()'),
 });
 
@@ -90,12 +94,14 @@ export function verifierV3Lu(v3, lu) {
   if (!v3) return { ok: false, lu: true, pourquoi: 'no BlockSlotsV3 record' };
   if (!lu || lu.code === null || lu.code === undefined) return { ok: false, lu: false, pourquoi: 'its code was not read' };
   if (!/^0x[0-9a-f]+$/i.test(String(lu.code)) || String(lu.code).length <= 2) return { ok: false, lu: true, pourquoi: 'no code at ' + v3.contrat };
-  for (const k of ['router', 'tblock', 'prix', 'devBps', 'potShareBps', 'table']) if (lu[k] === null || lu[k] === undefined) return { ok: false, lu: false, pourquoi: k + ' was not read' };
+  for (const k of ['router', 'tblock', 'prix', 'devBps', 'potShareBps', 'table', 'fenetre', 'sweepIdle']) if (lu[k] === null || lu[k] === undefined) return { ok: false, lu: false, pourquoi: k + ' was not read' };
   if (bas(lu.router) !== v3.routeur) return { ok: false, lu: true, pourquoi: 'ROUTER() is ' + bas(lu.router) + ', not the pay router' };
   if (bas(lu.tblock) !== v3.tblock) return { ok: false, lu: true, pourquoi: 'TBLOCK() is not the canonical TBLOCK' };
   if (BigInt(lu.prix) !== BigInt(v3.spinPrice)) return { ok: false, lu: true, pourquoi: 'PRICE_USDC() is ' + lu.prix + ', the record says ' + v3.spinPrice };
   if (Number(lu.devBps) !== v3.devBps) return { ok: false, lu: true, pourquoi: 'USDC_SPLIT() dev part is ' + lu.devBps + ' bps, the record says ' + v3.devBps };
   if (Number(lu.potShareBps) !== v3.potShareBps) return { ok: false, lu: true, pourquoi: 'POT_SHARE_BPS() is ' + lu.potShareBps + ', the record says ' + v3.potShareBps };
+  if (Number(lu.fenetre) !== v3.fenetre) return { ok: false, lu: true, pourquoi: 'SETTLE_WINDOW() is ' + lu.fenetre + ' blocks, the record says ' + v3.fenetre };
+  if (Number(lu.sweepIdle) !== v3.sweepIdleS) return { ok: false, lu: true, pourquoi: 'SWEEP_IDLE() is ' + lu.sweepIdle + ' s, the record says ' + v3.sweepIdleS };
   if (!Array.isArray(lu.table) || lu.table.length !== 16 || lu.table.some((x, k) => BigInt(x) !== BigInt(v3.shareBps[k]))) return { ok: false, lu: true, pourquoi: 'shareTable() differs from the record' };
   return { ok: true };
 }
@@ -106,8 +112,8 @@ export async function sonderV3({ rpc, v3 = SPIN_V3 }) {
   const appel = async (sel) => { try { return await rpc('eth_call', [{ to: v3.contrat, data: sel }, 'latest']); } catch (_) { return null; } };
   let code = null; try { code = await rpc('eth_getCode', [v3.contrat, 'latest']); } catch (_) { code = null; }
   if (code === null || String(code).length <= 2) return verifierV3Lu(v3, { code });
-  const [r, t, p, s, ps, tab] = await Promise.all(['ROUTER', 'TBLOCK', 'PRICE_USDC', 'USDC_SPLIT', 'POT_SHARE_BPS', 'shareTable'].map((k) => appel(APPELS_SONDE_V3[k])));
+  const [r, t, p, s, ps, tab, fw, si] = await Promise.all(['ROUTER', 'TBLOCK', 'PRICE_USDC', 'USDC_SPLIT', 'POT_SHARE_BPS', 'shareTable', 'SETTLE_WINDOW', 'SWEEP_IDLE'].map((k) => appel(APPELS_SONDE_V3[k])));
   const adrDe = (h) => { const m = mot(h); return m === null ? null : '0x' + m.toString(16).padStart(40, '0'); };
   const table = tab && String(tab).length === 2 + 16 * 64 ? Array.from({ length: 16 }, (_, k) => mot(tab, k)) : null;
-  return verifierV3Lu(v3, { code, router: adrDe(r), tblock: adrDe(t), prix: mot(p), devBps: s ? mot(s, 1) : null, potShareBps: mot(ps), table });
+  return verifierV3Lu(v3, { code, router: adrDe(r), tblock: adrDe(t), prix: mot(p), devBps: s ? mot(s, 1) : null, potShareBps: mot(ps), table, fenetre: mot(fw), sweepIdle: mot(si) });
 }

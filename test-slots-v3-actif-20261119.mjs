@@ -18,11 +18,11 @@ import { ROUTER, TBLOCK } from './economie-pack.js';
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE = fs.readFileSync(path.join(ICI, 'spin-actif.js'), 'utf8');
 const TABLE = [0, 0, 0, 50, 150, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000, 4000, 5000];
-const REC = Object.freeze({ chaine: 8453, game: '0x' + '5a'.repeat(20), bloc: 39000000, spinPrice: '500000', devBps: 1000, potShareBps: 5000, shareBps: TABLE });
+const REC = Object.freeze({ chaine: 8453, game: '0x' + '5a'.repeat(20), bloc: 39000000, spinPrice: '500000', devBps: 1000, potShareBps: 5000, shareBps: TABLE, settleWindow: 8000, sweepIdleS: 2592000 });
 const w = (x) => BigInt(x).toString(16).padStart(64, '0');
 const wa = (a) => String(a).toLowerCase().slice(2).padStart(64, '0');
 
-function noeud({ code = '0x6080', router = ROUTER, tblock = TBLOCK, prix = 500000n, dev = 1000n, pot = 5000n, table = TABLE, panne = false } = {}) {
+function noeud({ code = '0x6080', router = ROUTER, tblock = TBLOCK, prix = 500000n, dev = 1000n, pot = 5000n, table = TABLE, panne = false, fen = 8000n, idle = 2592000n } = {}) {
   const S = (sig) => selecteur(sig).toLowerCase();
   return async (m, p) => {
     if (panne) throw new Error('node down');
@@ -35,6 +35,8 @@ function noeud({ code = '0x6080', router = ROUTER, tblock = TBLOCK, prix = 50000
     if (d === S('USDC_SPLIT()')) return '0x' + wa('0x' + 'de'.repeat(20)) + w(dev);
     if (d === S('POT_SHARE_BPS()')) return '0x' + w(pot);
     if (d === S('shareTable()')) return '0x' + table.map(w).join('');
+    if (d === S('SETTLE_WINDOW()')) return '0x' + w(fen);
+    if (d === S('SWEEP_IDLE()')) return '0x' + w(idle);
     throw new Error('unknown call ' + d);
   };
 }
@@ -49,11 +51,11 @@ async function verifier(M) {
   /* B */
   const s = M.spinV3(REC);
   v(!!s && s.version === 3 && s.contrat === REC.game && s.bloc === REC.bloc && s.routeur === String(ROUTER).toLowerCase() && s.tblock === String(TBLOCK).toLowerCase(), 'B: version 3 with its address, block, the pack router and TBLOCK');
-  v(!!s && s.shareBps.join(',') === TABLE.join(',') && s.spinPrice === '500000' && s.devBps === 1000 && s.potShareBps === 5000, 'B: price, cuts and shares from the record');
+  v(!!s && s.shareBps.join(',') === TABLE.join(',') && s.spinPrice === '500000' && s.devBps === 1000 && s.potShareBps === 5000 && s.fenetre === 8000 && s.sweepIdleS === 2592000, 'B: price, cuts, shares, settle window and idle delay from the record');
   v(!!s && s.esperance.partBpsMillioniemes === '25601154' && s.esperance.probGainBps === 2106, 'B: expected share 25.601154 bps of the pot, 21.06 % win (' + (s && JSON.stringify(s.esperance)) + ')');
   v(!!s && s.avant && s.avant.contrat === M.SPIN_ACTIF.contrat && s.avant.bloc === M.SPIN_ACTIF.bloc && s.avant.table.join(',') === M.SPIN_ACTIF.config.prizes.join(','), 'B: the live Spin is the earlier one (keeper)');
   v(!!s && !('prizes' in s), 'B: V3 carries no USDC prize table');
-  for (const [k, x] of [['bloc', 0], ['bloc', undefined], ['game', '0x12'], ['chaine', 1], ['spinPrice', '0'], ['potShareBps', 0]]) v(M.spinV3({ ...REC, [k]: x }) === null, 'B: ' + k + ' = ' + x + ' gives no V3');
+  for (const [k, x] of [['bloc', 0], ['bloc', undefined], ['game', '0x12'], ['chaine', 1], ['spinPrice', '0'], ['potShareBps', 0], ['settleWindow', undefined], ['settleWindow', 9000], ['settleWindow', 2], ['sweepIdleS', undefined], ['sweepIdleS', 0]]) v(M.spinV3({ ...REC, [k]: x }) === null, 'B: ' + k + ' = ' + x + ' gives no V3');
   const dec = [...TABLE]; dec[4] = 10; v(M.spinV3({ ...REC, shareBps: dec }) === null, 'B: a decreasing table gives no V3');
   v(M.spinV3(null) === null, 'B: null record, null');
   /* C */
@@ -61,14 +63,14 @@ async function verifier(M) {
   v(M.cibleDevKeeper({ ...M.SPIN_ACTIF, contrat: REC.game }, s) === null, 'C: a dev target equal to the V3 machine is refused');
   v(M.cibleDevKeeper({ ...M.SPIN_ACTIF, devRouteur: null }, s) === null, 'C: no router dev part, no target');
   /* D */
-  const ok = M.verifierV3Lu(s, { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt) });
+  const ok = M.verifierV3Lu(s, { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt), fenetre: 8000n, sweepIdle: 2592000n });
   v(ok.ok === true, 'D: the right reads pass (' + ok.pourquoi + ')');
-  const base = { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt) };
-  for (const [k, x] of [['code', '0x'], ['router', '0x' + '77'.repeat(20)], ['tblock', '0x' + '78'.repeat(20)], ['prix', 400000n], ['devBps', 900n], ['potShareBps', 4000n], ['table', TABLE.map((t, i) => BigInt(i === 15 ? 4900 : t))]]) {
+  const base = { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt), fenetre: 8000n, sweepIdle: 2592000n };
+  for (const [k, x] of [['code', '0x'], ['router', '0x' + '77'.repeat(20)], ['tblock', '0x' + '78'.repeat(20)], ['prix', 400000n], ['devBps', 900n], ['potShareBps', 4000n], ['fenetre', 256n], ['sweepIdle', 86400n], ['table', TABLE.map((t, i) => BigInt(i === 15 ? 4900 : t))]]) {
     const r = M.verifierV3Lu(s, { ...base, [k]: x });
     v(r.ok === false && r.lu === true, 'D: a different ' + k + ' is refused as read');
   }
-  for (const k of ['router', 'prix', 'table']) { const r = M.verifierV3Lu(s, { ...base, [k]: null }); v(r.ok === false && r.lu === false, 'D: ' + k + ' not read = retry, not refused'); }
+  for (const k of ['router', 'prix', 'table', 'fenetre', 'sweepIdle']) { const r = M.verifierV3Lu(s, { ...base, [k]: null }); v(r.ok === false && r.lu === false, 'D: ' + k + ' not read = retry, not refused'); }
   v(M.verifierV3Lu(null, base).ok === false, 'D: no record, never OK');
   const r1 = await M.sonderV3({ rpc: noeud(), v3: s });
   v(r1.ok === true, 'D: sonderV3 OK on the right machine (' + r1.pourquoi + ')');
@@ -78,6 +80,8 @@ async function verifier(M) {
   v(r3.ok === false && r3.lu === true, 'D: another pot share = refused');
   const r4 = await M.sonderV3({ rpc: noeud({ panne: true }), v3: s });
   v(r4.ok === false && r4.lu === false, 'D: node down = not read (retry)');
+  const r6 = await M.sonderV3({ rpc: noeud({ fen: 256n }), v3: s });
+  v(r6.ok === false && r6.lu === true && /SETTLE_WINDOW/.test(r6.pourquoi), 'D: a contract with the old 256-block window = refused');
   const r5 = await M.sonderV3({ rpc: noeud({ router: '0x' + '66'.repeat(20) }), v3: s });
   v(r5.ok === false && r5.lu === true, 'D: another router = refused');
   return e;
@@ -105,6 +109,9 @@ const MUT = [
   ['another pot share accepted', '  if (Number(lu.potShareBps) !== v3.potShareBps) return', '  if (false) return'],
   ['another table accepted', " || lu.table.some((x, k) => BigInt(x) !== BigInt(v3.shareBps[k]))) return", ') return'],
   ['a missing read taken as refused', "return { ok: false, lu: false, pourquoi: k + ' was not read' };", "return { ok: false, lu: true, pourquoi: k + ' was not read' };"],
+  ['no settle window required', '  if (!Number.isSafeInteger(rec.settleWindow) || rec.settleWindow < 3 || rec.settleWindow > 8189) return null;', '  if (false) return null;'],
+  ['another settle window accepted', '  if (Number(lu.fenetre) !== v3.fenetre) return', '  if (false) return'],
+  ['another idle delay accepted', '  if (Number(lu.sweepIdle) !== v3.sweepIdleS) return', '  if (false) return'],
   ['expected share not from the record', "partBpsMillioniemes: String(ev.partBpsMillioniemes)", "partBpsMillioniemes: '0'"],
 ];
 let tues = 0;

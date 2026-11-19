@@ -19,7 +19,7 @@ import { spinV3, SPIN_ACTIF } from './spin-actif.js';
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const SRV = fs.readFileSync(path.join(ICI, 'serveur-web.js'), 'utf8');
 const TABLE = [0, 0, 0, 50, 150, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000, 4000, 5000];
-const V3 = spinV3({ chaine: 8453, game: '0x' + '5a'.repeat(20), bloc: 39000000, spinPrice: '500000', devBps: 1000, potShareBps: 5000, shareBps: TABLE });
+const V3 = spinV3({ chaine: 8453, game: '0x' + '5a'.repeat(20), bloc: 39000000, spinPrice: '500000', devBps: 1000, potShareBps: 5000, shareBps: TABLE, settleWindow: 8000, sweepIdleS: 2592000 });
 const entre = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i + 1); return i >= 0 && j > i ? t.slice(i, j) : ''; };
 
 async function verifier(src) {
@@ -62,6 +62,8 @@ async function verifier(src) {
   v(c.ok === true && c.version === 3 && c.contrat === V3.contrat && c.routeur === V3.routeur && c.tblock === V3.tblock && c.prixSpin === '500000' && c.devBps === 1000 && c.potShareBps === 5000, 'B: version 3 with its contract, router, TBLOCK, price, cuts');
   v(Array.isArray(c.shareBps) && c.shareBps.join(',') === TABLE.join(',') && c.esperancePart && c.esperancePart.partBpsMillioniemes === '25601154' && c.esperancePart.probGainBps === 2106, 'B: 16 shares and the expected share of the pot');
   v(!('prizes' in c) && !('esperanceBrut' in c) && !('devRouteur' in c), 'B: never a USDC prize table, a USDC average or a payDev part');
+  v(c.fenetre === 8000 && c.sweepIdleS === 2592000, 'B: the V3 settle window (8000) and idle delay, from the record read on chain, never 256');
+  v(ra.corps && ra.corps.fenetre === 256, 'B: the live Spin keeps its 256-block window');
   v(c.contratAvant === SPIN_ACTIF.contrat, 'B: the live Spin is named as the earlier contract');
   await B.sonderSlotsV3();
   v(B.lus() === 1, 'B: OK is kept: never read again');
@@ -80,7 +82,7 @@ async function verifier(src) {
   /* D */
   const ctxR = entre(src, 'const regleurSlots = ESSAI_SRV.actif', "if (regleurSlots.demarrer())");
   v(/\n    \.\.\.REGLEUR_SLOTS_V3 \}\);\s*$/.test(ctxR), 'D: the V3 keeper config is spread LAST into creerRegleur');
-  v(/const REGLEUR_SLOTS_V3 = SPIN_V3 \? \{ contrat: SPIN_V3\.contrat, table: \[\.\.\.SPIN_V3\.shareBps\], blocDeploiement: SPIN_V3\.bloc, partsDuPot: true,\n  slotsAvant: SPIN_V3\.avant \? \{ contrat: SPIN_V3\.avant\.contrat, table: \[\.\.\.SPIN_V3\.avant\.table\], bloc: SPIN_V3\.avant\.bloc \} : null \} : \{\};/.test(src), 'D: V3 keeper = its shares (partsDuPot), its block, the live Spin as slotsAvant; {} without a record');
+  v(/const REGLEUR_SLOTS_V3 = SPIN_V3 \? \{ contrat: SPIN_V3\.contrat, table: \[\.\.\.SPIN_V3\.shareBps\], blocDeploiement: SPIN_V3\.bloc, partsDuPot: true, fenetreSlots: SPIN_V3\.fenetre,\n  slotsAvant: SPIN_V3\.avant \? \{ contrat: SPIN_V3\.avant\.contrat, table: \[\.\.\.SPIN_V3\.avant\.table\], bloc: SPIN_V3\.avant\.bloc \} : null \} : \{\};/.test(src), 'D: V3 keeper = its shares (partsDuPot), its block, the live Spin as slotsAvant; {} without a record');
   v(/spin: SPIN_ACTIF && SPIN_ACTIF\.devRouteur \? cibleDevKeeper\(\) : null,/.test(src) && !/spin: SPIN_V3/.test(src), 'D: the dev keeper target is cibleDevKeeper(), never V3');
   v(src.includes("'slots-v3-pay.js', 'slots-v3-deploiement.js',"), 'D: the app module and its record are served');
   v(/slotsV3: \{ etat: sondeSlotsV3\.etat, pourquoi: sondeSlotsV3\.pourquoi/.test(src), 'D: /sante says the probe');
@@ -101,6 +103,8 @@ const MUT = [
   ['the wait loops', '      req.slotsV3Attendu = true;\n', ''],
   ['keeper V3 config spread first', '    ...REGLEUR_SLOTS_V3 });', '    });'],
   ['keeper V3 without the parts rule', 'blocDeploiement: SPIN_V3.bloc, partsDuPot: true,', 'blocDeploiement: SPIN_V3.bloc,'],
+  ['keeper V3 with the live window', ' fenetreSlots: SPIN_V3.fenetre,', ''],
+  ['V3 answer with the live window', '        fenetre: v3S.fenetre, sweepIdleS:', '        fenetre: 256, sweepIdleS:'],
   ['dev keeper on V3', 'spin: SPIN_ACTIF && SPIN_ACTIF.devRouteur ? cibleDevKeeper() : null,', 'spin: SPIN_V3 ? SPIN_V3.contrat : null,'],
 ];
 let tues = 0;

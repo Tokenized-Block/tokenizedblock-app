@@ -43,7 +43,7 @@ import { SEUIL_USD, LIKE_PRICE, LIKE_MIN_HOLD, fmt as fmtTb } from './economie.j
 import { TARGET_USD } from './create-vault-tip.js';
 import { SLOTS_DEPLOIEMENT } from './slots-deploiement.js';
 /* 2026-11-12 (Phil): the served Spin (the new one, dev share through the TBLOCK payment router, once recorded; else the live one) */
-import { SPIN_ACTIF } from './spin-actif.js';
+import { SPIN_ACTIF, SPIN_V3 } from './spin-actif.js';
 import { PRIX_TAM } from './tam-plan.js';
 import { FRAIS_MESSAGE_USDC, FRAIS_MESSAGE_TBLOCK } from './messagerie-blocks.js';
 import { CONTEST_DEPLOIEMENT } from './block-contest-deploiement.js';
@@ -106,6 +106,10 @@ export const CHIFFRES = Object.freeze({
     devRouteur: SPIN_ACTIF.devRouteur ? { devBps: BigInt(FRAIS_CONTRATS.BlockSlotsRouter.DEV_BPS), min: BigInt(SPIN_ACTIF.devRouteur.minBatch), max: BigInt(SPIN_ACTIF.devRouteur.maxBatch) } : null }
     : { spinPrice: BigInt(SLOTS_DEPLOIEMENT.constructeur.spinPrice), potShareBps: BigInt(SLOTS_DEPLOIEMENT.constructeur.potShareBps),
     prizes: SLOTS_DEPLOIEMENT.constructeur.prizes.map(BigInt), probGainBps: Number(SLOTS_DEPLOIEMENT.probGainBps), esperance: BigInt(SLOTS_DEPLOIEMENT.esperanceBrut), devRouteur: null },
+  /* 2026-11-19 (owner-approved): BlockSlotsV3, the slots paid through the TBLOCK payment router, from its record (slots-v3-deploiement.js;
+   *   null = none, and the slots lines below are the live Spin's, unchanged). Every figure from the record (checked on chain by the server). */
+  slotsV3: SPIN_V3 ? { spinPrice: BigInt(SPIN_V3.spinPrice), devBps: BigInt(SPIN_V3.devBps), potShareBps: BigInt(SPIN_V3.potShareBps), shares: SPIN_V3.shareBps.map(BigInt),
+    probGainBps: Number(SPIN_V3.esperance.probGainBps), partMillioniemes: BigInt(SPIN_V3.esperance.partBpsMillioniemes), fenetre: SPIN_V3.fenetre, sweepIdleS: SPIN_V3.sweepIdleS } : null,
   /* 2026-11-12: TAM art of the pack, paid through the TBLOCK payment router (TamArtV2.sol PRICE_USDC, DEV_BPS); the optional buy after a
    *   USDC payment is gone (the payment itself buys TBLOCK) */
   tam: { prix: BigInt(FRAIS_CONTRATS.TamArtV2.PRICE_USDC), devBps: BigInt(FRAIS_CONTRATS.TamArtV2.DEV_BPS) },
@@ -258,6 +262,20 @@ export function buybackVaultLi(bv, mb, nbRachats) {
     + '.</li>';
 }
 
+/* 2026-11-19 (BlockSlotsV3): its fee line and its risk, from C.slotsV3 (the record) — shares of a TBLOCK pot, no USDC prize */
+const pctV3 = (bps) => String(Number(bps) / 100) + '%';
+export function ligneSlotsV3(v, ligne) {
+  const dev = (v.spinPrice * v.devBps) / 10000n, gagnants = v.shares.filter((x) => x > 0n);
+  return ligne('Slots spin', (Number(v.spinPrice) / 1e6).toFixed(2) + ' USDC',
+    'Paid through the TBLOCK payment router: ' + pctV3(v.devBps) + ' (' + (Number(dev) / 1e6).toFixed(2) + ' USDC) stays USDC for TokenizedBlock, the rest buys TBLOCK; '
+    + pctV3(v.potShareBps) + ' of that TBLOCK stays in the slots pot and the rest goes to the holders vault. A win is a share of the pot, paid in TBLOCK by the contract: from '
+    + pctV3(gagnants.reduce((a, b) => (b < a ? b : a))) + ' to ' + pctV3(gagnants.reduce((a, b) => (b > a ? b : a))) + ' of the pot, by points. A spin gets a share ' + (v.probGainBps / 100).toFixed(2) + '% of the time.');
+}
+export function risqueSlotsV3(v) {
+  return '<li><b>Slots: a share of the pot, paid in TBLOCK.</b> On average a settled spin wins ' + (Number(v.partMillioniemes) / 1e8).toFixed(4) + '% of the pot; what that is worth depends on the pot and on the TBLOCK price, '
+    + 'and spins settled earlier take their share first. A spin not settled within ' + v.fenetre + ' blocks of its first face block is lost, nothing is returned; anyone can settle it, the prize always goes to the player. '
+    + 'After ' + Math.round(v.sweepIdleS / 86400) + ' days without a paid spin, anyone can send what the pot holds to the holders vault.</li>';
+}
 export function rendre(C, live) {
   const h = C.hook, nb = C.naissance, sk = C.skins, mi = C.missions, ti = C.tirage, bq = C.banque || null, pk = C.pack || null;
   const usdE18 = (x) => EPK.usd(x);
@@ -357,7 +375,7 @@ export function rendre(C, live) {
       + 'On a resale (fixed price or auction), the contract takes ' + pctBps(sk.venteBps) + ' of each sale; the seller gets the rest.' + (pk ? ' Skins bought earlier stay yours, each on its own contract and market.' : '')
       + (pk && pk.skinJoue === false ? (V3_LIVE ? ' A skin mint counts as play for the holders vault this week.' : ' A skin mint does not count as play for the holders vault today.') : '')),
     /* 2026-11-19 (Phil): the Mission reward and Duel rows are removed — missions and duels are gone from the app */
-    ligne('Slots spin', usdc(C.slots.spinPrice),
+    C.slotsV3 ? ligneSlotsV3(C.slotsV3, ligne) : ligne('Slots spin', usdc(C.slots.spinPrice),
       pctBps(C.slots.potShareBps) + ' goes to the slots prize pot, the rest to TokenizedBlock'
       + (C.slots.devRouteur ? ' (' + usdc(C.slots.spinPrice - C.slots.spinPrice * C.slots.potShareBps / 10000n) + ' a spin), paid out in batches of ' + usdc(C.slots.devRouteur.min) + ' to ' + usdc(C.slots.devRouteur.max)
         + ' through the TBLOCK payment router: ' + pctBps(C.slots.devRouteur.devBps) + ' of each batch stays USDC for TokenizedBlock, the rest buys TBLOCK for the holders vault. A spin does not count as play' : '')
@@ -448,8 +466,8 @@ export function rendre(C, live) {
       + MESURE_LAUNCHPAD.taxeMaxPct + '%, and if that read fails, it shows no Buy. A hook with no such function is not checked this way and can still tax sellers. This describes how those contracts are built, not anyone\'s intent.</li>'
     + '<li><b>Third-party data can be late.</b> Prices, token lists and charts come from public nodes and indexers that lag or refuse at times. Where the app could not read something, it aims to say so instead of showing a guess. '
       + 'Check your wallet\'s own preview before you sign: it shows what you are signing, but the result is settled on chain (a swap lands within its slippage limit, a spin\'s outcome comes from later blocks).</li>'
-    + '<li><b>' + (slotsEv < C.slots.spinPrice ? 'Slots lose on average.' : 'Slots, on average:') + '</b> A ' + usdc(C.slots.spinPrice) + ' spin pays back at most ' + usdc4({ num: slotsEv, den: 1n }) + ' USDC on average (the prize table, before the pot limit). '
-      + 'A prize larger than the pot is paid only in part (if the player accepts that) or not at all once ' + C.slotsFenetre + ' blocks have passed.</li>'
+    + (C.slotsV3 ? risqueSlotsV3(C.slotsV3) : '<li><b>' + (slotsEv < C.slots.spinPrice ? 'Slots lose on average.' : 'Slots, on average:') + '</b> A ' + usdc(C.slots.spinPrice) + ' spin pays back at most ' + usdc4({ num: slotsEv, den: 1n }) + ' USDC on average (the prize table, before the pot limit). '
+      + 'A prize larger than the pot is paid only in part (if the player accepts that) or not at all once ' + C.slotsFenetre + ' blocks have passed.</li>')
     + (pk ? '<li><b>Holders vault.</b> ' + (pk.vault.devs === 2 ? 'Two' : String(pk.vault.devs)) + ' fixed dev wallets can take TBLOCK out of the vault\'s free part: one announces the amount on chain, and after ' + jours(pk.vault.annonceS)
       + ' only that dev can execute it, within ' + jours(pk.vault.fenetreS) + ' after that. A budget already reserved for an ended week (by closeEpoch) is never touched; TBLOCK not yet reserved can be taken, and until an ended week is closed, none of it is reserved. This power has not been given up. '
       + 'Anyone can also call feedContest(): at most ' + (pk.vault.feedPauseS === 86400 ? 'once a day' : 'once every ' + jours(pk.vault.feedPauseS)) + ', it moves up to ' + fmtTb(pk.vault.feedMax) + ' free TBLOCK (and no more than the contest round has room for) to the current contest round\'s pot, only after every ended week with players has been closed, and never in the last '

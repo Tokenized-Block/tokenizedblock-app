@@ -193,3 +193,5 @@ export function planSettleV3({ d = SLOTS_V3_DEPLOIEMENT, spins, tete }) {
   const sel = strip(selecteur('settleMany(uint256[])'));
   return Object.freeze({ to: adr(d.game), data: '0x' + sel + w(32) + w(ids.length) + ids.map((x) => w(x)).join(''), value: '0x0', ids });
 }
+/** the selectors the app reads on a BlockSlotsV3 (review M-1 / M-1b): wired() gates fund(), lastPaidAt() starts the sweep's idle delay */
+export const SELECTEURS_V3 = Object.freeze({ 'wired()': strip(selecteur('wired()')), 'lastPaidAt()': strip(selecteur('lastPaidAt()')) });

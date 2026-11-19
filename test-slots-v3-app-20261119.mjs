@@ -10,6 +10,9 @@
  *      settleMany([id]) and the receipt line says TBLOCK, never "short";
  *   D. fund: approve EXACTLY the TBLOCK amount to the game, then fund(amount); a bad amount asks nothing;
  *   E. the live Spin (no version): its lines keep USDC, the V3 rows stay hidden;
+ *   A2 (audit fixes, 2026-11-19): the V3 window is the served SETTLE_WINDOW (8000): the rule says it, a spin 1000 blocks old is still
+ *      settled, the first read of the spins goes back over the whole window in slices of at most 999 blocks; "Add to the pot" shows ONLY
+ *      when wired() reads true (and fund asks nothing otherwise); the idle line shows only with an empty pot after SWEEP_IDLE unpaid;
  *   F. envoi.js: envoyerDepuisWallet sends estimate x 1.30 with margeGazBps 13000, x 1.25 without, x 1.25 for an out-of-range value;
  *   G. mutants (in memory, on copies of the block / envoi.js): each must turn the test red.
  * DOES NOT PROVE: the browser rendering (pixels), a real wallet (sendCalls passes no per-call gas: a smart wallet estimates itself), a
@@ -36,7 +39,7 @@ const wa = (a) => String(a).toLowerCase().slice(2).padStart(64, '0');
 const trois = (g) => [0, 1, 2].map((r) => keccak256Hex(Uint8Array.from([...new TextEncoder().encode(g), r])));
 const graine = (id, ok) => { for (let i = 0; i < 20000; i++) { const h = trois('app-v3-' + id + '-' + i); if (ok(Slots.points(Slots.facesDuSpin(h, BigInt(id))))) return h; } throw new Error('no seed'); };
 const FICHE_V3 = { ok: true, etat: 'OUVERT', version: 3, contrat: GAME, bloc: 900, routeur: EP.ROUTER, usdc: EP.USDC, tblock: String(EP.TBLOCK).toLowerCase(), prixSpin: '500000', devBps: 1000, potShareBps: 5000,
-  shareBps: SHARES, esperancePart: { partBpsMillioniemes: '25601154', probGainBps: 2106, potEquilibre: 390.6 }, fenetre: 256, delai: 2, contratAvant: null, regleur: { etat: 'OFF', adresse: null, msParBlocMesure: 2000 } };
+  shareBps: SHARES, esperancePart: { partBpsMillioniemes: '25601154', probGainBps: 2106, potEquilibre: 390.6 }, fenetre: 8000, sweepIdleS: 2592000, delai: 2, contratAvant: null, regleur: { etat: 'OFF', adresse: null, msParBlocMesure: 2000 } };
 const FICHE_V1 = { ok: true, contrat: GAME, prixSpin: '500000', potShareBps: 5000, prizes: ['0', '0', '0', '250000', '750000', '2000000', '3000000', '4000000', '5000000', '5000000', '5000000', '5000000', '5000000', '5000000', '5000000', '5000000'],
   esperanceBrut: '127862', bloc: 900, regleur: { etat: 'OFF', adresse: null, msParBlocMesure: 2000 } };
 const DEVIS = 80_000n * 10n ** 18n, PLANCHER = 61_000n * 10n ** 18n;
@@ -53,8 +56,8 @@ function faireDom() {
   return { el, document, ths, lignesTable: () => el('tbody').enfants.map((tr) => tr.enfants.map((td) => td.textContent)) };
 }
 
-function chaine({ pot = 0n, tete = 2000 } = {}) {
-  const c = { tete, pot, spins: new Map(), appels: [], logsSpin: [], prixUsd: 0.0001 };
+function chaine({ pot = 0n, tete = 20000, wired = true, lastPaidAt = 1_799_000_000 } = {}) {
+  const c = { tete, pot, wired, lastPaidAt, plages: [], spins: new Map(), appels: [], logsSpin: [], prixUsd: 0.0001 };
   c.ajouter = (id, t, h) => { c.spins.set(String(id), { id, t, h, statut: 1 }); };
   c.rpc = async (m, p) => {
     if (m === 'eth_blockNumber') return '0x' + c.tete.toString(16);
@@ -66,7 +69,9 @@ function chaine({ pot = 0n, tete = 2000 } = {}) {
     }
     if (m === 'eth_getLogs') {
       const f = p[0];
-      if (f.topics && f.topics[0] === Slots.TOPIC_SPUN) return [...c.spins.values()].map((s) => ({ address: GAME, blockNumber: '0x' + (s.t - 2).toString(16), topics: [Slots.TOPIC_SPUN, '0x' + w(s.id), '0x' + wa(MOI)], data: '0x' + w(s.t) + w(450000) + w(50000) }));
+      const de = parseInt(f.fromBlock, 16), a = parseInt(f.toBlock, 16); c.plages.push([de, a]);
+      if (a - de + 1 > 999) throw new Error('a getLogs over more than 999 blocks');
+      if (f.topics && f.topics[0] === Slots.TOPIC_SPUN) return [...c.spins.values()].filter((s) => s.t - 2 >= de && s.t - 2 <= a).map((s) => ({ address: GAME, blockNumber: '0x' + (s.t - 2).toString(16), topics: [Slots.TOPIC_SPUN, '0x' + w(s.id), '0x' + wa(MOI)], data: '0x' + w(s.t) + w(450000) + w(50000) }));
       return [];
     }
     if (m === 'eth_call') {
@@ -75,6 +80,8 @@ function chaine({ pot = 0n, tete = 2000 } = {}) {
       if (d.startsWith(Slots.appelSpin(0).slice(0, 10))) { const s = c.spins.get(String(BigInt('0x' + d.slice(10)))); return s ? '0x' + wa(MOI) + w(s.t) + w(s.statut) : '0x' + w(0) + w(0) + w(0); }
       if (d.startsWith(Slots.appelPointsDe(MOI).slice(0, 10)) || d.startsWith(Slots.appelGagneDe(MOI).slice(0, 10))) return '0x' + w(0);
       if (String(to).toLowerCase() === EP.ROUTER && d.startsWith(selecteur('minOutFloor(uint256)'))) return '0x' + w(PLANCHER);
+      if (d === selecteur('wired()').toLowerCase()) return '0x' + w(c.wired ? 1 : 0);
+      if (d === selecteur('lastPaidAt()').toLowerCase()) return '0x' + w(c.lastPaidAt);
       throw new Error('unexpected eth_call ' + d.slice(0, 10) + ' to ' + to);
     }
     throw new Error('unexpected ' + m);
@@ -122,9 +129,31 @@ async function verifier(bloc) {
   const a2 = monter(bloc, chaine({ pot: 1000n * 10n ** 18n }), { prix: null });
   await a2.peindreSlots(true);
   v(!/\$/.test(a2.dom.el('slotsTableNote').textContent + a2.dom.el('slotsMoi').textContent + a2.dom.el('slotsComment').textContent), 'A: no measured price: no USD estimate anywhere');
+  /* A2 */
+  v(/A spin left unsettled for 8000 blocks after its first face block is lost/.test(T('slotsRegle')) && !/\b256\b/.test(T('slotsRegle')), 'A2: the rule says the served 8000-block window, never 256 (' + T('slotsRegle').slice(330, 520) + ')');
+  const chW = chaine({ pot: 10n ** 21n }); chW.ajouter(30, 20000 - 1000, graine(30, (p) => p === 4));
+  const aw = monter(bloc, chW);
+  await aw.peindreSlots(true);
+  v(aw.dom.el('slotsRegler').hidden === false && aw.dom.el('slotsRegler').textContent === 'Settle spin #30 · 15 TBLOCK', 'A2: a spin 1000 blocks old is still settled (' + aw.dom.el('slotsRegler').textContent + ')');
+  const sp = chW.plages.filter(([de]) => de < 20000);
+  v(sp.length >= 8 && sp.every(([de, a]) => a - de + 1 <= 999) && Math.min(...sp.map(([de]) => de)) <= 20000 - 8000 - 2, 'A2: the first read covers the 8000-block window in slices of at most 999 blocks (' + sp.length + ' slices)');
+  const an = monter(bloc, chaine({ pot: 10n ** 21n, wired: false }));
+  await an.peindreSlots(true);
+  v(an.dom.el('slotsFondsV3').hidden === true && an.dom.el('slotsFondsBouton').hidden === true, 'A2: not wired: no "Add to the pot"');
+  an.dom.el('slotsFondsMontant').value = '5';
+  await an.slotsFonds();
+  v(an.auWallet.length === 0 && /has not opened this game/.test(an.dom.el('slotsFondsEtat').textContent), 'A2: not wired: fund asks nothing');
+  const ai = monter(bloc, chaine({ pot: 0n, lastPaidAt: 1_800_000_000 - 2592000 - 5 }));
+  await ai.peindreSlots(true);
+  v(/No spin has been paid for 30 days and the pot is empty: after that long without a paid spin, anyone can send what the pot holds to the holders vault\./.test(ai.dom.el('slotsRegle').textContent), 'A2: empty pot after 30 idle days: the plain line');
+  const ai2 = monter(bloc, chaine({ pot: 10n ** 18n, lastPaidAt: 1_800_000_000 - 2592000 - 5 }));
+  await ai2.peindreSlots(true);
+  const ai3 = monter(bloc, chaine({ pot: 0n, lastPaidAt: 1_800_000_000 - 60 }));
+  await ai3.peindreSlots(true);
+  v(!/No spin has been paid/.test(ai2.dom.el('slotsRegle').textContent + ai3.dom.el('slotsRegle').textContent) && !/No spin has been paid/.test(T('slotsRegle')), 'A2: no idle line with a pot, or before 30 days');
   /* B */
   const chB = chaine({ pot: 10n ** 18n });
-  chB.recevoir = (appels) => [{ address: GAME, topics: [Slots.TOPIC_SPUN, '0x' + w(1), '0x' + wa(MOI)], data: '0x' + w(2003) + w(450000) + w(50000) },
+  chB.recevoir = (appels) => [{ address: GAME, topics: [Slots.TOPIC_SPUN, '0x' + w(1), '0x' + wa(MOI)], data: '0x' + w(20003) + w(450000) + w(50000) },
     { address: GAME, topics: [topic(SV3.EV_ROUTER_PAID), '0x' + wa(MOI), '0x' + w(1)], data: '0x' + [500000n, 50000n, 80n * 10n ** 18n, 40n * 10n ** 18n, 40n * 10n ** 18n, 40n * 10n ** 18n].map(w).join('') }];
   const b = monter(bloc, chB, { jeton: { jeton: '0x' + '99'.repeat(20) } });
   await b.peindreSlots(true);
@@ -144,8 +173,8 @@ async function verifier(bloc) {
   await b2.slotsAgir('spin');
   v(b2.auWallet.length === 0 && /quote could not be read just now\. Nothing was asked/.test(b2.dom.el('slotsEtat').textContent), 'B: quote not read: nothing asked');
   /* C */
-  const chC = chaine({ pot: 10n, tete: 2000 });
-  chC.ajouter(1, 1900, graine(1, (p) => p === 3));
+  const chC = chaine({ pot: 10n });
+  chC.ajouter(1, 19900, graine(1, (p) => p === 3));
   chC.recevoir = () => [{ address: GAME, topics: [topic(Slots.EV_SETTLED), '0x' + w(1), '0x' + wa(MOI)], data: '0x' + chC.spins.get('1').h.map((x) => x.slice(2)).join('') + new Array(15).fill(0).map(w).join('') + w(3) + w(0) + w(10) + w(3) }];
   const c = monter(bloc, chC);
   await c.peindreSlots(true);
@@ -157,7 +186,7 @@ async function verifier(bloc) {
   const env = c.auWallet[0] || [];
   v(env.length === 1 && env[0].to.toLowerCase() === GAME && env[0].data === Slots.planSettleMany({ contrat: GAME, spinIds: ['1'] }).appels[0].data, 'C: settleMany([1]) sent');
   v(!/short|USDC/.test(c.dom.el('slotsEtat').textContent) && /Spin #1: 3 points, no prize\./.test(c.dom.el('slotsEtat').textContent), 'C: the receipt line (' + c.dom.el('slotsEtat').textContent + ')');
-  const chC2 = chaine({ pot: 10n ** 21n }); chC2.ajouter(2, 1900, graine(2, (p) => p === 4));
+  const chC2 = chaine({ pot: 10n ** 21n }); chC2.ajouter(2, 19900, graine(2, (p) => p === 4));
   const c2 = monter(bloc, chC2);
   await c2.peindreSlots(true);
   v(c2.dom.el('slotsRegler').textContent === 'Settle spin #2 · 15 TBLOCK', 'C: Settle says 1.5 % of a 1,000 TBLOCK pot (' + c2.dom.el('slotsRegler').textContent + ')');
@@ -174,9 +203,10 @@ async function verifier(bloc) {
   await d.slotsFonds();
   v(d.auWallet.length === 1 && /Type a TBLOCK amount/.test(d.dom.el('slotsFondsEtat').textContent), 'D: a bad amount asks nothing');
   /* E */
-  const chE = chaine({ pot: 10n ** 9n }); chE.ajouter(3, 1900, graine(3, (p) => p === 3));
+  const chE = chaine({ pot: 10n ** 9n }); chE.ajouter(3, 19900, graine(3, (p) => p === 3));
   const ev1 = monter(bloc, chE, { fiche: FICHE_V1 });
   await ev1.peindreSlots(true);
+  v(!/No spin has been paid/.test(ev1.dom.el('slotsRegle').textContent) && /Settle within 256 blocks/.test(ev1.dom.el('slotsRegle').textContent), 'E: the live Spin keeps its 256-block rule and no idle line');
   v(ev1.dom.el('slotsRegler').textContent === 'Settle spin #3 · 0.25 USDC' && ev1.dom.el('slotsPayeV3').hidden === true && ev1.dom.el('slotsFondsV3').hidden === true && ev1.dom.el('slotsFondsBouton').hidden === true, 'E: the live Spin keeps USDC, V3 rows hidden (' + ev1.dom.el('slotsRegler').textContent + ')');
   v(/fixed prize per points/.test(ev1.dom.el('slotsRegle').textContent) && ev1.dom.ths[2].textContent === 'Prize (USDC)', 'E: the live rule and table unchanged');
   return e;
@@ -209,14 +239,21 @@ vu(f0.length === 0, 'F on envoi.js: ' + (f0.join(' | ') || 'all green'));
 
 const MUT = [
   ['bloc', 'V3 table: the USDC prize table', '  if (slotsV3(j)) { remplirTableSlotsV3(j, pot); return; }\n', ''],
-  ['bloc', 'V3 rule: the live rule', '  if (v3) peindreTextesSlotsV3(j, pot, prix, reg, fenetreTxt); else {', '  if (false) peindreTextesSlotsV3(j, pot, prix, reg, fenetreTxt); else {'],
+  ['bloc', 'V3 rule: the live rule', '  if (v3) await peindreTextesSlotsV3(j, pot, prix, reg, msB, contrat); else {', '  if (false) await peindreTextesSlotsV3(j, pot, prix, reg, msB, contrat); else {'],
   ['bloc', 'V3 spin: the USDC spin()', "    if (quoi === 'spin' && v3) { plan = await planSpinV3(j, dit); if (!plan) return; }", '    if (false) { }'],
   ['bloc', 'V3 spin: a token swap first', "    const jt = quoi === 'spin' && !v3 ? jetonChoisi() : null;", "    const jt = quoi === 'spin' ? jetonChoisi() : null;"],
-  ['bloc', 'V3 settle: the prize rule (Accept, short)', '  const plan = Slots.planReglement({ spins, pot, table, tete, marge, parts: v3 });', '  const plan = Slots.planReglement({ spins, pot, table, tete, marge });'],
+  ['bloc', 'V3 settle: the prize rule (Accept, short)', '  const plan = Slots.planReglement({ spins, pot, table, tete, marge, parts: v3, fenetre: slotsFenetre(j) });', '  const plan = Slots.planReglement({ spins, pot, table, tete, marge, fenetre: slotsFenetre(j) });'],
   ['bloc', 'V3 amounts said in USDC', "const slotsFmt = (x) => (slotsV3() ? SV3.tblockTexte(x) : Slots.usdcPrecis(x));", 'const slotsFmt = (x) => Slots.usdcPrecis(x);'],
   ['bloc', 'USD estimate without a measured price', "slotsPrixTb.usd = Number.isFinite(v) && v > 0 ? v : null;", 'slotsPrixTb.usd = Number.isFinite(v) && v > 0 ? v : 0.0001;'],
   ['bloc', 'quote not read: a batch anyway', "  if (!q || !q.ok || plancher === null) { dit('Not spun: the TBLOCK quote could not be read just now. Nothing was asked.'); return null; }", "  if (!q || !q.ok) q = { devis: '1' }; if (plancher === null) plancher = 0n;"],
   ['bloc', 'V3 rows shown on the live Spin', "  if (slotsV3(j)) { remplirTableSlotsV3(j, pot); return; }", "  if (slotsV3(j)) { remplirTableSlotsV3(j, pot); return; } { const f = $('#slotsFondsV3'); if (f) f.hidden = false; }"],
+  ['bloc', 'V3 window: the live 256', "const slotsFenetre = (j = slotsCfg.j) => (slotsV3(j) && Number.isSafeInteger(j.fenetre) && j.fenetre >= 3 ? j.fenetre : Slots.FENETRE);", 'const slotsFenetre = () => Slots.FENETRE;'],
+  ['bloc', 'V3 first read: one getLogs over the window', "a <= tr.jusqua; a += Slots.PLAGE_LOGS) logs.push(...(await rpc('eth_getLogs', [Slots.filtreSpunDe({ contrat, joueur: moi, de: a, jusqua: Math.min(tr.jusqua, a + Slots.PLAGE_LOGS - 1) })]) || []));", "a <= tr.jusqua; a = tr.jusqua + 1) logs.push(...(await rpc('eth_getLogs', [Slots.filtreSpunDe({ contrat, joueur: moi, de: a, jusqua: tr.jusqua })]) || []));"],
+  ['bloc', 'V3 first read: only 999 blocks', "const de0 = fenS && slotsCfg.scanne === null ? Math.max(Number(j.bloc) || 0, tete - fenS - Slots.DELAI_CIBLE - 40) : tr.de;", 'const de0 = tr.de;'],
+  ['bloc', 'fund row shown without wired()', "ouvert = etatV3.wired === true;", 'ouvert = true;'],
+  ['bloc', 'fund sent without wired()', "  if (ev3.wired !== true) { dit(", "  if (false) { dit("],
+  ['bloc', 'idle line with a pot', "if (rg && pot === 0n && etatV3.lastPaidAt", "if (rg && etatV3.lastPaidAt"],
+  ['bloc', 'idle line before the delay', "etatV3.maintenant >= etatV3.lastPaidAt + idle)", "etatV3.maintenant >= etatV3.lastPaidAt)"],
   ['bloc', 'fund approves the router', "  const p = SV3.planFundTblock({ d: slotsRecV3(j), montant: brut });", "  const p = { ok: true, appels: [{ to: EP.USDC, data: '0x' }, { to: EP.ROUTER, data: '0x' }] };"],
   ['envoi', 'gas headroom ignored', "  const gaz = estimation * marge / 10000n;", '  const gaz = estimation * 125n / 100n;'],
   ['envoi', 'any margin accepted', " && Number(margeGazBps) > 12500 && Number(margeGazBps) <= 20000 ?", ' ?'],

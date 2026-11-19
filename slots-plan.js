@@ -59,9 +59,10 @@ export const blocsDesFaces = (t) => [0, 1, 2].map((r) => Number(t) + r);
  *   moins ; l app y ajoute les blocs d une tete en cache, CACHE_TETE_MS) : REGLABLE tant que tete + marge <= cible + 256 ; `blocsRestants`
  *   = les blocs ou elle peut encore tomber (1 au moins, jamais 0). PERDU avant la fin de la fenetre du contrat (marge > 1) : `fermeDans`.
  */
-export function etatReglement(targetBlock, blocActuel, marge = 1) {
+/* 2026-11-19 (BlockSlotsV3, review M-2): `fenetre` = the contract's settle window in blocks (FENETRE = 256 for the live Spin, unchanged) */
+export function etatReglement(targetBlock, blocActuel, marge = 1, fenetre = FENETRE) {
   const t = BigInt(targetBlock), b = BigInt(blocActuel), dernier = t + BigInt(REELS - 1);
-  const m = BigInt(Math.max(1, Math.floor(Number(marge)) || 1)), fin = t + BigInt(FENETRE);
+  const m = BigInt(Math.max(1, Math.floor(Number(marge)) || 1)), fin = t + BigInt(fenetre);
   if (b <= dernier) return { etat: 'TROP_TOT', blocsAvant: Number(dernier - b + 1n) };
   if (b + m <= fin) return { etat: 'REGLABLE', blocsRestants: Number(fin - b - m + 1n) };
   return b < fin ? { etat: 'PERDU', blocsRestants: 0, fermeDans: Number(fin - b) } : { etat: 'PERDU', blocsRestants: 0 };
@@ -77,7 +78,7 @@ export function paieMaintenant(prix, pot) {
   return p < q ? p : q;
 }
 /* ⛔ DENIM : 256 blocs = 512 s a 2 s/bloc (~8,5 min), 51,2 s a 200 ms/bloc. Les secondes viennent des BLOCS, jamais l inverse. */
-export const secondesFenetre = (msParBloc) => (FENETRE * Number(msParBloc)) / 1000;
+export const secondesFenetre = (msParBloc, fenetre = FENETRE) => (Number(fenetre) * Number(msParBloc)) / 1000;
 /**
  * le temps de bloc MESURE : (horodatage de la tete - celui du bloc n blocs plus tot) / n, en ms. Les horodatages de Base sont en
  * SECONDES : sur n = 1000 blocs l erreur est < 1 ms par bloc. null si les lectures sont absentes ou incoherentes (rien n est devine).
@@ -301,13 +302,14 @@ export const planPayDev = ({ contrat }) => ({ etat: 'PRET', appels: [{ to: bas(c
  *   spin then wins pot x share / 10000 of the pot as it is when ITS turn comes, in settle order (the contract's _settle, rounded down),
  *   and the pot drops by that much: a share never exceeds the pot, so every settleable spin is LOT — never COURT, never an Accept.
  *   `prix` = `paie` = that payout, `part` = the share (bps). */
-export function planReglement({ spins, pot, table, tete, marge = 1, parts = false }) {
+export function planReglement({ spins, pot, table, tete, marge = 1, parts = false, fenetre = FENETRE }) {
+  const fe = fenetre !== FENETRE ? { fenetre } : {};
   const tb = (table || []).map((x) => BigInt(x));
   const lus = pot !== null && pot !== undefined;
   let reste = lus ? BigInt(pot) : null;
   if (parts) {
     const lignesP = [...(spins || [])].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0)).map((s) => {
-      const id = String(s.id), base = { id, t: Number(s.t), ...etatReglement(s.t, tete, marge), dernierBloc: Number(s.t) + FENETRE };
+      const id = String(s.id), base = { id, t: Number(s.t), ...etatReglement(s.t, tete, marge, fenetre), dernierBloc: Number(s.t) + Number(fenetre), ...fe };
       if (base.etat === 'TROP_TOT') return { ...base, decision: 'ATTENDRE' };
       if (base.etat === 'PERDU') return { ...base, decision: 'PERDU', paie: 0n };
       if (!Array.isArray(s.faces)) return { ...base, decision: 'NON_LU' };
@@ -323,7 +325,7 @@ export function planReglement({ spins, pot, table, tete, marge = 1, parts = fals
       perdus: lignesP.filter((l) => l.decision === 'PERDU').map((l) => l.id), potApres: reste, parts: true };
   }
   const lignes = [...(spins || [])].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0)).map((s) => {
-    const id = String(s.id), base = { id, t: Number(s.t), ...etatReglement(s.t, tete, marge), dernierBloc: Number(s.t) + FENETRE };
+    const id = String(s.id), base = { id, t: Number(s.t), ...etatReglement(s.t, tete, marge, fenetre), dernierBloc: Number(s.t) + Number(fenetre), ...fe };
     if (base.etat === 'TROP_TOT') return { ...base, decision: 'ATTENDRE' };
     if (base.etat === 'PERDU') return { ...base, decision: 'PERDU', paie: 0n };
     if (!Array.isArray(s.faces)) return { ...base, decision: 'NON_LU' };
@@ -363,8 +365,8 @@ export function phraseAvant(l, fmt = usdcPrecis, unite = 'USDC') {
       + (l.paie > 0n ? (l.apresLot ? 'Once Settle has paid the spins above, you can accept ' : 'You can accept ') + fmt(l.paie) + ' ' + unite + ' for it (' + fmt(l.manque) + ' short), or wait for the pot to grow.' : 'Wait for the pot to grow.') + fin;
     case 'ATTENDRE': return 'Spin #' + l.id + ': its three blocks are in after ' + l.blocsAvant + ' more block(s).';
     case 'PERDU': return l.fermeDans > 0
-      ? 'Spin #' + l.id + ': its ' + FENETRE + '-block window closes within ' + l.fermeDans + ' block(s), too soon for a new settle to land. Unless a settle already sent lands, it is lost and nothing is returned.'
-      : 'Spin #' + l.id + ': its ' + FENETRE + '-block window closed before it was settled — it is lost, nothing is returned.';
+      ? 'Spin #' + l.id + ': its ' + (l.fenetre || FENETRE) + '-block window closes within ' + l.fermeDans + ' block(s), too soon for a new settle to land. Unless a settle already sent lands, it is lost and nothing is returned.'
+      : 'Spin #' + l.id + ': its ' + (l.fenetre || FENETRE) + '-block window closed before it was settled — it is lost, nothing is returned.';
     default: return 'Spin #' + l.id + ': its blocks or the pot were not read just now; nothing is sent for it.';
   }
 }
@@ -384,10 +386,10 @@ export function phraseAvant(l, fmt = usdcPrecis, unite = 'USDC') {
  */
 /* 2026-11-19: parts = BlockSlotsV3 (table = shares of the pot): a Settled spin is PAYE with what it paid (a share is never "short"); a
  *   spin still pending after the receipt was NOT skipped for the pot (a share always fits) — its line carries parts: true (phraseApres) */
-export function bilanReglement({ envoyes, settled, statuts, tete, table, blocRecu = null, parts = false }) {
+export function bilanReglement({ envoyes, settled, statuts, tete, table, blocRecu = null, parts = false, fenetre = FENETRE }) {
   const tb = (table || []).map((x) => BigInt(x));
   const parId = new Map((settled || []).map((d) => [String(d.spinId), d]));
-  const avecParts = (o) => (parts ? { ...o, parts: true } : o);
+  const avecParts = (o) => (parts ? { ...o, parts: true, ...(fenetre !== FENETRE ? { fenetre } : {}) } : o);
   return (envoyes || []).map((x) => avecParts((() => {
     const id = String(x.id), d = parId.get(id);
     if (d && parts) return { id, issue: 'PAYE', points: d.points, part: tb[d.points], prix: d.payout, paie: d.payout, manque: 0n };
@@ -397,7 +399,7 @@ export function bilanReglement({ envoyes, settled, statuts, tete, table, blocRec
     if (st === 2) return { id, issue: 'REGLE_AILLEURS' };
     if (st === 3) return { id, issue: 'PERDU' };
     if (st === 1) {
-      const fin = Number(x.t) + FENETRE, ferme = tete !== null && tete !== undefined && etatReglement(x.t, tete).etat === 'PERDU';
+      const fin = Number(x.t) + Number(fenetre), ferme = tete !== null && tete !== undefined && etatReglement(x.t, tete, 1, fenetre).etat === 'PERDU';
       const b = blocRecu !== null && blocRecu !== undefined && Number.isSafeInteger(Number(blocRecu)) ? Number(blocRecu) : null;
       if (b !== null && b > fin) return { id, issue: 'FENETRE', prix: x.prix, dernierBloc: fin, blocRecu: b };
       if (b !== null && b <= Number(x.t) + REELS - 1) return { id, issue: 'TROP_TOT', prix: x.prix, dernierBloc: fin, blocRecu: b, ferme };
@@ -421,7 +423,7 @@ export function phraseApres(b, fmt = usdcPrecis, unite = 'USDC') {
       return 'Spin #' + b.id + ': ' + pts(b.points) + (b.paie > 0n ? ', ' + fmt(b.paie) + ' ' + unite + ' paid to your wallet by the contract, in full.' : ', no prize.');
     case 'PLAFONNE': return 'Spin #' + b.id + ': ' + pts(b.points) + ', prize ' + fmt(b.prix) + ' ' + unite + '; the pot paid ' + fmt(b.paie) + ' ' + unite + ' — ' + fmt(b.manque) + ' ' + unite + ' short.';
     case 'SAUTE': return 'Spin #' + b.id + ': not settled — when your settle was included the pot could not pay its full ' + (b.prix !== undefined ? fmt(b.prix) + ' USDC ' : '') + 'prize, so nothing was taken. It is still yours to settle until block ' + b.dernierBloc + '; after that it is lost.';
-    case 'FENETRE': return 'Spin #' + b.id + ': the ' + FENETRE + '-block window closed before your settle was included — the spin is lost, nothing is returned.';
+    case 'FENETRE': return 'Spin #' + b.id + ': the ' + (b.fenetre || FENETRE) + '-block window closed before your settle was included — the spin is lost, nothing is returned.';
     case 'SAUTE_PERDU': return 'Spin #' + b.id + ': not settled — your settle was included in time (block ' + b.blocRecu + '), but the pot could not pay its full ' + (b.prix !== undefined ? fmt(b.prix) + ' USDC ' : '') + 'prize, so it was skipped and nothing was taken. Its window has closed since (block ' + b.dernierBloc + '): the spin is lost, nothing is returned.';
     case 'TROP_TOT': return 'Spin #' + b.id + ': not settled — your settle was included at block ' + b.blocRecu + ', before its three blocks were in, so it was skipped and nothing was taken. ' + (b.ferme ? 'Its window has closed since (block ' + b.dernierBloc + '): the spin is lost, nothing is returned.' : 'It is still yours to settle until block ' + b.dernierBloc + '; after that it is lost.');
     case 'FERME': return 'Spin #' + b.id + ': not settled by your transaction, and its window has closed (block ' + b.dernierBloc + ') — the spin is lost, nothing is returned. The receipt block was not read, so whether the pot was short or the window had closed is not known.';
@@ -487,13 +489,13 @@ export const PLAGE_LOGS = 999;
  * Les spins EN ATTENTE (status 1 relu sur la chaine) classes : TROP_TOT (blocsAvant), REGLABLE (blocsRestants), PERDU ; un statut NON lu
  * donne NON_LU (jamais « regle » ni « perdu » par defaut). `statuts` : Map spinId (string) -> status lu, ou null si la lecture a echoue.
  */
-export function etatSpins({ spuns, statuts, tete, marge = 1 }) {
+export function etatSpins({ spuns, statuts, tete, marge = 1, fenetre = FENETRE }) {
   return (spuns || []).map((s) => {
     const id = String(s.spinId), st = statuts.get(id);
     /* ⛔ 2026-10-24 (audit slots-app) : statut 0 (None) pour un spin VU dans un Spun = un noeud en retard, pas un spin clos : NON_LU */
     if (st === null || st === undefined || st === 0) return { id, t: s.targetBlock, etat: 'NON_LU' };
     if (st !== 1) return null;
-    return { id, t: s.targetBlock, ...etatReglement(s.targetBlock, tete, marge) };
+    return { id, t: s.targetBlock, ...etatReglement(s.targetBlock, tete, marge, fenetre) };
   }).filter(Boolean);
 }
 

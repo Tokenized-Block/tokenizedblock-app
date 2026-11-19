@@ -48,6 +48,11 @@ async function verifier({ Slots, R, Reg }) {
   v(vide.lignes[0].decision === 'LOT' && vide.lignes[0].paie === 0n && vide.courts.length === 0, 'A: an empty pot: still LOT (records the points), never COURT');
   const mix = Slots.planReglement({ spins: [{ id: '1', t: 999, faces: null }, { id: '7', t: 100, faces: s3.faces }, { id: '8', t: 900, faces: null }], pot: tb(1), table: SHARES, tete, parts: true });
   v(mix.lignes.map((l) => l.decision).join() === 'ATTENDRE,PERDU,NON_LU', 'A: waiting, lost, not read as before (' + mix.lignes.map((l) => l.decision).join() + ')');
+  const vieux = Slots.planReglement({ spins: [spin(21, 900 - 1000, 3)], pot: tb(1000), table: SHARES, tete, parts: true, fenetre: 8000 });
+  v(vieux.lignes[0].decision === 'LOT' && vieux.lignes[0].dernierBloc === 900 - 1000 + 8000 && vieux.lignes[0].fenetre === 8000, 'A: an 8000-block window: a spin 1000 blocks old is still LOT, its last block target + 8000');
+  const vieux256 = Slots.planReglement({ spins: [spin(21, 900 - 1000, 3)], pot: tb(1000), table: SHARES, tete, parts: true });
+  v(vieux256.lignes[0].decision === 'PERDU' && vieux256.lignes[0].fenetre === undefined, 'A: the default 256-block window keeps it lost');
+  v(/its 8000-block window/.test(Slots.phraseAvant({ ...vieux.lignes[0], decision: 'PERDU', fermeDans: 0 }, fmtTb, 'TBLOCK')), 'A: a lost V3 line says its 8000-block window');
   const nonLu = Slots.planReglement({ spins: [s3], pot: null, table: SHARES, tete, parts: true });
   v(nonLu.lignes[0].decision === 'NON_LU', 'A: pot not read: nothing sent');
   const v1 = Slots.planReglement({ spins: [s3], pot: 10n, table: SHARES, tete });
@@ -80,14 +85,14 @@ async function verifier({ Slots, R, Reg }) {
   /* D */
   const CLE = '0x' + '0'.repeat(63) + '1', V3 = '0x' + 'c3'.repeat(20), VIEUX = '0x' + 'c1'.repeat(20), JOUEUR = '0x' + 'a1'.repeat(20);
   const faire = (pots) => {
-    const ch = { tete: 200000, spun: [], blocs: new Map(), statut: new Map(), estimes: [], envoyes: [], pots };
+    const ch = { tete: 200000, plages: [], spun: [], blocs: new Map(), statut: new Map(), estimes: [], envoyes: [], pots };
     ch.spin = (c, id, t, hashes) => { ch.spun.push({ address: c, blockNumber: hx(t - 2), topics: [Slots.TOPIC_SPUN, '0x' + u(id), '0x' + '0'.repeat(24) + JOUEUR.slice(2)], data: '0x' + u(t) + u(450000) + u(50000) }); ch.statut.set(c + ':' + id, 1); hashes.forEach((h, k) => ch.blocs.set(t + k, h)); };
     ch.rpc = async (m, p) => {
       switch (m) {
         case 'eth_chainId': return hx(8453);
         case 'eth_blockNumber': return hx(ch.tete);
         case 'eth_getBlockByNumber': { const bn = p[0] === 'latest' ? ch.tete : parseInt(p[0], 16); return { number: hx(bn), hash: ch.blocs.get(bn) || ('0x' + u(BigInt(bn) * 7919n + 1n)), timestamp: hx(1_700_000_000 + Math.floor(bn / 5)), baseFeePerGas: hx(1_000_000n) }; }
-        case 'eth_getLogs': { const f = p[0], de = parseInt(f.fromBlock, 16), a = parseInt(f.toBlock, 16); return ch.spun.filter((l) => { const bn = parseInt(l.blockNumber, 16); return bn >= de && bn <= a && l.address === f.address && l.topics[0] === f.topics[0]; }); }
+        case 'eth_getLogs': { const f = p[0], de = parseInt(f.fromBlock, 16), a = parseInt(f.toBlock, 16); ch.plages.push(a - de + 1); if (a - de + 1 > 999) throw new Error('range above 999 blocks'); return ch.spun.filter((l) => { const bn = parseInt(l.blockNumber, 16); return bn >= de && bn <= a && l.address === f.address && l.topics[0] === f.topics[0]; }); }
         case 'eth_call': { const { to, data: d } = p[0]; if (!ch.pots.has(to)) throw new Error('unknown ' + to); if (d === Slots.appelPot()) return '0x' + u(ch.pots.get(to)); if (d.startsWith(Slots.appelSpin(0).slice(0, 10))) { const id = String(BigInt('0x' + d.slice(10))); return '0x' + u(JOUEUR) + u(0) + u(ch.statut.get(to + ':' + id) ?? 0); } throw new Error('unexpected eth_call'); }
         case 'eth_maxPriorityFeePerGas': return hx(1000n);
         case 'eth_estimateGas': ch.estimes.push({ to: p[0].to, data: p[0].data }); return hx(200000);
@@ -119,6 +124,23 @@ async function verifier({ Slots, R, Reg }) {
     slotsAvant: { contrat: VIEUX, table: PRIZES, bloc: 150000 }, partsDuPot: true });
   const x2 = await r2.tour();
   v(x2.fait === true && ch2.estimes.some((x) => x.to === VIEUX && x.data === Reg.donneesSettleMany(['7'])), 'D: a spin left on the live Spin is still settled there');
+  /* D2 (review M-2): the V3 window (8000 blocks) — a spin 5000 blocks old, found after a restart by slices of at most 999 blocks, is settled;
+   *   with the live 256-block window the same spin is lost; the live Spin given as slotsAvant keeps 256 */
+  const long = async (fen) => {
+    const ch = faire(new Map([[V3, tb(1)], [VIEUX, 10n ** 9n]]));
+    ch.spin(V3, 11, ch.tete - 5000, graine(11, (p) => p === 3));
+    ch.spin(V3, 12, ch.tete - 4000, graine(12, (p) => p === 0));
+    const rr = Reg.creerRegleur({ cle: CLE, contrat: V3, chainId: 8453, table: SHARES.map(String), blocDeploiement: 150000, rpc: ch.rpc, maintenant: () => 1_000_000, msParBloc: 200,
+      slotsAvant: { contrat: VIEUX, table: PRIZES, bloc: 150000 }, partsDuPot: true, ...(fen ? { fenetreSlots: fen } : {}) });
+    const x = await rr.tour();
+    return { x, ch, etat: rr.etat() };
+  };
+  const L8 = await long(8000);
+  v(L8.x.fait === true && L8.ch.estimes.some((x) => x.to === V3 && x.data === Reg.donneesSettleMany(['11', '12'])), 'D2: an 8000-block window: spins 5000 and 4000 blocks old settled in ascending id (' + JSON.stringify({ fait: L8.x.fait, ids: L8.x.ids, pourquoi: L8.x.pourquoi }) + ')');
+  v(L8.ch.plages.length >= 8 && Math.max(...L8.ch.plages) <= 999, 'D2: the window is read back by slices of at most 999 blocks (' + L8.ch.plages.length + ' slices)');
+  v(L8.etat.contrats.slots.fenetre === 8000, 'D2: etat() says the window');
+  const L2 = await long(null);
+  v(!(L2.x.fait === true && L2.ch.estimes.some((x) => x.to === V3)), 'D2: with the live 256-block window the same spins are lost (not sent)');
   return e;
 }
 
@@ -144,8 +166,12 @@ const MUT = [
   ['rep', 'reponse: USDC net said on a TBLOCK prize', "prix === null || unite !== 'USDC' || typeof recu", 'prix === null || typeof recu'],
   ['rep', 'reponse: the action in USDC', "left: ' + fmt(somme) + U", "left: ' + fmt(somme) + ' USDC'"],
   ['rep', 'reponse: the share line skipped', '&& posees && ligne.part !== undefined) res =', '&& posees && false) res ='],
-  ['reg', 'keeper: parts flag dropped', 'const plan = Slots.planReglement({ spins, pot, table: tb, tete, parts });', 'const plan = Slots.planReglement({ spins, pot, table: tb, tete });'],
-  ['reg', 'keeper: parts always on', 'parts: partsDuPot === true };', 'parts: true };'],
+  ['reg', 'keeper: parts flag dropped', 'const plan = Slots.planReglement({ spins, pot, table: tb, tete, parts, fenetre: fen });', 'const plan = Slots.planReglement({ spins, pot, table: tb, tete, fenetre: fen });'],
+  ['reg', 'keeper: the V3 window ignored', "fen = x.fenetre || FENETRE;", 'fen = FENETRE;'],
+  ['reg', 'keeper: one getLogs over the whole window', 'const b = Math.min(tete, a + Slots.PLAGE_LOGS - 1);', 'const b = tete;'],
+  ['reg', 'keeper: the restart scan stays 300 blocks', 'const recul = Math.max(bornes.reculLogs, fen > FENETRE ? fen + Slots.DELAI_CIBLE + 40 : 0);', 'const recul = bornes.reculLogs;'],
+  ['plan', 'plan: the window param ignored', 'fin = t + BigInt(fenetre);', 'fin = t + BigInt(FENETRE);'],
+  ['reg', 'keeper: parts always on', 'parts: partsDuPot === true, fenetre: fenP };', 'parts: true, fenetre: fenP };'],
 ];
 let tues = 0;
 for (const [cle, nom, de, vers] of MUT) {

@@ -5972,7 +5972,7 @@ if (SPIN_V3) {
 const spinV3Servi = () => (SPIN_V3 && sondeSlotsV3.etat === 'OK' ? SPIN_V3 : null);
 /* the keeper settles V3 (its shares of the pot) as soon as a record exists — a spin there is only possible once V3 is deployed — and the
  *   live Spin as the earlier one (slotsAvant), so no spin played on either is lost at the switch. Without a record: the config below, unchanged. */
-const REGLEUR_SLOTS_V3 = SPIN_V3 ? { contrat: SPIN_V3.contrat, table: [...SPIN_V3.shareBps], blocDeploiement: SPIN_V3.bloc, partsDuPot: true,
+const REGLEUR_SLOTS_V3 = SPIN_V3 ? { contrat: SPIN_V3.contrat, table: [...SPIN_V3.shareBps], blocDeploiement: SPIN_V3.bloc, partsDuPot: true, fenetreSlots: SPIN_V3.fenetre,
   slotsAvant: SPIN_V3.avant ? { contrat: SPIN_V3.avant.contrat, table: [...SPIN_V3.avant.table], bloc: SPIN_V3.avant.bloc } : null } : {};
 /* 2026-10-24 (audit rolls-duels) : la MEME cle regle aussi chaque duel rejoint dans sa fenetre (settle, sinon le joueur qui a rejoint garde
  *   une option gratuite : regler s il gagne, laisser rembourser s il perd) et tire le pot du pass de chaque jour fini (closeDay / drawDay,
@@ -9595,7 +9595,8 @@ function traiterRequete(req, res) {
     if (v3S) {
       rendreS({ ok: true, etat: 'OUVERT', version: 3, contrat: v3S.contrat, bloc: v3S.bloc, routeur: v3S.routeur, usdc: v3S.usdc, tblock: v3S.tblock,
         prixSpin: v3S.spinPrice, devBps: v3S.devBps, potShareBps: v3S.potShareBps, shareBps: [...v3S.shareBps], esperancePart: { ...v3S.esperance },
-        fenetre: 256, delai: 2, contratAvant: v3S.avant ? v3S.avant.contrat : null,
+        /* review M-2: the V3 settle window is the contract's SETTLE_WINDOW() (read and compared by the probe), never the live Spin's 256 */
+        fenetre: v3S.fenetre, sweepIdleS: v3S.sweepIdleS, delai: 2, contratAvant: v3S.avant ? v3S.avant.contrat : null,
         regleur: (() => { const e = regleurSlots.etat(); return { etat: e.etat, adresse: e.adresse || null, msParBlocMesure: e.msParBlocMesure ?? null, dernierRegle: e.dernierRegle ? e.dernierRegle.a : null }; })() });
       return;
     }
