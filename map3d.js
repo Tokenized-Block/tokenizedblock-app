@@ -268,13 +268,16 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
   }
   /* ⛔ MESURE (Chrome, build 0072) : centrerSur visait la position ACTUELLE du block tire — mais il glisse vers 0,0,0,
    *    et la camera restait sur la vue d ensemble. Le centre de l univers se montre en visant l ORIGINE, de pres. */
-  function montrerOrigine() {
+  /* 2026-11-19 (Phil: the searched block was centred but a speck — a nearer block filled the screen): `proche` (a share of S, floored
+   *   above the 0.12 S hiding plane) brings the camera close to the centre so the block reads; without it, the overview distance as before */
+  function montrerOrigine(proche) {
     const { L, H } = taille();
     if (L <= 0 || H <= 0) return;
     cam.auto = false; cam.touchee = true;
     /* Phil : « centre de la map » = le MILIEU EXACT de l ecran (ox = oy = 0), et assez pres pour que le block se voie */
     /* ⛔ MESURE 0074 : a 0,08 S le block etait CACHE (la map masque tout block a moins de 0,12 S de la camera) */
-    const c = { yaw: cam.yaw, pitch: cam.pitch, dist: S * DIST_DEPART, ox: 0, oy: 0 };
+    const dist = Number.isFinite(proche) && proche > 0 ? S * Math.max(proche, ZC_MIN_PART * 1.6) : S * DIST_DEPART;
+    const c = { yaw: cam.yaw, pitch: cam.pitch, dist, ox: 0, oy: 0 };
     if (mouvementReduit) { Object.assign(cam, c); cam.cible = null; } else cam.cible = c;
   }
   function centrerSur(h) {
