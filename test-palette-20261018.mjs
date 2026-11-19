@@ -123,7 +123,9 @@ ok(/querySelectorAll\('\.navIn \.navB\[data-volet\]'\)/.test(pal) && /allerA\(e\
 ok(/querySelectorAll\('\.jeuBandeau \[data-jeu\]'\)/.test(pal) && /allerA\('missions'\)/.test(pal) && /\.click\(\)/.test(pal), 'les jeux sont LUS dans les tuiles du Game et ouverts par LA tuile (meme geste : defile + focus)');
 /* ⛔ un seul chemin : la palette ENVOIE par le formulaire du Chat, jamais bcExecuterTexte en direct */
 ok(/requestSubmit\(\)/.test(pal) && !/bcExecuterTexte\(/.test(pal), 'une commande envoyee passe par LE formulaire du Chat (requestSubmit : le meme gestionnaire submit) — aucun appel direct a bcExecuterTexte');
-ok(/bcEcrireModele\(/.test(pal) && /function bcEcrireModele\(/.test(html) && /b\.addEventListener\('click', \(\) => \{\n[^\n]*\n\s+if \(p\.cle === 'tasks'\)[^\n]*\n\s+bcEcrireModele\(p\);/.test(html),
+ok(/bcEcrireModele\(/.test(pal) && /function bcEcrireModele\(/.test(html) && /* 2026-11-19 (panel buttons): the click connects a wallet first when needed (bcConnecterAvant), then writes the model of the block
+   *   the button names (bcModeleDe) — still THE same bcEcrireModele, never a second writer */
+  /b\.addEventListener\('click', async \(\) => \{\n(?:[^\n]*\n){0,8}?\s+bcEcrireModele\(bcModeleDe\(p, b\)\);\n\s+\}\);/.test(html),
   'un modele a ajuster s ecrit par bcEcrireModele — la MEME fonction que les pre-commandes du Chat');
 ok(!/bcSigner|sendCalls|eth_sendTransaction|wallet_/.test(pal), 'RIEN NE SIGNE dans la palette : aucune signature, aucun envoi de transaction');
 ok(/\(e\.ctrlKey \|\| e\.metaKey\)/.test(pal) && /toLowerCase\(\) === 'k'/.test(pal), 'Ctrl+K et Cmd+K ouvrent la palette');

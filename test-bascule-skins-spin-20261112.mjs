@@ -161,7 +161,9 @@ const servis = new Set([...(SRV.match(/const SERVIS\s*=\s*\[([\s\S]*?)\];/) || [
 t('D the deploy page, the record, skins-spin.js and spin-actif.js are served', ['deployer-skins-spin.html', 'skins-spin-deploiement.js', 'skins-spin.js', 'spin-actif.js'].every((f) => servis.has(f)));
 t('D app.html mints on EP.SKINS_MINT (the check and the batch), never on EP.SKINS', (APP.match(/EP\.SKINS_MINT/g) || []).length === 2 && !/EP\.SKINS\b(?!_)/.test(APP));
 t('D app.html says the router part of a spin only when /api/slots serves devRouteur', /\+ \(j\.devRouteur && Number\(j\.devRouteur\.devBps\) > 0 \? ' That part is paid out in batches through the TBLOCK payment router: '/.test(APP));
-t('D holders.html: the three play sentences follow EP.SKINS_JOUE, the skin split is read on EP.SKINS_MINT', (HOL.match(/EP\.SKINS_JOUE \?/g) || []).length === 3 && /EP\.VIEW\.partJeu\(EP\.SKINS_MINT\)/.test(HOL));
+/* 2026-11-19 (Phil): the games row and the monthly row no longer switch on SKINS_JOUE (the games row gives the 2 December date; the monthly
+ *   row is gone) -> ONE play sentence follows EP.SKINS_JOUE: the TAM art and skins row */
+t('D holders.html: the play sentence follows EP.SKINS_JOUE, the skin split is read on EP.SKINS_MINT', (HOL.match(/EP\.SKINS_JOUE \?/g) || []).length === 1 && /EP\.VIEW\.partJeu\(EP\.SKINS_MINT\)/.test(HOL));
 for (const f of ['skins-spin.js', 'spin-actif.js', 'blockskins-actif.js', 'economie-pack.js', 'frais-risques.js', 'serveur-web.js', 'app.html', 'holders.html', 'slots-regleur.js', 'skins-spin-deploiement.js', 'deployer-skins-spin.html'])
   t('D ' + f + ' has no CR byte', !lire(f).includes('\r'));
 console.log(n - ko + '/' + n + (ko ? ' — RED' : ' — green'));

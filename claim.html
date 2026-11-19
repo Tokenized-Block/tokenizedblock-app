@@ -133,7 +133,7 @@ details.pli p{font-size:13px;color:var(--doux);line-height:1.55}
     <div id="garantie"></div>
   </div>
 
-  <div class="carte" id="cMois">
+  <div class="carte" id="cMois" hidden>
     <p class="titre">Monthly lock rewards</p>
     <p class="sous" style="margin-bottom:4px">Paid in wtCOIN and TBLOCK to the lockers who played, for each whole month their lock covers.</p>
     <div id="mois"></div>
@@ -282,6 +282,8 @@ function peindre() {
   }
   if (!L.wallet && ouvre[1]) mo.push(mk('p', 'ouvre', ouvre[1]));
   hm.replaceChildren(...mo);
+  /* Phil 2026-11-19 (« on fait que le weekly »): the monthly card shows only when this wallet can claim or close a month (an action is owed) */
+  $('cMois').hidden = !mo.some((x) => x && (x.tagName === 'BUTTON' || (x.querySelector && x.querySelector('button'))));
 
   /* 2026-11-14: the weeks of the weekly lock rewards (R2), claimed in one call */
   const he = [];

@@ -3848,7 +3848,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game563" hidden>Build <code>20261109-game563</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game564" hidden>Build <code>20261109-game564</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4432,7 +4432,7 @@ details[open] > summary::before{transform:rotate(90deg)}
            2026-10-24 (Phil : « fusionne le draw et le spin ») : elle mene a la carte Draws (les rouleaux + #slotsZone), focus sur Spin -->
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="slotsSpin" id="jbSlotsTuile" data-mots="slots slot machine spin three faces casino" hidden><b>Slots</b><i id="jbSlots">—</i><span id="jbSlotsTxt">three faces</span></button>
       <!-- Phil 2026-11-19: Game of Life is its own page; this tile is a LINK (no data-jeu: it is not a card of this screen) -->
-      <a class="jeuJeu" id="jbLifeTuile" href="/life-block/" style="text-decoration:none"><b>Game of Life</b><i>🧬</i><span>open the game</span></a>
+      <a class="jeuJeu" id="jbLifeTuile" href="/life-block/" style="text-decoration:none"><b>Game of Life Block</b><i>🧬</i><span>battle royale · open the game</span></a>
     </div>
     <p class="note" id="jeuEligible">Games count toward your holders vault eligibility from the week of 2 December; today a heart or a TAM art counts.</p>
     <!-- Phil 2026-10-18 : le journal du jour, les 10 derniers (/api/jeu/journal, peindreJournalJeu) ; cachee tant qu il n y a rien -->
@@ -29151,29 +29151,31 @@ document.addEventListener('click', (ev) => {
 /* 2026-10-11 (Phil : « une mise a jour et une meilleure explication de l app ») : la barre avait change (Market, Bridge, Tokenized) et
  *   l explication parlait encore de « My block » ; le panneau (Bank, Skins, S.I) n y etait pas. UNE etape par onglet, DANS L ORDRE de
  *   la barre (test-learn-suit-la-barre le verifie), puis le panneau. Que ce qui existe ; aucun pourcentage, aucune adresse. */
+/* 2026-11-19 (Phil: « fais une mise a jour de l ecrit … pour qu on capte mieux avec les mises a jour »): missions, the weekly pot, the
+ *   bridge / hub block and the Assets list are gone; the Game is Roll, Slots, Skins and the Game of Life; the holders vault is weekly. */
 const ETAPES = [
   { t: 'Map — every cube is a block', ic: 1,
-    d: 'Each cube is a real token on Base. The more its market is worth, the bigger the cube. Light beams are real buys, sales and transfers happening now. Every few minutes one block is drawn at random to sit at the centre — tap the text at the top to draw again.' },
+    d: 'Each cube is a real token on Base: the bigger its market, the bigger the cube. The light beams are real buys, sales and transfers happening now. Tap the text at the top to put another block at the centre.' },
   { t: 'Market — what is moving', ic: 6,
-    d: 'Every block with a live market, and the stocks Coinbase tokenized on Base, ranked by what is moving right now. Tap one to open it and buy or sell — your own wallet shows each step and you sign it.' },
-  { t: 'Create — make your own', ic: 0,
-    d: 'Pick a name and a symbol; its face and its brain are ready. For $5 in all (the 0.001 ETH birth fee, the rest in TBLOCK for the holders vault) it is born on Base, its tokens are minted to you, and its market opens.' },
-  { t: 'Game — missions, rolls and the weekly pot', ic: 3,
-    d: 'Blocks post missions here: hold the block, do the job, keep holding through the window, and the reward is yours. A heart or a TAM art mint is play for the holders vault this week, with the TBLOCK lock a heart asks for. Rolls are paid on their own contract.' },
+    d: 'The blocks with a live market and the Coinbase tokenized stocks on Base, ranked by what is moving now. Tap one to buy or sell: your wallet shows each step and you sign it.' },
+  { t: 'Create — make your own block', ic: 0,
+    d: 'Pick a name and a symbol: its face and its brain are ready. For $5 in all it is born on Base, its tokens are minted to you and its market opens. Then lock some TBLOCK (step 4): that is what makes your play count for the holders vault.' },
+  { t: 'Game — roll, spin, skins, Game of Life', ic: 3,
+    d: 'Roll: the next Base block draws a face, matching traits win. Slots: three blocks draw three faces. Skins: dress a block, resell it or auction it. The Game of Life opens its own page. Today a heart or a TAM art counts as play for the holders vault; from the week of 2 December the games count too.' },
   { t: 'Brain — what a block feels', ic: 9,
-    d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders; you watch it light up. Open its control panel to talk to it and trade. Switch S.I on and it proposes trades inside the limits you set — it never signs: you do.' },
-  { t: 'Wallet — your money stays yours', ic: 2,
-    d: 'See what you hold, send and receive, pair one of your blocks with another currency. Fund your wallet with a card through Coinbase, sell a block through its own market, or move value through a hub block — all here. Every action opens your own wallet: you check it, you sign. A small fee is included in each trade and shown before you sign.' },
+    d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders. Open its control panel to talk to it and trade; switch S.I on and it proposes trades inside your limits — it never signs: you do.' },
+  { t: 'Wallet — the holders vault, cash in, the bank', ic: 2,
+    d: 'Holders: lock TBLOCK, see your play this week and claim from the holders vault when a week closes. Cash in: fund your wallet with a card through Coinbase. Bank: lend or borrow on Morpho. Every action opens your own wallet: you check it, you sign.' },
   { t: 'Feed — what just happened', ic: 4,
-    d: 'Everything happening to blocks on Base, live and read from the chain: births, buys, sales, sends and messages — and what each brain notices.' },
+    d: 'Everything happening to blocks on Base, read live from the chain: births, buys, sales, sends and messages — and what each brain notices.' },
   { t: 'Blocks — the biggest, by stage', ic: 8,
     d: 'The biggest blocks first, then every block by stage, from Monument down to Seed. Tap one to open its page, its brain and its market.' },
-  { t: 'Tokenized — stocks, lending, your own tokens', ic: 5,
-    d: 'Borrow USDC against a Coinbase tokenized stock you hold, or lend USDC: it runs on Morpho, a lending protocol already live on Base, and your wallet signs each step. Or mint a new block named after a token that already exists — the original is never touched. Coinbase issues the tokenized stocks; they are not offered to US persons.' },
+  { t: 'Tokenized — stocks and lending', ic: 5,
+    d: 'Borrow USDC against a Coinbase tokenized stock you hold, or lend USDC: it runs on Morpho, a lending protocol already live on Base, and your wallet signs each step. Or make a block named after a token that already exists — the original is never touched. Coinbase issues the tokenized stocks; they are not offered to US persons.' },
   { t: 'TAM — math art drawn by the brain', ic: 9,
-    d: 'The brain combines known mathematical systems (strange attractors, fractals, the golden angle) into a checked drawing you can explore for free, and mint on Base for 5 USDC.' },
+    d: 'The brain combines known mathematical systems (strange attractors, fractals, the golden angle) into a drawing you can explore for free, and mint on Base for 5 USDC. A TAM art bought in the app counts as play for the holders vault.' },
   { t: 'Skins — dress your block', ic: 7,
-    d: 'In the control panel, tap + to try skins on. Buy one for ' + SKIN_MINT_TEXTE + ' and it is yours on chain, bound to that block: its brain wears it, your wallet can show it, and you can sell it or auction it on the skins market.' },
+    d: 'In the control panel, tap + to try skins on. Mint one for ' + SKIN_MINT_TEXTE + ' and it is yours on chain, bound to that block. Resell it at a fixed price or in an auction, in ETH, USDC or a tokenized stock.' },
 ];
 
 function peindreLearn() {
@@ -33389,10 +33391,10 @@ async function peindreLock(hote, { offre = false } = {}) {
     const pli = el('details', 'wPli hvPli', null); pli.append(el('summary', 'note', 'How it works'));
     /* 2026-11-12: the live Hearts and holders vault read the LOCK (activeLockedOf); the holders' channel still reads the wallet balance
      *   (/api/tblock/hold). The monthly lock rewards (EP.REWARDS) pay the whole months a lock covers, for the months its holder played. */
-    pli.append(el('p', 'sous', 'Locking earns community points, and monthly lock rewards for each whole month your lock covers and you play in. Hearts ♥ and holders vault claims count your lock. To leave: request the withdrawal (points and rewards stop at once); you take it all back ' + LK.RETRAIT_JOURS + ' days after the request, or at the lock date if that is later.'));
+    pli.append(el('p', 'sous', 'Locking earns community points. Hearts ♥ and holders vault claims count your lock. To leave: request the withdrawal (points and rewards stop at once); you take it all back ' + LK.RETRAIT_JOURS + ' days after the request, or at the lock date if that is later.'));
     pli.append(el('p', 'note', 'Locked TBLOCK cannot be sold until the date, then the ' + LK.RETRAIT_JOURS + '-day withdrawal period.'),
       el('p', 'note', 'Community points: 1 a day per 100,000 TBLOCK, ×1.25 from 30 days, ×1.5 from 90, ×2 from 1 year. Points decide your share of the community drop, a separate distribution coming soon; the weekly player budget follows what you put in.'
-        + (EP.REWARDS ? ' Monthly lock rewards are paid for the months you play in (a heart or a TAM art mint).' : '') + ' No rate is promised.'));
+        + ' No rate is promised.'));
     const t0c = Math.floor(Date.now() / 1000), R7 = LK.RETRAIT_JOURS * 86400;
     let suggestionLock = null; /* 2026-11-14: the top-up the margin line suggests, offered as the form's amount */
     if (locked > 0n) {
@@ -33478,7 +33480,7 @@ async function peindreLock(hote, { offre = false } = {}) {
     const [R, H] = await Promise.all([EP.REWARDS ? peindreRecompensesLock(hote, { moi, locked, active, unlockAt, requestedAt, el, dire, pli, perime: autreWallet }) : null,
       LW.WEEKLY ? peindreRecompensesHebdo(hote, { moi, locked, active, unlockAt, requestedAt, el, dire, relire, perime: autreWallet }).catch(() => null) : null]);
     if (autreWallet()) return;
-    const durees = EP.REWARDS ? [...new Set([...LK.DUREES_JOURS, EP.MOIS_MIN_JOURS])].sort((x, y) => x - y) : LK.DUREES_JOURS;
+    const durees = EP.REWARDS && !MENSUEL_RETIRE ? [...new Set([...LK.DUREES_JOURS, EP.MOIS_MIN_JOURS])].sort((x, y) => x - y) : LK.DUREES_JOURS;
     /* the whole months each duration earns, READ from the rewards contract (rewardEpochsFor) for the date the lock would have */
     const moisPour = new Map();
     const finPour = (j, t0) => Math.max(t0 + j * 86400 + LK.MARGE_SECONDES, Number(unlockAt) > t0 && locked > 0n && requestedAt === 0n ? Number(unlockAt) : 0);
@@ -33495,7 +33497,7 @@ async function peindreLock(hote, { offre = false } = {}) {
       a.setAttribute('aria-label', 'Claim ' + R.texte + ' — opens the claim page');
       suite.append(a);
     }
-    if (!principal && R && R.inscrit === false) {
+    if (!MENSUEL_RETIRE && !principal && R && R.inscrit === false) {
       principal = 'enroll';
       const b = el('button', 'bouton', 'Join monthly rewards'); b.type = 'button'; b.id = 'wLockEnroll';
       b.addEventListener('click', async () => {
@@ -33611,6 +33613,8 @@ async function peindreLock(hote, { offre = false } = {}) {
  *   closed month (claimable), and the rate the LAST CLOSED month paid (pot / played weight, labelled as past — never a promise).
  *   game386: it reads and BUILDS the box; the lock card puts it in place and turns "not enrolled" and "something to claim" into its one
  *   primary action (Join monthly rewards / Claim -> claim.html). Returns null when the read is for a wallet no longer shown. */
+/* Phil 2026-11-19: « retire Monthly lock rewards, on fait que le weekly » — no enroll, no explanation; a month still owed stays claimable */
+const MENSUEL_RETIRE = true;
 async function peindreRecompensesLock(hote, { moi, locked, active, unlockAt, requestedAt, el, dire, pli = null, perime = null }) {
   const lit = async (v) => EP.word(await rpc('eth_call', [{ to: v.to, data: v.data }, 'latest']));
   const quand = (s) => new Date(Number(s) * 1000).toISOString().slice(0, 10);
@@ -33671,9 +33675,11 @@ async function peindreRecompensesLock(hote, { moi, locked, active, unlockAt, req
       /* game386: the Claim itself is the card's primary action, on claim.html (it sends the same claim, month by month) */
       if (aPayer.length) { R.aPayer = aPayer; R.texte = texte; }
     }
-    (pli || box).append(el('p', 'note', 'Each month pays the whole months a lock covers, ' + EP.MOIS_MIN_JOURS + ' days minimum to be sure of one, and only to the holders who played in it. The rewards are what is deposited in the rewards contract (anyone can add wtCOIN or TBLOCK); an amount is never promised.'));
+    if (typeof MENSUEL_RETIRE === 'undefined' || !MENSUEL_RETIRE || R.aPayer.length) (pli || box).append(el('p', 'note', 'Each month pays the whole months a lock covers, ' + EP.MOIS_MIN_JOURS + ' days minimum to be sure of one, and only to the holders who played in it. The rewards are what is deposited in the rewards contract (anyone can add wtCOIN or TBLOCK); an amount is never promised.'));
   } catch (_) { ligne('Monthly lock rewards', 'not read just now'); }
   if (String(compte || '').toLowerCase() !== moi || (perime && perime())) return null; /* lot 378: read for the previous wallet */
+  /* Phil 2026-11-19 (« on fait que le weekly »): the monthly box is shown only to a wallet that has a closed month to claim */
+  if (typeof MENSUEL_RETIRE !== 'undefined' && MENSUEL_RETIRE && !R.aPayer.length) box.hidden = true; /* typeof: the benches run this function alone */
   return R;
 }
 /* ── 2026-11-14: the WEEKLY lock rewards (TBlockLockRewardsWeekly, LW.WEEKLY) inside the lock card, ABOVE the monthly box. All read on
