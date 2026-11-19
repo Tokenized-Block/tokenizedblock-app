@@ -88,7 +88,7 @@ for (const [f, min, temoin] of PAGES) {
 /* the scan sees the kind of text Phil flagged: put his line back into a copy of holders.html, the scan turns red */
 {
   const H = lire('holders.html');
-  const ancre = "['🎰', 'Games (Roll, Slots, Skins, Game of Life)', "; /* 2026-11-19: a perk row that exists in the live page */
+  const ancre = "['🎰', 'Games (Roll, Slots, Skins, Game of Life Block)', "; /* 2026-11-19: a perk row that exists in the live page */
   const i = H.indexOf(ancre);
   const mutant = i < 0 ? H.replace('</body>', "<script>const x = ['Vault v2: more from $100 locked', 'written, under review and fork test — not deployed'];</script></body>")
     : H.slice(0, i) + "['🏦', 'Vault v2: more from $100 locked', 'written, under review and fork test — not deployed', " + H.slice(i + ancre.length);

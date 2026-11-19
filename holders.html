@@ -134,6 +134,7 @@ input{width:100%;background:var(--bg2);color:var(--fg);border:1px solid var(--li
 /* 2026-11-12 (the economy pack is live): the perks read the live contracts (economie-pack.js: Hearts, the router's games, the vault, the
  *   lock rewards) on Base, straight from this page; nothing here is typed */
 import * as EP from './economie-pack.js';
+import { PHRASE_JEUX } from './v3-live.js'; /* 2026-11-19: what counts, one source */
 import { displayShort } from './frais-creation.js'; /* the one shortener: a fee wallet address is never displayed */
 import { lignesBoard, lignesCompte } from './coeurs-vue.js'; /* game346: the hearts board and this wallet's hearts */
 import * as LK from './lock.js';
@@ -237,8 +238,8 @@ function peindrePerks() {
       : ['♥', 'Heart a block', 'its price and its minimum are read from the hearts contract', '—', null, false, NONLU],
     R ? ['🎨', 'TAM art and skins', 'a TAM art mint is ' + usdc(R.prixTam) + ', a skin ' + usdc(R.prixSkin) + ', paid through the TBLOCK payment router: ' + (R.devTam === R.devSkin ? pc(R.devTam) : pc(R.devTam) + ' (TAM art) or ' + pc(R.devSkin) + ' (skins)') + ' stays USDC for the dev wallet, the rest buys TBLOCK for the holders vault; ' + (EP.SKINS_JOUE ? 'each mint counts as play' : 'a TAM art mint counts as play, a skin mint does not'), 'open to all', null, false, '<span class="st ok">OPEN</span>']
       : ['🎨', 'TAM art and skins', 'paid through the TBLOCK payment router; prices read from their contracts', 'open to all', null, false, NONLU],
-    /* Phil 2026-11-19: Roll, Slots, Skins, Game of Life; they count for the holders vault from the week of 2 December (vault V3) */
-    ['🎰', 'Games (Roll, Slots, Skins, Game of Life)', 'open to everyone. Today a heart or a TAM art counts as play for the holders vault; from the week of 2 December the games count too', 'open to all', null, false, '<span class="st ok">OPEN</span>'],
+    /* Phil 2026-11-19: Roll, Slots, Skins, Game of Life Block; what counts comes from v3-live.js (flips with the V3 switch) */
+    ['🎰', 'Games (Roll, Slots, Skins, Game of Life Block)', 'open to everyone. ' + PHRASE_JEUX, 'open to all', null, false, '<span class="st ok">OPEN</span>'],
     R ? ['🏦', 'Holders vault, every week', R.vault || 'its rules are read from the vault contract', besoin(R), l != null && l >= R.minHold && etat.unlockAt != null && Number(etat.unlockAt) >= Date.now() / 1000 + 7 * 86400, l != null, null]
       : ['🏦', 'Holders vault, every week', 'its rules are read from the vault contract', '—', null, false, NONLU],
     /* Phil 2026-11-19: « on fait que le weekly » — the monthly lock rewards row is gone; one weekly holders vault */

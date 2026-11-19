@@ -120,7 +120,7 @@ vu(hits.length === 0, 'C app.html : aucun prix de skin tape dans les textes serv
 /* 2026-10-26 : 5 — la section Skins de l onglet Market porte aussi le titre et le bouton Mint (memes spans, meme remplissage) */
 /* 2026-11-19 : 7 — the holders-vault line under the Game buttons (#jourSkinVault) and How it works tile 01 name the skin by its price span too */
 /* 2026-11-19 (Phil: "$1" like TAM's "$5"): the spans read "$" + the price of the deployed record (SKIN_MINT_USDC), never a typed price */
-vu((appCode.match(/<span class="skinPrix"><\/span>/g) || []).length === 8 && /for \(const e of document\.querySelectorAll\('\.skinPrix'\)\) e\.textContent = '\$' \+ EP\.usdcTexte\(SKIN_MINT_USDC\);/.test(appCode),
+vu((appCode.match(/<span class="skinPrix"><\/span>/g) || []).length === 6 /* 2026-11-19: the two vault lines now read PHRASE_JEUX (no skin price inside) */ && /for \(const e of document\.querySelectorAll\('\.skinPrix'\)\) e\.textContent = '\$' \+ EP\.usdcTexte\(SKIN_MINT_USDC\);/.test(appCode),
   'C les <span class="skinPrix"> (vides dans le HTML) sont remplis depuis SKIN_MINT_USDC, l enregistrement du contrat deploye');
 vu(/import \{[^}]*\bSKIN_MINT_TEXTE\b[^}]*\} from '\.\/blockskins\.js';/.test(app), 'C app.html importe SKIN_MINT_TEXTE de blockskins.js');
 const achat = corps('async function bcAcheterSkin(');

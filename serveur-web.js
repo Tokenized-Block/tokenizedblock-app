@@ -6661,7 +6661,7 @@ const SERVIS = [
    * two-signature record economie-v2-deploiement.js is deliberately NOT served any more, so no page can offer it. */
   'economie.js', 'economie-deploiement.js', 'deployer-economie.html', 'create-vault-tip.js', 'relais-rpc.js', 'etat-naissance.js', 'coffre-paye.js', 'carte-naissance.js', 'coeurs-vue.js', 'coeurs-fil.js', 'lock.js', 'lock-deploiement.js', 'deployer-lock.html', 'deployer-economie-v2.html', 'economie-v2-pack-deploiement.js', 'pack-economie-v2.js', 'points-vue.js', 'points.js',
   /* 2026-11-12: the economy pack is live: its deployment record (generated from the six receipts) and the page module that reads it */
-  'economie-v2-pack-deploye.js', 'economie-pack.js',
+  'economie-v2-pack-deploye.js', 'economie-pack.js', 'v3-live.js',
   /* 2026-11-12 (Phil): the 1 USDC Skins and the Spin whose dev share goes through the router — the deploy page (noindex, no link), its
    *   record (generated, adresse null until noted), the pure module (record -> transactions, checks, what the app may follow), and the
    *   served-Spin choice imported by the fees page. ⛔ absent here = 404 = a dead page */

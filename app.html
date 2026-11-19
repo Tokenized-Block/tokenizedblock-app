@@ -3848,7 +3848,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game564" hidden>Build <code>20261109-game564</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game565" hidden>Build <code>20261109-game565</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4434,7 +4434,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- Phil 2026-11-19: Game of Life is its own page; this tile is a LINK (no data-jeu: it is not a card of this screen) -->
       <a class="jeuJeu" id="jbLifeTuile" href="/life-block/" style="text-decoration:none"><b>Game of Life Block</b><i>🧬</i><span>battle royale · open the game</span></a>
     </div>
-    <p class="note" id="jeuEligible">Games count toward your holders vault eligibility from the week of 2 December; today a heart or a TAM art counts.</p>
+    <p class="note" id="jeuEligible"></p>
     <!-- Phil 2026-10-18 : le journal du jour, les 10 derniers (/api/jeu/journal, peindreJournalJeu) ; cachee tant qu il n y a rien -->
     <div class="carte" id="journalCarte" hidden>
       <span class="jeuKick">Today</span>
@@ -4613,7 +4613,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- 2026-11-19 (Phil): the ONE line next to the skin button. True today: TBlockVaultV2 counts hearts burned and TAM art bought through the
            router, for a wallet with the lock a heart asks for; the 1 USDC skin is not in V2's list (EP.SKINS_JOUE false). The V3 vault that
            counts it is PLANNED for the week of Wednesday 2026-12-02 and not deployed: said "planned", never "live". The price is the span. -->
-      <p class="note" id="jourSkinVault" style="margin:4px 0 0">Holders vault this week: hearts and TAM art count, with the TBLOCK lock a heart asks for. The <span class="skinPrix"></span> skin counts from the new holders vault, planned to start the week of 2 December.</p>
+      <p class="note phraseJeux" id="jourSkinVault" style="margin:4px 0 0"></p>
       <!-- 2026-10-24 (revue adverse) : la ligne d etat de CETTE rangee — Week pass, Add to this week's pot, Claim my share, Close the pot
            (avant : #rollsEtat, sous la rangee du Roll, ~1 000 px plus haut) ; puis celle du pot des pass (#jourPassEtat, son bouton est ici) -->
       <p class="note" id="potEtat" style="margin:6px 0 0" hidden></p>
@@ -4768,11 +4768,11 @@ details[open] > summary::before{transform:rotate(90deg)}
         <!-- 2026-11-19 (Phil): tile 01 is the holders vault (was THE TICKET); tile 02 keeps the older TicketPot's CLAIM path for shares already signed -->
         <p class="sous" id="tirSous" style="margin:6px 0 0">Your play this week counts for the holders vault: hearts and TAM art, with the TBLOCK lock a heart asks for.</p>
         <div class="jeuGrille">
-          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>A heart, or a TAM art bought in the app, is play for the holders vault this week — for a wallet with the TBLOCK lock a heart asks for. After the week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders. The <span class="skinPrix"></span> skin is not counted yet: it counts from the new holders vault, planned to start the week of 2 December.</p></div>
+          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for. After the week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders. <span class="phraseJeux"></span></p></div>
           <div class="jeuTuile"><b>02 · THE WEEK'S POT</b><p>The older weekly pot (TicketPot): a share already signed for you by the verifier wallet is still claimed here, from your own wallet, until its claim window ends.</p></div>
           <div class="jeuTuile"><b>03 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC and a winning score pays from the roll pot the prize set by the current rules (read live); the UNIT creator can change them for later rolls — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
           <div class="jeuTuile"><b>04 · MISSIONS</b><p>Anyone posts a task and locks its reward. A wallet that holds the block — and today has $10 of verified play, a skin minted or held, or a Week pass (the server checks it) — does it, a person or an AI agent, and the chain proves it. Doer 90%, community earn pool 7%, TokenizedBlock 3%.</p></div>
-          <div class="jeuTuile"><b>05 · SKINS</b><p>Mint a skin for your block, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). A skin minted or held also opens that day's tasks; it is play for the holders vault only from the new holders vault, planned to start the week of 2 December.</p></div>
+          <div class="jeuTuile"><b>05 · SKINS</b><p>Mint a skin for your block, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). <span class="phraseJeux"></span></p></div>
           <!-- DUELS : la regle, et « opens with its contract » tant que le contrat n est pas servi (peindreDuels remplace la derniere phrase) -->
           <div class="jeuTuile"><b>06 · DUELS</b><p>Two wallets — a person, or a block's brain proposing to its owner — stake the same in USDC or an admitted tokenized stock. Each plays a new random block face; the block 2 blocks after the join draws its face; the most traits in common out of 5 wins 90% of the pot, 7% goes to the community reward pool, 3% to TokenizedBlock. A tie refunds both, no fee. <span id="regleDuelsFenetre">Not accepted in time, or not settled within 256 blocks: refunded in full.</span> <span id="regleDuelsEtat">Coming soon.</span></p></div>
         </div>
@@ -5580,6 +5580,7 @@ import { confirmerBridgeStub, planBridgeFeeSkim, buildBridgeFeeCall, lireBridgeB
 import { recordPropose, recordPay, recordJournalHook, feeAlreadyRecognized, phraseOptionA, mayUseX402, assertNoDoubleChargeWithBridge, listX402Events } from './x402-pay.js';
 import { repartitionFrappe, TBLOCK_TEST_ANCIEN as TBLOCK, TBLOCK as TBLOCK_REEL, estJetonMasque, TBGAS, SUPPLY_FIXE, DECIMALES_FIXES, HOOK_PREVU, HOOK_V2, HOOK_V3, HOOK_V4, HOOK_V5, HOOK_V6, HOOK_V7, HOOK_V8, HOOK_V9, HOOK_7030_ACTIF, estHook7030, fraisHookBps, OPTIONS_LANCEMENT, estHookDeNaissance, estNotreHook, hookCourant, hookDeploye, hookV3Deploye, hookV8Deploye, blockPorteLeLabel, HOOKS_PAIENT_DEJA_A6CF } from './tokenomics.js'; /* game354: in this file TBLOCK = the OLD test token, only to read its LEGACY pools (never shown as "TBLOCK"); the real TBLOCK is tokenomics.TBLOCK */
 import * as ECO from './economie.js'; /* holders economy, FIRST contracts: their hearts stay counted, their past vault weeks stay claimable */
+import { PHRASE_JEUX } from './v3-live.js'; /* 2026-11-19: what counts as play, one source (flips with the V3 switch) */
 import * as EP from './economie-pack.js'; /* 2026-11-12: the live economy pack — Hearts, the payment router, TAM art, Skins, the vault, the lock rewards */
 /* 2026-11-19: the Week pass window (passWindow, seconds) of the BlockRolls sheet — said on the pass tile and before a pass is bought */
 import { BLOCKROLLS_DEPLOIEMENT as BR_FICHE } from './blockrolls-deploiement.js';
@@ -29161,7 +29162,7 @@ const ETAPES = [
   { t: 'Create — make your own block', ic: 0,
     d: 'Pick a name and a symbol: its face and its brain are ready. For $5 in all it is born on Base, its tokens are minted to you and its market opens. Then lock some TBLOCK (step 4): that is what makes your play count for the holders vault.' },
   { t: 'Game — roll, spin, skins, Game of Life', ic: 3,
-    d: 'Roll: the next Base block draws a face, matching traits win. Slots: three blocks draw three faces. Skins: dress a block, resell it or auction it. The Game of Life opens its own page. Today a heart or a TAM art counts as play for the holders vault; from the week of 2 December the games count too.' },
+    d: 'Roll: the next Base block draws a face, matching traits win. Slots: three blocks draw three faces. Skins: dress a block, resell it or auction it. The Game of Life Block opens its own page. ' + PHRASE_JEUX },
   { t: 'Brain — what a block feels', ic: 9,
     d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders. Open its control panel to talk to it and trade; switch S.I on and it proposes trades inside your limits — it never signs: you do.' },
   { t: 'Wallet — the holders vault, cash in, the bank', ic: 2,
@@ -29178,6 +29179,8 @@ const ETAPES = [
     d: 'In the control panel, tap + to try skins on. Mint one for ' + SKIN_MINT_TEXTE + ' and it is yours on chain, bound to that block. Resell it at a fixed price or in an auction, in ETH, USDC or a tokenized stock.' },
 ];
 
+/* the line under the Game strip (Phil 2026-11-19): what counts as play, from the one source */
+for (const je of document.querySelectorAll('#jeuEligible, .phraseJeux')) je.textContent = PHRASE_JEUX;
 function peindreLearn() {
   $('#lEtapes').innerHTML = ETAPES.map((s) => '<div class="etape"><div class="etapeIc">'
     + iconeEtape(s.ic) + '</div><div style="min-width:0"><p class="etapeT">' + enTexte(s.t) + '</p>'
@@ -31488,7 +31491,7 @@ async function bcCommandeGame() {
   /* ⛔ 2026-11-19 (Phil: "there is still the mention of ticket, change it"): the same words as the Game tab — the holders vault, read on chain
    *   (lireJeuVault: playOf of the week + the lock), then the day credit that opens tasks (the server's rule, unchanged). No ticket. */
   const jv = await lireJeuVault(moi);
-  bcEtape(m, jv.semaine + ' The ' + SKIN_MINT_TEXTE + ' skin counts from the new holders vault, planned to start the week of 2 December.');
+  bcEtape(m, jv.semaine + ' ' + PHRASE_JEUX);
   if (moi) {
     bcEtape(m, jv.jeu + (jv.verrou ? ' ' + jv.verrou : ''));
     const w = (t.jour.wallets || []).find((x) => String(x.adresse).toLowerCase() === moi), seuil = Number(t.seuilVolumeUsd) || 10, fait = w ? Number(w.volumeUsd) : 0;
@@ -34488,7 +34491,7 @@ async function peindreVaultWallet() {
     bp.append(HV.etapes(document, HV.etapesPaiement({ wallet: pour, locked: w ? w.locked : 0n, need, unlockAt: w ? w.unlockAt : 0n, minCommit: regle ? regle.MIN_COMMIT : null,
       maintenant, mien: w ? w.mien : 0n, finSemaine: fin, semaineNo: ep, accesUsd: regle ? regle.ACCESS_USD : null, fmt: EP.fmt, fenetreJours: regle ? Math.round(Number(regle.CLAIM_WINDOW) / 86400) : null }), 'How you get paid'));
     const bj = bloc('hvJeu', 'play');
-    bj.append(mk('p', 'hvTitreBloc', 'Play this week'), mk('p', 'hvDetail', 'counts now: hearts and TAM art · coming with the new holders vault: the $1 skin and Game of Life entries from 2 December, then rolls, the Week pass and slots'));
+    bj.append(mk('p', 'hvTitreBloc', 'Play this week'), mk('p', 'hvDetail', PHRASE_JEUX));
     const rang = (cle, k, v, p, txt) => { const d = mk('div', 'hvRang'); d.dataset.l = cle; d.append(tete(k, v), HV.barre(document, { pct: p, role: 'meter', etiquette: k, texte: txt })); bj.append(d); };
     if (w) rang('play-mine', 'You', EP.fmt(w.mien) + ' TBLOCK', HV.pct(w.mien, jeu), EP.fmt(w.mien) + ' TBLOCK, ' + HV.pct(w.mien, jeu) + '% of this week’s play');
     rang('play-all', 'All players', EP.fmt(jeu) + ' TBLOCK' + (joueurs === null ? '' : ' · ' + joueurs + (joueurs === 1 ? ' wallet' : ' wallets') + ' gave a heart'), jeu > 0n ? 100 : 0, EP.fmt(jeu) + ' TBLOCK in all this week');

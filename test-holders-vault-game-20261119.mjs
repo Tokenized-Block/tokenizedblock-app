@@ -33,11 +33,16 @@ const EP = await import(pathToFileURL(path.join(ICI, 'economie-pack.js')).href);
 /* (1) the skin button and its line */
 ok(/<button type="button" class="bouton sec" id="jourSkin">Skin · <span class="skinPrix"><\/span><\/button>/.test(app), 'skin button = "Skin · <price>" only');
 ok(iG > 0 && carte.length > 5000 && !/today's ticket/.test(carte), 'no "today\'s ticket" left in the Game tab');
-const ligne = (app.match(/<p class="note" id="jourSkinVault"[^>]*>([\s\S]*?)<\/p>/) || [])[1] || '';
-ok(/hearts and TAM art count, with the TBLOCK lock a heart asks for/.test(ligne), 'the skin line says what counts this week (hearts + TAM art, with the lock)');
-/* the V3 vault is said without a version tag on screen (test-copy-sans-jargon-375: no "V3" a visitor reads) */
-ok(/The <span class="skinPrix"><\/span> skin counts from the new holders vault, planned to start the week of 2 December\./.test(ligne), 'the skin line says the skin counts from the new (V3) vault, planned (week of 2 Dec)');
-ok(!/\blive\b|deployed|today's ticket|entr(y|ies)|\bV\d/i.test(ligne), 'the skin line never says the new vault is live, has no version tag, no tickets or entries');
+/* 2026-11-19 (Phil: "write it once, as if already live"): the line is filled from ONE source, v3-live.js PHRASE_JEUX, which flips with
+ *   the V3 switch (V3_LIVE). Before the switch it says the live truth (hearts + TAM art); after, every game. Never a date. */
+const ligneM = (app.match(/<p class="note phraseJeux" id="jourSkinVault"[^>]*>([\s\S]*?)<\/p>/) || []);
+ok(ligneM.length === 2 && ligneM[1] === '' && /for \(const je of document\.querySelectorAll\('#jeuEligible, \.phraseJeux'\)\) je\.textContent = PHRASE_JEUX;/.test(app),
+  'the skin line is empty in the HTML and filled from PHRASE_JEUX (one source)');
+const V3L = await import(pathToFileURL(path.join(ICI, 'v3-live.js')).href);
+const ligne = V3L.PHRASE_JEUX;
+ok(V3L.V3_LIVE ? /Game of Life Block/.test(ligne) && /skin/.test(ligne) : /a heart or a TAM art counts/.test(ligne), 'the sentence matches the switch (before: hearts + TAM art; after: every game, Game of Life Block included)');
+ok(!/December|\b20\d\d\b/.test(ligne), 'no date in the sentence (Phil 2026-11-19)');
+ok(!/deployed|today's ticket|entr(y|ies)|\bV\d/i.test(ligne.replace('Game of Life Block entry', '')), 'no version tag, no tickets, no "deployed"');
 const iSkin = app.indexOf('id="jourSkin"'), iLigne = app.indexOf('id="jourSkinVault"'), iCarteFin = app.indexOf('<div class="carte" id="brainJeuCarte">');
 ok(iSkin > 0 && iLigne > iSkin && iLigne < iCarteFin, 'the line sits right after the skin button row, in the same card');
 

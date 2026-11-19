@@ -12,6 +12,7 @@
 // from a server read of this wallet's TBLOCK transfer to the vault after the block's creation).
 import { selecteur, poolId } from './pool.js';
 import { lireEtatLancement } from './lancement-guide.js';
+import { JEUX_COURT } from './v3-live.js'; /* 2026-11-19: what counts, one source */
 
 export const ETH0 = '0x0000000000000000000000000000000000000000';
 export const PERMIT2 = '0x000000000022d473030f116ddee9f6b43ac78ba3';
@@ -63,7 +64,7 @@ export function modeleEtapes(bloc = null, hook = HOOK_7030) {
 /** the 4 true things step 4 says (owner 2026-11-19: "only what is true") */
 export const LOCK_DIT = Object.freeze([
   'It is the TBLOCK lock that hearts ♥ ask for.',
-  'It is what makes your play count for the holders vault (hearts and TAM art today).',
+  'It is what makes your play count for the holders vault (' + JEUX_COURT + ').',
   '7 days minimum.',
   'The lock contract has no owner: only you take it back.',
 ]);

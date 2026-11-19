@@ -61,7 +61,7 @@ t('Create: no separate lock line or button any more; the lock is step 4 of the c
   && /onLock: LK\.LOCK \? ouvrirLockCreate : null/.test(APP) && APP.includes('if (LK.LOCK) etapes.push(etapeLock(etatEtapeLock({ compte: null }), LK.LOCK));'));
 const DIT = NAISS.slice(NAISS.indexOf('export const LOCK_DIT'), NAISS.indexOf(']);', NAISS.indexOf('export const LOCK_DIT')));
 t('Create step 4 says what the lock gives and who can take it back, no perk promised',
-  DIT.includes("'It is the TBLOCK lock that hearts ♥ ask for.'") && DIT.includes("'It is what makes your play count for the holders vault (hearts and TAM art today).'")
+  DIT.includes("'It is the TBLOCK lock that hearts ♥ ask for.'") && DIT.includes("'It is what makes your play count for the holders vault (' + JEUX_COURT + ').'") /* 2026-11-19: one source, v3-live.js */
   && DIT.includes("'7 days minimum.'") && DIT.includes("'The lock contract has no owner: only you take it back.'") && !/points|reward|earn|%/i.test(DIT));
 t('Swap UNIT card is gone', !APP.includes('id="unitCarte"') && !APP.includes('<span class="jeuKick">Game · Swap UNIT'));
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
