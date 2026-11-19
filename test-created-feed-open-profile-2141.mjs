@@ -14,7 +14,7 @@ const html = readFileSync(new URL('./app.html', import.meta.url), 'utf8');
 assert.match(html, /data-build="[\w-]+"/);
 assert.doesNotMatch(html, /Launch hooked V8/);
 /* 2026-10-02 (fondateur) : la ligne dit « ARMY · born on another launchpad » — l origine reste dite par ligne. */
-assert.match(html, /· born on another launchpad'/);
+assert.match(html, /· born'/);
 assert.doesNotMatch(html, /was born on another launchpad · unhooked/);
 /* ⛔ EPINGLE RETIREE LE 2026-09-23 — elle epinglait l INDENTATION du source (`\s*\n\s*`).
  *    Elle ne testait pas une fonctionnalite : elle testait que PERSONNE N AVAIT DEPLOYE ni

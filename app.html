@@ -3848,7 +3848,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game560" hidden>Build <code>20261109-game560</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game561" hidden>Build <code>20261109-game561</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -15211,9 +15211,9 @@ function peindreTrustFacts(adr, v, origine) {
     /* tip 20260923-reclaim-volume: MAIN first paint = Instant Birth on TB (no foreign V8 flash).
      * Swap to Give birth · V8 only after eligibleNaissanceV8.ok. */
     if (CHAINE === 8453) {
-      cta.innerHTML = '<b>Next</b>: Instant Birth on TB.'
+      cta.innerHTML = '<b>Next</b>: create your block.'
         + '<div class="pActions" style="margin-top:8px;grid-template-columns:1fr">'
-        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Instant Birth on TB</button></div>';
+        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Create your block</button></div>';
       void eligibleNaissanceV8(adr).then((el) => {
         if (!cta.isConnected || !el.ok) return;
         cta.innerHTML = '<b>Next</b>: open its market.'
@@ -15230,9 +15230,9 @@ function peindreTrustFacts(adr, v, origine) {
       /* tip 0017 + tip 20260922-fee-funnel + 20260922-2112 */
       /* tip 20260923-reclaim-volume: outside LUE — Instant Birth first; V8 only if label gate ok */
       cta.innerHTML = 'Outside market — trades here do not feed this block.<br>'
-        + '<b>Instant Birth on TB opens a market that feeds this block.</b>'
+        + '<b>Create your block: it opens a market that feeds this one.</b>'
         + '<div class="pActions" style="margin-top:8px;grid-template-columns:1fr 1fr">'
-        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Instant Birth on TB</button>'
+        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Create your block</button>'
         + '<button type="button" class="bouton sec" data-tf-act="buy">Open external market</button></div>';
       void eligibleNaissanceV8(adr).then((el) => {
         if (!cta.isConnected || !el.ok) return;
@@ -16701,7 +16701,7 @@ async function lireOpenLaunch() {
       + '<p class="filS">' + enTexte(frais) + (l.palier ? ' · ' + enTexte(l.palier) : '')
       + (l.lien ? ' · <a href="' + enTexte(l.lien) + '" target="_blank" rel="noopener noreferrer">open on OpenLaunch ↗</a>' : '')
       /* tip 20260923-reclaim-volume: Dex-only OL dead end → Instant Birth reclaim beside */
-      + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Instant Birth on TB</button>'
+      + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Create your block</button>'
       + '</p></div></li>';
   }).join('');
   note.textContent = d.lignes.length + ' launches shown (their "live" order)' + (d.ecartees ? ' · ' + d.ecartees + ' malformed rows skipped' : '')
@@ -17466,7 +17466,7 @@ function enfantsDuFil(e, cleG, nom) {
       t = '➡️ ' + (c.quantite ? enTexte(lisible(c.quantite)) : 'amount not read') + ' · ' + adr(c.de) + ' → ' + adr(c.a);
     } else if (c.type === 'ACHAT' || c.type === 'VENTE') {
       t = ligneEchange({ ...c, n: 1 }, nom);
-    } else if (c.type === 'CREATION') t = '🧱 born on another launchpad';
+    } else if (c.type === 'CREATION') t = 'born';
     else t = '↔ traded';
     const memeBloc = i > 0 && tous[i - 1].bloc === c.bloc;
     return '<li class="filS" style="margin:2px 0">' + t + '<span style="white-space:nowrap">' + (memeBloc ? '' : ' · ' + bloc(c)) + tx(c) + '</span></li>';
@@ -17505,7 +17505,7 @@ const estEtrangere = (e) => e.type === 'CREATION' && CHAINE === 8453 && e.paidCr
 function actionsEtrangeres(jeton) {
   const j = enTexte(jeton);
   return '<span class="filActs" style="white-space:nowrap"><a href="#" class="filOpen" data-fil-profil="' + j + '">Buy</a>'
-    + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Open&nbsp;on&nbsp;TB</button>'
+    + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Create&nbsp;your&nbsp;block</button>'
     + ' · <a href="#" class="filOpen" data-fil-profil="' + j + '">profile&nbsp;›</a></span>';
 }
 async function lireNotesDuGroupe(cleG) {
@@ -17594,7 +17594,7 @@ function peindreLive() {
         : (CHAINE === 8453
           ? (poolDecouvertPour(e.jeton) && poolDecouvertPour(e.jeton).isTbFeeHook
               ? '🧱 <b>' + nom + '</b> market open · it was not created on TokenizedBlock'
-              : '🧱 <b>' + nom + '</b> · born on another launchpad')
+              : '<b>' + nom + '</b> · born')
           : '🧱 <b>' + nom + '</b> was born (Practice)'))
       /* ⛔ REVUE 13:32 : un groupe dit son TOTAL et son nombre de wallets, pas le montant et le destinataire du dernier */
       : e.type === 'GM' ? (e.n > 1 ? '➡️ <b>' + nom + '</b> ' + enTexte(titreEnvois(resumeEnvois(e.enfants), lisible))

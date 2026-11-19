@@ -55,14 +55,15 @@ cas('TEMOIN NEGATIF : une infobulle « title » sur Buy (pas de survol sur mobil
 function verifierActions(f) {
   const h = f('0xb200000000000000000000000000000000000abc');
   assert.ok(h.startsWith('<span class="filActs" style="white-space:nowrap">'), 'les actions doivent former UN morceau insecable, sans « · » devant (point de repli)');
-  assert.match(h, />Buy<\/a> · <button type="button" class="puce" data-tf-act="instant-birth-tb">Open&nbsp;on&nbsp;TB<\/button> · <a [^>]*data-fil-profil="0xb2[0-9a-f]+">profile&nbsp;›<\/a><\/span>$/);
+  assert.match(h, />Buy<\/a> · <button type="button" class="puce" data-tf-act="instant-birth-tb">Create&nbsp;your&nbsp;block<\/button> · <a [^>]*data-fil-profil="0xb2[0-9a-f]+">profile&nbsp;›<\/a><\/span>$/);
   assert.doesNotMatch(h, /Open on|TB 0\.001|0\.001 ETH/, '« Open on TB 0.001 ETH » peut se couper');
-  assert.doesNotMatch(h, /\bblock\b|\/tx\//, 'block / tx sur la ligne : ils vont dans le deplie');
+  /* 2026-11-19 (Phil: « open on TB change pour create your block »): the button label says « block »; the block NUMBER / tx still must not */
+  assert.doesNotMatch(h.split('Create&nbsp;your&nbsp;block').join(''), /\bblock\b|\/tx\//, 'block / tx sur la ligne : ils vont dans le deplie');
   assert.ok(!h.toLowerCase().includes(String(FEE_WALLET).slice(2, 8).toLowerCase()));
 }
 cas('⛔ « Buy · Open on TB 0.001 ETH · profile › » : insecable, les deux actions ensemble, sans block ni tx', () => verifierActions(actions(HTML)));
 cas('TEMOIN NEGATIF : des espaces ordinaires dans « Open on TB 0.001 ETH » rougissent', () => {
-  const mut = HTML.replace('Open&nbsp;on&nbsp;TB', 'Open on TB');
+  const mut = HTML.replace('Create&nbsp;your&nbsp;block', 'Open on TB');
   assert.notEqual(mut, HTML); assert.throws(() => verifierActions(actions(mut)), /couper|Buy/);
 });
 cas('TEMOIN NEGATIF : sans white-space:nowrap, les actions peuvent se separer — rougit', () => {
@@ -100,14 +101,14 @@ function verifierLigne(html) {
   const peindre = bloc('function peindreLive() {', html);
   assert.match(peindre, /const depliable = estDepliable\(e\) \|\| etrangere;/, 'une ligne etrangere ne se deplie pas');
   assert.match(peindre, /\(foreignCreate \? \(trustHint \? '<p class="filS">' \+ trustHint\.replace\(\/\^ · \/, ''\) \+ '<\/p>' : ''\)\r?\n\s*: '<p class="filS">' \+ plage \+ lien/, 'la ligne etrangere affiche encore block · tx');
-  assert.match(peindre, /'<\/b> · born on another launchpad'/);
+  assert.match(peindre, /'<\/b> · born'/);
   const f = new Function('liveDeplies', 'ENFANTS_PAS', 'notesLues', 'RESEAUX', 'CHAINE', 'enTexte', 'court', 'lisible', 'ligneEchange',
     'phraseNotes', 'resumeNotes', 'FEE_WALLET', 'libelleNotes', 'AVERT_SPAM', bloc('function enfantsDuFil(e, cleG, nom) {', html) + '\nreturn enfantsDuFil;')(
     new Map(), M.ENFANTS_PAS, new Map(), { 8453: { explorateur: 'https://basescan.org' } }, 8453, enTexte, (a) => a.slice(0, 6) + '…', String, () => '',
     M.phraseNotes, M.resumeNotes, FEE_WALLET, M.libelleNotes, M.AVERT_SPAM);
   const c = { type: 'CREATION', bloc: 52075000, tx: '0x' + 'ab'.repeat(32), jeton: '0xb2', paidCreate: false };
   const h = f({ ...c, n: 1, enfants: [c] }, 'CREATION:0xb2', 'ARMY');
-  assert.match(h, /🧱 born on another launchpad<span style="white-space:nowrap"> · block&nbsp;52,075,000 · <a href="https:\/\/basescan\.org\/tx\/0x(ab){32}"/);
+  assert.match(h, /born<span style="white-space:nowrap"> · block&nbsp;52,075,000 · <a href="https:\/\/basescan\.org\/tx\/0x(ab){32}"/);
   assert.doesNotMatch(h, /transactions? in this row|traded/);
 }
 cas('⛔ ligne etrangere depliable ; block et tx dans le deplie seulement', () => verifierLigne(HTML));

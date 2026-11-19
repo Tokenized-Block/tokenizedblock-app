@@ -19,7 +19,7 @@ const h = readFileSync('./app.html', 'utf8');
 const need = [
   ['tip comment', 'tip 20260923-created-history'],
   ['OL IB copy', 'no trade pays their creator'],
-  ['OL IB button', 'data-tf-act="instant-birth-tb">Instant Birth on TB</button>'],
+  ['OL IB button', 'data-tf-act="instant-birth-tb">Create your block</button>'],
   ['OL wire', 'OpenLaunch Feed IB reclaim'],
   ['peFrais present', 'id="peFrais"'],
   ['Prepare buy', '>Prepare buy</button>'],
