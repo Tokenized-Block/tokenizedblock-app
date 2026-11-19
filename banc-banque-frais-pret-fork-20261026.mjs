@@ -99,6 +99,17 @@ try {
     '(2) withdraw tout : ' + p2.etat + ', mine ' + x2.st.join(',') + ', octets = plan ' + x2.memesOctets + ', aucun appel de frais, fraisApp 0');
   ok(dc2 === 0n && posW.supplyShares === 0n && du2 >= valeurS && du2 <= M && du2 >= BigInt(p2.resume.preteLu), '(2) SOLDES : caisse +' + dc2 + ', wallet +' + du2 + ' (la position valait ' + valeurS + ' ; resume.preteLu ' + p2.resume.preteLu + '), parts a ' + posW.supplyShares);
 
+  /* 2026-11-19: the market is ~90 % used and some days holds under 1 USDC to lend (measured: 113 raw units), so the app rightly REFUSES a
+   *   10 USDC borrow. The bench no longer depends on the day's liquidity: a separate lender (fork only) first supplies 50 USDC through the
+   *   app's own planPreter, then the borrow below runs against that. */
+  {
+    const preteur = ('0x' + 'fd' + String(tete).padStart(12, '0')).padEnd(42, 'c').slice(0, 42), L50 = 50n * 10n ** 6n;
+    await rpc('anvil_impersonateAccount', [preteur]); await rpc('anvil_setBalance', [preteur, '0x' + (10n ** 18n).toString(16)]);
+    ok((await envoyer(pool, { to: USDC, data: '0xa9059cbb' + adrMot(preteur) + (L50 + B.fraisPret(L50)).toString(16).padStart(64, '0') })).status === '0x1', 'mise en place : un preteur recoit 50 USDC + le frais');
+    const pL = await B.planPreter({ rpc, compte: preteur, id: ID, montant: L50 });
+    const xL = pL.etat === 'PRET' ? await executer(preteur, pL) : { tous: false, st: [] };
+    ok(pL.etat === 'PRET' && xL.tous, 'mise en place : le preteur fournit 50 USDC au marche (' + pL.etat + (pL.pourquoi ? ' — ' + pL.pourquoi : '') + ')');
+  }
   /* (3) BORROW sur garantie */
   const G = 10n ** 7n, E = 10n * 10n ** 6n; /* 0,1 GOOGLc (8 decimales), 10 USDC */
   ok(await donner(GOOGLC, G), 'mise en place : le compte recoit 0,1 GOOGLc');

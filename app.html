@@ -3820,7 +3820,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game544" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game545" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -35963,6 +35963,10 @@ function bcBanqueChoisir(mk, sens) {
       /* 2026-10-26 (decision de Phil : le Lend paie la meme regle) : dit AU CHOIX aussi */
       : sens === 'preter' && Number.isInteger(bcBanque.fraisPretBps) && bcBanque.fraisPretBps > 0 ? '. TokenizedBlock takes a one-time fee of ' + (bcBanque.fraisPretBps / 100) + ' % of what you lend, on top of it.' : '');
   $('#bcBanqueNote').textContent = '';
+  /* 2026-11-19 (Phil: borrow / lend by passing through Morpho): the same market on Morpho's own app, for what we do not cover (liquidation
+   *   alerts, unlisted markets, vaults). A link only, no money path; the id is checked as a Morpho market id (0x + 64 hex). */
+  { let l = $('#bcBanqueMorpho'); if (!l) { l = document.createElement('a'); l.id = 'bcBanqueMorpho'; l.className = 'note'; l.target = '_blank'; l.rel = 'noopener noreferrer'; l.style.display = 'inline-block'; l.style.marginTop = '4px'; $('#bcBanqueChoix').after(l); }
+    const okId = /^0x[0-9a-f]{64}$/i.test(String(mk.id || '')); l.hidden = !okId; if (okId) { l.href = 'https://app.morpho.org/base/variable/' + String(mk.id).toLowerCase(); l.textContent = 'Open this market on Morpho ↗'; } }
   $('#bcBanqueFiat').hidden = !(sens === 'preter' && mk.pret.symbole === 'USDC');
   /* 2026-10-11 (Phil, capture : « toujours pas de menu deroulant ») : en Lend sur un marche USDC, la devise se CHOISIT - USDC, ou OUSD
    *   change d abord en USDC. Ailleurs (Borrow, autre marche) : l unite du marche, sans menu, et le choix revient a USDC. */
