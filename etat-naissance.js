@@ -1,5 +1,9 @@
 // etat-naissance.js — CREATE-ONE-PATH (game343): the ONE reader of a $5 birth. It reads the chain only and returns the 3 steps,
 // each signature done / next / waiting, the next signature and how many are left (M, the vault payment included).
+// 2026-11-19 (owner: "Lock TBLOCK now" becomes step 4): a 4th step, OPTIONAL, read from the chain like the others — done when the
+// wallet's ACTIVE lock (TBlockLock.activeLockedOf) is at least the hearts minimum (Hearts.minHold). It never blocks the birth: it is
+// never the next signature, never counted in M, and the Continue button and "step k of 3" ignore it. Its calls are the app's existing
+// lock flow (lock.js lockBatch / economie-pack.js lockEtInscrire, built by the lock card); this reader builds none.
 // Used by the Create card, the block page card and the server plan; nothing else decides where a birth stands.
 // Local storage may only speed up a read it can confirm (a known salt), never decide a step.
 // Builds no call: the calls come from the existing planners (tblock-route.js, lancer-pool-v2.js, create-vault-tip.js), each simulated
@@ -48,7 +52,37 @@ export function modeleEtapes(bloc = null, hook = HOOK_7030) {
     { n: 3, nom: 'Pay the vault', signatures: [
       { cle: 'vault', nom: 'Pay the vault in TBLOCK', to: TBLOCK, raison: 'The rest of your $5, in TBLOCK, to the holders vault.' },
     ] },
+    { n: 4, nom: 'Lock TBLOCK', optionnel: true, signatures: [
+      { cle: 'lockApprove', nom: 'Approve exactly that TBLOCK to the lock', to: TBLOCK, raison: 'Never an unlimited approval.' },
+      { cle: 'lock', nom: 'Lock it for 7 days or more', to: null, raison: 'The lock contract has no owner: only you take it back.' },
+      { cle: 'lockJoin', nom: 'Join the lock rewards', to: null, raison: 'In the same batch, when the lock rewards are live.' },
+    ] },
   ];
+}
+
+/** the 4 true things step 4 says (owner 2026-11-19: "only what is true") */
+export const LOCK_DIT = Object.freeze([
+  'It is the TBLOCK lock that hearts ♥ ask for.',
+  'It is what makes your play count for the holders vault (hearts and TAM art today).',
+  '7 days minimum.',
+  'The lock contract has no owner: only you take it back.',
+]);
+
+/** step 4 from what was read (raw TBLOCK units, or null when not read):
+ *  no wallet -> ATTENTE 'sans_portefeuille' · active lock or minimum not read -> ATTENTE 'non_lu' (nonLu) ·
+ *  active > 0 and >= minimum -> FAIT 'fait' · else -> OPTION 'sous_min' (offered, never blocking) */
+export function etatEtapeLock({ compte = null, actif = null, min = null } = {}) {
+  if (!ADR.test(String(compte || ''))) return { cle: 'sans_portefeuille', statut: 'ATTENTE', actif: null, min: null };
+  if (typeof actif !== 'bigint' || typeof min !== 'bigint') return { cle: 'non_lu', statut: 'ATTENTE', nonLu: true, actif: typeof actif === 'bigint' ? actif : null, min: typeof min === 'bigint' ? min : null };
+  if (actif > 0n && actif >= min) return { cle: 'fait', statut: 'FAIT', actif, min };
+  return { cle: 'sous_min', statut: 'OPTION', actif, min };
+}
+/** step 4 as a card step (a copy of the model with every signature carrying the step's state) */
+export function etapeLock(e, lockAdr = null) {
+  const m = modeleEtapes()[3];
+  const sig = e.statut === 'FAIT' ? 'FAIT' : 'ATTENTE';
+  const signatures = m.signatures.map((s) => ({ ...s, to: s.to || (lockAdr ? bas(lockAdr) : null), statut: sig, ...(e.nonLu ? { nonLu: true } : {}) }));
+  return { n: 4, nom: m.nom, optionnel: true, statut: e.statut, faites: sig === 'FAIT' ? signatures.length : 0, signatures, lock: e };
 }
 
 /** the ETH pool key of a block on the 7030 hook (the key TEST and every Instant Birth on ETH uses) */
@@ -59,10 +93,13 @@ export const cleEth = (bloc, hook = HOOK_7030) => ({ currency0: ETH0, currency1:
  *  bloc        : the block address (created or predicted); required
  *  partTblock  : TBLOCK wei the vault step asks (create-vault-tip.js plan), or null when not priced (step 1 then reads "not read")
  *  coffrePaye  : true / false from the server read, null when unknown
+ *  lock        : { activeLockedOf(a) -> {to,data}, minHold() -> {to,data} | null } (lock.js VIEW.activeLockedOf, economie-pack.js
+ *                VIEW.minHold); null = the lock is not on this network, and step 4 is left out
  * -> { etat:'LU', etapes:[{ n, nom, statut, signatures:[{ cle, nom, to, statut, raison }] }], prochaine, restantes, faites }
+ *    (step 4, when present, is etapes[3] with optionnel: true and its read in .lock; it is outside prochaine / restantes / faites)
  *  | { etat:'NON_MESURE', pourquoi }
  */
-export async function lireEtatNaissance({ rpc, compte, bloc, partTblock = null, coffrePaye = null, maintenantSec = Math.floor(Date.now() / 1000), hook = HOOK_7030 } = {}) {
+export async function lireEtatNaissance({ rpc, compte, bloc, partTblock = null, coffrePaye = null, maintenantSec = Math.floor(Date.now() / 1000), hook = HOOK_7030, lock = null } = {}) {
   if (typeof rpc !== 'function') return { etat: 'NON_MESURE', pourquoi: 'no chain reader' };
   if (!ADR.test(String(compte || '')) || !ADR.test(String(bloc || ''))) return { etat: 'NON_MESURE', pourquoi: 'a wallet and a block address are required' };
   const moi = bas(compte), b = bas(bloc);
@@ -141,6 +178,13 @@ export async function lireEtatNaissance({ rpc, compte, bloc, partTblock = null, 
       const st = e.signatures.map((s) => s.statut);
       e.statut = st.every((x) => x === 'FAIT') ? 'FAIT' : st.includes('SUIVANT') ? 'SUIVANT' : 'ATTENTE';
       e.faites = st.filter((x) => x === 'FAIT').length;
+    }
+    /* ── step 4, OPTIONAL: read after the count, so it can never be next nor counted. A failed read is "not read", never the whole card. */
+    if (lock && typeof lock.activeLockedOf === 'function') {
+      let actif = null, min = null, lockAdr = null;
+      try { const v = lock.activeLockedOf(moi); lockAdr = v && v.to; if (v && v.to) actif = mot(await call(v.to, v.data), 0); } catch (_) { actif = null; }
+      try { const v = typeof lock.minHold === 'function' ? lock.minHold() : null; if (v && v.to) min = mot(await call(v.to, v.data), 0); } catch (_) { min = null; }
+      etapes.push(etapeLock(etatEtapeLock({ compte: moi, actif, min }), lockAdr));
     }
     return { etat: 'LU', etapes, prochaine, restantes, faites, nonLu, marcheOuvert: ouvert, ne: lanc.ne, inscrit };
   } catch (e) {

@@ -291,6 +291,7 @@ import { planAchatPourCoffre, planWtcoinVersTblock, devisUsdcVersTblock } from '
 import { ECONOMIE_DEPLOIEMENT } from './economie-deploiement.js';
 import { validerRelais, RELAIS_CORPS_MAX } from './relais-rpc.js'; /* game341: the page's last-resort read relay */
 import { lireEtatNaissance } from './etat-naissance.js'; /* game343 CREATE-ONE-PATH: the one reader of a birth */
+import { LOCK as LOCK_NAISS, VIEW as LOCK_VIEW_NAISS } from './lock.js'; /* 2026-11-19: step 4 of the birth card reads activeLockedOf */
 import { lireCoffrePaye } from './coffre-paye.js';
 import { classement, vueCompte, joueursParSemaine } from './coeurs.js'; /* game346: hearts given / received / board */
 import { creerSante } from './rpc-sante.js'; /* game362: one health state per RPC host */
@@ -8394,7 +8395,9 @@ function traiterRequete(req, res) {
       let cp = { etat: 'NON_MESURE', pourquoi: 'no vault' };
       for (const coffre of coffres) { cp = await lireCoffrePaye({ rpc: rpcE, compte: compteE, bloc: blocE, coffre, tblock: TBLOCK_ADR }); if (cp.etat !== 'LU' || cp.paye === true) break; }
       const coffrePaye = cp.etat === 'LU' ? cp.paye === true : null;
-      const r = await lireEtatNaissance({ rpc: rpcE, compte: compteE, bloc: blocE, partTblock: partE ? BigInt(partE) : null, coffrePaye });
+      /* 2026-11-19: step 4 (optional): the wallet's ACTIVE lock against the hearts minimum (Hearts.minHold); no lock contract = no step 4 */
+      const lockE = LOCK_NAISS ? { activeLockedOf: LOCK_VIEW_NAISS.activeLockedOf, minHold: EP_PACK.HEARTS ? EP_PACK.VIEW.minHold : null } : null;
+      const r = await lireEtatNaissance({ rpc: rpcE, compte: compteE, bloc: blocE, partTblock: partE ? BigInt(partE) : null, coffrePaye, lock: lockE });
       const corps = { ...r, coffre: cp };
       if (r.etat === 'LU') { NAISS_ETAT.cache.set(cleE, { t: Date.now(), corps }); if (NAISS_ETAT.cache.size > 500) NAISS_ETAT.cache.delete(NAISS_ETAT.cache.keys().next().value); }
       rendreE(200, corps);

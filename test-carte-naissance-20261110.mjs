@@ -16,7 +16,14 @@ t('the card never builds a call', !/eth_sendTransaction|wallet_sendCalls|envoyer
 t('the card moves the given button in, never a second one', /if \(bouton\) \{[\s\S]{0,200}carte\.append\(bouton\);/.test(carte));
 t('app imports the card', /import \{ peindreCarteNaissance \} from '\.\/carte-naissance\.js';/.test(app));
 const cc = app.slice(app.indexOf('async function peindreCarteCreate('), app.indexOf('async function peindreTipApercu('));
-t('Create card: no wallet or no address yet -> the SAME card as a preview (all waiting), never the old price list', /if \(!compte \|\| !adr\) \{[\s\S]{0,700}modeleEtapes\(null\)[\s\S]{0,300}apercu: true/.test(cc));
+t('Create card: no wallet or no address yet -> the SAME card as a preview (all waiting), never the old price list', /if \(!compte \|\| !adr\) \{[\s\S]{0,700}modeleEtapes\(null\)\.filter\(\(e\) => !e\.optionnel\)[\s\S]{0,500}apercu: true/.test(cc));
+/* 2026-11-19 (owner): "Lock TBLOCK now" is step 4 of the card — optional, read from the chain, its button the app's existing lock form */
+t('preview: step 4 in its no-wallet state, only when TBlockLock is deployed', cc.includes('if (LK.LOCK) etapes.push(etapeLock(etatEtapeLock({ compte: null }), LK.LOCK));'));
+t('Create card: both paints hand step 4 the existing lock form', (cc.match(/onLock: LK\.LOCK \? ouvrirLockCreate : null, lockOuvert: lockCreateOuvert\(\)/g) || []).length === 2);
+t('server: step 4 reads activeLockedOf against Hearts.minHold, none without the lock contract',
+  srv.includes('const lockE = LOCK_NAISS ? { activeLockedOf: LOCK_VIEW_NAISS.activeLockedOf, minHold: EP_PACK.HEARTS ? EP_PACK.VIEW.minHold : null } : null;') && srv.includes('coffrePaye, lock: lockE });'));
+t('the card: step 4 drawn by its own painter', carte.includes('if (e.optionnel) { carte.append(etape4(e, { onLock, lockOuvert })); continue; }'));
+t('the rule line stays', carte.includes("'Your progress is read from the chain, not from this page: closing it loses nothing.'"));
 t('the old long texts fold under one "Fees, deposit and why TBLOCK"', /<details class="bDetail" id="cDetailsFrais"[^>]*><summary class="note">Fees, deposit and why TBLOCK<\/summary>\s*\n\s*<p class="note" id="cReviewDisclosure">/.test(app));
 t('on Create only the card speaks: funding notes, Bridge link and pair chips hidden (kept in the DOM)', /#v-creer #cFundHint,#v-creer #cBridgeRetarget,#v-creer #cGoBridge,#v-creer #cPaireChips\{display:none!important\}/.test(app));
 t('Create card: read from the server reader', /\/api\/naissance\/etat\?compte=/.test(cc));
@@ -26,6 +33,7 @@ const ap = app.slice(app.indexOf('async function peindreTipApercu('), app.indexO
 t('#cCreer goes back to its place when the card is not shown', /if \(await peindreCarteCreate\(box\)\.catch\(\(\) => false\)\) return;\s*rendreCCreer\(\);/.test(ap));
 const bo = app.slice(app.indexOf('async function peindreBOne('), app.indexOf('/* game342: resume a created-but-unopened block'));
 t('block page: same card, its Continue runs the step the reader names', /n\.etape === 2/.test(bo) && /proposerTipCoffre\(zone\)/.test(bo));
+t('block page: step 4 goes to the Wallet lock form', bo.includes('onLock: LK.LOCK ? () => ouvrirWalletVault() : null,'));
 t('block page: not read -> retry every 8 s, at most 30', /if \(!lu && essai < 30\) setTimeout/.test(bo));
 t('#bOne exists, hidden', /<div id="bOne" hidden/.test(app));
 const pc = app.slice(app.indexOf("$('#pCompte').addEventListener('click', async () => {"), app.indexOf("$('#pCompte').addEventListener('click', async () => {") + 2400);

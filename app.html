@@ -1392,7 +1392,7 @@ dialog.bvPop .bvPetit{flex:0 0 auto;width:auto;padding:6px 14px;min-height:0}
 .cnTitre{font-weight:800;font-size:1.05em}.cnLead,.cnPied{font-size:.85em;opacity:.8;margin:0}.cnPied{text-align:center}
 .cnOccupe{border:1px solid #F5B942;border-radius:10px;padding:8px 10px;color:#F5D58A;font-size:.85em}
 .cnEtape{border:1px solid rgb(255 255 255 / .1);border-radius:12px;padding:10px}.cnEtape.cnSUIVANT{border-color:#0052FF;box-shadow:0 0 0 1px #0052FF inset}
-.cnEtape.cnATTENTE{opacity:.6}.cnTete{display:flex;align-items:center;gap:10px}.cnNom{flex:1;display:flex;flex-direction:column}.cnNom small{opacity:.7}
+.cnEtape.cnATTENTE{opacity:.6}.cnLockDit{margin:6px 0 0 36px;padding-left:16px;font-size:.85em}.cnLockBtn{margin:10px 0 0 36px}.cnTete{display:flex;align-items:center;gap:10px}.cnNom{flex:1;display:flex;flex-direction:column}.cnNom small{opacity:.7}
 .cnNum{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:1px solid rgb(255 255 255 / .3);font-weight:700;flex:none}
 .cnFAIT .cnNum{background:#0E3B3A;color:#2FE0C8;border-color:#2FE0C8}.cnSUIVANT .cnNum{background:#0052FF;border-color:#4C8FFF}
 .cnPill{font-size:.72em;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:999px;border:1px solid rgb(255 255 255 / .25);white-space:nowrap}
@@ -2541,11 +2541,9 @@ details[open] > summary::before{transform:rotate(90deg)}
              One path: create + open V8 market + FRAIS_OUVERTURE 0.001 ETH → FEE_WALLET (vieAuto / one-sig). -->
         <!-- tip 20260922-create-sign-ux: kill Advanced free-asleep CTA; Connect→review→sign Instant Birth -->
         <button class="bouton creaGo" id="cCreer" type="button">Connect wallet → review → Instant Birth · $5</button>
-        <!-- game357 (Phil 2026-11-11: "ajouter le community vault du lock des gens, je vois pas l'option dans create"): always in sight,
-             hidden only while TBlockLock is not deployed (LK.LOCK null). Opens Wallet → Holders → Lock; nothing is signed from here. -->
-        <p class="note" id="cLockLien" hidden style="margin-top:8px">🔒 Lock your TBLOCK for community points (7 days minimum; the lock contract has no owner, only you take it back).</p>
-        <!-- game368 (Phil: "faut ajouter un bouton de lock réel"): the lock form itself, here — the same peindreLock as the Wallet -->
-        <button type="button" class="bouton sec" id="cLockOuvrir" hidden style="margin-top:6px">🔒 Lock TBLOCK now</button>
+        <!-- 2026-11-19 (owner: "Lock TBLOCK now" becomes step 4 of the birth card): the separate lock line (#cLockLien) and button
+             (#cLockOuvrir) are gone — step 4 of the card carries them. The lock form itself stays here (game368: the same peindreLock as the
+             Wallet), opened by step 4's button; it lives outside the card because the card is repainted every 12 s. -->
         <div class="wCoeurs" id="cLockCarte" hidden></div>
         <!-- SAFE CTA Plan A (2026-09-22): external Coinbase Onramp only — funds USER wallet.
              No TB custody, no Instant Birth / fee math change, never show fee sink.
@@ -5591,7 +5589,7 @@ import * as LK from './lock.js'; /* game349: TBlockLock — unsigned calls only;
 import * as TIP from './create-vault-tip.js';
 import { RELAIS_METHODES } from './relais-rpc.js';
 import { peindreCarteNaissance } from './carte-naissance.js'; /* game343 CREATE-ONE-PATH: the one birth card */
-import { libelleContinue, modeleEtapes } from './etat-naissance.js'; /* game341: what the server relay reads for the page when every public node refused */ /* optional TBLOCK part of a birth, offered AFTER it succeeded, into the holders vault */
+import { libelleContinue, modeleEtapes, etatEtapeLock, etapeLock } from './etat-naissance.js'; /* game341: what the server relay reads for the page when every public node refused */ /* optional TBLOCK part of a birth, offered AFTER it succeeded, into the holders vault */
 import { plancher7030 } from './hook-7030-descripteur.js';
 import { completerInscriptionHook, completerInscriptionPayee, estEtapeInscription } from './lancer-pool-v2.js';
 import { lireEtatLancement, etapesGuidees, texteMarcheOuvert } from './lancement-guide.js';
@@ -21899,6 +21897,7 @@ async function peindreBOne(adrRep, essai = 1) {
   peindreCarteNaissance(hote, r, {
     occupe: lu ? null : { secondes: 8, essai },
     titre: 'Finish this birth — same card as Create',
+    onLock: LK.LOCK ? () => ouvrirWalletVault() : null, /* 2026-11-19: step 4 -> the Wallet's lock form (the same peindreLock) */
     onContinue: (rr) => {
       const n = rr && rr.prochaine;
       if (!n) return;
@@ -29645,17 +29644,21 @@ if ((location.hash || '').replace(/^#/, '').split('?')[0] === 'bridge') {
 /* game352: /#wallet (holders.html « LOCK IN THE APP ») opens the Wallet tab on the Holders vault card, where the TBLOCK lock lives */
 /* game357: the Wallet shows one section at a time — the lock links select Holders, then its Lock panel, before scrolling */
 function choisirLockWallet() { const a = document.querySelector('#wSeg [data-w="hold"]'), b = document.querySelector('#wVaultSeg [data-v="lock"]'); if (a) a.click(); if (b) b.click(); }
-if (LK.LOCK && $('#cLockLien')) {
-  $('#cLockLien').hidden = false; $('#cLockOuvrir').hidden = false;
-  /* game368: open the real lock form in place; a wallet not connected is asked to connect first (peindreLock says so) */
-  $('#cLockOuvrir').addEventListener('click', () => {
-    const c = $('#cLockCarte'); const ouvert = !c.hidden;
-    if (ouvert) { c.hidden = true; $('#cLockOuvrir').textContent = '🔒 Lock TBLOCK now'; return; }
-    c.dataset.lu = '0'; void peindreLock(c); $('#cLockOuvrir').textContent = 'Hide the lock';
-    /* the Wallet's lock card may be painting (shared in-flight flag): one more try if this one came back empty */
-    setTimeout(() => { if (!c.hidden && !c.textContent.trim()) { c.dataset.lu = '0'; void peindreLock(c); } }, 1500);
-    setTimeout(() => { try { c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* rien */ } }, 200);
-  });
+/* 2026-11-19: step 4 of the birth card ("Lock TBLOCK", optional) — its button opens the real lock form in place (game368, the same
+ *   peindreLock as the Wallet; its one batch is LK.lockBatch / EP.lockEtInscrire, simulated by the wallet path like every lock); a wallet
+ *   not connected is asked to connect first (peindreLock says so). Once the market is open the lock offer under the card (#cLockOffre)
+ *   is that same form: the button goes there instead of opening a second one. */
+function ouvrirLockCreate(btn) {
+  if (!LK.LOCK) return;
+  const o = $('#cLockOffre');
+  if (o && !o.hidden) { try { o.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* rien */ } return; }
+  const c = $('#cLockCarte'); if (!c) return;
+  const ouvert = !c.hidden;
+  if (ouvert) { c.hidden = true; if (btn) btn.textContent = '🔒 Lock TBLOCK now'; return; }
+  c.dataset.lu = '0'; void peindreLock(c); if (btn) btn.textContent = 'Hide the lock';
+  /* the Wallet's lock card may be painting (shared in-flight flag): one more try if this one came back empty */
+  setTimeout(() => { if (!c.hidden && !c.textContent.trim()) { c.dataset.lu = '0'; void peindreLock(c); } }, 1500);
+  setTimeout(() => { try { c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* rien */ } }, 200);
 }
 function ouvrirWalletVault() { allerA('wallet'); choisirLockWallet(); setTimeout(() => {
   /* game368: straight to the lock form (#wLock) when it is painted, else the holders card */
@@ -33258,6 +33261,8 @@ function rendreCCreer() {
   cCreerChez.parent.insertBefore(b, cCreerChez.apres && cCreerChez.apres.parentNode === cCreerChez.parent ? cCreerChez.apres : null);
 }
 let carteCreeLue = 0, carteCreeEssai = 0, carteCreeR = null, blocEnCours = null;
+/** step 4's button label follows the lock form it opens (the card is repainted every 12 s) */
+const lockCreateOuvert = () => { const c = $('#cLockCarte'); return !!(c && !c.hidden); };
 /* game344: the block the Create card follows — the one created in this session for this wallet, else the predicted address of the
  *   form. Never a fresh salt over a born block. (A block left from another visit is resumed from its own page or My blocks.) */
 function blocDeLaCarte() {
@@ -33273,8 +33278,10 @@ async function peindreCarteCreate(box) {
     const b = $('#cCreer');
     if (b && !cCreerChez.parent) { cCreerChez.parent = b.parentNode; cCreerChez.apres = b.nextSibling; }
     if (!box.querySelector('.cnApercu')) {
-      const etapes = modeleEtapes(null).map((e) => ({ ...e, statut: 'ATTENTE', faites: 0, signatures: e.signatures.map((s) => ({ ...s, statut: 'ATTENTE' })) }));
-      peindreCarteNaissance(box, { etat: 'LU', apercu: true, etapes, prochaine: null, restantes: 10, faites: 0 }, { bouton: b });
+      const etapes = modeleEtapes(null).filter((e) => !e.optionnel).map((e) => ({ ...e, statut: 'ATTENTE', faites: 0, signatures: e.signatures.map((s) => ({ ...s, statut: 'ATTENTE' })) }));
+      /* 2026-11-19: step 4 (optional lock) in its no-wallet state; left out while TBlockLock is not deployed */
+      if (LK.LOCK) etapes.push(etapeLock(etatEtapeLock({ compte: null }), LK.LOCK));
+      peindreCarteNaissance(box, { etat: 'LU', apercu: true, etapes, prochaine: null, restantes: 10, faites: 0 }, { bouton: b, onLock: LK.LOCK ? ouvrirLockCreate : null, lockOuvert: lockCreateOuvert() });
       const c = box.querySelector('.cnCarte'); if (c) c.classList.add('cnApercu');
     }
     return true;
@@ -33299,13 +33306,15 @@ async function peindreCarteCreate(box) {
   if (lu) carteCreeR = r;
   /* the button's own label follows the reader once the block exists (its creerBlock label would say "Instant Birth" again) */
   if (b && lu && r.ne) { const lib = libelleContinue(r); b.textContent = lib.l1; }
-  peindreCarteNaissance(box, r, { bouton: b, occupe: lu ? null : { secondes: 8, essai: carteCreeEssai } });
+  peindreCarteNaissance(box, r, { bouton: b, occupe: lu ? null : { secondes: 8, essai: carteCreeEssai }, onLock: LK.LOCK ? ouvrirLockCreate : null, lockOuvert: lockCreateOuvert() });
   /* game349 (Phil 2026-11-10: "as soon as they made their token, propose the lock to be eligible for everything they can use"): once every
    *   step of the birth is done, the lock offer appears under the card. Hidden while TBlockLock is not deployed (LK.LOCK null). */
   /* game357: shown once the market is open (step 2 done) — it used to wait for all 10 signatures, the moment the button says "Done" */
   if (LK.LOCK && lu && r.ne && !(r.prochaine && r.prochaine.etape === 2)) {
     let o = $('#cLockOffre');
     if (!o) { o = document.createElement('div'); o.id = 'cLockOffre'; o.className = 'carte lockOffre'; box.after(o); }
+    /* 2026-11-19: one lock form at a time — the one step 4 may have opened folds once this offer shows */
+    const c4 = $('#cLockCarte'); if (c4 && !c4.hidden) c4.hidden = true;
     void peindreLock(o, { offre: true });
   }
   return true;

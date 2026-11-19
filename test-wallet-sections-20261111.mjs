@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 const APP = readFileSync(new URL('./app.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const HOL = readFileSync(new URL('./holders.html', import.meta.url), 'utf8');
+const NAISS = readFileSync(new URL('./etat-naissance.js', import.meta.url), 'utf8');
 const LKJ = readFileSync(new URL('./lock.js', import.meta.url), 'utf8');
 let ok = 0, ko = 0;
 const t = (m, c) => { if (c) ok++; else { ko++; console.log('KO', m); } };
@@ -54,9 +55,14 @@ const intro = APP.slice(APP.indexOf('<div class="wCoeurs" id="wVaultHow">'), APP
 t('game386: the holders intro is written once (Rules panel), not a second time at the top of the card', APP.split('TBLOCK set aside for the players.').length === 2 && APP.indexOf('<div class="wCoeurs" id="wVaultHow">') > APP.indexOf('<div id="wVaultRows">'));
 t('holders intro: no typed threshold, says whose payments fill it', !/\d{2},\d{3},\d{3}/.test(intro) && intro.includes('Every TAM art and skin mint, and the Spin') && intro.includes('dev share, send the TBLOCK they buy here.') /* 2026-11-12: what fills the live vault; game390: + the Spin's dev share (router batches) */
   && intro.includes('hearts ♥ and TAM art') && !intro.includes('TAM art and skins —') /* game390: the 1 USDC skins are not play */ && !intro.includes('Fed by buybacks and fees') && !intro.includes('Filled by TBLOCK buybacks'));
-t('Create: a lock line under the button, hidden until TBlockLock is deployed, opening Wallet → Holders → Lock', /<button class="bouton creaGo" id="cCreer"[^\n]*\n(?:[^\n]*\n){0,3}\s*<p class="note" id="cLockLien" hidden/.test(APP)
-  && APP.includes("$('#cLockLien').hidden = false; $('#cLockOuvrir').hidden = false;") /* game368: the real lock form opens in Create */);
-t('Create: the line says what the lock earns and who can take it back, no perk promised', APP.includes('Lock your TBLOCK for community points (7 days minimum; the lock contract has no owner, only you take it back)'));
+/* 2026-11-19 (owner): the separate Create lock line and button became step 4 of the birth card — the rule is now the step's */
+t('Create: no separate lock line or button any more; the lock is step 4 of the card, offered only when TBlockLock is deployed',
+  !APP.includes('id="cLockLien"') && !APP.includes('id="cLockOuvrir"') && APP.includes('<div class="wCoeurs" id="cLockCarte" hidden></div>')
+  && /onLock: LK\.LOCK \? ouvrirLockCreate : null/.test(APP) && APP.includes('if (LK.LOCK) etapes.push(etapeLock(etatEtapeLock({ compte: null }), LK.LOCK));'));
+const DIT = NAISS.slice(NAISS.indexOf('export const LOCK_DIT'), NAISS.indexOf(']);', NAISS.indexOf('export const LOCK_DIT')));
+t('Create step 4 says what the lock gives and who can take it back, no perk promised',
+  DIT.includes("'It is the TBLOCK lock that hearts ♥ ask for.'") && DIT.includes("'It is what makes your play count for the holders vault (hearts and TAM art today).'")
+  && DIT.includes("'7 days minimum.'") && DIT.includes("'The lock contract has no owner: only you take it back.'") && !/points|reward|earn|%/i.test(DIT));
 t('Swap UNIT card is gone', !APP.includes('id="unitCarte"') && !APP.includes('<span class="jeuKick">Game · Swap UNIT'));
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);
