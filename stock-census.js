@@ -12,7 +12,8 @@
  *   while a pool is unread: same rule as verdictVenue). A supply not read is `null`, never 0.
  * Pure: `appel` (eth_call at the caller's pinned block) and `appelDevis` (the same, with the quoter override for 'aero-new') are
  *   injected. No write, no signature. */
-import { coterVenueCL, coterVenueV4, verdictVenue, verdictServi, meilleureVenue, REGLES } from './liquidite-actions.js';
+import { coterVenueCL, coterVenueV4, verdictVenue, verdictServi, meilleureVenue, REGLES, VENUES_CL, ETH_NATIF_V4 } from './liquidite-actions.js';
+import { USDC_BASE } from './frais-creation.js';
 import { LOGS_INITIALIZE_ACTIONS } from './cles-v4-actions.js';
 import { decoderInitialize } from './pools-du-jeton.js';
 import { ACTIONS_COINBASE, DISPLAY_ONLY_STOCKS } from './paires.js';
@@ -29,28 +30,59 @@ const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x || '').toLowerCase();
 const firstWord = (hex) => { const h = String(hex || ''); if (!/^0x[0-9a-fA-F]{64,}$/.test(h)) throw new Error('short answer'); return BigInt('0x' + h.slice(2, 66)); };
 
-/** the measured v4 USDC keys, by stock address (decoded from the RAW Initialize logs: the poolId is recomputed, an altered log gives nothing) */
+/** the measured v4 keys of a stock against USDC or native ETH, by stock address (decoded from the RAW Initialize logs: the poolId is
+ *  recomputed, an altered log gives nothing; a key against anything else — a block, another stock — is not a buy venue and is dropped;
+ *  the same key twice is kept once) */
 export function v4KeysByStock(logs = LOGS_INITIALIZE_ACTIONS) {
-  const m = new Map();
+  const m = new Map(), seen = new Set();
+  const quotes = new Set([low(USDC_BASE), ETH_NATIF_V4]);
   for (const l of logs) {
     let d = null;
     try { d = decoderInitialize(l); } catch (_) { d = null; }
-    if (!d || !d.cle) continue;
-    for (const side of [d.cle.currency0, d.cle.currency1]) {
-      const a = low(side);
-      if (!ADR.test(a)) continue;
-      if (!m.has(a)) m.set(a, []);
-      m.get(a).push(d.cle);
-    }
+    if (!d || !d.cle || !d.poolId || seen.has(d.poolId)) continue;
+    const c0 = low(d.cle.currency0), c1 = low(d.cle.currency1);
+    const stock = quotes.has(c0) && !quotes.has(c1) ? c1 : (quotes.has(c1) && !quotes.has(c0) ? c0 : null);
+    if (!stock || !ADR.test(stock)) continue;
+    seen.add(d.poolId);
+    if (!m.has(stock)) m.set(stock, []);
+    m.get(stock).push(d.cle);
   }
   return m;
 }
 
-/** every stock the app names: the registry, then the display-only list (an address in both is the registry's) */
-export function censusTargets({ registry = ACTIONS_COINBASE, displayOnly = DISPLAY_ONLY_STOCKS } = {}) {
+/**
+ * ⛔⛔ 2026-11-19 (owner: « a newly listed stock gets its key automatically instead of by hand ») — THE v4 KEYS, DISCOVERED: the
+ *   PoolManager's Initialize logs naming one of `stocks` (topic 2 or topic 3), read window by window from `from` to `to`. Returns the
+ *   RAW logs (decoderInitialize re-derives each key and refuses an altered one) and the windows not read — a window not read is said,
+ *   and the caller resumes from the first one (never « no pool » for a window that was not read).
+ * @param {(m:string,p:any[])=>Promise<any>} p.rpc
+ */
+export const V4_SCAN_WINDOW = 50_000;
+export async function discoverV4Logs({ rpc, poolManager, topicInit, stocks, from, to, window = V4_SCAN_WINDOW, pause = 0 }) {
+  const list = [...new Set((stocks || []).map(low).filter((a) => ADR.test(a)))].map((a) => '0x' + a.slice(2).padStart(64, '0'));
+  const logs = [], unread = [];
+  if (!list.length || !(to >= from)) return { logs, unread, to: Number.isSafeInteger(to) ? to : null };
+  for (let x = from; x <= to; x += window) {
+    const y = Math.min(to, x + window - 1);
+    for (const topics of [[topicInit, null, list], [topicInit, null, null, list]]) {
+      try {
+        const r = await rpc('eth_getLogs', [{ address: poolManager, topics, fromBlock: '0x' + x.toString(16), toBlock: '0x' + y.toString(16) }]);
+        if (!Array.isArray(r)) throw new Error('not a log list');
+        logs.push(...r);
+      } catch (e) { unread.push({ from: x, to: y, why: String((e && e.message) || e).slice(0, 120) }); }
+    }
+    if (pause) await new Promise((ok) => setTimeout(ok, pause));
+  }
+  return { logs, unread, to };
+}
+
+/** every stock the app names: the registry, then the display-only list (an address in both is the registry's), then `proven` — the
+ *  stocks the server proved on chain (actions-chaine.js: [{ adr, symbol }]), so a newly listed stock is measured without a hand edit */
+export function censusTargets({ registry = ACTIONS_COINBASE, displayOnly = DISPLAY_ONLY_STOCKS, proven = [] } = {}) {
   const out = new Map();
   for (const s of registry) { const a = low(s.adr); if (ADR.test(a)) out.set(a, { adr: a, symbol: s.symbole, inRegistry: true, displayOnly: false }); }
   for (const s of displayOnly) { const a = low(s.adr); if (ADR.test(a) && !out.has(a)) out.set(a, { adr: a, symbol: s.symbol, inRegistry: false, displayOnly: true }); }
+  for (const s of proven || []) { const a = low(s && s.adr); if (ADR.test(a) && !out.has(a)) out.set(a, { adr: a, symbol: (s.symbol || s.sym || null), inRegistry: false, displayOnly: false }); }
   return [...out.values()];
 }
 
@@ -60,14 +92,14 @@ export function censusTargets({ registry = ACTIONS_COINBASE, displayOnly = DISPL
  *     code: null (passes) | 'SANS_POOL' | 'NON_MESURE' | a verdict code, passes, best: served verdict + venue | null,
  *     newlyEligible, sentence }
  */
-export async function censusStock({ appel, appelDevis = appel, target, v4Keys = new Map(), cachePools = null, maintenant = Date.now(), regles = REGLES }) {
+export async function censusStock({ appel, appelDevis = appel, target, v4Keys = new Map(), cachePools = null, maintenant = Date.now(), regles = REGLES, ethUsdMicro = null }) {
   const t = target;
   /* `t` = when THIS stock was read (the copy dates each line with it; a v4 Buy needs it fresh: stock-copy.js v4BuyPassesCensus) */
   const rec = { adr: t.adr, symbol: t.symbol, t: maintenant, inRegistry: !!t.inRegistry, displayOnly: !!t.displayOnly, supply: null, decimals: null, venues: {}, code: 'NON_MESURE', passes: false, best: null, newlyEligible: false };
   try { rec.supply = String(firstWord(await appel(t.adr, SEL_TOTAL_SUPPLY))); } catch (_) { rec.supply = null; }
   try { const d = Number(firstWord(await appel(t.adr, SEL_DECIMALS))); rec.decimals = Number.isInteger(d) && d >= 0 && d <= 36 ? d : null; } catch (_) { rec.decimals = null; }
   const verdicts = [];
-  for (const venue of ['aero-old', 'aero-new']) {
+  for (const venue of VENUES_CL) {
     let c;
     try { c = await coterVenueCL({ appel, appelDevis: venue === 'aero-new' ? appelDevis : appel, venue, adr: t.adr, cachePools, maintenant, regles }); }
     catch (e) { c = { etat: 'NON_MESURE', venue, pourquoi: String((e && e.message) || e).slice(0, 120), pools: [] }; }
@@ -76,7 +108,7 @@ export async function censusStock({ appel, appelDevis = appel, target, v4Keys = 
   const keys = v4Keys.get(t.adr) || [];
   if (keys.length) {
     let c;
-    try { c = await coterVenueV4({ appel, cles: keys, adr: t.adr, regles }); }
+    try { c = await coterVenueV4({ appel, cles: keys, adr: t.adr, regles, ethUsdMicro }); }
     catch (e) { c = { etat: 'NON_MESURE', venue: 'uniswap-v4', pourquoi: String((e && e.message) || e).slice(0, 120), pools: [] }; }
     verdicts.push(verdictVenue(c, regles));
   }
@@ -102,17 +134,17 @@ export async function censusStock({ appel, appelDevis = appel, target, v4Keys = 
 }
 
 /** the whole census: one stock after the other (`pause` ms between two), never throws for one stock */
-export async function runStockCensus({ appel, appelDevis = appel, targets = censusTargets(), v4Keys = v4KeysByStock(), cachePools = null, bloc = null, pause = 0, maintenant = () => Date.now() }) {
+export async function runStockCensus({ appel, appelDevis = appel, targets = censusTargets(), v4Keys = v4KeysByStock(), cachePools = null, bloc = null, pause = 0, maintenant = () => Date.now(), ethUsdMicro = null }) {
   const t0 = maintenant();
   const records = [];
   for (const target of targets) {
     let rec;
-    try { rec = await censusStock({ appel, appelDevis, target, v4Keys, cachePools, maintenant: maintenant() }); }
+    try { rec = await censusStock({ appel, appelDevis, target, v4Keys, cachePools, maintenant: maintenant(), ethUsdMicro }); }
     catch (e) { rec = { adr: target.adr, symbol: target.symbol, t: maintenant(), inRegistry: !!target.inRegistry, displayOnly: !!target.displayOnly, supply: null, decimals: null, venues: {}, code: 'NON_MESURE', passes: false, best: null, newlyEligible: false, erreur: String((e && e.message) || e).slice(0, 120) }; rec.sentence = stockCensusSentence(rec); }
     records.push(rec);
     if (pause) await new Promise((r) => setTimeout(r, pause));
   }
-  return { v: CENSUS_VERSION, t: t0, fini: maintenant(), bloc: Number.isSafeInteger(bloc) ? bloc : null, records, summary: censusSummary(records) };
+  return { v: CENSUS_VERSION, t: t0, fini: maintenant(), bloc: Number.isSafeInteger(bloc) ? bloc : null, ethUsdMicro: ethUsdMicro === null ? null : String(ethUsdMicro), records, summary: censusSummary(records) };
 }
 
 /** the counts and the lists a person reads first */

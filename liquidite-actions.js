@@ -66,9 +66,21 @@ export const VENUES = Object.freeze({
   'aero-old': Object.freeze({ id: 'aero-old', libelle: 'Aerodrome (this app’s router)', factory: FACTORY_AERODROME_CL, routeur: ROUTEUR_AERODROME_CL, espacements: ESPACEMENTS_ANCIENNE }),
   'aero-new': Object.freeze({ id: 'aero-new', libelle: 'Aerodrome (newer pool factory)', factory: FACTORY_AERO_NOUVELLE, routeur: ROUTEUR_AERO_NOUVEAU, espacements: ESPACEMENTS_NOUVELLE }),
   'uniswap-v4': Object.freeze({ id: 'uniswap-v4', libelle: 'Uniswap v4', factory: null, routeur: null, espacements: [] }),
+  /* 2026-11-19 (owner: « add the Uniswap ones too ») — two more USDC venues, MEASURED by the same code and the same rule (coterVenueCL):
+   *   - 'aero-cl2'   : the other Aerodrome CL factory 0x5e7b…809a, its quoter 0x254c…15b0 (multipool.js ADRESSES; `factory()` of the
+   *                    quoter read = that factory, `tickSpacings()` read = [1, 50, 100, 200, 2000, 10] on 2026-11-19);
+   *   - 'uniswap-v3' : the Uniswap v3 factory 0x3312…fdfd, QuoterV2 0x3d4e…b76a (`factory()` read = that factory); the fee tier
+   *                    takes the place of the tick spacing (`getPool(address,address,uint24)`, quote with uint24) — 100/500/3000/10000
+   *                    (`feeAmountTickSpacing` read: 1/10/60/200). Both are slot0-priced pools: the mid price math is the same. */
+  'aero-cl2': Object.freeze({ id: 'aero-cl2', libelle: 'Aerodrome (older CL factory)', factory: '0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a', routeur: null,
+    espacements: Object.freeze([1, 10, 50, 100, 200, 2000]), quoteur: '0x254cf9e1e6e233aa1ac962cb9b05b2cfeaae15b0' }),
+  'uniswap-v3': Object.freeze({ id: 'uniswap-v3', libelle: 'Uniswap v3', factory: '0x33128a8fc17869897dce68ed026d694621f6fdfd', routeur: null,
+    espacements: Object.freeze([100, 500, 3000, 10000]), quoteur: '0x3d4e44eb1374240ce5f1b871ab261cd16335b76a', frais: true }),
 });
 /** l ordre de depart a egalite : la route d avant d abord */
-export const ORDRE_VENUES = Object.freeze(['aero-old', 'aero-new', 'uniswap-v4']);
+export const ORDRE_VENUES = Object.freeze(['aero-old', 'aero-new', 'uniswap-v4', 'uniswap-v3', 'aero-cl2']);
+/** the CL-shaped venues a census quotes (USDC pairs, slot0 pools) */
+export const VENUES_CL = Object.freeze(['aero-old', 'aero-new', 'aero-cl2', 'uniswap-v3']);
 
 const ADR = /^0x[0-9a-fA-F]{40}$/;
 const bas = (x) => String(x || '').toLowerCase();
@@ -78,7 +90,12 @@ const motI24 = (n) => { const v = BigInt(n); return (v < 0n ? v + (1n << 256n) :
 const premierMot = (hex) => { const h = String(hex || ''); if (!/^0x[0-9a-fA-F]{64,}$/.test(h)) throw new Error('short answer'); return BigInt('0x' + h.slice(2, 66)); };
 const court = (e) => String((e && e.message) || e).slice(0, 120);
 const SEL = Object.freeze({ getPool: selecteur('getPool(address,address,int24)'), balanceOf: selecteur('balanceOf(address)'), liquidity: selecteur('liquidity()'),
-  slot0: selecteur('slot0()'), quoteIn: selecteur(SIG_QUOTE_IN), getSlot0: selecteur('getSlot0(bytes32)') });
+  slot0: selecteur('slot0()'), quoteIn: selecteur(SIG_QUOTE_IN), getSlot0: selecteur('getSlot0(bytes32)'),
+  getPoolV3: selecteur('getPool(address,address,uint24)'), quoteInV3: selecteur('quoteExactInputSingle((address,address,uint256,uint24,uint160))') });
+/** the quoter, the getPool selector and the quote selector of a CL-shaped venue (a fee tier for Uniswap v3, a tick spacing otherwise) */
+function formeVenue(V) {
+  return V.frais ? { quoteur: V.quoteur, getPool: SEL.getPoolV3, quote: SEL.quoteInV3 } : { quoteur: V.quoteur || QUOTEUR_AERODROME_CL, getPool: SEL.getPool, quote: SEL.quoteIn };
+}
 
 /** le bytecode du quoter ou l ancienne factory devient la nouvelle — ou null si le code n a pas la forme lue (3 occurrences exactes) */
 export function codeQuoteurNouvelle(code) {
@@ -99,8 +116,8 @@ export function sortieMoyenne({ montant, sqrtP, entreeEst0 }) {
 const bps = (attendu, recu) => (attendu > 0n ? Number(((attendu - recu) * 10000n) / attendu) : null);
 
 /** les donnees de devis CL (quoter Aerodrome, exactInputSingle) */
-export function dataDevisCL({ tokenIn, tokenOut, montant, tickSpacing }) {
-  return SEL.quoteIn + motA(tokenIn) + motA(tokenOut) + mot(montant) + motI24(tickSpacing) + mot(0);
+export function dataDevisCL({ tokenIn, tokenOut, montant, tickSpacing, selQuote = SEL.quoteIn }) {
+  return selQuote + motA(tokenIn) + motA(tokenOut) + mot(montant) + motI24(tickSpacing) + mot(0);
 }
 
 /**
@@ -114,7 +131,7 @@ export const POOL_ABSENTE_TTL_MS = 6 * 60 * 60 * 1000;
 export async function coterVenueCL({ appel, appelDevis = appel, venue, adr, montant = DEVIS_USDC, usdc = USDC_BASE, cachePools = null, maintenant = Date.now(), regles = REGLES }) {
   const V = VENUES[venue];
   if (!V || !V.factory) return { etat: 'NON_MESURE', venue, pourquoi: 'not a CL venue', pools: [] };
-  const a = bas(adr), u = bas(usdc);
+  const a = bas(adr), u = bas(usdc), F = formeVenue(V);
   const pools = []; let refus = 0;
   for (const ts of V.espacements) {
     /* meme cle de cache que actions-chaine.js routeAction ('factory|jeton|ts') : une seule Map pour les deux factories */
@@ -122,7 +139,7 @@ export async function coterVenueCL({ appel, appelDevis = appel, venue, adr, mont
     const enCache = cachePools ? cachePools.get(cle) : null;
     if (enCache && (enCache.pool || maintenant - enCache.t < POOL_ABSENTE_TTL_MS)) { if (enCache.pool) pools.push({ pool: enCache.pool, tickSpacing: ts }); continue; }
     try {
-      const r = await appel(V.factory, SEL.getPool + motA(a) + motA(u) + motI24(ts));
+      const r = await appel(V.factory, F.getPool + motA(a) + motA(u) + motI24(ts));
       const p = '0x' + String(r).slice(26, 66).toLowerCase();
       if (!/^0x[0-9a-fA-F]{64}/.test(String(r)) || !ADR.test(p)) { refus += 1; continue; }
       const absente = /^0x0{40}$/.test(p);
@@ -130,6 +147,8 @@ export async function coterVenueCL({ appel, appelDevis = appel, venue, adr, mont
       if (!absente) pools.push({ pool: p, tickSpacing: ts });
     } catch (_) { refus += 1; }
   }
+  /* Uniswap v3: the « spacing » of a pool here is its fee tier (the quote takes the fee) */
+  if (V.frais) for (const p of pools) p.fee = p.tickSpacing;
   if (!pools.length) return refus ? { etat: 'NON_MESURE', venue, pourquoi: refus + ' pool lookups refused', pools: [] } : { etat: 'OK', venue, pools: [] };
   const usdcEst0 = BigInt(u) < BigInt(a);
   for (const p of pools) {
@@ -139,19 +158,19 @@ export async function coterVenueCL({ appel, appelDevis = appel, venue, adr, mont
       if (p.liquidite === 0n) { p.code = 'POOL_VIDE'; continue; }
       p.sqrtP = premierMot(await appel(p.pool, SEL.slot0));
     } catch (e) { p.erreur = 'state not read: ' + court(e); continue; }
-    try { p.achat = premierMot(await appelDevis(QUOTEUR_AERODROME_CL, dataDevisCL({ tokenIn: u, tokenOut: a, montant, tickSpacing: p.tickSpacing }))); }
+    try { p.achat = premierMot(await appelDevis(F.quoteur, dataDevisCL({ tokenIn: u, tokenOut: a, montant, tickSpacing: p.tickSpacing, selQuote: F.quote }))); }
     catch (e) { if (/revert|execution/i.test(court(e))) { p.code = 'NON_COTEE'; continue; } p.erreur = 'quote not read: ' + court(e); continue; }
     const moyenne = sortieMoyenne({ montant, sqrtP: p.sqrtP, entreeEst0: usdcEst0 });
     p.ecartBps = bps(moyenne, p.achat);
     if (!(p.achat > 0n)) { p.code = 'NON_COTEE'; continue; }
-    try { p.venteMemeEtat = premierMot(await appelDevis(QUOTEUR_AERODROME_CL, dataDevisCL({ tokenIn: a, tokenOut: u, montant: p.achat, tickSpacing: p.tickSpacing }))); }
+    try { p.venteMemeEtat = premierMot(await appelDevis(F.quoteur, dataDevisCL({ tokenIn: a, tokenOut: u, montant: p.achat, tickSpacing: p.tickSpacing, selQuote: F.quote }))); }
     catch (e) { if (/revert|execution/i.test(court(e))) { p.code = 'VENTE_NON_COTEE'; continue; } p.erreur = 'sell quote not read: ' + court(e); continue; }
     p.perteBps = bps(BigInt(montant), p.venteMemeEtat);
     /* l USDC UTILISABLE : la vente de ce que `usdcMin` vaut au prix de la pool, cotee au meme etat (voir REGLES) */
     const qte = sortieMoyenne({ montant: regles.usdcMin, sqrtP: p.sqrtP, entreeEst0: usdcEst0 });
     p.quantiteProfondeur = qte;
     if (!(qte > 0n)) { p.usdcUtilisable = 0n; continue; }
-    try { p.usdcUtilisable = premierMot(await appelDevis(QUOTEUR_AERODROME_CL, dataDevisCL({ tokenIn: a, tokenOut: u, montant: qte, tickSpacing: p.tickSpacing }))); }
+    try { p.usdcUtilisable = premierMot(await appelDevis(F.quoteur, dataDevisCL({ tokenIn: a, tokenOut: u, montant: qte, tickSpacing: p.tickSpacing, selQuote: F.quote }))); }
     catch (e) { if (/revert|execution/i.test(court(e))) { p.usdcUtilisable = 0n; p.profondeurRevert = true; continue; } p.erreur = 'depth quote not read: ' + court(e); continue; }
   }
   const lues = pools.filter((p) => !p.erreur);
@@ -159,16 +178,29 @@ export async function coterVenueCL({ appel, appelDevis = appel, venue, adr, mont
   return { etat: 'OK', venue, pools };
 }
 
-/** une cle v4 { currency0, currency1, fee, tickSpacing, hooks } ; USDC est currency0 sur les 20 cles de cles-v4-actions.js */
-export async function coterVenueV4({ appel, cles = [], adr, montant = DEVIS_USDC, usdc = USDC_BASE, quoteur = QUOTEUR_V4_BASE, stateView = STATE_VIEW_BASE, regles = REGLES }) {
+/** une cle v4 { currency0, currency1, fee, tickSpacing, hooks } ; USDC est currency0 sur les 20 cles de cles-v4-actions.js
+ *  ⛔ 2026-11-19 (owner: « add the Uniswap ones too ») — a stock/ETH key (native ETH, currency0 = 0x0) is quoted too, and judged IN
+ *   USDC by the same rule: $10 becomes `montant * 1e18 / ethUsdMicro` wei, every ETH output is converted back at the same price.
+ *   `ethUsdMicro` = USDC raw (6 decimals) per 1 ETH, READ by the caller (prix-eth.js prixEthUsd, a median of measured pools); without
+ *   it an ETH key is « not read » (erreur), never priced from memory. Each pool names its hook (`hooks`, 0x0 = none). */
+export const ETH_NATIF_V4 = '0x0000000000000000000000000000000000000000';
+export async function coterVenueV4({ appel, cles = [], adr, montant = DEVIS_USDC, usdc = USDC_BASE, quoteur = QUOTEUR_V4_BASE, stateView = STATE_VIEW_BASE, regles = REGLES, ethUsdMicro = null }) {
   const a = bas(adr), u = bas(usdc);
   const pools = [];
+  const prixEth = (() => { try { const v = BigInt(ethUsdMicro); return v > 0n ? v : null; } catch (_) { return null; } })();
   for (const c of cles) {
     const c0 = bas(c.currency0), c1 = bas(c.currency1);
-    if (!((c0 === u && c1 === a) || (c0 === a && c1 === u))) continue;
+    const paireUsdc = (c0 === u && c1 === a) || (c0 === a && c1 === u);
+    const paireEth = c0 === ETH_NATIF_V4 && c1 === a;
+    if (!paireUsdc && !paireEth) continue;
     const cle = { currency0: c0, currency1: c1, fee: Number(c.fee), tickSpacing: Number(c.tickSpacing), hooks: bas(c.hooks || '0x0000000000000000000000000000000000000000') };
-    const p = { pool: poolId(cle), cle, fee: cle.fee, tickSpacing: cle.tickSpacing, usdcPool: null };
+    const p = { pool: poolId(cle), cle, fee: cle.fee, tickSpacing: cle.tickSpacing, hooks: cle.hooks, quote: paireEth ? 'ETH' : 'USDC', usdcPool: null };
     pools.push(p);
+    if (paireEth) {
+      if (!prixEth) { p.erreur = 'ETH price not read: this ETH pool is not judged'; continue; }
+      await coterCleEth({ appel, p, cle, a, montant, prixEth, quoteur, stateView, regles });
+      continue;
+    }
     const usdcEst0 = c0 === u;
     try { p.sqrtP = premierMot(await appel(stateView, SEL.getSlot0 + p.pool.slice(2))); } catch (e) { p.erreur = 'slot0 not read: ' + court(e); continue; }
     if (p.sqrtP === 0n) { p.code = 'POOL_VIDE'; continue; }
@@ -189,6 +221,27 @@ export async function coterVenueV4({ appel, cles = [], adr, montant = DEVIS_USDC
   const lues = pools.filter((p) => !p.erreur);
   if (pools.length && !lues.length) return { etat: 'NON_MESURE', venue: 'uniswap-v4', pourquoi: pools[0].erreur, pools };
   return { etat: 'OK', venue: 'uniswap-v4', pools };
+}
+/** an ETH/stock v4 key, judged in USDC: the same fields as a USDC key (achat, ecartBps, venteMemeEtat, perteBps, usdcUtilisable, all USDC raw) */
+async function coterCleEth({ appel, p, cle, a, montant, prixEth, quoteur, stateView, regles }) {
+  const E18 = 10n ** 18n;
+  const enWei = (usdcRaw) => (BigInt(usdcRaw) * E18) / prixEth, enUsdc = (wei) => (BigInt(wei) * prixEth) / E18;
+  const mWei = enWei(montant);
+  p.montantWei = mWei;
+  try { p.sqrtP = premierMot(await appel(stateView, SEL.getSlot0 + p.pool.slice(2))); } catch (e) { p.erreur = 'slot0 not read: ' + court(e); return; }
+  if (p.sqrtP === 0n) { p.code = 'POOL_VIDE'; return; }
+  try { p.achat = premierMot(await appel(quoteur, encodeQuote({ cle, zeroForOne: true, montant: mWei }))); }
+  catch (e) { if (/revert|execution/i.test(court(e))) { p.code = 'NON_COTEE'; return; } p.erreur = 'quote not read: ' + court(e); return; }
+  p.ecartBps = bps(sortieMoyenne({ montant: mWei, sqrtP: p.sqrtP, entreeEst0: true }), p.achat);
+  if (!(p.achat > 0n)) { p.code = 'NON_COTEE'; return; }
+  try { p.venteMemeEtat = enUsdc(premierMot(await appel(quoteur, encodeQuote({ cle, zeroForOne: false, montant: p.achat })))); }
+  catch (e) { if (/revert|execution/i.test(court(e))) { p.code = 'VENTE_NON_COTEE'; return; } p.erreur = 'sell quote not read: ' + court(e); return; }
+  p.perteBps = bps(BigInt(montant), p.venteMemeEtat);
+  const qte = sortieMoyenne({ montant: enWei(regles.usdcMin), sqrtP: p.sqrtP, entreeEst0: true });
+  p.quantiteProfondeur = qte;
+  if (!(qte > 0n)) { p.usdcUtilisable = 0n; return; }
+  try { p.usdcUtilisable = enUsdc(premierMot(await appel(quoteur, encodeQuote({ cle, zeroForOne: false, montant: qte })))); }
+  catch (e) { if (/revert|execution/i.test(court(e))) { p.usdcUtilisable = 0n; p.profondeurRevert = true; return; } p.erreur = 'depth quote not read: ' + court(e); }
 }
 
 /** LA REGLE, pour une pool cotee. Rend { passe, code } ; code null quand elle passe. ⛔ un chiffre absent ne passe JAMAIS. */
@@ -221,6 +274,7 @@ export function verdictVenue(cote, regles = REGLES) {
   const choisie = passent.length ? passent.reduce(plus) : (cotees.length ? cotees.reduce(plus) : jugees[0]);
   const p = choisie.p;
   return { venue: cote.venue, etat: 'OK', passe: choisie.j.passe, code: choisie.j.code, pool: p.pool, tickSpacing: p.tickSpacing ?? null, cle: p.cle || null,
+    fee: p.fee ?? null, hooks: p.hooks ?? null, quote: p.quote || 'USDC',
     usdcPool: p.usdcPool ?? null, usdcUtilisable: p.usdcUtilisable ?? null, achat: p.achat ?? null, venteMemeEtat: p.venteMemeEtat ?? null, ecartBps: p.ecartBps ?? null, perteBps: p.perteBps ?? null };
 }
 
@@ -305,6 +359,7 @@ export function verdictServi(v) {
   if (!v) return null;
   const s = (x) => (typeof x === 'bigint' ? String(x) : x ?? null);
   return { venue: v.venue, passe: !!v.passe, code: v.code ?? null, pool: v.pool ?? null, tickSpacing: v.tickSpacing ?? null,
+    fee: v.fee ?? null, hooks: v.hooks ?? null, quote: v.quote || 'USDC', cle: v.cle ? { ...v.cle } : null,
     usdcPool: s(v.usdcPool), usdcUtilisable: s(v.usdcUtilisable), achat: s(v.achat), venteMemeEtat: s(v.venteMemeEtat), ecartBps: v.ecartBps ?? null, perteBps: v.perteBps ?? null };
 }
 

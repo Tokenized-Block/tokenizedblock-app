@@ -205,7 +205,7 @@ await cas('coterVenueCL : la cle de cache est celle de routeAction, une pool tro
   const avant = appels.filter((x) => x.startsWith(FACTORY_AERO_NOUVELLE)).length;
   await coterVenueCL({ appel, venue: 'aero-new', adr: A, cachePools: cache, maintenant: 2 });
   assert.equal(appels.filter((x) => x.startsWith(FACTORY_AERO_NOUVELLE)).length, avant, 'aucun getPool relu');
-  assert.deepEqual(Object.keys(verdictServi({ venue: 'aero-new', passe: true, achat: 1n })).sort(), ['achat', 'code', 'ecartBps', 'passe', 'perteBps', 'pool', 'tickSpacing', 'usdcPool', 'usdcUtilisable', 'venteMemeEtat', 'venue']);
+  assert.deepEqual(Object.keys(verdictServi({ venue: 'aero-new', passe: true, achat: 1n })).sort(), ['achat', 'cle', 'code', 'ecartBps', 'fee', 'hooks', 'passe', 'perteBps', 'pool', 'quote', 'tickSpacing', 'usdcPool', 'usdcUtilisable', 'venteMemeEtat', 'venue']); /* 2026-11-19: + fee, hooks, quote, cle (v4/v3 venues name their pool) */
 });
 
 await cas('le serveur, le Market et le panneau sont branches', () => {

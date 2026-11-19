@@ -66,6 +66,11 @@ function fakeChain({ supply = 0n, decimals = 8, aeroOld = [], aeroNew = [], thro
       const p = pools.get(t + '|' + ts);
       return w(p ? BigInt(p.adr) : 0n);
     }
+    /* 2026-11-19: the two more CL-shaped venues (Uniswap v3, the older Aerodrome CL factory): no pool here unless a case adds one */
+    if ((t === bas(liqMod.VENUES['uniswap-v3'].factory) || t === bas(liqMod.VENUES['aero-cl2'].factory)) && (data.startsWith(SEL.getPool) || data.startsWith(selecteur('getPool(address,address,uint24)')))) {
+      if (throwOn === t) throw new Error('rate limited');
+      return w(0n);
+    }
     if (t === USDC && data.startsWith(SEL.bal)) { const who = '0x' + data.slice(-40); const p = byAdr.get(bas(who)); return w(p ? p.usdc : 10n ** 12n); }
     if (data.startsWith(SEL.bal)) return w(10n ** 12n);
     if (data.startsWith(SEL.allow)) return w(10n ** 12n);
