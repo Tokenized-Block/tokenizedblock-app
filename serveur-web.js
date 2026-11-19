@@ -4890,6 +4890,8 @@ async function lireTrending() {
       const u = unitesActions.get(p.adr), r = routesActions.get(p.adr);
       return { adr: p.adr, sym: p.symbole || p.symboleEmetteur || null, unites: u && u.v !== null ? String(u.v) : null,
         table: POOLS_ACTIONS_AERODROME.has(p.adr), route: r ? (r.r.achetable ? 'ACHETABLE' : r.r.code) : null,
+        /* 2026-11-19 : the venue the server judged BEST and passing ('aero-new' today), so a stock with no DexScreener row gets its Buy */
+        meilleure: r && r.r && r.r.meilleure === 'aero-new' ? 'aero-new' : null,
         perteBps: r && r.r.perteBps !== undefined ? r.r.perteBps : null, bloc: r && r.r.bloc ? r.r.bloc : null,
         /* 2026-10-25 : la raison MESUREE d un refus — le Market la dit sous le nom d une action a unites que DexScreener ne rend pas */
         phrase: r && r.r && r.r.achetable === false && typeof r.r.phrase === 'string' ? r.r.phrase.slice(0, 220) : null };

@@ -88,6 +88,18 @@ function verifier(app) {
   void sans;
   if (sans.length && !m.html.includes('<b>' + enTexte(NO_BUY_LIST_TITLE) + '</b>')) ko.push('the list title is not « ' + NO_BUY_LIST_TITLE + ' »');
   if (/Tokenized stocks with no market row/.test(m.html)) ko.push('the long old title is back');
+  /* 2026-11-19 (owner: « every stock that becomes buyable leaves this list and shows a Buy »): a stock with no market row whose server
+   *   route judged the newer Aerodrome factory best gets a rail Buy ABOVE the title, and is not in the « can't buy » list */
+  if (sans.length) {
+    const d3 = JSON.parse(JSON.stringify(PROD));
+    const y = d3.actionsChaine.liste.find((z) => z.adr === sans[0].adr);
+    y.route = 'HORS_TABLE'; y.meilleure = 'aero-new';
+    const h3 = peindre(app, d3).html;
+    const li3 = lis(h3).find((li) => adrDe(li) === y.adr) || '';
+    const iTitre = h3.indexOf(enTexte(NO_BUY_LIST_TITLE)), iLigne = h3.indexOf('data-block="' + y.adr + '"');
+    if (!/data-acheter-rail="0x[0-9a-f]{40}">Buy</.test(li3)) ko.push((y.sym || y.adr) + ' : judged buyable on aero-new, but no rail Buy');
+    if (lis(h3).filter((li) => adrDe(li) === y.adr).some((li) => /trRaison/.test(li)) || (iTitre >= 0 && iLigne > iTitre)) ko.push((y.sym || y.adr) + ' : a buyable stock is still in the « can\'t buy » list');
+  }
   /* la raison MESUREE servie (serveur-web.js : `phrase` sur actionsChaine.liste, ajoutee ce jour) l emporte sur le repli generique */
   const d2 = JSON.parse(JSON.stringify(PROD));
   const x = d2.actionsChaine.liste.find((y) => y.adr === (sans[0] && sans[0].adr));
@@ -173,6 +185,7 @@ const MUTANTS = [
   ['les offres non lues a route lue disparaissent (2f201c5)', '(aUnites(x) || (offreNonLue(x) && x.route))', 'aUnites(x)'],
   ['les offres non lues sans route sont listees aussi', '(aUnites(x) || (offreNonLue(x) && x.route))', '(aUnites(x) || offreNonLue(x))'],
   /* 2026-11-19 : the census record is read for each line, and the noise does not come back */
+  ['a buyable stock stays in the « can\'t buy » list', "const sansLigneVues = sansLigneToutes.filter((x) => !achatSansLigne(x));", 'const sansLigneVues = sansLigneToutes;'],
   ['the census record is ignored', "rec: typeof recensementLu !== 'undefined' && recensementLu ? recensementLu.get(x.adr) || null : null,", 'rec: null,'],
   ['the « no market figures » noise is back', "+ sansLigneVues.map((x) => '<li class=\"filL trLigne trSansLigne\" data-block=\"' + enTexte(x.adr) + '\" data-sym=\"' + enTexte(x.sym || '') + '\">'",
     "+ sansLigneVues.map((x) => '<li class=\"filL trLigne trSansLigne\" data-block=\"' + enTexte(x.adr) + '\" data-sym=\"' + enTexte(x.sym || '') + '\">' + '<p class=\"filS\">Tokenized stock · no market figures</p>'"],

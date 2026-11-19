@@ -76,6 +76,28 @@ export async function discoverV4Logs({ rpc, poolManager, topicInit, stocks, from
   return { logs, unread, to };
 }
 
+/**
+ * ONE INCREMENTAL DISCOVERY PASS (the server's daily census): from the block after `state.to` (or after `baselineTo`, the head of the
+ * shipped baseline file) up to `head`, at most `maxBlocks` per pass (a late server catches up over a few days). A window not read stops
+ * the pass THERE: `to` is set just before it, so the next pass reads it again — a missed window is never skipped as « no pool ».
+ * Returns { state: { to, logs }, unread } (logs = the RAW Initialize logs found beyond the baseline).
+ */
+export async function v4DiscoveryPass({ rpc, poolManager, topicInit, stocks, state = null, baselineTo, head, maxBlocks = 500_000, window = 10_000, pause = 0 }) {
+  const prev = state && Number.isSafeInteger(state.to) && Array.isArray(state.logs) ? state : { to: baselineTo, logs: [] };
+  const from = Math.max(prev.to, baselineTo) + 1;
+  const to = Math.min(head, from + maxBlocks - 1);
+  if (!(to >= from)) return { state: prev, unread: [] };
+  const r = await discoverV4Logs({ rpc, poolManager, topicInit, stocks, from, to, window, pause });
+  const stop = r.unread.length ? Math.min(...r.unread.map((u) => u.from)) - 1 : to;
+  const seen = new Set(prev.logs.map((l) => l.transactionHash + ':' + l.logIndex));
+  const logs = [...prev.logs];
+  for (const l of r.logs) {
+    const k = l.transactionHash + ':' + l.logIndex;
+    if (parseInt(l.blockNumber, 16) <= stop && !seen.has(k)) { seen.add(k); logs.push(l); }
+  }
+  return { state: { to: Math.max(prev.to, stop), logs }, unread: r.unread };
+}
+
 /** every stock the app names: the registry, then the display-only list (an address in both is the registry's), then `proven` — the
  *  stocks the server proved on chain (actions-chaine.js: [{ adr, symbol }]), so a newly listed stock is measured without a hand edit */
 export function censusTargets({ registry = ACTIONS_COINBASE, displayOnly = DISPLAY_ONLY_STOCKS, proven = [] } = {}) {
