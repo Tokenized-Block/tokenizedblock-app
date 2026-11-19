@@ -59,6 +59,15 @@ const GO = [
   ['ETSYc', '0xb200000000000000000000ba75b2046aad1c0a13', '2026-11-16'],
   ['PGc', '0xb200000000000000000000c25611c4bda138d298', '2026-11-16'],
   ['UALc', '0xb200000000000000000000cdbf3e786ff34dbe51', '2026-11-16'],
+  /* 2026-11-19 (lead's go: « coming to Base this week »): proven on chain on two nodes, 0 units or no pool that passes the rule;
+   *   addresses copied from mesures/stocks-semaine-20261119.json (the proof reads), test-stocks-semaine-20261119.mjs */
+  ['ANTc', '0xb20000000000000000000016e38fd364d271ba28', '2026-11-19'],
+  ['BRK.Bc', '0xb20000000000000000000024170488e788cbbcb4', '2026-11-19'],
+  ['WMTc', '0xb2000000000000000000008a7508619c717a7106', '2026-11-19'],
+  ['NOWc', '0xb20000000000000000000082cd2c7801305808df', '2026-11-19'],
+  ['UBERc', '0xb200000000000000000000cae20cb1446462e24c', '2026-11-19'],
+  ['SNOWc', '0xb2000000000000000000004acdc9a922fcfbcc7f', '2026-11-19'],
+  ['ADBEc', '0xb20000000000000000000034533ed3961f222cd4', '2026-11-19'],
 ];
 const N = GO.length;
 const GO_ADR = new Set(GO.map(([, a]) => a));
@@ -72,7 +81,7 @@ const P = await import('./paires.js');
 const LIST = Array.isArray(P.DISPLAY_ONLY_STOCKS) ? P.DISPLAY_ONLY_STOCKS : null;
 check(!!LIST, 'A1 paires.js exports DISPLAY_ONLY_STOCKS');
 const list = LIST || [];
-check(N === 29 && list.length === N, 'A2 exactly ' + N + ' display-only stocks (HOODc removed 2026-11-16: it has a pool now, measured in /api/trending)', list.length);
+check(N === 36 && list.length === N, 'A2 exactly ' + N + ' display-only stocks (HOODc removed 2026-11-16: it has a pool now; + 7 on 2026-11-19)', list.length);
 check(GO.every(([s, a, b]) => list.some((x) => x.adr === a && x.symbol === s && x.batch === b)) && list.every((x) => GO_ADR.has(x.adr)),
   'A3 each address (lowercase) carries the symbol and batch of the GO, and nothing else is listed', JSON.stringify(list.map((x) => [x.symbol, x.adr])));
 check(list.every((x) => Number.isInteger(x.decimals) && x.decimals >= 0 && x.decimals <= 36), 'A4 every entry has integer decimals');

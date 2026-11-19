@@ -6023,8 +6023,16 @@ const STOCKS_BASE_REGISTRY = [
    *   Fork buys through planRail: banc-stocks-routes-fork-20261119.mjs. */
   { symbol: 'AAOIc', nom: 'Applied Optoelectronics Inc', adr: '0xb200000000000000000000cf36d05963a3e2205c' },
   { symbol: 'LITEc', nom: 'Lumentum Holdings Inc', adr: '0xb200000000000000000000eda6c2c6f11e0f838f' },
-  { symbol: 'WDCc', nom: 'Western Digital Corporation', adr: '0xb2000000000000000000008fde21a1f5c69fec0b' },
+  { symbol: 'WDCc', nom: 'Western Digital', adr: '0xb2000000000000000000008fde21a1f5c69fec0b' },
   { symbol: 'HOODc', nom: 'Robinhood Markets, Inc.', adr: '0xb2000000000000000000006f944897540579d3f2' },
+  /* 2026-11-19 (lead's go: « coming to Base this week », Nov 16 week): KOc enters, same rules as the four above. PROVEN on chain
+   *   by prouverAction (actions-chaine.js) on TWO nodes (base-rpc.publicnode.com, mainnet.base.org): code === 0xef, the factory's
+   *   B20Created log in a status 0x1 receipt, tx.from = the issuer's creator. tx 0x31bb53869753cea4009efa61c94407d8c14c1351ac36ab8c3949ad76e25dd0f1 (block 53301446);
+   *   address copied from the issuer list and that factory log (the server had it NON_MESURE SANS_TX at that read).
+   *   Census (stock-census.js censusStock) at blocks 59534617 (publicnode) and 59534921 (base.org): 1,502 units, PASS on
+   *   the newer Aerodrome factory ('aero-new'). Not bought on a fork for this commit. Reads: mesures/stocks-semaine-20261119.json;
+   *   test: test-stocks-semaine-20261119.mjs. Outside 7030, V8 and V9. WDCc above: name shortened to the company name asked. */
+  { symbol: 'KOc', nom: 'Coca-Cola', adr: '0xb200000000000000000000ffef181db6dc5ed6a3' },
   /* 2026-10-03 (fondateur) : les 21 autres actions de l emetteur, en « Soon » (affichage ; sans marche, pas d achat).
    *   Relues sur Base ce jour (0xef, symbole, 8 decimales) ; SOUNc 843 unites, les 20 autres supply nulle.
    *   TOUT AJOUT ICI DOIT L ETRE DANS `ACTIONS_COINBASE` (paires.js) : un test compare les deux. */

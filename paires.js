@@ -361,8 +361,16 @@ export const ACTIONS_COINBASE = [
    *   Fork buys through planRail: banc-stocks-routes-fork-20261119.mjs. */
   { symbole: 'AAOIc', nom: 'Applied Optoelectronics Inc', adr: '0xb200000000000000000000cf36d05963a3e2205c' },
   { symbole: 'LITEc', nom: 'Lumentum Holdings Inc', adr: '0xb200000000000000000000eda6c2c6f11e0f838f' },
-  { symbole: 'WDCc', nom: 'Western Digital Corporation', adr: '0xb2000000000000000000008fde21a1f5c69fec0b' },
+  { symbole: 'WDCc', nom: 'Western Digital', adr: '0xb2000000000000000000008fde21a1f5c69fec0b' },
   { symbole: 'HOODc', nom: 'Robinhood Markets, Inc.', adr: '0xb2000000000000000000006f944897540579d3f2' },
+  /* 2026-11-19 (lead's go: « coming to Base this week », Nov 16 week): KOc enters, same rules as the four above. PROVEN on chain
+   *   by prouverAction (actions-chaine.js) on TWO nodes (base-rpc.publicnode.com, mainnet.base.org): code === 0xef, the factory's
+   *   B20Created log in a status 0x1 receipt, tx.from = the issuer's creator. tx 0x31bb53869753cea4009efa61c94407d8c14c1351ac36ab8c3949ad76e25dd0f1 (block 53301446);
+   *   address copied from the issuer list and that factory log (the server had it NON_MESURE SANS_TX at that read).
+   *   Census (stock-census.js censusStock) at blocks 59534617 (publicnode) and 59534921 (base.org): 1,502 units, PASS on
+   *   the newer Aerodrome factory ('aero-new'). Not bought on a fork for this commit. Reads: mesures/stocks-semaine-20261119.json;
+   *   test: test-stocks-semaine-20261119.mjs. Outside 7030, V8 and V9. WDCc above: name shortened to the company name asked. */
+  { symbole: 'KOc', nom: 'Coca-Cola', adr: '0xb200000000000000000000ffef181db6dc5ed6a3' },
   /* ⛔⛔ 2026-10-03 (fondateur, « Oui, les 21 en Soon ») : LES 21 AUTRES ACTIONS DE L EMETTEUR entrent au registre pour
    *   l AFFICHAGE — la regle du 2026-09-27 (« supply nulle = dehors ») est levee pour l affichage SEULEMENT, jamais pour un
    *   achat : sans marche lu, pas de Buy ; sans contrat qui les admet, Create les montre « opens with our next contract ».
@@ -433,6 +441,19 @@ export const DISPLAY_ONLY_STOCKS = Object.freeze([
   { symbol: 'ETSYc', name: 'Etsy, Inc.', adr: '0xb200000000000000000000ba75b2046aad1c0a13', decimals: 8, batch: '2026-11-16' },
   { symbol: 'PGc', name: 'The Procter & Gamble Company', adr: '0xb200000000000000000000c25611c4bda138d298', decimals: 8, batch: '2026-11-16' },
   { symbol: 'UALc', name: 'United Airlines Holdings, Inc.', adr: '0xb200000000000000000000cdbf3e786ff34dbe51', decimals: 8, batch: '2026-11-16' },
+  /* 2026-11-19 (lead's go: « coming to Base this week »): proven on chain on TWO nodes like WDCc and KOc in ACTIONS_COINBASE (prouverAction:
+   *   code 0xef, factory log, tx.from = the issuer's creator), and judged by the census at blocks 59534617 / 59534921. Display-only:
+   *   ANTc WMTc NOWc UBERc SNOWc ADBEc have 0 units on Base; BRK.Bc has 250.16 units but its only pool fails the rule
+   *   (ECART / ALLER_RETOUR: its liquidity is pulled and put back). Names are the company names (name() on chain is the legal name,
+   *   e.g. « Anthropic, PBC »). ADBEc is not in the issuer list nor in the served list: its address comes from the
+   *   factory's B20Created log (block 53301529), proven by its tx.from. Two other « ANTc » B20s exist (other creators): refused. */
+  { symbol: 'ANTc', name: 'Anthropic', adr: '0xb20000000000000000000016e38fd364d271ba28', decimals: 8, batch: '2026-11-19' },
+  { symbol: 'BRK.Bc', name: 'Berkshire Hathaway', adr: '0xb20000000000000000000024170488e788cbbcb4', decimals: 8, batch: '2026-11-19' },
+  { symbol: 'WMTc', name: 'Walmart', adr: '0xb2000000000000000000008a7508619c717a7106', decimals: 8, batch: '2026-11-19' },
+  { symbol: 'NOWc', name: 'ServiceNow', adr: '0xb20000000000000000000082cd2c7801305808df', decimals: 8, batch: '2026-11-19' },
+  { symbol: 'UBERc', name: 'Uber', adr: '0xb200000000000000000000cae20cb1446462e24c', decimals: 8, batch: '2026-11-19' },
+  { symbol: 'SNOWc', name: 'Snowflake', adr: '0xb2000000000000000000004acdc9a922fcfbcc7f', decimals: 8, batch: '2026-11-19' },
+  { symbol: 'ADBEc', name: 'Adobe', adr: '0xb20000000000000000000034533ed3961f222cd4', decimals: 8, batch: '2026-11-19' },
 ].map((s) => Object.freeze({ ...s, pairable: false, tradable: false })));
 const DISPLAY_ONLY_BY_ADR = new Map(DISPLAY_ONLY_STOCKS.map((s) => [s.adr, s]));
 /** The display-only entry for this address (any letter case), or null. */

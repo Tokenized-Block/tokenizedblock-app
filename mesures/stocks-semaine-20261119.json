@@ -1,0 +1,546 @@
+{
+ "what": "Proof and census reads of the tokenized stocks announced for the week of 2026-11-16, read-only, two Base nodes",
+ "served": {
+  "url": "https://tokenizedblock.space/api/trending",
+  "header": "x-ms-monitor: 1",
+  "actionsChaineLu": "2026-11-19T13:56:55.171Z",
+  "liste": {
+   "BRK.Bc": {
+    "adr": "0xb20000000000000000000024170488e788cbbcb4",
+    "sym": "BRK.Bc",
+    "unites": null,
+    "table": false,
+    "route": "SANS_POOL_ROUTEUR",
+    "perteBps": null,
+    "bloc": 59527816,
+    "phrase": "No buy here: no USDC pool of the pool factory this app's router uses (only other factories or Uniswap v4)."
+   },
+   "WDCc": {
+    "adr": "0xb2000000000000000000008fde21a1f5c69fec0b",
+    "sym": "WDCc",
+    "unites": null,
+    "table": false,
+    "route": "SANS_POOL_ROUTEUR",
+    "perteBps": null,
+    "bloc": 59525582,
+    "phrase": "No buy here: no USDC pool of the pool factory this app's router uses (only other factories or Uniswap v4)."
+   },
+   "NOWc": {
+    "adr": "0xb20000000000000000000082cd2c7801305808df",
+    "sym": "NOWc",
+    "unites": null,
+    "table": false,
+    "route": null,
+    "perteBps": null,
+    "bloc": null,
+    "phrase": null
+   },
+   "WMTc": {
+    "adr": "0xb2000000000000000000008a7508619c717a7106",
+    "sym": "WMTc",
+    "unites": null,
+    "table": false,
+    "route": null,
+    "perteBps": null,
+    "bloc": null,
+    "phrase": null
+   },
+   "UBERc": {
+    "adr": "0xb200000000000000000000cae20cb1446462e24c",
+    "sym": "UBERc",
+    "unites": null,
+    "table": false,
+    "route": null,
+    "perteBps": null,
+    "bloc": null,
+    "phrase": null
+   },
+   "SNOWc": {
+    "adr": "0xb2000000000000000000004acdc9a922fcfbcc7f",
+    "sym": "SNOWc",
+    "unites": null,
+    "table": false,
+    "route": null,
+    "perteBps": null,
+    "bloc": null,
+    "phrase": null
+   },
+   "ANTc": {
+    "adr": "0xb20000000000000000000016e38fd364d271ba28",
+    "sym": "ANTc",
+    "unites": null,
+    "table": false,
+    "route": null,
+    "perteBps": null,
+    "bloc": null,
+    "phrase": null
+   }
+  },
+  "nonMesureesSymboles": [
+   "MRKc",
+   "LRCXc",
+   "MPc",
+   "QCOMc",
+   "JNJc",
+   "LULUc",
+   "GTLBc",
+   "BACc",
+   "CMGc",
+   "ANETc",
+   "KOc"
+  ]
+ },
+ "proofPinnedBlock": 59532561,
+ "stocks": {
+  "ANTc": {
+   "adr": "0xb20000000000000000000016e38fd364d271ba28",
+   "creationTx": "0x5143015be719020558a53008bad67a74ade2e0af1a937d8b8df7bde6a32a659b",
+   "creationBlock": 58302731,
+   "supply": "0",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000016e38fd364d271ba28",
+     "tx": "0x5143015be719020558a53008bad67a74ade2e0af1a937d8b8df7bde6a32a659b",
+     "bloc": 58302731,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "ANTc",
+     "nom": "Anthropic, PBC",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000016e38fd364d271ba28",
+     "tx": "0x5143015be719020558a53008bad67a74ade2e0af1a937d8b8df7bde6a32a659b",
+     "bloc": 58302731,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "ANTc",
+     "nom": "Anthropic, PBC",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x599c4225fe90214795a0be228d20d7680f8ced15",
+     "usdcPool": "0"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x599c4225fe90214795a0be228d20d7680f8ced15",
+     "usdcPool": "0"
+    }
+   }
+  },
+  "WDCc": {
+   "adr": "0xb2000000000000000000008fde21a1f5c69fec0b",
+   "creationTx": "0x6253047c5644a881a2171eab4a205c3d0e84f62d4504bfc1b0a263dee60f0141",
+   "creationBlock": 52260207,
+   "supply": "50002604587",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb2000000000000000000008fde21a1f5c69fec0b",
+     "tx": "0x6253047c5644a881a2171eab4a205c3d0e84f62d4504bfc1b0a263dee60f0141",
+     "bloc": 52260207,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "WDCc",
+     "nom": "Western Digital Corporation",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb2000000000000000000008fde21a1f5c69fec0b",
+     "tx": "0x6253047c5644a881a2171eab4a205c3d0e84f62d4504bfc1b0a263dee60f0141",
+     "bloc": 52260207,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "WDCc",
+     "nom": "Western Digital Corporation",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "50002604587",
+     "code": null,
+     "passes": true,
+     "venue": "aero-new",
+     "pool": "0x8468bfd8a3c5bb04c44dabf3329d7902f340b12b",
+     "usdcPool": "105447288632"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "50002604587",
+     "code": null,
+     "passes": true,
+     "venue": "aero-new",
+     "pool": "0x8468bfd8a3c5bb04c44dabf3329d7902f340b12b",
+     "usdcPool": "105447288632"
+    }
+   }
+  },
+  "BRK.Bc": {
+   "adr": "0xb20000000000000000000024170488e788cbbcb4",
+   "creationTx": "0x4df9bc38ad6225dcd73dd14155a4b43aa1bccf65a424883124cc07cd820c5099",
+   "creationBlock": 52260184,
+   "supply": "25016992071",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000024170488e788cbbcb4",
+     "tx": "0x4df9bc38ad6225dcd73dd14155a4b43aa1bccf65a424883124cc07cd820c5099",
+     "bloc": 52260184,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "BRK.Bc",
+     "nom": "Berkshire Hathaway Inc. Class B",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000024170488e788cbbcb4",
+     "tx": "0x4df9bc38ad6225dcd73dd14155a4b43aa1bccf65a424883124cc07cd820c5099",
+     "bloc": 52260184,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "BRK.Bc",
+     "nom": "Berkshire Hathaway Inc. Class B",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "25016992071",
+     "code": "ECART",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0xbc5682de77d729397739982a577b7963ef2f6556",
+     "usdcPool": "3793"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "25016992071",
+     "code": "ALLER_RETOUR",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0xbc5682de77d729397739982a577b7963ef2f6556",
+     "usdcPool": "105000003793"
+    }
+   }
+  },
+  "WMTc": {
+   "adr": "0xb2000000000000000000008a7508619c717a7106",
+   "creationTx": "0x011a4bff663c60e97439006c85118e93e6108463123353915bbcb3d8cec133a1",
+   "creationBlock": 52306570,
+   "supply": "0",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb2000000000000000000008a7508619c717a7106",
+     "tx": "0x011a4bff663c60e97439006c85118e93e6108463123353915bbcb3d8cec133a1",
+     "bloc": 52306570,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "WMTc",
+     "nom": "Walmart Inc.",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb2000000000000000000008a7508619c717a7106",
+     "tx": "0x011a4bff663c60e97439006c85118e93e6108463123353915bbcb3d8cec133a1",
+     "bloc": 52306570,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "WMTc",
+     "nom": "Walmart Inc.",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "0",
+     "code": "NON_COTEE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x706ceb50ca070df00463498bd2748d580ab5a0b4",
+     "usdcPool": "1000001"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "0",
+     "code": "NON_COTEE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x706ceb50ca070df00463498bd2748d580ab5a0b4",
+     "usdcPool": "1000001"
+    }
+   }
+  },
+  "NOWc": {
+   "adr": "0xb20000000000000000000082cd2c7801305808df",
+   "creationTx": "0xde777190df6964a0e1eb19a5182717d5ae03ce38b32f562bafc1d8677fa6cb9b",
+   "creationBlock": 52306560,
+   "supply": "0",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000082cd2c7801305808df",
+     "tx": "0xde777190df6964a0e1eb19a5182717d5ae03ce38b32f562bafc1d8677fa6cb9b",
+     "bloc": 52306560,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "NOWc",
+     "nom": "ServiceNow, Inc.",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000082cd2c7801305808df",
+     "tx": "0xde777190df6964a0e1eb19a5182717d5ae03ce38b32f562bafc1d8677fa6cb9b",
+     "bloc": 52306560,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "NOWc",
+     "nom": "ServiceNow, Inc.",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "0",
+     "code": "NON_COTEE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0xe2935cd42271a31afdedaeebc1e491214202e6b0",
+     "usdcPool": "1000001"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "0",
+     "code": "NON_COTEE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0xe2935cd42271a31afdedaeebc1e491214202e6b0",
+     "usdcPool": "1000001"
+    }
+   }
+  },
+  "UBERc": {
+   "adr": "0xb200000000000000000000cae20cb1446462e24c",
+   "creationTx": "0x63d46d22a927a7749b9b55881531fd6db31fd133289738366a097d3a7b9f6b86",
+   "creationBlock": 52564939,
+   "supply": "0",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb200000000000000000000cae20cb1446462e24c",
+     "tx": "0x63d46d22a927a7749b9b55881531fd6db31fd133289738366a097d3a7b9f6b86",
+     "bloc": 52564939,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "UBERc",
+     "nom": "Uber Technologies, Inc.",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb200000000000000000000cae20cb1446462e24c",
+     "tx": "0x63d46d22a927a7749b9b55881531fd6db31fd133289738366a097d3a7b9f6b86",
+     "bloc": 52564939,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "UBERc",
+     "nom": "Uber Technologies, Inc.",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x10658504d00d3d65610c0fd72a81b6926109117a",
+     "usdcPool": "10234792"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x10658504d00d3d65610c0fd72a81b6926109117a",
+     "usdcPool": "10234792"
+    }
+   }
+  },
+  "SNOWc": {
+   "adr": "0xb2000000000000000000004acdc9a922fcfbcc7f",
+   "creationTx": "0x818e3fcbe48c729c4c9b62955b18e121f125a1b969ca1ca89d283e764c81270d",
+   "creationBlock": 53088233,
+   "supply": "0",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb2000000000000000000004acdc9a922fcfbcc7f",
+     "tx": "0x818e3fcbe48c729c4c9b62955b18e121f125a1b969ca1ca89d283e764c81270d",
+     "bloc": 53088233,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "SNOWc",
+     "nom": "Snowflake Inc.",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb2000000000000000000004acdc9a922fcfbcc7f",
+     "tx": "0x818e3fcbe48c729c4c9b62955b18e121f125a1b969ca1ca89d283e764c81270d",
+     "bloc": 53088233,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "SNOWc",
+     "nom": "Snowflake Inc.",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x20812d6c78d972eea8df85319ec721db1e67b31f",
+     "usdcPool": "0"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x20812d6c78d972eea8df85319ec721db1e67b31f",
+     "usdcPool": "0"
+    }
+   }
+  },
+  "KOc": {
+   "adr": "0xb200000000000000000000ffef181db6dc5ed6a3",
+   "creationTx": "0x31bb53869753cea4009efa61c94407d8c14c1351ac36ab8c3949ad76e25dd0f1",
+   "creationBlock": 53301446,
+   "supply": "150200000000",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb200000000000000000000ffef181db6dc5ed6a3",
+     "tx": "0x31bb53869753cea4009efa61c94407d8c14c1351ac36ab8c3949ad76e25dd0f1",
+     "bloc": 53301446,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "KOc",
+     "nom": "The Coca-Cola Company",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb200000000000000000000ffef181db6dc5ed6a3",
+     "tx": "0x31bb53869753cea4009efa61c94407d8c14c1351ac36ab8c3949ad76e25dd0f1",
+     "bloc": 53301446,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "KOc",
+     "nom": "The Coca-Cola Company",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "150200000000",
+     "code": null,
+     "passes": true,
+     "venue": "aero-new",
+     "pool": "0x59c7a81e752fca11b89e29fa98e56a6f2ead5fb3",
+     "usdcPool": "105150000318"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "150200000000",
+     "code": null,
+     "passes": true,
+     "venue": "aero-new",
+     "pool": "0x59c7a81e752fca11b89e29fa98e56a6f2ead5fb3",
+     "usdcPool": "105150000318"
+    }
+   }
+  },
+  "ADBEc": {
+   "adr": "0xb20000000000000000000034533ed3961f222cd4",
+   "creationTx": "0xf2777e4bb89550add81d34859fa72b15e73a20cb1631cd07c5b159bef2f26321",
+   "creationBlock": 53301529,
+   "supply": "0",
+   "proofs": {
+    "publicnode": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000034533ed3961f222cd4",
+     "tx": "0xf2777e4bb89550add81d34859fa72b15e73a20cb1631cd07c5b159bef2f26321",
+     "bloc": 53301529,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "ADBEc",
+     "nom": "Adobe Inc.",
+     "decimales": 8
+    },
+    "baseorg": {
+     "etat": "PROUVE",
+     "adr": "0xb20000000000000000000034533ed3961f222cd4",
+     "tx": "0xf2777e4bb89550add81d34859fa72b15e73a20cb1631cd07c5b159bef2f26321",
+     "bloc": 53301529,
+     "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+     "symbole": "ADBEc",
+     "nom": "Adobe Inc.",
+     "decimales": 8
+    }
+   },
+   "census": {
+    "publicnode": {
+     "bloc": 59534617,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x80997e422e1d03f8d41fe831a306df674128050d",
+     "usdcPool": "0"
+    },
+    "baseorg": {
+     "bloc": 59534921,
+     "supply": "0",
+     "code": "POOL_VIDE",
+     "passes": false,
+     "venue": "aero-new",
+     "pool": "0x80997e422e1d03f8d41fe831a306df674128050d",
+     "usdcPool": "0"
+    }
+   }
+  }
+ },
+ "refusedLookalikes": [
+  {
+   "sym": "ANTc",
+   "adr": "0xb2000000000000000000007ae5800dfd05db5e01",
+   "tx": "0xee8ab564e2b942ae08837dc4d54c57907124d190b1e4f8cf443e5c449490be18",
+   "bloc": 59294204,
+   "code": "CREATEUR",
+   "txFrom": "0x501ef174b66883ba40f92e6fb24bfb49331d4d4c"
+  },
+  {
+   "sym": "ANTc",
+   "adr": "0xb200000000000000000000a4114c5a1bdccace85",
+   "tx": "0x0c5632fa1cd57390b48245b3fdb686c0ada98e75b1daed7d46bbe59b37ba8d85",
+   "bloc": 59298896,
+   "code": "CREATEUR",
+   "txFrom": "0x493950fae7e33e4db6dc3287594f50cd4839fb5f"
+  }
+ ]
+}

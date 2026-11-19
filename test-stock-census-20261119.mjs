@@ -345,12 +345,12 @@ await cas('the copy names the same thresholds as REGLES', () => {
   assert.equal(BigInt(W.usdcMin) * 1_000_000n, R.usdcMin);
   assert.equal(BigInt(W.usdcMinReturn) * 1_000_000n, liqMod.seuilUtilisable(R));
 });
-await cas('MCDc is in the registry, the census targets it, and the display-only list is untouched (29)', () => {
+await cas('MCDc is in the registry, the census targets it, and the display-only list is 36 (29 + the 7 of 2026-11-19)', () => {
   const t = censusMod.censusTargets();
   assert.ok(t.some((x) => x.symbol === 'MCDc' && x.inRegistry));
-  assert.equal(pairesMod.DISPLAY_ONLY_STOCKS.length, 29);
-  assert.equal(t.filter((x) => x.displayOnly).length, 29);
-  assert.equal(t.length, pairesMod.ACTIONS_COINBASE.length + 29);
+  assert.equal(pairesMod.DISPLAY_ONLY_STOCKS.length, 36);
+  assert.equal(t.filter((x) => x.displayOnly).length, 36);
+  assert.equal(t.length, pairesMod.ACTIONS_COINBASE.length + 36);
 });
 
 console.log('G. mutants (one per new guard; each must turn a case red)');
