@@ -305,10 +305,14 @@ await cas('the census route is served, GET only, and stock-copy.js is in the sta
   assert.match(bloc, /req\.method !== 'GET' && req\.method !== 'HEAD'/);
   assert.match(bloc, /censusServed\(recensementActions\)/);
   assert.match(srv, /\n  'stock-copy\.js',\n/);
-  assert.match(srv, /setInterval\(\(\) => \{ void recenserActions\(\); \}, CENSUS_PERIOD_MS\)/);
+  /* 2026-11-19 (rewritten): the census is judged every CENSUS_CHECK_MS (censusRerunReason: missing / older code / a day old / a stock
+   *   missed) instead of a fixed 24 h timer — tested in test-census-route-375-20261119.mjs */
+  assert.match(srv, /setInterval\(\(\) => \{ verifierRecensement\(\); \}, CENSUS_CHECK_MS\)/);
+  assert.match(srv, /const why = censusRerunReason\(recensementActions, ciblesRecensement\(\), \{ now \}\);/);
   /* 2026-11-19: + the proven targets, the discovered v4 keys (baseline + backlog + incremental scan) and a READ ETH price */
   assert.match(srv, /runStockCensus\(\{ appel, appelDevis, targets, v4Keys, cachePools: poolsActionsCache, bloc, pause: 150, ethUsdMicro \}\)/);
-  assert.match(srv, /const targets = censusTargets\(\{ proven \}\);/);
+  assert.match(srv, /return censusTargets\(\{ proven \}\);/);
+  assert.match(srv, /const targets = Array\.isArray\(seulement\) && seulement\.length \? seulement : ciblesRecensement\(\);/);
   assert.match(srv, /v4DiscoveryPass\(\{ rpc: rpcServeur, poolManager: POOL_MANAGER_V4_CENSUS, topicInit: T_INIT_V4_CENSUS, stocks: targets\.map\(\(t\) => t\.adr\),\s+state: decouverteV4, baselineTo: V4_DECOUVERTS_JUSQUA, backlog: V4_DECOUVERTS_NON_LUS, head: bloc, pause: 150 \}\)/);
   assert.match(srv, /v4KeysByStock\(\[\.\.\.LOGS_V4_ACTIONS_MESURES, \.\.\.LOGS_V4_DECOUVERTS, \.\.\.\(\(decouverteV4 && decouverteV4\.logs\) \|\| \[\]\)\]\)/);
 });

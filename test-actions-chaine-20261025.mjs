@@ -182,7 +182,7 @@ await cas('⛔⛔ UN REFUS EST REJUGE QUAND UNE AUTRE TX DE CREATION EST ANNONCE
   const lus = c.appels.length;
   const t2 = await decouvrirActions({ rpc: c.rpc, candidats: [{ adr: VRAIE, tx: TX_IMP, txs: [TX_IMP], sources: ['chaine'] }], cache });
   assert.equal(t2.neuves, 0); assert.equal(c.appels.length, lus, 'un refus definitif a ete relu sans tx nouvelle');
-  const cand = candidatsActions({ creationsVues: [{ jeton: VRAIE, tx: TX_IMP, createur: CREATEUR_EMETTEUR }], graine: new Map([[VRAIE, { tx: TX_VRAIE, symbole: 'SANc' }]]) });
+  const cand = candidatsActions({ creationsVues: [{ jeton: VRAIE, tx: TX_IMP, createur: CREATEUR_EMETTEUR }], graine: new Map([[VRAIE, { tx: TX_VRAIE, symbole: 'SANc' }]]), registre: new Map() });
   assert.deepEqual(cand[0].txs.sort(), [TX_VRAIE, TX_IMP].sort(), 'les deux tx annoncees ne sont pas gardees');
   const t3 = await decouvrirActions({ rpc: c.rpc, candidats: cand, cache });
   assert.deepEqual(t3.prouvees.map((p) => p.adr), [VRAIE], 'le refus n a pas ete rejuge sur la nouvelle tx : ' + JSON.stringify(t3.refusees));
@@ -215,7 +215,8 @@ await cas('⛔ LA DECOUVERTE : candidats unis, preuves bornees par tour, verdict
   const c = chaine();
   const cand = candidatsActions({ emetteur: [VRAIE, SPAM], symbolesEmetteur: { [SPAM]: 'SANc' },
     creationsVues: [{ jeton: IMPOSTEUR, tx: TX_IMP, createur: AUTRE }, { jeton: FORGE, tx: TX_FORGE, createur: CREATEUR_EMETTEUR }],
-    graine: new Map([[VRAIE, { tx: TX_VRAIE, symbole: 'SANc' }]]) });
+    /* 2026-11-19 : `registre` (actions-creations-registre.js, 9 real stocks) is its own source, tested in test-census-route-375-20261119.mjs */
+    graine: new Map([[VRAIE, { tx: TX_VRAIE, symbole: 'SANc' }]]), registre: new Map() });
   assert.deepEqual(cand.map((x) => x.adr).sort(), [VRAIE, SPAM, FORGE].sort(), 'une creation d un AUTRE createur est devenue candidate');
   assert.deepEqual(cand.find((x) => x.adr === VRAIE).sources.sort(), ['emetteur', 'recensement']);
   /* SPAM n a pas de tx : candidat de l API, NON_MESURE (SANS_TX) — il n est NI liste NI refuse ; on lui en donne une */
@@ -389,7 +390,8 @@ await cas('⛔⛔⛔ REVUE 2026-10-25 : FAIL-CLOSED — une action SANS verdict 
   assert.equal(raisonSansBuy(v, { liqOk: true }).code, 'ROUTE_EN_COURS');
   /* le cablage serveur : toute ligne d action porte un verdict (routePourLigne), la table d abord, routes persistees avec leur bloc */
   const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(srv, /l\.routeAction = estAction\(a\) \? routePourLigne\(\{ v: ac\.prouvees\.has\(a\) \? routesActions\.get\(a\) : null, table: POOLS_ACTIONS_AERODROME\.get\(a\) \|\| null \}\) : null;/);
+  /* 2026-11-19 (rewritten): the same verdict, then completed by the census's passing 'aero-new' record (routeAvecRecensement) */
+  assert.match(srv, /const vL = ac\.prouvees\.has\(a\) \? routesActions\.get\(a\) : null;\n\s+const rL = estAction\(a\) \? routePourLigne\(\{ v: vL, table: POOLS_ACTIONS_AERODROME\.get\(a\) \|\| null \}\) : null;\n\s+l\.routeAction = rL \? routeAvecRecensement\(a, rL === vL\?\.r \? vL : \{ r: rL, t: null \}\) : null;/);
   assert.match(srv, /const estAction = \(a\) => ac\.prouvees\.has\(a\) \|\| marqueesSet\.has\(a\) \|\| CREATIONS_GRAINE\.has\(a\) \|\| POOLS_ACTIONS_AERODROME\.has\(a\);/);
   assert.match(srv, /\(Number\(POOLS_ACTIONS_AERODROME\.has\(y\.adr\)\) - Number\(POOLS_ACTIONS_AERODROME\.has\(x\.adr\)\)\)/, 'la table n est pas lue d abord');
   assert.match(srv, /routes: \[\.\.\.routesActions\]\.map\(\(\[adr, v\]\) => \(\{ adr, r: v\.r, t: v\.t \}\)\), pools: \[\.\.\.poolsActionsCache\]/, 'les routes ne sont pas persistees');
@@ -465,7 +467,7 @@ await cas('⛔⛔ LE MARKET : la route servie donne le Buy OU la raison mesuree 
 
 await cas('⛔ LE COMPTE SERVI', async () => {
   const c = chaine();
-  const t = await decouvrirActions({ rpc: c.rpc, candidats: candidatsActions({ graine: new Map([[VRAIE, { tx: TX_VRAIE }], [SPAM, { tx: TX_SPAM }]]) }), cache: new Map() });
+  const t = await decouvrirActions({ rpc: c.rpc, candidats: candidatsActions({ graine: new Map([[VRAIE, { tx: TX_VRAIE }], [SPAM, { tx: TX_SPAM }]]), registre: new Map() }), cache: new Map() });
   const unites = new Map([[VRAIE, await lireUnites({ rpc: c.rpc, adr: VRAIE, admise: ADM })]]);
   const r = resumeActions({ tour: t, unites, routes: new Map([[VRAIE, { achetable: true }]]), listees: 1, emetteurEtat: 'OK', emetteurCompte: 202 });
   assert.deepEqual([r.etat, r.candidats, r.prouvees, r.refusees, r.avecUnites, r.listeesAuMarche, r.achetablesHorsTable], ['COMPLET', 2, 1, 1, 1, 1, 1]);
@@ -483,7 +485,7 @@ await cas('⛔⛔ LE CABLAGE SERVEUR : prouvees lues chez DexScreener, marquees,
   const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(srv, /const ac = await actionsChaineTour\(em\);\n\s+for \(const a of ac\.prouvees\) blocksConnus\.add\(a\);\n\s+const adrs = \[\.\.\.blocksConnus\]/, 'les prouvees ne sont pas demandees a DexScreener');
   assert.match(srv, /actionsEmetteur: marquees/);
-  assert.match(srv, /l\.routeAction = estAction\(a\) \? routePourLigne\(/, 'la route n est pas posee sur chaque ligne d action');
+  assert.match(srv, /const rL = estAction\(a\) \? routePourLigne\(/, 'la route n est pas posee sur chaque ligne d action');
   /* 2026-10-25 : les entrees de la table sont relues aussi (4 sur 25 ne passaient plus la regle) — la boucle ne les saute plus */
   assert.doesNotMatch(srv, /if \(POOLS_ACTIONS_AERODROME\.has\(p\.adr\)\) continue;/, 'la table echappe encore a la regle du Buy');
   assert.match(srv, /for \(const p of appelEpingle \? ordre : \[\]\) \{/);

@@ -180,10 +180,15 @@ export function plainServerReason(code, phrase) {
   if (code === 'ACHETABLE') return 'its pool passes, but no market figures reach this page, so nothing is priced here';
   return p ? p.replace(/^No buy( here)?: /, '').replace(/\.$/, '') : (code ? 'its route does not pass this app’s checks' : 'its route is not read yet');
 }
-/** ONE LINE: « SYM — reason », the census's supply first when it was read (« 0 units issued on Base » says it all) */
-export function noBuyLine({ sym, rec = null, code = null, phrase = null }) {
-  const u = rec ? unitsText(rec.supply, rec.decimals) : null;
-  const why = u === '0 units issued on Base' ? u : (plainReason(rec) || plainServerReason(code, phrase));
+/** the reason of a display-only stock nothing has measured yet (the census re-runs at boot when it misses one) */
+export const DISPLAY_ONLY_NOT_MEASURED = 'listed by Coinbase, not in this app’s stock list yet; its units and pools are read by the daily census';
+/** ONE LINE: « SYM — reason », the census's supply first when it was read (« 0 units issued on Base » says it all).
+ *  2026-11-19: `displayOnly` (paires.js DISPLAY_ONLY_STOCKS) with no census record: the server's supply read of 0 (`unites` '0') says
+ *  « 0 units issued on Base »; with nothing read, DISPLAY_ONLY_NOT_MEASURED — never « its route is not read yet » on a stock with no route */
+export function noBuyLine({ sym, rec = null, code = null, phrase = null, displayOnly = false, unites = null }) {
+  const u = rec ? unitsText(rec.supply, rec.decimals) : (displayOnly && unites === '0' ? '0 units issued on Base' : null);
+  const why = u === '0 units issued on Base' ? u
+    : (plainReason(rec) || (displayOnly && !code && !phrase ? DISPLAY_ONLY_NOT_MEASURED : plainServerReason(code, phrase)));
   const units = u && u !== '0 units issued on Base' ? ' · ' + u : '';
   return String(sym || '') + ' — ' + why + units;
 }

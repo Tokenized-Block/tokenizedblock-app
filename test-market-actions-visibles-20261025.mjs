@@ -179,13 +179,13 @@ const MUTANTS = [
   ['les actions sont de nouveau coupees a 50', 'toutes.filter((l, k) => k < trAffiches || l.routeAction)', 'toutes.slice(0, trAffiches)'],
   ['le rang redevient la position a l ecran', "'<span class=\"trRang\">' + (rang.get(l) + 1) + '</span>'", "'<span class=\"trRang\">' + (i + 1) + '</span>'"],
   ['les actions sans ligne ne sont plus rendues', 'const sansLigne = listeAc.filter(', 'const sansLigne = [].filter('],
-  ['la raison servie est ignoree', 'code: x.route, phrase: x.phrase });', 'code: null, phrase: null });'],
+  ['la raison servie est ignoree', 'code: x.route, phrase: x.phrase, displayOnly:', 'code: null, phrase: null, displayOnly:'],
   ['« Show more » recompte sur la coupe', 'const cachees = toutes.length - lignes.length;', 'const cachees = toutes.length - trAffiches;'],
   /* revue adverse : offre non lue */
   ['les offres non lues a route lue disparaissent (2f201c5)', '(aUnites(x) || (offreNonLue(x) && x.route))', 'aUnites(x)'],
   ['les offres non lues sans route sont listees aussi', '(aUnites(x) || (offreNonLue(x) && x.route))', '(aUnites(x) || offreNonLue(x))'],
   /* 2026-11-19 : the census record is read for each line, and the noise does not come back */
-  ['a buyable stock stays in the « can\'t buy » list', "const sansLigneVues = sansLigneToutes.filter((x) => !achatSansLigne(x));", 'const sansLigneVues = sansLigneToutes;'],
+  ['a buyable stock stays in the « can\'t buy » list', "const sansLigneVues0 = sansLigneToutes.filter((x) => !achatSansLigne(x));", 'const sansLigneVues0 = sansLigneToutes;'],
   ['the census record is ignored', "rec: typeof recensementLu !== 'undefined' && recensementLu ? recensementLu.get(x.adr) || null : null,", 'rec: null,'],
   ['the « no market figures » noise is back', "+ sansLigneVues.map((x) => '<li class=\"filL trLigne trSansLigne\" data-block=\"' + enTexte(x.adr) + '\" data-sym=\"' + enTexte(x.sym || '') + '\">'",
     "+ sansLigneVues.map((x) => '<li class=\"filL trLigne trSansLigne\" data-block=\"' + enTexte(x.adr) + '\" data-sym=\"' + enTexte(x.sym || '') + '\">' + '<p class=\"filS\">Tokenized stock · no market figures</p>'"],

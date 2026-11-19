@@ -38,6 +38,7 @@ import { USDC_BASE } from './frais-creation.js';
  *  est ETH, une devise de base ou une action du REGISTRE (paires.js). Meme fonction, pas une copie. */
 import { estDeviseConnue } from './pool-sans-hook.js';
 import { GRAINE_ACTIONS, GRAINE_CREATEUR, GRAINE_APPELE, GRAINE_BLOC } from './actions-chaine-graine.js';
+import { CREATIONS_REGISTRE_LIGNES } from './actions-creations-registre.js';
 
 export const CREATEUR_EMETTEUR = GRAINE_CREATEUR;
 export const APPELE_EMETTEUR = GRAINE_APPELE;
@@ -84,6 +85,10 @@ const SEL = Object.freeze({
 
 /** la graine, en Map jeton -> { tx, bloc, symbole } (copiee du recensement, relue par prouverAction) */
 export const CREATIONS_GRAINE = new Map(GRAINE_ACTIONS.map(([j, tx, bloc, symbole]) => [j, Object.freeze({ tx, bloc, symbole })]));
+/** 2026-11-19 : registry / display-only stocks whose creation tx neither the issuer list nor the seed gives (KOc: NON_MESURE SANS_TX,
+ *  so no row on the Market; ADBEc: in neither list). Copied from their two-node proofs (actions-creations-registre.js, generated);
+ *  each is re-proven by prouverAction like any candidate. Same shape as CREATIONS_GRAINE. */
+export const CREATIONS_REGISTRE = new Map(CREATIONS_REGISTRE_LIGNES.map(([j, tx, bloc, symbole]) => [j, Object.freeze({ tx, bloc, symbole })]));
 
 const refus = (adr, code, pourquoi, extra = {}) => ({ etat: 'REFUSE', adr, code, pourquoi, ...extra });
 const nonMesure = (adr, code, pourquoi) => ({ etat: 'NON_MESURE', adr, code, pourquoi });
@@ -188,7 +193,7 @@ export async function lireUnites({ rpc, adr }) {
  * LES CANDIDATS : la liste de l emetteur (toutes ses pages), la graine du recensement, et les creations vues par le serveur dont le
  * createur est celui de l emetteur. Rend [{ adr, tx, symbole, sources:[] }], dedoublonnes. ⛔ Etre candidat ne liste rien.
  */
-export function candidatsActions({ emetteur = [], symbolesEmetteur = {}, creationsVues = [], graine = CREATIONS_GRAINE } = {}) {
+export function candidatsActions({ emetteur = [], symbolesEmetteur = {}, creationsVues = [], graine = CREATIONS_GRAINE, registre = CREATIONS_REGISTRE } = {}) {
   const m = new Map();
   const mettre = (adr, src, tx, symbole) => {
     const a = bas(adr);
@@ -204,6 +209,8 @@ export function candidatsActions({ emetteur = [], symbolesEmetteur = {}, creatio
   for (const [a, g] of graine) mettre(a, 'recensement', g.tx, g.symbole);
   for (const a of emetteur) mettre(a, 'emetteur', (graine.get(bas(a)) || {}).tx, symbolesEmetteur[bas(a)]);
   for (const c of creationsVues) if (c && bas(c.createur) === bas(CREATEUR_EMETTEUR)) mettre(c.jeton, 'chaine', c.tx, c.symbole);
+  /* last: a stock already announced keeps its first tx (a proof in cache is not re-judged for nothing); one without a tx gets this one */
+  for (const [a, g] of registre) mettre(a, 'registre', g.tx, g.symbole);
   return [...m.values()];
 }
 

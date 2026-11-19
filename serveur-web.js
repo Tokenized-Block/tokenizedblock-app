@@ -57,7 +57,8 @@ import { STABLES_NEUVE, verdictStableNeuve, STABLE_NEUVE_MAX_MS, STABLE_NEUVE_TO
 import { QUOTEUR_AERODROME_CL as QUOTEUR_AERODROME_CL_LIQ } from './rolls-en-action.js';
 import { estDeviseConnue } from './pool-sans-hook.js';
 /* 2026-11-19 : the daily stock census (units + pools judged by the route pass code), served read-only at /api/actions/recensement */
-import { runStockCensus, censusServed, censusFromDisk, CENSUS_PERIOD_MS, censusTargets, v4KeysByStock, v4DiscoveryPass } from './stock-census.js';
+import { runStockCensus, censusServed, censusFromDisk, CENSUS_PERIOD_MS, censusTargets, v4KeysByStock, v4DiscoveryPass,
+  censusRerunReason, mergeCensus, routeWithCensus, CENSUS_RETRY_MS } from './stock-census.js';
 /* 2026-11-19 (owner: « a newly listed stock gets its key automatically ») — the v4 Initialize logs found by a full scan (baseline), then
  *   the census's own incremental scan from its last block (actions-v4-decouverte.json on the volume) */
 import { LOGS_V4_DECOUVERTS, V4_DECOUVERTS_JUSQUA, V4_DECOUVERTS_NON_LUS } from './cles-v4-decouvertes.js';
@@ -1127,7 +1128,10 @@ async function actionsChaineTour(em) {
  *  seulement quand ce verdict le dit meilleur (rails-api.js venueNeuveDe) */
 function venueActionServie(a) {
   const v = routesActions.get(String(a || '').toLowerCase());
-  return v && v.r && Number.isFinite(v.t) && Date.now() - v.t <= ROUTE_SERVIE_MAX_MS ? v.r : null;
+  const r = v && v.r && Number.isFinite(v.t) && Date.now() - v.t <= ROUTE_SERVIE_MAX_MS ? v.r : null;
+  /* 2026-11-19 : a route that does not say 'aero-new' is completed by the census's passing 'aero-new' verdict (routeWithCensus) —
+   *   the plan re-judges that pool's depth at plan time (porteAchatNeuve) before anything is signed */
+  return routeAvecRecensement(a, r ? v : null);
 }
 /** le code du quoter 0x514c… patche pour la factory 'aero-new' (immuable : lu une fois ; null = pas encore lu, false jamais garde) */
 let codeQuoteurLiq = null;
@@ -1190,9 +1194,16 @@ try {
   if (f && existsSync(f)) recensementActions = censusFromDisk(JSON.parse(readFileSync(f, 'utf8')));
   if (recensementActions) console.log('[census] disk: ' + recensementActions.records.length + ' stock(s), read ' + new Date(recensementActions.t).toISOString());
 } catch (e) { console.log('[census] disk unread: ' + String((e && e.message) || e).slice(0, 120)); }
-async function recenserActions() {
+/** the stocks the census must cover now: the registry, the display-only list, every stock the server proved on chain */
+function ciblesRecensement() {
+  const proven = ((tourActions && tourActions.prouvees) || []).map((p) => ({ adr: p.adr, symbol: p.symbole || p.symboleEmetteur || null }));
+  return censusTargets({ proven });
+}
+/** `seulement` = targets to read and MERGE into the stored census (the stocks it misses); absent = a full pass */
+async function recenserActions({ seulement = null } = {}) {
   if (recensementEnVol) return;
   recensementEnVol = true;
+  recensementDernierEssai = Date.now();
   try {
     const bloc = parseInt(await rpcRails('eth_blockNumber', []), 16) - 10;
     if (!(Number.isSafeInteger(bloc) && bloc > 0)) return;
@@ -1205,10 +1216,10 @@ async function recenserActions() {
       ? (codeQuoteurLiq ? rpcRails('eth_call', [{ to, data }, tag, overrideQuoteur(codeQuoteurLiq)]) : Promise.reject(new Error('quoter code not read')))
       : appel(to, data));
     /* targets: the registry, the display-only list, and every stock the server proved on chain (a new listing needs no hand edit) */
-    const proven = ((tourActions && tourActions.prouvees) || []).map((p) => ({ adr: p.adr, symbol: p.symbole || p.symboleEmetteur || null }));
-    const targets = censusTargets({ proven });
-    /* the v4 keys: measured + baseline + this pass's incremental scan (stops at its first unread window: read again next pass) */
-    try {
+    const targets = Array.isArray(seulement) && seulement.length ? seulement : ciblesRecensement();
+    /* the v4 keys: measured + baseline + this pass's incremental scan (stops at its first unread window: read again next pass);
+     *   a partial pass (the stocks a census missed) reuses the keys already discovered */
+    if (!seulement) try {
       const d = await v4DiscoveryPass({ rpc: rpcServeur, poolManager: POOL_MANAGER_V4_CENSUS, topicInit: T_INIT_V4_CENSUS, stocks: targets.map((t) => t.adr),
         state: decouverteV4, baselineTo: V4_DECOUVERTS_JUSQUA, backlog: V4_DECOUVERTS_NON_LUS, head: bloc, pause: 150 });
       decouverteV4 = d.state;
@@ -1221,20 +1232,49 @@ async function recenserActions() {
     let ethUsdMicro = null;
     try { const pe = await prixEthUsd({ rpc: rpcRails, stateView: STATE_VIEW_CENSUS }); if (pe.etat === 'LU') ethUsdMicro = BigInt(Math.round(pe.usd * 1e6)); } catch (_) { ethUsdMicro = null; }
     const c = await runStockCensus({ appel, appelDevis, targets, v4Keys, cachePools: poolsActionsCache, bloc, pause: 150, ethUsdMicro });
-    recensementActions = c;
+    /* a partial pass is merged: the stored census keeps its own date (the daily cadence), the missed stocks get their records */
+    recensementActions = seulement ? mergeCensus(recensementActions, c) : c;
     const f = fichierRecensement();
-    if (f) { try { writeFileSync(f + '.tmp', JSON.stringify(c)); renameSync(f + '.tmp', f); } catch (e) { console.log('[census] disk write failed: ' + e.message); } }
-    const s = c.summary;
-    console.log('[census] ' + s.total + ' stock(s) at block ' + bloc + ' · ' + s.passes.length + ' pass · ' + s.registryFailsToday.length + ' registry stock(s) fail today · '
+    if (f) { try { writeFileSync(f + '.tmp', JSON.stringify(recensementActions)); renameSync(f + '.tmp', f); } catch (e) { console.log('[census] disk write failed: ' + e.message); } }
+    const s = recensementActions.summary;
+    console.log('[census] ' + (seulement ? 'partial pass of ' + c.records.length + ' missed stock(s), merged: ' : '') + s.total + ' stock(s) at block ' + bloc + ' · ' + s.passes.length + ' pass · ' + s.registryFailsToday.length + ' registry stock(s) fail today · '
       + s.notMeasured.length + ' not measured · newly eligible: ' + (s.newlyEligible.join(', ') || 'none'));
   } catch (e) { console.log('[census] pass interrupted: ' + String((e && e.message) || e).slice(0, 120)); }
   finally { recensementEnVol = false; }
 }
+/* ⛔⛔ 2026-11-19 (lead, measured on prod: the served census was from 10:48 UTC, 106 records, written by the census code BEFORE it covered
+ *   every proven stock — WDCc AAOIc LITEc HOODc KOc and the 11-19 display-only batch had no record, the display-only card said « not
+ *   checked yet », and the next pass was 24 h away). Every CENSUS_CHECK_MS the stored census is judged by censusRerunReason: missing,
+ *   written by an older CENSUS_CODE, or a day old -> a full pass; a stock it misses (COVERAGE) -> only those, merged. The first check
+ *   is 3 min after start-up and waits (at most 15 min) for the first proof pass, so the proven stocks are among the targets. A pass
+ *   that fails is tried again after CENSUS_RETRY_MS, never in a loop. The daily cadence is the 'AGE' reason. */
+let recensementDernierEssai = 0;
+const CENSUS_CHECK_MS = 5 * 60 * 1000;
+const demarrageServeur = Date.now();
+function verifierRecensement(now = Date.now()) {
+  if (recensementEnVol) return null;
+  if (!tourActions && now - demarrageServeur < 15 * 60 * 1000) return null;
+  const why = censusRerunReason(recensementActions, ciblesRecensement(), { now });
+  if (!why || now - recensementDernierEssai < CENSUS_RETRY_MS) return null;
+  console.log('[census] ' + why.reason + (why.missing.length ? ' (' + why.missing.length + ' stock(s) missing: ' + why.missing.slice(0, 12).map((t) => t.symbol || t.adr).join(', ') + ')' : '') + ' -> pass');
+  void recenserActions(why.reason === 'COVERAGE' ? { seulement: why.missing } : {});
+  return why.reason;
+}
 if (process.env.TB_SONDES !== '0' && !ESSAI_SRV.actif) {
-  /* first pass 3 min after start-up only when the stored census is missing or older than a day; then once a day */
-  const ageRec = recensementActions ? Date.now() - recensementActions.t : Infinity;
-  setTimeout(() => { void recenserActions(); }, ageRec >= CENSUS_PERIOD_MS ? 180000 : CENSUS_PERIOD_MS - ageRec).unref?.();
-  setInterval(() => { void recenserActions(); }, CENSUS_PERIOD_MS).unref?.();
+  setTimeout(() => { verifierRecensement(); }, 180000).unref?.();
+  setInterval(() => { verifierRecensement(); }, CENSUS_CHECK_MS).unref?.();
+}
+/** the census record of one stock (a Map rebuilt only when the stored census changes) */
+let recensementParAdr = { de: null, m: new Map() };
+function recordRecensement(a) {
+  if (recensementParAdr.de !== recensementActions) {
+    recensementParAdr = { de: recensementActions, m: new Map(((recensementActions && recensementActions.records) || []).map((r) => [String(r.adr).toLowerCase(), r])) };
+  }
+  return recensementParAdr.m.get(String(a || '').toLowerCase()) || null;
+}
+/** a stock's served route completed by its census record (stock-census.js routeWithCensus): `v` = { r, t } of routesActions */
+function routeAvecRecensement(a, v) {
+  return routeWithCensus({ route: v && v.r ? v.r : null, routeT: v && Number.isFinite(v.t) ? v.t : null, rec: recordRecensement(a), admise: estDeviseConnue(String(a || '').toLowerCase()) });
 }
 
 async function alternativeAerodrome(jeton, famille) {
@@ -4969,16 +5009,23 @@ async function lireTrending() {
     for (const l of resume.lignes || []) {
       const a = String(l.adr || '').toLowerCase();
       if (ac.prouvees.has(a)) listees += 1;
-      l.routeAction = estAction(a) ? routePourLigne({ v: ac.prouvees.has(a) ? routesActions.get(a) : null, table: POOLS_ACTIONS_AERODROME.get(a) || null }) : null;
+      /* 2026-11-19 : a row's route completed by the census's passing 'aero-new' verdict (routeAvecRecensement); ROUTE_EN_COURS stays
+       *   « checking » unless the census says the newer factory passes (the rail re-judges the depth at plan time) */
+      const vL = ac.prouvees.has(a) ? routesActions.get(a) : null;
+      const rL = estAction(a) ? routePourLigne({ v: vL, table: POOLS_ACTIONS_AERODROME.get(a) || null }) : null;
+      l.routeAction = rL ? routeAvecRecensement(a, rL === vL?.r ? vL : { r: rL, t: null }) : null;
     }
     const actionsChaine = resumeActions({ tour: ac.tour, unites: new Map([...unitesActions].map(([k, v]) => [k, v.v])),
       routes: new Map([...routesActions].map(([k, v]) => [k, v.r])), table: new Set(POOLS_ACTIONS_AERODROME.keys()), listees, emetteurEtat: em.etat, emetteurCompte: em.adresses.length });
     actionsChaine.liste = ((ac.tour && ac.tour.prouvees) || []).map((p) => {
       const u = unitesActions.get(p.adr), r = routesActions.get(p.adr);
+      const rc = routeAvecRecensement(p.adr, r && Date.now() - r.t <= ROUTE_SERVIE_MAX_MS ? r : null);
       return { adr: p.adr, sym: p.symbole || p.symboleEmetteur || null, unites: u && u.v !== null ? String(u.v) : null,
         table: POOLS_ACTIONS_AERODROME.has(p.adr), route: r ? (r.r.achetable ? 'ACHETABLE' : r.r.code) : null,
         /* 2026-11-19 : the venue the server judged BEST and passing ('aero-new' today), so a stock with no DexScreener row gets its Buy */
-        meilleure: r && r.r && r.r.meilleure === 'aero-new' ? 'aero-new' : null,
+        meilleure: rc && rc.meilleure === 'aero-new' ? 'aero-new' : null,
+        /* 'census' when that venue comes from the daily census record (routeWithCensus), 'route' from the route pass */
+        meilleureSource: rc && rc.meilleure === 'aero-new' ? (rc.meilleureSource || 'route') : null,
         perteBps: r && r.r.perteBps !== undefined ? r.r.perteBps : null, bloc: r && r.r.bloc ? r.r.bloc : null,
         /* 2026-10-25 : la raison MESUREE d un refus — le Market la dit sous le nom d une action a unites que DexScreener ne rend pas */
         phrase: r && r.r && r.r.achetable === false && typeof r.r.phrase === 'string' ? r.r.phrase.slice(0, 220) : null };

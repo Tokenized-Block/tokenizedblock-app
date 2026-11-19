@@ -185,7 +185,7 @@ export async function runStockCensus({ appel, appelDevis = appel, targets = cens
     records.push(rec);
     if (pause) await new Promise((r) => setTimeout(r, pause));
   }
-  return { v: CENSUS_VERSION, t: t0, fini: maintenant(), bloc: Number.isSafeInteger(bloc) ? bloc : null, ethUsdMicro: ethUsdMicro === null ? null : String(ethUsdMicro), records, summary: censusSummary(records) };
+  return { v: CENSUS_VERSION, code: CENSUS_CODE, t: t0, fini: maintenant(), bloc: Number.isSafeInteger(bloc) ? bloc : null, ethUsdMicro: ethUsdMicro === null ? null : String(ethUsdMicro), records, summary: censusSummary(records) };
 }
 
 /** the counts and the lists a person reads first */
@@ -206,6 +206,67 @@ export function censusSummary(records) {
     rule: { ecartMaxBps: REGLES.ecartMaxBps, perteMaxBps: REGLES.perteMaxBps, usdcMin: String(REGLES.usdcMin), perteProfondeurMaxBps: REGLES.perteProfondeurMaxBps },
     note: 'Read-only. A display-only stock listed in newlyEligible has units and a pool that passes; Buy stays off until a person adds it to the stock list.',
   };
+}
+
+/* ══ 2026-11-19 (lead: « the served census predates the census code; nothing has the aero-new verdict yet ») ══════════════════════
+ * CENSUS_CODE names the census CODE a stored census was written by (its targets and its judging). A census on disk written by an
+ *   older code — or one that misses a stock the app names now (a registry addition, a new display-only batch, a newly proven stock) —
+ *   is re-run at boot instead of waiting up to 24 h. Bump CENSUS_CODE whenever what a census measures changes. */
+export const CENSUS_CODE = '2026-11-19b';
+/** a census is re-run before its day is up after a failed or partial pass, but never more often than this */
+export const CENSUS_RETRY_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * WHY THE STORED CENSUS MUST BE RE-RUN NOW, or null. `targets` = censusTargets() of now.
+ *   'MISSING'  no census at all;
+ *   'CODE'     written by an older census code (CENSUS_CODE) — a full pass;
+ *   'AGE'      a day old (the daily cadence) — a full pass;
+ *   'COVERAGE' a stock the app names now has no record — only those (`missing`) are read and merged (mergeCensus).
+ */
+export function censusRerunReason(census, targets = [], { now = Date.now(), code = CENSUS_CODE, periodMs = CENSUS_PERIOD_MS } = {}) {
+  if (!census || !Array.isArray(census.records)) return { reason: 'MISSING', missing: [] };
+  if (census.code !== code) return { reason: 'CODE', missing: [] };
+  if (!(now - Number(census.t) < periodMs)) return { reason: 'AGE', missing: [] };
+  const have = new Set(census.records.map((r) => low(r && r.adr)));
+  const missing = (targets || []).filter((t) => t && ADR.test(low(t.adr)) && !have.has(low(t.adr)));
+  return missing.length ? { reason: 'COVERAGE', missing } : null;
+}
+
+/** a partial pass (the stocks a census missed) merged into it: its records replace any of the same address, the census keeps its
+ *  own `t` (the daily cadence is the full pass's), the summary is recomputed over every record */
+export function mergeCensus(census, partial) {
+  if (!census || !Array.isArray(census.records)) return partial;
+  if (!partial || !Array.isArray(partial.records) || !partial.records.length) return census;
+  const neuf = new Set(partial.records.map((r) => low(r.adr)));
+  const records = [...census.records.filter((r) => !neuf.has(low(r.adr))), ...partial.records];
+  return { ...census, records, summary: censusSummary(records), complete: { t: partial.t, n: partial.records.length } };
+}
+
+/**
+ * ⛔⛔ THE ROUTE OF A STOCK, COMPLETED BY ITS CENSUS RECORD (2026-11-19, lead: « the Market row / route uses the census's best passing
+ *   venue for the Buy, through the existing rail code »). The server's route pass reads a stock's routes 30 at a time and only when
+ *   its supply is read; the daily census reads every stock. When the census record says the stock PASSES on the newer Aerodrome
+ *   factory ('aero-new') and the served route does not say better, the route gets `meilleure: 'aero-new'` with the census's verdict —
+ *   the SAME fields the route pass serves (verdictServi), so the rail planner (rails-api.js venueNeuveDe) takes it unchanged and
+ *   re-judges the pool's depth at plan time (porteAchatNeuve): a pool drained since the census is refused there, named.
+ * The census never overrides:
+ *   - a route that already serves 'aero-new' as best, or whose usual route passes (achetable: true);
+ *   - a route verdict on 'aero-new' read AFTER the census record (`routeT` >= rec.t): the fresher read wins, pass or fail;
+ *   - a stock this app does not admit (`admise` = estDeviseConnue: the registry) — HORS_REGISTRE stays off, like venuesServies;
+ *   - a record older than `maxAgeMs`, or one whose best pool is not an address with a tick spacing.
+ * Pure. Returns the route unchanged, or a NEW object (never mutates `route`).
+ */
+export function routeWithCensus({ route = null, routeT = null, rec = null, admise = false, now = Date.now(), maxAgeMs = CENSUS_STALE_MS }) {
+  if (route && (route.meilleure === 'aero-new' || route.achetable === true)) return route;
+  if (admise !== true || !rec || typeof rec !== 'object' || rec.passes !== true) return route;
+  const b = rec.best;
+  if (!b || b.venue !== 'aero-new' || b.passe !== true || !ADR.test(low(b.pool)) || b.tickSpacing === null || !Number.isInteger(Number(b.tickSpacing))) return route;
+  const t = Number(rec.t);
+  if (!(Number.isFinite(t) && t > 0 && now - t <= maxAgeMs && t <= now + 60000)) return route;
+  if (route && route.venues && route.venues['aero-new'] && Number(routeT) >= t) return route;
+  const venue = { ...b, pool: low(b.pool), tickSpacing: Number(b.tickSpacing) };
+  return { ...(route || { achetable: false, code: null, phrase: null, pool: null, tickSpacing: null, usdcPool: null, ecartBps: null, perteBps: null }),
+    venues: { ...((route && route.venues) || {}), 'aero-new': venue }, meilleure: 'aero-new', meilleureSource: 'census', meilleureLu: new Date(t).toISOString() };
 }
 
 /** what /api/actions/recensement serves: the stored census, `stale` past CENSUS_STALE_MS, or a NON_MESURE envelope before the first one */

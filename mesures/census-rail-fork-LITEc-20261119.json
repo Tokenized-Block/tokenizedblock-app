@@ -1,0 +1,52 @@
+{
+ "lu": "2026-11-19T22:58:58.111Z",
+ "sym": "LITEc",
+ "adr": "0xb200000000000000000000eda6c2c6f11e0f838f",
+ "etapes": {
+  "census": {
+   "passes": true,
+   "code": null,
+   "best": {
+    "venue": "aero-new",
+    "passe": true,
+    "code": null,
+    "pool": "0x16b8228cd097865d8f5a534b95e42e17d84551b0",
+    "tickSpacing": 10,
+    "fee": null,
+    "hooks": null,
+    "quote": "USDC",
+    "cle": null,
+    "usdcPool": "110002934302",
+    "usdcUtilisable": "9936810419",
+    "achat": "1877929",
+    "venteMemeEtat": "9950346",
+    "ecartBps": 17,
+    "perteBps": 49
+   },
+   "supply": "20699769181"
+  },
+  "achat": {
+   "usdc": 10,
+   "etapes": "APPROBATIONS>PRET",
+   "via": "planVenueNeuve",
+   "routeur": "0x9ee35bf1bd69a03c6f0393582030fce8bb93d418",
+   "paye": "10000000",
+   "recu": "1876052",
+   "recoitAuMoins": "1857289",
+   "frais": "1877",
+   "gaz": 620568,
+   "tx": "0x3bd9461c92f355a5b189b9c7692d1b8e415366894aa268706d8270f32d886d32",
+   "status": "0x1"
+  },
+  "recordQuiEchoue": {
+   "servi": null,
+   "planVia": null,
+   "planEtat": "REFUSE"
+  }
+ },
+ "fork": {
+  "url": "http://127.0.0.1:9571",
+  "forkBlock": 59693139
+ },
+ "revert": true
+}

@@ -2140,6 +2140,32 @@ details[open] > summary::before{transform:rotate(90deg)}
 /* 2026-10-10 re-QA 375 px (mesure headless 375x812 : 9 onglets = 373 px pour 355 ; 'Tokenized' 324-383, coupe de 8 px) : sans gouttiere ni marge laterale
    ils tiennent (~337 px) ; plus etroit encore, la barre DEFILE au lieu de couper un onglet. */
 @media (max-width:420px){.navIn{gap:0;overflow-x:auto;scrollbar-width:none}.navB{padding-left:1px;padding-right:1px}}
+/* ⛔ 2026-11-19 — PHONE WIDTH 375 px (Grok's captures: Map « Info » over « Find », the address chip clipped, the Game tiles Slots and
+ *   Game of Life Block cut off, Wallet « Receiv/e », the bottom-bar labels Wallet and Feed overlapping). Each rule below makes the
+ *   overflow IMPOSSIBLE rather than tuned to one font: a label wider than its box (another font, a larger system text size) wraps the
+ *   row or scrolls the bar — it never lands on its neighbour. Bench: test-375-stocks-20261119.mjs (bounding boxes measured in a browser
+ *   at 375×812, with a widened font as well). */
+@media (max-width:420px){
+  /* bottom bar: a tab is never narrower than its own label (a <button> grid item may shrink under its text in some engines);
+   *   ten tabs wider than the screen scroll the bar (overflow-x:auto above), they never overlap */
+  .navIn{grid-template-columns:repeat(10,minmax(max-content,1fr))}
+  .navB{white-space:nowrap;min-width:max-content}
+  /* header chips: they WRAP onto a second row instead of scrolling off the right edge (the address chip was cut at 375 px);
+   *   --mapHaut follows the header's height (ResizeObserver, caleMapPleinEcran) */
+  .tete .droite{flex-wrap:wrap;overflow-x:visible;row-gap:6px}
+  /* Map search: the field shrinks (min-width 0) so « Find » stays inside the bar, left of « Info » (bar ends 96 px from the edge) */
+  #v-map .mapBarre input{min-width:0}
+  #v-map .mapBarre #bTrouver{flex:0 0 auto}
+  /* Wallet: four actions in two columns — « Receive » and « Paired with » on one line each */
+  .wActions4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wActions4 .wAct{overflow-wrap:normal;white-space:nowrap}
+}
+@media (max-width:600px){
+  /* Game: the game tiles in a two-column grid — every tile shown whole (they scrolled off the right edge: Slots cut, Game of Life
+   *   Block not visible at all); the three selectors again, so [data-n] / [data-slots] (0,2,0) do not win over the media */
+  .jeuBandeau,.jeuBandeau[data-n="7"],.jeuBandeau[data-slots="1"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;scroll-snap-type:none;padding:0}
+  .jeuBandeau>.jeuJeu{min-width:0}
+}
 </style>
 </head>
 <body class="surMap">
@@ -5337,7 +5363,7 @@ import { ORBITES_CREATE as ORBITES, FACETTES_CREATE as FACETTES, MATIERES_CREATE
  *   selecteurs reviennent, il rougit AVANT qu on ait oublie de rebrancher le filtre. */
 import { pairesProposees, qualifierPaire, etiquettePaire, ACTIONS_COINBASE, DEVISES_BASE, refusPrixNouveauBlock,
   libellePuceCreation, blockApresDevise, choixBuyHere, v8BlockDevant, hookDeLancementPour, minimumCautionCreateur,
-  isDisplayOnlyStock, displayOnlyStocksHtml, displayOnlyPairOptionsHtml } from './paires.js';
+  isDisplayOnlyStock, displayOnlyStocksHtml, displayOnlyPairOptionsHtml, DISPLAY_ONLY_STOCKS } from './paires.js';
 /* 2026-11-19 (owner's go, items 1 and 3): the per-stock census copy (pure) — the measured line under a stock with no Buy */
 import { stockCensusSentence, censusReadAt, v4BuyPassesCensus, v4NoBuyReason, noBuyLine, NO_BUY_LIST_TITLE } from './stock-copy.js';
 /* 2026-10-04 : l etat des devises de paire, lu UNE fois par le serveur (GET /api/paires/etat), et LA regle qui grise une option de
@@ -25356,7 +25382,7 @@ function peindreTrending() {
   const toutesMontrees = nonLues.length === 0 && listeAc.filter(aUnites).every((x) => rendues.has(x.adr));
   /* « SYM — reason »: the census record when there is one (its best pool, by venue name, with its numbers), else the server's measured
    *   route phrase in plain words; typeof: benches extract peindreTrending alone */
-  const ligneSansMarche = (x) => typeof noBuyLine !== 'function' ? String(x.sym || x.adr) + ' — ' + String(x.phrase || 'its route is not read yet') : noBuyLine({ sym: x.sym || x.adr, rec: typeof recensementLu !== 'undefined' && recensementLu ? recensementLu.get(x.adr) || null : null, code: x.route, phrase: x.phrase });
+  const ligneSansMarche = (x) => typeof noBuyLine !== 'function' ? String(x.sym || x.adr) + ' — ' + String(x.phrase || 'its route is not read yet') : noBuyLine({ sym: x.sym || x.adr, rec: typeof recensementLu !== 'undefined' && recensementLu ? recensementLu.get(x.adr) || null : null, code: x.route, phrase: x.phrase, displayOnly: x.displayOnly === true, unites: x.unites ?? null });
   const pct = (v) => v === null || v === undefined ? '' : (!Number.isFinite(Number(v)) || Math.abs(Number(v)) > 1e5) /* QA 2026-10-10 : '+1.28e+29 %' - non fini ou absurde (> 100 000 %) = non lu */ ? '<span>—</span>' : '<span class="' + (v >= 0 ? 'trUp' : 'trDown') + '">' + (v >= 0 ? '+' : '') + (Math.abs(v) >= 100 ? Math.round(v) : v.toFixed(1)) + '%</span>';
   const sansLigneToutes = fq ? sansLigne.filter((x) => correspondB20(fq, x.adr, x.sym, null)) : sansLigne;
   /* ⛔ 2026-11-19 (owner: « every stock that becomes buyable leaves this list and shows a Buy ») — a stock with no DexScreener row whose
@@ -25364,9 +25390,9 @@ function peindreTrending() {
    *   the panel's rail, the same branch as a market row) is rendered ABOVE the title, with its Buy; the others stay listed with a reason. */
   const achatSansLigne = (x) => (x.route === 'ACHETABLE' && x.table === true ? 'fiche' : x.meilleure === 'aero-new' ? 'rail' : null);
   const sansLigneAchetables = sansLigneToutes.filter((x) => achatSansLigne(x));
-  const sansLigneVues = sansLigneToutes.filter((x) => !achatSansLigne(x));
+  const sansLigneVues0 = sansLigneToutes.filter((x) => !achatSansLigne(x));
   const cacheesVues = fq ? 0 : cachees;
-  ul.innerHTML = lignes.map((l, i) => (trTri === 'h1' && rang.get(l) === actifs && rang.get(l) > 0
+  const lignesHtml = lignes.map((l, i) => (trTri === 'h1' && rang.get(l) === actifs && rang.get(l) > 0
       ? '<li class="filL"><p class="note" style="margin:6px 0">Quiet in the last hour — sorted by 24h volume</p></li>' : '')
     + '<li class="filL trLigne" data-block="' + enTexte(l.adr) + '" data-sym="' + enTexte(l.sym) + '">'
     + '<span class="trRang">' + (rang.get(l) + 1) + '</span>'
@@ -25464,7 +25490,20 @@ function peindreTrending() {
         const raisonV4 = liqOk && !l.achatRefus && vR.achetableIci && actionRegistre && typeof raisonV4Recensement === 'function' ? raisonV4Recensement(l.adr) : null;
         const raison = '<p class="note trRaison">' + enTexte(raisonV4 || raisonSb.phrase) + '</p>' + (!raisonV4 && l.routeAction && typeof ligneRecensement === 'function' ? ligneRecensement(l.adr) : '') /* typeof: benches extract peindreTrending alone */;
         return pairable ? '<span class="trBoutons">' + pairer + '</span>' + raison : raison;
-      })() + '</li>').join('')
+      })() + '</li>').join('');
+  /* ⛔ 2026-11-19 (lead: « the can't-buy list includes every display-only stock with its plain reason ») — WMTc NOWc UBERc SNOWc ADBEc
+   *   BRK.Bc ANTc (and the older display-only batches) were in no list here: 0 units (filtered out above), or no proven row at all
+   *   (ADBEc). Each display-only stock with no Buy on this page is listed with the census's plain reason (« 0 units issued on Base »,
+   *   its best pool), or, before its first census record, what is known. Never a Buy: a display-only stock leaves its list only by a
+   *   human change (paires.js). typeof: benches extract peindreTrending alone. */
+  const dejaListees = new Set(sansLigneToutes.map((x) => x.adr));
+  const parAdrListe = new Map(listeAc.map((x) => [x.adr, x]));
+  const seulementAffichees = (typeof DISPLAY_ONLY_STOCKS !== 'undefined' && Array.isArray(DISPLAY_ONLY_STOCKS) ? DISPLAY_ONLY_STOCKS : [])
+    .map((s) => ({ ...(parAdrListe.get(String(s.adr).toLowerCase()) || {}), adr: String(s.adr).toLowerCase(), sym: s.symbol, displayOnly: true }))
+    .filter((x) => !dejaListees.has(x.adr) && !new RegExp('data-acheter(-rail|-fiche)?="' + x.adr + '"', 'i').test(lignesHtml))
+    .filter((x) => !fq || correspondB20(fq, x.adr, x.sym, null));
+  const sansLigneVues = sansLigneVues0.concat(seulementAffichees);
+  ul.innerHTML = lignesHtml
     + (fq && !lignes.length && !sansLigneVues.length && !sansLigneAchetables.length ? '<li class="filL"><p class="note">No market row here matches this filter — the search above covers every indexed block.</p></li>' : '')
     + (cacheesVues > 0 ?'<li class="filL"><button type="button" class="bouton sec" id="trPlus">Show more (' + cacheesVues + ')</button></li>' : '')
     /* ⛔ 2026-11-19 (owner: « rewrite that whole list in plain user words ») — a short title, ONE line per stock (« SYM — reason », the
