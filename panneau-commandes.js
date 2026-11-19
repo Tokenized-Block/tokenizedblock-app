@@ -5,7 +5,8 @@
  *   - son GROUPE et son rang (Talk · Play · Trade · Brain OS, dans cet ordre — decision du lead) ;
  *   - son BADGE : « reads » (rien a signer) ou « you sign » (une signature du wallet suit) ;
  *   - une DESCRIPTION d une ligne (title / aria) ;
- *   - s il peut tourner MAINTENANT, et sinon la raison en une ligne (jamais cache en silence) ;
+ *   - ce que son clic fait MAINTENANT (2026-11-19 : aucun bouton n est plus grise ; sans wallet, il connecte d abord) ;
+ *   - la CIBLE de la rangee Trade (cibleTrade : le block dont le verdict du Market passe) ;
  *   - l ACTION SUIVANTE qui termine sa reponse (une phrase, au plus un bouton).
  * ⛔ LE BADGE N EST PAS TAPE A LA MAIN SANS CONTROLE : `GESTES` dit, par commande, si elle CONSTRUIT des appels pour le wallet ; le banc
  *   test-panneau-groupes-20261025.mjs relit le code REEL de chaque commande dans app.html (le gestionnaire que le bouton declenche) et
@@ -92,39 +93,70 @@ export function descriptionDe(cle, ctx = {}) {
 }
 
 /**
- * Peut-elle tourner maintenant ? { actif, raison, cache }. `raison` (une ligne) quand elle ne peut pas — jamais cachee en silence ;
- *   `cache` seulement pour « Settle my spin » sans spin a toi (decision du lead : montre quand un spin est reglable).
+ * Ce que fait son clic MAINTENANT : { actif, raison, cache, connecter, note }.
+ * ⛔⛔ 2026-11-19 (owner, pasting the live grid: « every button must be rechecked, some are grey and not clickable »; house rule: a dead
+ *   button is as bad as a draft). NO grid button is disabled any more: `actif` is always true and `raison` always empty (kept for the
+ *   callers). Every state that used to grey a button now has a click that works or says why AND leads somewhere:
+ *   - `connecter` : the command needs a wallet; the click starts the app's own connection (connecter(), the header chip), then runs it.
+ *   - `note` : one line added to the title — the state the click will meet (slots not read, no contract, duels closed, nothing to settle
+ *     yet). The click's own answer says it in full, with its next action (suiteDe).
+ *   `cache` stays for « Settle my spin » alone, shown only when a spin is yours (decision du lead).
  * ctx : { compte, bloc, slots: { lu, rate (la derniere lecture du panneau a echoue), contrat, enCours, action: { cle, bouton, texte } | null }, duels: { contrat, ouverts } | null }
  */
 export function etatCommande(cle, ctx = {}) {
-  const oui = { actif: true, raison: '', cache: false };
-  const non = (raison) => ({ actif: false, raison, cache: false });
+  const etat = (o = {}) => ({ actif: true, raison: '', cache: false, connecter: false, note: '', ...o });
   const s = ctx.slots || {};
   if (cle === 'spin') {
-    if (!s.lu) return non(s.rate ? 'The slots could not be read just now.' : 'Reading the slots contract…');
-    if (!s.contrat) return non('Spins open with their contract.');
-    if (!ctx.compte) return non('Connect a wallet to spin.');
-    if (s.enCours) return non('Waiting for your wallet.');
-    return oui;
+    if (!s.lu) return etat({ note: s.rate ? 'The slots could not be read just now: a click reads them again.' : 'Reading the slots contract…' });
+    if (!s.contrat) return etat({ note: 'Spins open with their contract: a click says what is served.' });
+    if (!ctx.compte) return etat({ connecter: true, note: 'Connects your wallet first.' });
+    if (s.enCours) return etat({ note: 'Your wallet is open for a spin.' });
+    return etat();
   }
   if (cle === 'settle_spin') {
     const a = s.action || null;
     const reglable = !!a && (a.bouton === 'regler' || a.bouton === 'accepter');
     const enAttente = !!a && (a.cle === 'ATTENDRE' || a.cle === 'ATTENDRE_REGLEUR' || a.cle === 'POSE');
-    if (!s.contrat || !ctx.compte || (!reglable && !enAttente)) return { actif: false, raison: '', cache: true };
-    if (s.enCours) return non('Waiting for your wallet.');
-    if (!reglable) return non(a.cle === 'ATTENDRE_REGLEUR' ? 'Nothing to settle: the server’s keeper settles it.' : 'Nothing to settle yet: its 3 blocks are not in.');
-    return oui;
+    if (!s.contrat || !ctx.compte || (!reglable && !enAttente)) return etat({ actif: false, cache: true });
+    if (s.enCours) return etat({ note: 'Your wallet is open for it.' });
+    if (!reglable) return etat({ note: a.cle === 'ATTENDRE_REGLEUR' ? 'Nothing to settle: the server’s keeper settles it.' : 'Nothing to settle yet: its 3 blocks are not in.' });
+    return etat();
   }
   if (cle === 'duel' && ctx.duels) {
-    if (!ctx.duels.contrat) return non('Duels open with their contract.');
-    if (!ctx.duels.ouverts) return non('Duels are closed on this contract; yours in play are in the Game tab.');
-    return oui;
+    if (!ctx.duels.contrat) return etat({ note: 'Duels open with their contract: a click says how they work.' });
+    if (!ctx.duels.ouverts) return etat({ note: 'Duels are closed on this contract; a click lists yours in play.' });
+    return etat();
   }
-  if (cle === 'level' && !ctx.compte) return non('Connect a wallet: the level is per wallet.');
-  if (cle === 'wallet' && !ctx.compte) return non('Connect a wallet, or type “wallet 0x…”.');
-  if ((cle === 'safety' || cle === 'buy_block' || cle === 'sell_block') && !ctx.bloc) return non('Pick a block first.');
-  return oui;
+  if (cle === 'level' && !ctx.compte) return etat({ connecter: true, note: 'Connects your wallet first: the level is per wallet.' });
+  if (cle === 'wallet' && !ctx.compte) return etat({ connecter: true, note: 'Connects your wallet first (or type “wallet 0x…”).' });
+  if (cle === 'safety' && !ctx.bloc) return etat({ note: 'No block picked: type a symbol or a whole address.' });
+  return etat();
+}
+
+/**
+ * ⛔⛔ LA CIBLE DE LA RANGEE TRADE (owner, 2026-11-19: « when the panel's block has NO open market, do not show a dead Buy; switch the
+ *   Trade buttons to a block WITH an open market »). Buy / Sell act on the panel's block when ITS Market verdict passes; otherwise on the
+ *   first candidate whose verdict passes; otherwise on nothing (no Buy at all) and one honest line says why.
+ *   `verdict(adr)` = THE MARKET'S verdict for that block (app.html bcMarcheOuvert, the same chain as the Market row's Buy, held equal to
+ *   it by test-panneau-boutons-20261119): { ouvert: true | false | null (not read) , raison }. Only `ouvert === true` is a target —
+ *   « not read » is never offered (fail-closed).
+ *   ⛔ The panel's focus is NOT changed: only the Trade row's target is (Talk, Play and Brain OS keep speaking of the block shown).
+ * @param {{ bloc: {adr, sym} | null, verdict: (adr) => ({ouvert, raison} | null), candidats: Array<{adr, sym}> }} e — candidats in order
+ *   of preference (recently viewed, then most traded)
+ * @returns {{ etat: 'CE_BLOC' | 'BASCULE' | 'AUCUN', cible: {adr, sym} | null, ligne: string, lien: 'raison' | 'market' | null }}
+ *   `lien` : what the line's click opens — the block's measured reason ('raison', its verdict refused) or the Market ('market').
+ */
+export function cibleTrade({ bloc = null, verdict = () => null, candidats = [] } = {}) {
+  const v = (a) => { try { return verdict(a) || null; } catch (_) { return null; } };
+  const meme = (x, y) => String(x || '').toLowerCase() === String(y || '').toLowerCase();
+  const vb = bloc && bloc.adr ? v(bloc.adr) : null;
+  if (bloc && vb && vb.ouvert === true) return { etat: 'CE_BLOC', cible: { adr: bloc.adr, sym: bloc.sym }, ligne: '', lien: null };
+  const refuse = !!(bloc && vb && vb.ouvert === false);
+  const autre = (Array.isArray(candidats) ? candidats : []).find((c) => c && c.adr && !(bloc && meme(c.adr, bloc.adr)) && (v(c.adr) || {}).ouvert === true) || null;
+  const pourquoi = !bloc ? 'No block picked' : refuse ? bloc.sym + ' has no open market yet' : bloc.sym + '’s market is not read yet';
+  const lien = refuse ? 'raison' : 'market';
+  if (autre) return { etat: 'BASCULE', cible: { adr: autre.adr, sym: autre.sym }, ligne: pourquoi + ' — trading ' + autre.sym + ' instead', lien };
+  return { etat: 'AUCUN', cible: null, ligne: pourquoi + (bloc ? ', and no other block with an open market is read' : ', and no block with an open market is read yet') + ' — see the Market', lien };
 }
 
 /**
@@ -158,6 +190,8 @@ export function suiteDe(cle, ctx = {}) {
     case 'level': return ctx.reglable ? regler() : jouer('Next: verified play earns XP.');
     case 'roll': case 'roll_x5': return ctx.rollsContrat ? rien() : avec('Next: roll again — practice, free.', 'Roll again', Number.isInteger(ctx.n) && ctx.n > 1 ? 'texte:roll x' + ctx.n : 'texte:roll');
     case 'duel': return rien();
+    /* 2026-11-19 : a Spin that met no contract (or a failed read) leads somewhere — the classic roll, which always plays */
+    case 'spin': return ctx.slotsContrat ? rien() : avec('Next: a classic roll meanwhile.' + (ctx.rollsContrat ? ' A roll shows its price before you sign.' : ' A practice roll is free.'), 'Roll', 'texte:roll');
     case 'post_task': return rien('Next: pick your block in the form, then “Post it” — your wallet signs there.');
     case 'wallet':
       if (ctx.arret && ctx.arret.reset) return avec('Next: a token payment stopped part-way and left an approval open.', 'Reset the approval', 'reset');

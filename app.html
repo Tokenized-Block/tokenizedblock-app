@@ -899,6 +899,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .bcCmds .bcCmd:disabled{opacity:.5;cursor:not-allowed}
 .bcCmds .bcCmd:disabled:hover{border-color:var(--ligne)}
 .bcRaisons{margin:5px 0 0;font-size:11px;white-space:pre-line}
+/* 2026-11-19 : Trade's one line is a button that leads somewhere (the block's reason, or the Market) — styled as a link, a 44 px target */
+.bcRaisons button.bcTradeLigne{background:none;border:0;padding:0;min-height:44px;font:inherit;text-align:left;color:var(--accent);cursor:pointer;text-decoration:underline}
 .bcMsg .bcSuite{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--ligne);font-size:13px}
 .bcMsg .bcSuite .bouton{min-height:40px;margin:0}
 .bcMsg .bcSuite .reponseEtapes{flex-basis:100%}
@@ -2707,8 +2709,8 @@ details[open] > summary::before{transform:rotate(90deg)}
         <!-- 2026-10-09 (Phil : « le chat reste bloque apres une interaction, les boutons d interaction ne sont plus la ») : les gestes
              Brain vivaient seulement dans la vue Market ; un clic basculait sur le Chat et on ne pouvait plus continuer. Ils sont ICI aussi. -->
         <!-- 2026-10-25 (Phil : « control panel upgrade ») : QUATRE GROUPES, dans cet ordre (panneau-commandes.js GROUPES) — Talk, Play (Spin
-             d abord : le jeu principal), Trade, Brain OS. Chaque bouton porte « reads » ou « you sign » ; un bouton qui ne peut pas tourner est
-             grise, sa raison en une ligne sous son groupe (.bcRaisons). Les ids d avant restent (#bcParlerChat, #bcPre, #bcOs) : les memes
+             d abord : le jeu principal), Trade, Brain OS. Chaque bouton porte « reads » ou « you sign ». 2026-11-19 (owner) : aucun bouton
+             n est grise — sans wallet il connecte d abord ; .bcRaisons ne porte plus que la ligne CLIQUABLE de Trade (sa cible a change). Les ids d avant restent (#bcParlerChat, #bcPre, #bcOs) : les memes
              boucles les remplissent. 2026-10-18 : la grille « Brain OS » ECRIT sa commande dans le champ (bcEcrireModele) : on lit, on ajuste,
              on envoie — ici, dans la vue Chat, parce que c est la que le champ est visible. -->
         <div class="bcCmds" id="bcCmds">
@@ -32108,6 +32110,14 @@ async function bcTraderSurDemande(a, sym, sens) {
   const nom = sym || court(a), jeton = { ok: true, adr: a, sym: bcResoudre(a).sym || nom };
   const dire = (t) => bcMessage(nom, 'agent', t);
   bcVue('chat'); bcOuvrirPop();
+  /* ⛔ 2026-11-19 (owner: « never offer a Buy the route would refuse »): a block whose MARKET verdict refuses (bcMarcheOuvert, the Market
+   *   row's own chain) gets no trade card — Trade for me and « Prepare it » say why, and lead to the Market. Not read = unchanged. */
+  const vMarche = typeof bcMarcheOuvert === 'function' ? bcMarcheOuvert(a) : null;
+  if (vMarche && vMarche.ouvert === false) {
+    const m = dire(nom + ' has no open market yet: ' + (vMarche.raison || 'its Market row has no Buy.') + ' Nothing was prepared.');
+    bcBoutons(m, [['Open the Market', () => bcOuvrirMarche()]]);
+    return;
+  }
   if (sens === 'buy') {
     const choisie = $('#bcAiDevise') ? ($('#bcAiDevise').value || 'ETH') : 'ETH';
     let devise = BC_AIFI_ETH();
@@ -32225,6 +32235,8 @@ async function bcChargerIndex() {
     /* ⛔ `ok: true` avec ZERO ligne existe (mesure : serveur a froid, « Trending refresh in progress ») : ce n est pas une lecture */
     if (d && d.ok === true && Array.isArray(d.lignes) && d.lignes.length) {
       for (const l of d.lignes) if (l && /^0x[0-9a-fA-F]{40}$/.test(String(l.adr))) { rememberServerLife(l.adr); marcheParAdr.set(String(l.adr).toLowerCase(), avecPoolAction(l)); }
+      /* 2026-11-19 : the stocks with no market row (their route read on chain) — the Trade row's verdict reads them as the Market does */
+      if (d.actionsChaine && Array.isArray(d.actionsChaine.liste)) bc.actionsChaine = d.actionsChaine;
       bc.avatarDe = null; /* le nom et le symbole de l index remplacent ceux lus sur le contrat */
       /* ⛔ REGLE DU DEPOT (test-puces-paire-calculees, qui a attrape cet oubli) : ce qui se CALCULE depuis l index doit etre REPEINT
        *   a son arrivee — les paires de Create comprises, sinon « Live blocks » reste calcule sur une Map vide. */
@@ -34760,10 +34772,14 @@ for (const p of PRECOMMANDES) {
   const b = bcEl('button', { type: 'button', cls: 'puce', text: p.libelle });
   b.setAttribute('data-pre', p.cle);
   /* une pre-commande ECRIT son modele dans le champ : la personne ajuste le montant ou le jeton, puis envoie — rien ne part au clic */
-  b.addEventListener('click', () => {
+  b.addEventListener('click', async () => {
     /* « What can it do? » n a rien a ajuster : elle s execute, et ne laisse pas « tasks » dans le champ */
-    if (p.cle === 'tasks') { void bcExecuterTexte('tasks'); return; } if (p.direct) { void bcExecuterTexte(p.modele); return; }
-    bcEcrireModele(p);
+    if (p.cle === 'tasks') { void bcExecuterTexte('tasks'); return; }
+    /* 2026-11-19 (owner: « some are grey and not clickable »): a button that needs a wallet connects it first, then runs (bcConnecterAvant) */
+    if (!(await bcConnecterAvant(p))) return;
+    if (p.direct) { void bcExecuterTexte(p.modele); return; }
+    /* the Trade row's target and the stock examples follow the Market verdict (bcModeleDe: the model of the block the button names) */
+    bcEcrireModele(bcModeleDe(p, b));
   });
   /* 2026-10-18 : `os: true` = la grille Brain OS (#bcOs), sinon la rangee des puces — UNE boucle, un seul geste (ecrire le modele).
    * 2026-10-25 : chaque puce va dans SON groupe (Talk · Play · Trade · Brain OS), a SON rang (panneau-commandes.js GROUPES) */
@@ -34821,16 +34837,23 @@ function bcPoserBadge(b, cle, ctx) {
   if (badge.textContent !== texteBadge) badge.textContent = texteBadge;
   badge.dataset.geste = g || '';
   if (e.cache) { b.hidden = true; b.dataset.cache = '1'; } else if (b.dataset.cache === '1') { b.hidden = false; b.dataset.cache = ''; }
-  b.disabled = !e.actif && !e.cache;
-  b.dataset.raison = e.actif || e.cache ? '' : e.raison;
-  const titre = e.actif || e.cache ? d : e.raison;
+  /* ⛔⛔ 2026-11-19 (owner: « every button must be rechecked, some are grey and not clickable »): never disabled. A button that needs a
+   *   wallet CONNECTS it on click (data-connecter, bcConnecterAvant), then runs; any other state is a note in its title, and its click's
+   *   answer says it in full with its next action. */
+  b.disabled = false;
+  b.dataset.raison = '';
+  b.dataset.connecter = e.connecter ? '1' : '';
+  const titre = e.note ? d + ' ' + e.note : d;
   if (b.title !== titre) b.title = titre;
   const aria = lib + ' — ' + texteBadge + '. ' + titre;
   if (b.getAttribute('aria-label') !== aria) b.setAttribute('aria-label', aria);
 }
-/** Les quatre groupes repeints : badges, grises, raisons (une ligne par bouton grise et visible) — a chaque repeint du panneau. */
+/** Les quatre groupes repeints : la cible de la rangee Trade, les badges, la ligne cliquable de Trade — a chaque repeint du panneau. */
 function bcPeindreCommandes() {
   const ctx = bcEtatPanneau();
+  bcNoterVu();
+  /* 2026-11-19 : the Trade row first (its labels change), then every badge is (re)posed on the label it shows */
+  const trade = bcPeindreTrade();
   /* les quatre boutons de conversation sont refaits a chaque block (bcPeindreActions) : decores ici, a leur rang, avec leur action suivante */
   const zc = $('#bcParlerChat');
   if (zc) [...zc.querySelectorAll('button')].forEach((b, i) => {
@@ -34841,15 +34864,195 @@ function bcPeindreCommandes() {
     b.addEventListener('click', () => { const fil = $('#bcFil'), avant = new Set(fil ? fil.children : []); setTimeout(() => { try { bcTerminerApres(p.cle, avant); } catch (_) {} }, 0); }, true);
   });
   for (const z of document.querySelectorAll('#bcCmds .bcGroupe')) {
-    const lignes = [];
-    for (const b of z.querySelectorAll('button[data-cmd]')) {
-      bcPoserBadge(b, b.dataset.cmd, ctx);
-      if (!b.hidden && b.disabled && b.dataset.raison) lignes.push(b.querySelector('.bcLib').textContent + ' — ' + b.dataset.raison);
-    }
+    for (const b of z.querySelectorAll('button[data-cmd]')) bcPoserBadge(b, b.dataset.cmd, ctx);
+    /* ⛔ 2026-11-19 : the grey-reason lines are gone (no button is greyed). A group's .bcRaisons now holds only a line that LEADS somewhere:
+     *   Trade's, when its Buy / Sell had to leave the block shown (bcPeindreLigneTrade). The others stay hidden. */
     const p = z.querySelector('.bcRaisons');
-    if (p) { const t = lignes.join('\n'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
+    if (p && z.dataset.groupe === 'trade') bcPeindreLigneTrade(p, trade);
+    else if (p && !p.hidden) { p.textContent = ''; p.hidden = true; }
   }
   bcLecturesPanneau(ctx);
+}
+/* ══ 2026-11-19 (owner, pasting the live grid: « every button must be rechecked, some are grey and not clickable »; then: « when the
+ *   panel's block has NO open market (HTZc), do not show a dead Buy HTZc — switch the Trade buttons to a block WITH an open market »).
+ *   ⛔ NO GRID BUTTON IS DISABLED. A wallet-needing one connects first (bcConnecterAvant: connecter(), the header chip's own function),
+ *   then runs. The Trade row's Buy / Sell act on the block whose MARKET VERDICT passes (PanneauCmd.cibleTrade on bcMarcheOuvert): the
+ *   block shown, else one recently viewed in this panel, else the most traded one; never a block whose verdict fails or is not read.
+ *   ⛔ The panel's focus does NOT move: Talk / Play / Brain OS keep speaking of the block shown — switching the whole panel would change
+ *   what « this » means for Heart, Safety and the brain's answers. Only the Trade row names another block, and says so in one line. ══ */
+/** A wallet-needing grid button (etatCommande `connecter`): the click starts the app's connection, then the command runs. Refused or
+ *  closed: one line says nothing was asked, and the button stays clickable. */
+async function bcConnecterAvant(p) {
+  const e = PanneauCmd.etatCommande(p.cle, bcEtatPanneau());
+  if (!e.connecter) return true;
+  try { await connecter(); } catch (_) { /* connecter() dit sa raison */ }
+  let c = null; try { c = compte; } catch (_) { c = null; }
+  try { bcPeindreCommandes(); } catch (_) { /* le panneau n est pas encore construit */ }
+  if (c) return true;
+  const n = $('#bcNote'); if (n) { n.className = 'note wKo'; n.textContent = p.libelle + ' needs a wallet: it was not connected. Nothing was asked.'; }
+  return false;
+}
+/** The blocks shown in this panel, most recent first (this page only, never stored): the first candidates of the Trade row. */
+const bcVusRecents = [];
+function bcNoterVu() {
+  let a = null; try { a = brainAdr ? String(brainAdr).toLowerCase() : null; } catch (_) { a = null; }
+  if (!a || !/^0x[0-9a-f]{40}$/.test(a) || bcVusRecents[0] === a) return;
+  const i = bcVusRecents.indexOf(a); if (i >= 0) bcVusRecents.splice(i, 1);
+  bcVusRecents.unshift(a); if (bcVusRecents.length > 12) bcVusRecents.length = 12;
+}
+/** A row of the panel's index for this block: the panel's own read (marcheParAdr, /api/trending through avecPoolAction — the Market's
+ *  rows), else the Market tab's photo (trDonnees). null = no row read. */
+function bcLigneMarche(k) {
+  let l = null; try { l = marcheParAdr.get(k) || null; } catch (_) { l = null; }
+  if (!l) { try { const d = trDonnees; l = d && Array.isArray(d.lignes) ? d.lignes.find((x) => x && String(x.adr || '').toLowerCase() === k) || null : null; } catch (_) { l = null; } }
+  return l;
+}
+/** The stocks with no market row (the Market's « sansLigne » list): the panel's index read, else the Market tab's photo. */
+function bcActionsSansLigne() {
+  let x = null; try { x = bc.actionsChaine || (trDonnees && trDonnees.actionsChaine) || null; } catch (_) { x = null; }
+  return x && Array.isArray(x.liste) ? x.liste : [];
+}
+/**
+ * ⛔⛔ THE MARKET'S BUY VERDICT FOR ONE BLOCK — the SAME chain, in the same order, as the Market row's Buy (peindreTrending, its button
+ *   IIFE): our hook's pool (poolDecouvertPour) with the liquidity floor, the server's quoted key (l.achat.cle), the 'aero-new' rail, then
+ *   verdictRoutage with the daily census gate for a registry stock's v4 key; a stock with no market row only on ACHETABLE + the measured
+ *   table. Its reason is the Market's too (raisonV4Recensement, raisonSansBuy, the row's phrase). test-panneau-boutons-20261119 runs the
+ *   REAL Market row on the same rows and fails if a single answer differs.
+ * @returns {{ ouvert: true | false | null, raison: string, sym: string, devise: 'ETH' | 'USDC' } | null} — null / ouvert null = not read
+ */
+function bcMarcheOuvert(adr) {
+  const k = String(adr || '').toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(k)) return null;
+  const actionRegistre = ACTIONS_PAR_ADR.has(k);
+  const l = bcLigneMarche(k);
+  if (!l) {
+    const x = bcActionsSansLigne().find((y) => y && String(y.adr || '').toLowerCase() === k) || null;
+    if (!x) return null;
+    if (x.route === 'ACHETABLE' && x.table === true) return { ouvert: true, raison: '', sym: x.sym || '', devise: 'USDC' };
+    if (!x.route) return { ouvert: null, raison: 'Its route on chain is not read yet.', sym: x.sym || '', devise: 'USDC' };
+    return { ouvert: false, raison: typeof x.phrase === 'string' && x.phrase ? x.phrase : 'No buy: its route read on chain does not pass this app’s checks (pool, a 10 USDC buy and the sale back).', sym: x.sym || '', devise: 'USDC' };
+  }
+  const sym = String(l.sym || '');
+  /* a stock the server has not judged yet (fail-closed after a restart): the Market says « checking » — not read, never offered */
+  if (l.routeAction && l.routeAction.code === 'ROUTE_EN_COURS') return { ouvert: null, raison: 'Its route is being checked by the server.', sym, devise: 'USDC' };
+  const pool = poolDecouvertPour(l.adr);
+  const feeOk = !!(pool && (pool.isTbFeeHook || pool.confiance === 'NOTRE'));
+  const liqOk = (l.liquiditeUsd || 0) >= LIQ_MIN_BUY_USD;
+  const ouvert = (devise) => ({ ouvert: true, raison: '', sym, devise });
+  if (feeOk && liqOk) return ouvert(actionRegistre ? 'USDC' : 'ETH');
+  if (l.achat && l.achat.cle && liqOk) return ouvert(actionRegistre ? 'USDC' : 'ETH');
+  if (liqOk && l.routeAction && l.routeAction.achetable === false && l.routeAction.meilleure === 'aero-new') return ouvert('USDC');
+  const lA = avecPoolAction(l);
+  const vR = verdictRoutage({ aMarche: true, dex: lA.dex, poolAdr: lA.poolAdr, routeAction: lA.routeAction });
+  if (liqOk && (vR.achetableEnEth || vR.achetableEnUsdc || (vR.achetableIci && actionRegistre && typeof achatV4Recense === 'function' && achatV4Recense(l.adr)))) return ouvert(vR.achetableEnEth ? 'ETH' : actionRegistre ? 'USDC' : 'ETH');
+  const raisonSb = raisonSansBuy(vR, { liqOk, liqMin: LIQ_MIN_BUY_USD, refusServi: l.achatRefus }) || raisonSansBuy(null);
+  const raisonV4 = liqOk && !l.achatRefus && vR.achetableIci && actionRegistre && typeof raisonV4Recensement === 'function' ? raisonV4Recensement(l.adr) : null;
+  return { ouvert: false, raison: String(raisonV4 || (raisonSb && raisonSb.phrase) || ''), sym, devise: actionRegistre ? 'USDC' : 'ETH' };
+}
+/** The name a block is shown by (the registry, the index, the names read), never a made-up one. */
+function bcSymDe(adr) {
+  try { const r = bcResoudre(adr); if (r && r.ok && r.sym) return r.sym; } catch (_) { /* resolveur absent */ }
+  const l = bcLigneMarche(String(adr || '').toLowerCase());
+  return (l && l.sym) || String(adr || '').slice(0, 6) + '…';
+}
+/** The Trade row's candidates, in order of preference: blocks shown in this panel (most recent first), then the index by 24 h volume
+ *  (the Market's « 24h » column). Masked tokens are never candidates. Each is judged by cibleTrade with bcMarcheOuvert. */
+function bcCandidatsTrade() {
+  const out = [], vus = new Set();
+  const masque = (a) => { try { return typeof estJetonMasque === 'function' && estJetonMasque(a); } catch (_) { return false; } };
+  const ajouter = (a, sym) => { const k = String(a || '').toLowerCase(); if (!/^0x[0-9a-f]{40}$/.test(k) || vus.has(k) || masque(k)) return; vus.add(k); out.push({ adr: k, sym: sym || bcSymDe(k) }); };
+  for (const a of bcVusRecents) ajouter(a, null);
+  let lignes = []; try { lignes = [...marcheParAdr.values()]; } catch (_) { lignes = []; }
+  if (!lignes.length) { try { lignes = trDonnees && Array.isArray(trDonnees.lignes) ? trDonnees.lignes : []; } catch (_) { lignes = []; } }
+  for (const l of [...lignes].filter((x) => x && x.adr).sort((x, y) => (Number(y.volume24hUsd) || 0) - (Number(x.volume24hUsd) || 0))) ajouter(l.adr, l.sym);
+  return out;
+}
+/** The stock a « Buy a stock » / « Sell a stock » / « Swap » example names: its own (NVDAc, LLYc) while its Market verdict passes, else
+ *  the most traded registry stock whose verdict passes; null = none passes (the Buy / Sell examples are then not offered). */
+function bcExempleAction(sym) {
+  const r = (() => { try { return bcResoudre(sym); } catch (_) { return null; } })();
+  if (r && r.ok) { const v = bcMarcheOuvert(r.adr); if (v && v.ouvert === true) return sym; }
+  for (const c of bcCandidatsTrade()) if (ACTIONS_PAR_ADR.has(c.adr)) { const v = bcMarcheOuvert(c.adr); if (v && v.ouvert === true) return v.sym || c.sym; }
+  return null;
+}
+/** Sets a grid button's label, decorated or not (bcPoserBadge re-poses badge and aria right after). */
+function bcLibelle(b, t) { const s = b.querySelector('.bcLib'); if (s) { if (s.textContent !== t) s.textContent = t; } else if (b.textContent !== t) b.textContent = t; }
+/** The Trade row painted on the verdict: Buy / Sell name their target (or are hidden when none passes); the stock examples follow it. */
+function bcPeindreTrade() {
+  const z = $('#bcPre'); if (!z) return null;
+  let a = null; try { a = brainAdr ? String(brainAdr).toLowerCase() : null; } catch (_) { a = null; }
+  const estAction = !!a && ACTIONS_PAR_ADR.has(a);
+  const t = PanneauCmd.cibleTrade({ bloc: a ? { adr: a, sym: bcSymDe(a) } : null, verdict: bcMarcheOuvert, candidats: bcCandidatsTrade() });
+  bc.tradeCible = t;
+  const autre = t.etat === 'BASCULE';
+  const exemples = { buy_stock: 'NVDAc', sell_stock: 'LLYc', swap: 'NVDAc' };
+  for (const b of z.querySelectorAll('button[data-cmd]')) {
+    const c = b.dataset.cmd;
+    if (c === 'buy_block' || c === 'sell_block') {
+      b.hidden = !t.cible;
+      b.dataset.cible = t.cible && autre ? t.cible.adr : '';
+      if (t.cible) bcLibelle(b, (c === 'buy_block' ? 'Buy ' : 'Sell ') + t.cible.sym);
+    }
+    if (c in exemples) {
+      const ex = bcExempleAction(exemples[c]);
+      b.dataset.exemple = ex && ex !== exemples[c] ? ex : '';
+      /* on a stock, its own Buy / Sell are the row's (bcPeindrePre); a stock example is offered only while one stock's verdict passes —
+       *   Swap stays (USDC to ETH when no stock passes) */
+      if (c !== 'swap') b.hidden = estAction || !ex || (autre && !!t.cible && ACTIONS_PAR_ADR.has(t.cible.adr));
+      else b.dataset.exemple = ex ? b.dataset.exemple : 'ETH';
+    }
+  }
+  return t;
+}
+/** Trade's one line, CLICKABLE: why Buy / Sell left the block shown (or are absent), and the click leads to the reason or the Market. */
+function bcPeindreLigneTrade(p, t) {
+  const texte = t && t.ligne ? t.ligne : '';
+  if (!texte) { if (!p.hidden || p.textContent) { p.textContent = ''; p.hidden = true; } return; }
+  let b = p.querySelector('button');
+  if (!b) { p.textContent = ''; b = bcEl('button', { type: 'button', cls: 'lien bcTradeLigne' }); b.addEventListener('click', () => { void bcTradeLigneClic(); }); p.append(b); }
+  if (b.textContent !== texte) b.textContent = texte;
+  b.dataset.lien = t.lien || '';
+  const titre = t.lien === 'raison' ? 'Shows why, as the Market measured it' : 'Opens the Market';
+  if (b.title !== titre) b.title = titre;
+  p.hidden = false;
+}
+function bcOuvrirMarche() { try { allerA('trade'); } catch (_) { /* l onglet Market reste dans la barre */ } }
+/** The line's click: the block's reason as the Market measured it (and a button to the Market), or the Market itself. */
+function bcTradeLigneClic() {
+  const t = bc.tradeCible;
+  if (!t) return;
+  let a = null; try { a = brainAdr ? String(brainAdr).toLowerCase() : null; } catch (_) { a = null; }
+  if (t.lien === 'raison' && a) {
+    const v = bcMarcheOuvert(a), sym = bcSymDe(a);
+    const m = bcMessage('Market', '', sym + ' · no open market');
+    bcVue('chat');
+    bcEtape(m, (v && v.raison) || 'Its Market row has no Buy.', 'non');
+    if (t.cible) bcEtape(m, 'Buy and Sell in this panel act on ' + t.cible.sym + ' meanwhile — its Market row has a Buy.');
+    bcBoutons(m, [['Open the Market', () => bcOuvrirMarche()]]);
+    return;
+  }
+  bcOuvrirMarche();
+}
+/** The token a command writes for a block: its symbol when that symbol names this block alone, else its whole address (never shortened). */
+function bcJetonEcrit(adr, sym) {
+  try { const r = bcResoudre(sym); if (r && r.ok && String(r.adr).toLowerCase() === String(adr).toLowerCase()) return sym; } catch (_) { /* resolveur absent */ }
+  return String(adr).toLowerCase();
+}
+/** The model a grid button writes: its own, unless the Trade row targets another block (data-cible) or a stock example moved
+ *  (data-exemple). The amount is left EMPTY (« … » selected), as for « Buy this block »: never chosen by us. */
+function bcModeleDe(p, b) {
+  const cible = b && b.dataset ? b.dataset.cible || '' : '', ex = b && b.dataset ? b.dataset.exemple || '' : '';
+  if ((p.cle === 'buy_block' || p.cle === 'sell_block') && cible) {
+    const v = bcMarcheOuvert(cible), sym = (v && v.sym) || bcSymDe(cible), tok = bcJetonEcrit(cible, sym);
+    if (p.cle === 'buy_block') {
+      const devise = (v && v.devise) || 'ETH', modele = 'buy ' + tok + ' with … ' + devise;
+      return { ...p, modele, curseur: modele.indexOf('…'), selection: 1, aCompleter: true, aide: 'Type how much ' + devise + ', then send.' };
+    }
+    const modele = 'sell … ' + tok;
+    return { ...p, modele, curseur: 5, selection: 1, aCompleter: true, aide: 'Type how much ' + sym + ' to sell, then send.' };
+  }
+  if (ex && (p.cle === 'buy_stock' || p.cle === 'sell_stock' || p.cle === 'swap')) return { ...p, modele: p.modele.replace(/NVDAc|LLYc/, ex) };
+  return p;
 }
 /* les lectures qui nourrissent les raisons et « Settle my spin », panneau ouvert seulement, au plus une fois toutes les 20 s : les memes
  *   lecteurs que la carte Draws et la carte Duels (lireSlotsServis, peindreSlots, lireDuelsServis — leurs propres caches et TTL) */
@@ -34943,6 +35146,8 @@ async function bcCommandeSpin() {
   const contrat = slotsContrat(j);
   if (!contrat) { bcEtape(m, j && j.ok !== undefined ? 'Spins open with their contract: none is served yet.' : 'The slots could not be read just now.', 'non'); bcTerminer('spin', m); return; }
   if (!(await bcAvecWallet(m, () => bcCommandeSpin()))) return;
+  /* 2026-11-19 : Spin is never greyed any more — a click while the wallet is already open for a spin says so, and asks nothing */
+  if (slotsCfg.enCours) { bcEtape(m, 'Your wallet is already open for a spin: confirm or reject it there. Nothing new was asked.'); bcTerminer('spin', m); return; }
   const prix = BigInt(j.prixSpin);
   const plan = Slots.planSpin({ contrat, usdc: USDC_BASE, spinPrice: prix });
   if (plan.etat !== 'PRET') { bcEtape(m, 'Not planned: ' + plan.pourquoi, 'non'); bcTerminer('spin', m); return; }

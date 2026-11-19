@@ -10,7 +10,8 @@
  *      preparerPaiementJeton / envoyerPaiementJeton) ; les lignes montrees avant la signature = les appels envoyes ; « Settle now » de la
  *      reponse = les memes appels que le Settle de la carte ; la reponse suivie montre les lignes de la carte (blocs k sur 3, resultat) ;
  *   N  chaque reponse se termine par EXACTEMENT une action suivante (.bcSuite, au plus un bouton, ou ses propres boutons) ;
- *   R  un bouton grise porte sa raison (title + une ligne sous son groupe) — sans wallet, sans contrat, duels fermes, rien a regler ;
+ *   R  (2026-11-19, owner : « some are grey and not clickable ») AUCUN bouton n est grise : sans wallet il CONNECTE d abord (data-connecter),
+ *      sinon son title dit l etat que son clic rencontrera — sans contrat, duels fermes, rien a regler, aucun block ; aucune ligne grise ;
  *   P  la palette liste toujours chaque commande de COMMANDES, spin et settle spin compris ;
  *   T  (revue 2026-10-25) l action suivante et la raison disent VRAI : Trade for me sans carte preparee, Its circle sans voisin lu, Spin dont
  *      la lecture des slots a echoue ;
@@ -30,6 +31,7 @@ import { reponseSpin, etapesHtml } from './reponse-spin.js';
 import { entreesCommandes } from './palette.js';
 import { usdc as usdcTexte } from './rolls-jeu.js';
 import { keccak256Hex } from './keccak.js';
+import { verdictRoutage, raisonSansBuy } from './routage.js';
 
 let n = 0;
 const vu = (c, m) => { assert.ok(c, m); n += 1; };
@@ -280,6 +282,8 @@ function monterPanneau({ PC, app = APP, chaine = null, avecCompte = true, jeton 
     topicDe: keccakTopic, connecter: async () => {}, allerA: () => {},
     compte: avecCompte ? MOI : null, brainAdr: brain, rollsCfg: rolls, duelsCfg: { j: duelsJ, lu: 0 }, duelContrat: (j) => (j && /^0x[0-9a-f]{40}$/.test(String(j.contrat || '')) ? j.contrat : null),
     Duels: { duelsOuverts: (j) => !!(j && j.ouverts) }, lireDuelsServis: async () => duelsJ,
+    /* 2026-11-19 : the Market globals the Trade row reads (bcMarcheOuvert) — no index read here: every verdict is « not read » */
+    ACTIONS_PAR_ADR: new Set(), marcheParAdr: new Map(), trDonnees: null, poolDecouvertPour: () => null, LIQ_MIN_BUY_USD: 500, avecPoolAction: (l) => l, verdictRoutage, raisonSansBuy,
     PanneauCmd: PC, PRECOMMANDES: C.PRECOMMANDES, bc: {}, bcExecuterTexte: async (t) => { trace.texte = (trace.texte || []).concat(t); return true; },
     /* les commandes du Chat que la section enveloppe (leurs corps sont executes par N, a part) */
     ...Object.fromEntries(['bcCommandeGame', 'bcCommandeLog', 'bcCommandeLevel', 'bcCommandeRoll', 'bcCommandePostTask', 'bcCommandeDuel', 'bcCommandeSafety', 'bcCommandeExplain', 'bcCommandeWallet', 'bcCommandeGas'].map((k) => [k, async () => {}])),
@@ -413,35 +417,42 @@ async function verifierSuites(PC, { app = APP, section = null } = {}) {
   return ko;
 }
 
-/* ═══ R. un bouton grise porte sa raison ═══ */
+/* ═══ R. (2026-11-19) aucun bouton grise : il connecte d abord, ou son title dit l etat que son clic rencontrera ═══
+ *   Reecrit (jamais retire) : l ancienne regle exigeait le gris + une ligne sous le groupe ; la regle du proprietaire l interdit. Chaque
+ *   scenario d avant est garde, avec ce que le bouton doit faire MAINTENANT : [cle, 'connecter' | regex du title]. */
 async function verifierRaisons(PC, { app = APP, section = null } = {}) {
   const ko = [];
   const scenarios = [
-    ['sans wallet', { avecCompte: false }, ['spin', 'level', 'wallet']],
-    ['slots sans contrat', { slotsFiche: { ok: true, contrat: null } }, ['spin']],
-    ['duels fermes', { duelsJ: { ok: true, contrat: '0x' + '9d'.repeat(20), ouverts: false } }, ['duel']],
-    ['sans block', { brain: null }, ['safety', 'buy_block', 'sell_block']],
+    ['sans wallet', { avecCompte: false }, [['spin', 'connecter'], ['level', 'connecter'], ['wallet', 'connecter']]],
+    ['slots sans contrat', { slotsFiche: { ok: true, contrat: null } }, [['spin', /Spins open with their contract: a click says/]]],
+    ['duels fermes', { duelsJ: { ok: true, contrat: '0x' + '9d'.repeat(20), ouverts: false } }, [['duel', /Duels are closed on this contract; a click lists yours/]]],
+    ['sans block', { brain: null }, [['safety', /No block picked: type a symbol/]]],
   ];
   for (const [nom, o, attendus] of scenarios) {
     const p = monterPanneau({ PC, app, section, ...o });
     await p.peindreSlots(true); p.bcPeindreCommandes();
     const bs = p.document.querySelectorAll('#bcCmds button[data-cmd]');
-    for (const k of attendus) { const b = bs.find((x) => x.dataset.cmd === k); if (!b || !b.disabled) ko.push(nom + ' : ' + k + ' n est pas grise'); }
-    for (const b of bs.filter((x) => !x.hidden && x.disabled)) {
-      const raisons = b.parentNode.parentNode.querySelector('.bcRaisons');
-      const lib = b.querySelector('.bcLib').textContent;
-      if (!b.title || !raisons || raisons.hidden || !raisons.textContent.split('\n').includes(lib + ' — ' + b.title)) ko.push(nom + ' : ' + b.dataset.cmd + ' grise sans sa raison (« ' + b.title + ' »)');
+    for (const [k, quoi] of attendus) {
+      const b = bs.find((x) => x.dataset.cmd === k);
+      if (!b) { ko.push(nom + ' : ' + k + ' absent'); continue; }
+      if (quoi === 'connecter' && b.dataset.connecter !== '1') ko.push(nom + ' : ' + k + ' ne connecte pas d abord (data-connecter « ' + b.dataset.connecter + ' »)');
+      if (quoi === 'connecter' && !/Connects your wallet first/.test(b.title)) ko.push(nom + ' : ' + k + ' ne dit pas qu il connecte (« ' + b.title + ' »)');
+      if (quoi instanceof RegExp && !quoi.test(b.title)) ko.push(nom + ' : ' + k + ' ne dit pas son etat (« ' + b.title + ' »)');
     }
+    for (const b of bs.filter((x) => x.disabled)) ko.push(nom + ' : ' + b.dataset.cmd + ' est grise');
+    /* aucune ligne grise sous un groupe (Trade porte seulement sa ligne CLIQUABLE, un bouton) */
+    for (const r of p.document.querySelectorAll('#bcCmds .bcRaisons')) if (!r.hidden && !r.querySelector('button')) ko.push(nom + ' : une ligne non cliquable sous un groupe (« ' + r.textContent + ' »)');
   }
-  /* Settle my spin : cache sans spin ; grise avec un spin qui attend ses blocs (sa raison) ; actif quand il est reglable */
+  /* Settle my spin : cache sans spin ; un spin qui attend ses blocs = cliquable, son title dit « Nothing to settle yet » ; actif quand il est reglable */
   { const p = monterPanneau({ PC, app, section }); await p.peindreSlots(true); p.bcPeindreCommandes(); const b = p.document.querySelector('[data-cmd="settle_spin"]'); if (!b.hidden) ko.push('settle sans spin : visible');
-    await p.slotsAgir('spin'); await p.peindreSlots(true); p.bcPeindreCommandes(); if (b.hidden || !b.disabled || !/Nothing to settle yet/.test(b.title)) ko.push('settle en attente : ' + b.hidden + '/' + b.disabled + '/' + b.title);
+    await p.slotsAgir('spin'); await p.peindreSlots(true); p.bcPeindreCommandes(); if (b.hidden || b.disabled || !/Nothing to settle yet/.test(b.title)) ko.push('settle en attente : ' + b.hidden + '/' + b.disabled + '/' + b.title);
     p.chaine.tete += 5; await p.peindreSlots(true); p.bcPeindreCommandes(); if (b.hidden || b.disabled) ko.push('settle reglable : ' + b.hidden + '/' + b.disabled + '/' + b.title); }
   /* chaque badge peint = badgeDe ; chaque bouton a sa description (title) quand il est actif */
   { const p = monterPanneau({ PC, app, section, rolls: { contrat: '0x' + '7a'.repeat(20) } }); await p.peindreSlots(true); p.bcPeindreCommandes();
     for (const b of p.document.querySelectorAll('#bcCmds button[data-cmd]')) { const k = b.dataset.cmd, badge = b.querySelector('.bcBadge');
       if (!badge || badge.textContent !== PC.badgeDe(k, { rollsContrat: true })) ko.push('badge peint de ' + k + ' : ' + (badge && badge.textContent));
-      if (!b.disabled && !b.hidden && b.title !== PC.descriptionDe(k, { rollsContrat: true })) ko.push('description de ' + k + ' : ' + b.title); } }
+      const dk = PC.descriptionDe(k, { rollsContrat: true });
+      if (!b.hidden && b.title !== dk && !b.title.startsWith(dk + ' ')) ko.push('description de ' + k + ' : ' + b.title); } }
   return ko;
 }
 
@@ -452,7 +463,8 @@ function verifierPalette() {
   for (const c of C.COMMANDES) if (!e.some((x) => x.cle === c.cle)) ko.push('palette sans ' + c.cle);
   for (const m of ['spin', 'settle spin']) if (!e.some((x) => x.modele === m)) ko.push('palette sans « ' + m + ' »');
   for (const p of C.PRECOMMANDES) { const a = C.analyserCommande(PHRASE(p)); if (!a.ok) ko.push('puce ' + p.cle + ' non comprise'); }
-  if (!/b\.addEventListener\('click', \(\) => \{\n[^\n]*\n\s+if \(p\.cle === 'tasks'\)[^\n]*if \(p\.direct\) \{ void bcExecuterTexte\(p\.modele\); return; \}\n\s+bcEcrireModele\(p\);/.test(APP)) ko.push('la boucle des puces : « direct » ou bcEcrireModele absent');
+  /* 2026-11-19 : the loop connects a wallet-needing chip first (bcConnecterAvant), then « direct » sends, the rest WRITES its model */
+  if (!/b\.addEventListener\('click', async \(\) => \{\n[^\n]*\n\s+if \(p\.cle === 'tasks'\) \{ void bcExecuterTexte\('tasks'\); return; \}\n[^\n]*\n\s+if \(!\(await bcConnecterAvant\(p\)\)\) return;\n\s+if \(p\.direct\) \{ void bcExecuterTexte\(p\.modele\); return; \}\n[^\n]*\n\s+bcEcrireModele\(bcModeleDe\(p, b\)\);/.test(APP)) ko.push('la boucle des puces : connexion d abord, « direct » ou bcEcrireModele absent');
   /* game346 (Phil 2026-11-10: "heart another block in ONE simple click from the control panel"): « ♥ Heart this block » is a NEW chip,
    *   direct by decision; it signs only after bcCoeur's checks, in the wallet. Every other chip still writes its model first. */
   if (!C.PRECOMMANDES.filter((p) => p.direct).every((p) => ['spin', 'settle_spin', 'heart'].includes(p.cle))) ko.push('une puce existante est devenue « direct »');
@@ -487,7 +499,7 @@ async function verifierVerite(PC, { app = APP, section = null } = {}) {
   { const p = monterPanneau({ PC, app, section, extra: { fetch: async () => { throw new Error('down'); } } });
     p.bcPeindreCommandes(); await vider();
     const b = p.document.querySelector('[data-cmd="spin"]');
-    if (!b || !b.disabled || !/could not be read/.test(b.title)) ko.push('Spin, lecture des slots ratee : ' + (b ? b.disabled + ' « ' + b.title + ' »' : 'absent')); }
+    if (!b || b.disabled || !/could not be read/.test(b.title)) ko.push('Spin, lecture des slots ratee : ' + (b ? b.disabled + ' « ' + b.title + ' »' : 'absent')); }
   { const p = monterPanneau({ PC, app, section, extra: { fetch: async () => new Promise(() => {}) } });
     p.bcPeindreCommandes();
     const b = p.document.querySelector('[data-cmd="spin"]');
@@ -499,11 +511,11 @@ async function verifierVerite(PC, { app = APP, section = null } = {}) {
  *   MESURE au navigateur (375 px, panneau ouvert par #tkOuvrirBank sans block) : Spin restait grise sur « Reading the slots contract… »
  *   25 s et plus — bcRepeindre s arretait sur `if (!brainAdr) return;`, donc ni bcPeindreCommandes ni bcLecturesPanneau. Ici : le panneau
  *   FERME au chargement (la lecture du chargement ne part pas, comme dans la page), ouvert, puis UN repeint (le vrai bcRepeindre, celui de
- *   bcOuvrirPop et de l intervalle de 3 s) : sans wallet Spin dit « Connect a wallet to spin. », avec un wallet il est actif ; la ligne du
+ *   bcOuvrirPop et de l intervalle de 3 s) : sans wallet Spin CONNECTE d abord (2026-11-19 : plus grise), avec un wallet il est actif ; la ligne du
  *   groupe Play ne dit plus « Reading ». */
 async function verifierSansBlock(PC, { app = APP, section = null } = {}) {
   const ko = [];
-  for (const [nom, avecCompte, bon] of [['sans wallet', false, (b) => b.disabled && b.title === 'Connect a wallet to spin.'], ['avec wallet', true, (b) => !b.disabled && !b.hidden]]) {
+  for (const [nom, avecCompte, bon] of [['sans wallet', false, (b) => !b.disabled && b.dataset.connecter === '1' && /Connects your wallet first/.test(b.title)], ['avec wallet', true, (b) => !b.disabled && !b.hidden]]) {
     const p = monterPanneau({ PC, app, section, brain: null, avecCompte, popOuvert: false });
     p.document.getElementById('bcPop').open = true;
     p.bcRepeindre(); await vider();
@@ -572,14 +584,16 @@ const MUTANTS = [
   ['N', 'aucune action suivante apres une commande', 'section', "    finally { try { bcTerminerApres(", "    finally { try { void (0, "],
   ['N', 'deux actions suivantes (pas de garde)', 'section', "  if (!m || m.querySelector(':scope > .bcSuite')) return;\n", "  if (!m) return;\n  m.append(bcEl('div', { cls: 'bcSuite' }, [bcEl('span', { text: 'x' })]));\n"],
   ['N', 'une action suivante ajoutee apres les boutons Sign', 'section', "  if (der && der.classList.contains('bcBoutons')) return;\n", "\n"],
-  ['R', 'grise sans raison sous le groupe', 'section', "if (!b.hidden && b.disabled && b.dataset.raison) lignes.push(", "if (false) lignes.push("],
-  ['R', 'Spin actif sans wallet', 'module', "    if (!ctx.compte) return non('Connect a wallet to spin.');\n", "\n"],
-  ['R', 'duels fermes non dits', 'module', "    if (!ctx.duels.ouverts) return non(", "    if (false) return non("],
+  /* 2026-11-19 : the R mutants rewritten to the new rule (the anchors they had are gone with the grey state) */
+  ['R', 'un bouton sans wallet grise de nouveau (le code d avant)', 'section', "  b.disabled = false;\n", "  b.disabled = !!e.connecter;\n"],
+  ['R', 'Spin sans wallet ne connecte plus d abord', 'module', "    if (!ctx.compte) return etat({ connecter: true, note: 'Connects your wallet first.' });\n", "\n"],
+  ['R', 'duels fermes non dits', 'module', "    if (!ctx.duels.ouverts) return etat(", "    if (false) return etat("],
+  ['R', 'une ligne non cliquable revient sous un groupe', 'section', "    else if (p && !p.hidden) { p.textContent = ''; p.hidden = true; }\n", "    else if (p) { p.textContent = 'x'; p.hidden = false; }\n"],
   ['R', 'Settle my spin cache quand il est reglable', 'module', "if (!s.contrat || !ctx.compte || (!reglable && !enAttente)) return", "if (true) return"],
   /* 2026-10-25 (revue) : les trois phrases fausses trouvees, remises une a une */
   ['T', 'Trade for me : « check the trade card » sans carte (la phrase d avant)', 'module', "      if (ctx.conseil === 'buy' || ctx.conseil === 'sell_quarter') return rien(", "      if (true) return rien("],
   ['T', 'Its circle : « Nothing to do » sans voisin (la phrase d avant)', 'module', "case 'circle': return ctx.voisins === 0 ?", "case 'circle': return false ?"],
-  ['T', 'Spin : « Reading… » pour toujours apres un echec', 'module', "return non(s.rate ? 'The slots could not be read just now.' : 'Reading the slots contract…');", "return non('Reading the slots contract…');"],
+  ['T', 'Spin : « Reading… » pour toujours apres un echec', 'module', "return etat({ note: s.rate ? 'The slots could not be read just now: a click reads them again.' : 'Reading the slots contract…' });", "return etat({ note: 'Reading the slots contract…' });"],
   ['T', 'la section ne note plus l echec de lecture', 'section', "      bc.slotsRate = !(js && typeof js === 'object' && js.ok !== undefined);\n", "\n"],
   ['T', 'la section ne lit plus l humeur du block', 'section', "conseil = phase ? conseilDe(phase).geste : null;", "conseil = 'buy';"],
   /* 2026-10-25 (revue, 2e) : aucun block = aucun repeint des groupes (le defaut mesure au navigateur), et le minuteur coupe par un repeint qui leve */
