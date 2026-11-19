@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { keccak256Hex, topic } from './keccak.js';
+import { planSettleV3 } from './slots-v3-pay.js';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const SRC = { plan: fs.readFileSync(path.join(ICI, 'slots-plan.js'), 'utf8'), rep: fs.readFileSync(path.join(ICI, 'reponse-spin.js'), 'utf8'), reg: fs.readFileSync(path.join(ICI, 'slots-regleur.js'), 'utf8') };
@@ -136,6 +137,10 @@ async function verifier({ Slots, R, Reg }) {
     return { x, ch, etat: rr.etat() };
   };
   const L8 = await long(8000);
+  /* the contract author's rule (slots-v3-pay.js planSettleV3: ascending id, target + 3 .. target + 8000) gives the SAME settleMany */
+  const REC3 = { game: V3, spinPrice: '500000', devBps: 1000, potShareBps: 5000, shareBps: SHARES, bloc: 1 };
+  const ps = planSettleV3({ d: REC3, spins: [{ id: 12, targetBlock: 200000 - 4000 }, { id: 11, targetBlock: 200000 - 5000 }], tete: 200000 });
+  v(ps && L8.ch.estimes.some((x) => x.to === V3 && x.data === ps.data), 'D2: the keeper sends exactly planSettleV3\'s settleMany (' + (ps && ps.ids.join(',')) + ')');
   v(L8.x.fait === true && L8.ch.estimes.some((x) => x.to === V3 && x.data === Reg.donneesSettleMany(['11', '12'])), 'D2: an 8000-block window: spins 5000 and 4000 blocks old settled in ascending id (' + JSON.stringify({ fait: L8.x.fait, ids: L8.x.ids, pourquoi: L8.x.pourquoi }) + ')');
   v(L8.ch.plages.length >= 8 && Math.max(...L8.ch.plages) <= 999, 'D2: the window is read back by slices of at most 999 blocks (' + L8.ch.plages.length + ' slices)');
   v(L8.etat.contrats.slots.fenetre === 8000, 'D2: etat() says the window');
