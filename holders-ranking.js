@@ -6,7 +6,7 @@
  *   an ACTIVE TBLOCK lock (TBlockLock.activeLockedOf rebuilt from the lock contract's own events: no exit requested, date ahead) that is
  *   above 0 and at least the hearts' minimum (Hearts.minHold, read on chain: the same minimum a heart and a vault claim ask).
  *   The team's wallets are never counted as creators here (the owner's rule: no wallet tied to a block).
- * WHAT IS COUNTED: hearts RECEIVED — every heart on the block except the ones its own creator gave it — and the TBLOCK those hearts burned.
+ * WHAT IS COUNTED: hearts RECEIVED — every heart on the block (its creator's own too, owner 2026-11-19) — and the TBLOCK those hearts burned.
  *   "This week" = the hearts given on the live hearts contract in its current week (its currentEpoch, read on chain). "All time" = every
  *   heart of every hearts contract the server reads.
  * ⛔ PRIVACY: the answer names blocks only — never a creator, never a wallet next to a block.
@@ -22,7 +22,8 @@ function rank(hearts, creatorOf, eligible, max) {
   const per = new Map();
   for (const h of hearts) {
     const block = low(h.bloc), creator = creatorOf(block);
-    if (!creator || !eligible(low(creator)) || low(h.liker) === low(creator)) continue;
+    /* 2026-11-19 (owner, same rule as the contest): every heart counts, a creator's own included — each heart needs the TBLOCK lock */
+    if (!creator || !eligible(low(creator))) continue;
     const first = [Number(h.blockNumber) || 0, Number(h.index) || 0];
     const e = per.get(block) || { block, hearts: 0n, burned: 0n, first };
     e.hearts += big(h.likes); e.burned += big(h.burned);
@@ -89,7 +90,7 @@ export function rankingLines(r, which, name) {
 /** the rule in one sentence, with the minimum when it was read */
 export function rankingRule(r) {
   const min = r && r.ok && r.minHold != null ? tblock(r.minHold) + ' TBLOCK' : 'the hearts’ minimum';
-  return 'Blocks whose creator has at least ' + min + ' locked right now, ranked by hearts received (a creator’s own hearts do not count).';
+  return 'Blocks whose creator has at least ' + min + ' locked right now, ranked by hearts received.';
 }
 
 /* ── ranking v2 (owner 2026-11-19: "fais un meilleur ranking comme un petit leaderboard") ── */

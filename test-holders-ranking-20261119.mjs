@@ -38,7 +38,7 @@ const LOCKS = [
 function fixtures() {
   n = 0;
   return [
-    heart(B.b1, FAN, 3, 300), heart(B.b1, C1, 50, 5000),                                   /* b1: 3 received; the creator's own 50 do not count */
+    heart(B.b1, FAN, 3, 300),                                                               /* b1: 3 received (own hearts now count: tested apart) */
     heart(B.b2, FAN, 2, 200), heart(B.b2, FAN2, 1, 100),                                   /* b2: 3 received, same burned as b1 -> b1 first (earlier) */
     heart(B.b1b, FAN, 3, 400, { epoch: 6 }),                                               /* C1's 2nd block: 3, more burned, last week only */
     heart(B.b3, FAN, 40, 4000), heart(B.b4, FAN, 40, 4000), heart(B.b5, FAN, 40, 4000), heart(B.bt, FAN, 40, 4000),
@@ -74,7 +74,9 @@ async function verifier(mod, pts, srv) {
   T('all time: only eligible creators (C1 x2, C2), ranked', all.join() === [B.b2, B.b1b, B.b1].join());
   T('all time: b2 = 3 live + 5 on the first contract = 8 hearts, 800 TBLOCK', r.allTime[0].hearts === 8n && r.allTime[0].burned === 800n * E18 && r.allTime[0].rank === 1);
   T('tie on hearts: more TBLOCK burned first (b1b 400 before b1 300)', r.allTime[1].block === B.b1b && r.allTime[2].block === B.b1 && r.allTime[2].hearts === 3n);
-  T('the creator\'s own hearts do not count (b1 = 3, not 53)', r.allTime.find((e) => e.block === B.b1).hearts === 3n);
+  /* 2026-11-19 (owner, same rule as the contest): a creator's own hearts COUNT */
+  { const r2 = HR.buildHoldersRanking({ ...base, hearts: [...fixtures(), heart(B.b1, C1, 50, 5000)] });
+    T('the creator\'s own hearts count (b1 = 3 + 50 = 53, first)', r2.allTime.find((e) => e.block === B.b1).hearts === 53n && r2.allTime[0].block === B.b1); }
   T('lock under the minimum / exit requested / date passed / team: not ranked', ![B.b3, B.b4, B.b5, B.bt].some((b) => all.includes(b) || week.includes(b)));
   T('unknown creator: not ranked, counted', !all.includes(B.bx) && r.unindexedBlocks === 1);
   T('this week: live contract, current epoch only (b1b last week, b2 old contract out)', week.join() === [B.b1, B.b2].join() && r.week[1].hearts === 3n);
@@ -111,7 +113,7 @@ async function verifier(mod, pts, srv) {
     T('page lines: name, hearts, burned, the block to open', l[0].k === '#1 FOO' && l[0].v === '8 hearts · 800 TBLOCK burned' && l[0].bloc === B.b2);
     T('page lines: unindexed blocks said under all time', l[l.length - 1].k === 'Not ranked yet' && /^1 hearted block/.test(l[l.length - 1].v));
     T('page lines: not read', HR.rankingLines(null, 'week', String)[0].v === 'not read just now');
-    T('rule says the minimum read', HR.rankingRule(j) === 'Blocks whose creator has at least 1,000 TBLOCK locked right now, ranked by hearts received (a creator’s own hearts do not count).');
+    T('rule says the minimum read', HR.rankingRule(j) === 'Blocks whose creator has at least 1,000 TBLOCK locked right now, ranked by hearts received.');
   }
 
   /* the REAL route block, executed */
@@ -173,7 +175,8 @@ const MUT = [
   ['mod', 'l > 0n && l >= need', 'l >= need'],
   ['mod', 'l > 0n && l >= need', 'l > need'],
   ['mod', "privateWallets.has(c) ? 0n : big(activeLockOf(c))", 'big(activeLockOf(c))'],
-  ['mod', ' || low(h.liker) === low(creator)) continue;', ') continue;'],
+  /* 2026-11-19: own hearts now count — the witness puts the old self-exclusion back and must turn red */
+  ['mod', '    if (!creator || !eligible(low(creator))) continue;', '    if (!creator || !eligible(low(creator)) || low(h.liker) === low(creator)) continue;'],
   ['mod', "low(h.contrat) === live && Number(h.epoch) === ep", 'Number(h.epoch) === ep'],
   ['mod', "low(h.contrat) === live && Number(h.epoch) === ep", 'low(h.contrat) === live'],
   ['mod', '|| (b.burned > a.burned ? 1 : b.burned < a.burned ? -1 : 0)', ''],
