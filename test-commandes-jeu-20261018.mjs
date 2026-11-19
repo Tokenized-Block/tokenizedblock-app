@@ -62,8 +62,9 @@ const iRc = G.indexOf('const rc = t.rolls && t.rolls.contrat ? t.rolls : null;')
 ok(iRc > 0 && iPot > iRc && /if \(rc\) \{/.test(G) && /Pot: none yet — practice rolls are free/.test(G), 'le pot est lu sur le contrat SEULEMENT s il est servi ; sinon « none yet, practice »');
 /* 2026-11-19 (Phil: "there is still the mention of ticket, change it"): re-pointed — `game` says the holders vault (read on chain, the Game
  *   tab's lireJeuVault; no wallet -> its "connect" line) and whether today's tasks are open, then the rolls; no ticket */
-ok(/const jv = await lireJeuVault\(moi\);/.test(G) && /Tasks today: open for this wallet\./.test(G) && /\} else bcEtape\(m, jv\.jeu\);/.test(G) && /Last rolls shown on the map/.test(G) && /since the server restarted \(paid rolls are on chain\)/.test(G) && !/No roll yet today/.test(G) && /Your last rolls: /.test(G),
-  'game dit : le holders vault (ou « connect »), les taches du jour, les derniers rolls (tous, et les tiens)');
+/* 2026-11-19 (Phil, later): tasks are removed — `game` no longer says "Tasks today" */
+ok(/const jv = await lireJeuVault\(moi\);/.test(G) && !/Tasks today/.test(G) && /\} else bcEtape\(m, jv\.jeu\);/.test(G) && /Last rolls shown on the map/.test(G) && /since the server restarted \(paid rolls are on chain\)/.test(G) && !/No roll yet today/.test(G) && /Your last rolls: /.test(G),
+  'game dit : le holders vault (ou « connect »), les derniers rolls (tous, et les tiens) — plus de taches du jour');
 ok(/The game could not be read just now\./.test(G) && /Recent rolls could not be read\./.test(G), 'une lecture ratee est DITE, jamais remplacee par un chiffre');
 /* 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll ») : game dit la MEME regle que l onglet Game — plus de tirage du jour */
 ok(!(G.replace(/\/\*[\s\S]*?\*\//g, '').match(/'(?:[^'\\\n]|\\.)*'/g) || []).some((s) => /ticket/i.test(s)) && !/today\\'s draw|ticket draw|no prize yet/i.test(G),

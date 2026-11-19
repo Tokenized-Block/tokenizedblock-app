@@ -116,13 +116,17 @@ const rollsSol = readFileSync(path.join(ICI, 'contracts/src/BlockRolls.sol'), 'u
 t('F-pass-4', 'one entry per wallet per UTC day (BlockRolls entered[day][msg.sender])', /entered\[day\]\[msg\.sender\]/.test(rollsSol)
   && txt.includes('one entry per wallet in that UTC day\'s pass pot (a second pass the same day adds to the pot but not a second entry)'));
 t('F-pass-7', 'the week bonus once per wallet per week (tirage-saison.js: « ne cumule pas »)', /ne cumule pas/.test(readFileSync(path.join(ICI, 'tirage-saison.js'), 'utf8'))
-  && txt.includes('bonus entries in that week\'s older pot, TicketPot (once per wallet per week; a second pass the same week adds none).')); /* 2026-11-19: the pot named, no "ticket" */
+  /* 2026-11-19 (Phil): the older pot (TicketPot) is removed from the page — the pass row no longer promises its bonus entries */
+  /* 2026-11-19 (Phil: no date): the vault sentence flips with the V3 switch (v3-live.js) */
+  && !txt.includes('bonus entries') && !txt.includes('TicketPot') && !txt.includes('December')
+  && (txt.includes('Today it is not play for the holders vault.') || txt.includes('It counts as play for the holders vault this week.')));
 t('R-pass-3', 'the pass pot is a draw to ONE buyer; most get nothing', txt.includes('The pass pot is a draw: the whole pot of a UTC day goes to ONE of that day\'s buyers (one entry per wallet).')
   && txt.includes('most buyers get nothing from it.') && !txt.includes('your share of the pass pot is that day\'s pot divided by its buyers'));
 
 /* ---- F-mis-3 / F-duel-4: a wallet, not a pool contract */
-t('F-mis-3', 'missions: community reward wallet, not a contract', txt.includes('community reward wallet 7% (a wallet TokenizedBlock holds, not a contract)') && !/earn pool/.test(txt));
-t('F-duel-4', 'duels: the reward pool wallet is an ordinary wallet', txt.includes('7% to the reward pool wallet (an ordinary wallet, not a contract: what it pays out is decided by whoever holds it, not by code)') && !/community reward pool/.test(txt));
+/* 2026-11-19 (Phil): missions and duels are removed — their rows (and the reward wallets they named) are gone from the page */
+t('F-mis-3', 'missions: no Mission reward row any more', !txt.includes('Mission reward') && !txt.includes('community reward wallet') && !/earn pool/.test(txt));
+t('F-duel-4', 'duels: no Duel row any more', !txt.includes('reward pool wallet') && !/community reward pool/.test(txt) && !/Duels?:/.test(txt));
 
 /* ---- F-heart-2: burned, never refunded — and the vault rebate, from the vault's config */
 const VC = ED.vault.config;
@@ -164,20 +168,19 @@ t('F-lock-4', 'points: counted by our server while active, the rule from points-
 /* ---- F-ticket-1 / G-week-1 / G-week-3 */
 /* 2026-11-19 (Phil: "there is still the mention of ticket"): re-pointed — the same server credit, said by what it does (opens tasks, 1 entry in
  *   the older pot), never "ticket", never play for the holders vault */
-t('F-ticket-1', 'the day credit: no entry fee, what it gives, the fees of the volume', /Day credit for tasks no entry fee/.test(txt) && txt.includes('that day\'s tasks open to you; the day is also 1 entry in that week\'s older pot (TicketPot).')
-  && txt.includes('the trades or rolls that make the volume pay their own fees.') && txt.includes('It is not play for the holders vault.') && !/Daily ticket/.test(txt));
+/* 2026-11-19 (Phil): tasks and the older pot are removed — no "Day credit for tasks" row */
+t('F-ticket-1', 'the day credit for tasks is no longer on the page', !/Day credit for tasks/.test(txt) && !txt.includes('tasks open') && !/Daily ticket/.test(txt));
 const tpSol = readFileSync(path.join(ICI, 'contracts/src/TicketPot.sol'), 'utf8');
 /* review game374: fund() has no caller check and rollover()/absorb() add to TODAY's pot -> « only a manual deposit from TokenizedBlock » was false */
 t('G-week-1', 'no deposit before the day (TicketPot FutureDay); anyone can fund or roll leftovers in; nothing promised', /if \(day > today\(\)\) revert FutureDay\(\);/.test(tpSol)
   && /function fund\(uint32 day, uint256 amount\) external nonReentrant \{/.test(tpSol) && /function rollover\(uint32 day\) external nonReentrant/.test(tpSol)
-  && txt.includes('the contract refuses deposits before that day. On that day anyone can deposit USDC into it (TokenizedBlock does so by hand) or roll an earlier day\'s unclaimed leftovers into it. Nothing fills it automatically, and no amount is promised.')
-  && !txt.includes('only a manual deposit'));
+  /* 2026-11-19 (Phil): the week's reward pot row is removed — the contract facts stay true, the page no longer shows the pot */
+  && !txt.includes('Week\'s reward pot') && !txt.includes('roll an earlier day\'s unclaimed leftovers') && !txt.includes('only a manual deposit'));
 t('G-week-3', 'shares paid only when the verifier signs and someone claims within GRACE (' + (Number(FC.TicketPot ? FC.TicketPot.GRACE : 0) / 86400) + ' days)', !!FC.TicketPot
-  && txt.includes('each share is paid only when TokenizedBlock\'s verifier signs it and the holder (or anyone) claims it within ' + Number(FC.TicketPot.GRACE) / 86400 + ' days')
-  && !txt.includes('the pot is shared by entries after the week closes'));
+  && !txt.includes('each share is paid only when TokenizedBlock\'s verifier signs it') && !txt.includes('the pot is shared by entries after the week closes'));
 
 /* ---- R-custody-5 / R-draw-5: the keeper's state is READ (/api/slots), never typed; no count of keys */
-t('R-custody-5', 'no « two operational keys »; the keeper\'s scope', !/two operational keys/.test(txt) && txt.includes('a game keeper that settles slot spins, winning rolls and joined duels, and closes and draws the pass day'));
+t('R-custody-5', 'no « two operational keys »; the keeper\'s scope', !/two operational keys/.test(txt) && txt.includes('a game keeper that settles slot spins and winning rolls, and closes and draws the pass day') && !txt.includes('missions verifier'));
 t('R-custody-5', 'keeper OFF read -> said; not read -> said', off.includes('closes and draws the pass day (not running today (off, read from our server))') && txt.includes('closes and draws the pass day (its state was not read just now)'));
 /* review game374: slots-regleur.js also reports 'ARRETE' (stopped after failures); the page said « running » for any state but OFF */
 const etatPage = (e) => texte(FR.rendre(C, { regleur: { etat: e } }));
@@ -196,8 +199,9 @@ t('R-fly-5', 'Stop / Withdraw all: what they do and when they cannot help', txt.
 
 /* ---- R-duel-8 (v2 branch: forced deployed in a copy, since the sentence lives there) */
 const v2 = (() => { const c = clone(); c.duels.v2 = { deploye: true, adresse: '0x' + '1'.repeat(40) }; return texte(FR.rendre(c, null)); })();
-t('R-duel-8', 'an unjoined duel: refund by anyone after expiry, nothing automatic, the creator can cancel', v2.includes('A duel nobody joined can be refunded to its creator once it expires: anyone can send that refund, nothing sends it on its own, and until someone joins, the creator can cancel it at any time.')
-  && !v2.includes('goes back to its creator once it expires'));
+/* 2026-11-19 (Phil): duels are removed — the duels risk is no longer on the page, even with a v2 contract served; the sentence stays in duelsRisque */
+t('R-duel-8', 'duels: no risk line on the page, the v2 sentence kept in duelsRisque', !v2.includes('A duel nobody joined') && !v2.includes('Duels:')
+  && FR.duelsRisque({ ...clone().duels, v2: { deploye: true, adresse: '0x' + '1'.repeat(40) } }, null).includes('A duel nobody joined can be refunded to its creator once it expires: anyone can send that refund, nothing sends it on its own, and until someone joins, the creator can cancel it at any time.'));
 
 /* ---- R-luck-2 / R-data-2 / R-data-3 */
 t('R-luck-2', 'the sequencer could steer a hash; the game trusts it', txt.includes('so it could in principle steer a block\'s hash; the game trusts it not to.') && !txt.includes('the same trust as every block'));
@@ -239,9 +243,10 @@ t('R-vault-6', 'feedContest: once a day, up to ' + EC.fmt(BigInt(VC.maxFeedPerCa
   && txt.includes('only after every ended week with players has been closed'));
 
 /* ---- R-ticketpot-1 / R-ticketpot-3 */
-t('R-ticketpot-1', 'each ticket holder, the signature sets the amount', txt.includes('TicketPot pays each ticket holder only with a signature from TokenizedBlock\'s verifier key, and that signature also sets the amount') && !txt.includes('pays a winner'));
+/* 2026-11-19 (Phil): the older pot (TicketPot) is removed — no "who controls the week's reward pot" risk line */
+t('R-ticketpot-1', 'no TicketPot risk line', !txt.includes('TicketPot pays each ticket holder') && !txt.includes('pays a winner'));
 t('R-ticketpot-3', 'the owner can replace the verifier after ADMIN_DELAY (' + (FC.TicketPot ? Number(FC.TicketPot.ADMIN_DELAY) / 3600 : '?') + ' h)', !!FC.TicketPot
-  && txt.includes('the owner can replace it after a public notice of ' + Number(FC.TicketPot.ADMIN_DELAY) / 3600 + ' hours on chain.') && !txt.includes('the owner can never withdraw the pot'));
+  && !txt.includes('Who controls the week') && !txt.includes('the owner can never withdraw the pot'));
 
 /* ---- R-buyback-2 / R-tblock-4 / N-src-1 */
 t('R-buyback-2', 'dated read: no ETH, no buy; the second holds 150,000 TBLOCK, sweepable to the vault', !!FR.MESURE_BUYBACK && txt.includes('Read on chain on ' + FR.MESURE_BUYBACK.date + ': neither had received ETH or made a buy; the second one held 150,000 TBLOCK')

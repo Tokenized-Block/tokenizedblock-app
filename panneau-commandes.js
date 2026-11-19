@@ -20,7 +20,7 @@ export const BADGES = Object.freeze({ lit: 'reads', signe: 'you sign' });
 /** Les quatre groupes, dans l ordre ; chaque commande est une cle de PRECOMMANDES (commandes-panel.js) ou de PARLER (ci-dessous). */
 export const GROUPES = Object.freeze([
   Object.freeze({ cle: 'talk', titre: 'Talk', cmds: Object.freeze(['how', 'would', 'trade_for_me', 'circle']) }),
-  Object.freeze({ cle: 'play', titre: 'Play', cmds: Object.freeze(['spin', 'heart', 'settle_spin', 'roll', 'roll_x5', 'duel', 'post_task', 'game', 'level', 'log']) }),
+  Object.freeze({ cle: 'play', titre: 'Play', cmds: Object.freeze(['spin', 'heart', 'settle_spin', 'roll', 'roll_x5', 'game', 'level', 'log']) }),
   Object.freeze({ cle: 'trade', titre: 'Trade', cmds: Object.freeze(['buy_stock', 'sell_stock', 'buy_block', 'sell_block', 'swap', 'send']) }),
   Object.freeze({ cle: 'os', titre: 'Brain OS', cmds: Object.freeze(['safety', 'explain', 'wallet', 'gas', 'show']) }),
 ]);
@@ -47,14 +47,14 @@ export const DESCRIPTIONS = Object.freeze({
   would: 'Its brain suggests a move from its mood. Nothing to sign.',
   trade_for_me: 'Its brain picks buy or sell from its mood and prepares the trade card. You sign.',
   circle: 'The brains that fire with its own; let two of them meet. Nothing to sign.',
-  heart: 'A heart for this block: burns its TBLOCK price, counts as play for the holders vault. Checked first. You sign.',
+  heart: 'A heart for this block, paid in TBLOCK, counts as play for the holders vault. Checked first. You sign.',
   spin: 'BlockSlots: three Base blocks draw three faces; matching traits win a prize. You sign.',
   settle_spin: 'Settles your spin before its window closes; the prize goes to you. You sign.',
   roll: { contrat: 'Classic roll, paid on its contract. You sign.', practice: 'Classic roll, practice: free, nothing to sign.' },
   roll_x5: { contrat: 'Five classic rolls, paid on their contract. You sign.', practice: 'Five practice rolls: free, nothing to sign.' },
   duel: 'Open duels and yours in play. Accepting one is a next step you sign.',
   post_task: 'Fills the Post-a-task form; you post it there, and sign there.',
-  game: 'Your play this week for the holders vault, today’s tasks and the last rolls. Nothing to sign.',
+  game: 'Your play this week for the holders vault and your last rolls.',
   level: 'Its brain’s level from verified play. Nothing to sign.',
   log: 'What happened in the game today. Nothing to sign.',
   buy_stock: 'Writes a buy of a tokenized stock; the card shows the plan. You sign.',

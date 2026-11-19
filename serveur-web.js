@@ -8342,11 +8342,7 @@ function traiterRequete(req, res) {
           tblock_plan_settle: avecBudget((a) => planSettleAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, rollIds: a.rollIds })),
           tblock_plan_task: avecBudget(async (a) => planTaskAgent({ contrat: MISSIONS_DEPLOIEMENT.adresse, block: a.block, reward: a.reward, maxDone: a.maxDone, hold: a.hold,
             cles: MISSIONS_DEPLOIEMENT.adresse ? await clesRails(a.block) : [], poolManager: V4_ADRESSES[8453].poolm })),
-          tblock_missions: async () => {
-            if (!MISSIONS_DEPLOIEMENT.adresse) return { ok: false, etat: 'REFUSE', tableau: 'PAS_OUVERT', pourquoi: 'the mission board is coming soon' };
-            try { const r = await lireMissions({ rpc: rpcServeur, contrat: MISSIONS_DEPLOIEMENT.adresse }); return { ok: true, etat: 'PRET', contrat: MISSIONS_DEPLOIEMENT.adresse, ...r }; }
-            catch (_) { return { ok: false, etat: 'NON_MESURE', pourquoi: 'the mission board could not be read just now' }; }
-          },
+          /* 2026-11-19 (Phil): tblock_missions is removed from the MCP server (missions are gone) */
         } });
         if (rep === null) { res.writeHead(202, cors); res.end(); return; }
         rendreN(200, rep);

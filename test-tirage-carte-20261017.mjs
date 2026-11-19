@@ -36,12 +36,12 @@ vu(/<p class="titre jeuTitre jeuCentreTitre"[^>]*>Three Base blocks draw three f
 /* Phil 2026-10-18 09:50 : seulement ce qui marche aujourd hui — aucune promesse de contrat a venir dans les tuiles.
  * 2026-11-19 : tuile 01 = le holders vault (plus THE TICKET) ; tuile 02 = la reclamation du TicketPot seulement */
 const carteVisible = carte.replace(/<!--[\s\S]*?-->/g, '');
-/* 2026-11-19: tile 01 says the lock rule and fills what counts from PHRASE_JEUX (one source, v3-live.js) */
-vu(/<b>01 · THE HOLDERS VAULT<\/b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for\./.test(carte) && /<span class="phraseJeux"><\/span>/.test(carte) && /<b>02 · THE WEEK'S POT<\/b><p>The older weekly pot \(TicketPot\): a share already signed for you by the verifier wallet is still claimed here/.test(carte)
-  && !/THE TICKET<\/b>/.test(carte)
-  && !/DAILY DRAW|Face of the Day|no prize yet|draws one ticket among the day's holders|winner of the day|day's winner/i.test(carteVisible) && /Doer 90%, community earn pool 7%, TokenizedBlock 3%/.test(carte) && /05 · SKINS/.test(carte)
+/* 2026-11-19 (Phil, later): four tiles — the holders vault, rolls, skins, Game of Life; no pot, no missions, no duels */
+vu(/<b>01 · THE HOLDERS VAULT<\/b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for\. <span class="phraseJeux"><\/span>/.test(carte) && /<b>02 · ROLLS<\/b>/.test(carte) && /<b>03 · SKINS<\/b>/.test(carte) && /<b>04 · GAME OF LIFE BLOCK<\/b>[\s\S]{0,400}href="\/life-block\/"/.test(carte)
+  && !/THE TICKET<\/b>|THE WEEK'S POT|· MISSIONS<\/b>|· DUELS<\/b>/.test(carte)
+  && !/DAILY DRAW|Face of the Day|no prize yet|draws one ticket among the day's holders|winner of the day|day's winner/i.test(carteVisible) && !/Doer 90%/.test(carte)
   && !/contract opens once signed|With the contract|claims the pot/i.test(app.slice(app.indexOf('id="regleCarte"'), app.indexOf('</section>', app.indexOf('id="regleCarte"'))).replace(/<!--[\s\S]*?-->/g, '')),
-  'les tuiles disent ce qui marche (holders vault, reclamation du TicketPot, rolls, missions, skins) — plus de tirage du jour — et aucune promesse');
+  'les tuiles disent ce qui marche (holders vault, rolls, skins, Game of Life) — plus de pot, de missions ni de duels — et aucune promesse');
 /* le bloc « hier » (#faceJour : la Face of the Day et un gagnant du jour paye rien) n existe plus, ni au HTML ni au JS */
 vu(!/id="faceJour/.test(app) && !/#faceJour/.test(app), 'le bloc #faceJour (gagnant du jour) est retire du HTML et du JS');
 console.log('ok tirage-carte - ' + n + ' assertions ; NE PROUVE PAS un ticket reel');

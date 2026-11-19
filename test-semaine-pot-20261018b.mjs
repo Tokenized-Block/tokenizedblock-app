@@ -56,16 +56,18 @@ const g = app.slice(app.indexOf('async function bcCommandeGame('), app.indexOf('
 ok(!PHRASE.test(pt) && /HV\.jeuVaultLignes\(/.test(pt), 'onglet Game : plus la phrase du ticket, le jeu de la semaine pour le holders vault');
 /* 2026-11-19 (Phil: "there is still the mention of ticket, change it"): the brain's `game` command now says the Game tab's words — the
  *   holders vault read on chain (lireJeuVault) and whether today's tasks are open — no more the ticket phrase */
-ok(!PHRASE.test(g) && /const jv = await lireJeuVault\(moi\);/.test(g) && /Tasks today: open for this wallet\./.test(g), 'commande game du brain : le holders vault et les taches du jour, plus la phrase du ticket');
+ok(!PHRASE.test(g) && /const jv = await lireJeuVault\(moi\);/.test(g) && !/Tasks today/.test(g), 'commande game du brain : le holders vault, plus la phrase du ticket ni les taches du jour (retirees le 2026-11-19)');
 ok(!/today\\'s draw|ticket draw|no prize yet/i.test(g.replace(/\/\*[\s\S]*?\*\//g, '')), 'commande game : plus de tirage du jour');
 
 /* (4) la carte Game */
 const tir = app.slice(app.indexOf('<div class="carte" id="tirCarte">'), app.indexOf('<div class="carte" id="brainJeuCarte">')).replace(/<!--[\s\S]*?-->/g, '');
 ok(tir.length > 1000 && !/faceJour|Face of the Day|today's draw/i.test(tir), 'carte Game : plus de bloc « hier » (#faceJour), plus de « today\'s draw »');
 ok(/Add to this week's pot/.test(tir) && !/today's pot/i.test(tir), 'carte Game : le fund vise le pot de la semaine');
-ok(/<b>02 · THE WEEK'S POT<\/b>/.test(app) && !/THE DAILY DRAW/.test(app), 'How it works : tuile 02 = le pot de la semaine');
-const earn = app.slice(app.indexOf("if (!t || t.ok !== true || !t.semaine) throw new Error('non lu');"),app.indexOf("const j = await fetch('/api/missions'"));
-ok(earn.length > 50 && /t\.semaine\.entrees/.test(earn) && /the pot was not read just now/.test(earn) && !/Yesterday|month/i.test(earn), 'Earn : tes entrees de la semaine et le pot (ou « not read ») — plus de tirage d hier ni de mois');
+/* 2026-11-19 (Phil): the older pot (TicketPot) is removed — "How it works" has no pot tile any more */
+ok(!/THE WEEK'S POT/.test(app) && !/THE DAILY DRAW/.test(app) && /<b>02 · ROLLS<\/b>/.test(app), 'How it works : plus de tuile du pot de la semaine (02 = ROLLS)');
+/* 2026-11-19 (Phil): Earn says only what pays today — roll and slot prizes, the holders vault claim; no week pot, no missions, no "Rolls on UNIT" */
+const earn = app.slice(app.indexOf('async function peindreEarn('), app.indexOf("$('#missionsListe').addEventListener"));
+ok(earn.length > 50 && /<b>Roll and slot prizes<\/b>/.test(earn) && /<b>Holders vault<\/b>: after a week closes/.test(earn) && !/t\.semaine|reward pot|Mission rewards|Rolls on UNIT|Yesterday|month/i.test(earn), 'Earn : prix des rolls et slots, reclamation du holders vault — plus de pot de la semaine, de missions ni de mois');
 
 console.log(n + ' assertions, ' + ko + ' KO — NE PROUVE PAS une lecture reelle du pot de la semaine ni un partage reel');
 if (ko) process.exitCode = 1;

@@ -36,7 +36,8 @@ const NV = LIGNES.find((l) => l.symbole === 'NVDAc');
 const LISTEES = LIGNES.filter((l) => l.tailles.some((t) => t.misable));
 vu(!!NV && NV.tailles[0].misable, 'NVDAc bettable in the recording');
 const PRIX = 0.0000053721063154125905; /* /api/tblock/hold priceNow, prod 2026-11-12 */
-const tbAttendu = (usdc) => 'about ' + Number((usdc / PRIX).toPrecision(3)).toLocaleString('en-US') + ' TBLOCK for ' + usdc.toFixed(2) + ' USDC at its pool price · not a way to pay here';
+/* 2026-11-19 (Phil): "not a way to pay here" is dropped — the line says the size at the pool price, and "Buy TBLOCK" opens holders.html */
+const tbAttendu = (usdc) => 'about ' + Number((usdc / PRIX).toPrecision(3)).toLocaleString('en-US') + ' TBLOCK for ' + usdc.toFixed(2) + ' USDC at its pool price';
 
 function lireListe(ch) {
   const h = String(ch.ecran.el('payerListe').innerHTML || '');
@@ -69,9 +70,9 @@ async function verifier(t) {
   /* C */
   v(a.tb === tbAttendu(0.5), 'C: TBLOCK line = "' + tbAttendu(0.5) + '" (got "' + a.tb + '")');
   const c0 = await sansWallet(t, {});
-  v(c0.tb === 'price not read yet · not a way to pay here', 'C: no price read = "price not read yet" (got "' + c0.tb + '")');
+  v(c0.tb === 'price not read yet', 'C: no price read = "price not read yet" (got "' + c0.tb + '")');
   const c1 = await sansWallet(t, { tbPilule: { usd: null, t: 0, enVol: false } });
-  v(c1.tb === 'price not read yet · not a way to pay here', 'C: price null = "price not read yet" (got "' + c1.tb + '")');
+  v(c1.tb === 'price not read yet', 'C: price null = "price not read yet" (got "' + c1.tb + '")');
   /* B */
   const b = await avecUnit(t, { tbPilule: { usd: PRIX, t: Date.now(), enVol: false } });
   v(b.opts.some((o) => o.v === bas(NV.jeton)), 'B: NVDAc (held) is in the menu (' + b.opts.map((o) => o.t.split(' ')[0]).join(',') + ')');
@@ -90,8 +91,9 @@ const pT = /<p class="note payerTblock" id="payerTblock">([\s\S]*?)<\/p>/.exec(z
 vu(!!pT, 'D: #payerTblock is inside #payerTous');
 const lien = pT && /<a [^>]*id="payerTblockAchat"[^>]*>([^<]*)<\/a>/.exec(pT[1]);
 const href = lien && /href="([^"]*)"/.exec(lien[0]);
-vu(!!href && href[1] === 'https://basestonk.io/tokens/' + bas(TBLOCK), 'D: the link is https://basestonk.io/tokens/<real TBLOCK> (' + (href && href[1]) + ')');
-vu(!!lien && /target="_blank"/.test(lien[0]) && /rel="noopener"/.test(lien[0]) && /^Buy on BaseStonk/.test(lien[1]), 'D: "Buy on BaseStonk", new tab, noopener');
+void bas;
+vu(!!href && href[1] === 'holders.html', 'D: the link is the in-app holders.html (' + (href && href[1]) + ')');
+vu(!!lien && !/target="_blank"/.test(lien[0]) && /^Buy TBLOCK/.test(lien[1]) && !/BaseStonk|not a way to pay/.test(pT[1]), 'D: "Buy TBLOCK", same tab, no BaseStonk, no "not a way to pay"');
 const visible = pT ? pT[1].replace(/<[^>]*>/g, ' ') : '';
 vu(!!pT && /\bTBLOCK\b/.test(visible) && !/\bUNIT\b/.test(visible) && !/\b[vV]\d+\b/.test(visible), 'D: TBLOCK named, no UNIT, no version word: "' + visible.replace(/\s+/g, ' ').trim() + '"');
 

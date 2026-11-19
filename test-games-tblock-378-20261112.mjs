@@ -20,7 +20,8 @@ import { TBLOCK } from './tokenomics.js';
 const CHEMIN = process.argv[2] || new URL('./app.html', import.meta.url);
 const APP = fs.readFileSync(CHEMIN, 'utf8').replace(/\r\n/g, '\n'); /* LF read: the mutant anchors below carry a newline (test-tests-portables) */
 const bas = (x) => String(x || '').toLowerCase();
-const LIEN = 'https://basestonk.io/tokens/' + bas(TBLOCK);
+/* 2026-11-19 (Phil): "Buy TBLOCK" is an in-app link to holders.html (no BaseStonk on the Game tab) */
+const LIEN = 'holders.html'; void bas; void TBLOCK;
 const POT_UNIT = '0x4afbcb853fd71432351c75f6add0ee6307edcb4f'; /* ticketpot-unit-deploiement.js adresse */
 const A = '0x' + 'a1'.repeat(20);
 /* GET https://tokenizedblock.space/api/tirage (x-ms-monitor: 1), 2026-11-12 13:38Z, .ticketpotUnit — the fields peindrePotUnit reads */
@@ -64,7 +65,7 @@ async function verifier(app) {
   const hrefPay = /<a [^>]*id="payerTblockAchat"[^>]*href="([^"]*)"/.exec(app);
   v(!!href && href[1] === LIEN, 'A: #jourTblock -> ' + LIEN + ' (got ' + (href && href[1]) + ')');
   v(!!href && !!hrefPay && href[1] === hrefPay[1], 'A: same href as #payerTblockAchat (' + (hrefPay && hrefPay[1]) + ')');
-  v(!!lien && /target="_blank"/.test(lien[0]) && /rel="noopener"/.test(lien[0]), 'A: new tab, noopener');
+  v(!!lien && !/target="_blank"/.test(lien[0]), 'A: same tab (an in-app page)');
   v(!!lien && /\bTBLOCK\b/.test(lien[1]) && !/\bUNIT\b/.test(lien[1]) && !/\b[vV]\d+\b/.test(lien[1]), 'A: names TBLOCK, no UNIT, no version word ("' + (lien && lien[1]) + '")');
   const visibles = [...carte.matchAll(/<(button|a)\b[^>]*>[\s\S]*?<\/\1>/g)].map((m) => m[0]).filter((x) => !/\bhidden\b/.test(x.split('>')[0]));
   v(!visibles.some((x) => /\bUNIT\b/.test(x.replace(/<[^>]*>/g, ''))), 'A: no visible button/link of #tirCarte says UNIT');
@@ -101,7 +102,7 @@ const MUT = [
   ['a 0 amount counted as held', "return BigInt(String(x)) > 0n;", "return BigInt(String(x)) >= 0n;"],
   ['yesterday counted without being closed', '(!!v && v.ferme === true && pos(v.reste))', '(!!v && pos(v.reste))'],
   ['eligibility line not gated', '    if (pe && ph && pe.hidden && tient) {', '    if (pe && ph && pe.hidden) {'],
-  ['the link points at UNIT', 'id="jourTblock" href="https://basestonk.io/tokens/0xb200000000000000000000ba9bf8330307f8830e"', 'id="jourTblock" href="https://basestonk.io/tokens/0xb2000000000000000000007afa7ed748b0874f27"'],
+  ['the link points back at BaseStonk', 'id="jourTblock" href="holders.html"', 'id="jourTblock" href="https://basestonk.io/tokens/0xb200000000000000000000ba9bf8330307f8830e"'],
   ['the Trade UNIT button back', '<a class="bouton sec" id="jourTblock"', '<button type="button" class="bouton sec" id="jourUnit">Trade UNIT</button><a class="bouton sec" id="jourTblock"'],
 ];
 let tues = 0;

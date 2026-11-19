@@ -2428,7 +2428,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div class="reglages" id="cReglages"></div>
       </details>
       <!-- game347: everything optional in ONE fold — an image on a face, a post from X, a store. Closed by default; the fields stay in the DOM. -->
-      <details class="bDetail" id="cPlus" style="margin-top:10px"><summary class="note">More options (optional) — your image, a post from X, your store</summary>
+      <details class="bDetail" id="cPlus" style="margin-top:10px"><summary class="note">More options — your image, a post from X</summary>
       <!-- ⛔⛔ L IMAGE GRAVEE (Phil, 2026-09-22). Avant ce jour, une image posee sur un cube etait
            LOCALE ET PERDUE : ni app.html ni la face gravee ne connaissaient de champ photo, alors
            que logo.js savait deja en dessiner une. Du code mort qui donnait l illusion d une
@@ -2614,7 +2614,7 @@ details[open] > summary::before{transform:rotate(90deg)}
              ⇒ Donc : seule la PHRASE est derivee de `HUB_SWAP_LIVE`, le lien ne bouge pas. Le
                `<span>` est vide dans le HTML — si le peintre ne tourne pas, on ne montre AUCUNE
                promesse, et le lien reste utilisable. -->
-        <p class="note" id="cBridgeRetarget"><span id="cBridgeRetargetTexte"></span> Open the <button type="button" class="lienLearn" id="cGoBridge" style="all:unset;color:inherit;text-decoration:underline;cursor:pointer">Bridge</button> in the Wallet tab.</p>
+        <!-- 2026-11-19 (Phil): #cBridgeRetarget / #cGoBridge are removed — the Bridge is gone (its painter is guarded) -->
         <!-- ⛔ PHIL (2026-09-18) : « check its address first, fais-le au prealable — un bouton qui ne sert a rien, une action
              de plus pour l utilisateur ». La verification part seule (ouverture de Create, et 600 ms apres la derniere
              frappe). Le bouton reste dans le code, cache : il sert de porte de sortie si une lecture a echoue. -->
@@ -2817,7 +2817,8 @@ details[open] > summary::before{transform:rotate(90deg)}
         </div>
         <div class="bcBoutique" id="bcBoutique" hidden></div>
         <!-- la carte « Bot loop · Option A » de l onglet Brain est DEPLACEE ici au demarrage (meme element, pas une copie) -->
-        <details class="bcBot"><summary>Bot loop — pay for a brain action</summary><div id="bcBotLoop"></div></details>
+        <!-- 2026-11-19 (Phil): the bot loop is removed from the screen (hidden; its element and handlers stay so the page script holds) -->
+        <details class="bcBot" hidden><summary>Bot loop — pay for a brain action</summary><div id="bcBotLoop"></div></details>
       </div>
       <div class="bcVue" id="bc-bank">
         <!-- 2026-10-10 (Phil : « commence le build TokenizedBank, lending / borrowing avec les units des tokenized assets ») : phase 1 sur les
@@ -2902,8 +2903,7 @@ details[open] > summary::before{transform:rotate(90deg)}
     </dialog>
     <div class="carte">
       <p class="titre">Brain AI</p>
-      <p class="sous">128 spiking neurons per block, seeded by its address. <b>Not an LLM</b> — feeds on market + chain, moves the block, <b>signs nothing</b>.
-        Option A: it proposes; you pay; it writes the journal — never freestyle-signs markets. Pick any listed block — TBLOCK is not forced.</p>
+      <p class="sous">128 spiking neurons per block, seeded by its address. <b>Not an LLM</b> — feeds on market + chain, moves the block, <b>signs nothing</b>. Pick any listed block — TBLOCK is not forced.</p>
       <label class="champ">Block<select id="bChoix"></select></label>
       <!-- 2026-11-01 (Phil) : l art de CE cerveau — ouvre TAM, le block choisi ici choisit l oeuvre (rebati sur le serveur, dit tel quel) -->
       <button type="button" class="bouton sec" id="bArtTam" style="margin-top:8px">Make art from this block’s brain</button>
@@ -2954,7 +2954,8 @@ details[open] > summary::before{transform:rotate(90deg)}
            dans UNE section fermee pour developpeurs. Rien n est supprime. -->
       <details class="bDetail" style="margin-top:8px"><summary class="note" style="cursor:pointer">For developers &amp; agents</summary>
       <!-- ⛔ P0 2026-09-15: Tasks — degen-fly offer loop honesty. Full brain OFFCHAIN; 32-signal 0/1 ONCHAIN (schema + preview; contract follow-up). -->
-      <details class="bDetail" id="tbTasksDetails" style="margin-top:8px">
+      <!-- 2026-11-19 (Phil): the "Tasks · on-chain tools" offer circuit is removed from the screen (hidden; ids kept for the page script) -->
+      <details class="bDetail" id="tbTasksDetails" style="margin-top:8px" hidden>
         <summary class="note" style="cursor:pointer" id="tbTasksSummary">Tasks · on-chain tools</summary>
         <div class="stadeLigne" data-itabs="bTasks" role="tablist" style="margin-top:6px">
           <button type="button" class="puce on" role="tab" aria-selected="true" data-itab="how">How</button>
@@ -3019,7 +3020,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       </details>
     </div>
 
-    <div class="carte" id="bBotLoopCarte">
+    <div class="carte" id="bBotLoopCarte" hidden>
       <p class="titre">Bot loop · Option A</p>
       <!-- ⛔ CE FALLBACK EST ECRASE AU DEMARRAGE par `phraseOptionA()`, mais il doit rester VRAI :
            il s affiche pendant le premier instant, et c est ce qu on lit en relisant le fichier.
@@ -3270,7 +3271,7 @@ details[open] > summary::before{transform:rotate(90deg)}
                laisse la phrase STATIQUE dire la meme chose en d autres mots. Deux copies d une
                affirmation, une seule corrigee — le motif « le jumeau diverge », deja paye ici.
                Toute correction de copie doit donc grep la formulation, pas seulement le fichier. -->
-          <li><b>Cost</b>: the same 0.001 ETH Birth fee as any block, when you sign in Create. Trading it then costs what its market charges — <b>0.1%</b> on a market opened here; the market screen shows the exact rate of the pool you trade in.</li>
+          <li><b>Cost</b>: Instant Birth, $5 in all, as in Create. Trading it then costs what its market charges — <b>0.1%</b> on a market opened here; the market screen shows the exact rate of the pool you trade in.</li>
         </ul>
         </details>
       </div>
@@ -3363,14 +3364,14 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div class="etapes" id="lEtapes"></div>
     </details>
 
-    <details class="carte lPli" id="lNouveau"><summary class="titre">New here? Start with these 3</summary>
+    <details class="carte lPli" id="lNouveau"><summary class="titre">After your first block</summary>
       <p class="sous"><b>1. TBLOCK in one minute.</b> TBLOCK is this app's token on Base. When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders' vault. Hearts are paid in TBLOCK. If you lock at least $15 of TBLOCK and play during the week (a heart or a TAM art), you can claim a share of the holders' vault after the week closes. You hold the risk of the TBLOCK price.</p>
       <p class="sous"><b>2. You just created a block — now what?</b></p>
       <ul class="pmLignes">
         <li>It is live: find it on the Map, and its page shows its price and trades.</li>
         <li>Share its link so people can find it and trade it.</li>
         <li>Open its control panel: its brain proposes moves, and nothing happens until your wallet signs.</li>
-        <li>Give it a look with a skin (1 USDC), or put it in the Game of Life Block ($2 in TBLOCK).</li>
+        <li>Give it a skin ($1), or put it in the Game of Life Block ($2 in TBLOCK).</li>
         <li>Hearts from other players push it up the ranking.</li>
       </ul>
       <p class="sous"><b>3. Game of Life Block.</b> A live game played on Base blocks: every block is a colony, and buys of its token make it grow. A season lasts 108,000 Base blocks (about 6 hours).</p>
@@ -3533,7 +3534,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div id="wVaultRows"></div>
       <div class="lkPuces wSeg" id="wVaultSeg" role="group" aria-label="Holders sections">
         <button type="button" class="lkPuce on" data-v="lock" aria-pressed="true">Lock</button>
-        <button type="button" class="lkPuce" data-v="pts" aria-pressed="false">Points</button>
+        <button type="button" class="lkPuce" data-v="pts" aria-pressed="false" hidden>Points</button>
         <button type="button" class="lkPuce" data-v="coeurs" aria-pressed="false">Hearts ♥</button>
         <button type="button" class="lkPuce" data-v="how" aria-pressed="false">Rules</button>
       </div>
@@ -3549,11 +3550,11 @@ details[open] > summary::before{transform:rotate(90deg)}
         <!-- game356 (Grok's Wallet card plan): your points, big; the detail stays in the rows under it -->
         <p class="wPtsGros" id="wPointsGros" hidden></p><div id="wPointsMoi"></div>
         <p class="note" id="wPointsRegle"></p>
-        <p class="sousTitre">Points board — live</p><div id="wPointsBoard"></div>
+        <p class="sousTitre" id="wPointsBoardTitre">Points board</p><div id="wPointsBoard"></div>
       </div>
       <div class="wCoeurs" id="wCoeurs" hidden>
         <p class="sousTitre">Your hearts ♥</p><div id="wCoeursMoi"></div>
-        <p class="sousTitre">Most active holders — live</p><div id="wCoeursBoard"></div>
+        <p class="sousTitre" id="wCoeursBoardTitre">Most active holders</p><div id="wCoeursBoard"></div>
       </div>
       <!-- game356 (Grok's Wallet card plan): how the vault works, folded; the hold amounts are READ from the frozen deploy data -->
       <div class="wCoeurs" id="wVaultHow"><p class="sous">TBLOCK set aside for the players. Each week it pays them back part of what they put in — hearts ♥ and TAM art — never more than they put in. Every TAM art and skin mint, and the Spin's dev share, send the TBLOCK they buy here.</p><div class="note" id="wVaultComment"></div></div>
@@ -3870,7 +3871,7 @@ details[open] > summary::before{transform:rotate(90deg)}
              Les BRANCHES de filtreLive restent : rien n est supprime, ce sont les boutons qui partent. -->
         <button type="button" class="puce" data-filtre="GM" title="Blocks moved between wallets, and free notes">➡️ Sent</button>
         <!-- game378: hearts given to blocks, from the server hearts index (Hearts' own Liked logs); each giver checked on its transaction -->
-        <button type="button" class="puce" data-filtre="COEUR" title="Hearts given to blocks: each one burns TBLOCK, and the giver is read from its transaction">♥ Hearts</button>
+        <button type="button" class="puce" data-filtre="COEUR" title="Hearts given to blocks, paid in TBLOCK; the giver is read from its transaction">♥ Hearts</button>
         <!-- ⛔ PHIL (2026-09-17) : « Ours / Trusted / Alive here : on s en fout, refais ca et ajoute si besoin ».
              Les trois filtraient sur des listes a nous (nos deux blocks, une liste gardee dans le navigateur, un
              hook) — donc presque toujours vides, et ils prenaient la place de ce qui bouge vraiment. Les branches
@@ -3931,11 +3932,9 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="note" id="xmBornes"></p>
     </div>
 
-    <div class="carte">
-      <p class="titre">Who bought, and at what price</p>
-            <p class="sous">Buys from Uniswap v4 swap logs — buyer from the tx, never guessed from the event alone.</p>
-      <p class="note" id="sfAchats"></p>
-    </div>
+    <!-- 2026-11-19 (Phil): the "Who bought, and at what price" placeholder card is removed (it never showed a buy); #sfAchats stays,
+         hidden, for the painter that still writes it -->
+    <p class="note" id="sfAchats" hidden></p>
   </section>
 
   <!-- ══ MY BLOCK — EN DERNIER, comme demande ═══════════════════════════════════════════════ -->
@@ -4037,14 +4036,13 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div class="pJeu" id="pCompanion" data-companion="p0">
         <div class="pJeuTete">
           <span class="pBadge">Companion</span>
-          <span class="pPV">living block · glued facts</span>
+          <span class="pPV">Its mood, its stage, its role.</span>
         </div>
         <div class="pcGlue" id="pcGlue">
           <span class="pcChip"><b>Mood</b><i id="pcgMood">—</i></span>
           <span class="pcChip"><b>HP · stage</b><i id="pcgHp">—</i></span>
           <span class="pcChip"><b>Role</b><i id="pcgRole">—</i></span>
         </div>
-        <p class="note" id="pcgHonesty" style="margin-top:8px">Mood = fly brain · HP = ∛(USD cap) · <b>not an LLM</b> · never signs · no invented lines.</p>
         <div class="pcLinks">
           <button class="bouton sec" id="pcgMap" type="button">Show on map</button>
           <button class="bouton sec" id="pcgBrain" type="button">Open Brain AI</button>
@@ -4275,7 +4273,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <div class="pActions" id="peActions"></div>
         <p class="note" id="peEtat"></p>
         <p class="titre" id="peJournalTitre" hidden style="margin-top:10px;font-size:1em">Buybacks on the protocol fee path</p>
-        <ul class="pmLignes" id="peJournal"></ul>
+        <ul class="pmLignes" id="peJournal" hidden></ul>
       </div>
       <!-- ⛔ OUTILS DE LIQUIDITE (Phil, 2026-09-13) : ajouter ses blocks au marche en GARDANT sa position, la retirer
            avec minimums. Visible seulement sur un marche LU au format de l app. -->
@@ -4497,7 +4495,7 @@ details[open] > summary::before{transform:rotate(90deg)}
                 <!-- game374 (Phil 2026-11-12): TBLOCK in place of UNIT. Its pool price for the size shown (texteTblockPayer) and its BaseStonk
                      page, by ADDRESS (fetched 2026-11-12: basestonk.io/tokens/<real TBLOCK> answers "TokenizedBlock ($TBLOCK) ... | BaseStonk";
                      a made-up address answers the generic home title). Not a way to pay. -->
-                <p class="note payerTblock" id="payerTblock"><b>TBLOCK</b> <span id="payerTblockCout">price not read yet · not a way to pay here</span> <a class="lienLearn" id="payerTblockAchat" href="https://basestonk.io/tokens/0xb200000000000000000000ba9bf8330307f8830e" target="_blank" rel="noopener">Buy on BaseStonk →</a></p>
+                <p class="note payerTblock" id="payerTblock"><b>TBLOCK</b> <span id="payerTblockCout">price not read yet</span> <a class="lienLearn" id="payerTblockAchat" href="holders.html">Buy TBLOCK →</a></p>
               </details>
             </div>
           </div>
@@ -4585,8 +4583,8 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="note" id="potEligUnit" style="margin:2px 0 0" hidden></p>
       <label class="champ" id="potFondLab" hidden>Add to this week's pot (USDC)<input id="potMontant" inputmode="decimal" value="1"></label>
       <div class="jourEtapes">
-        <!-- ui-378 (Phil 2026-11-12: TBLOCK on screen, not UNIT): the same BaseStonk page as #payerTblockAchat (Pay with), new tab -->
-        <a class="bouton sec" id="jourTblock" href="https://basestonk.io/tokens/0xb200000000000000000000ba9bf8330307f8830e" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Buy TBLOCK on BaseStonk ↗</a>
+        <!-- 2026-11-19 (Phil): an in-app "Buy TBLOCK" (holders.html), the same link as #payerTblockAchat (Pay with) -->
+        <a class="bouton sec" id="jourTblock" href="holders.html" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Buy TBLOCK</a>
         <button type="button" class="bouton sec" id="jourActions">Trade stocks</button>
         <!-- Phil 2026-10-18 00:05 (dernier message) : « garde les boutons qui ont du sens avec ce qu on a fait aujourd hui ». Un skin MINTE
              (au prix du contrat ACTIF, relu sur la chaine) = le ticket du jour, credite par le serveur au recu (pass-skin) : REEL aujourd hui.
@@ -4765,16 +4763,14 @@ details[open] > summary::before{transform:rotate(90deg)}
         <summary class="note" style="cursor:pointer">How it works</summary>
         <!-- Phil 2026-10-18 09:50 : « j en ai marre que tu ecrives a la place de faire » — ces tuiles disent SEULEMENT ce qui marche
              aujourd hui sur la page. Pot paye, rolls payes, pass : rien ici tant que leur contrat n est pas signe et branche. -->
-        <!-- 2026-11-19 (Phil): tile 01 is the holders vault (was THE TICKET); tile 02 keeps the older TicketPot's CLAIM path for shares already signed -->
-        <p class="sous" id="tirSous" style="margin:6px 0 0">Your play this week counts for the holders vault: hearts and TAM art, with the TBLOCK lock a heart asks for.</p>
+        <!-- 2026-11-19 (Phil): four tiles — the holders vault, rolls, skins, Game of Life. The week's pot (TicketPot), missions and duels are
+             removed from the app. -->
+        <p class="sous phraseJeux" id="tirSous" style="margin:6px 0 0"></p>
         <div class="jeuGrille">
-          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for. After the week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders. <span class="phraseJeux"></span></p></div>
-          <div class="jeuTuile"><b>02 · THE WEEK'S POT</b><p>The older weekly pot (TicketPot): a share already signed for you by the verifier wallet is still claimed here, from your own wallet, until its claim window ends.</p></div>
-          <div class="jeuTuile"><b>03 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC and a winning score pays from the roll pot the prize set by the current rules (read live); the UNIT creator can change them for later rolls — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
-          <div class="jeuTuile"><b>04 · MISSIONS</b><p>Anyone posts a task and locks its reward. A wallet that holds the block — and today has $10 of verified play, a skin minted or held, or a Week pass (the server checks it) — does it, a person or an AI agent, and the chain proves it. Doer 90%, community earn pool 7%, TokenizedBlock 3%.</p></div>
-          <div class="jeuTuile"><b>05 · SKINS</b><p>Mint a skin for your block, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). <span class="phraseJeux"></span></p></div>
-          <!-- DUELS : la regle, et « opens with its contract » tant que le contrat n est pas servi (peindreDuels remplace la derniere phrase) -->
-          <div class="jeuTuile"><b>06 · DUELS</b><p>Two wallets — a person, or a block's brain proposing to its owner — stake the same in USDC or an admitted tokenized stock. Each plays a new random block face; the block 2 blocks after the join draws its face; the most traits in common out of 5 wins 90% of the pot, 7% goes to the community reward pool, 3% to TokenizedBlock. A tie refunds both, no fee. <span id="regleDuelsFenetre">Not accepted in time, or not settled within 256 blocks: refunded in full.</span> <span id="regleDuelsEtat">Coming soon.</span></p></div>
+          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for. <span class="phraseJeux"></span> After a week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders.</p></div>
+          <div class="jeuTuile"><b>02 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC and a winning score pays from the roll pot the prize set by the current rules (read live); the UNIT creator can change them for later rolls — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
+          <div class="jeuTuile"><b>03 · SKINS</b><p>Mint a skin, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). <span class="phraseJeux"></span></p></div>
+          <div class="jeuTuile"><b>04 · GAME OF LIFE BLOCK</b><p>Every tokenized stock is a colony of cells living by Conway's Game of Life: buys of its token push the colony out, sells make it dig in. The goal: wear the crown for the longest time in the season. <a class="lienLearn" href="/life-block/">Open the Game of Life Block →</a></p></div>
         </div>
         <p class="note" style="margin:10px 0 0">What each game costs, what it pays back on average, and which pieces still wait for their contract: <a class="lienLearn" href="frais-et-risques.html">Fees &amp; risks →</a></p>
       </details>
@@ -5862,11 +5858,8 @@ async function peindreNiveau(moiBas) {
   if (!j || !c || String(c).toLowerCase() !== moiBas) { cacher(); return; }
   if (tuile) { tuile.textContent = texteNiveau(j); tuile.hidden = false; }
   if (carte) { carte.textContent = 'Its brain: ' + texteNiveau(j) + ' XP'; carte.hidden = false; }
-  if (perk) {
-    const on = !!(j.perk && j.perk.appliesThisWeek === true && Number.isInteger(j.perk.entries) && j.perk.entries > 0);
-    perk.hidden = !on;
-    perk.textContent = on ? 'Level ' + j.level + ': ' + texteEntrees(j.perk.entries) + ' in this week\'s older pot (TicketPot).' : '';
-  }
+  /* 2026-11-19 (Phil): the level perk was extra entries in the older weekly pot, which is removed — the line stays hidden */
+  if (perk) { perk.hidden = true; perk.textContent = ''; }
 }
 async function peindreTirage() {
   /* 2026-11-19 (Phil: "replace the ticket principle with 'eligible for the holders vault'"): the wallet's play this week for the holders
@@ -6205,7 +6198,7 @@ function texteTblockPayer(taille) {
   let u = null; try { u = tbPilule && Number.isFinite(tbPilule.usd) && tbPilule.usd > 0 ? tbPilule.usd : null; } catch (_) { u = null; }
   let usdc = null; try { usdc = taille ? Number(BigInt(taille)) / 1e6 : null; } catch (_) { usdc = null; }
   return (u && usdc ? 'about ' + Number((usdc / u).toPrecision(3)).toLocaleString('en-US') + ' TBLOCK for ' + usdcTexte(taille) + ' USDC at its pool price'
-    : 'price not read yet') + ' · not a way to pay here';
+    : 'price not read yet');
 }
 function rendrePayerTous(moi, taille) {
   const z = $('#payerTous'), titre = $('#payerTousTitre'), ul = $('#payerListe'), tn = $('#payerTousNote');
@@ -6632,12 +6625,12 @@ async function passPaye() {
      *   never "play for the holders vault" (HV.textePassSemaine) */
     const tp7 = HV.textePassSemaine({ prix: usdcTexte(rollsCfg.prixPass), rolls: rollsCfg.passRolls, fenetreS: PASS_FENETRE_S });
     const descPass = 'Week pass ' + usdcTexte(rollsCfg.prixPass) + ' USDC, on the BlockRolls contract: ' + tp7.chaine + '; half to that pass-draw pot, half to TokenizedBlock. '
-      + tp7.serveur + ' It is not play for the holders vault. '
+      + HV.PASS_VAULT + ' '
       + 'A pass-roll win is paid from the roll pot: ' + (pot === null ? 'it could not be read just now.' : 'it holds ' + usdcTexte(pot) + ' USDC now — a pass-roll win pays at most that.')
       /* revue rolls-duels-ui 2026-10-24 : le risque du re-armement (BlockRolls closeDay / drawDay, PoC test_V_DayPotGrind) dit AVANT l achat,
        *   sur les DEUX chemins (USDC et « Pay with ») — integration 2026-10-25 */
       + ' Anyone can draw the pass pot, but only within ' + texteBlocs(FENETRE_ROLLS, sParBlocApp) + ' of its draw block; a missed draw can be re-armed, which lets a buyer retry until the hash picks them.';
-    const passAchete = 'Week pass bought — your rolls use it ' + HV.textePassSemaine({ fenetreS: PASS_FENETRE_S }).tuile.replace(/^rolls /, '') + '. Your 7 days of task credit and 3 entries in the older pot (TicketPot) appear after the server\'s next read of the contract (every 2 minutes). Today\'s pass pot goes whole to one buyer: after midnight UTC anyone (you too) closes the day and draws it here with “Close and draw yesterday\'s pass pot” — a Base block hash picks the buyer.';
+    const passAchete = 'Week pass bought — your rolls use it ' + HV.textePassSemaine({ fenetreS: PASS_FENETRE_S }).tuile.replace(/^rolls /, '') + '. Today\'s pass pot goes whole to one buyer: after midnight UTC anyone (you too) closes the day and draws it here with “Close and draw yesterday\'s pass pot” — a Base block hash picks the buyer.';
     /* 2026-10-24 : « Pay with » un jeton : le swap, puis CE plan (approve exact + buyPass), messages sur la meme ligne (#potEtat) */
     const jt = jetonChoisi();
     if (jt) {
@@ -7264,7 +7257,7 @@ async function signalerRoll(bloc, score) {
 }
 const jourDeApp = (ms) => 'J' + new Date(Math.floor(ms / 86400000) * 86400000).toISOString().slice(0, 10);
 $('#jourRoll').addEventListener('click', () => { void roll(); });
-/* ui-378: #jourUnit (Trade UNIT) is gone; #jourTblock is a plain link to BaseStonk, no handler */
+/* ui-378: #jourUnit (Trade UNIT) is gone; #jourTblock is a plain link to holders.html (Buy TBLOCK), no handler */
 $('#jourActions').addEventListener('click', () => allerA('trade'));
 /* ══ LE TABLEAU DES MISSIONS (2026-10-17 soir) — lit /api/missions ; « I did it — claim » : attestation du verifier puis claim signe par le
  *   wallet. Rien n est montre comme jouable tant que le serveur dit PAS_OUVERT. Montants en unites brutes du jeton de recompense. */
@@ -7942,18 +7935,20 @@ async function ligneDuel(d, moi, tete, maintenant, ouverts = false, margeBlocs =
 }
 /** la carte Duels : cachee sans contrat ; sinon les duels qui concernent ce wallet, les defis ouverts, ceux qui attendent un settle, les derniers resultats */
 async function peindreDuels() {
+  /* 2026-11-19 (Phil): duels are retired for good (new duels closed, list empty) — the tile, the card and the map swords never show,
+   *   whatever /api/duels serves. The painters stay (tests, deep links) but always see on = false. */
+  const DUELS_RETIRES = true;
   const carte = $('#duelsCarte'), tuile = $('#jbDuelsTuile'), regle = $('#regleDuelsEtat'), etat = $('#duelsEtat'), liste = $('#duelsListe');
   if (!carte || !liste) return null;
-  /* Phil 2026-11-19: "retire duels" — the tile, the card and the map swords are never shown, whatever /api/duels serves (no read either) */
-  const j = DUELS_RETIRES ? { ok: false } : await lireDuelsServis();
-  const contrat = DUELS_RETIRES ? null : duelContrat(j), on = !!contrat;
+  const j = DUELS_RETIRES ? null : await lireDuelsServis();
+  const contrat = DUELS_RETIRES ? null : duelContrat(j), on = !DUELS_RETIRES && !!contrat;
   carte.hidden = !on; if (tuile) tuile.hidden = !on;
   /* six choix sans contrat, sept avec (le CSS passe a 4 colonnes sur data-n="7") */
   const bd = document.querySelector('.jeuBandeau'); if (bd) bd.dataset.n = on ? '7' : '6';
   /* UN JEU A LA FOIS : la tuile vient d apparaitre ou de partir — le choix est repose (retombe sur tirCarte sans elle) */
   try { peindreChoixJeu(); } catch (_) { /* hors de la page (banc) */ }
   for (const id of ['#bjDuelsLab', '#bjMaxDuelLab']) { const x = $(id); if (x) x.hidden = !on; }
-  if (regle) regle.textContent = on ? (Duels.duelsOuverts(j) ? 'Open on Base.' : 'On Base; new duels are closed.') : 'Coming soon.';
+  if (regle) regle.textContent = on ? (Duels.duelsOuverts(j) ? 'Open on Base.' : 'On Base; new duels are closed.') : 'Closed.';
   /* v2 : la regle de la fenetre DITE la ou elle est lue (How it works, la carte) : un duel rejoint non regle a temps va au createur */
   if (on && Duels.PHRASE_EGALITE) {
     const fen = 'Accepted but not settled within ' + texteBlocs(FENETRE_ROLLS, sParBlocApp) + ' of its result block: the creator wins by default';
@@ -8173,6 +8168,8 @@ $('#duelsLire').addEventListener('click', async () => { await lireDuelsServis(tr
 function ouvrirDuel(id) {
   duelsCfg.focus = id ? String(id) : null;
   allerA('missions');
+  const DUELS_RETIRES = true; /* 2026-11-19 (Phil): duels are retired — the Game opens, no Duels card */
+  if (DUELS_RETIRES) return;
   /* UN JEU A LA FOIS : la carte Duels choisie AVANT le repeint (qui defile vers le duel vise) ; sans tuile servie, le choix retombe sur
    *   tirCarte et peindreDuels le repose des que la tuile apparait */
   montrerJeu('duelsCarte', null, { defiler: false });
@@ -8182,7 +8179,8 @@ function ouvrirDuel(id) {
  *   block de son createur s il est a l ecran (blocks connus du serveur : creatorBlocks), sinon dans le coin de la carte. Un clic ouvre la carte
  *   Duels sur ce duel. Relu toutes les 15 s, seulement Map visible ; rien sans contrat servi. */
 async function peindreDuelsMap() {
-  if (DUELS_RETIRES) { for (const x of document.querySelectorAll('.duelMarque')) x.remove(); return; } /* Phil 2026-11-19: duels removed */
+  const DUELS_RETIRES = true; /* 2026-11-19 (Phil): duels are retired */
+  if (DUELS_RETIRES) { for (const x of document.querySelectorAll('.duelMarque')) x.remove(); return; }
   if (!mapVisible()) return;
   const j = await lireDuelsServis();
   for (const x of document.querySelectorAll('.duelMarque')) x.remove();
@@ -9305,24 +9303,11 @@ async function peindreEarn() {
     const dus = r && r.ok && r.dusParCreateur ? r.dusParCreateur[moiBas] : null;
     lignes.push('<b>Creator share owed to you</b> (30% of our fee on buys that came through your block\'s page): ' + (dus ? enTexte(Object.entries(dus).map(([d, m]) => m + ' of ' + symPaire(d)).join(', ')) : 'nothing yet') + '. Paid by a human wallet, never by this page.');
   } catch (_) { lignes.push('Creator share: could not be read just now.'); }
-  try {
-    const t = await fetch('/api/tirage', { cache: 'no-store' }).then((x) => x.json());
-    /* ⛔ 2026-10-18 (Phil : « fini ca ») : plus de « tirage d hier » (il ne payait rien) — tes entrees au pot de la SEMAINE, et ce pot s il est lu */
-    if (!t || t.ok !== true || !t.semaine) throw new Error('non lu');
-    const m = (t.semaine.entrees || []).filter((e) => String(e.adresse).toLowerCase() === moiBas).length;
-    const ps = t.ticketpot && t.ticketpot.semaine;
-    lignes.push('<b>This week\'s reward pot</b>: your entries ' + m + ' of ' + t.semaine.n + (ps ? ' · the pot holds ' + usdcTexte(ps.ferme ? ps.potAtClose : ps.reste) + ' USDC' : ' · the pot was not read just now') + '. Shared by entries after the week closes (UTC); you claim your signed share here.');
-  } catch (_) { lignes.push('This week\'s pot: could not be read just now.'); }
-  try {
-    const j = await fetch('/api/missions', { cache: 'no-store' }).then((x) => x.json());
-    lignes.push('<b>Mission rewards</b>: ' + (j && j.ok ? 'claims are paid straight to your wallet by the contract; see your wallet.' : 'the board is not open yet.'));
-  } catch (_) { lignes.push('Missions: could not be read just now.'); }
-  /* les rolls SCORES signales au serveur (/api/jeu/rolls : bloc + score, aucune identite) — le jeu vivant du jour, pas un gain */
-  try {
-    const r = await fetch('/api/jeu/rolls', { cache: 'no-store' }).then((x) => x.json());
-    const rolls = r && r.ok && Array.isArray(r.rolls) ? r.rolls : null;
-    if (rolls) { const best = rolls.length ? Math.max(...rolls.map((x) => Number(x.score) || 0)) : null; lignes.push('<b>Rolls on UNIT</b> (everyone, recent): ' + rolls.length + (best !== null ? ' · best ' + best + '/5' : '') + '. ' + (rollsCfg ? 'Paid-roll prizes are paid by the contract straight to your wallet at settle.' : 'Practice today: paid rolls and prizes open with their contract.')); }
-  } catch (_) { /* une ligne de moins, rien d invente */ }
+  /* 2026-11-19 (Phil): the older weekly pot, the mission lines and the rolls-on-the-map line are removed — only what pays today:
+   *   roll and slot prizes (paid by their contract at settle) and the holders vault claim (Wallet → Holders) */
+  let slotsOn = false; try { slotsOn = !!(slotsCfg.j && slotsContrat(slotsCfg.j)); } catch (_) { slotsOn = false; }
+  if (rollsCfg || slotsOn) lignes.push('<b>Roll and slot prizes</b>: paid by their contract straight to your wallet when the roll or spin is settled.');
+  lignes.push('<b>Holders vault</b>: after a week closes, its players claim in Wallet → Holders.');
   ul.innerHTML = lignes.map((l) => '<li class="filL"><p class="note" style="margin:0">' + l + '</p></li>').join('');
 }
 $('#missionsListe').addEventListener('click', async (e) => {
@@ -15480,6 +15465,9 @@ function noteTicketPaye() {
   try { return ticketPayeNote && Date.now() - ticketPayeNote.at < 3 * 3600000 ? ticketPayeNote.texte : ''; } catch (_) { return ''; }
 }
 function direTicketPaye(tk, hash) {
+  /* 2026-11-19 (Phil): tasks are removed — what a trade did for the server's day credit is no longer said anywhere (no note) */
+  const TACHES_RETIREES = true;
+  if (TACHES_RETIREES) return;
   if (!tk || typeof tk !== 'object') return;
   const ou = hash ? lieuxTicketPaye.get(String(hash).toLowerCase()) || null : null;
   /* ⛔ 2026-10-24 (revue adverse, 4e tour, D4) : un lieu persistant (#peEtat, #fNote) reste « connecte » une fois cache ou reutilise par un
@@ -15538,7 +15526,7 @@ function allerA(nom) {
   const cible = nom === 'bridge' ? 'wallet' : nom;
   const b = document.querySelector('.navB[data-volet="' + cible + '"]');
   if (b) b.click();
-  if (nom === 'bridge') setTimeout(() => { const s = document.getElementById('v-bridge'); if (s) s.scrollIntoView({ block: 'start' }); }, 60);
+  /* 2026-11-19 (Phil): the Bridge section is gone — #bridge and allerA('bridge') land on the Wallet, nothing more */
 }
 /** tip 20260923-wallet-intent-market: after connect/pret, resume IB or Buy once. */
 async function reprendreIntentApresConnect() {
@@ -20290,6 +20278,9 @@ async function signerEchange(tx, sens, estApprobation) {
 }
 /* ⛔ LE JOURNAL DES BUYBACKS EST LU SUR LA CHAINE : TBLOCK sorti du PoolManager VERS le wallet de frais. */
 async function peindreJournalBuyback(adr) {
+  const PROFIL_BUYBACKS_CACHES = true;
+  /* 2026-11-19 (Phil): "Buybacks on the protocol fee path" is hidden — the title and the list stay hidden, nothing is read */
+  if (PROFIL_BUYBACKS_CACHES) return;
   const V = V4_ADRESSES[CHAINE];
   if (!V) return;
   try {
@@ -29672,7 +29663,7 @@ if ((location.hash || '').replace(/^#/, '').split('?')[0] === 'creer') {
 }
 /* tip 20260922-prepaye-inscrire-dust */
 if ((location.hash || '').replace(/^#/, '').split('?')[0] === 'bridge') {
-  setTimeout(() => allerA('bridge'), 0);
+  setTimeout(() => allerA('wallet'), 0);
 }
 /* game352: /#wallet (holders.html « LOCK IN THE APP ») opens the Wallet tab on the Holders vault card, where the TBLOCK lock lives */
 /* game357: the Wallet shows one section at a time — the lock links select Holders, then its Lock panel, before scrolling */
@@ -29712,7 +29703,7 @@ function ouvrirJeuDuLien(h) { const l = jeuLien(h); if (!l) return false; allerA
 window.addEventListener('hashchange', () => {
   const h = (location.hash || '').replace(/^#/, '').split('?')[0];
   if (h === 'creer') allerA('creer');
-  if (h === 'bridge') allerA('bridge');
+  if (h === 'bridge') allerA('wallet');
   if (h === 'wallet') ouvrirWalletVault();
   if (h === 'game' || h === 'missions') allerA('missions');
   ouvrirJeuDuLien(h);
@@ -29856,8 +29847,6 @@ async function peindreBridgeBlocks() {
    *   ⛔ 2026-10-26 (revue) : le cablage sort dans `cablerFundActifs`, une fonction de premier niveau — enferme ici, aucun banc
    *     ne pouvait l executer, et « defaut = l actif du Buy » survivait a la mutation « toujours ETH ». */
   cablerFundActifs(sel);
-  const cGo = $('#cGoBridge');
-  if (cGo) cGo.addEventListener('click', (e) => { e.preventDefault(); etape('create_go_bridge'); allerA('bridge'); });
   /* ⛔ `peindreBridgeActifs()` RETIRE ICI AUSSI : c etait le second des deux appelants. Laisser un
    *   seul appel d une fonction supprimee aurait leve a l EVALUATION de ce bloc IIFE — donc casse
    *   tout le module, pas seulement le Bridge. */
@@ -31487,13 +31476,11 @@ async function bcCommandeLevel() {
   lecture.remove();
   if (!j) { bcEtape(m, 'The level could not be read just now.', 'non'); return; }
   bcEtape(m, texteNiveau(j) + ' XP' + (Number.isInteger(j.next) ? ' — ' + (j.next - j.xp) + ' XP to level ' + (j.level + 1) + '.' : '.'), 'oui');
-  const noms = { jour_ticket: 'days with tasks open', roll: 'paid rolls', settle: 'settled rolls', pass_semaine: 'Week passes', skin: 'skins minted or bought', mission: 'missions done' };
+  const noms = { jour_ticket: 'days of verified play', roll: 'paid rolls', settle: 'settled rolls', pass_semaine: 'Week passes', skin: 'skins minted or bought', mission: 'missions done' };
   const t = j.xpParAction || {}, d = j.detail || {};
   const parts = Object.keys(noms).filter((k) => Number.isInteger(d[k]) && d[k] > 0 && Number.isInteger(t[k])).map((k) => d[k] + ' ' + noms[k] + ' × ' + t[k]);
-  bcEtape(m, parts.length ? 'XP from verified play: ' + parts.join(' · ') + '. Practice rolls give no XP.' : 'No verified play yet: a day with tasks open ($10 of verified play, a skin or a Week pass), a paid roll, a settle, a Week pass or a skin earns XP. Practice rolls give none.');
+  bcEtape(m, parts.length ? 'XP from verified play: ' + parts.join(' · ') + '. Practice rolls give no XP.' : 'No verified play yet: a paid roll, a settle, a Week pass or a skin earns XP. Practice rolls give none.');
   const p = j.perk || {};
-  if (p.appliesThisWeek === true) bcEtape(m, 'Perk: ' + texteEntrees(p.entries) + ' in this week\'s older pot (TicketPot) — applied.', 'oui');
-  else if (Number.isInteger(p.entries) && p.entries > 0) bcEtape(m, 'Perk: ' + texteEntrees(p.entries) + ' in the week\'s older pot (TicketPot) once you have a day with tasks open this week.');
   void peindreNiveau(moiBas);
 }
 async function bcCommandeGame() {
@@ -31513,12 +31500,8 @@ async function bcCommandeGame() {
   bcEtape(m, jv.semaine + ' ' + PHRASE_JEUX);
   if (moi) {
     bcEtape(m, jv.jeu + (jv.verrou ? ' ' + jv.verrou : ''));
-    const w = (t.jour.wallets || []).find((x) => String(x.adresse).toLowerCase() === moi), seuil = Number(t.seuilVolumeUsd) || 10, fait = w ? Number(w.volumeUsd) : 0;
-    let guess = null; try { guess = guessDepuisApparence(apparenceDepuisAdresse(await adresseTicket(moi, t.jour.id))); } catch (_) { guess = null; }
-    const face = guess ? ' Your day face (colour, orbit, facet, material, ornament): ' + guess.join(', ') + '.' : '';
-    /* the server's day list (t.jour.tickets): $10 of verified play, a skin minted or held, or a Week pass — it opens tasks */
-    const tient = !!(w && w.ticket) || tickets.some((x) => String(x && x.adresse ? x.adresse : x).toLowerCase() === moi);
-    bcEtape(m, (tient ? 'Tasks today: open for this wallet.' : 'Tasks today: not open yet — $' + fait.toFixed(2) + ' of $' + seuil.toFixed(2) + ' verified play today (or a skin minted or held, or a Week pass).') + face, tient ? 'oui' : '');
+    /* 2026-11-19 (Phil): tasks are removed — the day list t.jour.tickets is not said */
+    void tickets;
   } else bcEtape(m, jv.jeu);
   /* le pot : LU sur le contrat quand il est servi ; sinon dit « practice » — jamais un chiffre invente */
   const rc = t.rolls && t.rolls.contrat ? t.rolls : null;
@@ -34600,6 +34583,8 @@ async function peindrePointsWallet() {
   const gros = $('#wPointsGros');
   if (gros) { const tot = r && r.ok && r.compte ? Number(r.compte.total) : NaN; gros.hidden = !(tot > 0); if (tot > 0) gros.textContent = PV.fmtPts(tot) + ' pts'; } /* game359: never "0" for a positive balance */
   peindre($('#wPointsBoard'), PV.lignesBoardPoints(r, nom, compte));
+  /* 2026-11-19 (Phil): never "live" — the block the served index has read up to, or no claim at all */
+  { const t = $('#wPointsBoardTitre'), n = r && r.lock ? Number(r.lock.lusJusqua) : NaN; if (t) t.textContent = 'Points board' + (Number.isInteger(n) && n > 0 ? ' — read up to block ' + n.toLocaleString('en-US') : ''); }
   $('#wPointsRegle').textContent = PV.regleCourte(wLikePrix); /* game377: 1 point per 8,600 TBLOCK burned, + what a heart earns at the read price */
   box.hidden = false;
 }
@@ -34638,6 +34623,8 @@ async function peindreCoeursWallet() {
   if (pour !== compte) return; /* lot 378: the same for the hearts lines */
   peindre($('#wCoeursMoi'), [ligneClaim].concat(compte ? (r && r.ok && r.complet === false ? [{ k: 'Your hearts', v: 'still reading the chain — not counted yet' }] : r && r.ok && r.compte ? CV.lignesCompte(r.compte, nom) : [{ k: 'Your hearts', v: 'not read just now' }]) : [{ k: 'Your hearts', v: 'connect your wallet to see them' }]));
   peindre($('#wCoeursBoard'), CV.lignesBoard(r, nom, compte));
+  /* 2026-11-19 (Phil): never "live" — the block the served hearts index has read up to, or no claim at all */
+  { const t = $('#wCoeursBoardTitre'), n = r && r.ok ? Number(r.lusJusqua) : NaN; if (t) t.textContent = 'Most active holders' + (Number.isInteger(n) && n > 0 ? ' — read up to block ' + n.toLocaleString('en-US') : ''); }
   box.hidden = false;
 }
 setInterval(() => { try { wLockSuitCompte(); } catch (_) { /* next tick */ } void peindreVaultWallet().catch(() => {}); }, 5000);

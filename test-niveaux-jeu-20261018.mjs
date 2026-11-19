@@ -207,7 +207,8 @@ ok(/<p class="note" id="bjNiveau"[^>]*hidden><\/p>/.test(app) && /<p class="note
 ok(/\.jeuJeu em:not\(\[hidden\]\)\{display:block/.test(app), 'le CSS de la tuile ne force pas l affichage d un element hidden');
 const pn = app.slice(app.indexOf('async function peindreNiveau('), app.indexOf('async function peindreTirage('));
 ok(/const texteNiveau = \(j\) => 'Lv ' \+ j\.level \+ ' · ' \+ j\.xp \+ \(Number\.isInteger\(j\.next\) \? '\/' \+ j\.next/.test(app), 'texte « Lv N · xp/next » depuis la reponse servie');
-ok(/if \(!j \|\| !c \|\| String\(c\)\.toLowerCase\(\) !== moiBas\) \{ cacher\(\); return; \}/.test(pn) && /perk\.hidden = !on;/.test(pn) && /j\.perk\.appliesThisWeek === true/.test(pn), 'peindreNiveau : sans wallet / lecture ratee / wallet change -> tout cache ; perk montre SEULEMENT si appliesThisWeek');
+ok(/if \(!j \|\| !c \|\| String\(c\)\.toLowerCase\(\) !== moiBas\) \{ cacher\(\); return; \}/.test(pn) /* 2026-11-19 (Phil): the perk was entries in the older pot (TicketPot), which is removed — the line always stays hidden and empty */
+  && /if \(perk\) \{ perk\.hidden = true; perk\.textContent = ''; \}/.test(pn) && !/TicketPot/.test(pn), 'peindreNiveau : sans wallet / lecture ratee / wallet change -> tout cache ; la ligne du perk (pot retire) reste cachee');
 ok(/void peindreNiveau\(null\); return; \}/.test(app) && /void peindreNiveau\(moiBas\);/.test(app.slice(app.indexOf('async function peindreTirage('), app.indexOf('async function adresseTicket('))), 'peindreTirage appelle peindreNiveau (avec et sans wallet)');
 ok(analyserCommande('level').ok && analyserCommande('Level').commande.type === 'level' && analyserCommande('xp').commande.type === 'level' && !analyserCommande('level 3').ok, 'commande « level » (et lvl / xp) analysee ; « level 3 » refusee');
 ok(PRECOMMANDES.some((p) => p.cle === 'level' && analyserCommande(p.modele).ok), 'pre-commande Level : son modele est accepte');

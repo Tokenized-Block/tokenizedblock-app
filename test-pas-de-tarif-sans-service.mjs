@@ -121,7 +121,8 @@ if (!HUB_SWAP_LIVE) {
    *   services. `test-ids-fantomes.mjs` l a crie. J effacais une affordance qui MARCHE en
    *   corrigeant un texte qui MENTAIT — le motif « fail-closed sur une affordance efface le
    *   produit », deja paye ici. Cette assertion empeche la rechute. */
-  t('⛔ le lien vers l onglet Bridge SURVIT a la correction', /id="cGoBridge"/.test(html));
+  /* 2026-11-19 (Phil): the Bridge is removed from the app — the Create link to it is gone on purpose, and #bridge lands on the Wallet */
+  t('le lien vers le Bridge est RETIRE (le Bridge n existe plus) et #bridge mene au Wallet', !/id="cGoBridge"/.test(html) && /if \(h === 'bridge'\) allerA\('wallet'\);/.test(html));
 } else {
   t('HUB_SWAP_LIVE est vrai : la promesse tarifee est legitime', true);
 }
@@ -129,15 +130,16 @@ if (!HUB_SWAP_LIVE) {
 /* ══ 2. LA PHRASE EST DERIVEE, PAS ECRITE EN DUR ══════════════════════════════════════════════ */
 t('le texte du renvoi est choisi par HUB_SWAP_LIVE',
   /HUB_SWAP_LIVE[\s\S]{0,160}Tokenized↔tokenized/.test(sansCommentaires));
-t('et l element existe bien dans le HTML', /id="cBridgeRetarget"/.test(html));
+/* 2026-11-19: the paragraph is removed with the Bridge; its painter stays guarded (no element = nothing painted, nothing thrown) */
+t('l element est retire du HTML, son peintre est garde', !/id="cBridgeRetarget"/.test(html) && /const br = document\.getElementById\('cBridgeRetargetTexte'\);\n\s+if \(br\) \{/.test(html));
 /* ⛔ L EMPLACEMENT EST VIDE DANS LE HTML : si le peintre ne tourne jamais, l ecran ne montre RIEN
  *   plutot qu une promesse figee. Un texte manquant est honnete, un texte faux ne l est pas —
  *   exactement la regle deja appliquee au tarif (« — » plutot qu un chiffre de repli). */
 /* ⛔ C EST LE `<span>` QUI EST VIDE, pas le paragraphe : le paragraphe porte le lien, et le vider
  *   emporterait le bouton. Si le peintre ne tourne pas, on ne montre AUCUNE promesse et le lien
  *   reste utilisable — meme regle que le « — » du tarif, appliquee a la CAPACITE. */
-t('⛔ l emplacement du texte est VIDE dans le HTML, pas pre-rempli',
-  /<span id="cBridgeRetargetTexte"><\/span>/.test(html));
+t('⛔ aucun texte du renvoi n est pre-rempli dans le HTML (l emplacement est retire)',
+  !/id="cBridgeRetargetTexte"/.test(html));
 
 /* ══ 3. LE TARIF, LUI, RESTE EXACT — la moitie inverse ════════════════════════════════════════ */
 /* ⛔ SANS CETTE MOITIE, on pourrait faire passer ce fichier en retirant TOUS les tarifs. Le tarif

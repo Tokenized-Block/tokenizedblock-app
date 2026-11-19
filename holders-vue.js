@@ -1,3 +1,4 @@
+import { V3_LIVE } from './v3-live.js';
 /* holders-vue.js — the visual parts of the Wallet → Holders cards (lot 378, Phil 2026-11-12: "visually easy to understand, better than plain
  *   text"). Pure: no network, no signing, no number of its own. Every figure it draws is passed in by the page, which READ it on chain
  *   (holders vault, hearts, lock, monthly lock rewards) or from the server (/api/points). The builders take the `document` to use, so a test
@@ -89,15 +90,19 @@ export function jeuVaultLignes({ wallet, semaineNo = null, fin = null, mien = nu
 
 /** 2026-11-19 (Phil: "there is still the mention of ticket, change it"): what the Week pass really gives, with no "ticket" in it.
  *  On chain (BlockRolls.buyPass, figures from the served sheet / blockrolls-deploiement.js): `rolls` rolls for `fenetreS` seconds and an
- *  entry in that day's pass draw. By the server (unchanged, crediterPassSemaine): 7 UTC days of the day credit that opens tasks and 3 entries
- *  in this week's older pot (TicketPot). It is NOT play for the holders vault (V2 counts hearts and TAM art only). Unread figure -> not said. */
+ *  entry in that day's pass draw. 2026-11-19 (later): tasks and the older pot (TicketPot) are removed from the app — the server's day credit
+ *  and pot entries are no longer said. It is NOT play for the holders vault today (V2 counts hearts and TAM art only); the new holders vault
+ *  counts it from the week of 2 December. Unread figure -> not said. `serveur` stays (empty) for older callers. */
+/** the pass and the holders vault, said once (the pass card, the panel) */
+/* 2026-11-19 (Phil): no date; flips with the V3 switch (v3-live.js) */
+export const PASS_VAULT = V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.';
 export function textePassSemaine({ prix = null, rolls = null, fenetreS = null }) {
   const r = Number.isInteger(rolls) && rolls > 0 ? rolls : null, f = Number(fenetreS) > 0 ? Number(fenetreS) : null;
   const duree = f === null ? 'for the pass window' : 'for ' + (f % 3600 === 0 ? f / 3600 + ' h' : Math.round(f / 60) + ' min');
   const tuile = r === null ? 'rolls ' + duree : r + ' rolls ' + duree;
   const chaine = (r === null ? 'rolls ' : r + ' rolls ') + duree + ' and an entry in that day\'s pass draw';
-  const serveur = 'The server also reads the purchase: for 7 UTC days it is the day credit that opens tasks, and it adds 3 entries in this week\'s older pot (TicketPot).';
-  const long = 'Week pass' + (prix ? ' ' + prix + ' USDC' : '') + ', on the BlockRolls contract: ' + chaine + '. ' + serveur + ' It is not play for the holders vault.';
+  const serveur = '';
+  const long = 'Week pass' + (prix ? ' ' + prix + ' USDC' : '') + ', on the BlockRolls contract: ' + chaine + '. ' + PASS_VAULT;
   return { tuile, chaine, serveur, long };
 }
 

@@ -125,7 +125,8 @@ const pp = fn('async function passPaye()', "$('#jourRollPaye').addEventListener"
 /* 2026-11-19 (Phil: "there is still the mention of ticket"): re-pointed — the confirmation comes from HV.textePassSemaine (rolls + window of
  *   the sheet, then the server's 7 days of task credit and 3 entries in the older pot), says it is not play for the holders vault, no ticket */
 vu(/Week pass/.test(pp) && /HV\.textePassSemaine\(\{ prix: usdcTexte\(rollsCfg\.prixPass\), rolls: rollsCfg\.passRolls, fenetreS: PASS_FENETRE_S \}\)/.test(pp)
-  && /tp7\.chaine/.test(pp) && /tp7\.serveur \+ ' It is not play for the holders vault\. '/.test(pp) && /Your 7 days of task credit and 3 entries in the older pot \(TicketPot\)/.test(pp)
-  && !/daily draw|no prize yet|tickets/.test(sansCom(pp)), 'confirmation : rolls et fenetre de la fiche, 7 jours de credit des taches, 3 entrees, pas du jeu pour le vault — plus de ticket');
+  /* 2026-11-19 (later): tasks and the older pot are removed — the confirmation says the contract's part and when it counts for the vault */
+  && /tp7\.chaine/.test(pp) && /\+ HV\.PASS_VAULT \+ ' '/.test(pp) && !/task credit|older pot|TicketPot/.test(sansCom(pp))
+  && !/daily draw|no prize yet|tickets/.test(sansCom(pp)), 'confirmation : rolls et fenetre de la fiche, quand le pass compte pour le vault — plus de credit de taches, de pot ni de ticket');
 vu(!/Day pass/.test(sansCom(app.slice(app.indexOf('id="tirCarte"'), app.indexOf("$('#jourAuto').addEventListener")))), 'plus aucun « Day pass » servi');
 console.log('ok roll-face + week-pass - ' + n + ' assertions ; NE PROUVE PAS un achat reel ni le rendu');

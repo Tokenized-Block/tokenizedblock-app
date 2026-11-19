@@ -20,7 +20,7 @@ export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. The planning to
   + 'Birth fee: 0.001 ETH (0.0007 at creation + 0.0003 at registration), paid inside those calls. On top, the creator deposits a minimum '
   + '(about $1 of the paired currency) that stays theirs and earns 0.03% of each trade. Amounts are raw integer units. '
   + 'A plan is simulated when it is built, not executed: read `etat` (PRET, APPROBATIONS, REFUSE, NON_MESURE) and `pourquoi` before signing. '
-  + 'The Game (tblock_game_state, tblock_plan_roll, tblock_plan_settle, tblock_plan_task, tblock_missions): the classic roll is 0.50 USDC a roll, up to 10 in one batch, '
+  + 'The Game (tblock_game_state, tblock_plan_roll, tblock_plan_settle, tblock_plan_task): the classic roll is 0.50 USDC a roll, up to 10 in one batch, '
   + 'paid in USDC on the BlockRolls contract when one is served; without it the game is practice (free, nothing to sign) and the roll tools answer REFUSE with that state. '
   + 'Game plans are NOT simulated.';
 
@@ -146,11 +146,7 @@ export const OUTILS = Object.freeze([
       maxDone: { type: 'string', pattern: '^[1-9][0-9]{0,4}$', description: 'How many players can complete it, 1 to 10000.' },
       hold: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'Minimum holding of the block during the 24 h window, raw units.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
-  { name: 'tblock_missions', title: 'Read the mission board',
-    description: 'Reads the Block Missions board as the server serves it (GET /api/missions): the contract and each mission (id, reward token and amount, done/maxDone, holding, state). '
-      + 'REFUSED with tableau = PAS_OUVERT while the board\'s contract is not deployed. Read-only, no input.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-11-19 (Phil): tblock_missions (read the mission board) is removed — missions are gone from the app */
 ]);
 
 const erreur = (id, code, message) => ({ jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } });

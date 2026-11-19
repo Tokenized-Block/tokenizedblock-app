@@ -217,7 +217,8 @@ t('G TAM art and skins: paid through the router, the dev part and the router flo
   && page.includes('the router refuses any minimum under 75% of the pools\' spot value') && page.includes('Skin 1 USDC Paid through the TBLOCK payment router, like TAM art: 10% (0.10 USDC)') && !page.includes('Skin 10 USDC'));
 t('G the optional buy after a USDC payment is gone', !page.includes('Optional TBLOCK buy after a USDC payment'));
 t('G hearts in dollars at the kept price, needing a lock', page.includes('Heart (+1) $0.50 of TBLOCK') && page.includes('A heart needs $15 of TBLOCK locked'));
-t('G the weekly vault with its tiers, and the monthly lock rewards with the 60 days minimum', page.includes('+15% from $100 locked, +30% from $500 locked, +50% from $1,000 locked') && page.includes('60 days minimum to be sure of one') && page.includes('Monthly lock rewards.'));
+/* 2026-11-19 (Phil): "remove the Monthly lock rewards section" — the fees page keeps only the weekly holders vault */
+t('G the weekly vault with its tiers, and no monthly lock rewards any more', page.includes('+15% from $100 locked, +30% from $500 locked, +50% from $1,000 locked') && !/monthly lock rewards|60 days minimum to be sure of one/i.test(page));
 t('G a changed source moves the page (the dev part)', (() => { const C = structuredClone ? null : null; const c2 = { ...FR.CHIFFRES, tam: { ...FR.CHIFFRES.tam, devBps: 500n } }; return FR.rendre(c2, null).includes('5% (0.25 USDC) stays USDC'); })());
 
 console.log('— H. on chain (eth_call only, two nodes)');

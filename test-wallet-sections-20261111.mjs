@@ -19,7 +19,9 @@ t('the Wallet tab opens on Holders', APP.includes('<section class="volet" id="v-
 /* 2026-11-19 (Phil: "retire le Assets dans wallet"): the Assets button stays in the source but HIDDEN; the 3 others stay visible */
 t('the Assets section button is hidden', APP.includes('<button type="button" class="lkPuce" data-w="actifs" aria-pressed="false" hidden>Assets</button>'));
 for (const w of ['hold', 'fiat', 'bank']) t('section button ' + w, new RegExp('<button type="button" class="lkPuce[^"]*" data-w="' + w + '" aria-pressed="(true|false)">').test(APP));
-for (const v of ['lock', 'pts', 'coeurs', 'how']) t('holders panel button ' + v, new RegExp('<button type="button" class="lkPuce[^"]*" data-v="' + v + '" aria-pressed="(true|false)">').test(APP));
+/* 2026-11-19 (Phil): the Points button stays in the source but HIDDEN (its code kept); the 3 others stay visible */
+for (const v of ['lock', 'coeurs', 'how']) t('holders panel button ' + v, new RegExp('<button type="button" class="lkPuce[^"]*" data-v="' + v + '" aria-pressed="(true|false)">').test(APP));
+t('holders panel button pts: hidden', APP.includes('<button type="button" class="lkPuce" data-v="pts" aria-pressed="false" hidden>Points</button>'));
 t('Holders and Lock are the pressed defaults', APP.includes('<button type="button" class="lkPuce on" data-w="hold" aria-pressed="true">Holders</button>')
   && APP.includes('<button type="button" class="lkPuce on" data-v="lock" aria-pressed="true">Lock</button>'));
 const css = APP.slice(APP.indexOf('/* game357: Wallet one section at a time'), APP.indexOf('/* game357: Wallet one section at a time') + 700);

@@ -46,7 +46,7 @@ export const PRECOMMANDES = Object.freeze([
   { cle: 'settle_spin', libelle: 'Settle my spin', modele: 'settle spin', direct: true },
   { cle: 'roll', libelle: 'Roll', modele: 'roll' },
   { cle: 'roll_x5', libelle: 'Roll ×5', modele: 'roll x5' },
-  { cle: 'post_task', libelle: 'Post a task', modele: 'post task 100 10 10' },
+  /* 2026-11-19 (Phil): the "Post a task" chip is removed (tasks are gone); the typed `post task` is still parsed */
   /* ══ LA GRILLE « BRAIN OS » (2026-10-18, Phil : « copy how Base Rooms did it and rebuild an OS for our brains ») : `os: true` = la MEME boucle
    *   de peinture que les puces (app.html, `for (const p of PRECOMMANDES)`) pose ce bouton dans la grille #bcOs au lieu de la rangee #bcPre ;
    *   le clic ECRIT le modele dans le champ du Chat (bcEcrireModele), comme une puce — aucun second chemin. Les quatre lectures (brain-os.js :
@@ -61,9 +61,7 @@ export const PRECOMMANDES = Object.freeze([
   { cle: 'log', libelle: 'Log', modele: 'log', os: true },
   /* 2026-10-18 : le niveau du brain (XP de gestes verifies par le serveur, /api/jeu/niveau) — une lecture, rien a signer */
   { cle: 'level', libelle: 'Level', modele: 'level', os: true },
-  /* 2026-10-18 (Phil : « les brains peuvent se faire des duels ») : `duel` liste les defis ouverts et propose Accept / Challenge — rien ne se
-   *   signe par la commande : le wallet signe chaque appel (bcSigner), et sans contrat servi la reponse dit « opens with its contract » */
-  { cle: 'duel', libelle: 'Duels', modele: 'duel', os: true },
+  /* 2026-11-19 (Phil): the "Duels" chip is removed (duels are retired); the typed `duel` is still parsed */
 ]);
 /* Phil 2026-10-18 : « jouer max 10x en un coup » — la MEME borne que planRolls (blockrolls-plan.js ROLLS_MAX) ; test-commandes-panel l epingle */
 export const ROLLS_PAR_COMMANDE_MAX = 10;
@@ -76,19 +74,17 @@ export const AIDE_COMMANDES = Object.freeze([
   'show <token>                           e.g. show NVDAc',
   'market · trade · brain · chat          switch the view',
   'tasks                                  what this block’s brain accepts right now',
-  'game                                   the Game: your play this week for the holders vault, whether today’s tasks are open, the last rolls',
+  'game                                   the Game: your play this week for the holders vault and your last rolls',
   'log · today                            what happened in the game today (the last 10)',
-  'heart <block>                          e.g. heart this — a heart for a block: burns TBLOCK, counts as play for the holders vault; you sign',
+  'heart <block>                          e.g. heart this — a heart for a block, paid in TBLOCK, counts as play for the holders vault; you sign',
   'spin                                   BlockSlots: three Base blocks draw three faces; the answer shows the price and the steps before you sign',
   'settle spin                            settle your spin that can be settled now (the prize goes to you; your wallet signs)',
   'roll · roll x5 · roll x10              the classic roll (0.50 USDC a roll with the contract, 10 at most; practice without it)',
-  'post task <reward> <players> <hold>    e.g. post task 100 10 10 — opens Post-a-task filled in (block units)',
-  'duel                                   open duels: accept one or open a challenge (winner 90%, reward pool 7%, TokenizedBlock 3%)',
-  'level                                  its brain’s level: XP from verified play, and the week-pot perk',
+  'level                                  its brain’s level: XP from verified play',
   /* 2026-10-18 : le Brain OS — quatre LECTURES (brain-os.js), chaque ligne dit ce qui a ete mesure ou « not read » ; jamais « safe » */
   'safety <token>                         e.g. safety UNIT — what is measured: B20 code, mint cap, its pool, a buy-then-sell round trip. Never a verdict',
   'explain <tx hash>                      what a transaction did: status, fee, transfers, swaps, our hooks and game events; the rest is said unknown',
-  'wallet [address]                       what a wallet holds: ETH, USDC, stocks, blocks, whether today’s tasks are open, rolls waiting (no address = the connected wallet)',
+  'wallet [address]                       what a wallet holds: ETH, USDC, stocks, blocks, rolls waiting (no address = the connected wallet)',
   'gas                                    Base fee now, and what a swap or a roll costs, from recent real transactions',
   'A token is ETH, a symbol (USDC, NVDAc…), a whole address, or “this” for the block shown.',
 ]);
@@ -110,10 +106,10 @@ export const COMMANDES = Object.freeze([
   { cle: 'tasks', lire: (t) => (/^(tasks?|what can it do\??)$/i.test(t) ? { ok: true, commande: { type: 'tasks' } } : null),
     palette: [{ nom: 'What can its brain do?', modele: PRE.tasks.modele, mots: 'tasks accepts refuses brain' }] },
   { cle: 'game', lire: (t) => (/^game$/i.test(t) ? { ok: true, commande: { type: 'game' } } : null),
-    palette: [{ nom: 'Game — my holders-vault play, tasks, last rolls', modele: PRE.game.modele, mots: 'holders vault play tasks rolls today status' }] },
+    palette: [{ nom: 'Game — my holders-vault play, last rolls', modele: PRE.game.modele, mots: 'holders vault play rolls today status' }] },
   /* 2026-10-18 (Phil) : les duels — « duel » ou « duels » ; la commande dit elle-meme si le contrat n est pas ouvert */
   { cle: 'duel', lire: (t) => (/^duels?$/i.test(t) ? { ok: true, commande: { type: 'duel' } } : null),
-    palette: [{ nom: 'Duels — open challenges, accept or settle', modele: 'duel', mots: 'duel challenge stake versus fight' }] },
+    palette: [] },
   /* 2026-10-18 : le journal du jour (/api/jeu/journal) — « log » ou « today » */
   { cle: 'log', lire: (t) => (/^(log|today)$/i.test(t) ? { ok: true, commande: { type: 'log' } } : null),
     palette: [{ nom: 'Today — what the brains did today', modele: 'log', mots: 'log journal today events feed' }] },
@@ -138,7 +134,7 @@ export const COMMANDES = Object.freeze([
     if (/^wallet$/i.test(t)) return { ok: true, commande: { type: 'wallet', adresse: null } };
     if ((m = new RegExp('^wallet ' + ADRESSE + '$', 'i').exec(t))) return { ok: true, commande: { type: 'wallet', adresse: m[1].toLowerCase() } };
     return { ok: false, pourquoi: 'wallet takes nothing (the connected wallet) or a whole address, 0x and 40 characters' };
-  }, palette: [{ nom: 'My wallet — what it holds, read on chain', modele: PRE.wallet.modele, mots: 'balance holdings eth usdc stocks blocks rolls tasks' }] },
+  }, palette: [{ nom: 'My wallet — what it holds, read on chain', modele: PRE.wallet.modele, mots: 'balance holdings eth usdc stocks blocks rolls' }] },
   { cle: 'gas', lire: (t) => (/^gas$/i.test(t) ? { ok: true, commande: { type: 'gas' } } : null),
     palette: [{ nom: 'Gas — Base fee, the cost of a swap and a roll', modele: PRE.gas.modele, mots: 'gas fee gwei price cost cheap' }] },
   { cle: 'roll', lire: (t) => {
@@ -171,7 +167,7 @@ export const COMMANDES = Object.freeze([
       return { ok: true, commande: { type: 'post_task', reward: nombre(m[1]), players, hold: nombre(m[3]) } };
     }
     return { ok: false, pourquoi: 'post task needs: post task <reward per player> <players> <must hold> — in block units, e.g. post task 100 10 10' };
-  }, palette: [{ nom: 'Post a task', modele: PRE.post_task.modele, mots: 'mission reward players hold board', ecrire: true }] },
+  }, palette: [] },
   /* game346: « heart this », « heart FOO », « like 0x… », « ♥ this » — one heart per command (the ♥ next to the name, in words) */
   { cle: 'heart', lire: (t) => {
     if (!/^(?:heart|like|♥)(?: |$)/i.test(t)) return null;

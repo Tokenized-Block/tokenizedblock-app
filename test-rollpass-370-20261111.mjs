@@ -25,8 +25,11 @@ function verifier(C, etiquette) {
   ok(wp.length === 1, etiquette + ': exactly one "Week pass" row (found ' + wp.length + ')');
   const w = wp[0] || { combien: '', detail: '' };
   ok(w.combien === FR.usdc(C.rolls.passPrice), etiquette + ': Week pass price = PASS_PRICE ' + FR.usdc(C.rolls.passPrice) + ' (got "' + w.combien + '")');
-  for (const bout of [C.rolls.passRolls + ' rolls', heures(C.rolls.passWindow), jours(C.tirage.joursPassSemaine), C.tirage.bonusPassSemaine + ' bonus entries', 'BlockRolls'])
+  /* 2026-11-19 (Phil): tasks and the older pot are removed — the row says the contract's part only (no server days, no bonus entries) */
+  for (const bout of [C.rolls.passRolls + ' rolls', heures(C.rolls.passWindow), 'BlockRolls'])
     ok(w.detail.includes(bout), etiquette + ': Week pass row says « ' + bout + ' »');
+  for (const bout of [jours(C.tirage.joursPassSemaine), C.tirage.bonusPassSemaine + ' bonus entries', 'TicketPot', 'tasks'])
+    ok(!w.detail.includes(bout), etiquette + ': Week pass row no longer says « ' + bout + ' »');
 }
 
 verifier(FR.CHIFFRES, 'real');

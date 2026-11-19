@@ -2628,7 +2628,7 @@ export function monter(racine, ctx = {}) {
   /* 2026-11-12: the works of TAM art (minted now) first, then those of the first TamArt — both read from Base, both replayable */
   async function galerie() {
     const sources = [{ contrat: adresseTam(EP.TAM_DEPLOIEMENT), premiere: false }, { contrat: adresseTam(TAMART_DEPLOIEMENT), premiere: true }].filter((x) => x.contrat);
-    if (!sources.length) { galEtat.textContent = 'No work is minted yet: TAM minting is coming soon.'; gal.replaceChildren(); racine.dataset.galerie = 'pas-deploye'; return; }
+    if (!sources.length) { galEtat.textContent = 'No work is minted yet.'; gal.replaceChildren(); racine.dataset.galerie = 'pas-deploye'; return; }
     let j = null;
     try { j = await fetch('/api/tam/oeuvres', { cache: 'no-store' }).then((r) => r.json()); } catch (_) { j = null; }
     const lus = [];

@@ -121,16 +121,19 @@ ok(evMax > evUni, 'le meilleur guess (valeurs biaisees par le modulo) paie un pe
 /* ---- 3. le rendu suit les sources : appele avec des sources FAUSSES, il doit dire les valeurs fausses */
 const vrai = FR.rendre(FR.CHIFFRES, null);
 for (const attendu of ['>0.1%<', '0.07% to TokenizedBlock', '0.03% to the block', '0.001 ETH', '0.0007 ETH when', '0.0003 ETH when', '>0.50 USDC<', '>10 USDC<', '30 rolls',
-  '24 hours', '50% goes to the roll pot', '0.5% on a single Uniswap v4 market', /* game374 (audit F-route-6, F-mis-3): the tiers as frais-degressif.js applies them; the 7% goes to a wallet, not a pool */ '0.2% up to $100', '0.1% from $200', 'Doer 90%', 'community reward wallet 7%', 'TokenizedBlock 3%',
+  '24 hours', '50% goes to the roll pot', '0.5% on a single Uniswap v4 market', /* game374 (audit F-route-6, F-mis-3): the tiers as frais-degressif.js applies them; the 7% goes to a wallet, not a pool */ '0.2% up to $100', '0.1% from $200',
   'takes 10% of each sale', /* 2026-11-12: the skin is 10 USDC on the pack's Skins (already in the list) */ FR.usdc4(E.uniforme) + ' USDC on average', FR.usdc4(E.meilleur) + ' USDC (', 'Rolls lose on average.',
   'A pass loses on average too.', 'within 256 blocks', 'taxBps() = 9999', 'about 0.01% of the ETH it paid', '129 of 129']) ok(vrai.includes(attendu), 'rendu reel contient « ' + attendu + ' »');
-ok(/\$10(?!\d)/.test(vrai), 'rendu reel : le seuil du ticket $10');
+/* 2026-11-19 (Phil): missions, duels, the day credit for tasks and the older pot (TicketPot) are removed from the page */
+for (const parti of ['Doer 90%', 'Mission reward', 'Day credit for tasks', 'TicketPot', 'older pot', "Week's reward pot", 'Skin and tasks', '<td>Duel</td>', 'verified volume'])
+  ok(!vrai.includes(parti), 'rendu reel : plus de « ' + parti + ' »');
 /* 2026-11-12 (Phil copy rule): no internal status words about the skin contract on the page */
 ok(!/prepared but not signed|new skin contract/i.test(vrai), 'rendu reel : the Skin row announces no contract that is not live (prepared but not signed is gone)');
 /* 2026-10-18 16:50 UTC : TicketPot est LIVE (0xf986…1df1) — il reste Missions et Duels a dire « not deployed » */
 /* 2026-10-18 18:20 UTC : Missions et Duels sont LIVE aussi — « not deployed » n apparait que pour les fiches SANS adresse (lu, jamais suppose) */
 const nonDeployes = ['missions', 'ticketpot', 'duels'].filter((k) => FR.CHIFFRES[k].deploye !== true).length;
-ok((vrai.match(/not deployed/gi) || []).length === nonDeployes, 'rendu : « not deployed » exactement pour les fiches sans adresse (' + nonDeployes + ')');
+void nonDeployes; /* 2026-11-19: the missions / pot / duels rows are gone, so no « not deployed » note is left on the page */
+ok((vrai.match(/not deployed/gi) || []).length === 0, 'rendu : aucune mention « not deployed »');
 const faux = structuredClone(FR.CHIFFRES);
 faux.hook.walletPpm = 1100n; faux.hook.createurPpm = 400n;
 faux.naissance.totalWei = 2000000000000000n; faux.naissance.creationWei = 1500000000000000n; faux.naissance.inscriptionWei = 500000000000000n;
@@ -141,22 +144,23 @@ faux.missions.faiseurBps = 8800n; faux.missions.reserveBps = 800n; faux.missions
 faux.tirage.seuilUsd = 12; faux.slots.spinPrice = 900000n; faux.tam.prix = 6000000n; /* game360: the new rows read CHIFFRES too */ faux.routeur.marcheBps = 60n; faux.missions.deploye = true;
 const r = FR.rendre(faux, null);
 for (const attendu of ['>0.15%<', '0.11% to TokenizedBlock', '0.04% to the block', '0.002 ETH', '0.0015 ETH when', '0.0005 ETH when', '>0.70 USDC<', '>12 USDC<', '25 rolls',
-  '48 hours', '60% goes to the roll pot', '0.6% on a single Uniswap v4 market', 'Doer 88%', 'community reward wallet 8%', 'TokenizedBlock 4%', 'takes 12% of each sale', '>2 USDC<',
+  '48 hours', '60% goes to the roll pot', '0.6% on a single Uniswap v4 market', 'takes 12% of each sale', '>2 USDC<',
   'within 128 blocks', '0.60 USDC', '>0.90 USDC<', '>6 USDC<'])
   ok(r.includes(attendu), 'rendu FAUX contient « ' + attendu + ' » (sinon : chiffre tape a la main)');
-ok(/\$12(?!\d)/.test(r) && !/\$10(?!\d)/.test(r), 'rendu FAUX : seuil $12, plus de $10');
+ok(!/verified volume/.test(r) && !r.includes('Doer 88%'), 'rendu FAUX : ni seuil de taches, ni ligne de mission (retirees le 2026-11-19)');
 for (const ancien of ['0.50 USDC', '>10 USDC<', '0.07%', '0.03%', '0.0007', '24 hours', 'Doer 90%', 'takes 10%', '>1 USDC<', 'at 10 USDC', 'within 256'])
   ok(!r.includes(ancien), 'rendu FAUX ne garde pas « ' + ancien + ' »');
-eq((r.match(/not deployed/gi) || []).length, (vrai.match(/not deployed/gi) || []).length - (FR.CHIFFRES.missions.deploye === true ? 0 : 1), 'missions deployees dans le FAUX -> une mention « not deployed » de moins (sauf si deja deployees dans le vrai)');
+eq((r.match(/not deployed/gi) || []).length, 0, 'rendu FAUX : aucune mention « not deployed » non plus');
 /* donnees en direct : le mode du tirage et le pot des rolls, LUS ; non lus -> dit « not read », jamais 0 */
 ok(/not read/i.test(vrai), 'sans /api/tirage : « not read »');
 /* ⛔ 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll ») : la ligne « Daily draw … practice » est retiree ; re-pointe sur le pot de la
  *   SEMAINE lu (ticketpot.semaine), meme intention : une donnee en direct LUE, non lue -> dit, jamais un 0 ecrit */
 const live = FR.rendre(FR.CHIFFRES, { mode: 'SHADOW', rolls: { pot: '250000', potLu: '2026-10-18T15:00:00.000Z' }, ticketpot: { semaine: { jourId: 'J2026-10-25', ferme: false, reste: '1500000', potAtClose: '0' } } });
-ok(live.includes('0.25 USDC') && live.includes('1.50 USDC') && /A day with tasks open = 1 entry in this week's older pot\. This pot is the TicketPot pot of the week's last day/.test(live) /* game374 (G-week-1/3) ; 2026-11-19 : no "ticket" wording (Phil) */ && /2026-10-25, the week's last day/.test(live)
-  && !/Daily draw|no prize yet|tickets are drawn/i.test(live), 'avec /api/tirage : pot des rolls 0.25 USDC, pot de la semaine 1.50 USDC lu et son jour — plus de « Daily draw »');
+/* 2026-11-19 (Phil): the older pot (TicketPot) row is removed — a served week pot is no longer shown */
+ok(live.includes('0.25 USDC') && !live.includes('1.50 USDC') && !/TicketPot|older pot/.test(live)
+  && !/Daily draw|no prize yet|tickets are drawn/i.test(live), 'avec /api/tirage : pot des rolls 0.25 USDC lu ; le pot de la semaine (TicketPot) n est plus montre');
 const live2 = FR.rendre(FR.CHIFFRES, { mode: 'SHADOW', rolls: { pot: null } });
-ok(/pot[^.]*not read/i.test(live2) && !live2.includes('0.00 USDC') && /The week's pot was not read just now\./.test(live2), 'pot null / pot de la semaine absent -> « not read », jamais un 0 ecrit');
+ok(/pot[^.]*not read/i.test(live2) && !live2.includes('0.00 USDC') && !/The week's pot/.test(live2), 'pot null -> « not read », jamais un 0 ecrit ; plus de pot de la semaine');
 
 /* la mesure des launchpads n est pas une constante de contrat. game374 (audit R-launch-3/4) : c est la mesure la plus RECENTE, celle que porte
  *   pool-lanceur-taxe.js (2026-10-26 : 129 / 129, 99 980 006 964 wei rendus) — plus celle du 2026-10-18 notee dans app.html (15/15, 0,0099 %) */

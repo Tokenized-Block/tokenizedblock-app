@@ -425,7 +425,8 @@ async function verifierRaisons(PC, { app = APP, section = null } = {}) {
   const scenarios = [
     ['sans wallet', { avecCompte: false }, [['spin', 'connecter'], ['level', 'connecter'], ['wallet', 'connecter']]],
     ['slots sans contrat', { slotsFiche: { ok: true, contrat: null } }, [['spin', /Spins open with their contract: a click says/]]],
-    ['duels fermes', { duelsJ: { ok: true, contrat: '0x' + '9d'.repeat(20), ouverts: false } }, [['duel', /Duels are closed on this contract; a click lists yours/]]],
+    /* 2026-11-19 (Phil): duels are retired — even with a contract served, the panel has no Duels button (nor Post a task) */
+    ['duels fermes', { duelsJ: { ok: true, contrat: '0x' + '9d'.repeat(20), ouverts: false } }, [['duel', 'absent'], ['post_task', 'absent']]],
     ['sans block', { brain: null }, [['safety', /No block picked: type a symbol/]]],
   ];
   for (const [nom, o, attendus] of scenarios) {
@@ -434,6 +435,7 @@ async function verifierRaisons(PC, { app = APP, section = null } = {}) {
     const bs = p.document.querySelectorAll('#bcCmds button[data-cmd]');
     for (const [k, quoi] of attendus) {
       const b = bs.find((x) => x.dataset.cmd === k);
+      if (quoi === 'absent') { if (b || PC.groupeDe(k) !== null) ko.push(nom + ' : ' + k + ' est encore dans le panneau (bouton ou groupe)'); continue; }
       if (!b) { ko.push(nom + ' : ' + k + ' absent'); continue; }
       if (quoi === 'connecter' && b.dataset.connecter !== '1') ko.push(nom + ' : ' + k + ' ne connecte pas d abord (data-connecter « ' + b.dataset.connecter + ' »)');
       if (quoi === 'connecter' && !/Connects your wallet first/.test(b.title)) ko.push(nom + ' : ' + k + ' ne dit pas qu il connecte (« ' + b.title + ' »)');
@@ -460,7 +462,10 @@ async function verifierRaisons(PC, { app = APP, section = null } = {}) {
 function verifierPalette() {
   const ko = [];
   const e = entreesCommandes(C.COMMANDES);
-  for (const c of C.COMMANDES) if (!e.some((x) => x.cle === c.cle)) ko.push('palette sans ' + c.cle);
+  /* 2026-11-19 (Phil): duels and tasks are retired — their typed commands are still understood, but the palette no longer lists them */
+  const RETIREES = ['duel', 'post_task'];
+  for (const c of C.COMMANDES) if (!RETIREES.includes(c.cle) && !e.some((x) => x.cle === c.cle)) ko.push('palette sans ' + c.cle);
+  for (const k of RETIREES) if (e.some((x) => x.cle === k)) ko.push('palette liste encore ' + k);
   for (const m of ['spin', 'settle spin']) if (!e.some((x) => x.modele === m)) ko.push('palette sans « ' + m + ' »');
   for (const p of C.PRECOMMANDES) { const a = C.analyserCommande(PHRASE(p)); if (!a.ok) ko.push('puce ' + p.cle + ' non comprise'); }
   /* 2026-11-19 : the loop connects a wallet-needing chip first (bcConnecterAvant), then « direct » sends, the rest WRITES its model */
@@ -587,7 +592,7 @@ const MUTANTS = [
   /* 2026-11-19 : the R mutants rewritten to the new rule (the anchors they had are gone with the grey state) */
   ['R', 'un bouton sans wallet grise de nouveau (le code d avant)', 'section', "  b.disabled = false;\n", "  b.disabled = !!e.connecter;\n"],
   ['R', 'Spin sans wallet ne connecte plus d abord', 'module', "    if (!ctx.compte) return etat({ connecter: true, note: 'Connects your wallet first.' });\n", "\n"],
-  ['R', 'duels fermes non dits', 'module', "    if (!ctx.duels.ouverts) return etat(", "    if (false) return etat("],
+  ['R', 'le bouton Duels revient dans Play', 'module', "'roll', 'roll_x5', 'game', 'level', 'log']", "'roll', 'roll_x5', 'duel', 'game', 'level', 'log']"],
   ['R', 'une ligne non cliquable revient sous un groupe', 'section', "    else if (p && !p.hidden) { p.textContent = ''; p.hidden = true; }\n", "    else if (p) { p.textContent = 'x'; p.hidden = false; }\n"],
   ['R', 'Settle my spin cache quand il est reglable', 'module', "if (!s.contrat || !ctx.compte || (!reglable && !enAttente)) return", "if (true) return"],
   /* 2026-10-25 (revue) : les trois phrases fausses trouvees, remises une a une */

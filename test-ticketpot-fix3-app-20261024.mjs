@@ -108,14 +108,15 @@ async function scenariosR(app) {
     const txt = m.el['#jourTicketTxt'].textContent;
     R['R1:detail'] = m.appels.length + ' envois, delais ' + m.minuteurs.map((x) => x.ms).join(',') + ' | ' + txt;
     return m.appels.length === 6 && m.minuteurs.map((x) => x.ms).join() === '8000,16000,24000,32000,40000'
-      && /Last trade: not counted to open today's tasks yet \(the server tries again for up to 48 h\) — the time of block 500 was not read\.$/.test(txt) && !/send it again/.test(txt) && m.api.note() === txt.slice(txt.indexOf(' Last trade'));
+      /* 2026-11-19 (Phil): tasks are removed — the 5 re-sends stay, the page says nothing about the trade's day credit */
+      && !/Last trade|tasks|send it again/.test(txt) && m.api.note() === '';
   });
   await essai('R2-trop-vieux-dit', async () => {
     const m = monterPaye(app, [{ status: 200, corps: { ok: true, externe: true, ticket: { ok: false, etat: 'TROP_VIEUX', pourquoi: 'this transaction is more than 48 h old (block 9, 2026-10-20 10:00 UTC): it no longer earns a day ticket' } } }]);
     m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
     const txt = m.el['#jourTicketTxt'].textContent;
     R['R2:detail'] = txt;
-    return m.appels.length === 1 && m.minuteurs.length === 0 && /Last trade: does not open tasks — this transaction is more than 48 h old/.test(txt);
+    return m.appels.length === 1 && m.minuteurs.length === 0 && !/Last trade|tasks/.test(txt); /* 2026-11-19: no note */
   });
   await essai('R3-credite-pas-de-note', async () => {
     const m = monterPaye(app, [{ status: 202, corps: { ok: true, externe: true, ticket: NL } }, { status: 200, corps: { ok: true, deja: true, ticket: { ok: true, etat: 'CREDITE', jourId: 'J2026-10-28' } } }]);
@@ -288,9 +289,13 @@ async function mutant(nom, src, de, vers, scen, rougit) {
 }
 await mutant('app : pot vide propose (veille)', APP, '    if (!(resteDe(x) > 0n)) continue;\n', '', scenariosF, 'F1-owner-veille-vide-ouverte');
 await mutant('app : reste illisible compte', APP, 'try { return BigInt(x.reste); } catch (_) { return 0n; }', 'try { return BigInt(x.reste); } catch (_) { return 1n; }', scenariosF, 'F5-reste-illisible');
-await mutant('app : ticket jamais dit', APP, '        if (tk) direTicketPaye(tk, hash);\n', '', scenariosR, 'R2-trop-vieux-dit');
+/* 2026-11-19: the note is retired; the witness now puts it back (the early return removed) and R2 must turn red */
+await mutant('app : la note des taches revient', APP, '  if (TACHES_RETIREES) return;\n', '', scenariosR, 'R2-trop-vieux-dit');
 await mutant('app : NON_LU renvoye 3 fois', APP, 'essai < (chaine ? 5 : 3)', 'essai < 3', scenariosR, 'R1-non-lu-5-renvois-puis-note');
-await mutant('app : credite n efface pas la note', APP, "if (tk.ok === true || tk.etat === 'CREDITE') { ticketPayeNote = null; if (span) span.remove(); return; }", '', scenariosR, 'R3-credite-pas-de-note');
+{ /* 2026-11-19: with the note retired, this witness puts the note back AND removes the credited clear-up: R3 must turn red */
+  const a = APP.indexOf('  if (TACHES_RETIREES) return;\n'), cr = "if (tk.ok === true || tk.etat === 'CREDITE') { ticketPayeNote = null; if (span) span.remove(); return; }", b = APP.indexOf(cr, a);
+  const de = a > 0 && b > a ? APP.slice(a, b + cr.length) : '\u0000absent';
+  await mutant('app : credite n efface pas la note', APP, de, de.replace('  if (TACHES_RETIREES) return;\n', '').replace(cr, ''), scenariosR, 'R3-credite-pas-de-note'); }
 await mutant('app : P.jours non passe', APP, 'sharesDay, sharesWeek, jours,', 'sharesDay, sharesWeek,', (s) => scenariosC(s), 'C2-brain-close-J-2');
 await mutant('app : parts des jours fermes non lues', APP, 'if (j.ferme === true && reste !== 0n) {', 'if (false) {', (s) => scenariosC(s), 'C3-brain-sign-semaine-du-dimanche');
 await mutant('app : parts lues pour un pot vide', APP, 'if (j.ferme === true && reste !== 0n) {', 'if (j.ferme === true) {', (s) => scenariosC(s), 'C1-jours-et-parts-lus');

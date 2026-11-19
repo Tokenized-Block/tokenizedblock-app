@@ -13,6 +13,7 @@
  * ⛔ `live` = la reponse de /api/tirage (mode du tirage, pot des rolls lu par le serveur), ou null : non lu -> « not read », jamais 0.
  * ⛔ Les risques disent la STRUCTURE (qui signe, d ou vient le hasard, ce que le contrat permet), jamais l intention de quiconque. */
 import { HOOK_7030, HOOK_7030_PPM, HOOKS_PAIENT_DEJA_A6CF } from './tokenomics.js';
+import { V3_LIVE } from './v3-live.js';
 import { FRAIS_OUVERTURE_WEI, CREATE_FEE_WEI_FLOOR, displayShort } from './frais-creation.js';
 import { FRAIS_INTERFACE_BPS } from './echange.js';
 import { PALIERS } from './frais-degressif.js';
@@ -350,17 +351,12 @@ export function rendre(C, live) {
      *   The page used to list it twice ("Roll pass" here + a price-less "Week pass" in the Game card). */
     ligne('Week pass', usdc(ro.passPrice),
       'From the BlockRolls contract: ' + ro.passRolls + ' rolls to use within ' + heures(ro.passWindow) + ' and one entry per wallet in that UTC day\'s pass pot (a second pass the same day adds to the pot but not a second entry); ' + pctBps(partPot) + ' of the price goes to that pot, ' + pctBps(partDev) + ' to TokenizedBlock. '
-      + 'From our server, once it reads the purchase on Base: the day credit that opens tasks, every day for ' + jours(ti.joursPassSemaine * 86400) + ', and ' + ti.bonusPassSemaine + ' bonus entries in that week\'s older pot, TicketPot (once per wallet per week; a second pass the same week adds none). It is not play for the holders vault.'),
+      + (V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.')),
     ligne('Skin', usdc(sk.mintUsdc),
       (pk ? 'Paid through the TBLOCK payment router, like TAM art: ' + pctBps(pk.skinDevBps) + ' (' + usdc(sk.mintUsdc * pk.skinDevBps / 10000n) + ') stays USDC for TokenizedBlock, the rest buys TBLOCK, all of it for the holders vault. ' : 'All of it to TokenizedBlock. ')
       + 'On a resale (fixed price or auction), the contract takes ' + pctBps(sk.venteBps) + ' of each sale; the seller gets the rest.' + (pk ? ' Skins bought earlier stay yours, each on its own contract and market.' : '')
-      + (pk && pk.skinJoue === false ? ' A skin mint does not count as play for the holders vault or the monthly lock rewards.' : '')),
-    ligne('Mission reward', pctBps(mi.feeBps),
-      'Doer ' + pctBps(mi.faiseurBps) + ' · community reward wallet ' + pctBps(mi.reserveBps) + ' (a wallet TokenizedBlock holds, not a contract) · TokenizedBlock ' + pctBps(mi.devBps)
-      + (mi.createurBps > 0n ? ' · creator ' + pctBps(mi.createurBps) : '') + ' of each reward.'),
-    ligne('Duel', pctBps(C.duels.poolBps + C.duels.devBps) + ' of the pot',
-      'Both players stake the same. A decided duel pays ' + pctBps(C.duels.gagnantBps) + ' of the pot to the winner, ' + pctBps(C.duels.poolBps) + ' to the reward pool wallet (an ordinary wallet, not a contract: what it pays out is decided by whoever holds it, not by code) and '
-      + pctBps(C.duels.devBps) + ' to TokenizedBlock (plus rounding dust). A tie settled in its window refunds both, no fee.'),
+      + (pk && pk.skinJoue === false ? (V3_LIVE ? ' A skin mint counts as play for the holders vault this week.' : ' A skin mint does not count as play for the holders vault today.') : '')),
+    /* 2026-11-19 (Phil): the Mission reward and Duel rows are removed — missions and duels are gone from the app */
     ligne('Slots spin', usdc(C.slots.spinPrice),
       pctBps(C.slots.potShareBps) + ' goes to the slots prize pot, the rest to TokenizedBlock'
       + (C.slots.devRouteur ? ' (' + usdc(C.slots.spinPrice - C.slots.spinPrice * C.slots.potShareBps / 10000n) + ' a spin), paid out in batches of ' + usdc(C.slots.devRouteur.min) + ' to ' + usdc(C.slots.devRouteur.max)
@@ -376,7 +372,7 @@ export function rendre(C, live) {
     /* 2026-11-12: the hearts of the pack (BlockLikesV2): a dollar price at the contract's kept price, a hold LOCKED, not in the wallet */
     pk ? ligne('Heart (+1)', usdE18(pk.coeur.usd) + ' of TBLOCK', 'Burned from your wallet (sent to the dead address): the TBLOCK you pay is never refunded. The TBLOCK amount is ' + usdE18(pk.coeur.usd)
       + ' at the price the hearts contract keeps: a keeper key writes it, at most ' + (pk.coeur.intervalleS === 3600 ? 'once an hour' : 'once every ' + heures(pk.coeur.intervalleS)) + ' and by at most ' + pctBps(pk.coeur.pasBps) + ' a write, within fixed bounds. '
-      + 'A heart needs ' + usdE18(pk.coeur.garde) + ' of TBLOCK locked (at that price); paying never touches the lock. It counts as play for the holders vault and the monthly lock rewards.')
+      + 'A heart needs ' + usdE18(pk.coeur.garde) + ' of TBLOCK locked (at that price); paying never touches the lock. It counts as play for the holders vault.')
       : ligne('Heart (+1)', fmtTb(C.coeur.prix) + ' TBLOCK', 'Sent to the dead address (burned): the TBLOCK you pay is never refunded. '
       + (C.coeur.rabaisBps != null ? 'Separately, after each week the holders vault may pay that week\'s heart players a share of its free TBLOCK: each player at most ' + pctBps(C.coeur.rabaisBps)
         /* game374 review (TBlockVault.sol owed): the share AND the top player's bonus are each capped at spent * REBATE_BPS */
@@ -404,14 +400,10 @@ export function rendre(C, live) {
     ligne('TBLOCK lock', 'no fee', 'You lock your own TBLOCK for ' + jours(C.lock.appMinS != null ? C.lock.appMinS : C.lock.minS)
       + (C.lock.appMaxS != null ? ' to ' + jours(C.lock.appMaxS) + ' in the app (the contract itself accepts up to ' + jours(C.lock.contratMaxS) + ')' : '')
       + '. While the lock is active (its date ahead, no exit requested), our server counts community points from its on-chain events. ' + esc(REGLE_POINTS)
-      + (pk ? ' Monthly lock rewards: the app enrolls the lock in the same batch. Each ' + decimal(pk.recompenses.moisS, 86400n, 2) + '-day month pays the enrolled locks that cover it whole — ' + pk.recompenses.minJours + ' days minimum to be sure of one — and only their holders who played in it (' + (pk.skinJoue === false ? 'a heart or a TAM art mint' : 'a heart, a TAM art mint or a skin mint') + '): at its close, '
-        + pctBps(pk.recompenses.rewardBps) + ' of what the rewards contract holds unassigned, capped, shared by TBLOCK locked × the same commitment bands as the points; claimable for ' + pk.recompenses.fenetreMois + ' months after the close. '
-        + 'What it pays is what was deposited into it (wtCOIN or TBLOCK); no rate is promised.' : '')
+      /* 2026-11-19 (Phil): the monthly lock rewards are no longer shown — only the weekly holders vault */
       + ' Leaving takes two steps (see Risks).'),
-    /* 2026-11-19 (Phil: "there is still the mention of ticket"): the server's day credit (unchanged) is said by what it does: it opens tasks */
-    ligne('Day credit for tasks', 'no entry fee', 'Reach $' + ti.seuilUsd + ' of verified volume in a UTC day (trades, or rolls and the Week pass) and that day\'s tasks open to you; the day is also 1 entry in that week\'s older pot (TicketPot). '
-      + 'It costs nothing extra; the trades or rolls that make the volume pay their own fees. It is not play for the holders vault.'),
-  ]) + (mi.deploye ? '' : pasDeploye('Missions: nothing can be posted or paid yet.')));
+    /* 2026-11-19 (Phil): the "Day credit for tasks" row is removed — tasks and the older pot (TicketPot) are gone from the app */
+  ]));
 
   const jeux = carte('Game', 'Prizes, and what is real today', table([
     ligne('Roll prizes', usdc([0n, 0n, ro.prize2, ro.prize3, ro.prize4][ro.minScore] ?? ro.prize5) + ' – ' + usdc(ro.prize5),
@@ -423,21 +415,13 @@ export function rendre(C, live) {
       potLu ? 'Read from the contract by our server' + (live.rolls.potLu ? ' at ' + esc(String(live.rolls.potLu).replace('T', ' ').slice(0, 16)) + ' UTC' : '') + '. It can be empty.'
         : 'The pot was not read just now. It can be empty.'),
     ligne('Pass pot', usdc(passPot) + ' per pass', 'The whole pot of a UTC day goes to one pass buyer of that day (one entry per wallet), drawn from a later block.'),
-    ligne('Week\'s reward pot', potSemLu ? usdc(BigInt(potSemBrut)) : '—',
-      'A day with tasks open = 1 entry in this week\'s older pot. This pot is the TicketPot pot of the week\'s last day'
-      + (potSemLu ? ' (' + esc(String(ps.jourId).slice(1)) + ')' : '') + ': the contract refuses deposits before that day. On that day anyone can deposit USDC into it (TokenizedBlock does so by hand) or roll an earlier day\'s unclaimed leftovers into it. Nothing fills it automatically, and no amount is promised. '
-      + 'After the week ends (UTC), the pot is split by entries: each share is paid only when TokenizedBlock\'s verifier signs it and the holder (or anyone) claims it within '
-      + jours(tpr.graceS) + '; what is not claimed can then be rolled into a later day\'s pot. '
-      + (potSemLu ? 'Read from the TicketPot contract by our server (pot of ' + esc(String(ps.jourId).slice(1)) + ', the week\'s last day).' : 'The week\'s pot was not read just now.')),
-    ligne('Skin and tasks', jours(ti.joursPassSkin * 86400), 'Minting a skin opens the tasks of the day it is minted. It is not play for the holders vault: the skin counts from the new holders vault, planned to start the week of 2 December.'),
-  ]) + '<p class="note">BlockRolls contract: ' + (deploye(ro.adresse) ? lienBase(ro.adresse) + ' (it has no withdraw function: USDC leaves only through a winning settle or a day draw; who can change the prizes is under Risks).' : 'coming soon.') + '</p>'
-    + (C.ticketpot.deploye ? '' : pasDeploye('The week\'s reward pot, shared by entries.'))
-    + (C.duels.deploye ? '' : pasDeploye('Duels.')));
+    /* 2026-11-19 (Phil): the week's reward pot (TicketPot) and "Skin and tasks" rows are removed */
+  ]) + '<p class="note">BlockRolls contract: ' + (deploye(ro.adresse) ? lienBase(ro.adresse) + ' (it has no withdraw function: USDC leaves only through a winning settle or a day draw; who can change the prizes is under Risks).' : 'not on Base yet.') + '</p>');
 
   const slotsEv = C.slots.esperance;
   const risques = carte('Risks', 'Read this before you sign', '<ul class="risques">'
     + '<li><b>No custody for your main wallet.</b> It signs every transaction you make in the app; a brain or a batch only prepares the calls, which your wallet shows before you sign. Our server never holds your keys. '
-      + 'The server code has room for keys of its own: a game keeper that settles slot spins, winning rolls and joined duels, and closes and draws the pass day (' + gardien + '), and a missions verifier that signs mission completions. Neither can move your wallet, but mission payouts depend on the verifier\'s signature.</li>'
+      + 'The server code has room for keys of its own: a game keeper that settles slot spins and winning rolls, and closes and draws the pass day (' + gardien + '). It cannot move your wallet.</li>'
     + '<li><b>The fly trader signs on its own.</b> If you fund the fly (its own page, fly-brain.html), it gets its own wallet, whose key is kept unencrypted in this browser only. That key signs the fly\'s trades with no wallet preview. It can spend only what its wallet holds (the budget and gas you sent). Its caps are enforced by this site\'s page code, not by a contract, so you trust the site\'s code with that budget. '
       + 'Stop halts its trading from this page; Withdraw all sends what the fly wallet holds (stocks as stocks, USDC, ETH) back to the wallet that funded it. Both work only from this browser while it still holds the fly\'s key and a little ETH for gas; if this browser\'s data is cleared without exporting the key, or the key is taken from this browser, they cannot help. Your real protection is a small budget. The money can be lost.</li>'
     + '<li><b>' + (E.meilleur.num < E.meilleur.den * ro.rollPrice ? 'Rolls lose on average.' : 'Rolls can win on average with the best guess — check the numbers.') + '</b> A ' + usdc(ro.rollPrice) + ' roll pays back ' + evU + ' USDC on average with a random guess (' + pctFrac(E.uniforme.num, E.uniforme.den * ro.rollPrice) + ' of its price), and at most '
@@ -455,8 +439,7 @@ export function rendre(C, live) {
     + '<li><b>The day-pass draw can be re-armed.</b> After a UTC day ends, anyone can close it, which picks a draw block; the draw must then be made within ' + ro.fenetreBlocs
       + ' blocks after that block. If nobody draws in time, the day can be closed again on a new block. A buyer who sees that the hash does not pick them can wait and close again until it does, unless someone else draws in time. '
       + 'With a connected wallet, anyone can close and draw yesterday\'s pass pot from the Game tab; older days are not offered there and can only be drawn by calling the contract directly. ' + gardienTirage + '</li>'
-    /* 2026-10-24 (audit rolls-duels, BlockDuels.sol settle / refundExpired + PoC test_V_DuelEV ; v2 : BlockDuelsV2.settleDefault) */
-    + duelsRisque(C.duels, live)
+    /* 2026-11-19 (Phil): duels are removed from the app — duelsRisque stays exported for its tests, no longer on the page */
     + '<li><b>Where the luck comes from.</b> Faces come from the hash of a Base block, which the Base sequencer produces. The sequencer chooses what goes into each block, so it could in principle steer a block\'s hash; the game trusts it not to. There is no extra randomness source, said rather than hidden.</li>'
     + '<li><b>Launchpad tokens that tax resale.</b> Some third-party launchpad pools on Base use a hook that charges sellers. We measured hooks reporting taxBps() = ' + MESURE_LAUNCHPAD.taxBps
       + ': a wallet not on the hook\'s list that bought and then sold everything got back about ' + decimal(MESURE_LAUNCHPAD.rendusWei * 100n, MESURE_LAUNCHPAD.payeWei, 2) + '% of the ETH it paid, in a test on a copy of the chain ('
@@ -471,17 +454,12 @@ export function rendre(C, live) {
       + ' only that dev can execute it, within ' + jours(pk.vault.fenetreS) + ' after that. A budget already reserved for an ended week (by closeEpoch) is never touched; TBLOCK not yet reserved can be taken, and until an ended week is closed, none of it is reserved. This power has not been given up. '
       + 'Anyone can also call feedContest(): at most ' + (pk.vault.feedPauseS === 86400 ? 'once a day' : 'once every ' + jours(pk.vault.feedPauseS)) + ', it moves up to ' + fmtTb(pk.vault.feedMax) + ' free TBLOCK (and no more than the contest round has room for) to the current contest round\'s pot, only after every ended week with players has been closed, and never in the last '
       + (pk.vault.feedQuietS === 86400 ? 'day' : jours(pk.vault.feedQuietS)) + ' of a week that has players. The first holders vault keeps the same kind of rule for what it still holds.</li>'
-      + '<li><b>Monthly lock rewards.</b> A guardian wallet can move reward tokens out of the rewards contract, only after a public notice of ' + heures(pk.recompenses.rescueS) + ' on chain; lockers keep claiming meanwhile, and the role can only be given up. '
-      + 'A month pays only the holders who played in it.</li>'
       + '<li><b>The hearts\' dollar price is kept by a key.</b> A keeper key writes the TBLOCK price the hearts contract uses for its dollar rules, within fixed bounds and steps; if it lags the pool, a heart and the $' + pk.vault.accessUsd + ' minimum are worth more or less than their dollar amount at the pool price.</li>'
       + '<li><b>A router payment can be refused.</b> TAM art and skin payments buy TBLOCK in the same transaction; if the pools moved past your minimum, or past the router\'s own bounds, the whole payment reverts and only gas is spent.</li>'
       : '<li><b>Holders vault.</b> ' + (cf.devs === 2 ? 'Two' : String(cf.devs)) + ' fixed dev wallets can take TBLOCK out of the vault\'s free part: one announces the amount on chain, and after ' + jours(cf.annonceS)
       + ' only that dev can execute it, within ' + jours(cf.fenetreS) + ' after that. A budget already reserved for an ended week (by closeEpoch) is never touched; TBLOCK not yet reserved can be taken, and until an ended week is closed, none of it is reserved. This power has not been given up. '
       + 'Anyone can also call feedContest(): at most ' + (cf.feedPauseS === 86400 ? 'once a day' : 'once every ' + jours(cf.feedPauseS)) + ', it moves up to ' + fmtTb(cf.feedMax) + ' free TBLOCK (and no more than the contest round has room for) to the current contest round\'s pot, only after every ended week with players has been closed, and never in the last '
       + (Number(FC.TBlockVault.FEED_QUIET) === 86400 ? 'day' : jours(Number(FC.TBlockVault.FEED_QUIET))) + ' of a week that has players.</li>')
-    + '<li><b>Who controls the week\'s reward pot.</b> TicketPot pays each ticket holder only with a signature from TokenizedBlock\'s verifier key, and that signature also sets the amount, so claims depend on that key. '
-      + 'No function lets the owner withdraw the pot: USDC leaves only through claims signed by the verifier key. That key decides who is paid and how much, and the owner can replace it after a public notice of '
-      + heures(tpr.adminDelaiS) + ' on chain. The owner or a guardian can pause claims.</li>'
     + '<li><b>The holder 0% fee is a server decision, not an on-chain right.</b> It stops if your TBLOCK falls below $' + ho.seuilUsd + ' or if our price read fails.</li>'
     + '<li><b>Locked TBLOCK cannot leave at once.</b> Requesting the withdrawal stops your points at once; you take it back ' + jours(C.lock.retraitS) + ' after the request, or at the lock date if that is later. Cancelling the request keeps the lock.</li>'
     + '<li><b>Contest votes are burned.</b> Anyone willing to burn enough votes can move a small contest.</li>'

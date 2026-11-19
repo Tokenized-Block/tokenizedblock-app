@@ -344,14 +344,14 @@ async function scenariosD3(S) {
       const m = monterPaye(S.APP, [...Array.from({ length: k }, (_, i) => NL(i > 0)), BUSY, ...Array.from({ length: 6 }, () => NL(true))]);
       m.api.signalerPaye(H1, 'swap_action'); await m.jouer();
       R['D3-' + (k + 1) + ':detail'] = m.appels.length + ' envois ' + m.minuteurs.map((x) => x.ms).join(',') + ' | ' + derniereNote(m);
-      return m.appels.length === 6 && m.minuteurs.map((x) => x.ms).join() === '8000,16000,24000,32000,40000' && /Last trade: not counted to open today's tasks yet \(the server tries again for up to 48 h\)/.test(derniereNote(m));
+      return m.appels.length === 6 && m.minuteurs.map((x) => x.ms).join() === '8000,16000,24000,32000,40000' && !/Last trade|tasks/.test(derniereNote(m)); /* 2026-11-19 (Phil): tasks are removed — the re-sends go on, no note is said */
     });
   }
   await essai('D3-que-des-429-apres-non-lu-note', async () => {
     const m = monterPaye(S.APP, [NL(), ...Array.from({ length: 6 }, () => BUSY)]);
     m.api.signalerPaye(H1, 'swap_action'); await m.jouer();
     R['D3-busy:detail'] = m.appels.length + ' envois | ' + derniereNote(m);
-    return m.appels.length === 6 && /Last trade: not counted to open today's tasks yet \(the server tries again for up to 48 h\) — the server was busy at the last re-send from this page\.$/.test(derniereNote(m));
+    return m.appels.length === 6 && !/Last trade|tasks/.test(derniereNote(m)); /* 2026-11-19: no note about tasks any more */
   });
   await essai('D3-429-avant-non-lu-comme-avant', async () => {
     const m = monterPaye(S.APP, Array.from({ length: 6 }, () => BUSY));
@@ -370,17 +370,17 @@ async function scenariosD3(S) {
     m.api.lieu(H1, e); m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
     const s = e.querySelector('.ticketPayeNote');
     R['L1:detail'] = s ? s.textContent : 'aucune note au trade';
-    return !!s && /^ Tasks credit of this trade: does not open tasks — this transaction is more than 48 h old/.test(s.textContent) && derniereNote(m) === 'Your ticket — this face is yours.' && m.api.note() === '';
+    return !s && derniereNote(m) === 'Your ticket — this face is yours.' && m.api.note() === ''; /* 2026-11-19: no note at the trade's result */
   });
   await essai('L2-resultat-detache-sous-le-ticket', async () => {
     const m = monterPaye(S.APP, [TV]); const e = elem(false);
     m.api.lieu(H1, e); m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
-    return e.enfants.length === 0 && /Last trade: does not open tasks — this transaction is more than 48 h old/.test(derniereNote(m));
+    return e.enfants.length === 0 && !/Last trade|tasks/.test(derniereNote(m)); /* 2026-11-19: no note under the face either */
   });
   await essai('L3-fil-du-panneau', async () => {
     const m = monterPaye(S.APP, [TV]); const vu = [];
     m.api.lieu(H1, (t) => vu.push(t)); m.api.signalerPaye(H1, 'swap_action'); await m.jouer();
-    return vu.length === 1 && /^Tasks credit of this trade: does not open tasks/.test(vu[0]) && derniereNote(m) === 'Your ticket — this face is yours.';
+    return vu.length === 0 && derniereNote(m) === 'Your ticket — this face is yours.'; /* 2026-11-19: nothing said in the panel's thread */
   });
   /* 4e tour (D4, revue adverse scenario 2) : le credit d un AUTRE trade (H2) n efface plus la note de H1 ; le credit de H1 lui-meme, si */
   const CR = { status: 200, corps: { ok: true, externe: true, ticket: { ok: true, etat: 'CREDITE', jourId: 'J2026-10-24' } } };
@@ -390,7 +390,7 @@ async function scenariosD3(S) {
     m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
     const avant = !!e.querySelector('.ticketPayeNote');
     m.api.signalerPaye(H2, 'hook_block'); await m.jouer();
-    return avant && e.querySelectorAll('.ticketPayeNote').length === 1 && e.querySelector('.ticketPayeNote').dataset.hash === H1;
+    return !avant && e.querySelectorAll('.ticketPayeNote').length === 0; /* 2026-11-19: no note to keep or erase */
   });
   await essai('L4b-credite-meme-hash-efface', async () => {
     const m = monterPaye(S.APP, [TV, CR]); const e = elem();
@@ -398,12 +398,12 @@ async function scenariosD3(S) {
     m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
     const avant = !!e.querySelector('.ticketPayeNote');
     m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
-    return avant && !e.querySelector('.ticketPayeNote');
+    return !avant && !e.querySelector('.ticketPayeNote'); /* 2026-11-19: no note to erase */
   });
   await essai('L6-lieu-cache-sous-le-ticket', async () => {
     const m = monterPaye(S.APP, [TV]); const e = elem(true, false);
     m.api.lieu(H1, e); m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
-    return e.enfants.length === 0 && /Last trade: does not open tasks — this transaction is more than 48 h old/.test(derniereNote(m));
+    return e.enfants.length === 0 && !/Last trade|tasks/.test(derniereNote(m)); /* 2026-11-19: no note under the face either */
   });
   await essai('L5-cablage-des-appelants', async () => {
     const L = S.APP.split('\n');
@@ -523,11 +523,15 @@ await mutant('app : la serie ne s arrete jamais', 'APP', "if (issue === 'PERIMEE
 await mutant('app : 412 continue', 'APP', "if (issue === 'PERIMEE' || issue === 'SANS_REPONSE') { arret = issue; break; }", "if (issue === 'SANS_REPONSE') { arret = issue; break; }", 'D4-signer-412-arrete');
 await mutant('app : fin compte un muet comme refus', 'APP', "const nRefus = (s.refusees || []).filter((x) => x.issue === 'GARDEE' || x.issue === 'REFUSEE').length", 'const nRefus = (s.refusees || []).length', 'D4-fin-dit-muet-pas-refuse');
 await mutant('app : 429 coupe la chaine', 'APP', "chaine = nonLuVu || (!!tk && tk.etat === 'NON_LU')", "chaine = (!!tk && tk.etat === 'NON_LU')", 'D3-429-au-4e-envoi-continue');
-await mutant('app : fin de chaine muette', 'APP', 'else if (chaine && encore) direTicketPaye(', 'else if (false) direTicketPaye(', 'D3-que-des-429-apres-non-lu-note');
+/* 2026-11-19: the note is retired (direTicketPaye returns first) — this witness puts it back and D3-que-des-429-apres-non-lu-note must turn red */
+await mutant('app : fin de chaine muette (la note revient)', 'APP', '  if (TACHES_RETIREES) return;\n', '', 'D3-que-des-429-apres-non-lu-note');
 await mutant('app : panne reseau coupe la chaine', 'APP', '.catch(() => {\n        if (!nonLuVu) return;', '.catch(() => {\n        return;', 'D3-reseau-dans-la-chaine');
-await mutant('app : note jamais au trade', 'APP', "else if (lieuVisible && typeof ou.append === 'function') {", 'else if (false) {', 'L1-note-au-resultat-du-trade');
-await mutant('app : lieu cache accepte', 'APP', "ou.isConnected !== false && ou.offsetParent !== null &&", 'ou.isConnected !== false &&', 'L6-lieu-cache-sous-le-ticket');
-await mutant('app : note sans son hash', 'APP', "x.dataset && x.dataset.hash === h) || null", "true) || null", 'L4-credite-autre-hash-garde-la-note');
+/* 2026-11-19: the note is retired (direTicketPaye returns first) — this witness puts it back and L1-note-au-resultat-du-trade must turn red */
+await mutant('app : note jamais au trade (la note revient)', 'APP', '  if (TACHES_RETIREES) return;\n', '', 'L1-note-au-resultat-du-trade');
+/* 2026-11-19: the note is retired (direTicketPaye returns first) — this witness puts it back and L6-lieu-cache-sous-le-ticket must turn red */
+await mutant('app : lieu cache accepte (la note revient)', 'APP', '  if (TACHES_RETIREES) return;\n', '', 'L6-lieu-cache-sous-le-ticket');
+/* 2026-11-19: the note is retired (direTicketPaye returns first) — this witness puts it back and L4-credite-autre-hash-garde-la-note must turn red */
+await mutant('app : note sans son hash (la note revient)', 'APP', '  if (TACHES_RETIREES) return;\n', '', 'L4-credite-autre-hash-garde-la-note');
 await mutant('app : achat USDC sans lieu', 'APP', 'lieuTicketPaye(lot.hash, note);', '', 'L5-cablage-des-appelants');
 await mutant('attester : reseau continue', 'ATT', "(code ? 'answer ' + code : 'no answer'))); break;", "(code ? 'answer ' + code : 'no answer')));", 'D4-attester-reseau-arrete');
 await mutant('serveur : pas de 412', 'SRV', "if (servie && String(servie.digest || '').toLowerCase() !== String(p.digest).toLowerCase() && verifierSignaturePart(", 'if (false && verifierSignaturePart(', 'D1a-perime-412-arret-rien-note-tout-repropose');

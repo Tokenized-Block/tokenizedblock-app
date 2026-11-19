@@ -97,15 +97,18 @@ ok(/import \{ BLOCKROLLS_DEPLOIEMENT as BR_FICHE \} from '\.\/blockrolls-deploie
 const BR = (await import(pathToFileURL(path.join(ICI, 'blockrolls-deploiement.js')).href)).BLOCKROLLS_DEPLOIEMENT;
 const tp = HV.textePassSemaine({ prix: '10.00', rolls: BR.constructeur.passRolls, fenetreS: BR.constructeur.passWindow });
 ok(tp.tuile === BR.constructeur.passRolls + ' rolls for ' + BR.constructeur.passWindow / 3600 + ' h', 'pass tile from the sheet: "' + tp.tuile + '"');
-ok(/^Week pass 10\.00 USDC, on the BlockRolls contract: 30 rolls for 24 h and an entry in that day's pass draw\. The server also reads the purchase: for 7 UTC days it is the day credit that opens tasks, and it adds 3 entries in this week's older pot \(TicketPot\)\. It is not play for the holders vault\.$/.test(tp.long),
-  'pass text: on-chain part, server part, and "not play for the holders vault"');
+/* 2026-11-19 (later): tasks and the older pot are removed — the pass text says the contract's part, then when it counts for the vault */
+/* 2026-11-19 (Phil: no date): the vault part comes from PASS_VAULT, which flips with the V3 switch (v3-live.js) */
+ok(/^Week pass 10\.00 USDC, on the BlockRolls contract: 30 rolls for 24 h and an entry in that day's pass draw\. /.test(tp.long) && tp.long.endsWith(HV.PASS_VAULT)
+  && tp.serveur === '' && !/tasks|TicketPot|older pot|December/.test(tp.long),
+  'pass text: on-chain part, then what the holders vault counts (no date) — no tasks, no older pot');
 ok(!/ticket/i.test(tp.long.replace(/TicketPot/g, '')) && HV.textePassSemaine({}).tuile === 'rolls for the pass window', 'pass text: no "ticket"; an unread window is not invented');
-ok(/tp7\.serveur \+ ' It is not play for the holders vault\. '/.test(app), 'the pass confirmation says it is not play for the holders vault');
+ok(/\+ HV\.PASS_VAULT \+ ' '/.test(app) && !/tp7\.serveur/.test(app), 'the pass confirmation says when it counts for the holders vault (HV.PASS_VAULT), no server part');
 const nul = HV.jeuVaultLignes({ wallet: null, fmt });
 ok(/To count: lock the TBLOCK a heart asks for, then give a heart or buy a TAM art in the app\./.test(nul.jeu) && nul.tuileTxt === 'lock, then a heart or TAM art', 'no wallet: the tile and line say how to become eligible');
 const cp = lire(path.join(ICI, 'commandes-panel.js'));
-ok(/'game {35}the Game: your play this week for the holders vault, whether today’s tasks are open, the last rolls'/.test(cp), 'help line `game` (commandes-panel.js): holders vault + tasks, no ticket');
-ok(/'wallet \[address\] {23}what a wallet holds: ETH, USDC, stocks, blocks, whether today’s tasks are open, rolls waiting/.test(cp), 'help line `wallet` (commandes-panel.js): no ticket');
+ok(/'game {35}the Game: your play this week for the holders vault and your last rolls'/.test(cp), 'help line `game` (commandes-panel.js): holders vault + last rolls, no tasks, no ticket');
+ok(/'wallet \[address\] {23}what a wallet holds: ETH, USDC, stocks, blocks, rolls waiting/.test(cp) && !/today’s tasks/.test(cp), 'help line `wallet` (commandes-panel.js): no tasks, no ticket');
 /* the sweep: every quoted / tag string that says "ticket", comments removed — only the TicketPot contract name and selectors may stay */
 const vis = (src) => { const t = src.replace(/<!--[\s\S]*?-->/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' '); return (t.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|>[^<>\n]*</g) || [])
   /* one exception, the TRADE form's "ticket" inside bcProposerSwap, pinned byte for byte by test-wallet-swap-20261025 (rule D) */

@@ -28,7 +28,8 @@ vu(JSON.stringify(ids) === JSON.stringify(['slotsSpin', 'slotsRegler', 'slotsAcc
 vu(['slotsSpin', 'slotsRegler', 'slotsAccepter'].every((id) => new RegExp('<button[^>]*\\bid="' + id + '"[^>]*\\bhidden\\b').test(carte)), 'Spin / Settle / Accept des Slots : caches dans le HTML');
 vu(ids.filter((id) => !new RegExp('<button[^>]*\\bid="' + id + '"[^>]*\\bhidden\\b').test(carte)).join() === 'jourRoll,jourActions,jourSkin', 'sans contrat ni wallet, 3 boutons visibles : Roll, Trade stocks, Skin (+ le lien Buy TBLOCK, ci-dessous)');
 /* ui-378 (Phil 2026-11-12) : « Trade UNIT » remplace par un LIEN vers la page BaseStonk de TBLOCK (test-games-tblock-378-20261112.mjs le detaille) */
-vu(carte.includes('<a class="bouton sec" id="jourTblock" href="https://basestonk.io/tokens/0xb200000000000000000000ba9bf8330307f8830e" target="_blank" rel="noopener"') && carte.includes('>Buy TBLOCK on BaseStonk') && !/jourUnit|Trade UNIT/.test(carte), 'Buy TBLOCK (BaseStonk) a la place de Trade UNIT');
+/* 2026-11-19 (Phil): an in-app "Buy TBLOCK" (holders.html) in place of the BaseStonk link */
+vu(carte.includes('<a class="bouton sec" id="jourTblock" href="holders.html"') && carte.includes('>Buy TBLOCK</a>') && !/BaseStonk/.test(carte) && !/jourUnit|Trade UNIT/.test(carte), 'Buy TBLOCK (holders.html) a la place de Trade UNIT');
 vu(/<button[^>]*\bid="jourFermerPot"[^>]*\bhidden\b/.test(carte), 'Close the pot : cache dans le HTML');
 vu(/<button[^>]*\bid="jourReclamerPot"[^>]*\bhidden\b/.test(carte), 'Claim my share : cache dans le HTML (sans signature, pas de bouton)');
 vu(/<button[^>]*\bid="jourFondPot"[^>]*\bhidden\b/.test(carte), 'Add to today\'s pot : cache dans le HTML');

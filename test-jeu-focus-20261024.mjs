@@ -288,7 +288,8 @@ S.DUEL = async (t) => {
   const app2 = monter(t, { garde: 'skinCarte' });
   app2.ouvrirDuel(null);
   await app2.vider();
-  return { ok: montrees(app).join() === 'duelsCarte' && app.dom.el('duelsCarte').offsetParent !== null && montrees(app2).join() === 'tirCarte', a: montrees(app), b: montrees(app2) };
+  /* 2026-11-19 (Phil: "retire duels"): the Duels card is NEVER shown, even with a served contract and an explicit open */
+  return { ok: !montrees(app).includes('duelsCarte') && !montrees(app2).includes('duelsCarte') && montrees(app).length === 1 && montrees(app2).length === 1, a: montrees(app), b: montrees(app2) };
 };
 S.LIEN = async (t) => {
   const app = monter(t, { garde: 'skinCarte' });
@@ -444,7 +445,9 @@ const MUTANTS = [
   /* 2026-11-19: missions removed — the mutant puts the old opening back (drops the early stop); POST_TASK must turn red */
   ['POST_TASK', 'post task rouvre les missions', "  bcEtape(m, 'Tasks are switched off in this app for now: nothing was prepared and nothing was posted.', 'non'); return;\n", ''],
   ['OPEN_TAB', 'Open the Game tab contourne montrerJeu', "() => { allerA('missions'); montrerJeu('tirCarte', 'rollsRegler'); }", "() => allerA('missions')"],
-  ['DUEL', 'Open a challenge / la marque contourne montrerJeu', "  montrerJeu('duelsCarte', null, { defiler: false });\n  void peindreDuels()", '  void peindreDuels()'],
+  /* 2026-11-19: duels retired — the old "Open a challenge bypasses montrerJeu" mutant became equivalent (no card can show); the witness
+   *   now puts duels back in the painter, and the DUEL scenario (never shown) must turn red */
+  ['DUEL', 'les duels reviennent (ouvrirDuel ne les retire plus)', "  const DUELS_RETIRES = true; /* 2026-11-19 (Phil): duels are retired — the Game opens, no Duels card */", "  const DUELS_RETIRES = false;"],
   ['LIEN', 'le lien #game/<jeu> contourne montrerJeu', "allerA('missions'); montrerJeu(l[0], l[1]); return true; }", "allerA('missions'); return true; }"],
   ['LIEN', 'le hashchange ignore #game/<jeu>', "  if (h === 'game' || h === 'missions') allerA('missions');\n  ouvrirJeuDuLien(h);\n", "  if (h === 'game' || h === 'missions') allerA('missions');\n"],
   ['PEINTRES', 'le peintre des Slots ne repose plus le choix', "  const bd = document.querySelector('.jeuBandeau'); if (bd) bd.dataset.slots = on ? '1' : '0';\n  /* UN JEU A LA FOIS : la tuile vient d apparaitre ou de partir — le choix est repose (retombe sur tirCarte sans elle) */\n  try { peindreChoixJeu(); } catch (_) { /* hors de la page (banc) */ }\n",

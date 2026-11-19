@@ -58,9 +58,10 @@ async function jeu(dir, dire) {
     const ex = (l.match(/e\.g\. ([^—]+?)(?:\s—|$)/) || [])[1];
     if (ex && !/…/.test(ex)) dire(a(ex.trim()).ok === true, 'A l exemple de l aide est accepte : ' + ex.trim());
   }
-  dire(/roll · roll x5 · roll x10/.test(C.AIDE_COMMANDES.join('\n')) && /0\.50 USDC a roll/.test(C.AIDE_COMMANDES.join('\n')) && /^game\b/m.test(C.AIDE_COMMANDES.join('\n')) && /post task <reward> <players> <hold>/.test(C.AIDE_COMMANDES.join('\n')),
-    'A l aide nomme game, roll (0,50 USDC, 10 au plus) et post task');
-  dire(['game', 'roll', 'roll_x5', 'post_task'].every((k) => C.PRECOMMANDES.some((p) => p.cle === k && a(p.modele).ok === true)), 'A les pre-commandes game, roll, roll x5, post task existent et sont acceptees');
+  dire(/roll · roll x5 · roll x10/.test(C.AIDE_COMMANDES.join('\n')) && /0\.50 USDC a roll/.test(C.AIDE_COMMANDES.join('\n')) && /^game\b/m.test(C.AIDE_COMMANDES.join('\n')) && !/post task/.test(C.AIDE_COMMANDES.join('\n')),
+    'A l aide nomme game, roll (0,50 USDC, 10 au plus) — plus post task (2026-11-19 : les taches sont retirees)');
+  dire(['game', 'roll', 'roll_x5'].every((k) => C.PRECOMMANDES.some((p) => p.cle === k && a(p.modele).ok === true)) && !C.PRECOMMANDES.some((p) => p.cle === 'post_task')
+    && a('post task 100 10 10').ok === true, 'A les pre-commandes game, roll, roll x5 existent et sont acceptees ; plus de puce post task (la commande tapee reste comprise)');
   const pS = C.PRECOMMANDES.find((p) => p.cle === 'send');
   dire(pS && pS.aCompleter === true && a(pS.modele).ok === false && a(pS.modele.replace(/0x$/, A)).ok === true, 'A la pre-commande « send » est INCOMPLETE expres : refusee telle quelle, acceptee une fois l adresse collee');
   dire(C.enUnitesBrutes('5,5', 6) === 5500000n && C.enUnitesBrutes('0.01', 8) === 1000000n && C.enUnitesBrutes('1', 18) === 10n ** 18n, 'A unites brutes : 5,5 USDC = 5 500 000 ; 0.01 action (8 decimales) = 1 000 000');

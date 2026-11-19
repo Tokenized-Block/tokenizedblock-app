@@ -116,25 +116,27 @@ ok(J.etatJeuAgent({ tirage }).moi === null && J.etatJeuAgent({ tirage: null }).e
 
 console.log('— B. le protocole (hors reseau)');
 let appels = 0;
-const deps = { version: 'test', outils: Object.fromEntries(['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle', 'tblock_plan_task', 'tblock_missions'].map((k) => [k, async (a) => { appels += 1; return { ok: true, etat: 'PRET', vu: a }; }])) };
+/* 2026-11-19 (Phil): tblock_missions is removed (missions are gone) — 4 Game tools, 11 in all */
+const deps = { version: 'test', outils: Object.fromEntries(['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle', 'tblock_plan_task'].map((k) => [k, async (a) => { appels += 1; return { ok: true, etat: 'PRET', vu: a }; }])) };
 const rq = (method, params, id = 1) => M.traiterMcp({ jsonrpc: '2.0', id, method, params }, deps);
 const tl = (await rq('tools/list')).result.tools;
-const jeu = tl.filter((t) => ['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle', 'tblock_plan_task', 'tblock_missions'].includes(t.name));
-ok(tl.length === 12 && jeu.length === 5 && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 12 outils, les 5 du Game en lecture seule');
+const jeu = tl.filter((t) => ['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle', 'tblock_plan_task'].includes(t.name));
+ok(tl.length === 11 && jeu.length === 4 && !tl.some((t) => t.name === 'tblock_missions') && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 11 outils, les 4 du Game en lecture seule, plus de tblock_missions');
 ok(/0\.50 USDC/.test(tl.find((t) => t.name === 'tblock_plan_roll').description) && /10/.test(tl.find((t) => t.name === 'tblock_plan_roll').inputSchema.properties.rolls.pattern) && /0\.50 USDC a roll, up to 10/.test(M.MCP_INSTRUCTIONS),
   'la doc exposee dit 0,50 USDC par roll et 10 au plus (description, schema, instructions)');
 ok(!tl.some((t) => /^tblock_(send|sign|transfer|roll_now|settle_now)/.test(t.name)), 'il n existe toujours AUCUN outil qui envoie ou signe');
 appels = 0;
 for (const [nom, args, quoi] of [['tblock_plan_roll', { wallet: W, rolls: '11' }, 'rolls 11'], ['tblock_plan_roll', { wallet: W, rolls: '0' }, 'rolls 0'], ['tblock_plan_roll', { wallet: W, guess: '0,0,0,0' }, 'guess a 4 traits'],
   ['tblock_plan_roll', { wallet: '0x12' }, 'wallet tronque'], ['tblock_plan_roll', {}, 'wallet manquant'], ['tblock_plan_settle', { rollIds: 'a' }, 'rollIds non numeriques'], ['tblock_plan_settle', {}, 'rollIds manquant'],
-  ['tblock_plan_task', { block: BLOC, reward: '0', maxDone: '1', hold: '1' }, 'reward 0'], ['tblock_plan_task', { block: BLOC, reward: '1', maxDone: '100000', hold: '1' }, 'maxDone 100000'], ['tblock_game_state', { wallet: 'moi' }, 'wallet non adresse'], ['tblock_missions', { x: '1' }, 'argument inconnu']]) {
+  ['tblock_plan_task', { block: BLOC, reward: '0', maxDone: '1', hold: '1' }, 'reward 0'], ['tblock_plan_task', { block: BLOC, reward: '1', maxDone: '100000', hold: '1' }, 'maxDone 100000'], ['tblock_game_state', { wallet: 'moi' }, 'wallet non adresse'], ['tblock_game_state', { x: '1' }, 'argument inconnu']]) {
   const r = await rq('tools/call', { name: nom, arguments: args });
   ok(r.result && r.result.isError === true && r.result.structuredContent.etat === 'REFUSE', nom + ' (' + quoi + ') : refuse par le schema — ' + r.result.structuredContent.pourquoi);
 }
 ok(appels === 0, 'TEMOIN : aucun de ces refus n a appele l outil (' + appels + ')');
 const bon = await rq('tools/call', { name: 'tblock_plan_roll', arguments: { wallet: W, rolls: '10', guess: '0,4,5,7,2' } });
 ok(bon.result.isError === false && bon.result.structuredContent.vu.rolls === '10' && appels === 1, 'arguments valides (rolls 10, guess 5 traits) : l outil est appele');
-ok((await rq('tools/call', { name: 'tblock_game_state', arguments: {} })).result.isError === false && (await rq('tools/call', { name: 'tblock_missions', arguments: {} })).result.isError === false, 'tblock_game_state / tblock_missions sans argument : appeles');
+{ const absent = await rq('tools/call', { name: 'tblock_missions', arguments: {} });
+  ok((await rq('tools/call', { name: 'tblock_game_state', arguments: {} })).result.isError === false && !(absent.result && absent.result.isError === false), 'tblock_game_state sans argument : appele ; tblock_missions n existe plus (refuse)'); }
 
 console.log('— C. serveur, faux noeud local');
 const noeud = http.createServer((req, res) => {
@@ -185,8 +187,9 @@ if (demarre) {
   else {
     const pt = await mcp('tblock_plan_task', { block: BLOC, reward: '100', maxDone: '10', hold: '5' });
     ok(pt.isError === false && pt.structuredContent.etat === 'REFUSE' && pt.structuredContent.tableau === 'PAS_OUVERT' && pt.structuredContent.aSigner.length === 0, 'tblock_plan_task sans contrat : REFUSE, PAS_OUVERT, AUCUN appel');
+    /* 2026-11-19 (Phil): tblock_missions is removed from the server's MCP */
     const tm = await mcp('tblock_missions', {});
-    ok(tm.isError === false && tm.structuredContent.etat === 'REFUSE' && tm.structuredContent.tableau === 'PAS_OUVERT', 'tblock_missions sans contrat : REFUSE, PAS_OUVERT (comme /api/missions)');
+    ok(!(tm && tm.isError === false), 'tblock_missions : retire du MCP (plus de reponse PRET / REFUSE d outil)');
   }
   ok((await (await fetch(srv + '/jeu-agent.js')).text()).length > 0 && (await fetch(srv + '/jeu-agent.js')).status === 404, 'jeu-agent.js est un module SERVEUR : non servi (404) — rien a ajouter a SERVIS');
 }

@@ -141,7 +141,6 @@ The 12 tools, as `tools/list` answers today:
 | `tblock_plan_roll` | the unsigned calls for 1 to 10 BlockRolls rolls |
 | `tblock_plan_settle` | says which rolls can be settled, and the calls to do it |
 | `tblock_plan_task` | the unsigned calls that post a mission for a block |
-| `tblock_missions` | reads the Block Missions board |
 
 Clients that support MCP Apps also get a small panel inside the chat; the others read the same answer as text.
 

@@ -40,7 +40,9 @@ const regle = tranche('<div class="carte" id="regleCarte">', '</details>');
 vu(!/03 · ROLLS<\/b><p[^>]*>[^<]*Practice: no prize yet/.test(regle) && /never more than the pot holds/.test(regle), 'tuile ROLLS : plus « Practice: no prize yet », le plafond du pot est dit');
 /* Phil 2026-10-18 : le pass devient le Week pass (meme contrat, meme prix) */
 /* 2026-11-19 (Phil: "replace the ticket principle"): tile THE TICKET is gone; the same rule now lives in tile 04 (the day credit that opens tasks) */
-vu(/04 · MISSIONS<\/b><p>[^<]*today has \$10 of verified play, a skin minted or held, or a Week pass/.test(regle) && /paid rolls\), a skin minted or held, or a Week pass — the server checks it/.test(app), 'tuile MISSIONS et regle des taches : rolls payes et Week pass comptent');
+/* 2026-11-19 (Phil, later): missions are removed — no MISSIONS tile; the holders vault tile says when rolls and the Week pass count */
+/* 2026-11-19 (Phil: no date): what counts comes from PHRASE_JEUX (v3-live.js), painted into the tile's .phraseJeux span */
+vu(!/· MISSIONS<\/b>/.test(regle) && /<b>01 · THE HOLDERS VAULT<\/b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for\. <span class="phraseJeux"><\/span>/.test(regle) && !/December/.test(regle), 'plus de tuile MISSIONS ; la tuile du holders vault dit ce qui compte depuis la source unique, sans date');
 const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 vu(/what you spend in BlockRolls \(paid rolls and the Week pass/.test(srv), 'regle servie : la depense BlockRolls compte');
 /* (4) */
