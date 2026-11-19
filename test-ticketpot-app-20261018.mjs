@@ -30,8 +30,10 @@ vu(!/value="1"[^>]*>[^<]*USDC/.test(carte.replace(/<!--[\s\S]*?-->/g, '')) , 'au
 const pp = app.slice(app.indexOf('function peindrePotJour('), app.indexOf('async function fondPot()'));
 /* ⛔ 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll ») : la ligne et le fund visent le pot de la SEMAINE (dernier jour UTC). TicketPot
  *   refuse fund() d un jour futur (FutureDay) : le bouton n existe QUE ce dernier jour (servi : semaine.aujourdhui), pas ferme, avec un wallet. */
-vu(/\/\^0x\[0-9a-fA-F\]\{40\}\$\/\.test\(String\(t\.ticketpot\.contrat\)\)/.test(pp) && /const fondOk = !!\(tp && c && sem && sem\.aujourdhui === true && sem\.ferme === false\);/.test(pp)
-  && /p\.hidden = !tp; b\.hidden = !fondOk; if \(lab\) lab\.hidden = !fondOk;/.test(pp), 'ligne seulement avec la fiche servie ; le bouton seulement avec un wallet ET le dernier jour de la semaine (pot pas ferme)');
+/* 2026-11-19 (Phil: "replace the ticket principle with 'eligible for the holders vault'"): funding the ticket pot is RETIRED — the button and
+ *   its amount field never show (fondOk false); the line still shows only with the served contract, and the claims stay (peindreReclamerPot) */
+vu(/\/\^0x\[0-9a-fA-F\]\{40\}\$\/\.test\(String\(t\.ticketpot\.contrat\)\)/.test(pp) && /\n  const fondOk = false;\n/.test(pp) && /void peindreReclamerPot\(tp, c\);/.test(pp)
+  && /p\.hidden = !tp; b\.hidden = !fondOk; if \(lab\) lab\.hidden = !fondOk;/.test(pp), 'ligne seulement avec la fiche servie ; le fund du pot retire (jamais montre) ; la reclamation reste peinte');
 vu(/Shares are signed by the verifier wallet; your claim opens here once yours is signed\./.test(pp) && /This week\\'s pot: not read yet/.test(pp) && /\(the week\\'s last UTC day\)/.test(pp) && !/Day pot/.test(pp),
   'la ligne dit le pot de la SEMAINE lu (ou « not read yet »), son jour, et que la reclamation attend la signature du verifier — plus de « Day pot »');
 vu(/semaine: semSrv/.test(ts) && /ticketpotSrv\.semaine\.id === saisonDe\(Date\.now\(\)\)\.id/.test(ts) && /const sem = saisonDe\(Date\.now\(\)\), finJ = jourDe\(sem\.fin - JOUR_MS\), daySem = dayDeJourIdPot\(finJ\.id\);/.test(ts)

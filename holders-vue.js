@@ -61,6 +61,31 @@ export function etapesPaiement({ wallet, locked, need, unlockAt, minCommit, main
 }
 export const MOT_ETAT = Object.freeze({ fait: 'Done', afaire: 'To do', attente: 'Later', info: '' });
 
+/** 2026-11-19 (Phil: "replace the ticket principle with 'eligible for the holders vault'"): the Game tab's lines for THIS wallet's play of
+ *  the holders vault this week, from the SAME reads as the Wallet → Holders card: V.playOf(currentEpoch, wallet) and the lock
+ *  (TBlockLock.activeLockedOf) against the hearts' L.minHold(). Any figure passed as null was not read: its line says "not read", never 0.
+ *  Returns { tuile, tuileTxt, jeu, verrou, semaine, pct } (pct = locked / need for the bar, 0 when unread). */
+export const JEU_VAULT_COMPTE = 'hearts and TAM art';
+export function jeuVaultLignes({ wallet, semaineNo = null, fin = null, mien = null, locked = null, need = null, fmt }) {
+  const lu = (x) => x !== null && x !== undefined;
+  const semaine = lu(semaineNo) && lu(fin) ? 'Holders vault · week ' + semaineNo + ' closes ' + minute(fin) + '. Play this week = ' + JEU_VAULT_COMPTE + ', with the TBLOCK lock a heart asks for.'
+    : 'Holders vault · this week could not be read just now. Play this week = ' + JEU_VAULT_COMPTE + ', with the TBLOCK lock a heart asks for.';
+  if (!wallet) return { tuile: '—', tuileTxt: 'play this week', jeu: 'Connect a wallet to see your play this week for the holders vault.', verrou: '', semaine, pct: 0 };
+  let jeu, tuile, tuileTxt;
+  if (!lu(mien)) { jeu = 'Your play this week for the holders vault: not read just now.'; tuile = '—'; tuileTxt = 'play not read'; }
+  else if (BigInt(mien) > 0n) { jeu = 'Your play this week for the holders vault: ' + fmt(mien) + ' TBLOCK.'; tuile = '✓'; tuileTxt = 'you played this week'; }
+  else { jeu = 'Your play this week for the holders vault: none yet — a heart or a TAM art mint counts.'; tuile = '0'; tuileTxt = 'no play yet this week'; }
+  let verrou = '', pctL = 0;
+  if (!lu(locked) || !lu(need)) verrou = 'Your lock: not read just now.';
+  else {
+    const L = BigInt(locked), N = BigInt(need);
+    pctL = N > 0n ? pct(L, N) : 0;
+    verrou = L >= N && N > 0n ? 'Your lock: ' + fmt(L) + ' TBLOCK, at least the ' + fmt(N) + ' a heart asks for: your play counts.'
+      : 'Your lock: ' + fmt(L) + ' TBLOCK of the ' + fmt(N) + ' a heart asks for: below it a heart is refused and a TAM art mint is not counted for the vault.';
+  }
+  return { tuile, tuileTxt, jeu, verrou, semaine, pct: pctL };
+}
+
 /** the marks of the lock-factor gauge, from the vault's rules READ on chain (REGLES_VAULT values as BigInt); [] when unread */
 export function reperesFacteur(r) {
   if (!r || ['TIER1_USD', 'TIER2_USD', 'TIER3_USD', 'TIER1_BONUS', 'TIER2_BONUS', 'TIER3_BONUS', 'TIME_BONUS', 'TIME_FULL', 'MAX_FACTOR'].some((k) => typeof r[k] !== 'bigint')) return [];

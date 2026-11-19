@@ -97,11 +97,13 @@ const app = readFileSync(new URL('./app.html', import.meta.url), 'utf8').replace
 const sansCom = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
 const carte = sansCom(app.slice(app.indexOf('id="tirCarte"'), app.indexOf('id="missionsCarte"')));
 vu(/<div class="jourFace" id="jourFace"[^>]*aria-label="Your roll"/.test(carte) && /id="jourRollTxt"[^>]*>Your roll/.test(carte), '#jourFace = « Your roll » (a gauche, contre la face du bloc)');
-vu(/<div class="jourFace mini" id="ticketFace"[^>]*aria-label="Your ticket for today"/.test(carte) && /Your ticket/.test(carte) && /\.jourFace\.mini\{/.test(app), 'la face du ticket est petite et a part (#ticketFace)');
+/* 2026-11-19 (Phil: "replace the ticket principle with 'eligible for the holders vault'"): the ticket face is no longer drawn; in its place
+ *   the holders-vault block (#jourVault). The roll keeps its own face (#jourFace) — the new rule is: no #ticketFace, and #jourFace untouched */
+vu(!/id="ticketFace"/.test(carte) && /<div class="jourVault" id="jourVault">/.test(carte) && /\.jourFace\.mini\{/.test(app), 'plus de face du ticket (#ticketFace) : le bloc du holders vault (#jourVault) a sa place');
 vu(/import \{[^}]*\btirerFaceDeRoll\b[^}]*\} from '\.\/rolls-jeu\.js';/.test(app), 'app importe tirerFaceDeRoll');
 const fn = (a, b) => sansCom(app.slice(app.indexOf(a), app.indexOf(b)));
-const pj = fn('async function peindreJour(', 'async function peindreDernierBlock(');
-vu(/\$\('#ticketFace'\)/.test(pj) && !/#jourFace/.test(pj), 'peindreJour peint #ticketFace, plus #jourFace');
+const pj = fn('async function peindreJeuVault(', 'async function peindreDernierBlock(');
+vu(/\$\('#jvJeu'\)/.test(pj) && !/#jourFace/.test(pj) && !/#ticketFace/.test(pj), 'peindreJeuVault peint #jvJeu, jamais #jourFace (ni une face de ticket)');
 const nf = fn('function peindreFaceRoll(', 'async function rollPaye()');
 vu(/tirerFaceDeRoll\(\)/.test(nf) && /\$\('#jourFace'\)/.test(nf) && /paramsLogoDepuisApparence\(f\.apparence/.test(nf), 'nouvelleFaceRoll tire et peint la face du roll sur #jourFace');
 const rp = fn('async function rollPaye()', 'async function passPaye()');

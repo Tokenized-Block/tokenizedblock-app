@@ -221,6 +221,7 @@ for (const k of Object.keys(S)) { const r = await S[k](APP); vu(r.ok === true, '
 
 /* ---------------------------------------------------------------- les mutants (copies en memoire) */
 const deplacer = (ligne, avant) => (t) => { vu(t.split(ligne).length === 2 && t.split(avant).length === 2, 'deplacement : ancres uniques'); return t.replace(ligne, '').replace(avant, ligne + avant); };
+/* 2026-11-19 : the anchors under the Roll follow the card: the ticket block (.jourTicket, .tirBarre) became the holders-vault block (#jourVault) */
 const MUT = [
   ['RANGEES', 'Week pass ecrit dans la ligne du Roll', "  const e = $('#potEtat'), b = $('#jourPass');", "  const e = $('#rollsEtat'), b = $('#jourPass');"],
   ['RANGEES', 'Add to pot ecrit dans la ligne du Roll', "  const e = $('#potEtat'), b = $('#jourFondPot');", "  const e = $('#rollsEtat'), b = $('#jourFondPot');"],
@@ -232,10 +233,10 @@ const MUT = [
   ['RANGEES', 'les Slots ecrivent sous la liste (#slotsMoi)', "  const j = slotsCfg.j, contrat = slotsContrat(j), etat = $('#slotsEtat');", "  const j = slotsCfg.j, contrat = slotsContrat(j), etat = $('#slotsMoi');"],
   /* 2026-10-24 (un seul jeu au centre) : les ancres de ces deplacements suivent l indentation de la nouvelle carte (le pli du Roll, le panneau) */
   ['RANGEES', 'la ligne du pot remontee sous le Roll', null, deplacer('      <p class="note" id="potEtat" style="margin:6px 0 0" hidden></p>\n', '        <p class="note" id="rollsEtat" style="margin:6px 0 0" hidden></p>\n')],
-  ['RANGEES', 'la ligne du Roll redescendue sous les Slots', null, deplacer('        <p class="note" id="rollsEtat" style="margin:6px 0 0" hidden></p>\n', '      <div class="jourTicket">\n')],
+  ['RANGEES', 'la ligne du Roll redescendue sous les Slots', null, deplacer('        <p class="note" id="rollsEtat" style="margin:6px 0 0" hidden></p>\n', '      <div class="jourVault" id="jourVault">\n')],
   ['RANGEES', 'la ligne des Slots sous la liste des spins', null, deplacer('            <p class="note" id="slotsEtat" style="margin:6px 0 0">Reading the slots on chain…</p>\n', '          <p class="note" id="slotsMoi" style="margin:4px 0 0"></p>\n')],
-  ['ROLL', '« Your roll matched » redescendu sous les Slots', null, deplacer('        <p class="note" id="dernierMoi" style="margin:4px 0 0"></p>\n', '      <div class="tirBarre" aria-hidden="true">')],
-  ['ROLL', '« Last rolls » redescendu sous les Slots', null, deplacer('        <p class="note" id="dernierQuand" style="margin:2px 0 0"></p>\n', '      <div class="tirBarre" aria-hidden="true">')],
+  ['ROLL', '« Your roll matched » redescendu sous les Slots', null, deplacer('        <p class="note" id="dernierMoi" style="margin:4px 0 0"></p>\n', '      <div class="jourVault" id="jourVault">\n')],
+  ['ROLL', '« Last rolls » redescendu sous les Slots', null, deplacer('        <p class="note" id="dernierQuand" style="margin:2px 0 0"></p>\n', '      <div class="jourVault" id="jourVault">\n')],
   ['PANNEAU', 'le panneau de reponse sous la liste des spins', null, (t) => { const i = t.indexOf('          <div class="reponseSpin" id="slotsReponse"'), j = t.indexOf('          <ul class="slotsListe" id="slotsListe"></ul>'), k = t.indexOf('          <p class="note" id="slotsMoi"'); return t.slice(0, i) + t.slice(j, k) + t.slice(i, j) + t.slice(k); }],
   ['PANNEAU', 'Settle sorti du panneau, dans la rangee du Spin', null, deplacer('              <button type="button" class="bouton" id="slotsRegler" hidden>Settle</button>\n', '            <div class="payerAvec" id="payerAvec" hidden>\n')],
   ['PANNEAU', '« Pay with » remonte au-dessus des rouleaux', null, (t) => { const i = t.indexOf('            <div class="payerAvec" id="payerAvec" hidden>'), j = t.indexOf('</div>', t.indexOf('id="payerNote"', i)) + '</div>'.length; const bloc = t.slice(i, j); const u = t.slice(0, i) + t.slice(j); const k = u.indexOf('        <div class="slotsFaces" id="slotsFaces">'); return u.slice(0, k) + bloc + u.slice(k); }],

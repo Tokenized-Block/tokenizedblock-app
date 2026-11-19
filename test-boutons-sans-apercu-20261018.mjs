@@ -12,7 +12,8 @@ const vu = (c, m) => { assert.ok(c, m); n += 1; };
 const app = readFileSync(new URL('./app.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const tranche = (debut, fin) => { const i = app.indexOf(debut); assert.ok(i > 0, 'trouve : ' + debut); const j = app.indexOf(fin, i); assert.ok(j > i, 'fin trouvee : ' + fin); return app.slice(i, j); };
 const srcDB = tranche('async function peindreDernierBlock()', '/* ══ BLOCKROLLS DANS L APP');
-const srcT = tranche('async function peindreTirage()', '/* ══ YOUR DAY');
+/* 2026-11-19 : peindreTirage is followed by the holders-vault painter (the ticket face "YOUR DAY" is gone) */
+const srcT = tranche('async function peindreTirage()', '/* ══ THE HOLDERS VAULT, THIS WEEK');
 function dom() {
   const els = {};
   const $ = (s) => (els[s] = els[s] || { textContent: '', innerHTML: '', hidden: true, style: {}, setAttribute() {} });
@@ -25,8 +26,8 @@ async function jouer(src, nom, reponse) {
   const { $, els } = dom(); const appels = [];
   const fetch = async () => { if (reponse instanceof Error) throw reponse; return { json: async () => reponse }; };
   /* 2026-10-18 : peindreTirage peint aussi le pot TicketPot (peindrePotJour) — un stub, hors du sujet de ce banc */
-  const f = new Function('$', 'fetch', 'compte', 'poserBoutonsRolls', 'rollEnCours', 'peindreJour', 'peindrePotJour', 'peindreNiveau', src + '\nreturn ' + nom + ';');
-  await f($, fetch, W, (t, c) => appels.push([t, c]), false, async () => {}, () => {}, async () => {})();
+  const f = new Function('$', 'fetch', 'compte', 'poserBoutonsRolls', 'rollEnCours', 'peindreJour', 'peindrePotJour', 'peindreNiveau', 'peindreJeuVault', src + '\nreturn ' + nom + ';');
+  await f($, fetch, W, (t, c) => appels.push([t, c]), false, async () => {}, () => {}, async () => {}, async () => {})();
   return { els, appels };
 }
 /* (1) */

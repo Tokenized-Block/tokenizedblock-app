@@ -50,7 +50,10 @@ ok(sansPot.ok && sansPot.semaine.pot === null, 'MCP : pot de la semaine non serv
 /* (3) la meme phrase dans les trois voix */
 const pt = app.slice(app.indexOf('async function peindreTirage()'), app.indexOf('async function peindreDernierBlock()'));
 const g = app.slice(app.indexOf('async function bcCommandeGame('), app.indexOf('async function bcCommandeRoll('));
-ok(PHRASE.test(pt) && /the pot is shared by entries after the week closes \(UTC\)/.test(pt), 'onglet Game : la phrase');
+/* 2026-11-19 (Phil: "replace the ticket principle with 'eligible for the holders vault'"): the Game TAB no longer presents the ticket pot;
+ *   it shows the wallet's play this week for the holders vault (HV.jeuVaultLignes). New rule: the tab never says the ticket phrase, it says the
+ *   vault's. The brain's `game` command and the MCP still describe the server's ticket (unchanged server). */
+ok(!PHRASE.test(pt) && /HV\.jeuVaultLignes\(/.test(pt), 'onglet Game : plus la phrase du ticket, le jeu de la semaine pour le holders vault');
 ok(PHRASE.test(g) && /the pot is shared by entries after the week closes \(UTC\)/.test(g), 'commande game du brain : la phrase');
 ok(!/today\\'s draw|ticket draw|no prize yet/i.test(g.replace(/\/\*[\s\S]*?\*\//g, '')), 'commande game : plus de tirage du jour');
 
