@@ -91,8 +91,10 @@ console.log('  ok  suite verte (validation, gravure, relecture, plan)');
 /* cablage */
 assert.ok(PAGE.includes("from './boutique-block.js'"), 'page : module importe');
 assert.ok(SERVEUR.includes("'boutique-block.js',") && SERVEUR.includes("'texte-onchain.js',"), 'serveur : module SERVI (et sa dependance)');
-assert.ok(/<input id="cBoutique" type="url"[^>]*maxlength="200"/.test(PAGE), 'page : champ facultatif de la naissance');
-assert.ok(/\.\.\.champBoutique\(\$\('#cBoutique'\)/.test(PAGE), 'page : uriCreation grave la boutique');
+/* 2026-11-19 (Phil: Shopify dropped): the birth form no longer asks for a store; the guarded read stays (an absent field engraves
+   nothing), and a store already engraved on a block is still shown, re-validated, on its profile (below). */
+assert.ok(!/id="cBoutique"/.test(PAGE) && !/Your Shopify store/.test(PAGE), 'page : plus de champ boutique a la naissance');
+assert.ok(/\.\.\.champBoutique\(\$\('#cBoutique'\) \? \$\('#cBoutique'\)\.value : ''\)/.test(PAGE), 'page : la lecture reste gardee (champ absent = rien de grave)');
 const iMeta = PAGE.indexOf('function uriCreation()');
 const blocMeta = PAGE.slice(iMeta, PAGE.indexOf('const uri =', iMeta));
 assert.ok(blocMeta.lastIndexOf('champBoutique') > blocMeta.lastIndexOf('pair:'), 'page : la boutique en DERNIER dans la meta');

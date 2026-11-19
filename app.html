@@ -2460,8 +2460,6 @@ details[open] > summary::before{transform:rotate(90deg)}
       </details>
       <!-- 2026-11-04 « block marchand » : FACULTATIF. Grave pour toujours dans les metadonnees du block (shopify_store) ;
            https seulement, valide ici et relu-valide sur la page du block. Rien n est signe de plus : la meme naissance. -->
-      <label class="champ" style="margin-top:10px">Your Shopify store (optional)<input id="cBoutique" type="url" inputmode="url" maxlength="200" placeholder="https://your-shop.myshopify.com" autocomplete="off" spellcheck="false"></label>
-      <p class="note" id="cBoutiqueNote">A store that accepts USDC. Engraved forever with the block, shown on its page as declared by you.</p>
       </details>
     </div>
 
@@ -3815,7 +3813,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game540" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game541" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4697,11 +4695,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <button type="button" class="bouton" id="skinMint">Mint a skin · <span class="skinPrix"></span></button>
         <!-- 2026-10-23 (Phil : « je ne vois pas de market ») : le marche entier vit dans l onglet Market, section Skins -->
         <button type="button" class="bouton sec" id="skinOuvrirMarche">Open the skin market</button>
-        <!-- 2026-11-04 PROTOTYPE : une boutique Shopify payee en USDC. CACHE tant que /api/shopify/etat ne dit pas pret.
-             Le lien n ouvre que l URL rendue par NOTRE serveur ; rien n est signe ici. -->
-        <a class="bouton sec" id="skinShopify" target="_blank" rel="noopener noreferrer" hidden>Pay with USDC on Shopify</a>
       </div>
-      <p class="note" id="skinShopifyNote" hidden>Write your Base wallet in the order (field "wallet"): the order opens a skin credit for that wallet, off chain. It is not an on-chain skin until it is delivered.</p>
     </div>
     <!-- EARN (Phil 19:40 : « ajoute la partie earn ») : ce que ce wallet a GAGNE, lu — part de createur due (registre), tirages gagnes (hier),
          missions reclamees (le contrat, quand il existe). Rien d invente : chaque ligne dit sa source. -->
@@ -29702,23 +29696,7 @@ function cablerFundActifs(sel) {
 
 
 
-/* ── SHOPIFY USDC (2026-11-04, PROTOTYPE) ── le lien « Pay with USDC on Shopify » n apparait que si NOTRE serveur dit `pret`
- * et rend une URL https ; aucune URL n est fabriquee ici, aucun appel de wallet, aucune signature. Reseau coupe = rien montre. */
-async function montrerBoutiqueShopify() {
-  const a = document.getElementById('skinShopify');
-  const note = document.getElementById('skinShopifyNote');
-  if (!a) return;
-  try {
-    const j = await fetch('/api/shopify/etat', { cache: 'no-store' }).then((r) => r.json());
-    let u = null;
-    try { u = j && j.pret === true && typeof j.url === 'string' ? new URL(j.url) : null; } catch (_) { u = null; }
-    if (!u || u.protocol !== 'https:') return;
-    a.href = u.href;
-    a.hidden = false;
-    if (note) note.hidden = false;
-  } catch (_) { /* rien montre : le comportement d avant */ }
-}
-void montrerBoutiqueShopify();
+/* 2026-11-19 (Phil): the Shopify USDC prototype is gone from the app (link, note and script); the server route stays unused. */
 
 /* ── LE RAIL FIAT -> BASE (tip 20260923-onramp-fail-closed) ──────────────────────────────────────
  * Phil, 2026-09-23 : « la raison est le bridge fiat to block, les fonds via Visa Coinbase Onramp ».

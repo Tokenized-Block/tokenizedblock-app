@@ -153,10 +153,10 @@ assert.ok(SERVEUR.includes("from './shopify-usdc.js'"), 'serveur : module import
 for (const r of ['/api/shopify/etat', '/api/shopify/droits', '/api/shopify/webhook']) assert.ok(SERVEUR.includes("'" + r + "'"), 'serveur : route ' + r);
 assert.ok(/corpsBrut: Buffer\.concat\(morceaux\)/.test(SERVEUR), 'serveur : le webhook recoit les OCTETS bruts');
 assert.ok(/tailleSh \+= c\.length/.test(SERVEUR) && /SHOPIFY_CORPS_MAX/.test(SERVEUR), 'serveur : taille du corps bornee');
-assert.ok(/<a class="bouton sec" id="skinShopify"[^>]*\shidden>/.test(PAGE), 'page : le lien Shopify est CACHE par defaut');
-assert.ok(PAGE.includes("fetch('/api/shopify/etat'") && /u\.protocol !== 'https:'/.test(PAGE), 'page : l URL vient du serveur, https seulement');
-const blocPage = PAGE.slice(PAGE.indexOf('async function montrerBoutiqueShopify'), PAGE.indexOf('void montrerBoutiqueShopify();'));
-assert.ok(blocPage.length > 0 && !/eth_send|wallet_sendCalls|personal_sign|eth_sign/.test(blocPage), 'page : aucun appel de wallet dans le lien Shopify');
+/* 2026-11-19 (Phil: « on a retire shopify depuis longtemps »): the app shows NO Shopify link any more — no link, no note, no fetch of
+   /api/shopify/etat. The server routes stay (unused) and are still checked above. */
+assert.ok(!/id="skinShopify"/.test(PAGE) && !/id="skinShopifyNote"/.test(PAGE), 'page : plus aucun lien Shopify');
+assert.ok(!PAGE.includes("fetch('/api/shopify/etat'") && !/function montrerBoutiqueShopify/.test(PAGE) && !/Pay with USDC on Shopify/.test(PAGE), 'page : plus aucune lecture de /api/shopify/etat');
 assert.ok(!/privateKey|PRIVATE_KEY|signTransaction|eth_sendRawTransaction/.test(SRC), 'module : aucune cle de wallet, aucune signature de tx');
 console.log('  ok  cablage serveur + page');
 
