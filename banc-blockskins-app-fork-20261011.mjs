@@ -11,6 +11,8 @@
  * 2026-10-18 : le contrat joue est le contrat ACTIF de l app (blockskins-actif.js : v2 a 1 USDC aujourd hui, v3 a 10 USDC une fois note) ;
  *   le prix vient de S.SKIN_MINT_USDC, jamais tape ici.
  * Usage : base-anvil --fork-url <rpc Base> --port 8549 ; node banc-blockskins-app-fork-20261011.mjs [url du fork] */
+import * as EP from './economie-pack.js';
+import { devisUsdcVersTblock } from './tblock-route.js';
 import * as S from './blockskins.js';
 import * as F from './frais-creation.js';
 import { selecteur } from './encodeur.js';
@@ -45,13 +47,21 @@ try {
   const P = S.SKIN_MINT_USDC;
   ok(BigInt(await rpc('eth_call', [{ to: S.BLOCKSKINS, data: '0x' + selecteur('MINT_PRICE()') }, 'latest'])) === P, 'MINT_PRICE() du contrat deploye = SKIN_MINT_USDC de l app (' + S.SKIN_MINT_TEXTE + ')');
   ok((await donnerUsdc(alice, 5n * P)).status === '0x1' && await solde(USDC, alice) === 5n * P, 'alice recoit 5 x le prix en USDC (fork)');
-  const f0 = await solde(USDC, FRAIS), sup0 = BigInt(await rpc('eth_call', [{ to: S.BLOCKSKINS, data: '0x' + selecteur('totalSupply()') }, 'latest']));
-  const sansApprob = await envoyer(alice, S.appelMint(IB022, R));
-  ok(sansApprob.status === '0x0', 'TEMOIN : sans approbation, le mint reverte (rien de pris)');
-  ok((await envoyer(alice, S.appelApprouver(USDC, S.SKIN_MINT_USDC))).status === '0x1' && (await envoyer(alice, S.appelMint(IB022, R))).status === '0x1', 'approbation EXACTE de ' + S.SKIN_MINT_TEXTE + ' puis mint : status 1');
-  ok(await solde(USDC, FRAIS) - f0 === P && await solde(USDC, alice) === 4n * P, 'le wallet de frais a +' + S.SKIN_MINT_TEXTE + ' (solde), alice -' + S.SKIN_MINT_TEXTE);
-  const allowanceRestante = BigInt(await rpc('eth_call', [{ to: USDC, data: '0xdd62ed3e' + pad(alice) + pad(S.BLOCKSKINS) }, 'latest']));
-  ok(allowanceRestante === 0n, 'il ne reste AUCUNE autorisation apres le mint (approbation exacte consommee)');
+  /* 2026-11-19: since 2026-11-12 the app mints ONLY through the TBLOCK payment router (blockskins.js appelMint refuses a direct mint on a
+   *   routed contract). The mint below is the app's own batch (economie-pack.js payBatch + a fresh quote x 0.99), as in app.html. */
+  const sup0 = BigInt(await rpc('eth_call', [{ to: S.BLOCKSKINS, data: '0x' + selecteur('totalSupply()') }, 'latest']));
+  let refus = false; try { S.appelMint(IB022, R); } catch (_) { refus = true; }
+  ok(refus, 'TEMOIN : a direct mint is refused by the app on the routed contract (nothing prepared)');
+  const devS = EP.word(await rpc('eth_call', [EP.VIEW.partJeu(S.BLOCKSKINS), 'latest']), 1), spendS = EP.usdcEchange(P, devS);
+  const dS = await devisUsdcVersTblock({ rpc, montant: spendS });
+  const moS = EP.minimumDepuisDevis({ devis: dS.devis || 0n, plancher: EP.word(await rpc('eth_call', [EP.VIEW.minOutFloor(spendS), 'latest'])) });
+  const tsB = Number(BigInt((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp));
+  const lot = moS.ok ? EP.payBatch({ game: S.BLOCKSKINS, usdcIn: P, minOut: moS.minOut, deadline: tsB + 600, data: EP.dataSkin({ block: IB022, recipe: S.packRecette(R) }) }) : [];
+  const st = []; for (const c of lot) st.push((await envoyer(alice, c)).status);
+  ok(lot.length === 2 && st.every((x) => x === '0x1'), 'router mint (the app batch): approve exactly ' + S.SKIN_MINT_TEXTE + ' to the router, then pay: status ' + st.join(','));
+  ok(await solde(USDC, alice) === 4n * P, 'alice -' + S.SKIN_MINT_TEXTE + ' (balance)');
+  const allowanceRestante = BigInt(await rpc('eth_call', [{ to: USDC, data: '0xdd62ed3e' + pad(alice) + pad(EP.ROUTER) }, 'latest']));
+  ok(allowanceRestante === 0n, 'no allowance left to the router after the mint (exact approval consumed)');
   let v = await S.lireSkins({ rpc });
   const t1 = sup0 + 1n, s1 = v.etat === 'LU' && v.skins.find((x) => x.tokenId === t1);
   ok(!!s1 && s1.detenteur === alice && s1.block === IB022 && JSON.stringify(s1.recette) === JSON.stringify(R) && !s1.enVente, 'vitrine : la skin #' + t1 + ' est a alice, liee a IB022, recette exacte');
