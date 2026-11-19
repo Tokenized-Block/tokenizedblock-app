@@ -8197,7 +8197,7 @@ function traiterRequete(req, res) {
     if (chemin === '/api/naissance/plan') {
       if (req.method !== 'GET') { rendreN(405, { ok: false, pourquoi: 'GET only' }); return; }
       const d = { nom: String(qN.get('nom') || ''), symbole: String(qN.get('symbole') || ''), compte: String(qN.get('compte') || ''),
-        paire: String(qN.get('paire') || 'ETH'), sel: String(qN.get('sel') || ''), boutique: qN.get('boutique') };
+        paire: String(qN.get('paire') || 'ETH'), sel: String(qN.get('sel') || '') }; /* 2026-11-19 (Phil): the Shopify store parameter is gone */
       if (!d.nom.trim() || !d.symbole.trim() || !/^0x[0-9a-f]{40}$/i.test(d.compte) || !/^(eth|0x[0-9a-f]{40})$/i.test(d.paire) || d.sel.length > 64) {
         rendreN(400, { ok: false, etat: 'REFUSE', pourquoi: 'usage: /api/naissance/plan?nom=<block name>&symbole=<ticker>&compte=<the wallet that will sign>'
           + '[&paire=<ETH or a currency address from /api/naissance/paires>][&sel=<free text that fixes the address>]' });
@@ -8240,7 +8240,7 @@ function traiterRequete(req, res) {
       try {
         const rep = await traiterMcp(msg, { version: buildServi(), widget: () => widgetHtml, outils: {
           tblock_pairs: async () => pairesPourAgent(),
-          tblock_plan_birth: avecBudget((a) => faireNaissance({ nom: a.name, symbole: a.symbol, compte: a.account, paire: a.pair || 'ETH', sel: a.salt || '', boutique: a.shopifyStore || null }, { sonde: sondeN })),
+          tblock_plan_birth: avecBudget((a) => faireNaissance({ nom: a.name, symbole: a.symbol, compte: a.account, paire: a.pair || 'ETH', sel: a.salt || '' }, { sonde: sondeN })), /* 2026-11-19 (Phil): no Shopify store any more */
           tblock_plan_swap: avecBudget((a) => faireRail({ de: a.from, vers: a.to, montant: a.amount, compte: a.account })),
           tblock_creator_minimum: avecBudget((a) => faireCaution({ block: a.block, pair: a.pair || 'ETH', account: a.account || '' })),
           /* la telecommande : des PROPOSITIONS pour un panneau ouvert par l humain — aucune lecture de chaine, aucun envoi */

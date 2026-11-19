@@ -105,8 +105,9 @@ assert.ok(iProfil > 0 && blocProfil.includes('validerUrlBoutique(j.boutique.url)
 assert.ok(!/innerHTML/.test(blocProfil), 'page : aucun innerHTML pour un texte grave par d autres');
 assert.ok(B.TEXTE_LIEN_BOUTIQUE === "Pay this block's shop in USDC (Shopify)", 'libelle demande');
 assert.ok(/boutique: r\.boutique \|\| null/.test(SERVEUR), 'serveur : /api/face rend la boutique relue');
-assert.ok(/boutique: qN\.get\('boutique'\)/.test(SERVEUR) && /boutique: a\.shopifyStore \|\| null/.test(SERVEUR), 'serveur : /api/naissance/plan et le MCP passent la boutique');
-assert.ok(/shopifyStore: \{ type: 'string', maxLength: 200/.test(MCP), 'MCP : champ shopifyStore declare');
+/* 2026-11-19 (Phil: « retire shopifyStore »): neither the HTTP plan nor the MCP tool passes a store any more */
+assert.ok(!/boutique: qN\.get\('boutique'\)/.test(SERVEUR) && !/a\.shopifyStore/.test(SERVEUR), 'serveur : plus de boutique dans /api/naissance/plan ni le MCP');
+assert.ok(!/shopifyStore/.test(MCP), 'MCP : plus de champ shopifyStore');
 assert.ok(NAISSANCE.includes('...champBoutique(boutique)'), 'naissance-api : gravure par le module partage');
 console.log('  ok  cablage page + serveur + MCP');
 
