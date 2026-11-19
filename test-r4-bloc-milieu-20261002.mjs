@@ -465,11 +465,12 @@ async function banc({ E, T, P, F, S, PS, PF, PA, PE, MP, PO }) {
    * 2026-10-09 : registre 70 = + 12 du lot @base du jour (pool Aerodrome profonde mesuree, achat+vente prouves sur fork) — HORS de
    *   la liste figee du 7030 : achat/vente seulement, aucun hook de lancement ne doit les admettre.
    * 2026-10-10 : registre 71 = + SONYc (pool remesuree, achat+vente+paiement d un block prouves sur fork) — hors 7030 elle aussi.
-   * 2026-10-25 : registre 76 = + SANc SEc ULc NOKc LIc (prouvees sur la chaine, achat de 10 USDC execute sur fork) — hors 7030. */
+   * 2026-10-25 : registre 76 = + SANc SEc ULc NOKc LIc (prouvees sur la chaine, achat de 10 USDC execute sur fork) — hors 7030.
+   * 2026-11-19 : registry 77 = + MCDc (entry proof, $10 and $100 buys executed on fork) — outside 7030. */
   const HORS_7030 = ['ARMc', 'SKHYc', 'WRDc', 'BIDUc', 'BILIc', 'HSAIc', 'INFYc', 'NIOc', 'NVOc', 'PDDc', 'SAPc', 'VALEc', 'SONYc',
-    'SANc', 'SEc', 'ULc', 'NOKc', 'LIc']
+    'SANc', 'SEc', 'ULc', 'NOKc', 'LIc', 'MCDc']
     .map((s) => P.ACTIONS_COINBASE.find((a) => a.symbole === s));
-  verifier('F6 compte : 76 actions au registre, 62 devises 7030 toutes connues ; les 18 des 2026-10-09/10/25 hors 7030 et non lancables', P.ACTIONS_COINBASE.length === 76 && P.DEVISES_ADMISES_7030.length === 62
+  verifier('F6 compte : 77 actions au registre, 62 devises 7030 toutes connues ; les 19 des 2026-10-09/10/25/11-19 hors 7030 et non lancables', P.ACTIONS_COINBASE.length === 77 && P.DEVISES_ADMISES_7030.length === 62
     && P.DEVISES_ADMISES_7030.every((d) => PS.estDeviseConnue(d.adr || d))
     && HORS_7030.every((a) => !!a && !P.DEVISES_ADMISES_7030.some((d) => String(d.adr || d).toLowerCase() === a.adr.toLowerCase())
       && P.hookDeLancementPour(a.adr, 8453, { v9: true, h7030: true }) === null),

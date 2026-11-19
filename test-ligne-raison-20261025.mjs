@@ -95,7 +95,7 @@ if (process.env.ECRIRE_LIGNES) fs.writeFileSync(process.env.ECRIRE_LIGNES, gabar
 
 const MUTANTS = [
   ['la raison revient dans .trBoutons', "return pairable ? '<span class=\"trBoutons\">' + pairer + '</span>' + raison : raison;", "return pairable ? '<span class=\"trBoutons\">' + raison + pairer + '</span>' : raison;"],
-  ['la raison redevient un <span> sans classe', "const raison = '<p class=\"note trRaison\">' + enTexte(raisonSb.phrase) + '</p>';", "const raison = '<span class=\"note\" style=\"margin:0\">' + enTexte(raisonSb.phrase) + '</span>';"],
+  ['la raison redevient un <span> sans classe', "const raison = '<p class=\"note trRaison\">' + enTexte(raisonV4 || raisonSb.phrase) + '</p>'", "const raison = '<span class=\"note\" style=\"margin:0\">' + enTexte(raisonV4 || raisonSb.phrase) + '</span>'"],
   ['la rangee ne passe plus a la ligne', '.trLigne{flex-wrap:wrap}\n', '\n'],
   ['la raison sans sa base pleine largeur', '.trLigne .trRaison{flex:1 0 100%;', '.trLigne .trRaison{flex:0 1 auto;'],
   ['.trInfo ecrasable', '.trLigne .trInfo{min-width:64px}\n', '\n'],
