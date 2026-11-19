@@ -9699,7 +9699,9 @@ const keeperCouronne = ESSAI_SRV.actif
 const keeperFinale = ESSAI_SRV.actif
   ? creerResolverFinale({ desactive: 'trial mode (ESSAI): the finale croupier never runs against a trial node' })
   : creerResolverFinale({ cle: process.env.BUYBACK_KEEPER_KEY || null, marche: FINALE_MARKET_DEPLOIEMENT.adresse, chaine: FINALE_MARKET_DEPLOIEMENT.chaine, rpc: rpcServeur,
-    seasonNow: () => (LIFE ? LIFE.seasonNow() : null), finales: () => (LIFE ? LIFE.finales() : []), journal: (t) => console.log(t), exclusif: verrouCleKeeper });
+    seasonNow: () => (LIFE ? LIFE.seasonNow() : null), finales: () => (LIFE ? LIFE.finales() : []),
+    report: FINALE_MARKET_DEPLOIEMENT.report === true, saisons: () => (LIFE ? LIFE.endedSeasons() : []), /* V2 only: roll the pots nobody won */
+    journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 const LIFE = process.env.LIFE_LIVE === 'off' || (process.env.LIFE_LIVE !== 'on' && (process.env.NODE_ENV === 'test' || REPLIS_PUBLICS_COUPES || ESSAI_SRV.actif)) ? null : createLifeLive({
   rpc: rpcLife, poolManager: LIFE_POOL_MANAGER, log: (m) => console.log(m), lifeEntry: LIFE_ENTRY_DEPLOIEMENT.adresse, /* game431: "Add your block" entries */ lifeRevive: LIFE_REVIVE_DEPLOIEMENT.adresse, /* game436: revives */
   crownRounds: CROWN_MARKET_DEPLOIEMENT.adresse ? { genesis: CROWN_MARKET_DEPLOIEMENT.genesis, roundBlocks: CROWN_MARKET_DEPLOIEMENT.roundBlocks } : null, /* game435 */

@@ -93,72 +93,91 @@ contract FinaleMarketV2Test is Test {
         vm.roll(DE + SB + 10); vm.prank(res); vm.expectRevert(FinaleMarketV2.NotOpened.selector); m.post(DE, NVDA, bytes32('h'));
     }
 
-    /* ── carry-over (v2) ── */
-    function _season2() internal returns (uint256 de2) { de2 = DE + SB + 76; vm.roll(de2 + 10); _open(de2); }
+    /* ── carry-over (v2, after the security review of 2026-11-19) ── */
+    uint256 constant CH = 1_500;
+    function _lose(uint256 de, uint256 k) internal { _open(de); uint256 min = m.minBet(); _bet(a, de, AAPL, k * min); vm.roll(de + SB); vm.prank(res); m.post(de, NVDA, bytes32('h')); }
 
-    function test_v2_nobodyOnTheWinner_noRefund_potRollsAfterChallengeWindow_intoTheOpenSeason() public {
-        _open(DE); uint256 min = m.minBet(); _bet(a, DE, AAPL, 3 * min);
-        vm.roll(DE + SB); vm.prank(res); m.post(DE, NVDA, bytes32('h'));          /* nobody on NVDA */
-        (uint256 amt,) = m.payable_(DE, a); assertEq(amt, 0);                  /* v2: no refund */
-        assertEq(m.rollable(DE), 0);                                           /* challenge window still open */
+    function test_v2_nobodyOnTheWinner_noRefund_rollsAfterChallengeWindow_joinsTheNextOpenedSeason() public {
+        uint256 min = m.minBet(); _lose(DE, 3);
+        (uint256 amt,) = m.payable_(DE, a); assertEq(amt, 0);                 /* no refund */
+        assertEq(m.rollable(DE), 0);                                          /* challenge window open */
         vm.expectRevert(FinaleMarketV2.NothingToClaim.selector); m.roll(DE);
-        uint256 de2 = _season2();
-        vm.roll(DE + SB + 1_501);
-        assertEq(m.rollable(DE), 3 * min);
-        vm.prank(c); m.roll(DE);                                               /* permissionless */
-        (uint256 pot2,,,,,) = m.rounds(de2); assertEq(pot2, 3 * min); assertEq(m.carryIn(de2), 3 * min); assertEq(m.carry(), 0);
-        vm.expectRevert(FinaleMarketV2.NothingToClaim.selector); m.roll(DE);    /* once */
+        vm.roll(DE + SB + CH + 1); vm.prank(c); m.roll(DE);                   /* permissionless */
+        assertEq(m.carry(), 3 * min);
+        vm.expectRevert(FinaleMarketV2.NothingToClaim.selector); m.roll(DE);   /* once */
         vm.prank(a); vm.expectRevert(FinaleMarketV2.NothingToClaim.selector); m.claim(DE);
-        /* season 2: b backs the winner, gets its stake + the carry, minus the fee on the whole pot */
+        uint256 de2 = DE + SB + CH + 5; vm.roll(de2); _open(de2);             /* the carry joins at opening: public before any bet */
+        assertEq(m.carry(), 0); assertEq(m.carryIn(de2), 3 * min); (uint256 p2,,,,,) = m.rounds(de2); assertEq(p2, 3 * min);
         _bet(b, de2, AAPL, 1 * min); _bet(c, de2, NVDA, 1 * min);
         vm.roll(de2 + SB); vm.prank(res); m.post(de2, AAPL, bytes32('h2'));
-        vm.roll(de2 + SB + 1_501);
-        uint256 pot = 5 * min; uint256 fee = pot * 500 / 10_000;
+        vm.roll(de2 + SB + CH + 1);
+        uint256 pot = 5 * min; uint256 fee = pot * 500 / 10_000;              /* own 2 min, carry 3 min <= 10 x 2: all of it pays */
         uint256 b0 = t.balanceOf(b); vm.prank(b); m.claim(de2); assertEq(t.balanceOf(b) - b0, pot - fee);
-        assertEq(t.balanceOf(vault), fee);
-        assertLe(t.balanceOf(address(m)), 1);                                  /* nothing stuck but rounding dust */
+        assertEq(t.balanceOf(vault), fee); assertEq(m.rollable(de2), 0);
+        assertLe(t.balanceOf(address(m)), 1);
     }
 
-    function test_v2_rollAfterBetsClosed_waitsInCarry_forTheNextOpenSeason() public {
-        _open(DE); uint256 min = m.minBet(); _bet(a, DE, AAPL, 2 * min);
-        vm.roll(DE + SB); vm.prank(res); m.post(DE, NVDA, bytes32('h'));
-        uint256 de2 = _season2();
-        vm.roll(de2 + SB - CB);                                                /* season 2 no longer takes bets */
-        m.roll(DE);
-        assertEq(m.carry(), 2 * min); assertEq(m.carryIn(de2), 0);
-        uint256 de3 = de2 + SB + 5; vm.roll(de3 + 1); _open(de3);
-        assertEq(m.carry(), 0); assertEq(m.carryIn(de3), 2 * min); (uint256 pot3,,,,,) = m.rounds(de3); assertEq(pot3, 2 * min);
+    function test_v2_aTinySeason_takesAtMost10xItsOwnBets_theRestRollsOn() public {
+        uint256 min = m.minBet(); _lose(DE, 100);
+        vm.roll(DE + SB + CH + 1); m.roll(DE);
+        uint256 de2 = DE + SB + CH + 5; vm.roll(de2); _open(de2);
+        _bet(b, de2, AAPL, 1 * min);                                          /* 1 min of own bets against a 100 min carry */
+        vm.roll(de2 + SB); vm.prank(res); m.post(de2, AAPL, bytes32('h2'));
+        assertEq(m.paidPot(de2), 11 * min);
+        assertEq(m.rollable(de2), 0);                                         /* not during the challenge window */
+        vm.roll(de2 + SB + CH + 1);
+        uint256 pp = 11 * min; uint256 fee = pp * 500 / 10_000;
+        uint256 b0 = t.balanceOf(b); vm.prank(b); m.claim(de2); assertEq(t.balanceOf(b) - b0, pp - fee);
+        assertEq(t.balanceOf(vault), fee);
+        assertEq(m.rollable(de2), 90 * min); m.roll(de2); assertEq(m.carry(), 90 * min);
+        assertEq(t.balanceOf(address(m)), 90 * min);                          /* exactly the carry is held */
+    }
+
+    function test_v2_theBond_isOnOwnBets_neverOnTheCarry() public {
+        uint256 min = m.minBet(); _lose(DE, 1000);
+        vm.roll(DE + SB + CH + 1); m.roll(DE);
+        uint256 de2 = DE + SB + CH + 5; vm.roll(de2); _open(de2);
+        _bet(b, de2, AAPL, 2 * min);
+        uint256 usd = m.tblockFor(5e18); uint256 own = (2 * min * 1_000 + 9_999) / 10_000;
+        assertEq(m.bondFor(de2), usd > own ? usd : own);                       /* not 10 % of 1,002 min */
     }
 
     function test_v2_challengedRound_refundsStakes_rollsOnlyTheCarryItReceived() public {
-        _open(DE); uint256 min = m.minBet(); _bet(a, DE, AAPL, 2 * min);
-        vm.roll(DE + SB); vm.prank(res); m.post(DE, NVDA, bytes32('h'));
-        uint256 de2 = _season2(); vm.roll(DE + SB + 1_501); m.roll(DE);       /* season 2 carries 2 min */
+        uint256 min = m.minBet(); _lose(DE, 2);
+        vm.roll(DE + SB + CH + 1); m.roll(DE);
+        uint256 de2 = DE + SB + CH + 5; vm.roll(de2); _open(de2);
         _bet(b, de2, NVDA, 1 * min); _bet(c, de2, AAPL, 1 * min);
         vm.roll(de2 + SB); vm.prank(res); m.post(de2, NVDA, bytes32('h2'));
-        vm.prank(c); m.challenge(de2);                                         /* c's own stake goes to the vault */
+        vm.prank(c); m.challenge(de2);                                        /* c's own stake goes to the vault */
         uint256 b0 = t.balanceOf(b); vm.prank(b); m.claim(de2); assertEq(t.balanceOf(b) - b0, 1 * min);  /* stake only, not the carry */
-        assertEq(m.rollable(de2), 2 * min);
-        m.roll(de2); assertEq(m.carry(), 2 * min);                             /* no season open for bets: waits */
-        vm.prank(a); vm.expectRevert(FinaleMarketV2.NothingToClaim.selector); m.claim(de2);
+        assertEq(m.rollable(de2), 2 * min); m.roll(de2); assertEq(m.carry(), 2 * min);
+        assertEq(t.balanceOf(address(m)), 2 * min);
     }
 
     function test_v2_neverPostedRound_refundsStakes_andRollsItsCarry() public {
-        _open(DE); uint256 min = m.minBet(); _bet(a, DE, AAPL, 2 * min);
-        vm.roll(DE + SB); vm.prank(res); m.post(DE, NVDA, bytes32('h'));
-        uint256 de2 = _season2(); vm.roll(DE + SB + 1_501); m.roll(DE);
+        uint256 min = m.minBet(); _lose(DE, 2);
+        vm.roll(DE + SB + CH + 1); m.roll(DE);
+        uint256 de2 = DE + SB + CH + 5; vm.roll(de2); _open(de2);
         _bet(b, de2, NVDA, 1 * min);
-        assertEq(m.rollable(de2), 0);                                          /* still running */
-        vm.roll(de2 + SB - 1 + 3_000 + 1);                                     /* unresolved past the deadline */
+        assertEq(m.rollable(de2), 0);
+        vm.roll(de2 + SB - 1 + 3_000 + 1);
         uint256 b0 = t.balanceOf(b); vm.prank(b); m.claim(de2); assertEq(t.balanceOf(b) - b0, 1 * min);
-        m.roll(de2); assertEq(m.carry(), 2 * min);
-        assertEq(t.balanceOf(address(m)), 2 * min);                            /* exactly the carry is held */
+        m.roll(de2); assertEq(m.carry(), 2 * min); assertEq(t.balanceOf(address(m)), 2 * min);
     }
 
-    function test_v2_winnerRound_hasNothingToRoll() public {
+    function test_v2_aCarryNeverStaysStuck_sweptToTheVault_onlyAfter28IdleSeasons() public {
+        uint256 min = m.minBet(); _lose(DE, 4);
+        vm.roll(DE + SB + CH + 1); m.roll(DE);
+        vm.expectRevert(FinaleMarketV2.TooEarly.selector); m.sweepCarry();
+        vm.roll(m.lastOpenAt() + 28 * SB); vm.expectRevert(FinaleMarketV2.TooEarly.selector); m.sweepCarry();
+        vm.roll(m.lastOpenAt() + 28 * SB + 1); vm.prank(c); m.sweepCarry();
+        assertEq(t.balanceOf(vault), 4 * min); assertEq(m.carry(), 0); assertEq(t.balanceOf(address(m)), 0);
+    }
+
+    function test_v2_winnerRound_withoutCarry_hasNothingToRoll() public {
         _open(DE); uint256 min = m.minBet(); _bet(a, DE, NVDA, 2 * min);
         vm.roll(DE + SB); vm.prank(res); m.post(DE, NVDA, bytes32('h'));
-        vm.roll(DE + SB + 1_501);
+        vm.roll(DE + SB + CH + 1);
         assertEq(m.rollable(DE), 0); vm.expectRevert(FinaleMarketV2.NothingToClaim.selector); m.roll(DE);
     }
 }

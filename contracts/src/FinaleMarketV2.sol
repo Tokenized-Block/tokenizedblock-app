@@ -6,8 +6,15 @@ pragma solidity ^0.8.24;
 ///   - roll(r) is permissionless (the croupier calls it). A posted round with nobody on the winner rolls its WHOLE pot, only after the
 ///     challenge window (a false result can still be challenged and refunded before). A challenged or never-posted round refunds its
 ///     bettors' stakes as in v1 and rolls only the carry it RECEIVED (carryIn), so a carry is never refunded to the wrong people.
-///   - the rolled amount joins the season currently taking bets (lastDe, bets still open) or waits in `carry` for the next openSeason.
-///   - the fee is taken only when a pot pays winners (v1 rule), on the whole pot, carry included. No path sends a carry to anyone else.
+///   - security review 2026-11-19 (findings fixed here):
+///     * a rolled amount ALWAYS waits in `carry` and joins a pot only at openSeason: it is public before the season's first bet, and no
+///       caller picks which season receives it;
+///     * the winners of a season take at most CARRY_MULT x that season's OWN bets out of the carry (paidPot); the rest of the carry
+///       rolls on after the challenge window, so a tiny season cannot take a large carry;
+///     * the challenge bond is computed on the season's own bets, never on the carry, so a big carry never prices honest challengers out;
+///     * a carry never stays stuck: when no season is opened for IDLE_SEASONS seasons (the game stopped, or no resolver), anyone
+///       sends the waiting carry to the holders' vault (sweepCarry).
+///   - the fee is taken only when a pot pays winners (v1 rule), on what it pays out of (paidPot). No path sends a carry to anyone else.
 /// v1 text follows.
 /// @title FinaleMarket - "which colony is the LARGEST at the season's last block?" on the live Game of Life Block, paid in TBLOCK.
 /// @notice Phil 2026-11-18: a second prediction market next to CrownMarket, with its OWN pot ("fait 2 pools distinctes"). Same money
@@ -68,6 +75,9 @@ contract FinaleMarketV2 {
     uint256 public carry;                                         // rolled TBLOCK waiting for the next season opened
     mapping(uint256 => uint256) public carryIn;                   // round => carry it received (part of its pot)
     mapping(uint256 => bool) public rolled;                       // round => its rollable amount has rolled
+    uint256 public constant CARRY_MULT = 10;                      // a season's winners take at most 10 x its own bets out of the carry
+    uint256 public constant IDLE_SEASONS = 28;                    // 28 seasons (7 days of 6 h) without a season opened: the carry is swept
+    uint256 public lastOpenAt = block.number;                     // block of the last openSeason (deployment at first)
 
     event SeasonOpened(uint256 indexed round, uint256 lastBlock, uint256 betsUntil);
     event Bet(uint256 indexed round, address indexed bettor, address indexed blockToken, uint256 tblock);
@@ -77,7 +87,8 @@ contract FinaleMarketV2 {
     event FeePaid(uint256 indexed round, uint256 fee);
     event ResolverAnnounced(address next, uint256 at);
     event ResolverChanged(address next);
-    event Rolled(uint256 indexed from, uint256 indexed to, uint256 amount);   /* to = 0: waits in carry for the next season */
+    event Rolled(uint256 indexed from, uint256 amount);                 /* waits in carry for the next season opened */
+    event CarrySwept(uint256 amount);
     event CarriedIn(uint256 indexed round, uint256 amount);
 
     error BadParams(); error Closed(); error TooLow(uint256 due); error StalePrice(); error NotResolver(); error NotDev(); error TooEarly();
@@ -108,7 +119,7 @@ contract FinaleMarketV2 {
         if (msg.sender != resolver) revert NotResolver();
         if (de > block.number || block.number - de > OPEN_GRACE || de == 0) revert BadParams();
         if (lastDe != 0 && de < lastDe + SEASON_BLOCKS) revert BadParams();
-        lastDe = de; opened[de] = true;
+        lastDe = de; opened[de] = true; lastOpenAt = block.number;
         emit SeasonOpened(de, roundEnd(de), betsUntil(de));
         uint256 c0 = carry;
         if (c0 > 0) { carry = 0; rounds[de].pot += c0; carryIn[de] += c0; emit CarriedIn(de, c0); }
@@ -124,7 +135,7 @@ contract FinaleMarketV2 {
     /// the challenge bond of round r: max($ bond at the LAST stored price, even old; 10 % of the pot)
     function bondFor(uint256 r) public view returns (uint256) {
         uint256 p = IPriceM(LIKES).price(); if (p == 0) revert StalePrice();
-        uint256 usd = (CHALLENGE_BOND_USD_E18 * 1e18 + p - 1) / p; uint256 part = (rounds[r].pot * CHALLENGE_BOND_BPS + BPS - 1) / BPS;
+        uint256 usd = (CHALLENGE_BOND_USD_E18 * 1e18 + p - 1) / p; uint256 part = ((rounds[r].pot - carryIn[r]) * CHALLENGE_BOND_BPS + BPS - 1) / BPS; /* own bets only */
         return usd > part ? usd : part;
     }
 
@@ -180,17 +191,24 @@ contract FinaleMarketV2 {
     function rollable(uint256 r) public view returns (uint256) {
         if (rolled[r]) return 0;
         Round storage R = rounds[r];
-        if (R.state == State.Posted) return (R.onWinner == 0 && block.number > R.postedAt + CHALLENGE_BLOCKS) ? R.pot : 0;
+        if (R.state == State.Posted) { if (block.number <= R.postedAt + CHALLENGE_BLOCKS) return 0; return R.onWinner == 0 ? R.pot : R.pot - paidPot(r); }
         return refundable(r) ? carryIn[r] : 0;
     }
     function roll(uint256 r) external nonReentrant {
         uint256 amount = rollable(r);
         if (amount == 0) revert NothingToClaim();
-        rolled[r] = true;
-        uint256 to = lastDe;
-        if (to > r && opened[to] && block.number >= to && block.number < betsUntil(to)) { rounds[to].pot += amount; carryIn[to] += amount; emit CarriedIn(to, amount); }
-        else { to = 0; carry += amount; }
-        emit Rolled(r, to, amount);
+        rolled[r] = true; carry += amount;
+        emit Rolled(r, amount);
+    }
+    /// what a won season pays out of: its own bets + at most CARRY_MULT x its own bets of the carry it received
+    function paidPot(uint256 r) public view returns (uint256) {
+        uint256 c = carryIn[r]; uint256 own = rounds[r].pot - c; uint256 cap = own * CARRY_MULT;
+        return own + (c < cap ? c : cap);
+    }
+    function sweepCarry() external nonReentrant {
+        uint256 c = carry;
+        if (c == 0 || block.number <= lastOpenAt + IDLE_SEASONS * SEASON_BLOCKS) revert TooEarly();
+        carry = 0; _send(VAULT, c); emit CarrySwept(c);
     }
     function payable_(uint256 r, address bettor) public view returns (uint256 amount, bool refund) {
         Round storage R = rounds[r];
@@ -199,7 +217,7 @@ contract FinaleMarketV2 {
         if (R.state != State.Posted || block.number <= R.postedAt + CHALLENGE_BLOCKS) return (0, false);
         uint256 s = stakeOf[r][bettor][R.winner];
         if (s == 0) return (0, false);
-        uint256 net = R.pot - (R.pot * FEE_BPS) / BPS;
+        uint256 pp = paidPot(r); uint256 net = pp - (pp * FEE_BPS) / BPS;
         return ((net * s) / R.onWinner, false);
     }
     function claim(uint256 r) external nonReentrant {
@@ -207,7 +225,7 @@ contract FinaleMarketV2 {
         if (amount == 0) revert NothingToClaim();
         claimed[r][msg.sender] = true;
         Round storage R = rounds[r];
-        if (!refund && !_feeSent[r]) { _feeSent[r] = true; uint256 fee = (R.pot * FEE_BPS) / BPS; if (fee > 0) { _send(VAULT, fee); emit FeePaid(r, fee); } }
+        if (!refund && !_feeSent[r]) { _feeSent[r] = true; uint256 fee = (paidPot(r) * FEE_BPS) / BPS; if (fee > 0) { _send(VAULT, fee); emit FeePaid(r, fee); } }
         _send(msg.sender, amount);
         emit Claimed(r, msg.sender, amount, refund);
     }

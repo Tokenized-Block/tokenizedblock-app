@@ -291,6 +291,8 @@ export function createLifeLive({ rpc, dir = null, lignes, poolManager, log = () 
     /** the crown noted at round r's last block, or null (not played yet, or another season) */
     /** FinaleMarket: the running season's first block, and the finales of ended seasons (newest first) */
     seasonNow() { return S.season ? { de: S.season.de } : null; },
+    /** every ended season's first block (newest first): FinaleMarketV2 rolls a pot nobody won */
+    endedSeasons() { return S.history.filter((h) => h && Number.isSafeInteger(h.de)).map((h) => h.de); },
     finales() { return S.history.filter((h) => h && h.finale && h.finale.winner).map((h) => ({ de: h.de, ...h.finale })); },
     roundCrown(r) { return S.season && (S.season.rounds || []).find((x) => x.r === r) || null; },
     status() { return { season: S.season && S.season.id, players: S.season && S.season.blocks.length, gen: S.world && S.world.gen, chainBlock: S.world && S.world.chainBlock, readTo: S.readTo, behind: S.world ? S.readTo - S.world.chainBlock + 1 : null, calls: S.calls, reads: S.reads, lastError: S.lastError, lastTickAt: S.lastTickAt }; },

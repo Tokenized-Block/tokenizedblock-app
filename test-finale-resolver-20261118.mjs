@@ -52,7 +52,9 @@ else {
     const wrong = mk('0x' + randomBytes(32).toString('hex')); const rw = await wrong.tour();
     t('B1 a key that is not the resolver stops before signing', !rw.fait && wrong.etat().etat === 'ARRETE' && wrong.etat().compteurs.ouvertures === 0, rw.pourquoi);
     const k = mk(cle);
-    const r1 = await k.tour(); await k.tour();
+    /* a sent tx is checked on the NEXT round once its receipt exists: rounds are repeated until it is counted (bounded), never assumed */
+    const inclusion = async (n0) => { for (let i = 0; i < 25 && k.etat().compteurs.inclus === n0; i++) { await new Promise((z) => setTimeout(z, 200)); await k.tour(); } };
+    const r1 = await k.tour(); await inclusion(0);
     const opened = BigInt(await rpc('eth_call', [{ to: MK, data: selecteur('opened(uint256)') + n(de) }, 'latest']));
     t('B2 the croupier opens the running season, and the chain accepts it', r1.fait === true && r1.type === 'open' && opened === 1n && k.etat().compteurs.inclus === 1, JSON.stringify(r1));
     const r2 = await k.tour();
@@ -66,7 +68,7 @@ else {
     await mine(de + SB - (await head()) + 1);                                   /* past the season's last block */
     fins.push({ de, winner, hash: '0123456789abcdef:777' });
     const nextDe = await head() - GR - 5; saison = { de: nextDe };           /* the next season, seen too late */
-    const r3 = await k.tour(); await k.tour();
+    const r3 = await k.tour(); await inclusion(1);
     const R = await rpc('eth_call', [{ to: MK, data: selecteur('rounds(uint256)') + n(de) }, 'latest']);
     t('B5 after the last block the croupier posts exactly the finale, and the chain accepts it',
       r3.fait === true && r3.type === 'post' && '0x' + R.slice(2 + 64 * 2 + 24, 2 + 64 * 3) === winner && R.slice(2 + 64 * 3, 2 + 64 * 4) === '0123456789abcdef'.padStart(64, '0'), JSON.stringify(r3));
