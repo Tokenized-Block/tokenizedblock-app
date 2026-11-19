@@ -64,8 +64,10 @@ the vault address PREDICTED at nonce N+4; then the vault, which lists those four
   <h2>After the pack: the two reserved games</h2>
   <p class="note">Each game is sent, unchanged, to the deterministic deployer, which can only create it at its reserved address. Any
   wallet can send it. Then anyone arms the slot: the holders vault checks the code is exactly the pinned one, and the game counts at once.</p>
+  <p class="warn">The reserved games (deploy and arm) must be sent from ANOTHER wallet than the pack wallet, or from the pack wallet only
+  AFTER step 7. This page refuses the pack wallet here until step 7 is mined.</p>
   <div id="slotInfo"></div>
-  <button id="slotConnect" disabled>Connect a wallet (any)</button>
+  <button id="slotConnect" disabled>Connect a wallet (not the pack wallet before step 7)</button>
   <button id="slot0" disabled>Slot 1</button>
   <button id="slot1" disabled>Slot 2</button>
   <div id="slotState" class="note" style="margin-top:10px"></div>
@@ -201,7 +203,7 @@ async function dessinerSlots() {
 }
 async function majSlots() {
   for (const k of [0, 1]) {
-    const p = await slotSuivant(D, rpc, k);
+    const p = await slotSuivant(D, rpc, k, slotAcct);   /* the pack wallet is refused before step 7 (REGLE_SLOTS) */
     const b = $('#slot' + k);
     b.disabled = !p.pret;
     b.textContent = 'Slot ' + (k + 1) + ' (' + D.slots[k].nom + '): ' + (p.pret ? (p.quoi === 'deployer' ? 'deploy it (sign in the wallet)' : 'arm it (sign in the wallet)') : (p.fait ? 'armed' : 'not now'));
@@ -216,7 +218,10 @@ $('#slotConnect').onclick = async () => {
 };
 for (const k of [0, 1]) $('#slot' + k).onclick = async () => {
   const b = $('#slot' + k); b.disabled = true;
-  const p = await slotSuivant(D, rpc, k); /* fresh reads and a fresh sha256 right before the wallet opens */
+  const [now] = await rpc('eth_accounts', []).catch(() => []);   /* the account the wallet will really sign with */
+  slotAcct = String(now || '').toLowerCase() || null;
+  if (!slotAcct) { $('#slotState').textContent = 'Connect a wallet first.'; return; }
+  const p = await slotSuivant(D, rpc, k, slotAcct); /* fresh reads, the wallet rule and a fresh sha256 right before the wallet opens */
   if (!p.pret) { await majSlots(); return; }
   let h;
   try { h = await rpc('eth_sendTransaction', [{ from: slotAcct, to: p.to, data: p.data, value: '0x0' }]); }

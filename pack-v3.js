@@ -298,18 +298,33 @@ export async function etapeSuivante(rec, rpc, wallet, etat) {
 
 /* ---------------- the two slot games: deploy through the CREATE2 deployer, then arm (any wallet, after the pack) ---------------- */
 
+/** the plain rule for the slot cards (review 2026-11-19) */
+export const REGLE_SLOTS = 'The reserved games (deploy and arm) must be sent from ANOTHER wallet than the pack wallet, or from the pack wallet only AFTER step 7';
+/** the one guard step 0 and the slot cards share: the pack wallet is refused while step 7 (the claim guarantee) has no code; null = go */
+async function refusPackWallet(rec, rpc, wallet, regle) {
+  if (!wallet || essai(() => adresse(wallet)) !== essai(() => adresse(rec.deployeur))) return null;
+  const g = await rpc('eth_getCode', [adressesPack(rec).G, 'latest']).catch(() => null);
+  if (g === null) return { pret: false, raison: 'code not read: try again' };
+  if (g === '0x' || g === '0x0') return { pret: false, arret: true, raison: regle + '. This wallet IS the pack wallet and step 7 is not mined yet: sending now would take a pack nonce and break the pack. Use another wallet.' };
+  return null;
+}
+
 /**
  * What may be done for reserved slot k now (any wallet: neither the deploy nor the arm depends on who sends it).
  * { pret: true, quoi: 'deployer', to: CREATE2_PROXY, data, attendu, sha256 } -> send the slot game's deploy (value 0);
  * { pret: true, quoi: 'armer', to: V, data } -> armGame(k); { pret: false, fait: true } -> armed; else { pret: false, raison, arret? }.
  * Refuses: a fixture or provisional record, a broken record, another network, a CREATE2 deployer without its known code, a vault that
  * is not there yet or does not reserve this exact address and code hash, other code at the slot address, a killed slot.
+ * ⛔ REGLE_SLOTS (review 2026-11-19): the slot deploy and the arm are offered once V has code, i.e. possibly between steps 5 and 7: from
+ *   the pack wallet (`wallet` = the record's deployer) they would burn nonce N+5 / N+6 and stop the pack. Refused until step 7 is mined.
  */
-export async function slotSuivant(rec, rpc, k) {
+export async function slotSuivant(rec, rpc, k, wallet = null) {
   const non = (raison, plus = {}) => ({ pret: false, raison, ...plus });
   if (rec.fixtureDeTest || rec.provisoire) return non('this record is a TEST FIXTURE (or carries a provisional slot code hash): nothing is offered');
   const faux = await integrite(rec);
   if (faux.length) return non('record integrity MISMATCH: ' + faux.join(', '));
+  const pw = await refusPackWallet(rec, rpc, wallet, REGLE_SLOTS);
+  if (pw) return pw;
   const s = rec.slots[k];
   if (!s) return non('no slot ' + (k + 1));
   const chaine = await rpc('eth_chainId', []).catch(() => null);
@@ -363,11 +378,8 @@ export const REGLE_ETAPE0 = 'Step 0 (the contest) must be sent from ANOTHER wall
 export async function contestSuivant(rec, rpc, wallet = null) {
   const non = (raison, plus = {}) => ({ pret: false, raison, ...plus });
   if (!rec.contest) return non('this pack names an existing contest: there is no step 0');
-  if (wallet && essai(() => adresse(wallet)) === essai(() => adresse(rec.deployeur))) {
-    const g = await rpc('eth_getCode', [adressesPack(rec).G, 'latest']).catch(() => null);
-    if (g === null) return non('code not read: try again');
-    if (g === '0x' || g === '0x0') return non(REGLE_ETAPE0 + '. This wallet IS the pack wallet and step 7 is not mined yet: sending step 0 now would take a pack nonce and break the pack. Use another wallet.', { arret: true });
-  }
+  const pw = await refusPackWallet(rec, rpc, wallet, REGLE_ETAPE0);
+  if (pw) return pw;
   if (rec.fixtureDeTest || rec.provisoire) return non('this record is a TEST FIXTURE (or carries a provisional slot code hash): nothing is offered');
   const faux = await integrite(rec);
   if (faux.length) return non('record integrity MISMATCH: ' + faux.join(', '));
