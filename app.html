@@ -3756,8 +3756,8 @@ details[open] > summary::before{transform:rotate(90deg)}
     <!-- Phil's GOs (2026-11-10 19:20, 2026-11-16 14:12): Coinbase tokenized stocks LISTED, display-only. No pool has liquidity, so no
          pairing, no Buy, no Sell. The issuer API no longer gives NAV, supply or redeem status: « not read ». Rows: paires.js. -->
     <div class="carte" id="stocksNoPool" hidden>
-      <p class="titre">Coinbase tokenized stocks — listed, no pool yet</p>
-      <p class="note" style="margin:0 0 8px">Issued by Coinbase on Base. None has a pool with liquidity yet, so they can't be paired with a block, bought or sold here.</p>
+      <p class="titre">Coinbase stocks not on Base yet</p>
+      <p class="note" style="margin:0 0 8px">Coinbase lists these stocks, but they have not been issued on Base yet, so there is nothing to buy or sell. We check them every day.</p>
       <ul class="fil" id="stocksNoPoolListe"></ul>
     </div>
   </section>
@@ -3842,7 +3842,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game554" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game555" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -32389,8 +32389,10 @@ async function bcLireDevisesSkin() {
 }
 /** Le texte « payable in » : les devises LUES admises, dans l ordre du contrat (ETH, USDC, puis les actions). */
 function bcTexteDevisesOffertes() {
-  const l = Object.values(bcDevisesOffertes()).map((d) => d.sym);
-  return l.length ? 'New listings can be priced in ' + l.join(', ') + ' (read on chain).' : 'The currencies this market accepts could not be read — selling waits for the next read.';
+  /* Phil 2026-11-19: not 63 names in a row — ETH, USDC and « N tokenized stocks » (each stock is in the Sell form's list) */
+  const off = bcDevisesOffertes(), base = Object.entries(off).filter(([a]) => DEVISES_SKIN[a]).map(([, d]) => d.sym), n = Object.keys(off).length - base.length;
+  const l = [...base, ...(n > 0 ? [n + ' tokenized stock' + (n === 1 ? '' : 's')] : [])];
+  return l.length ? 'New listings can be priced in ' + (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0]) + ' (read on chain).' : 'The currencies this market accepts could not be read — selling waits for the next read.';
 }
 /* 2026-10-26 (regle d ecran : ce que l ecran montre = ce que le wallet signe) : un montant de skin s ecrit EXACT (brutVersTexteSkin) —
  *   bcUnites coupait a 8 decimales sans le dire : un prix de 0.123456789 ETH s affichait 0.12345678 ETH pendant que le wallet en payait plus */

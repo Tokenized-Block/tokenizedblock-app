@@ -183,8 +183,10 @@ check(typeof P.displayOnlyStocksHtml === 'function' && typeof P.displayOnlyPairO
   'C3 paires.js exports displayOnlyStocksHtml and displayOnlyPairOptionsHtml');
 const card = typeof P.displayOnlyStocksHtml === 'function' ? P.displayOnlyStocksHtml({ escape: esc, short }) : '';
 const opts = typeof P.displayOnlyPairOptionsHtml === 'function' ? P.displayOnlyPairOptionsHtml({ escape: esc }) : '';
-check(GO.every(([s]) => card.includes('>' + s + '<')) && (card.match(/not read/g) || []).length === 3 * N,
-  'C4 the card shows the ' + N + ' symbols and « not read » 3 times each (' + 3 * N + ')', (card.match(/not read/g) || []).length);
+/* 2026-11-19 (Phil: "don't write that"): one plain line per stock, no NAV / redeem "not read" noise; without a census each says
+   "not checked yet" once */
+check(GO.every(([s]) => card.includes('>' + s + '<')) && (card.match(/not checked yet/g) || []).length === N && !/NAV|Redeem/.test(card),
+  'C4 the card shows the ' + N + ' symbols, « not checked yet » once each (' + N + '), no NAV / redeem line', (card.match(/not checked yet/g) || []).length);
 const visibleCard = card.replace(/<[^>]*>/g, ' ');
 /* the issuer's own name can hold a digit (FOURc = « Shift4 Payments, Inc. »): names are taken out before looking for a number */
 const withoutNames = list.reduce((t, x) => t.split(esc(x.name)).join(' '), visibleCard);

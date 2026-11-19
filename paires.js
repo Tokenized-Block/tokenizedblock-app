@@ -447,12 +447,12 @@ export function displayOnlyStocksHtml({ escape, short, census = null }) {
     const rec = census && typeof census.get === 'function' ? census.get(s.adr) || null : null;
     const units = rec ? unitsText(rec.supply, rec.decimals) : null;
     const lu = rec ? censusReadAt(rec) : null;
-    const pools = !rec ? 'No pool with liquidity yet: no pairing, no buy or sell here.'
-      : (units === '0 units issued on Base' ? 'Nothing to buy or sell: no unit exists yet.' : poolSentence(rec) + ' Listed for display only: no pairing, no buy or sell here.');
-    return '<li class="filL" data-display-only="' + escape(s.adr) + '"><p class="note" style="margin:0"><b>' + escape(s.symbol) + '</b> '
-      + escape(s.name) + ' · <span title="' + escape(s.adr) + '">' + escape(short(s.adr)) + '</span></p>'
-      + '<p class="note" style="margin:2px 0 0">NAV ' + escape(f.nav) + ' · ' + (rec ? escape(units || 'Supply ' + NOT_READ) : 'Supply ' + escape(f.supply)) + ' · Redeem status ' + escape(f.redeem)
-      + ' · ' + escape(pools) + (lu ? ' (census ' + escape(lu) + ')' : '') + '</p></li>';
+    const etat = !rec ? 'not checked yet'
+      : units === '0 units issued on Base' ? 'not issued on Base yet'
+      : !units ? 'not checked yet' : poolSentence(rec);
+    void f; /* NAV / redeem are never read for these: not shown (Phil 2026-11-19) */
+    return '<li class="filL" data-display-only="' + escape(s.adr) + '" title="' + escape(s.adr + (lu ? ' · checked ' + lu : '')) + '"><p class="note" style="margin:0"><b>'
+      + escape(s.symbol) + '</b> ' + escape(s.name) + ' — ' + escape(etat) + '</p></li>';
   }).join('');
 }
 /** The Create pair list: one group, every option disabled (shown, never choosable). */

@@ -193,17 +193,18 @@ const C = {
     const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const short = () => 'ADR';
     const sans = m.paires.displayOnlyStocksHtml({ escape: esc, short });
-    /* the facts line of each row (the second <p>; names such as « Shift4 » carry digits of their own) */
-    const faits = [...sans.matchAll(/<p class="note" style="margin:2px 0 0">([^<]*)<\/p>/g)].map((x) => x[1]);
+    /* 2026-11-19 (Phil: plain copy): one line per row, « SYM Name — state »; without a census the state is « not checked yet » */
+    const faits = [...sans.matchAll(/ — ([^<]*)<\/p>/g)].map((x) => x[1]);
     assert.equal(faits.length, pairesMod.DISPLAY_ONLY_STOCKS.length);
-    assert.ok(faits.every((t) => !/\d/.test(t)), 'no census: no digit on the facts line');
+    assert.ok(faits.every((t) => t === 'not checked yet'), 'no census: every row says not checked yet, no number');
     const first = pairesMod.DISPLAY_ONLY_STOCKS[0], second = pairesMod.DISPLAY_ONLY_STOCKS[1];
     const census = new Map([[first.adr, { adr: first.adr, supply: '0', decimals: 8, code: 'SANS_POOL', passes: false, best: null, t: Date.UTC(2026, 10, 19, 3) }],
       [second.adr, { adr: second.adr, supply: '50000000000', decimals: 8, code: null, passes: true, best: { venue: 'aero-new', passe: true, usdcPool: '105205000000', ecartBps: 6, perteBps: 12 }, t: Date.UTC(2026, 10, 19, 3) }]]);
     const avec = m.paires.displayOnlyStocksHtml({ escape: esc, short, census });
     const li = (adr) => avec.split('<li').find((x) => x.includes('data-display-only="' + adr + '"')) || '';
-    assert.match(li(first.adr), /0 units issued on Base · Redeem status not read · Nothing to buy or sell: no unit exists yet\. \(census 2026-11-19 03:00 UTC\)/);
-    assert.match(li(second.adr), /500 units issued on Base .*It passes this app’s liquidity rules\. Listed for display only: no pairing, no buy or sell here\./);
+    assert.match(li(first.adr), / — not issued on Base yet<\/p>/);
+    assert.match(li(first.adr), /title="[^"]*checked 2026-11-19 03:00 UTC"/);
+    assert.match(li(second.adr), / — [^<]*It passes this app’s liquidity rules\./);
     assert.ok(!/<button/i.test(avec), 'the card never carries a button');
     assert.equal(estDeviseConnue(second.adr), false, 'a passing display-only stock is still not a known currency: no Buy enabled');
   },
