@@ -39,7 +39,7 @@ vu(/<button[^>]*\bid="jourAuto"[^>]*\bhidden\b/.test(carte) && /\$\('#jourAuto'\
 /* BlockRolls (2026-10-18) : les boutons payants sont caches dans le HTML et ne s ouvrent que si le serveur sert rolls.contrat ET un wallet */
 vu(/<button[^>]*\bid="jourRollPaye"[^>]*\bhidden\b/.test(carte) && /<button[^>]*\bid="jourPass"[^>]*\bhidden\b/.test(carte), 'boutons BlockRolls caches dans le HTML');
 const pb = app.slice(app.indexOf('function poserBoutonsRolls('), app.indexOf('async function envoyerAppels('));
-vu(/rollsCfg = t && t\.rolls && t\.rolls\.contrat \? t\.rolls : null;/.test(pb) && /const on = !!\(rollsCfg && c\);/.test(pb) && /bp\.hidden = !on; bd\.hidden = !on;/.test(pb), 'ouverts seulement avec rolls.contrat servi ET un wallet');
+vu(/rollsCfg = t && t\.rolls && t\.rolls\.contrat \? t\.rolls : null;/.test(pb) && /const on = !!\(rollsCfg && c\);/.test(pb) && /bp\.hidden = !on; bd\.hidden = true;/.test(pb), 'Roll ouvert seulement avec rolls.contrat servi ET un wallet ; le Week pass jamais (2026-11-19, test live de Grok : jamais utilise)');
 vu(/usdcTexte\(rollsCfg\.prixRoll\)/.test(pb) && /usdcTexte\(rollsCfg\.prixPass\)/.test(pb) && !/0\.50|10 USDC/.test(pb), 'les prix des boutons viennent du serveur, jamais tapes');
 /* Phil 2026-10-18 14:45 : « je roll, toujours le meme bloc gris, rien signe » — contrat + wallet : le roll PAYE remplace l entrainement,
  *   et il dessine la face tiree (st.blockHash) ; la face du ticket n est plus grisee */

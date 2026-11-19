@@ -30,6 +30,8 @@ import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { BLOCKSKINS_DEPLOIEMENT } from './blockskins-deploiement.js';
 import { PACK_ECONOMIE_V2_DEPLOYE } from './economie-v2-pack-deploye.js';
 import { SKINS_SPIN_DEPLOIEMENT } from './skins-spin-deploiement.js';
+/* 2026-11-19 (V3 live): Skins V3 (K) is the newest contract of the suite; the 1 USDC Skins becomes an older one (N read at K's creation) */
+import { ADRESSES_PACK_V3, PACK_V3_DEPLOYE } from './economie-v3-pack-deploye.js';
 
 let n = 0, rouges = 0;
 const vu = (c, m) => { if (c) { n++; console.log('  ok  ' + m); } else { rouges++; console.log('  RED ' + m); } };
@@ -45,13 +47,15 @@ const bas = (x) => String(x || '').toLowerCase();
 const V1 = BLOCKSKINS_DEPLOIEMENT.precedent.precedent, V2 = BLOCKSKINS_DEPLOIEMENT.precedent;
 const S = PACK_ECONOMIE_V2_DEPLOYE.etapes.find((e) => e.lettre === 'S');
 const UN = SKINS_SPIN_DEPLOIEMENT.etapes.find((e) => e.cle === 'skins');
-const ATTENDU = [{ contrat: bas(V1.adresse), bloc: V1.blocDeploiement }, { contrat: bas(V2.adresse), bloc: V2.blocDeploiement }, { contrat: bas(S.adresse), bloc: S.bloc }, { contrat: bas(UN.adresse), bloc: UN.bloc }];
+const K3 = PACK_V3_DEPLOYE.etapes.find((e) => e.lettre === 'K');
+const ATTENDU = [{ contrat: bas(V1.adresse), bloc: V1.blocDeploiement }, { contrat: bas(V2.adresse), bloc: V2.blocDeploiement }, { contrat: bas(S.adresse), bloc: S.bloc }, { contrat: bas(UN.adresse), bloc: UN.bloc },
+  { contrat: bas(ADRESSES_PACK_V3.K), bloc: K3.bloc }];
 const SUITE = BS.BLOCKSKINS_SUITE;
 vu(Array.isArray(SUITE) && JSON.stringify(SUITE) === JSON.stringify(ATTENDU) && ATTENDU.every((x) => /^0x[0-9a-f]{40}$/.test(x.contrat) && Number.isSafeInteger(x.bloc)),
-  'R BLOCKSKINS_SUITE = v1, v2, the pack Skins, the 1 USDC Skins (oldest first), with their records\' creation blocks');
+  'R BLOCKSKINS_SUITE = v1, v2, the pack Skins, the 1 USDC Skins, Skins V3 (oldest first), with their records\' creation blocks');
 vu(Array.isArray(SUITE) && JSON.stringify(SUITE.map((x) => x.contrat)) === JSON.stringify(BS.BLOCKSKINS_LUS), 'R the suite is the list lireSkins reads, in the same order');
-const [C1, C2, CS, CU] = ATTENDU.map((x) => x.contrat);
-const MESURE = [0, 1, 0];
+const [C1, C2, CS, CU, CK] = ATTENDU.map((x) => x.contrat);
+const MESURE = [0, 1, 0, 1]; /* the 1 USDC Skins had minted 1 skin when Skins V3 was created */
 
 /* ── A. pure naming ── */
 const casA = (nom) => {
@@ -62,7 +66,7 @@ const casA = (nom) => {
   /* A1 Phil's two skins */
   r.push(t(C2, 1n).nom === 'Skin #1' && t(C2, 1n).numero === 1 && t(CU, 1n).nom === 'Skin #2' && t(CU, 1n).numero === 2 && t(CU, 1n).texte === 'skin #2');
   /* A2 the new contract keeps counting ; a token of an older contract above its N gets no number (pack S: N = 0 ; v2 token 2: N = 1) */
-  r.push(t(CU, 5n).nom === 'Skin #6' && t(CS, 1n).numero === null && t(CS, 1n).nom === 'Skin token 1 of 0x1cf4…bde9' && t(C2, 2n).numero === null && t(C1, 1n).numero === null);
+  r.push(t(CK, 5n).nom === 'Skin #7' && t(CU, 2n).numero === null && t(CS, 1n).numero === null && t(CS, 1n).nom === 'Skin token 1 of 0x1cf4…bde9' && t(C2, 2n).numero === null && t(C1, 1n).numero === null);
   /* A3 counts not read, partial, wrong shape: no number guessed */
   r.push([null, undefined, [], [0], [0, null, 0], [0, 1, NaN], [0, -1, 0], [0, 1.5, 0], ['0', 1, 0]].every((cp) => t(CU, 1n, cp).numero === null && t(CU, 1n, cp).nom === 'Skin token 1 of 0x8af3…d1d8')
     && t(C2, 1n, [0]).numero === null && t(C2, 1n, [0, 1]).numero === 1);
@@ -89,7 +93,7 @@ const page = (c, depuis, combien, total) => {
   return '0x' + mot(32) + mot(ids.length) + ids.map((k) => mot(k) + adrMot(DETENTEUR[c] || '0x' + '2'.repeat(40)) + adrMot(UNIT) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0)).join('');
 };
 /* the chain: totalSupply at 'latest' and at a block (a contract created at B has no code below B: '0x') */
-const chaine = ({ latest = { [C1]: 0, [C2]: 1, [CS]: 0, [CU]: 1 }, histo = null, panne = new Set() } = {}) => {
+const chaine = ({ latest = { [C1]: 0, [C2]: 1, [CS]: 0, [CU]: 1, [CK]: 0 }, histo = null, panne = new Set() } = {}) => {
   const appels = [];
   const rpc = async (m, p) => {
     const to = bas(p[0].to), data = String(p[0].data), tag = p[1];
@@ -101,7 +105,7 @@ const chaine = ({ latest = { [C1]: 0, [C2]: 1, [CS]: 0, [CU]: 1 }, histo = null,
       if (b < cree) return '0x';
       if (histo && histo[to] !== undefined) return histo[to];
       /* the real history: v2 minted its token 1 before the pack went live ; the 1 USDC Skins minted after its creation */
-      const h = { [C1]: 0, [C2]: b >= 52500000 ? 1 : 0, [CS]: 0, [CU]: b >= 56683736 ? 1 : 0 };
+      const h = { [C1]: 0, [C2]: b >= 52500000 ? 1 : 0, [CS]: 0, [CU]: b >= 56683736 ? 1 : 0, [CK]: 0 };
       return '0x' + mot(h[to]);
     }
     if (data.startsWith('0x' + BS.appelPage(1, 1).slice(2, 10))) { const depuis = Number(BigInt('0x' + data.slice(10, 74))), combien = Number(BigInt('0x' + data.slice(74, 138))); return page(to, depuis, combien, latest[to]); }
@@ -126,7 +130,7 @@ const casB = async (M) => {
   const rc = await M.lireSkins({ rpc: c.rpc });
   /* every historical read of B1-B3 (the counts read once are kept, so each scenario asks only what is not read yet) */
   const histos = [...z.appels, ...f.appels, ...c.appels].filter((a) => a.data === '0x18160ddd' && a.tag !== 'latest');
-  const attendus = [C1 + '@' + ATTENDU[1].bloc, C2 + '@' + ATTENDU[2].bloc, CS + '@' + ATTENDU[3].bloc];
+  const attendus = [C1 + '@' + ATTENDU[1].bloc, C2 + '@' + ATTENDU[2].bloc, CS + '@' + ATTENDU[3].bloc, CU + '@' + ATTENDU[4].bloc];
   const v2 = rc.skins && rc.skins.find((s) => s.contrat === C2), un = rc.skins && rc.skins.find((s) => s.contrat === CU);
   r.push(rc.etat === 'LU' && JSON.stringify(rc.comptes) === JSON.stringify(MESURE) && !!v2 && v2.nom === 'Skin #1' && !!un && un.nom === 'Skin #2' && un.texte === 'skin #2'
     && String(un.tokenId) === '1' && un.contrat === CU && String(v2.tokenId) === '1' && v2.contrat === C2
@@ -137,7 +141,7 @@ const casB = async (M) => {
   r.push(rc2.etat === 'LU' && c2.appels.every((a) => a.tag === 'latest') && rc2.skins.find((s) => s.contrat === CU).nom === 'Skin #2');
   /* B5 the accessors: a skin read carries its name ; cleSkin tells two token 1 apart ; comptesSkinsLus has the counts read */
   r.push(typeof M.nomSkin === 'function' && M.nomSkin(un) === 'Skin #2' && M.texteSkin(v2) === 'skin #1' && M.detailSkin(un) === 'Token 1 on the skins contract 0x8af3…d1d8'
-    && M.cleSkin(un) !== M.cleSkin(v2) && JSON.stringify(M.comptesSkinsLus()) === JSON.stringify(MESURE) && M.nomSkin({ contrat: CU, tokenId: 3n }) === 'Skin #4');
+    && M.cleSkin(un) !== M.cleSkin(v2) && JSON.stringify(M.comptesSkinsLus()) === JSON.stringify(MESURE) && M.nomSkin({ contrat: CK, tokenId: 3n }) === 'Skin #5' && M.nomSkin({ contrat: CU, tokenId: 3n }).numero !== 3);
   return r;
 };
 const [b1, b2, b3, b4, b5] = await casB(BS);

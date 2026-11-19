@@ -47,9 +47,11 @@ const iSkin = app.indexOf('id="jourSkin"'), iLigne = app.indexOf('id="jourSkinVa
 ok(iSkin > 0 && iLigne > iSkin && iLigne < iCarteFin, 'the line sits right after the skin button row, in the same card');
 
 /* (2) the premise */
-ok(EP.SKINS_JOUE === false && EP.SKINS_MINT !== EP.SKINS, 'the 1 USDC Skins are not the vault\'s Skins (SKINS_JOUE false)');
+/* 2026-11-19 (V3 live): the Skins the app mints on are V3's K, which the vault V3 lists: a skin IS play now (SKINS_JOUE true) */
+ok(EP.V3_LIVE === true ? EP.SKINS_JOUE === true && EP.SKINS_MINT !== EP.SKINS : EP.SKINS_JOUE === false && EP.SKINS_MINT !== EP.SKINS,
+  'the Skins the app mints on: V3 live -> a skin counts (SKINS_JOUE true); before -> the 1 USDC Skins are not the vault\'s Skins');
 ok(EP.VAULT === '0x6c8075f4ea3bd37511574b47229d5242cd1eafc0', 'the vault read is V2 0x6c80…afc0');
-ok(/const e2 = \{ titre: 'Play this week', detail: 'a heart or a TAM art mint' \};/.test(hvSrc), 'holders-vue.js still says "Play this week: a heart or a TAM art mint"');
+ok(/const e2 = \{ titre: 'Play this week', detail: JEU_UN \};/.test(hvSrc), 'holders-vue.js says "Play this week" from v3-live.js JEU_UN (2026-11-19: one source)');
 
 /* (3) the card */
 for (const id of ['ticketFace', 'jourCompte', 'tirMoi', 'tirSaison', 'tirRemplir']) ok(!app.includes('id="' + id + '"'), 'the old #' + id + ' is gone from the card');
@@ -57,8 +59,9 @@ ok(!/Your ticket today|your entries this week|Your ticket — /.test(carte + pei
 ok(/<b>Holders vault<\/b><i id="jbTicket">—<\/i><span id="jbTicketTxt">play this week<\/span>/.test(app), 'the game tile reads "Holders vault · play this week"');
 const pv = app.slice(app.indexOf('async function peindreJeuVault() {'), app.indexOf('async function adresseTicket('));
 ok(pv.length > 400, 'peindreJeuVault is cut out (' + pv.length + ' chars)');
-ok(/lit\(EP\.VIEW\.currentEpoch\(\)\)/.test(pv) && /lit\(EP\.VIEW\.playOf\(ep, moi\)\)/.test(pv) && /lit\(LK\.VIEW\.activeLockedOf\(moi\)\)/.test(pv) && /lit\(EP\.VIEW\.minHold\(\)\)/.test(pv) && /lit\(EP\.VIEW\.epochEnd\(ep\)\)/.test(pv),
-  'it reads currentEpoch, epochEnd, playOf(ep, wallet), activeLockedOf(wallet) and minHold — the Holders card\'s reads');
+/* 2026-11-19 (V3 live): the play of the week = hearts (V2.playOf) + games (V3.playOf), both read */
+ok(/lit\(EP\.VIEW\.currentEpoch\(\)\)/.test(pv) && /lit\(EP\.VIEW_V2\.playOf\(ep, moi\)\)/.test(pv) && /lit\(EP\.VIEW_JEUX\.playOf\(ep, moi\)\)/.test(pv) && /lit\(LK\.VIEW\.activeLockedOf\(moi\)\)/.test(pv) && /lit\(EP\.VIEW\.minHold\(\)\)/.test(pv) && /lit\(EP\.VIEW\.epochEnd\(ep\)\)/.test(pv),
+  'it reads currentEpoch, epochEnd, playOf(ep, wallet) on both vaults, activeLockedOf(wallet) and minHold — the Holders card\'s reads');
 ok(/HV\.jeuVaultLignes\(\{ wallet: moi, semaineNo: ep, fin, mien, locked, need, fmt: EP\.fmt \}\)/.test(pv), 'its texts come from HV.jeuVaultLignes');
 ok(/catch \(_\) \{ return null; \}/.test(pv), 'an unread call is null, never 0');
 ok(/if \(jeton !== jvJeton\) return;/.test(pv) && /!== moi\) return;/.test(pv), 'a newer paint or another wallet: nothing painted for the old one');
@@ -73,7 +76,7 @@ ok(/week 3 closes 2025-12-02 00:00 UTC/.test(sans.semaine), 'the week line says 
 const nonLu = HV.jeuVaultLignes({ wallet: '0x' + '1'.repeat(40), semaineNo: null, fin: null, mien: null, locked: null, need: null, fmt });
 ok(/not read/.test(nonLu.jeu) && /not read/.test(nonLu.verrou) && /could not be read/.test(nonLu.semaine) && !/\b0 TBLOCK/.test(nonLu.jeu + nonLu.verrou), 'unread: "not read", never "0 TBLOCK"');
 const zero = HV.jeuVaultLignes({ wallet: '0x' + '1'.repeat(40), semaineNo: 3n, fin: 1764633600n, mien: 0n, locked: 0n, need: 2000000n * E, fmt });
-ok(/none yet — a heart or a TAM art mint counts/.test(zero.jeu) && zero.tuile === '0', 'no play: "none yet", tile 0');
+ok(zero.jeu.includes('none yet — ' + V3L.JEU_UN + ' counts') && zero.tuile === '0', 'no play: "none yet", tile 0 (what counts: v3-live.js JEU_UN)');
 ok(/0 TBLOCK of the 2,000,000 a heart asks for: below it a heart is refused and a TAM art mint is not counted/.test(zero.verrou) && zero.pct === 0, 'lock below the hearts\' minHold: said, bar 0');
 const joue = HV.jeuVaultLignes({ wallet: '0x' + '1'.repeat(40), semaineNo: 3n, fin: 1764633600n, mien: 1234n * E, locked: 3000000n * E, need: 2000000n * E, fmt });
 ok(joue.jeu === 'Your play this week for the holders vault: 1,234 TBLOCK.' && joue.tuile === '✓', 'a play: its TBLOCK, tile ✓');
@@ -105,7 +108,7 @@ ok(/^Week pass 10\.00 USDC, on the BlockRolls contract: 30 rolls for 24 h and an
 ok(!/ticket/i.test(tp.long.replace(/TicketPot/g, '')) && HV.textePassSemaine({}).tuile === 'rolls for the pass window', 'pass text: no "ticket"; an unread window is not invented');
 ok(/\+ HV\.PASS_VAULT \+ ' '/.test(app) && !/tp7\.serveur/.test(app), 'the pass confirmation says when it counts for the holders vault (HV.PASS_VAULT), no server part');
 const nul = HV.jeuVaultLignes({ wallet: null, fmt });
-ok(/To count: lock the TBLOCK a heart asks for, then give a heart or buy a TAM art in the app\./.test(nul.jeu) && nul.tuileTxt === 'lock, then a heart or TAM art', 'no wallet: the tile and line say how to become eligible');
+ok(nul.jeu.includes('To count: lock the TBLOCK a heart asks for, then play in the app: ' + V3L.JEU_UN + '.') && nul.tuileTxt === 'lock, then play', 'no wallet: the tile and line say how to become eligible');
 const cp = lire(path.join(ICI, 'commandes-panel.js'));
 ok(/'game {35}the Game: your play this week for the holders vault and your last rolls'/.test(cp), 'help line `game` (commandes-panel.js): holders vault + last rolls, no tasks, no ticket');
 ok(/'wallet \[address\] {23}what a wallet holds: ETH, USDC, stocks, blocks, rolls waiting/.test(cp) && !/today’s tasks/.test(cp), 'help line `wallet` (commandes-panel.js): no tasks, no ticket');

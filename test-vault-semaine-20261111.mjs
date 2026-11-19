@@ -32,7 +32,7 @@ const f = APP.slice(APP.indexOf('async function peindreVaultWallet('), APP.index
 /* lot 378 task 6: the vault figure is drawn big (hvHero) — still ONE block, with the $ and the reserved part inside it */
 t('card: one merged vault line, with $ and the reserved part inside', f.includes("hero.append(mk('span', 'hvK', 'In the vault'), ' ', mk('b', 'hvGros', EP.fmt(bal) + ' TBLOCK'), mk('span', 'hvSous', usd(bal) + (res > 0n ?") && !f.includes("ligne('Reserved for players'"));
 t('card: the week end READ from Hearts epochEnd, never typed', f.includes('lit(EP.VIEW.epochEnd(ep))') && f.includes("bs.append(tete('Week ' + ep + ' ends', HV.minute(fin) + dans));") /* lot 378 task 6: drawn with its bar; HV.minute = the same ISO minute + UTC */);
-t('card: heart givers from /api/coeurs (Hearts only); left out when unread', f.includes('c.semainesParContrat[EP.HEARTS]') && f.includes("(joueurs === null ? '' : ' · ' + joueurs"));
+t('card: heart givers from /api/coeurs (Hearts only); left out when unread', f.includes('c.semainesParContrat[EP.HEARTS]') && f.includes("(joueurs === null || deuxV ? '' : ' · ' + joueurs")); /* 2026-11-19: the hearts count is said only on the hearts' vault */
 t('card: what the close would reserve, from budgetAttendu, said as "if the week closed now"', f.includes('EP.budgetAttendu({ free: libre, totalPlay: jeu,') && f.includes("' if the week closed now'"));
 t('card: $ only from the price read (no price -> no $)', f.includes("const usd = (raw) => (px === null ? '' :"));
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

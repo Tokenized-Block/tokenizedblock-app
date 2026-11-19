@@ -122,7 +122,7 @@ async function verifier(N, C) {
   let box = tous(hote, (n) => n.dataset && n.dataset.etape === '4')[0];
   const txt = box ? box.textContent : '';
   t('card: step 4 drawn, titled', !!box && txt.includes('4 · Lock TBLOCK') && txt.includes('Optional · never blocks your birth'), txt.slice(0, 200));
-  t('card: the 4 true things, word for word', N.LOCK_DIT.length === 4 && N.LOCK_DIT.every((x) => txt.includes(x)) && txt.includes('hearts ♥ ask for') && txt.includes('holders vault (hearts and TAM art today)') && txt.includes('7 days minimum') && txt.includes('no owner: only you take it back'));
+  t('card: the 4 true things, word for word', N.LOCK_DIT.length === 4 && N.LOCK_DIT.every((x) => txt.includes(x)) && txt.includes('hearts ♥ ask for') && txt.includes('holders vault (hearts, TAM art, skins and Game of Life Block)') /* 2026-11-19: JEUX_COURT with V3 live */ && txt.includes('7 days minimum') && txt.includes('no owner: only you take it back'));
   t('card: under the minimum -> WAITING (same pill as steps 1-3), the minimum rounded up', txt.includes('WAITING') && txt.includes('2,999,999 TBLOCK locked, under the hearts minimum of 3,000,001 TBLOCK'), txt);
   const btn = tous(hote, (n) => n.tag === 'button' && n.id === 'cnLockBtn')[0];
   t('card: one lock button, handing the click back', !!btn && btn.textContent === '🔒 Lock TBLOCK now' && (btn.click(), clics === 1));

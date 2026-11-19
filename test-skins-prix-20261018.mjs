@@ -71,9 +71,11 @@ const FCk = (await imp('frais-contrats.js')).FRAIS_CONTRATS;
  *   its `precedent` (still read, 10 USDC). The pre-note branch (no 1 USDC Skins -> the pack's Skins active) is replayed on a null COPY. */
 const { SKINS_SPIN_DEPLOIEMENT: SSR } = await imp('skins-spin-deploiement.js');
 const SSR_NUL = (() => { const x = JSON.parse(JSON.stringify(SSR)); x.nonceN = null; for (const e of x.etapes) { e.adresse = null; e.tx = null; e.bloc = null; } return x; })();
-vu(AC.SKINS_UN && AC.BLOCKSKINS_ACTIF === AC.SKINS_UN && AC.SKINS_UN.precedent === AC.SKINS_PACK && AC.BLOCKSKINS === SSR.etapes[0].adresse && AC.SKINS_UN.routeur === AC.SKINS_PACK.routeur
+/* 2026-11-19 (V3 live): the active contract is Skins V3 (K), 1 USDC through the same router, the 1 USDC Skins its precedent */
+vu(AC.SKINS_UN && AC.SKINS_V3 && AC.BLOCKSKINS_ACTIF === AC.SKINS_V3 && AC.SKINS_V3.precedent === AC.SKINS_UN && AC.SKINS_V3.routeur === AC.SKINS_UN.routeur && AC.SKINS_V3.mintPriceUsdc === AC.SKINS_UN.mintPriceUsdc
+  && AC.SKINS_UN.precedent === AC.SKINS_PACK && AC.SKINS_UN.adresse === SSR.etapes[0].adresse && AC.SKINS_UN.routeur === AC.SKINS_PACK.routeur
   && AC.SKINS_PACK.precedent.sha256Creation === D.sha256Creation && !!AC.SKINS_PACK.routeur && AC.contratActif(D).adresse === D.precedent.adresse && AC.contratActif(D).version === 2,
-  'B le contrat actif est le Skins a 1 USDC note (paye par le meme routeur), Skins du pack en precedent ; la fiche, elle, designe toujours v2 tant que v3 n est pas note');
+  'B le contrat actif est Skins V3 (1 USDC, meme routeur), le Skins a 1 USDC en precedent, puis le Skins du pack ; la fiche, elle, designe toujours v2 tant que v3 n est pas note');
 vu(AC.skinsUnDepuis(SSR_NUL, AC.SKINS_PACK) === null && AC.contratActif(AC.SKINS_PACK) === AC.SKINS_PACK && AC.usdcTexte(AC.SKINS_PACK.mintPriceUsdc) === '10'
   && AC.SKINS_PACK.mintPriceUsdc === FCk.BlockSkins.MINT_PRICE,
   'B avant la note (copie nulle) : pas de Skins a 1 USDC, l actif reste Skins du pack a 10 USDC (MINT_PRICE de sa source)');

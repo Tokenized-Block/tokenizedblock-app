@@ -32,6 +32,8 @@ function copie(record, mutants = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'skspin-app-'));
   for (const f of readdirSync(ICI)) if (/\.(js|json)$/.test(f) && !f.startsWith('.mutant')) copyFileSync(join(ICI, f), join(dir, f));
   if (record) writeFileSync(join(dir, 'skins-spin-deploiement.js'), record);
+  /* 2026-11-19: this bench replays the skins-spin switch (A, B, E on a copy) as it was BEFORE the V3 switch: the copy runs with V3_LIVE false */
+  writeFileSync(join(dir, 'v3-live.js'), readFileSync(join(ICI, 'v3-live.js'), 'utf8').replace('export const V3_LIVE = true;', 'export const V3_LIVE = false;'));
   for (const [nom, chemin] of Object.entries(mutants)) if (chemin) copyFileSync(chemin, join(dir, nom));
   return dir;
 }
@@ -144,7 +146,8 @@ console.log('— E. the REAL record (noted 2026-11-13): the app as it is in the 
   } finally { rmSync(dir, { recursive: true, force: true }); }
   /* and the tree itself (not a copy): the same modules, imported where the server imports them */
   const AC0 = await imp(ICI, 'blockskins-actif.js'), EP0 = await imp(ICI, 'economie-pack.js'), SA0 = await imp(ICI, 'spin-actif.js');
-  t('E in the tree itself: active Skins, SKINS_MINT and served Spin are the deployed pair; skins not a play', AC0.BLOCKSKINS === SKR && EP0.SKINS_MINT === SKR && EP0.SKINS_JOUE === false
+  /* 2026-11-19 (V3 live): in the tree the active Skins are V3's K (a skin IS play); the deployed 1 USDC Skins stays read; the Spin is unchanged */
+  t('E in the tree itself: active Skins = Skins V3 (play), the deployed 1 USDC Skins still read; served Spin = the deployed one', AC0.BLOCKSKINS === EP0.SKINS_MINT && !!AC0.SKINS_V3 && AC0.BLOCKSKINS === AC0.SKINS_V3.adresse && AC0.BLOCKSKINS_LUS.includes(SKR) && EP0.SKINS_JOUE === true
     && SA0.SPIN_ACTIF.contrat === SPR && !!SA0.SPIN_ACTIF.devRouteur && SA0.SPIN_ACTIF.avant && SA0.SPIN_ACTIF.avant.contrat === SL.adresse);
 }
 

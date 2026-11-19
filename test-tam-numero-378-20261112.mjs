@@ -61,7 +61,8 @@ vu(b2, 'B N not read -> the read order kept, names = contract + token id, all di
 
 /* ── C. wiring in the source ── */
 const fonction = (s, nom) => { const i = s.indexOf('function ' + nom + '('); if (i < 0) return ''; const m = /\n {2}\}\n/g; m.lastIndex = i; const r = m.exec(s); return s.slice(i, r ? r.index : undefined); };
-const cC1 = (s) => { const h = fonction(s, 'lireNPremiere'); return /adresseTam\(TAMART_DEPLOIEMENT\)/.test(h) && /EP\.TAM_DEPLOIEMENT\.bloc/.test(h)
+/* 2026-11-19 (TAM art moved to V3): N is read at the deploy block of the FIRST TAM art of the pack (EP.TAM_V2_DEPLOIEMENT), never moved */
+const cC1 = (s) => { const h = fonction(s, 'lireNPremiere'); return /adresseTam\(TAMART_DEPLOIEMENT\)/.test(h) && /EP\.TAM_V2_DEPLOIEMENT\.bloc/.test(h)
   && /appelLecture\(premiere, SIG_TAM\.totalSupply\), '0x' \+ bloc\.toString\(16\)\]/.test(h) && !/'latest'/.test(h) && /catch \(_\) \{ return null; \}/.test(h); };
 vu(cC1(src), 'C N = totalSupply of the first collection AT TAM art\'s deploy block (not latest), null when not read');
 const cC2 = (s) => { const h = fonction(s, 'galerie'); return /S\.nPremiere = lus\.length \? await lireNPremiere\(\) : null;/.test(h) && /ordreGalerie\(lus, S\.nPremiere\)\.map\(\(x\) => carteOeuvre\(x\.s\.contrat, x\.id, x\.s\.premiere, x\.nom\)\)/.test(h); };
@@ -98,7 +99,7 @@ const modMut = async (nom, de, vers, index) => {
     vu(r.includes(false), 'M ' + nom + ' -> red (' + r.map((x) => (x ? 'ok' : 'RED')).join(',') + ')');
   } finally { unlinkSync(f); }
 };
-await modMut('TAM art numbered by its own id', 'nPremiere + k;', 'k;', 1);
+await modMut('TAM art numbered by its own id', 'nPremiere + dec + k;', 'k;', 1); /* 2026-11-19: + the earlier TAM art's works (dec) */
 await modMut('a number guessed when N is not read', '!Number.isSafeInteger(k) || k < 1 || !nLu ? null', '!Number.isSafeInteger(k) || k < 1 ? null', 2);
 await modMut('first-collection token above N still numbered', '(k <= nPremiere ? k : null)', 'k', 3);
 await modMut('oldest first', '(cle(b) - cle(a))', '(cle(a) - cle(b))', 4);

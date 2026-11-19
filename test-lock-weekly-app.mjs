@@ -11,7 +11,8 @@ const art = JSON.parse(readFileSync(new URL('./contracts/out/TBlockLockRewardsWe
 const ids = new Set(Object.values(art.methodIdentifiers || {}));
 t('the ABI has method identifiers', ids.size > 20, ids.size);
 for (const [k, s] of Object.entries(A.SEL)) t('selector ' + k + ' is in the compiled contract', ids.has(s), s);
-t('address = the record', A.WEEKLY === String(REC.adresse).toLowerCase() && /^0x[0-9a-f]{40}$/.test(A.WEEKLY), A.WEEKLY);
+/* 2026-11-19 (V3 live): THE weekly lock rewards are Wk of the V3 pack (its record), the earlier ones (this record) stay claimable */
+t('address = Wk of the V3 pack record; the earlier one = this record', A.WEEKLY === String((await import('./economie-v3-pack-deploye.js')).ADRESSES_PACK_V3.Wk) && A.WEEKLY_V2 === String(REC.adresse).toLowerCase() && /^0x[0-9a-f]{40}$/.test(A.WEEKLY), A.WEEKLY);
 const moi = '0x31e0dbc9038c82184b9fa6a90057a3ed500bde3b';
 const e = A.enrollWeeklyCall(moi);
 t('enroll(holder)', e.to === A.WEEKLY && e.data === '0x' + A.SEL.enroll + moi.slice(2).padStart(64, '0') && e.value === '0x0');
@@ -54,7 +55,9 @@ t('tam: an unread step (0) -> nothing', A.marquageApresMintTam({ ...tam, maxStep
 t('tam: minHold unread as 0 -> nothing', A.marquageApresMintTam({ ...tam, minHold: 0n }) === null);
 t('tam: the week rules still apply (already marked)', A.marquageApresMintTam({ ...tam, marque: true }) === null);
 t('tam: the week rules still apply (last 10 minutes)', A.marquageApresMintTam({ ...tam, maintenantS: 10_000n - 599n }) === null);
-t('the copy never says a skin mint counts', !/skin/.test(A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte));
+/* 2026-11-19 (V3 live): Wk reads V3's play: a TAM art, a skin, a Game of Life Block entry count; a heart does not (V2's) */
+t('the copy says what counts for Wk (V3: TAM art, skin, Life entry), never a heart', A.COEUR_COMPTE_HEBDO === false && /TAM art, a skin or a Game of Life Block entry/.test(A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte)
+  && !/heart/.test(A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte));
 /* closeWeeklyCall + semainesAFermer: closeEpoch(e) once epochEnd(e) + 1 day passed, weeks in order */
 t('closeEpoch(7)', A.closeWeeklyCall(7).data === '0x' + A.SEL.closeEpoch + '7'.padStart(64, '0') && A.closeWeeklyCall(7).to === A.WEEKLY);
 const fins = [1000n, 1000n + 604800n, 1000n + 2n * 604800n];

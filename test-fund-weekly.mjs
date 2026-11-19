@@ -14,7 +14,7 @@ const R_ = ids('TBlockLockRewards'), W_ = ids('TBlockLockRewardsWeekly');
 for (const k of ['rescueRequest', 'rescueExecute', 'rescueCancel', 'pendingRescue', 'guardian', 'RESCUE_DELAY']) t('R has ' + k, R_.has(F.SEL[k]), F.SEL[k]);
 t('R2 has deposit', W_.has(F.SEL.deposit));
 t('ERC-20 selectors', F.SEL.balanceOf === '70a08231' && F.SEL.approve === '095ea7b3');
-t('addresses from the records', F.R === EP.REWARDS && F.R2 === LW.WEEKLY && F.TOKEN === EP.TBLOCK);
+t('addresses from the records (the EARLIER weekly rewards: the move requested on 2026-11-14 names them)', F.R === EP.REWARDS && F.R2 === LW.WEEKLY_V2 && F.TOKEN === EP.TBLOCK);
 const req = F.rescueVersR2(60933059837574716874053n);
 t('the request = the data simulated from the DEV wallet on 2026-11-14', req.to === F.R && req.data === '0x13c15545000000000000000000000000b200000000000000000000ba9bf8330307f8830e000000000000000000000000c552260bb7ae266fe3b16b738ea2563f45589911000000000000000000000000000000000000000000000ce730132d16462c5d45', req.data);
 let jete = false; try { F.rescueVersR2(0n); } catch (_) { jete = true; } t('a request of 0 is refused', jete);

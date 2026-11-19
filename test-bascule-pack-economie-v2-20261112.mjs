@@ -40,7 +40,7 @@ const A = REC.ADRESSES_PACK_ECONOMIE_V2;
 const ADR = /^0x[0-9a-f]{40}$/;
 
 console.log('— A. economie-pack.js');
-t('A the six addresses are the record\'s (L P T S V R)', !!EP && EP.HEARTS === A.L && EP.ROUTER === A.P && EP.TAM === A.T && EP.SKINS === A.S && EP.VAULT === A.V && EP.REWARDS === A.R);
+t('A the six addresses are the record\'s (L P T S V R)', !!EP && EP.HEARTS === A.L && EP.ROUTER === A.P && EP.TAM_V2 === A.T /* 2026-11-19: EP.TAM = V3's T now */ && EP.SKINS === A.S && EP.VAULT === A.V && EP.REWARDS === A.R);
 t('A TBLOCK, USDC and the lock equal the frozen pack\'s existing addresses', !!EP && EP.TBLOCK === PACK.existants.tblock && EP.USDC === PACK.existants.usdc && EP.LOCK === PACK.existants.lock);
 t('A the creation blocks come from the record', !!EP && REC.PACK_ECONOMIE_V2_DEPLOYE.etapes.every((e) => EP.BLOC_DEPLOIEMENT[e.lettre] === e.bloc));
 t('A the module types no address (only the record and the existing modules carry them)', !!EP && !/0x[0-9a-fA-F]{40}/.test(lire('economie-pack.js')));
@@ -145,8 +145,9 @@ const FC = (await imp('frais-contrats.js')).FRAIS_CONTRATS;
  *   EP.SKINS (vault and rewards game) and stays read, as the active one's `precedent`. Both are paid through the same router, prices from source. */
 const SSR = (await imp('skins-spin-deploiement.js')).SKINS_SPIN_DEPLOIEMENT;
 t('E the pack\'s Skins (S) is built from the record, paid through the router, and is EP.SKINS', !!EP && !!BA.SKINS_PACK && BA.SKINS_PACK.adresse === EP.SKINS && EP.SKINS === A.S && BA.SKINS_PACK.routeur === EP.ROUTER);
-t('E the active skins contract is the 1 USDC Skins of the noted record (EP.SKINS_MINT), paid through the same router; S is its precedent', !!EP && BA.BLOCKSKINS === EP.SKINS_MINT
-  && BA.BLOCKSKINS === SSR.etapes[0].adresse && BA.BLOCKSKINS_ACTIF.routeur === EP.ROUTER && BA.SKINS_UN && BA.SKINS_UN.precedent === BA.SKINS_PACK);
+/* 2026-11-19 (V3 live): the active skins contract is Skins V3 (K), the 1 USDC Skins its precedent, S before it */
+t('E the active skins contract is Skins V3 (EP.SKINS_MINT), paid through the same router; the 1 USDC Skins of the noted record, then S, its precedents', !!EP && BA.BLOCKSKINS === EP.SKINS_MINT
+  && BA.SKINS_V3 && BA.BLOCKSKINS_ACTIF === BA.SKINS_V3 && BA.SKINS_V3.precedent === BA.SKINS_UN && BA.SKINS_UN.adresse === SSR.etapes[0].adresse && BA.BLOCKSKINS_ACTIF.routeur === EP.ROUTER && BA.SKINS_UN.precedent === BA.SKINS_PACK);
 t('E S\'s price is MINT_PRICE of its source (frais-contrats.js, the source step S hashes)', BA.SKINS_PACK && BA.SKINS_PACK.mintPriceUsdc === FC.BlockSkins.MINT_PRICE && FC.BlockSkins.sha256Source === PACK.etapes.find((e) => e.lettre === 'S').sha256Source);
 t('E the active price is MINT_PRICE of the 1 USDC Skins source (frais-contrats.js BlockSkinsUn, the source the record hashes): 1 USDC', BA.SKIN_MINT_USDC === BigInt(FC.BlockSkinsUn.MINT_PRICE)
   && BA.SKIN_MINT_USDC === 1000000n && FC.BlockSkinsUn.sha256Source === SSR.etapes[0].sha256Source);
@@ -177,30 +178,34 @@ const vault = fn(app, 'async function peindreVaultWallet()', 14000); /* lot 378 
 const CLAIM_VUE = lire('claim-vue.js');
 /* game386 (Phil: "claimable -> Claim -> claim.html"): a claimable week of the live vault links to claim.html, whose module sends EP.claimCall(e) */
 t('F the vault card reads the live vault (play of the week, lock factor) and claims there; the first vault\'s owed weeks stay claimable',
-  /EP\.VIEW\.totalPlayIn\(ep\)/.test(vault) && /EP\.VIEW\.lockFactor\(moi\)/.test(vault) && /if \(chk\.ok\) lienClaim\(d, 'wVaultClaim', /.test(vault) && /a\.href = '\/claim\.html';/.test(vault)
-  && /export const claimSemaineCall = \(e\) => EP\.claimCall\(BigInt\(e\)\);/.test(CLAIM_VUE) && /EP\.claimCheck\(/.test(vault) && /ECO\.claimCall\(e\)/.test(vault) && /ECO\.VIEW\.owed\(e, moi\)/.test(vault));
+  /* 2026-11-19 (V3 live): the card reads the games' vault (VJ = EP.VIEW_JEUX) and lists the hearts' vault's owed weeks too */
+  /VJ\.totalPlayIn\(ep\)/.test(vault) && /VJ\.lockFactor\(moi\)/.test(vault) && /const VJ = EP\.VIEW_JEUX/.test(vault) && /EP\.VIEW_V2\.owed\(e, moi\)/.test(vault) && /if \(chk\.ok\) lienClaim\(d, 'wVaultClaim', /.test(vault) && /a\.href = '\/claim\.html';/.test(vault)
+  && /export const claimSemaineCall = \(e, vault = V\) => EP\.claimCall\(BigInt\(e\), vault\);/.test(CLAIM_VUE) && /EP\.claimCheck\(/.test(vault) && /ECO\.claimCall\(e\)/.test(vault) && /ECO\.VIEW\.owed\(e, moi\)/.test(vault));
 const rec = fn(app, 'async function peindreRecompensesLock(', 7000);
 t('F the lock card: rewards read on chain (month, played, enrolled, months earned, claimable, last closed month labelled as past)',
   /EP\.VIEW\.hasPlayed\(moi, c\)/.test(rec) && /EP\.VIEW\.rewardEpochsFor\(unlockAt\)/.test(rec) && /EP\.VIEW\.claimable\(moi, \[k\]\)/.test(rec) && /EP\.aprPasse\(/.test(rec) && /past, not a promise/.test(rec)
   /* game386: the lock card turns "not enrolled" into its primary Join monthly rewards (EP.enrollCall) and "something to claim" into a Claim
    *   link to claim.html, whose module sends EP.claimRewardsCall for the months */
-  && /R\.inscrit = inscrit;/.test(rec) && /R\.aPayer = aPayer;/.test(rec) && /EP\.enrollCall\(moi\)/.test(fn(app, 'async function peindreLock(', 30000))
+  /* 2026-11-19 (owner: weekly only): no monthly enroll button any more; a month still owed stays a Claim link */
+  && /R\.inscrit = inscrit;/.test(rec) && /R\.aPayer = aPayer;/.test(rec) && !/EP\.enrollCall\(moi\)/.test(fn(app, 'async function peindreLock(', 30000))
   && /a\.href = '\/claim\.html';/.test(fn(app, 'async function peindreLock(', 30000)) && /export const claimMoisCall = \(mois\) => EP\.claimRewardsCall\(mois\);/.test(CLAIM_VUE));
-t('F the lock button locks AND enrolls in one batch; 60 days offered; each duration says its months', /EP\.lockEtInscrire\(\{ amount: montant, jours, maintenantSec: Math\.floor\(Date\.now\(\) \/ 1000\), holder: moi \}\)/.test(app) && /EP\.MOIS_MIN_JOURS/.test(app) && /moisPour\.set\(j, EP\.decoderMois/.test(app));
+/* 2026-11-19 (owner: weekly only): the lock batch = lockBatch + the weekly enroll; never the monthly enroll, no month count on a duration */
+t('F the lock button locks and joins the WEEKLY rewards in one batch; never the monthly enroll, no month count shown', /const appels0 = LK\.lockBatch\(\{ amount: montant, jours, maintenantSec: Math\.floor\(Date\.now\(\) \/ 1000\) \}\);/.test(app)
+  && !/EP\.lockEtInscrire\(/.test(app) && /const appels = LW\.WEEKLY \? \[\.\.\.appels0, LW\.enrollWeeklyCall\(moi\)\] : appels0;/.test(app) && !/months'\) \+ ' earned'|no month earned/.test(app));
 t('F TAM: paid through the router (genre tam-routeur, contract = ROUTER, fresh quote), the optional buy removed, both galleries', /genre: 'tam-routeur', contrat: EP\.ROUTER/.test(tam) && /\/api\/tblock\/devis-routeur\?montant=/.test(tam) && !/AT\.|acheterTblock\(|tamAchatTblock/.test(tam)
   && /adresseTam\(EP\.TAM_DEPLOIEMENT\)/.test(tam) && /adresseTam\(TAMART_DEPLOIEMENT\)/.test(tam));
 const skin = fn(app, 'async function bcAcheterSkin()', 9000);
 t('F the skin is bought through the router on the pack\'s Skins (price, fee wallet, router read first; no direct mint)', /EP\.payBatch\(\{ game: EP\.SKINS/.test(skin) && /selecteur\('ROUTER\(\)'\)/.test(skin) && /EP\.minimumDepuisDevis/.test(skin) && !/appelMint\(/.test(skin));
 t('F market calls carry the skin\'s contract (K) in app.html and in the brain', /appelRegler\(s\.tokenId, K\)/.test(app) && /appelMettreEnVente\(s\.tokenId, x\.devise, x\.brut, K\)/.test(app) && /appelAcheter\(id, S\.usdc, m, k\)/.test(lire('brain-jeu.js')));
 t('F server: one hearts index over the first contract and Hearts (from the record, from its creation block)', /creerIndexCoeursSuite\(\{ rpc: rpcCoeurs, sources: \[/.test(srv) && /likes: EP_PACK\.HEARTS, depuis: EP_PACK\.BLOC_DEPLOIEMENT\.L/.test(srv) && /semainesParContrat/.test(srv));
-t('F server: TAM works from TAM art and the first TamArt; the router quote route; the new modules served', /serveurTam\(\{ rpc: rpcServeur, deploiement: EP_PACK\.TAM_DEPLOIEMENT, autres: \[TAMART_DEPLOIEMENT\]/.test(srv)
+t('F server: TAM works from TAM art and the first TamArt; the router quote route; the new modules served', /serveurTam\(\{ rpc: rpcServeur, deploiement: EP_PACK\.TAM_DEPLOIEMENT, autres: \[\.\.\.\(EP_PACK\.TAM_V2_DEPLOIEMENT\.adresse !== EP_PACK\.TAM_DEPLOIEMENT\.adresse \? \[EP_PACK\.TAM_V2_DEPLOIEMENT\] : \[\]\), TAMART_DEPLOIEMENT\]/.test(srv) /* 2026-11-19: + the pack's TAM art once TAM art is V3's */
   && /if \(chemin === '\/api\/tblock\/devis-routeur'\)/.test(srv) && /'economie-v2-pack-deploye\.js', 'economie-pack\.js',/.test(srv));
 t('F holders page reads the live contracts on Base (no fixed thresholds of the first contracts)', /import \* as EP from '\.\/economie-pack\.js';/.test(hol) && !/LIKE_PRICE|CLAIM_MIN_HOLD|LIKE_MIN_HOLD/.test(hol) && /EP\.texteRegleVault/.test(hol));
 /* game386 task B: the holders vault left the contest page; its two claims live where the wallet is: the live vault on claim.html
  *   (claim-vue.js, checked with EP.claimCheck, the call EP.claimCall) and the first vault's owed weeks in the app Wallet (ECO.claimCall) */
 const cvue = lire('claim-vue.js'), cpage = lire('claim.html');
 t('F the live vault claim (checked) on claim.html + the first vault\'s owed weeks in the app; the contest page links there and claims nothing',
-  /EP\.claimCheck\(/.test(cvue) && /claimSemaineCall = \(e\) => EP\.claimCall\(BigInt\(e\)\)/.test(cvue) && /CV\.planClaimSemaine\(/.test(cpage)
+  /EP\.claimCheck\(/.test(cvue) && /claimSemaineCall = \(e, vault = V\) => EP\.claimCall\(BigInt\(e\), vault\)/.test(cvue) && /CV\.planClaimSemaine\(/.test(cpage)
   && /ECO\.claimCall\(e\)/.test(app) && /href="\/claim\.html"/.test(con) && !/claimCall|claimweek/.test(con));
 const six = Object.values(A);
 const edites = ['app.html', 'serveur-web.js', 'tam-onglet.js', 'tam-plan.js', 'tam-serveur.js', 'holders.html', 'contest.html', 'frais-risques.js', 'blockskins.js', 'blockskins-actif.js', 'misables.js', 'coeurs-index.js', 'tblock-route.js', 'brain-jeu.js', 'economie-pack.js'];

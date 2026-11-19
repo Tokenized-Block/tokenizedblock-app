@@ -24,7 +24,8 @@ const fJ = app.slice(app.indexOf('async function peindreTirage()'), app.indexOf(
 /* 2026-11-19 : plus de « Today's ticket = 1 entry » dans l onglet : le jeu de la semaine pour le holders vault */
 vu(!/Today\\'s ticket = 1 entry/.test(fJ) && /HV\.jeuVaultLignes\(/.test(fJ), 'plus de « Today\'s ticket = 1 entry » : le jeu de la semaine pour le holders vault');
 vu(fJ.length > 1500 && /async function peindreJeuVault\(/.test(fJ) && !/ticket draw|today\\'s draw|no prize yet|Face of the Day|month\\'s draw|faceJour/i.test(fJ.replace(/\/\*[\s\S]*?\*\//g, '')), 'peindreTirage / peindreJeuVault : plus de tirage du jour, de mois, ni de « Face of the Day » (code, hors commentaires)');
-vu(/lit\(EP\.VIEW\.playOf\(ep, moi\)\)/.test(fJ) && /lit\(LK\.VIEW\.activeLockedOf\(moi\)\)/.test(fJ) && !/mesEntrees/.test(fJ), 'le jeu de CE wallet vient du vault (playOf de la semaine) et de son lock — plus des entrees du ticket');
+/* 2026-11-19 (V3 live): the play = hearts on V2 + games on V3, both playOf(week, wallet) */
+vu(/lit\(EP\.VIEW_V2\.playOf\(ep, moi\)\)/.test(fJ) && /lit\(EP\.VIEW_JEUX\.playOf\(ep, moi\)\)/.test(fJ) && /lit\(LK\.VIEW\.activeLockedOf\(moi\)\)/.test(fJ) && !/mesEntrees/.test(fJ), 'le jeu de CE wallet vient du vault (playOf de la semaine) et de son lock — plus des entrees du ticket');
 vu(!/Number\(w\.volumeUsd\)/.test(fJ) && /Connect a wallet to see your play this week for the holders vault/.test(app) && /if \(\(c2 \? String\(c2\)\.toLowerCase\(\) : null\) !== moi\) return;/.test(fJ),
   'plus de progression au volume du ticket ; le jeu seulement pour le wallet connecte (un autre wallet : rien peint)');
 vu(/etape\('wallet_connect_ok'\); \} catch \(_\) \{\}\s*\r?\n\s*try \{ peindreTirage\(\); \} catch/.test(app), 'repeinte a la connexion');

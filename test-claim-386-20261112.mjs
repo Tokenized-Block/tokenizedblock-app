@@ -407,7 +407,8 @@ const MUTANTS = [
   ['montant says 0 for a value not read', 'const b = big(raw); return b === null ? NON_LU', 'const b = big(raw) ?? 0n; return b === null ? NON_LU'],
   ['the window is claimable at its last second + 1', 'if (t >= finFenetre)', 'if (t > finFenetre)'],
   ['the receipt status is not checked', "if (bas(recu.status) !== '0x1')", 'if (false)'],
-  ['V.claim is encoded with the wrong selector', 'export const claimSemaineCall = (e) => EP.claimCall(BigInt(e));', 'export const claimSemaineCall = (e) => EP.closeEpochCall(BigInt(e));'],
+  /* 2026-11-19 (V3 live): claimSemaineCall takes the vault of the row (V2 or V3) */
+  ['V.claim is encoded with the wrong selector', 'export const claimSemaineCall = (e, vault = V) => EP.claimCall(BigInt(e), vault);', 'export const claimSemaineCall = (e, vault = V) => EP.closeEpochCall(BigInt(e), vault);'],
   ['more than 24 months are put in one claim', '.slice(0, MOIS_MAX);', ';'],
   ['a failed user operation counts', 'ok = EP.word(l.data, 1) === 1n;', 'ok = true;'],
   ['the budget left is not a cap', 'const attendu = total < reste ? total : reste;', 'const attendu = total;'],
