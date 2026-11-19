@@ -344,14 +344,14 @@ async function scenariosD3(S) {
       const m = monterPaye(S.APP, [...Array.from({ length: k }, (_, i) => NL(i > 0)), BUSY, ...Array.from({ length: 6 }, () => NL(true))]);
       m.api.signalerPaye(H1, 'swap_action'); await m.jouer();
       R['D3-' + (k + 1) + ':detail'] = m.appels.length + ' envois ' + m.minuteurs.map((x) => x.ms).join(',') + ' | ' + derniereNote(m);
-      return m.appels.length === 6 && m.minuteurs.map((x) => x.ms).join() === '8000,16000,24000,32000,40000' && /Last trade: not counted for a day ticket yet \(the server tries again for up to 48 h\)/.test(derniereNote(m));
+      return m.appels.length === 6 && m.minuteurs.map((x) => x.ms).join() === '8000,16000,24000,32000,40000' && /Last trade: not counted to open today's tasks yet \(the server tries again for up to 48 h\)/.test(derniereNote(m));
     });
   }
   await essai('D3-que-des-429-apres-non-lu-note', async () => {
     const m = monterPaye(S.APP, [NL(), ...Array.from({ length: 6 }, () => BUSY)]);
     m.api.signalerPaye(H1, 'swap_action'); await m.jouer();
     R['D3-busy:detail'] = m.appels.length + ' envois | ' + derniereNote(m);
-    return m.appels.length === 6 && /Last trade: not counted for a day ticket yet \(the server tries again for up to 48 h\) — the server was busy at the last re-send from this page\.$/.test(derniereNote(m));
+    return m.appels.length === 6 && /Last trade: not counted to open today's tasks yet \(the server tries again for up to 48 h\) — the server was busy at the last re-send from this page\.$/.test(derniereNote(m));
   });
   await essai('D3-429-avant-non-lu-comme-avant', async () => {
     const m = monterPaye(S.APP, Array.from({ length: 6 }, () => BUSY));
@@ -370,17 +370,17 @@ async function scenariosD3(S) {
     m.api.lieu(H1, e); m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
     const s = e.querySelector('.ticketPayeNote');
     R['L1:detail'] = s ? s.textContent : 'aucune note au trade';
-    return !!s && /^ Day ticket of this trade: no day ticket — this transaction is more than 48 h old/.test(s.textContent) && derniereNote(m) === 'Your ticket — this face is yours.' && m.api.note() === '';
+    return !!s && /^ Tasks credit of this trade: does not open tasks — this transaction is more than 48 h old/.test(s.textContent) && derniereNote(m) === 'Your ticket — this face is yours.' && m.api.note() === '';
   });
   await essai('L2-resultat-detache-sous-le-ticket', async () => {
     const m = monterPaye(S.APP, [TV]); const e = elem(false);
     m.api.lieu(H1, e); m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
-    return e.enfants.length === 0 && /Last trade: no day ticket — this transaction is more than 48 h old/.test(derniereNote(m));
+    return e.enfants.length === 0 && /Last trade: does not open tasks — this transaction is more than 48 h old/.test(derniereNote(m));
   });
   await essai('L3-fil-du-panneau', async () => {
     const m = monterPaye(S.APP, [TV]); const vu = [];
     m.api.lieu(H1, (t) => vu.push(t)); m.api.signalerPaye(H1, 'swap_action'); await m.jouer();
-    return vu.length === 1 && /^Day ticket of this trade: no day ticket/.test(vu[0]) && derniereNote(m) === 'Your ticket — this face is yours.';
+    return vu.length === 1 && /^Tasks credit of this trade: does not open tasks/.test(vu[0]) && derniereNote(m) === 'Your ticket — this face is yours.';
   });
   /* 4e tour (D4, revue adverse scenario 2) : le credit d un AUTRE trade (H2) n efface plus la note de H1 ; le credit de H1 lui-meme, si */
   const CR = { status: 200, corps: { ok: true, externe: true, ticket: { ok: true, etat: 'CREDITE', jourId: 'J2026-10-24' } } };
@@ -403,7 +403,7 @@ async function scenariosD3(S) {
   await essai('L6-lieu-cache-sous-le-ticket', async () => {
     const m = monterPaye(S.APP, [TV]); const e = elem(true, false);
     m.api.lieu(H1, e); m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
-    return e.enfants.length === 0 && /Last trade: no day ticket — this transaction is more than 48 h old/.test(derniereNote(m));
+    return e.enfants.length === 0 && /Last trade: does not open tasks — this transaction is more than 48 h old/.test(derniereNote(m));
   });
   await essai('L5-cablage-des-appelants', async () => {
     const L = S.APP.split('\n');

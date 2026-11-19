@@ -70,7 +70,8 @@ export function jeuVaultLignes({ wallet, semaineNo = null, fin = null, mien = nu
   const lu = (x) => x !== null && x !== undefined;
   const semaine = lu(semaineNo) && lu(fin) ? 'Holders vault · week ' + semaineNo + ' closes ' + minute(fin) + '. Play this week = ' + JEU_VAULT_COMPTE + ', with the TBLOCK lock a heart asks for.'
     : 'Holders vault · this week could not be read just now. Play this week = ' + JEU_VAULT_COMPTE + ', with the TBLOCK lock a heart asks for.';
-  if (!wallet) return { tuile: '—', tuileTxt: 'play this week', jeu: 'Connect a wallet to see your play this week for the holders vault.', verrou: '', semaine, pct: 0 };
+  /* no wallet: how to become eligible (the vault's own rule), no figure */
+  if (!wallet) return { tuile: '—', tuileTxt: 'lock, then a heart or TAM art', jeu: 'Connect a wallet to see your play this week for the holders vault. To count: lock the TBLOCK a heart asks for, then give a heart or buy a TAM art in the app.', verrou: '', semaine, pct: 0 };
   let jeu, tuile, tuileTxt;
   if (!lu(mien)) { jeu = 'Your play this week for the holders vault: not read just now.'; tuile = '—'; tuileTxt = 'play not read'; }
   else if (BigInt(mien) > 0n) { jeu = 'Your play this week for the holders vault: ' + fmt(mien) + ' TBLOCK.'; tuile = '✓'; tuileTxt = 'you played this week'; }
@@ -84,6 +85,20 @@ export function jeuVaultLignes({ wallet, semaineNo = null, fin = null, mien = nu
       : 'Your lock: ' + fmt(L) + ' TBLOCK of the ' + fmt(N) + ' a heart asks for: below it a heart is refused and a TAM art mint is not counted for the vault.';
   }
   return { tuile, tuileTxt, jeu, verrou, semaine, pct: pctL };
+}
+
+/** 2026-11-19 (Phil: "there is still the mention of ticket, change it"): what the Week pass really gives, with no "ticket" in it.
+ *  On chain (BlockRolls.buyPass, figures from the served sheet / blockrolls-deploiement.js): `rolls` rolls for `fenetreS` seconds and an
+ *  entry in that day's pass draw. By the server (unchanged, crediterPassSemaine): 7 UTC days of the day credit that opens tasks and 3 entries
+ *  in this week's older pot (TicketPot). It is NOT play for the holders vault (V2 counts hearts and TAM art only). Unread figure -> not said. */
+export function textePassSemaine({ prix = null, rolls = null, fenetreS = null }) {
+  const r = Number.isInteger(rolls) && rolls > 0 ? rolls : null, f = Number(fenetreS) > 0 ? Number(fenetreS) : null;
+  const duree = f === null ? 'for the pass window' : 'for ' + (f % 3600 === 0 ? f / 3600 + ' h' : Math.round(f / 60) + ' min');
+  const tuile = r === null ? 'rolls ' + duree : r + ' rolls ' + duree;
+  const chaine = (r === null ? 'rolls ' : r + ' rolls ') + duree + ' and an entry in that day\'s pass draw';
+  const serveur = 'The server also reads the purchase: for 7 UTC days it is the day credit that opens tasks, and it adds 3 entries in this week\'s older pot (TicketPot).';
+  const long = 'Week pass' + (prix ? ' ' + prix + ' USDC' : '') + ', on the BlockRolls contract: ' + chaine + '. ' + serveur + ' It is not play for the holders vault.';
+  return { tuile, chaine, serveur, long };
 }
 
 /** the marks of the lock-factor gauge, from the vault's rules READ on chain (REGLES_VAULT values as BigInt); [] when unread */

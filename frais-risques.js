@@ -350,7 +350,7 @@ export function rendre(C, live) {
      *   The page used to list it twice ("Roll pass" here + a price-less "Week pass" in the Game card). */
     ligne('Week pass', usdc(ro.passPrice),
       'From the BlockRolls contract: ' + ro.passRolls + ' rolls to use within ' + heures(ro.passWindow) + ' and one entry per wallet in that UTC day\'s pass pot (a second pass the same day adds to the pot but not a second entry); ' + pctBps(partPot) + ' of the price goes to that pot, ' + pctBps(partDev) + ' to TokenizedBlock. '
-      + 'From our server, once it reads the purchase on Base: a ticket every day for ' + jours(ti.joursPassSemaine * 86400) + ' and ' + ti.bonusPassSemaine + ' bonus entries in that week\'s pot (once per wallet per week; a second pass the same week adds none).'),
+      + 'From our server, once it reads the purchase on Base: the day credit that opens tasks, every day for ' + jours(ti.joursPassSemaine * 86400) + ', and ' + ti.bonusPassSemaine + ' bonus entries in that week\'s older pot, TicketPot (once per wallet per week; a second pass the same week adds none). It is not play for the holders vault.'),
     ligne('Skin', usdc(sk.mintUsdc),
       (pk ? 'Paid through the TBLOCK payment router, like TAM art: ' + pctBps(pk.skinDevBps) + ' (' + usdc(sk.mintUsdc * pk.skinDevBps / 10000n) + ') stays USDC for TokenizedBlock, the rest buys TBLOCK, all of it for the holders vault. ' : 'All of it to TokenizedBlock. ')
       + 'On a resale (fixed price or auction), the contract takes ' + pctBps(sk.venteBps) + ' of each sale; the seller gets the rest.' + (pk ? ' Skins bought earlier stay yours, each on its own contract and market.' : '')
@@ -408,8 +408,9 @@ export function rendre(C, live) {
         + pctBps(pk.recompenses.rewardBps) + ' of what the rewards contract holds unassigned, capped, shared by TBLOCK locked × the same commitment bands as the points; claimable for ' + pk.recompenses.fenetreMois + ' months after the close. '
         + 'What it pays is what was deposited into it (wtCOIN or TBLOCK); no rate is promised.' : '')
       + ' Leaving takes two steps (see Risks).'),
-    ligne('Daily ticket', 'no entry fee', 'Reach $' + ti.seuilUsd + ' of verified volume in a UTC day (trades, or rolls and the Week pass) and that day\'s ticket is yours: 1 entry in that week\'s reward pot. '
-      + 'The ticket costs nothing extra; the trades or rolls that make the volume pay their own fees.'),
+    /* 2026-11-19 (Phil: "there is still the mention of ticket"): the server's day credit (unchanged) is said by what it does: it opens tasks */
+    ligne('Day credit for tasks', 'no entry fee', 'Reach $' + ti.seuilUsd + ' of verified volume in a UTC day (trades, or rolls and the Week pass) and that day\'s tasks open to you; the day is also 1 entry in that week\'s older pot (TicketPot). '
+      + 'It costs nothing extra; the trades or rolls that make the volume pay their own fees. It is not play for the holders vault.'),
   ]) + (mi.deploye ? '' : pasDeploye('Missions: nothing can be posted or paid yet.')));
 
   const jeux = carte('Game', 'Prizes, and what is real today', table([
@@ -423,12 +424,12 @@ export function rendre(C, live) {
         : 'The pot was not read just now. It can be empty.'),
     ligne('Pass pot', usdc(passPot) + ' per pass', 'The whole pot of a UTC day goes to one pass buyer of that day (one entry per wallet), drawn from a later block.'),
     ligne('Week\'s reward pot', potSemLu ? usdc(BigInt(potSemBrut)) : '—',
-      'Today\'s ticket = 1 entry in this week\'s reward pot. This pot is the TicketPot pot of the week\'s last day'
+      'A day with tasks open = 1 entry in this week\'s older pot. This pot is the TicketPot pot of the week\'s last day'
       + (potSemLu ? ' (' + esc(String(ps.jourId).slice(1)) + ')' : '') + ': the contract refuses deposits before that day. On that day anyone can deposit USDC into it (TokenizedBlock does so by hand) or roll an earlier day\'s unclaimed leftovers into it. Nothing fills it automatically, and no amount is promised. '
       + 'After the week ends (UTC), the pot is split by entries: each share is paid only when TokenizedBlock\'s verifier signs it and the holder (or anyone) claims it within '
       + jours(tpr.graceS) + '; what is not claimed can then be rolled into a later day\'s pot. '
       + (potSemLu ? 'Read from the TicketPot contract by our server (pot of ' + esc(String(ps.jourId).slice(1)) + ', the week\'s last day).' : 'The week\'s pot was not read just now.')),
-    ligne('Skin as a ticket', jours(ti.joursPassSkin * 86400), 'Minting a skin gives the ticket of the day it is minted.'),
+    ligne('Skin and tasks', jours(ti.joursPassSkin * 86400), 'Minting a skin opens the tasks of the day it is minted. It is not play for the holders vault: the skin counts from the V3 vault, planned for the week of 2 December.'),
   ]) + '<p class="note">BlockRolls contract: ' + (deploye(ro.adresse) ? lienBase(ro.adresse) + ' (it has no withdraw function: USDC leaves only through a winning settle or a day draw; who can change the prizes is under Risks).' : 'coming soon.') + '</p>'
     + (C.ticketpot.deploye ? '' : pasDeploye('The week\'s reward pot, shared by entries.'))
     + (C.duels.deploye ? '' : pasDeploye('Duels.')));

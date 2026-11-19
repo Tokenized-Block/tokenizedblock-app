@@ -108,14 +108,14 @@ async function scenariosR(app) {
     const txt = m.el['#jourTicketTxt'].textContent;
     R['R1:detail'] = m.appels.length + ' envois, delais ' + m.minuteurs.map((x) => x.ms).join(',') + ' | ' + txt;
     return m.appels.length === 6 && m.minuteurs.map((x) => x.ms).join() === '8000,16000,24000,32000,40000'
-      && /Last trade: not counted for a day ticket yet \(the server tries again for up to 48 h\) — the time of block 500 was not read\.$/.test(txt) && !/send it again/.test(txt) && m.api.note() === txt.slice(txt.indexOf(' Last trade'));
+      && /Last trade: not counted to open today's tasks yet \(the server tries again for up to 48 h\) — the time of block 500 was not read\.$/.test(txt) && !/send it again/.test(txt) && m.api.note() === txt.slice(txt.indexOf(' Last trade'));
   });
   await essai('R2-trop-vieux-dit', async () => {
     const m = monterPaye(app, [{ status: 200, corps: { ok: true, externe: true, ticket: { ok: false, etat: 'TROP_VIEUX', pourquoi: 'this transaction is more than 48 h old (block 9, 2026-10-20 10:00 UTC): it no longer earns a day ticket' } } }]);
     m.api.signalerPaye(H1, 'hook_block'); await m.jouer();
     const txt = m.el['#jourTicketTxt'].textContent;
     R['R2:detail'] = txt;
-    return m.appels.length === 1 && m.minuteurs.length === 0 && /Last trade: no day ticket — this transaction is more than 48 h old/.test(txt);
+    return m.appels.length === 1 && m.minuteurs.length === 0 && /Last trade: does not open tasks — this transaction is more than 48 h old/.test(txt);
   });
   await essai('R3-credite-pas-de-note', async () => {
     const m = monterPaye(app, [{ status: 202, corps: { ok: true, externe: true, ticket: NL } }, { status: 200, corps: { ok: true, deja: true, ticket: { ok: true, etat: 'CREDITE', jourId: 'J2026-10-28' } } }]);

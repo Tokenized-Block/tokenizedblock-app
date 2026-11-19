@@ -153,7 +153,7 @@ ok(/not read/i.test(vrai), 'sans /api/tirage : « not read »');
 /* ⛔ 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll ») : la ligne « Daily draw … practice » est retiree ; re-pointe sur le pot de la
  *   SEMAINE lu (ticketpot.semaine), meme intention : une donnee en direct LUE, non lue -> dit, jamais un 0 ecrit */
 const live = FR.rendre(FR.CHIFFRES, { mode: 'SHADOW', rolls: { pot: '250000', potLu: '2026-10-18T15:00:00.000Z' }, ticketpot: { semaine: { jourId: 'J2026-10-25', ferme: false, reste: '1500000', potAtClose: '0' } } });
-ok(live.includes('0.25 USDC') && live.includes('1.50 USDC') && /Today's ticket = 1 entry in this week's reward pot\. This pot is the TicketPot pot of the week's last day/.test(live) /* game374 (G-week-1/3) */ && /2026-10-25, the week's last day/.test(live)
+ok(live.includes('0.25 USDC') && live.includes('1.50 USDC') && /A day with tasks open = 1 entry in this week's older pot\. This pot is the TicketPot pot of the week's last day/.test(live) /* game374 (G-week-1/3) ; 2026-11-19 : no "ticket" wording (Phil) */ && /2026-10-25, the week's last day/.test(live)
   && !/Daily draw|no prize yet|tickets are drawn/i.test(live), 'avec /api/tirage : pot des rolls 0.25 USDC, pot de la semaine 1.50 USDC lu et son jour — plus de « Daily draw »');
 const live2 = FR.rendre(FR.CHIFFRES, { mode: 'SHADOW', rolls: { pot: null } });
 ok(/pot[^.]*not read/i.test(live2) && !live2.includes('0.00 USDC') && /The week's pot was not read just now\./.test(live2), 'pot null / pot de la semaine absent -> « not read », jamais un 0 ecrit');

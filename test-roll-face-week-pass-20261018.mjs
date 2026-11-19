@@ -122,8 +122,10 @@ vu(iAw > 0 && iRe > iAw, 'apercu live : rollEnCours re-verifie apres l await (ne
 const pb = fn('function poserBoutonsRolls(', 'async function envoyerAppels(');
 vu(/bd\.textContent = 'Week pass · ' \+ usdcTexte\(rollsCfg\.prixPass\) \+ ' USDC';/.test(pb) && !/Day pass/.test(pb), 'bouton « Week pass · <prix servi> USDC »');
 const pp = fn('async function passPaye()', "$('#jourRollPaye').addEventListener");
-vu(/Week pass/.test(pp) && /7 UTC days/.test(pp) && /3 bonus entries/.test(pp) && /rollsCfg\.passRolls \+ ' rolls for 24 h /.test(pp)
-  /* ⛔ 2026-10-18 (Phil : « fini ca ») : re-pointe — plus de « daily draw … practice » ; chaque jour = 1 entree au pot de la SEMAINE */
-  && /each = 1 entry in that week\\'s reward pot\) and 3 bonus entries in this week\\'s pot/.test(pp) && !/daily draw|no prize yet/.test(pp), 'confirmation : 7 jours (1 entree au pot de la semaine chacun), 3 bonus, rolls 24 h en plus — plus de tirage du jour');
+/* 2026-11-19 (Phil: "there is still the mention of ticket"): re-pointed — the confirmation comes from HV.textePassSemaine (rolls + window of
+ *   the sheet, then the server's 7 days of task credit and 3 entries in the older pot), says it is not play for the holders vault, no ticket */
+vu(/Week pass/.test(pp) && /HV\.textePassSemaine\(\{ prix: usdcTexte\(rollsCfg\.prixPass\), rolls: rollsCfg\.passRolls, fenetreS: PASS_FENETRE_S \}\)/.test(pp)
+  && /tp7\.chaine/.test(pp) && /tp7\.serveur \+ ' It is not play for the holders vault\. '/.test(pp) && /Your 7 days of task credit and 3 entries in the older pot \(TicketPot\)/.test(pp)
+  && !/daily draw|no prize yet|tickets/.test(sansCom(pp)), 'confirmation : rolls et fenetre de la fiche, 7 jours de credit des taches, 3 entrees, pas du jeu pour le vault — plus de ticket');
 vu(!/Day pass/.test(sansCom(app.slice(app.indexOf('id="tirCarte"'), app.indexOf("$('#jourAuto').addEventListener")))), 'plus aucun « Day pass » servi');
 console.log('ok roll-face + week-pass - ' + n + ' assertions ; NE PROUVE PAS un achat reel ni le rendu');

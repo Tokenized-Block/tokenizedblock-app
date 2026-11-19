@@ -76,7 +76,7 @@ export const AIDE_COMMANDES = Object.freeze([
   'show <token>                           e.g. show NVDAc',
   'market · trade · brain · chat          switch the view',
   'tasks                                  what this block’s brain accepts right now',
-  'game                                   the Game: your ticket, today’s tickets, the pot, the last rolls',
+  'game                                   the Game: your play this week for the holders vault, whether today’s tasks are open, the last rolls',
   'log · today                            what happened in the game today (the last 10)',
   'heart <block>                          e.g. heart this — a heart for a block: burns TBLOCK, counts as play for the holders vault; you sign',
   'spin                                   BlockSlots: three Base blocks draw three faces; the answer shows the price and the steps before you sign',
@@ -88,7 +88,7 @@ export const AIDE_COMMANDES = Object.freeze([
   /* 2026-10-18 : le Brain OS — quatre LECTURES (brain-os.js), chaque ligne dit ce qui a ete mesure ou « not read » ; jamais « safe » */
   'safety <token>                         e.g. safety UNIT — what is measured: B20 code, mint cap, its pool, a buy-then-sell round trip. Never a verdict',
   'explain <tx hash>                      what a transaction did: status, fee, transfers, swaps, our hooks and game events; the rest is said unknown',
-  'wallet [address]                       what a wallet holds: ETH, USDC, stocks, blocks, today’s ticket, rolls waiting (no address = the connected wallet)',
+  'wallet [address]                       what a wallet holds: ETH, USDC, stocks, blocks, whether today’s tasks are open, rolls waiting (no address = the connected wallet)',
   'gas                                    Base fee now, and what a swap or a roll costs, from recent real transactions',
   'A token is ETH, a symbol (USDC, NVDAc…), a whole address, or “this” for the block shown.',
 ]);
@@ -110,7 +110,7 @@ export const COMMANDES = Object.freeze([
   { cle: 'tasks', lire: (t) => (/^(tasks?|what can it do\??)$/i.test(t) ? { ok: true, commande: { type: 'tasks' } } : null),
     palette: [{ nom: 'What can its brain do?', modele: PRE.tasks.modele, mots: 'tasks accepts refuses brain' }] },
   { cle: 'game', lire: (t) => (/^game$/i.test(t) ? { ok: true, commande: { type: 'game' } } : null),
-    palette: [{ nom: 'Game — my ticket, the pot, last rolls', modele: PRE.game.modele, mots: 'ticket draw pot rolls today status' }] },
+    palette: [{ nom: 'Game — my holders-vault play, tasks, last rolls', modele: PRE.game.modele, mots: 'holders vault play tasks rolls today status' }] },
   /* 2026-10-18 (Phil) : les duels — « duel » ou « duels » ; la commande dit elle-meme si le contrat n est pas ouvert */
   { cle: 'duel', lire: (t) => (/^duels?$/i.test(t) ? { ok: true, commande: { type: 'duel' } } : null),
     palette: [{ nom: 'Duels — open challenges, accept or settle', modele: 'duel', mots: 'duel challenge stake versus fight' }] },
@@ -138,7 +138,7 @@ export const COMMANDES = Object.freeze([
     if (/^wallet$/i.test(t)) return { ok: true, commande: { type: 'wallet', adresse: null } };
     if ((m = new RegExp('^wallet ' + ADRESSE + '$', 'i').exec(t))) return { ok: true, commande: { type: 'wallet', adresse: m[1].toLowerCase() } };
     return { ok: false, pourquoi: 'wallet takes nothing (the connected wallet) or a whole address, 0x and 40 characters' };
-  }, palette: [{ nom: 'My wallet — what it holds, read on chain', modele: PRE.wallet.modele, mots: 'balance holdings eth usdc stocks blocks rolls ticket' }] },
+  }, palette: [{ nom: 'My wallet — what it holds, read on chain', modele: PRE.wallet.modele, mots: 'balance holdings eth usdc stocks blocks rolls tasks' }] },
   { cle: 'gas', lire: (t) => (/^gas$/i.test(t) ? { ok: true, commande: { type: 'gas' } } : null),
     palette: [{ nom: 'Gas — Base fee, the cost of a swap and a roll', modele: PRE.gas.modele, mots: 'gas fee gwei price cost cheap' }] },
   { cle: 'roll', lire: (t) => {
@@ -182,7 +182,7 @@ export const COMMANDES = Object.freeze([
     palette: [
       { nom: 'Panel · Chat view', modele: 'chat', mots: 'panel view talk' },
       { nom: 'Panel · Market view', modele: 'market', mots: 'panel view live activity' },
-      { nom: 'Panel · Trade view', modele: 'trade', mots: 'panel view ticket holdings' },
+      { nom: 'Panel · Trade view', modele: 'trade', mots: 'panel view trade form holdings' },
       { nom: 'Panel · Skin view', modele: 'brain', mots: 'panel view brain cube' },
     ] },
   { cle: 'select', lire: (t) => ((m = new RegExp('^(?:show|open|select) ' + JETON + '$', 'i').exec(t)) ? { ok: true, commande: { type: 'select', jeton: m[1] } } : null),

@@ -414,7 +414,7 @@ export async function lireWallet({ rpc, lireJson, adresse, blocksConnus = [], no
   /* le ticket du jour et les rolls en attente */
   let t = null;
   try { t = await lireJson('/api/tirage'); } catch (_) { t = null; }
-  if (!t || !t.ok || !t.jour) lignes.push(ligne('Today’s ticket: not read.', 'non'));
+  if (!t || !t.ok || !t.jour) lignes.push(ligne('Today’s tasks: not read.', 'non'));
   else {
     const w = (Array.isArray(t.jour.wallets) ? t.jour.wallets : []).find((x) => x && bas(x.adresse) === a);
     /* ⛔ corrige 2026-10-18 (relecture avant cablage) : `wallets` liste TOUT wallet qui a echange aujourd hui, ticket ou pas (volumeUsd sous le
@@ -422,8 +422,9 @@ export async function lireWallet({ rpc, lireJson, adresse, blocksConnus = [], no
      *   ou la liste `tickets` (adresses, ou objets { adresse }), comme l onglet Game. */
     const aTicket = !!(w && w.ticket === true) || (Array.isArray(t.jour.tickets) && t.jour.tickets.some((x) => bas(x && x.adresse ? x.adresse : x) === a));
     const pass = (Array.isArray(t.jour.passes) ? t.jour.passes : []).find((x) => x && bas(x.adresse) === a);
-    lignes.push(ligne(aTicket ? 'Today’s ticket: yes' + (w && Number.isFinite(Number(w.volumeUsd)) ? ' (volume today $' + Number(w.volumeUsd).toFixed(2) + ')' : '') + '.'
-      : 'No ticket today yet' + (Number.isFinite(Number(t.seuilVolumeUsd)) ? ' (a ticket needs $' + Number(t.seuilVolumeUsd) + ' of verified volume)' : '') + '.', aTicket ? 'oui' : ''));
+    /* 2026-11-19 (Phil: "there is still the mention of ticket"): the server's day list (unchanged) opens tasks — said "tasks", never "ticket" */
+    lignes.push(ligne(aTicket ? 'Today’s tasks: open' + (w && Number.isFinite(Number(w.volumeUsd)) ? ' (verified play today $' + Number(w.volumeUsd).toFixed(2) + ')' : '') + '.'
+      : 'Today’s tasks: not open yet' + (Number.isFinite(Number(t.seuilVolumeUsd)) ? ' ($' + Number(t.seuilVolumeUsd) + ' of verified play, a skin minted or held, or a Week pass opens them)' : '') + '.', aTicket ? 'oui' : ''));
     /* ⛔ corrige 2026-10-18 : `jusqua` est un ID DE JOUR du serveur (« J2026-10-18 », tirage-saison.js jourDe), pas un timestamp. La version
      *   copiee faisait new Date(NaN).toISOString() — un RangeError qui faisait tomber TOUTE la lecture du wallet. */
     if (pass) lignes.push(ligne('Week pass: yes' + (pass.jusqua ? ' (through ' + jourLisible(pass.jusqua) + ')' : '') + '.'));

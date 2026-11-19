@@ -116,7 +116,7 @@ const rollsSol = readFileSync(path.join(ICI, 'contracts/src/BlockRolls.sol'), 'u
 t('F-pass-4', 'one entry per wallet per UTC day (BlockRolls entered[day][msg.sender])', /entered\[day\]\[msg\.sender\]/.test(rollsSol)
   && txt.includes('one entry per wallet in that UTC day\'s pass pot (a second pass the same day adds to the pot but not a second entry)'));
 t('F-pass-7', 'the week bonus once per wallet per week (tirage-saison.js: « ne cumule pas »)', /ne cumule pas/.test(readFileSync(path.join(ICI, 'tirage-saison.js'), 'utf8'))
-  && txt.includes('bonus entries in that week\'s pot (once per wallet per week; a second pass the same week adds none).'));
+  && txt.includes('bonus entries in that week\'s older pot, TicketPot (once per wallet per week; a second pass the same week adds none).')); /* 2026-11-19: the pot named, no "ticket" */
 t('R-pass-3', 'the pass pot is a draw to ONE buyer; most get nothing', txt.includes('The pass pot is a draw: the whole pot of a UTC day goes to ONE of that day\'s buyers (one entry per wallet).')
   && txt.includes('most buyers get nothing from it.') && !txt.includes('your share of the pass pot is that day\'s pot divided by its buyers'));
 
@@ -162,8 +162,10 @@ t('F-lock-4', 'points: counted by our server while active, the rule from points-
   && txt.includes(PV.REGLE_COURTE) && !txt.includes('; it earns community points.'));
 
 /* ---- F-ticket-1 / G-week-1 / G-week-3 */
-t('F-ticket-1', 'the ticket: no entry fee, what it gives, the fees of the volume', /Daily ticket no entry fee/.test(txt) && txt.includes('that day\'s ticket is yours: 1 entry in that week\'s reward pot.')
-  && txt.includes('the trades or rolls that make the volume pay their own fees.') && !/Daily ticket free/.test(txt));
+/* 2026-11-19 (Phil: "there is still the mention of ticket"): re-pointed — the same server credit, said by what it does (opens tasks, 1 entry in
+ *   the older pot), never "ticket", never play for the holders vault */
+t('F-ticket-1', 'the day credit: no entry fee, what it gives, the fees of the volume', /Day credit for tasks no entry fee/.test(txt) && txt.includes('that day\'s tasks open to you; the day is also 1 entry in that week\'s older pot (TicketPot).')
+  && txt.includes('the trades or rolls that make the volume pay their own fees.') && txt.includes('It is not play for the holders vault.') && !/Daily ticket/.test(txt));
 const tpSol = readFileSync(path.join(ICI, 'contracts/src/TicketPot.sol'), 'utf8');
 /* review game374: fund() has no caller check and rollover()/absorb() add to TODAY's pot -> « only a manual deposit from TokenizedBlock » was false */
 t('G-week-1', 'no deposit before the day (TicketPot FutureDay); anyone can fund or roll leftovers in; nothing promised', /if \(day > today\(\)\) revert FutureDay\(\);/.test(tpSol)

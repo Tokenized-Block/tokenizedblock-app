@@ -198,14 +198,14 @@ export function prochaineProposition(etat = {}) {
   /* 1c / 1d / 1e. LE POT DES RECOMPENSES — l owner de TicketPot seul ; close -> sign -> fund (cet ordre : un pot ferme rend ses parts
    *   signables ; des parts signees ouvrent les claims ; le fund nourrit le jour suivant) */
   const P = regles.pot && e.pot && ADR.test(bas(e.pot.contract)) ? e.pot : null;
-  if (regles.pot && !P) pourquoiPas.push('reward pot: the ticket pot was not read');
+  if (regles.pot && !P) pourquoiPas.push('reward pot: TicketPot was not read');
   if (P) {
     const proprio = ADR.test(bas(P.owner)) && bas(P.owner) === moi;
     /* ⛔ 2026-10-23 (revue adverse, LIVE : owner 0x31e0… != verifier 0x37eb…) : le VERIFIER (lu sur la chaine, servi avec les parts ou la
      *   veille) qui n est pas l owner recoit POT_SIGN — et SEULEMENT lui (jamais close ni fund : ce sont les coups de l owner). */
     const verifServi = bas((P.sharesDay && P.sharesDay.verifier) || (P.veille && P.veille.verifier));
     const verificateur = ADR.test(verifServi) && verifServi === moi;
-    if (!proprio && !verificateur) pourquoiPas.push('reward pot: only the ticket pot owner manages it (its verifier signs the shares)' + (ADR.test(bas(P.owner)) ? '' : ' (its owner was not read)'));
+    if (!proprio && !verificateur) pourquoiPas.push('reward pot: only the TicketPot owner manages it (its verifier signs the shares)' + (ADR.test(bas(P.owner)) ? '' : ' (its owner was not read)'));
     else {
       const aujourdhui = jourContrat(t), hier = aujourdhui - 1;
       /* ⛔ 2026-10-24 (revue adverse du correctif ticketpot, defaut 3) : la veille SEULE etait regardee (jidHier) — un pot de jour pas ferme
@@ -258,7 +258,7 @@ export function prochaineProposition(etat = {}) {
         if (!ADR.test(verifier)) { pourquoiPas.push('reward pot: the verifier was not read'); return null; }
         /* ⛔ COUVERTURE (2026-10-23) : des parts FINALES ne se signent que si le serveur dit que son index de tickets couvre ce jour (ou
          *   cette semaine) — absent, faux ou inconnu -> rien (un index qui a manque des blocs signerait des parts fausses, pour toujours). */
-        if (!src.couverture || src.couverture.complete !== true) { pourquoiPas.push('reward pot: the server\'s ticket index does not cover ' + jidHier + (week ? ' (its week)' : '') + ' yet — its final shares are not proposed for signing'); return null; }
+        if (!src.couverture || src.couverture.complete !== true) { pourquoiPas.push('reward pot: the server\'s day-credit index does not cover ' + jidHier + (week ? ' (its week)' : '') + ' yet — its final shares are not proposed for signing'); return null; }
         const signe = moi === verifier;
         if (!signe && !proprio) return null;
         const cle = 'POT_SIGN:' + jidHier + (week ? '#S' : '');
@@ -302,7 +302,7 @@ export function prochaineProposition(etat = {}) {
           if (plan.etat !== 'PRET') { pourquoiPas.push('reward pot: ' + plan.pourquoi); return null; }
           const fin = dernierJourDeSemaine(aujourdhui);
           return { ...proposition('POT_FUND', plan.appels, 'Fund today\'s pot (' + jourIdDeDay(aujourdhui) + ') with ' + usdcTxt(resteP) + ' — your daily reward budget' + (verse > 0n ? ' (the pot already holds ' + usdcTxt(verse) + ', read on chain)' : '')
-            + (fin ? '. Today closes the week: this is the weekly pot, shared by the week\'s entries.' : ', shared by today\'s ticket holders.') + ' It never comes back to the wallet.', resteP, 'POT_FUND:' + aujourdhui), day: aujourdhui };
+            + (fin ? '. Today closes the week: this is the weekly pot, shared by the week\'s entries.' : ', shared by today\'s wallets with tasks open.') + ' It never comes back to the wallet.', resteP, 'POT_FUND:' + aujourdhui), day: aujourdhui };
         }
         return null;
       };
@@ -341,13 +341,13 @@ export function prochaineProposition(etat = {}) {
   if (regles.rolls && R) {
     const faits = rollsDansLHeure(e.history, t);
     if (faits >= regles.maxRollsPerHour) pourquoiPas.push('rolls: ' + faits + ' this hour, the limit is ' + regles.maxRollsPerHour);
-    else if (refusGuess(R.guess).length) pourquoiPas.push('rolls: no valid ticket face to guess with');
+    else if (refusGuess(R.guess).length) pourquoiPas.push('rolls: no valid day face to guess with');
     else {
       const p = R.pass;
       const passOk = !!p && Number(p.rollsLeft) > 0 && t < Number(p.expiresAt);
       if (passOk) {
         const plan = planRollAvecPass({ contrat: R.contract, guess: R.guess, pass: p, maintenant: t });
-        if (plan.etat === 'PRET') return proposition('ROLL', plan.appels, 'Roll on your day pass (' + p.rollsLeft + ' left) with your ticket face — no payment. Block +2 decides.', 0n, 'ROLL:' + t);
+        if (plan.etat === 'PRET') return proposition('ROLL', plan.appels, 'Roll on your day pass (' + p.rollsLeft + ' left) with your day face — no payment. Block +2 decides.', 0n, 'ROLL:' + t);
       } else {
         const prix = brut(R.rollPrice);
         if (prix === null || prix === 0n) pourquoiPas.push('rolls: the roll price was not read');
@@ -357,7 +357,7 @@ export function prochaineProposition(etat = {}) {
         else {
           const plan = planRoll({ contrat: R.contract, usdc: R.usdc, guess: R.guess, rollPrice: prix });
           const pot = brut(R.pot);
-          if (plan.etat === 'PRET') return proposition('ROLL', plan.appels, 'Roll for ' + usdcTxt(prix) + ' with your ticket face (half to the pot, half to TokenizedBlock)' + (pot !== null ? ' — pot ' + usdcTxt(pot) : '') + '. Block +2 decides; it counts toward today\'s ticket.', prix, 'ROLL:' + t);
+          if (plan.etat === 'PRET') return proposition('ROLL', plan.appels, 'Roll for ' + usdcTxt(prix) + ' with your day face (half to the pot, half to TokenizedBlock)' + (pot !== null ? ' — pot ' + usdcTxt(pot) : '') + '. Block +2 decides; it counts toward the $10 that opens today\'s tasks.', prix, 'ROLL:' + t);
           pourquoiPas.push('rolls: ' + plan.pourquoi);
         }
       }

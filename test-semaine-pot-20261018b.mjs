@@ -54,7 +54,9 @@ const g = app.slice(app.indexOf('async function bcCommandeGame('), app.indexOf('
  *   it shows the wallet's play this week for the holders vault (HV.jeuVaultLignes). New rule: the tab never says the ticket phrase, it says the
  *   vault's. The brain's `game` command and the MCP still describe the server's ticket (unchanged server). */
 ok(!PHRASE.test(pt) && /HV\.jeuVaultLignes\(/.test(pt), 'onglet Game : plus la phrase du ticket, le jeu de la semaine pour le holders vault');
-ok(PHRASE.test(g) && /the pot is shared by entries after the week closes \(UTC\)/.test(g), 'commande game du brain : la phrase');
+/* 2026-11-19 (Phil: "there is still the mention of ticket, change it"): the brain's `game` command now says the Game tab's words — the
+ *   holders vault read on chain (lireJeuVault) and whether today's tasks are open — no more the ticket phrase */
+ok(!PHRASE.test(g) && /const jv = await lireJeuVault\(moi\);/.test(g) && /Tasks today: open for this wallet\./.test(g), 'commande game du brain : le holders vault et les taches du jour, plus la phrase du ticket');
 ok(!/today\\'s draw|ticket draw|no prize yet/i.test(g.replace(/\/\*[\s\S]*?\*\//g, '')), 'commande game : plus de tirage du jour');
 
 /* (4) la carte Game */

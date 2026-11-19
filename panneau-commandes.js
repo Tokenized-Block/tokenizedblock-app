@@ -53,7 +53,7 @@ export const DESCRIPTIONS = Object.freeze({
   roll_x5: { contrat: 'Five classic rolls, paid on their contract. You sign.', practice: 'Five practice rolls: free, nothing to sign.' },
   duel: 'Open duels and yours in play. Accepting one is a next step you sign.',
   post_task: 'Fills the Post-a-task form; you post it there, and sign there.',
-  game: 'Your ticket, the pot and the last rolls. Nothing to sign.',
+  game: 'Your play this week for the holders vault, today’s tasks and the last rolls. Nothing to sign.',
   level: 'Its brain’s level from verified play. Nothing to sign.',
   log: 'What happened in the game today. Nothing to sign.',
   buy_stock: 'Writes a buy of a tokenized stock; the card shows the plan. You sign.',
@@ -154,7 +154,7 @@ export function suiteDe(cle, ctx = {}) {
     /* 2026-10-25 (revue) : sans voisin lu, « Nothing to do » contredisait sa reponse (« open the Map once, then ask again ») */
     case 'circle': return ctx.voisins === 0 ? rien('Next: open the Map once, then ask again.') : rien();
     case 'game': return ctx.reglable ? regler() : jouer('Next: play.');
-    case 'log': return avec('Next: see your ticket and the pot.', 'Game', 'texte:game');
+    case 'log': return avec('Next: see your play this week for the holders vault.', 'Game', 'texte:game');
     case 'level': return ctx.reglable ? regler() : jouer('Next: verified play earns XP.');
     case 'roll': case 'roll_x5': return ctx.rollsContrat ? rien() : avec('Next: roll again — practice, free.', 'Roll again', Number.isInteger(ctx.n) && ctx.n > 1 ? 'texte:roll x' + ctx.n : 'texte:roll');
     case 'duel': return rien();

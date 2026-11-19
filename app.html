@@ -4412,7 +4412,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- UX 2026-10-18 (Phil : « facilite de choix ») : SIX choix, chacun dit son geste et son prix (lus sur la fiche servie, jamais tapes) -->
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="jourRoll"><b>Roll</b><i id="jbRoll">⚄</i><span id="jbRollTxt">the next block decides</span></button>
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-mots="holders vault play week lock"><b>Holders vault</b><i id="jbTicket">—</i><span id="jbTicketTxt">play this week</span></button>
-      <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="jourPass" data-mots="7 days weekly"><b>Week pass</b><i id="jbPass">7 days</i><span id="jbPassTxt">a ticket every day</span></button>
+      <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="jourPass" data-mots="7 days weekly"><b>Week pass</b><i id="jbPass">—</i><span id="jbPassTxt">rolls for 24 h</span></button>
       <!-- data-palette / data-mots : le nom et les mots-cles de la tuile dans la palette Ctrl+K (rien d affiche) ; #jbNiveau : « Lv N » (niveaux-jeu.js) -->
       <button type="button" class="jeuJeu" data-jeu="brainJeuCarte" data-focus="bjJouer" data-palette="Let the brain play" data-mots="auto bot level xp"><b>Its brain</b><i id="jbBrain">Off</i><span id="jbBrainTxt">let it play for you</span><em id="jbNiveau" hidden></em></button>
       <button type="button" class="jeuJeu" data-jeu="skinCarte" data-mots="skin nft look"><b>Skins</b><i id="jbSkins">—</i><span id="jbSkinsTxt">for sale</span></button>
@@ -4755,7 +4755,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <p class="sous" id="tirSous" style="margin:6px 0 0">Your play this week counts for the holders vault: hearts and TAM art, with the TBLOCK lock a heart asks for.</p>
         <div class="jeuGrille">
           <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>A heart, or a TAM art bought in the app, is play for the holders vault this week — for a wallet with the TBLOCK lock a heart asks for. After the week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders. The 1 USDC skin is not counted yet: it counts from the V3 vault, planned for the week of 2 December.</p></div>
-          <div class="jeuTuile"><b>02 · THE WEEK'S POT</b><p>The older ticket pot (TicketPot): a share already signed for you by the verifier wallet is still claimed here, from your own wallet, until its claim window ends.</p></div>
+          <div class="jeuTuile"><b>02 · THE WEEK'S POT</b><p>The older weekly pot (TicketPot): a share already signed for you by the verifier wallet is still claimed here, from your own wallet, until its claim window ends.</p></div>
           <div class="jeuTuile"><b>03 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC and a winning score pays from the roll pot the prize set by the current rules (read live); the UNIT creator can change them for later rolls — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
           <div class="jeuTuile"><b>04 · MISSIONS</b><p>Anyone posts a task and locks its reward. A wallet that holds the block — and today has $10 of verified play, a skin minted or held, or a Week pass (the server checks it) — does it, a person or an AI agent, and the chain proves it. Doer 90%, community earn pool 7%, TokenizedBlock 3%.</p></div>
           <div class="jeuTuile"><b>05 · SKINS</b><p>Mint a skin for your block, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). A skin minted or held also opens that day's tasks; it is play for the holders vault only from the V3 vault (planned, week of 2 December).</p></div>
@@ -5566,6 +5566,9 @@ import { recordPropose, recordPay, recordJournalHook, feeAlreadyRecognized, phra
 import { repartitionFrappe, TBLOCK_TEST_ANCIEN as TBLOCK, TBLOCK as TBLOCK_REEL, estJetonMasque, TBGAS, SUPPLY_FIXE, DECIMALES_FIXES, HOOK_PREVU, HOOK_V2, HOOK_V3, HOOK_V4, HOOK_V5, HOOK_V6, HOOK_V7, HOOK_V8, HOOK_V9, HOOK_7030_ACTIF, estHook7030, fraisHookBps, OPTIONS_LANCEMENT, estHookDeNaissance, estNotreHook, hookCourant, hookDeploye, hookV3Deploye, hookV8Deploye, blockPorteLeLabel, HOOKS_PAIENT_DEJA_A6CF } from './tokenomics.js'; /* game354: in this file TBLOCK = the OLD test token, only to read its LEGACY pools (never shown as "TBLOCK"); the real TBLOCK is tokenomics.TBLOCK */
 import * as ECO from './economie.js'; /* holders economy, FIRST contracts: their hearts stay counted, their past vault weeks stay claimable */
 import * as EP from './economie-pack.js'; /* 2026-11-12: the live economy pack — Hearts, the payment router, TAM art, Skins, the vault, the lock rewards */
+/* 2026-11-19: the Week pass window (passWindow, seconds) of the BlockRolls sheet — said on the pass tile and before a pass is bought */
+import { BLOCKROLLS_DEPLOIEMENT as BR_FICHE } from './blockrolls-deploiement.js';
+const PASS_FENETRE_S = BR_FICHE && BR_FICHE.constructeur && Number(BR_FICHE.constructeur.passWindow) > 0 ? Number(BR_FICHE.constructeur.passWindow) : null;
 import * as LW from './lock-weekly-app.js'; /* 2026-11-14: the WEEKLY lock rewards (R2), address from its deploy record */
 import * as LM from './lock-marge.js'; /* 2026-11-14: how far a lock is above the hearts' hold line (Phil, item 1) */
 import * as CV from './coeurs-vue.js'; /* game346: hearts given / received, the board, the signals between blocks (text only) */
@@ -5846,7 +5849,7 @@ async function peindreNiveau(moiBas) {
   if (perk) {
     const on = !!(j.perk && j.perk.appliesThisWeek === true && Number.isInteger(j.perk.entries) && j.perk.entries > 0);
     perk.hidden = !on;
-    perk.textContent = on ? 'Level ' + j.level + ': ' + texteEntrees(j.perk.entries) + ' in this week\'s pot.' : '';
+    perk.textContent = on ? 'Level ' + j.level + ': ' + texteEntrees(j.perk.entries) + ' in this week\'s older pot (TicketPot).' : '';
   }
 }
 async function peindreTirage() {
@@ -5876,19 +5879,23 @@ async function peindreJeuVault() {
   const jeton = ++jvJeton;
   let c = null; try { c = compte; } catch (_) { c = null; }
   const moi = c ? String(c).toLowerCase() : null;
-  const lit = async (v) => { try { return EP.word(await rpc('eth_call', [{ to: v.to, data: v.data }, 'latest'])); } catch (_) { return null; } };
-  const ep = await lit(EP.VIEW.currentEpoch());
-  const [fin, mien, locked, need] = await Promise.all([ep === null ? null : lit(EP.VIEW.epochEnd(ep)), moi && ep !== null ? lit(EP.VIEW.playOf(ep, moi)) : null,
-    moi && LK.LOCK ? lit(LK.VIEW.activeLockedOf(moi)) : null, moi ? lit(EP.VIEW.minHold()) : null]);
+  const l = await lireJeuVault(moi);
   if (jeton !== jvJeton) return;
   let c2 = null; try { c2 = compte; } catch (_) { c2 = null; }
   if ((c2 ? String(c2).toLowerCase() : null) !== moi) return;
-  const l = HV.jeuVaultLignes({ wallet: moi, semaineNo: ep, fin, mien, locked, need, fmt: EP.fmt });
   sem.textContent = l.semaine; jeu.textContent = l.jeu; ver.textContent = l.verrou; ver.hidden = !l.verrou;
   barre.style.width = l.pct + '%';
   jb('jbTicket', l.tuile); jb('jbTicketTxt', l.tuileTxt);
   /* the note a trade's day credit left (direTicketPaye), 3 h at most */
   if (note) { const n = String(noteTicketPaye() || '').trim(); note.textContent = n; note.hidden = !n; }
+}
+/* the same reads for the Game tab and the panel's `game` command: this wallet's play of the vault week and its lock (null = not read) */
+async function lireJeuVault(moi) {
+  const lit = async (v) => { try { return EP.word(await rpc('eth_call', [{ to: v.to, data: v.data }, 'latest'])); } catch (_) { return null; } };
+  const ep = await lit(EP.VIEW.currentEpoch());
+  const [fin, mien, locked, need] = await Promise.all([ep === null ? null : lit(EP.VIEW.epochEnd(ep)), moi && ep !== null ? lit(EP.VIEW.playOf(ep, moi)) : null,
+    moi && LK.LOCK ? lit(LK.VIEW.activeLockedOf(moi)) : null, moi ? lit(EP.VIEW.minHold()) : null]);
+  return HV.jeuVaultLignes({ wallet: moi, semaineNo: ep, fin, mien, locked, need, fmt: EP.fmt });
 }
 /* the face the ROLL scores against the latest block (peindreDernierBlock) and the 5-trait guess jeu-agent.js derives the same way:
  *   SHA-256(wallet|day) -> 20 bytes. No longer drawn as a "ticket" on screen. Nothing is stored or signed here. */
@@ -5962,7 +5969,8 @@ function poserBoutonsRolls(t, c) {
     /* game367: "win up to" is what the contract can pay NOW — the prize, capped by the pot read (BlockRolls pays min(prize, pot)) */
     const gm = Rg.gainMaxReel(rollsCfg, rollsCfg.pot);
     if ($('#jbRoll') && $('#jbRoll').textContent === '⚄') jb('jbRollTxt', usdcTexte(rollsCfg.prixRoll) + ' USDC' + (gm !== null ? ' · win up to ' + usdcTexte(gm.brut) + (gm.plafonne ? ' (the pot now)' : '') : ''));
-    jb('jbPass', usdcTexte(rollsCfg.prixPass) + ' USDC'); jb('jbPassTxt', '7 days of tickets + ' + rollsCfg.passRolls + ' rolls');
+    /* 2026-11-19 (Phil: "there is still the mention of ticket"): the pass tile says what the contract gives (rolls, its window), no ticket */
+    jb('jbPass', usdcTexte(rollsCfg.prixPass) + ' USDC'); jb('jbPassTxt', HV.textePassSemaine({ rolls: rollsCfg.passRolls, fenetreS: PASS_FENETRE_S }).tuile);
   }
   if (on) { bp.textContent = 'Roll · ' + usdcTexte(rollsCfg.prixRoll) + ' USDC'; bd.textContent = 'Week pass · ' + usdcTexte(rollsCfg.prixPass) + ' USDC'; }
   /* 2026-10-24 (revue 3) : un lien froid #game/roll tape avant /api/tirage : le focus attendu arrive sur le roll visible (paye ou d entrainement) */
@@ -6604,13 +6612,16 @@ async function passPaye() {
      *   PassBought et ajoute les 7 jours de ticket + 3 entrees bonus de la semaine (crediterVolumeRolls). Le texte ne promet que ca.
      * ⛔ 2026-10-18 (revue adverse) : les gains des rolls de PASS sortent du pot des ROLLS (pas du pot du jour) — il peut etre vide : dit AVANT */
     const pot = await lirePotRolls(contrat);
-    const descPass = 'Week pass ' + usdcTexte(rollsCfg.prixPass) + ' USDC: your daily ticket for 7 UTC days from today (one a day, each = 1 entry in that week\'s reward pot) and 3 bonus entries in this week\'s pot, credited once the server reads your purchase on Base. '
-      + 'On top, from the contract: ' + rollsCfg.passRolls + ' rolls for 24 h and an entry in today\'s pass draw; half to that pass-draw pot, half to TokenizedBlock. '
+    /* 2026-11-19 (Phil: "there is still the mention of ticket"): what the pass gives on chain, then what the server grants — no ticket, and
+     *   never "play for the holders vault" (HV.textePassSemaine) */
+    const tp7 = HV.textePassSemaine({ prix: usdcTexte(rollsCfg.prixPass), rolls: rollsCfg.passRolls, fenetreS: PASS_FENETRE_S });
+    const descPass = 'Week pass ' + usdcTexte(rollsCfg.prixPass) + ' USDC, on the BlockRolls contract: ' + tp7.chaine + '; half to that pass-draw pot, half to TokenizedBlock. '
+      + tp7.serveur + ' It is not play for the holders vault. '
       + 'A pass-roll win is paid from the roll pot: ' + (pot === null ? 'it could not be read just now.' : 'it holds ' + usdcTexte(pot) + ' USDC now — a pass-roll win pays at most that.')
       /* revue rolls-duels-ui 2026-10-24 : le risque du re-armement (BlockRolls closeDay / drawDay, PoC test_V_DayPotGrind) dit AVANT l achat,
        *   sur les DEUX chemins (USDC et « Pay with ») — integration 2026-10-25 */
       + ' Anyone can draw the pass pot, but only within ' + texteBlocs(FENETRE_ROLLS, sParBlocApp) + ' of its draw block; a missed draw can be re-armed, which lets a buyer retry until the hash picks them.';
-    const passAchete = 'Week pass bought — your rolls use it for 24 h. Your 7 days of tickets and 3 bonus entries appear after the server\'s next read of the contract (every 2 minutes). Today\'s pass pot goes whole to one buyer: after midnight UTC anyone (you too) closes the day and draws it here with “Close and draw yesterday\'s pass pot” — a Base block hash picks the buyer.';
+    const passAchete = 'Week pass bought — your rolls use it ' + HV.textePassSemaine({ fenetreS: PASS_FENETRE_S }).tuile.replace(/^rolls /, '') + '. Your 7 days of task credit and 3 entries in the older pot (TicketPot) appear after the server\'s next read of the contract (every 2 minutes). Today\'s pass pot goes whole to one buyer: after midnight UTC anyone (you too) closes the day and draws it here with “Close and draw yesterday\'s pass pot” — a Base block hash picks the buyer.';
     /* 2026-10-24 : « Pay with » un jeton : le swap, puis CE plan (approve exact + buyPass), messages sur la meme ligne (#potEtat) */
     const jt = jetonChoisi();
     if (jt) {
@@ -6786,7 +6797,7 @@ function peindrePotUnit(t, c) {
   p.textContent = (!sem ? 'This week\'s UNIT pot: not read yet (TicketPot ' + tp.contrat.slice(0, 6) + '…' + tp.contrat.slice(-4) + ').'
     : 'This week\'s UNIT pot: ' + (sem.ferme ? u(sem.potAtClose) + ' UNIT frozen, ' + u(sem.reste) + ' UNIT left to claim' : u(sem.reste) + ' UNIT') + ' — it lives on ' + sem.jourId.slice(1) + '.')
     + (v && v.ferme && String(v.reste) !== '0' ? ' Pot of ' + v.jourId.slice(1) + ': ' + u(v.reste) + ' UNIT left to claim.' : '')
-    + (sem && sem.enPause ? ' · claims paused' : '') + ' Hold at least $10 of UNIT at the end of the day to share it (on top of the day\'s ticket); your claim opens here once your share is signed.';
+    + (sem && sem.enPause ? ' · claims paused' : '') + ' Hold at least $10 of UNIT at the end of the day to share it (on top of a day with tasks open); your claim opens here once your share is signed.';
 }
 /* 2026-10-28 : la mesure de CE wallet pour un jour (servie avec les parts UNIT) : eligible, ou pourquoi pas — jamais devinee */
 function phraseEligUnit(r, moi, jourId) {
@@ -8210,7 +8221,7 @@ function bjRefusAuSigne(id, p, walletCarte, lu = {}) {
       if (!p.sign || String(p.sign.verifier).toLowerCase() !== walletCarte || !lu.verifier || String(lu.verifier).toLowerCase() !== walletCarte) return 'this wallet is not the verifier (or the verifier was not read) — nothing was signed.';
       return null;
     }
-    if (!lu.owner || String(lu.owner).toLowerCase() !== walletCarte) return 'this wallet is not the ticket pot owner (or the owner was not read) — nothing was sent.';
+    if (!lu.owner || String(lu.owner).toLowerCase() !== walletCarte) return 'this wallet is not the TicketPot owner (or the owner was not read) — nothing was sent.';
     if (p.kind === 'POT_FUND') {
       const jour = Math.floor(Date.now() / 86400000);
       if (Number(p.day) !== jour) return 'the day changed since this was proposed — nothing was sent.';
@@ -8444,7 +8455,7 @@ async function bjTour() {
       history: bj.history, seen: bj.seen, rolls, missions, skins, duels, pot });
     if (p.kind === 'NONE') {
       const manque = [bj.rolls && !rc && 'paid rolls are not served yet', (bj.missions || bj.post) && !missions && 'the mission board is not open', bj.duels && !duelsServis && 'duels open with their contract',
-        bj.pot && !potServi && 'the ticket pot is not served'].filter(Boolean);
+        bj.pot && !potServi && 'the older weekly pot (TicketPot) is not served'].filter(Boolean);
       bjPeindre('On — ' + p.why + (manque.length ? ' (' + manque.join('; ') + '.)' : ''));
       return;
     }
@@ -8495,7 +8506,7 @@ async function bjSignerParts(m, p, walletCarte) {
   }
   if (refusees.length) {
     bcEtape(m, faites + ' share(s) of ' + p.sign.jourId + ' stored; ' + refusees.length + ' not stored — ' + refusees.map((x) => courtAdr(x.wallet) + ': ' + x.pourquoi).join('; ') + '.'
-      + (arret === 'PERIMEE' ? ' Stopped: the shares changed since they were read (a ticket was credited late) — its brain reads them again and proposes the new amounts.'
+      + (arret === 'PERIMEE' ? ' Stopped: the shares changed since they were read (a day credit was counted late) — its brain reads them again and proposes the new amounts.'
         : arret === 'SANS_REPONSE' ? ' Stopped: the server did not answer — nothing more is asked of your wallet; these shares come back on a later turn.' : ''), 'non');
     return { ok: false, faites, refusees, arret };
   }
@@ -15458,11 +15469,14 @@ function direTicketPaye(tk, hash) {
   if (tk.ok === true || tk.etat === 'CREDITE') { ticketPayeNote = null; if (span) span.remove(); return; }
   const p = String(tk.pourquoi || 'it was not read').replace(/:? ?send it again in a moment\.?$/i, '').slice(0, 220);
   /* NON_LU : le hash attend sur le serveur, qui le reessaie seul jusqu a 48 h apres le trade (balayerTicketsEnAttente) — c est ce que dit la note */
-  const coeur = (tk.etat === 'NON_LU' ? 'not counted for a day ticket yet (the server tries again for up to 48 h)' : 'no day ticket') + ' — ' + p + '.';
-  if (typeof ou === 'function') { try { ou('Day ticket of this trade: ' + coeur); return; } catch (_) { /* le fil n est plus la : sous le ticket */ } }
+  /* 2026-11-19 (Phil: "there is still the mention of ticket"): the server's day credit (unchanged) opens tasks — said "tasks", never "ticket";
+   *   a server reason that still says "day ticket" is shown as "task credit of the day" */
+  const pq = p.replace(/\ba day ticket\b/gi, 'the task credit of a day').replace(/\bday ticket\b/gi, 'task credit of the day');
+  const coeur = (tk.etat === 'NON_LU' ? 'not counted to open today\'s tasks yet (the server tries again for up to 48 h)' : 'does not open tasks') + ' — ' + pq + '.';
+  if (typeof ou === 'function') { try { ou('Tasks credit of this trade: ' + coeur); return; } catch (_) { /* le fil n est plus la : sous le ticket */ } }
   else if (lieuVisible && typeof ou.append === 'function') {
     const s = span || document.createElement('span');
-    s.className = 'ticketPayeNote'; s.dataset.hash = h; s.textContent = ' Day ticket of this trade: ' + coeur;
+    s.className = 'ticketPayeNote'; s.dataset.hash = h; s.textContent = ' Tasks credit of this trade: ' + coeur;
     if (!span) ou.append(s);
     return;
   }
@@ -30820,7 +30834,7 @@ async function bcProposerSwap(qui, classe, { de, vers, montant }, ref, suivi = n
   const tient = () => {
     const pq = garde ? garde() : null;
     if (!pq) return true;
-    bcEtape(m, 'Stopped: ' + pq + ' — nothing was sent. Press Review again on the ticket.', 'non');
+    bcEtape(m, 'Stopped: ' + pq + ' — nothing was sent. Press Review again on the trade form.', 'non');
     bcBoutons(m, []);
     bcOpMaj(op, 'declined');
     return false;
@@ -31395,13 +31409,13 @@ async function bcCommandeLevel() {
   lecture.remove();
   if (!j) { bcEtape(m, 'The level could not be read just now.', 'non'); return; }
   bcEtape(m, texteNiveau(j) + ' XP' + (Number.isInteger(j.next) ? ' — ' + (j.next - j.xp) + ' XP to level ' + (j.level + 1) + '.' : '.'), 'oui');
-  const noms = { jour_ticket: 'days with a ticket', roll: 'paid rolls', settle: 'settled rolls', pass_semaine: 'Week passes', skin: 'skins minted or bought', mission: 'missions done' };
+  const noms = { jour_ticket: 'days with tasks open', roll: 'paid rolls', settle: 'settled rolls', pass_semaine: 'Week passes', skin: 'skins minted or bought', mission: 'missions done' };
   const t = j.xpParAction || {}, d = j.detail || {};
   const parts = Object.keys(noms).filter((k) => Number.isInteger(d[k]) && d[k] > 0 && Number.isInteger(t[k])).map((k) => d[k] + ' ' + noms[k] + ' × ' + t[k]);
-  bcEtape(m, parts.length ? 'XP from verified play: ' + parts.join(' · ') + '. Practice rolls give no XP.' : 'No verified play yet: a day with a ticket, a paid roll, a settle, a Week pass or a skin earns XP. Practice rolls give none.');
+  bcEtape(m, parts.length ? 'XP from verified play: ' + parts.join(' · ') + '. Practice rolls give no XP.' : 'No verified play yet: a day with tasks open ($10 of verified play, a skin or a Week pass), a paid roll, a settle, a Week pass or a skin earns XP. Practice rolls give none.');
   const p = j.perk || {};
-  if (p.appliesThisWeek === true) bcEtape(m, 'Perk: ' + texteEntrees(p.entries) + ' in this week\'s reward pot — applied.', 'oui');
-  else if (Number.isInteger(p.entries) && p.entries > 0) bcEtape(m, 'Perk: ' + texteEntrees(p.entries) + ' in the week\'s reward pot once you have an entry this week (a day with a ticket).');
+  if (p.appliesThisWeek === true) bcEtape(m, 'Perk: ' + texteEntrees(p.entries) + ' in this week\'s older pot (TicketPot) — applied.', 'oui');
+  else if (Number.isInteger(p.entries) && p.entries > 0) bcEtape(m, 'Perk: ' + texteEntrees(p.entries) + ' in the week\'s older pot (TicketPot) once you have a day with tasks open this week.');
   void peindreNiveau(moiBas);
 }
 async function bcCommandeGame() {
@@ -31415,20 +31429,19 @@ async function bcCommandeGame() {
   if (!t || t.ok !== true || !t.jour) { bcEtape(m, 'The game could not be read just now.', 'non'); return; }
   let c = null; try { c = compte; } catch (_) { c = null; }
   const moi = c ? String(c).toLowerCase() : null, tickets = t.jour.tickets || [];
-  const reste = Math.max(0, new Date(t.jour.fin).getTime() - Date.now()), h = Math.floor(reste / 3600000), mn = Math.floor((reste % 3600000) / 60000);
-  /* ⛔ 2026-10-18 (Phil : « fini ca ») : la meme phrase que l onglet Game et que la regle de /api/tirage — plus de tirage du jour */
-  const nS = t.semaine && Number.isInteger(t.semaine.n) ? t.semaine.n : null, ps = t.ticketpot && t.ticketpot.semaine;
-  bcEtape(m, 'Daily ticket: $10 of UNIT or stock trades, paid rolls or the pass — or a skin minted that day. Today\'s ticket = 1 entry in this week\'s reward pot; the pot is shared by entries after the week closes (UTC). Tickets today: ' + tickets.length + ' · closes in ' + h + 'h ' + mn + 'm'
-    + ' · entries this week: ' + (nS === null ? '(not read)' : nS) + ' · this week\'s pot: ' + (ps ? usdcTexte(ps.ferme ? ps.potAtClose : ps.reste) + ' USDC' : '(not read)') + '.');
+  /* ⛔ 2026-11-19 (Phil: "there is still the mention of ticket, change it"): the same words as the Game tab — the holders vault, read on chain
+   *   (lireJeuVault: playOf of the week + the lock), then the day credit that opens tasks (the server's rule, unchanged). No ticket. */
+  const jv = await lireJeuVault(moi);
+  bcEtape(m, jv.semaine + ' The ' + SKIN_MINT_TEXTE + ' skin counts from the V3 vault, planned for the week of 2 December.');
   if (moi) {
+    bcEtape(m, jv.jeu + (jv.verrou ? ' ' + jv.verrou : ''));
     const w = (t.jour.wallets || []).find((x) => String(x.adresse).toLowerCase() === moi), seuil = Number(t.seuilVolumeUsd) || 10, fait = w ? Number(w.volumeUsd) : 0;
     let guess = null; try { guess = guessDepuisApparence(apparenceDepuisAdresse(await adresseTicket(moi, t.jour.id))); } catch (_) { guess = null; }
-    const face = guess ? ' Ticket face (colour, orbit, facet, material, ornament): ' + guess.join(', ') + '.' : '';
-    /* meme lecture que l onglet Game (w.ticket) — un ticket de skin ou de pass n a pas forcement de volume */
+    const face = guess ? ' Your day face (colour, orbit, facet, material, ornament): ' + guess.join(', ') + '.' : '';
+    /* the server's day list (t.jour.tickets): $10 of verified play, a skin minted or held, or a Week pass — it opens tasks */
     const tient = !!(w && w.ticket) || tickets.some((x) => String(x && x.adresse ? x.adresse : x).toLowerCase() === moi);
-    const mesE = (t.semaine && t.semaine.entrees || []).filter((e) => String(e.adresse).toLowerCase() === moi).length;
-    bcEtape(m, (tient ? 'Your ticket: held — 1 entry in this week\'s pot (your entries this week: ' + mesE + ').' : 'Your ticket: not yet — $' + fait.toFixed(2) + ' of $' + seuil.toFixed(2) + ' verified volume today.') + face, tient ? 'oui' : '');
-  } else bcEtape(m, 'Connect a wallet to see your ticket.');
+    bcEtape(m, (tient ? 'Tasks today: open for this wallet.' : 'Tasks today: not open yet — $' + fait.toFixed(2) + ' of $' + seuil.toFixed(2) + ' verified play today (or a skin minted or held, or a Week pass).') + face, tient ? 'oui' : '');
+  } else bcEtape(m, jv.jeu);
   /* le pot : LU sur le contrat quand il est servi ; sinon dit « practice » — jamais un chiffre invente */
   const rc = t.rolls && t.rolls.contrat ? t.rolls : null;
   if (rc) {
@@ -31437,7 +31450,7 @@ async function bcCommandeGame() {
     /* 2026-10-24 : les gains LUS sur le contrat (currentRules, servis par /api/tirage), ou « could not be read » — jamais la fiche */
     const gz = Rg.texteGains(rc, usdcTexte);
     bcEtape(m, 'Rolls: ' + usdcTexte(rc.prixRoll) + ' USDC each, up to 10 in one go. Traits in common with the block: ' + (gz || Rg.PHRASE_GAINS_NON_LUS.toLowerCase()) + '. The roll pot holds ' + (pot === null ? '(not read)' : usdcTexte(pot) + ' USDC') + ' — a win pays at most what it holds.');
-    bcEtape(m, 'Week pass ' + usdcTexte(rc.prixPass) + ' USDC: your daily ticket for 7 days, 3 bonus entries in the week\'s pot, and ' + rc.passRolls + ' rolls for 24 h.');
+    bcEtape(m, HV.textePassSemaine({ prix: usdcTexte(rc.prixPass), rolls: rc.passRolls, fenetreS: PASS_FENETRE_S }).long);
   } else bcEtape(m, 'Pot: none yet — practice rolls are free; paid rolls (0.50 USDC) open with their contract.');
   const rolls = r && r.ok && Array.isArray(r.rolls) ? r.rolls.slice(-5) : null;
   bcEtape(m, rolls === null ? 'Recent rolls could not be read.' : rolls.length ? 'Last rolls shown on the map (everyone): ' + rolls.map((x) => x.score + '/5').join(' · ') + '.' : 'No roll on the map since the server restarted (paid rolls are on chain).');
@@ -31453,7 +31466,7 @@ async function bcCommandeRoll(n) {
   if (!rollsCfg) await rafraichirRollsCfg();
   if (!rollsCfg) {
     /* PRACTICE (aucun contrat servi) : le roll de l onglet Game, le MEME (roll() : bloc N+2 lu sur la chaine, score contre ton ticket) */
-    bcEtape(m, 'Practice roll' + (n > 1 ? 's ×' + n : '') + ' — 0 USDC, nothing to sign: the block after next decides, live.' + (c ? '' : ' Connect a wallet to score your ticket.'));
+    bcEtape(m, 'Practice roll' + (n > 1 ? 's ×' + n : '') + ' — 0 USDC, nothing to sign: the block after next decides, live.' + (c ? '' : ' Connect a wallet to score your day face.'));
     for (let i = 0; i < n; i++) {
       const avant = rollDerniers.length ? rollDerniers[0] : null;
       const l = bcEtape(m, 'Roll ' + (i + 1) + '/' + n + '…');
@@ -31618,7 +31631,7 @@ async function bcLireReference(a) {
  *         chaque plan et chaque ouverture du wallet (`garde` de bcProposerSwap) : un autre geste sur le ticket, un autre block ou un
  *         autre compte = refuse, rien n est envoye.
  *     (4) une puce nomme l actif du champ, et refuse sous un autre. */
-function bcAvancerTicket(pourquoi) { bc.genTicket = (bc.genTicket || 0) + 1; bc.ticketPourquoi = pourquoi || 'the ticket changed'; return bc.genTicket; }
+function bcAvancerTicket(pourquoi) { bc.genTicket = (bc.genTicket || 0) + 1; bc.ticketPourquoi = pourquoi || 'the trade form changed'; return bc.genTicket; }
 /** le symbole de l actif choisi dans « You pay » / « You get » (pose sur l option), sinon sa valeur */
 function bcSymTicket(s) {
   const o = s && s.options && s.selectedIndex >= 0 ? s.options[s.selectedIndex] : null;
@@ -31637,7 +31650,7 @@ function bcGardeTicket(i) {
     if (i.compte === null && moi) i.compte = moi;
     if (ici !== i.block) return 'the panel now shows another block';
     if (moi !== i.compte) return 'the connected wallet changed since you pressed Review';
-    if ((bc.genTicket || 0) !== i.gen) return (bc.ticketPourquoi || 'the ticket changed') + ' since you pressed Review';
+    if ((bc.genTicket || 0) !== i.gen) return (bc.ticketPourquoi || 'the trade form changed') + ' since you pressed Review';
     return null;
   };
 }
@@ -31733,7 +31746,7 @@ function bcPeindreTicket(a, sym, mk, snap) {
     if (!garde && avant && achat && memeSens && !autreBloc && String($('#bcMontant').value || '').trim() !== '') {
       $('#bcMontant').value = '';
       bcAvancerTicket('the currency you pay with changed');
-      bcNoteMontantTicket('The amount you typed was in ' + symAvant + ', and the ticket no longer offers ' + symAvant
+      bcNoteMontantTicket('The amount you typed was in ' + symAvant + ', and the trade form no longer offers ' + symAvant
         + ' (the market was read again), so it was taken out — nothing stays under a currency it was not typed for.');
     }
     bc.ticketChoix = { v: s.value, sym: bcSymTicket(s) };
@@ -31751,7 +31764,7 @@ function bcPeindreTicket(a, sym, mk, snap) {
       b.addEventListener('click', () => {
         if (actif && $('#bcDevise').value !== actif) {
           const n = $('#bcTicketNote'); n.className = 'note wKo';
-          n.textContent = 'That amount is in ' + actif + ', and the ticket pays in ' + bcSymTicket($('#bcDevise')) + ' — nothing was filled.';
+          n.textContent = 'That amount is in ' + actif + ', and the trade form pays in ' + bcSymTicket($('#bcDevise')) + ' — nothing was filled.';
           return;
         }
         $('#bcMontant').value = valeur; bcAvancerTicket('the amount changed'); $('#bcMontant').focus();
@@ -31998,7 +32011,7 @@ function bcPeindreActions(a, sym) {
     bcMessage('You', 'moi', 'What would you do now, ' + nom + '?');
     const m = bcMessage(nom + ' · ' + humeurEtRessenti(ph, adrBrainEq(a, brainAdr) ? brainHisto : null), 'agent', c.texte + ' It is a suggestion: nothing leaves without your wallet.');
     if (c.geste === 'buy') bcBoutons(m, [['Prepare it — buy', () => bcTraderSurDemande(a, sym, 'buy')], ['Write my own amount', () => { const s = $('#bcSaisie'); s.value = 'buy this with '; s.focus(); const n = $('#bcNote'); n.className = 'note'; n.textContent = 'Add the amount and the currency (e.g. 0.002 ETH), then send.'; }, true]]);
-    else if (c.geste === 'sell_quarter') bcBoutons(m, [['Prepare it — sell 25 %', () => bcTraderSurDemande(a, sym, 'sell_quarter')], ['Open the sell ticket', () => { bc.cote = 'sell'; bcVue('trade'); bcRepeindre(); }, true]]);
+    else if (c.geste === 'sell_quarter') bcBoutons(m, [['Prepare it — sell 25 %', () => bcTraderSurDemande(a, sym, 'sell_quarter')], ['Open the sell form', () => { bc.cote = 'sell'; bcVue('trade'); bcRepeindre(); }, true]]);
     else if (c.geste === 'gm') bcBoutons(m, [['Say GM 👋', () => bcSaluer(a, sym, 'GM')]]);
   });
   /* ⛔⛔ TRADER A LA DEMANDE (Phil, 2026-10-09 : « qu il sache trader le marche a la demande du user »). La personne DEMANDE ; le
