@@ -122,16 +122,17 @@ async function verifier(mod, pts, srv) {
   if (debut > 0 && fin > debut && lireDeb > 0) {
     const coeur = srv.slice(debut, fin), lecteur = srv.slice(lireDeb, lireFin);
     const fab = new Function('ctx', 'const { EP_PACK, rpcCoeurs } = ctx;\n' + lecteur + '\nreturn { CLASSEMENT_HOLDERS, lireChaineClassement };');
-    const route = new Function('ctx', 'const { chemin, req, res, ipClient, CLASSEMENT_HOLDERS, lireChaineClassement, COEURS, POINTS, EP_PACK, buildHoldersRanking, createurParBlock, lockActifDe, WALLETS_PRIVES, lignesNomsTrending, faitsCreation } = ctx;\nreturn (() => {\n' + coeur + '\n})();');
+    const route = new Function('ctx', 'const { chemin, req, res, ipClient, resoudreCreateursCoeurs, CLASSEMENT_HOLDERS, lireChaineClassement, COEURS, POINTS, EP_PACK, buildHoldersRanking, createurParBlock, lockActifDe, WALLETS_PRIVES, lignesNomsTrending, faitsCreation } = ctx;\nreturn (() => {\n' + coeur + '\n})();');
     const word = (hex) => BigInt(hex);
     let appels = 0, panne = false;
     const EP_PACK = { HEARTS: LIVE, word, VIEW: { minHold: () => ({ to: LIVE, data: '0xmin' }), currentEpoch: () => ({ to: LIVE, data: '0xep' }) } };
     const rpcCoeurs = async (m, [call]) => { appels++; if (panne) throw new Error('429'); return call.data === '0xmin' ? '0x' + MIN.toString(16) : '0x7'; };
     const lc = fab({ EP_PACK, rpcCoeurs });
     const idx = (complet, etat) => ({ complet: () => complet, etat });
+    let ctxKicks = 0;
     const ctxDe = (over = {}) => ({ chemin: '/api/holders-ranking', req: { method: 'GET', url: '/api/holders-ranking' }, ipClient: () => over.ip || '1.1.1.1', ...lc, EP_PACK,
       COEURS: { index: { ...idx(true, { prochain: 501 }), coeurs: fixtures } }, POINTS: { index: { ...idx(true, { prochain: 401 }), recs: () => LOCKS } },
-      buildHoldersRanking: HR.buildHoldersRanking, createurParBlock: CREATOR, lockActifDe: (evs) => P.lockActifDe(evs, NOW), WALLETS_PRIVES: new Set([TEAM]),
+      resoudreCreateursCoeurs: async () => { ctxKicks++; return 0; }, buildHoldersRanking: HR.buildHoldersRanking, createurParBlock: CREATOR, lockActifDe: (evs) => P.lockActifDe(evs, NOW), WALLETS_PRIVES: new Set([TEAM]),
       lignesNomsTrending: { lignes: [{ adr: B.b2, sym: 'FOO' }] }, faitsCreation: new Map([[B.b1, { symbole: 'BAR' }]]), ...over });
     const appeler = (over) => new Promise((ok) => { const res = { code: 0, h: null, writeHead(c, h) { this.code = c; this.h = h; }, end(b) { ok({ code: this.code, h: this.h, corps: JSON.parse(b) }); } }; route({ ...ctxDe(over), res }); });
     const a = await appeler();
@@ -143,6 +144,7 @@ async function verifier(mod, pts, srv) {
     T('route: never a creator wallet in the answer', ![C1, C2, C3, C4, C5, TEAM].some((w) => JSON.stringify(a.corps).toLowerCase().includes(w.slice(2))));
     const avant = appels; await appeler(); await appeler();
     T('route: the chain values are read once a minute, not per call', appels === avant);
+    T('route: each call kicks the creator resolution of unresolved hearted blocks (ranking v2)', ctxKicks >= 3);
     const b = await appeler({ POINTS: { index: { ...idx(false, { prochain: 50 }), recs: () => [] } } });
     T('route: lock index not at the head = complete:false, no list', b.corps.ok === true && b.corps.complete === false && b.corps.allTime === null && b.corps.reading.lock === true);
     const c = await appeler({ COEURS: { index: { ...idx(false, { prochain: 50 }), coeurs: () => [] } } });

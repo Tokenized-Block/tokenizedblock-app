@@ -311,6 +311,7 @@ import * as EP_PACK from './economie-pack.js'; /* 2026-11-12: the live economy p
 import { creerIndexLogs, versDisque, depuisDisque } from './index-logs.js'; /* game353: the community points; 2026-11-19: saved to the volume */
 import { TOPICS as TOPICS_LOCK, decoderLock, LOCK_DEPLOY_BLOC } from './lock-evenements.js';
 import { tableauPoints } from './points.js';
+import { resolveBlockCreator } from './block-creator.js'; /* 2026-11-19: ranking v2 — the creator of a hearted block, from its creation tx */
 import { lockActifDe } from './points.js'; /* 2026-11-19: activeLockedOf rebuilt from the lock events (holders ranking) */
 import { buildHoldersRanking } from './holders-ranking.js'; /* 2026-11-19: Wallet > Holders > Ranking (/api/holders-ranking) */
 import { TBLOCK_PAR_POINT_JEU } from './points.js'; /* 2026-11-12: /api/points says the hearts rule from points.js, never typed */
@@ -4345,7 +4346,8 @@ if (ECONOMIE_DEPLOIEMENT.adresseLikes || EP_PACK.HEARTS) {
   /* game378: each pass then reads the receipts of the latest Hearts hearts (10 at most a pass; a verdict is kept, a miss is read again) */
   COEURS.signataires = creerSignataires({ rpc: rpcCoeurs });
   const avancerIndexCoeurs = COEURS.index.avancer;
-  COEURS.index.avancer = async () => { const e = await avancerIndexCoeurs(); try { await COEURS.signataires.resoudre(derniersCoeurs(COEURS.index.coeurs().filter((c) => c.contrat === EP_PACK.HEARTS))); } catch (_) { /* read again next pass */ } return e; };
+  COEURS.index.avancer = async () => { const e = await avancerIndexCoeurs(); try { await COEURS.signataires.resoudre(derniersCoeurs(COEURS.index.coeurs().filter((c) => c.contrat === EP_PACK.HEARTS))); } catch (_) { /* read again next pass */ }
+    try { await resoudreCreateursCoeurs(); } catch (_) { /* ranking v2: read again next pass */ } return e; };
   persisterIndex('coeurs-index.json', COEURS.index);
   if (process.env.TB_SONDES !== '0' && !ESSAI_SRV.actif) {
     setTimeout(() => { void COEURS.index.avancer(); setInterval(() => { void COEURS.index.avancer(); }, 60000).unref?.(); }, 20000).unref?.();
@@ -4394,6 +4396,32 @@ if (LOCK_DEPLOIEMENT.adresse) {
 /* 2026-11-19: Wallet > Holders > Ranking (/api/holders-ranking). The two chain values it needs — Hearts.minHold() (the minimum locked a heart
  *   and a vault claim ask) and Hearts.currentEpoch() (this hearts week) — read at most once a minute, the reads shared by concurrent calls.
  *   A value not read stays null (the route then says "still reading" / no week), never a typed one; a failed read is tried again after 15 s. */
+/* 2026-11-19 (ranking v2): a hearted block the creations index never saw has no creator in createurParBlock, so the ranking could not say
+ *   whether its creator holds — measured in production: 4 such blocks, the lists empty. Each pass (and each ranking call) resolves at most
+ *   2 of them with block-creator.js (birth block, the factory's B20Created in it, tx.from of THAT transaction, receipt status 0x1). Found =
+ *   kept in createurParBlock for good (a creator never changes). Not found = read again after 5 minutes, never guessed. */
+const CREATEURS_COEURS = { prochainEssai: new Map(), pourquoi: new Map(), enVol: null };
+function resoudreCreateursCoeurs({ rpc = rpcCoeurs, max = 2 } = {}) {
+  if (CREATEURS_COEURS.enVol) return CREATEURS_COEURS.enVol;
+  if (!COEURS.index) return Promise.resolve(0);
+  CREATEURS_COEURS.enVol = (async () => {
+    const maintenant = Date.now();
+    const manquants = [...new Set(COEURS.index.coeurs().map((c) => String(c.bloc).toLowerCase()))]
+      .filter((b) => !createurParBlock.has(b) && (CREATEURS_COEURS.prochainEssai.get(b) || 0) <= maintenant).slice(0, max);
+    if (!manquants.length) return 0;
+    let tete;
+    try { tete = parseInt(await rpc('eth_blockNumber', []), 16); } catch (_) { return 0; }
+    if (!Number.isSafeInteger(tete)) return 0;
+    let n = 0;
+    for (const b of manquants) {
+      const r = await resolveBlockCreator({ rpc, block: b, head: tete });
+      if (r.creator) { createurParBlock.set(b, r.creator); CREATEURS_COEURS.pourquoi.delete(b); n++; }
+      else { CREATEURS_COEURS.prochainEssai.set(b, Date.now() + 5 * 60000); CREATEURS_COEURS.pourquoi.set(b, r.why); console.log('[ranking] creator of ' + b + ' not resolved: ' + r.why); }
+    }
+    return n;
+  })().finally(() => { CREATEURS_COEURS.enVol = null; });
+  return CREATEURS_COEURS.enVol;
+}
 const CLASSEMENT_HOLDERS = { minute: 0, parIp: new Map(), chaine: { t: 0, minHold: null, epoch: null }, enVol: null };
 function lireChaineClassement() {
   const c = CLASSEMENT_HOLDERS.chaine, age = Date.now() - c.t;
@@ -8612,6 +8640,7 @@ function traiterRequete(req, res) {
     if (nR > 60) { rendreR(429, { ok: false, pourquoi: 'busy: retry in a minute' }); return; }
     CLASSEMENT_HOLDERS.parIp.set(ipR, nR);
     if (!COEURS.index || !POINTS.index || !EP_PACK.HEARTS) { rendreR(200, { ok: false, pourquoi: 'the ranking is coming soon' }); return; }
+    void resoudreCreateursCoeurs().catch(() => {}); /* ranking v2: unresolved hearted blocks, 2 at most, in the background */
     lireChaineClassement().then((ch) => {
       const parHolder = new Map();
       for (const r of POINTS.index.recs()) { if (!r || !r.holder) continue; const l = parHolder.get(r.holder); if (l) l.push(r); else parHolder.set(r.holder, [r]); }

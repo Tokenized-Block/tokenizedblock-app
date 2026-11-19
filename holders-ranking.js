@@ -91,3 +91,22 @@ export function rankingRule(r) {
   const min = r && r.ok && r.minHold != null ? tblock(r.minHold) + ' TBLOCK' : 'the hearts’ minimum';
   return 'Blocks whose creator has at least ' + min + ' locked right now, ranked by hearts received (a creator’s own hearts do not count).';
 }
+
+/* ── ranking v2 (owner 2026-11-19: "fais un meilleur ranking comme un petit leaderboard") ── */
+const MEDALS = ['🥇', '🥈', '🥉'];
+/** leaderboard rows for one list: { rows: [{ rank, medal, block, hearts, burned, pct }], note } — or { message } when there is no list.
+ *  `pct` = this block's hearts against the leader's (the bar), 1..100. Same "still reading" / "not read" rules as rankingLines. */
+export function rankingRows(r, which) {
+  if (!r || !r.ok) return { message: 'Not read just now.' };
+  if (!r.complete) return { message: 'Still reading the chain — not ranked yet.' };
+  const list = r[which];
+  if (!Array.isArray(list)) return { message: 'This week was not read just now.' };
+  const note = Number(r.unindexedBlocks) > 0 ? r.unindexedBlocks + ' hearted block(s) not ranked yet: their creator is still being read.' : null;
+  if (!list.length) return { message: which === 'week' ? 'No heart on a holder’s block this week yet.' : 'No heart on a holder’s block yet.', note };
+  const top = big(list[0].hearts) > 0n ? big(list[0].hearts) : 1n;
+  return {
+    rows: list.map((e) => ({ rank: e.rank, medal: MEDALS[e.rank - 1] || null, block: e.block, hearts: heartsText(e.hearts), burned: tblock(e.burned) + ' TBLOCK burned',
+      pct: Math.max(1, Math.min(100, Number(big(e.hearts) * 100n / top))) })),
+    note,
+  };
+}

@@ -1716,6 +1716,16 @@ button.mienTuile:hover{border-color:var(--accent)}
 .wSeg{margin:12px 0 4px}
 #v-wallet:not([data-w="hold"]) #wVault,#v-wallet:not([data-w="actifs"]) #wActifsCarte,#v-wallet:not([data-w="fiat"]) #wFiat,#v-wallet:not([data-w="bank"]) #wBankCarte{display:none!important}
 #wVault:not([data-v="lock"]) #wLock,#wVault:not([data-v="lock"]) #wLpLock,#wVault:not([data-v="pts"]) #wPoints,#wVault:not([data-v="coeurs"]) #wCoeurs,#wVault:not([data-v="rang"]) #wRang,#wVault:not([data-v="how"]) #wVaultHow{display:none!important}
+/* ranking v2: two small tabs, then a leaderboard (rank or medal, face, symbol + bar, hearts big, burned small, open) */
+#wRang:not([data-r="week"]) #wRangSemaine,#wRang:not([data-r="all"]) #wRangTout{display:none!important}
+#wRangSeg{margin:6px 0 8px}#wRangSeg .lkPuce{font-size:.85em;padding:4px 10px}
+.rgLigne{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.18)}
+.rgRang{flex:none;width:2em;text-align:center;font-weight:800;font-size:1.05em}.rgPodium .rgRang{font-size:1.35em}
+.rgFace{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center}.rgFace svg{width:100%;height:100%}
+.rgCorps{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.rgSym{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rgBarre{display:block;height:4px;border-radius:2px;background:rgba(128,128,128,.2)}.rgBarre>i{display:block;height:100%;border-radius:2px;background:var(--accent)}
+.rgChiffres{flex:none;display:flex;flex-direction:column;align-items:flex-end}.rgCoeurs{font-size:1.15em;font-weight:800}.rgBrule{font-size:.72em;opacity:.7}
+.rgOuvrir{flex:none;min-height:44px}
 .lkPuce.on{border-color:var(--accent);background:rgba(var(--accentRgb,90,140,255),.18);font-weight:700}
 /* lot 378 task 6 (Phil 2026-11-12): the Holders cards drawn (holders-vue.js) — the page's tokens only, flat fills, two radii */
 .hvBloc{margin:10px 0;padding:12px 14px;border:1px solid var(--ligne);border-radius:var(--rs);background:rgb(var(--accentRgb) / .04)}
@@ -3564,9 +3574,14 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- 2026-11-19 (owner: "un sous-onglet classement avec le block le plus aimé parmi les blocks du holders vault"): the holders' blocks
            ranked by hearts received, this week and all time, from /api/holders-ranking (holders-ranking.js says who counts as a holder).
            Blocks only: never a creator's wallet. A row opens its block in the Brain panel. -->
-      <div class="wCoeurs" id="wRang" hidden>
-        <p class="sousTitre">Most loved holders’ blocks — this week</p><div id="wRangSemaine"></div>
-        <p class="sousTitre" id="wRangToutTitre">All time</p><div id="wRangTout"></div>
+      <div class="wCoeurs" id="wRang" hidden data-r="week">
+        <p class="sousTitre">Most loved holders’ blocks</p>
+        <div class="lkPuces" id="wRangSeg" role="group" aria-label="Ranking period">
+          <button type="button" class="lkPuce on" data-r="week" aria-pressed="true">This week</button>
+          <button type="button" class="lkPuce" data-r="all" aria-pressed="false">All time</button>
+        </div>
+        <div class="rgListe" id="wRangSemaine"></div><div class="rgListe" id="wRangTout"></div>
+        <p class="note" id="wRangToutTitre"></p>
         <p class="note" id="wRangRegle"></p>
       </div>
       <!-- game356 (Grok's Wallet card plan): how the vault works, folded; the hold amounts are READ from the frozen deploy data -->
@@ -34397,6 +34412,7 @@ function brancherSeg(seg, hote, cle) {
 }
 brancherSeg($('#wSeg'), $('#v-wallet'), 'w');
 brancherSeg($('#wVaultSeg'), $('#wVault'), 'v');
+brancherSeg($('#wRangSeg'), $('#wRang'), 'r'); /* ranking v2: This week / All time */
 async function peindreTipApercu() {
   const box = $('#cTipApercu');
   if (!box || !ECO.VAULT) return;
@@ -34837,35 +34853,45 @@ async function peindreCoeursWallet() {
   box.hidden = false;
 }
 /* 2026-11-19 (owner: "dans le wallet onglet tu rajoutes un sous-onglet classement avec le block le plus aimé parmi les blocks du holders
- *   vault"): Holders > Ranking — the holders' blocks ranked by hearts received, this week and all time, from /api/holders-ranking (the rule is
- *   holders-ranking.js's). Painted with the holders vault card (same 60 s pace). The same for every wallet: it names blocks, never a creator.
- *   A row's button opens its block in the Brain panel, as the hearts rows do. */
+ *   vault"; later: "fais un meilleur ranking comme un petit leaderboard"): Holders > Ranking — the holders' blocks ranked by hearts received,
+ *   from /api/holders-ranking (the rule is holders-ranking.js's). Two small tabs (This week / All time), one leaderboard each: rank (a medal
+ *   for the top 3), the block's face (dessin, the app's own face renderer), its symbol, hearts received big, TBLOCK burned small, a thin bar
+ *   against the leader. Painted with the holders vault card (same 60 s pace). The same for every wallet: blocks only, never a creator, never
+ *   "creator of" (owner: no favouritism). A row's button opens the block's control panel, as the Hearts rows do. */
 async function peindreClassementWallet() {
   const box = $('#wRang');
   if (!box) return;
   let r = null;
   try { r = await fetch('/api/holders-ranking', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json()); } catch (_) { r = null; }
   const nom = (b) => (r && r.symboles && r.symboles[b]) || bcResoudre(b).sym || court(b);
-  const peindre = (hote, lignes) => {
+  const mk = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  const peindre = (hote, vue) => {
     if (!hote) return;
     hote.textContent = '';
-    for (const l of lignes) {
-      const d = document.createElement('div'); d.className = 'stadeLigne';
-      const a = document.createElement('span'); a.textContent = l.k; const b = document.createElement('b'); b.textContent = l.v; d.append(a, ' ', b);
-      if (l.bloc) {
-        const k = document.createElement('button'); k.type = 'button'; k.className = 'lien'; k.textContent = 'open';
-        k.setAttribute('aria-label', 'Open ' + nom(l.bloc) + ' in its control panel');
-        /* 2026-11-19 (Phil): "open" opens the block's control panel, like the Hearts rows (game574) */
-        k.addEventListener('click', () => { try { choisirBrain(l.bloc); bcOuvrirPop({ vue: 'chat', deplier: true, sansBasculer: true }); bcRepeindre(); } catch (_) {} });
-        d.append(' ', k);
-      }
+    if (vue.message) hote.append(mk('p', 'note rgVide', vue.message));
+    for (const l of vue.rows || []) {
+      const d = mk('div', 'rgLigne' + (l.rank <= 3 ? ' rgPodium' : ''));
+      const sym = nom(l.block);
+      d.append(mk('span', 'rgRang', l.medal || '#' + l.rank));
+      const face = mk('span', 'rgFace'); face.setAttribute('aria-hidden', 'true'); face.innerHTML = dessin(l.block, sym) || ''; d.append(face);
+      const corps = mk('span', 'rgCorps');
+      corps.append(mk('span', 'rgSym', sym));
+      const barre = mk('span', 'rgBarre'); const plein = mk('i'); plein.style.width = l.pct + '%'; barre.append(plein); corps.append(barre);
+      d.append(corps);
+      const chiffres = mk('span', 'rgChiffres'); chiffres.append(mk('b', 'rgCoeurs', l.hearts), mk('small', 'rgBrule', l.burned)); d.append(chiffres);
+      const k = mk('button', 'lien rgOuvrir', 'open'); k.type = 'button';
+      k.setAttribute('aria-label', 'Open ' + sym + ' in its control panel');
+      /* 2026-11-19 (Phil): "open" opens the block's control panel, like the Hearts rows (game574) */
+      k.addEventListener('click', () => { try { choisirBrain(l.block); bcOuvrirPop({ vue: 'chat', deplier: true, sansBasculer: true }); bcRepeindre(); } catch (_) {} });
+      d.append(k);
       hote.append(d);
     }
+    if (vue.note) hote.append(mk('p', 'note', vue.note));
   };
-  peindre($('#wRangSemaine'), HR.rankingLines(r, 'week', nom));
-  peindre($('#wRangTout'), HR.rankingLines(r, 'allTime', nom));
+  peindre($('#wRangSemaine'), HR.rankingRows(r, 'week'));
+  peindre($('#wRangTout'), HR.rankingRows(r, 'allTime'));
   /* never "live": the block the served hearts index has read up to, or no claim at all */
-  { const t = $('#wRangToutTitre'), n = r && r.ok && r.lusJusqua ? Number(r.lusJusqua.hearts) : NaN; if (t) t.textContent = 'All time' + (Number.isInteger(n) && n > 0 ? ' — read up to block ' + n.toLocaleString('en-US') : ''); }
+  { const t = $('#wRangToutTitre'), n = r && r.ok && r.lusJusqua ? Number(r.lusJusqua.hearts) : NaN; if (t) t.textContent = Number.isInteger(n) && n > 0 ? 'Hearts read up to block ' + n.toLocaleString('en-US') + '.' : ''; }
   const regle = $('#wRangRegle'); if (regle) regle.textContent = HR.rankingRule(r);
   box.hidden = false;
 }
