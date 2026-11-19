@@ -368,7 +368,8 @@ const MUTANTS = [
   /* 2026-11-19, the census gate of the v4 Buy */
   ['stock-copy.js', "  if (!v || v.passe !== true) return false;\n", "  if (!v) return false;\n", 'copy', 'v4Buy'],
   ['stock-copy.js', 'return Number.isFinite(t) && t > 0 && now - t <= maxAgeMs && t <= now + 60000;', 'return true;', 'copy', 'v4Buy'],
-  ['app.html', "(vR.achetableIci && actionRegistre && typeof achatV4Recense === 'function' && achatV4Recense(l.adr))", '(vR.achetableIci && actionRegistre)', 'app', 'wiring'],
+  /* 2026-11-19: the panel (bcMarcheOuvert) replays the same chain — the anchor names the Market row's own line (ends with ") {") */
+  ['app.html', "(vR.achetableIci && actionRegistre && typeof achatV4Recense === 'function' && achatV4Recense(l.adr)))) {", '(vR.achetableIci && actionRegistre))) {', 'app', 'wiring'],
   ['app.html', "(v.achetableIci && registre && typeof achatV4Recense === 'function' && achatV4Recense(l.adr))", '(v.achetableIci && registre)', 'app', 'wiring'],
   ['app.html', "aBuy.hidden = !vRoutage.achetableIci || (ACTIONS_PAR_ADR.has(String(adr || '').toLowerCase()) && !achatV4Recense(adr));", 'aBuy.hidden = !vRoutage.achetableIci;', 'app', 'wiring'],
   ['app.html', 'enTexte(raisonV4 || raisonSb.phrase)', 'enTexte(raisonSb.phrase)', 'app', 'wiringReason'],
