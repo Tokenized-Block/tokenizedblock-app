@@ -3877,7 +3877,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game583" hidden>Build <code>20261109-game583</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game584" hidden>Build <code>20261109-game584</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -10635,7 +10635,9 @@ function mondeMap() {
 /* game66 (owner: "search targeting bugs because of the centre of the universe"): the drawn centre SLIDES to 0,0,0 — aiming at its
  *   current place lands on empty space; aim at the origin instead (where it is going). */
 function centrerSur(h) { if (!moteur3d) return; let ce = null; try { ce = centreActuel; } catch (_) { /* declared further down: not drawn yet */ }
-  if (h && h === ce && typeof moteur3d.montrerOrigine === 'function') moteur3d.montrerOrigine(); else moteur3d.centrerSur(h); }
+  /* 2026-11-19 (measured in Chrome, game583): a click on the centre block re-aimed at overview distance and undid the search zoom — the
+   *   centre block is now shown close, in the visible middle, like a searched one */
+  if (h && h === ce && typeof moteur3d.montrerOrigine === 'function') moteur3d.montrerOrigine(0.16); else moteur3d.centrerSur(h); }
 /* tip 0026 : la map plein ecran se cale sous l en-tete et au-dessus de la barre du bas, mesures (pas devines) */
 function caleMapPleinEcran() {
   const t = document.querySelector('header.tete'), n = document.querySelector('nav.nav');
