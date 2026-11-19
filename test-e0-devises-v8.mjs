@@ -56,7 +56,7 @@ const NOUVELLES_20261010 = ['SONYc', 'SANc', 'SEc', 'ULc', 'NOKc', 'LIc'];
 const NOUVELLES_20261111 = ['TBLOCK'];
 /* 2026-11-19 (owner's go): MCDc enters the registry (entry proof + $10/$100 buys on fork, banc-mcdc-registre-fork-20261119.mjs) — same
  *   rules as the 2026-10-25 batch: outside 7030 and V8, refused for a NEW block. */
-const NOUVELLES_20261119 = ['MCDc'];
+const NOUVELLES_20261119 = ['MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc']; /* + 4 the same day: aero-new passes, entry proof PROUVE */
 
 console.log('one source, pinned to the census (devises-admises.mjs, measured 2026-10-01)');
 ok('12 admitted, by symbol', DEVISES_ADMISES_V8.length === 12 && ADMISES.every((s) => DEVISES_ADMISES_V8.includes(parSym[s])));

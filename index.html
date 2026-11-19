@@ -6013,6 +6013,18 @@ const STOCKS_BASE_REGISTRY = [
    *   ≈ 200 USDC and back every few hundred blocks): the server judges it each route pass, the plan re-judges it at plan time
    *   (porteAchatNeuve). Buys of $10 and $100 executed through planRail on a Base fork: banc-mcdc-registre-fork-20261119.mjs. */
   { symbol: 'MCDc', nom: 'McDonald’s', adr: '0xb200000000000000000000d2f4cf2f7debb244bb' },
+  /* 2026-11-19 (owner: « add them, why don't you add them? »): four stocks whose pool on the NEWER Aerodrome factory passes this
+   *   app’s rule in the census of that day, refused until now only as HORS_REGISTRE. Entry proof (prouverAction, actions-chaine.js)
+   *   PROUVE for each, creation tx READ from the B20 factory’s B20Created log (address and tx copied from the chain response):
+   *     AAOIc «Applied Optoelectronics Inc» tx 0xa3488f899d16359bf5176449035ac562b70a092b4461966fce5cce2fb3371ac2, block 52218108, creator 0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f
+   *     LITEc «Lumentum Holdings Inc» tx 0x99921705fb4321f5b24c8cd073af41b3457cefed791ba2e74d4fabcc75549bb0, block 52254003, creator 0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f
+   *     WDCc «Western Digital Corporation» tx 0x6253047c5644a881a2171eab4a205c3d0e84f62d4504bfc1b0a263dee60f0141, block 52260207, creator 0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f
+   *     HOODc «Robinhood Markets, Inc.» tx 0x29efa1e305a4fe32dd67c0dffbcc6d0673e22bf16da1314134e00a78679ebb98, block 55707264, creator 0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f
+   *   Fork buys through planRail: banc-stocks-routes-fork-20261119.mjs. */
+  { symbol: 'AAOIc', nom: 'Applied Optoelectronics Inc', adr: '0xb200000000000000000000cf36d05963a3e2205c' },
+  { symbol: 'LITEc', nom: 'Lumentum Holdings Inc', adr: '0xb200000000000000000000eda6c2c6f11e0f838f' },
+  { symbol: 'WDCc', nom: 'Western Digital Corporation', adr: '0xb2000000000000000000008fde21a1f5c69fec0b' },
+  { symbol: 'HOODc', nom: 'Robinhood Markets, Inc.', adr: '0xb2000000000000000000006f944897540579d3f2' },
   /* 2026-10-03 (fondateur) : les 21 autres actions de l emetteur, en « Soon » (affichage ; sans marche, pas d achat).
    *   Relues sur Base ce jour (0xef, symbole, 8 decimales) ; SOUNc 843 unites, les 20 autres supply nulle.
    *   TOUT AJOUT ICI DOIT L ETRE DANS `ACTIONS_COINBASE` (paires.js) : un test compare les deux. */
