@@ -1,3 +1,3 @@
-/* finale-market-deploiement.js — where FinaleMarket lives on Base. ⛔ NEVER TYPED BY HAND: written by contracts/noter-finale-market.mjs from
- *   the deployment receipt of 0xe1149c614fcd2f9a8d878adb9f10f197dcecea9ae704e31ff883834dcaada38c (read on 2 nodes; code, immutables and the creation data sha256 checked against the kit). */
-export const FINALE_MARKET_DEPLOIEMENT = Object.freeze({ chaine: 8453, adresse: '0x29fc4bba37bc0c34e66fc742b2528485c15ce6ac', tx: '0xe1149c614fcd2f9a8d878adb9f10f197dcecea9ae704e31ff883834dcaada38c', bloc: 59258538, seasonBlocks: 108000 });
+/* finale-market-deploiement.js — where FinaleMarket (V2, carry-over) lives on Base. ⛔ NEVER TYPED BY HAND: written by contracts/noter-finale-market-v2.mjs from
+ *   the deployment receipt of 0x283eb5c67308498cb6a1019def3d12ce738bcfa2c0cf313b7a672a612899a993 (read on 2 nodes; code, immutables and the creation data sha256 checked against the kit). */
+export const FINALE_MARKET_DEPLOIEMENT = Object.freeze({ chaine: 8453, adresse: '0x51974ca85f72fc251155747b742554325f58ebba', tx: '0x283eb5c67308498cb6a1019def3d12ce738bcfa2c0cf313b7a672a612899a993', bloc: 59422840, seasonBlocks: 108000, report: true, v1: '0x29fc4bba37bc0c34e66fc742b2528485c15ce6ac', v1Bloc: 59258538 });
