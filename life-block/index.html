@@ -52,7 +52,8 @@
   .chip { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #0c2530; border: 1px solid var(--ligne); font-size: 12px; }
   #progress { height: 4px; background: #0c2530; border-radius: 4px; overflow: hidden; margin-top: 6px; }
   #progress i { display: block; height: 100%; width: 0; background: var(--accent); }
-  .legend { position: fixed; right: 172px; bottom: 16px; z-index: 2; font-size: 12px; line-height: 1.5; color: var(--doux); text-align: right; white-space: nowrap; max-width: calc(100vw - 196px); overflow: hidden; text-overflow: ellipsis; background: rgba(4,9,12,.6); padding: 4px 8px; border-radius: 8px; }
+  /* Phil 2026-11-19: a clean pill, centred at the bottom, clear of "Add your block" (bottom-right) and of the minimap: never wider than the room between them */
+  .legend { position: fixed; left: 50%; right: auto; transform: translateX(-50%); bottom: 14px; z-index: 2; font-size: 12px; line-height: 1; color: var(--doux); display: flex; align-items: center; gap: 16px; white-space: nowrap; max-width: calc(100vw - 400px); overflow: hidden; border: 1px solid var(--ligne); background: rgba(4,9,12,.78); padding: 8px 16px; border-radius: 999px; backdrop-filter: blur(6px); }
   @media (max-width: 760px) { .legend { font-size: 11px; } .lk { white-space: normal; } }
   @media (max-width: 760px) { .panel { width: auto; right: 12px; top: auto; max-height: 46vh; } }
   .panel[hidden] { display: none; }
@@ -63,7 +64,8 @@
   .tip small { color: var(--doux); }
   .tipStat { color: var(--doux); font-size: 12px; margin-top: 3px; }
 .back{display:inline-block;color:#9cc3cf;font-size:12px;text-decoration:none;margin-bottom:4px}.back:hover{color:#f2fbff}
-.lk{white-space:nowrap;margin-right:10px}.lk i{display:inline-block;vertical-align:-2px;margin-right:5px;border-radius:50%}
+.lk{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}.lk i{display:inline-block;border-radius:50%;flex:none}.lkIco{font-weight:400;font-size:13px;line-height:1}.lkTip{color:var(--texte);opacity:.75}
+@media (max-width:1100px){.lkTip{display:none}}
 .lkFlash{width:9px;height:9px;border:1.5px solid #f2fbff;opacity:.8}.lkSeed{width:6px;height:6px;background:#3ddc97;box-shadow:0 0 6px #3ddc97}
 .add{background:#1f5bff;color:#fff;border-color:#1f5bff;font-weight:700}
 /* crown market v2 (Phil 2026-11-17 "un meilleur UI") */
@@ -367,7 +369,7 @@
 <div id="loading" class="loading">Reading the live game…</div>
 <div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK (one season), revive it or replay it in a later season for $1: paid to the holders' vault.</div>
 <!-- Phil 2026-11-19: one short line, left of "Add your block" (it sat behind it). 👑 = the king (the crown keeps a margin), not always the largest -->
-<div class="legend"><span class="lk">👑 king</span> · <span class="lk"><i class="lkFlash"></i>flash = a block reacted</span> · <span class="lk"><i class="lkSeed"></i>dot = a new block</span> · click a colony to follow it</div>
+<div class="legend"><span class="lk"><b class="lkIco">👑</b>king</span><span class="lk"><i class="lkFlash"></i>a block reacted</span><span class="lk"><i class="lkSeed"></i>a new block</span><span class="lk lkTip">click a colony to follow it</span></div>
 
 <script type="module">
 import * as E from '../life-engine.js';
