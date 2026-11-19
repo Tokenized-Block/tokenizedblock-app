@@ -80,22 +80,41 @@ export async function discoverV4Logs({ rpc, poolManager, topicInit, stocks, from
  * ONE INCREMENTAL DISCOVERY PASS (the server's daily census): from the block after `state.to` (or after `baselineTo`, the head of the
  * shipped baseline file) up to `head`, at most `maxBlocks` per pass (a late server catches up over a few days). A window not read stops
  * the pass THERE: `to` is set just before it, so the next pass reads it again — a missed window is never skipped as « no pool ».
- * Returns { state: { to, logs }, unread } (logs = the RAW Initialize logs found beyond the baseline).
+ * `backlog` = ranges the baseline could NOT read ({ from, to }): each pass first re-reads up to `maxBlocks` of them; a range read is
+ * removed, one not read stays (state.backlog). Returns { state: { to, logs, backlog }, unread } (logs = RAW logs found beyond the baseline).
  */
-export async function v4DiscoveryPass({ rpc, poolManager, topicInit, stocks, state = null, baselineTo, head, maxBlocks = 500_000, window = 10_000, pause = 0 }) {
-  const prev = state && Number.isSafeInteger(state.to) && Array.isArray(state.logs) ? state : { to: baselineTo, logs: [] };
-  const from = Math.max(prev.to, baselineTo) + 1;
-  const to = Math.min(head, from + maxBlocks - 1);
-  if (!(to >= from)) return { state: prev, unread: [] };
-  const r = await discoverV4Logs({ rpc, poolManager, topicInit, stocks, from, to, window, pause });
-  const stop = r.unread.length ? Math.min(...r.unread.map((u) => u.from)) - 1 : to;
+export async function v4DiscoveryPass({ rpc, poolManager, topicInit, stocks, state = null, baselineTo, backlog = [], head, maxBlocks = 500_000, window = 10_000, pause = 0 }) {
+  const prev = state && Number.isSafeInteger(state.to) && Array.isArray(state.logs)
+    ? { ...state, backlog: Array.isArray(state.backlog) ? state.backlog : [] } : { to: baselineTo, logs: [], backlog: backlog.map((b) => ({ from: b.from, to: b.to })) };
   const seen = new Set(prev.logs.map((l) => l.transactionHash + ':' + l.logIndex));
   const logs = [...prev.logs];
-  for (const l of r.logs) {
-    const k = l.transactionHash + ':' + l.logIndex;
-    if (parseInt(l.blockNumber, 16) <= stop && !seen.has(k)) { seen.add(k); logs.push(l); }
+  const ajouter = (list, stop) => { for (const l of list) { const k = l.transactionHash + ':' + l.logIndex; if (parseInt(l.blockNumber, 16) <= stop && !seen.has(k)) { seen.add(k); logs.push(l); } } };
+  const unread = [];
+  /* 1. the backlog the baseline left (oldest first), within this pass's budget */
+  let budget = maxBlocks;
+  const restant = [];
+  for (const b of prev.backlog) {
+    if (budget <= 0) { restant.push(b); continue; }
+    const to = Math.min(b.to, b.from + budget - 1);
+    const r = await discoverV4Logs({ rpc, poolManager, topicInit, stocks, from: b.from, to, window, pause });
+    budget -= to - b.from + 1;
+    const stop = r.unread.length ? Math.min(...r.unread.map((u) => u.from)) - 1 : to;
+    ajouter(r.logs, stop);
+    unread.push(...r.unread);
+    if (stop < b.to) restant.push({ from: stop + 1, to: b.to });
   }
-  return { state: { to: Math.max(prev.to, stop), logs }, unread: r.unread };
+  /* 2. forward from the last block read — its own budget: a long backlog never delays a newly listed stock */
+  let toFwd = prev.to;
+  const from = Math.max(prev.to, baselineTo) + 1;
+  const to = Math.min(head, from + maxBlocks - 1);
+  if (to >= from) {
+    const r = await discoverV4Logs({ rpc, poolManager, topicInit, stocks, from, to, window, pause });
+    const stop = r.unread.length ? Math.min(...r.unread.map((u) => u.from)) - 1 : to;
+    ajouter(r.logs, stop);
+    unread.push(...r.unread);
+    toFwd = Math.max(prev.to, stop);
+  }
+  return { state: { to: toFwd, logs, backlog: restant }, unread };
 }
 
 /** every stock the app names: the registry, then the display-only list (an address in both is the registry's), then `proven` — the

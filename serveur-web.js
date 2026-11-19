@@ -57,7 +57,13 @@ import { STABLES_NEUVE, verdictStableNeuve, STABLE_NEUVE_MAX_MS, STABLE_NEUVE_TO
 import { QUOTEUR_AERODROME_CL as QUOTEUR_AERODROME_CL_LIQ } from './rolls-en-action.js';
 import { estDeviseConnue } from './pool-sans-hook.js';
 /* 2026-11-19 : the daily stock census (units + pools judged by the route pass code), served read-only at /api/actions/recensement */
-import { runStockCensus, censusServed, censusFromDisk, CENSUS_PERIOD_MS } from './stock-census.js';
+import { runStockCensus, censusServed, censusFromDisk, CENSUS_PERIOD_MS, censusTargets, v4KeysByStock, v4DiscoveryPass } from './stock-census.js';
+/* 2026-11-19 (owner: « a newly listed stock gets its key automatically ») — the v4 Initialize logs found by a full scan (baseline), then
+ *   the census's own incremental scan from its last block (actions-v4-decouverte.json on the volume) */
+import { LOGS_V4_DECOUVERTS, V4_DECOUVERTS_JUSQUA, V4_DECOUVERTS_NON_LUS } from './cles-v4-decouvertes.js';
+import { LOGS_INITIALIZE_ACTIONS as LOGS_V4_ACTIONS_MESURES } from './cles-v4-actions.js';
+import { POOL_MANAGER as POOL_MANAGER_V4_CENSUS, T_INIT as T_INIT_V4_CENSUS } from './usage-onchain.js';
+import { STATE_VIEW_BASE as STATE_VIEW_CENSUS } from './liquidite-actions.js';
 /* le rail fiat->Base : validation pure + transport, et la signature isolee dans son propre module */
 import { etatCdp, validerDemande, urlOnramp, creerSession, lireOptionsAchat, corpsReponseOptions, CHEMIN_OPTIONS_ACHAT } from './onramp-session.js';
 /* le post grave, demande a X depuis ICI — jamais par un script dans la page du visiteur */
@@ -1158,6 +1164,15 @@ function fichierRecensement() {
   const dir = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
   return dir ? join(dir, 'actions-recensement.json') : null;
 }
+function fichierDecouverteV4() {
+  const dir = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
+  return dir ? join(dir, 'actions-v4-decouverte.json') : null;
+}
+let decouverteV4 = null; /* { to, logs } beyond the baseline */
+try {
+  const f = fichierDecouverteV4();
+  if (f && existsSync(f)) { const x = JSON.parse(readFileSync(f, 'utf8')); if (x && Number.isSafeInteger(x.to) && Array.isArray(x.logs)) decouverteV4 = x; }
+} catch (_) { decouverteV4 = null; }
 try {
   const f = fichierRecensement();
   if (f && existsSync(f)) recensementActions = censusFromDisk(JSON.parse(readFileSync(f, 'utf8')));
@@ -1177,7 +1192,23 @@ async function recenserActions() {
     const appelDevis = (to, data) => (String(to).toLowerCase() === quoteur
       ? (codeQuoteurLiq ? rpcRails('eth_call', [{ to, data }, tag, overrideQuoteur(codeQuoteurLiq)]) : Promise.reject(new Error('quoter code not read')))
       : appel(to, data));
-    const c = await runStockCensus({ appel, appelDevis, cachePools: poolsActionsCache, bloc, pause: 150 });
+    /* targets: the registry, the display-only list, and every stock the server proved on chain (a new listing needs no hand edit) */
+    const proven = ((tourActions && tourActions.prouvees) || []).map((p) => ({ adr: p.adr, symbol: p.symbole || p.symboleEmetteur || null }));
+    const targets = censusTargets({ proven });
+    /* the v4 keys: measured + baseline + this pass's incremental scan (stops at its first unread window: read again next pass) */
+    try {
+      const d = await v4DiscoveryPass({ rpc: rpcServeur, poolManager: POOL_MANAGER_V4_CENSUS, topicInit: T_INIT_V4_CENSUS, stocks: targets.map((t) => t.adr),
+        state: decouverteV4, baselineTo: V4_DECOUVERTS_JUSQUA, backlog: V4_DECOUVERTS_NON_LUS, head: bloc, pause: 150 });
+      decouverteV4 = d.state;
+      const fd = fichierDecouverteV4();
+      if (fd) { try { writeFileSync(fd + '.tmp', JSON.stringify(decouverteV4)); renameSync(fd + '.tmp', fd); } catch (_) { /* kept in memory */ } }
+      if (d.unread.length) console.log('[census] v4 scan: ' + d.unread.length + ' window(s) not read, resumes at ' + (decouverteV4.to + 1));
+    } catch (e) { console.log('[census] v4 scan interrupted: ' + String((e && e.message) || e).slice(0, 120)); }
+    const v4Keys = v4KeysByStock([...LOGS_V4_ACTIONS_MESURES, ...LOGS_V4_DECOUVERTS, ...((decouverteV4 && decouverteV4.logs) || [])]);
+    /* an ETH pool is judged in USDC only through a READ ETH price (a median of measured pools); not read: its key says « not read » */
+    let ethUsdMicro = null;
+    try { const pe = await prixEthUsd({ rpc: rpcRails, stateView: STATE_VIEW_CENSUS }); if (pe.etat === 'LU') ethUsdMicro = BigInt(Math.round(pe.usd * 1e6)); } catch (_) { ethUsdMicro = null; }
+    const c = await runStockCensus({ appel, appelDevis, targets, v4Keys, cachePools: poolsActionsCache, bloc, pause: 150, ethUsdMicro });
     recensementActions = c;
     const f = fichierRecensement();
     if (f) { try { writeFileSync(f + '.tmp', JSON.stringify(c)); renameSync(f + '.tmp', f); } catch (e) { console.log('[census] disk write failed: ' + e.message); } }

@@ -213,6 +213,29 @@ const C = {
     assert.ok(!/<button/i.test(avec), 'the card never carries a button');
     assert.equal(estDeviseConnue(second.adr), false, 'a passing display-only stock is still not a known currency: no Buy enabled');
   },
+  /* J. the v4 key discovery (owner: « a newly listed stock gets its key automatically »): a fictive node with windows that fail */
+  async discovery(m) {
+    const PMG = '0x498581ff718922c3f8e6a244956af099b2652b2b', T = '0x' + 'dd'.repeat(32);
+    const log = (b, i) => ({ blockNumber: '0x' + b.toString(16), transactionHash: '0x' + String(b).padStart(64, '0'), logIndex: '0x' + i.toString(16) });
+    const calls = [];
+    const fails = new Set([1_030_000]);
+    const rpc = async (meth, [f]) => { const from = parseInt(f.fromBlock, 16); calls.push(from); if (fails.has(from)) throw new Error('rate limited'); return f.topics.length === 3 ? [log(from + 5, 0)] : []; };
+    /* backlog 500..519 999 read first, then forward from 1 000 000; the window at 1 030 000 fails: the pass stops just before it */
+    const r = await m.census.v4DiscoveryPass({ rpc, poolManager: PMG, topicInit: T, stocks: [STOCK], baselineTo: 999_999, backlog: [{ from: 500_000, to: 519_999 }], head: 1_100_000, maxBlocks: 100_000, window: 10_000 });
+    assert.deepEqual(r.state.backlog, [], 'a backlog read is removed');
+    assert.equal(r.state.to, 1_029_999, 'the forward scan stops before its first unread window: ' + r.state.to);
+    assert.ok(r.unread.length >= 1);
+    assert.ok(r.state.logs.some((l) => parseInt(l.blockNumber, 16) === 500_005), 'the backlog log is kept');
+    assert.ok(!r.state.logs.some((l) => parseInt(l.blockNumber, 16) > 1_029_999), 'no log beyond the stop is kept (it is read again next pass)');
+    /* the next pass resumes AT the unread window */
+    fails.clear(); calls.length = 0;
+    const r2 = await m.census.v4DiscoveryPass({ rpc, poolManager: PMG, topicInit: T, stocks: [STOCK], state: r.state, baselineTo: 999_999, head: 1_100_000, maxBlocks: 100_000, window: 10_000 });
+    assert.equal(calls[0], 1_030_000, 'resumes at the unread window, not after it');
+    assert.equal(r2.state.to, 1_100_000);
+    /* keys: only stock vs USDC or native ETH */
+    const k = m.census.v4KeysByStock([]);
+    assert.equal(k.size, 0);
+  },
   /* I. the « Stocks you can't buy here yet » list (owner, 2026-11-19): plain words, the venue's real name, the measured number */
   async plainList(m) {
     const rec = (best, o = {}) => ({ supply: '7340046308', decimals: 8, code: best.code, passes: false, best, ...o });
@@ -283,7 +306,11 @@ await cas('the census route is served, GET only, and stock-copy.js is in the sta
   assert.match(bloc, /censusServed\(recensementActions\)/);
   assert.match(srv, /\n  'stock-copy\.js',\n/);
   assert.match(srv, /setInterval\(\(\) => \{ void recenserActions\(\); \}, CENSUS_PERIOD_MS\)/);
-  assert.match(srv, /runStockCensus\(\{ appel, appelDevis, cachePools: poolsActionsCache, bloc, pause: 150 \}\)/);
+  /* 2026-11-19: + the proven targets, the discovered v4 keys (baseline + backlog + incremental scan) and a READ ETH price */
+  assert.match(srv, /runStockCensus\(\{ appel, appelDevis, targets, v4Keys, cachePools: poolsActionsCache, bloc, pause: 150, ethUsdMicro \}\)/);
+  assert.match(srv, /const targets = censusTargets\(\{ proven \}\);/);
+  assert.match(srv, /v4DiscoveryPass\(\{ rpc: rpcServeur, poolManager: POOL_MANAGER_V4_CENSUS, topicInit: T_INIT_V4_CENSUS, stocks: targets\.map\(\(t\) => t\.adr\),\s+state: decouverteV4, baselineTo: V4_DECOUVERTS_JUSQUA, backlog: V4_DECOUVERTS_NON_LUS, head: bloc, pause: 150 \}\)/);
+  assert.match(srv, /v4KeysByStock\(\[\.\.\.LOGS_V4_ACTIONS_MESURES, \.\.\.LOGS_V4_DECOUVERTS, \.\.\.\(\(decouverteV4 && decouverteV4\.logs\) \|\| \[\]\)\]\)/);
 });
 await cas('app.html imports stock-copy.js and reads the census read-only', () => {
   const app = read('app.html');
@@ -348,6 +375,8 @@ const MUTANTS = [
   /* 2026-11-19, the plain list: the venue's real name, and the census's supply only when read */
   ['stock-copy.js', "  const at = where ? ' (' + where + ')' : '', on = where ? ' on ' + where : '';", "  const at = '', on = '';", 'copy', 'plainList'],
   ['stock-copy.js', "  const units = u && u !== '0 units issued on Base' ? ' · ' + u : '';", "  const units = ' · ' + (u || 'Supply not read yet');", 'copy', 'plainList'],
+  /* the discovery pass: an unread window must stop the forward scan (else « no pool » for a window never read) */
+  ['stock-census.js', "    const stop = r.unread.length ? Math.min(...r.unread.map((u) => u.from)) - 1 : to;\n    ajouter(r.logs, stop);\n    unread.push(...r.unread);\n    toFwd", "    const stop = to;\n    ajouter(r.logs, stop);\n    unread.push(...r.unread);\n    toFwd", 'census', 'discovery'],
 ];
 let tues = 0;
 for (const [file, from, to, key, caseName] of MUTANTS) {
