@@ -8482,7 +8482,7 @@ function traiterRequete(req, res) {
       coeurs: { complet: coeursOk },
       /* game359: rule v2 (points.js); the old text said points share what the vault received — false (the vault pays by hearts) */
       regle: 'v2: lock points per day = TBLOCK locked / 100,000 x commitment multiplier (x1 under 30 days, x1.25 from 30, x1.5 from 90, x1.75 from 180, x2 from 365 days; set at the last Locked/Extended) while the lock is active; hearts: 1 point per ' + (TBLOCK_PAR_POINT_JEU / 10n ** 18n).toLocaleString('en-US') + ' TBLOCK burned (a heart earns what it burns, at the hearts contract price, which moves with TBLOCK). Points decide a share of a separate community drop, not live; no rate is promised.',
-      board: tab.lignes.slice(0, 20).map((x) => ({ ...x, sesBlocks: (inv.get(x.holder) || []).slice(0, 3) })),
+      board: tab.lignes.slice(0, 20).map((x) => ({ ...x, sesBlocks: [] /* 2026-11-19 (Phil): a public board never ties a wallet to its blocks */ })),
       somme: tab.somme,
     };
     if (compteP) corps.compte = tab.lignes.find((x) => x.holder === compteP) || { holder: compteP, lock: 0, jeu: 0, total: 0, rang: null, part: 0 };
@@ -8509,7 +8509,7 @@ function traiterRequete(req, res) {
     const corps = {
       ok: true, complet: ix.complet(), lusJusqua: ix.etat.prochain - 1, tete: ix.etat.tete, trou: ix.etat.trou, depuis: LIKES_DEPLOY_BLOC, contrats: ix.contrats(),
       total: { coeurs: likes, burned, donneurs: new Set(tous.map((c) => c.liker)).size },
-      board: classement(tous, 10).map((e) => ({ ...e, sesBlocks: sesBlocks(e.liker) })),
+      board: classement(tous, 10).map((e) => ({ ...e, sesBlocks: [] /* 2026-11-19 (Phil): a public board never ties a wallet to its blocks */ })),
       /* game359 (Phil: "montre à combien de joueurs"): per week, the distinct wallets that gave a heart and the TBLOCK burned */
       semaines: joueursParSemaine(tous),
       /* 2026-11-12: the same, per hearts contract (the live vault counts only the hearts given on Hearts) */
@@ -8524,7 +8524,7 @@ function traiterRequete(req, res) {
     if (blocC) {
       const par = new Map(); let n = 0n;
       for (const c of tous) if (c.bloc === blocC) { n += c.likes; par.set(c.liker, (par.get(c.liker) || 0n) + c.likes); }
-      corps.bloc = { adr: blocC, likes: n, createur: crDe(blocC), signaux: [...par.entries()].sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0)).slice(0, 8).map(([liker, k]) => ({ liker, likes: k, sesBlocks: sesBlocks(liker) })) };
+      corps.bloc = { adr: blocC, likes: n, createur: crDe(blocC), signaux: [...par.entries()].sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0)).slice(0, 8).map(([liker, k]) => ({ liker, likes: k, sesBlocks: [] /* 2026-11-19: givers by wallet only */ })) };
     }
     /* the blocks named in this answer, with the symbol the server already knows (its births, then the trending list); unknown = absent */
     const adrsC = new Set();

@@ -9,9 +9,11 @@ export const tblockTexte = (raw) => { const n = big(raw) / E18; return n.toLocal
 export const coeursTexte = (n) => { const k = big(n); return k + (k === 1n ? ' heart' : ' hearts'); };
 
 /** a liker's display: its first block's name + "'s creator", or the address */
+/* 2026-11-19 (Phil: "retire le mot creator, pour pas qu'on sache mon wallet"): a holder is named by its own shortened address only —
+ *   never by the block it created, which tied a wallet to its block on a public board. `sesBlocks` is kept in the signature (callers). */
 export function nomDonneur(liker, sesBlocks, nom) {
-  const b = (sesBlocks || [])[0];
-  return b ? nom(b) + '’s creator' : nom(liker);
+  void sesBlocks;
+  return nom(liker);
 }
 
 /** the wallet's own lines: given / received / per giver, with what was given back */
@@ -36,7 +38,7 @@ export function lignesBoard(r, nom, moi = null) {
   const b = r.board || [];
   if (!b.length) return [{ k: 'Board', v: r.complet ? 'no heart given yet — be the first' : 'reading the hearts… (' + Math.max(0, Number(r.lusJusqua) - Number(r.depuis) + 1).toLocaleString('en-US') + ' blocks read)' }];
   const m = String(moi || '').toLowerCase();
-  return b.map((e) => ({ k: '#' + e.rang + ' ' + nomDonneur(e.liker, e.sesBlocks, nom) + (e.liker === m ? ' (you)' : ''), v: coeursTexte(e.likes) + ' · ' + tblockTexte(e.burned) + ' TBLOCK burned', bloc: (e.sesBlocks || [])[0] || null, moi: e.liker === m }));
+  return b.map((e) => ({ k: '#' + e.rang + ' ' + nomDonneur(e.liker, e.sesBlocks, nom) + (e.liker === m ? ' (you)' : ''), v: coeursTexte(e.likes) + ' · ' + tblockTexte(e.burned) + ' TBLOCK burned', bloc: null /* 2026-11-19: no click to the holder's block (it tied a wallet to its block) */, moi: e.liker === m }));
 }
 
 /** the signals a block received: one line per holder who hearted it, named by their own block when they have one */
@@ -44,7 +46,7 @@ export function signauxBloc(bl, nom) {
   if (!bl || !(bl.signaux || []).length) return null;
   const parts = bl.signaux.slice(0, 4).map((s) => nomDonneur(s.liker, s.sesBlocks, nom).replace(/’s creator$/, '') + ' ×' + big(s.likes));
   const reste = bl.signaux.length - 4;
-  return { texte: '♥ signals from ' + parts.join(', ') + (reste > 0 ? ' and ' + reste + ' more' : ''), blocs: bl.signaux.map((s) => (s.sesBlocks || [])[0]).filter(Boolean).slice(0, 4) };
+  return { texte: '♥ signals from ' + parts.join(', ') + (reste > 0 ? ' and ' + reste + ' more' : ''), blocs: [] /* 2026-11-19: givers are named by wallet; their blocks are not pointed at */ };
 }
 
 /** 2026-11-11: what CLAIMING the holders vault needs, shown next to the hearts (a heart's own hold is much lower).
