@@ -34,6 +34,11 @@ interface ISlotsV3PlayPrice {
 ///   settle, by points (shareBpsFor(points), a table fixed at deploy, non-decreasing, each share <= MAX_PRIZE_BPS = 50 %). A win can
 ///   therefore NEVER exceed the pot and never empties it: no PotShort, no acceptCapped, no spin waits for a pot that covers it.
 ///   Several winners are paid in settle order, each a share of what is left.
+/// @notice review L-1, THE SETTLE-ORDER RACE (said, not fixed): because a prize is a share of the pot AT SETTLE and settle is open
+///   to anyone, two winners of the same blocks are paid differently depending on which settle lands first (the first takes its share
+///   of the larger pot; priority fee and the sequencer's ordering decide). No winner is ever paid more than his share of the pot as it
+///   is when his own settle runs. The server's keeper settles every spin in ASCENDING id as soon as it can (target + 3), so with the
+///   keeper on, the order of payment is the order of the spins.
 /// @dev ⛔ WHAT IS SERIOUS HERE, AND WHY:
 ///   - NO owner, NO admin, NO setter, NO pause, NO withdrawal. TBLOCK leaves this contract ONLY to DEST (the DEST part of a
 ///     payment, at once) and to the player of a winning settle (a share of the pot). Price, dev share, pot share and the whole share
@@ -49,7 +54,14 @@ interface ISlotsV3PlayPrice {
 ///     pool in his own transaction gets more TBLOCK bought, but never more play recorded than that cap.
 ///   - the faces are the hashes of blocks produced by Base's SEQUENCER: same trust as the live slots, said, not hidden. A spin not
 ///     settled within SETTLE_WINDOW blocks of its target is LOST (no refund: a refund would let the player reveal only his winners;
-///     the live v4 rule). Its pot share stays in the pot for the next winners.
+///     the live v4 rule). Its pot share stays in the pot for the next winners. Review M-2: blockhash() reads only 256 blocks (51 s at
+///     Base's 0.2 s blocks); older hashes are read from the EIP-2935 history contract (BLOCK_HISTORY, 8191 blocks), and the window
+///     is SETTLE_WINDOW = 8000 blocks (1,600 s = 26.7 min at 0.2 s), as BlockRollsV3.
+///   - review M-1: fund() refuses while the game is not wired (a pot funded before could never be paid). After SWEEP_IDLE (30 days)
+///     with no paid spin AND no spin still settleable, anyone may send the pot to DEST (sweep): TBLOCK only ever leaves to DEST or
+///     to a winner.
+///   - pay ONLY from the player's own account (an EOA, or an EIP-5792 wallet batch of his own smart account). The router pays the
+///     PAYER (its msg.sender): through a shared multicall contract the spin, its prize and its play would belong to that contract.
 ///   - EVENTS: Spun / Settled / Expired / Funded keep the live BlockSlots SIGNATURES (the server and the app read them). Their UNITS:
 ///     Spun.toPot + Spun.toDev stay USDC (toPot = the USDC swapped to TBLOCK, toDev = the dev's USDC cut: their sum is still the
 ///     price); every pot, payout and Funded amount is now TBLOCK (18 decimals). RouterPaid gives the TBLOCK split of each payment.
@@ -65,8 +77,15 @@ contract BlockSlotsV3 {
     uint8 public constant MAX_POINTS = 15;
     uint16 internal constant BPS = 10_000;
     uint256 public constant TARGET_DELAY = 2;
-    /// @dev blockhash() reads the last 256 blocks only; the faces read target, +1, +2: settle runs from target + 3 to target + 256
-    uint256 public constant SETTLE_WINDOW = 256;
+    /// @notice review M-2: settle runs from target + 3 to target + SETTLE_WINDOW (the faces read target, +1, +2); the hashes older
+    ///         than 256 blocks come from the EIP-2935 history (8191 blocks): SETTLE_WINDOW = 8000, as BlockRollsV3
+    uint256 public constant SETTLE_WINDOW = 8000;
+    /// @notice the EIP-2935 block-hash history contract (system contract on Base; it answers abi.encode(n) with the hash of block n
+    ///         for n up to 8191 blocks back and reverts beyond: BlockSlotsV3.audit.fork.t.sol, BlockRollsV3)
+    address public constant BLOCK_HISTORY = 0x0000F90827F1C53a10cb7A02335B175320002935;
+    uint256 public constant HISTORY_WINDOW = 8191;
+    /// @notice review M-1b: the pot can be swept to DEST after this long with no paid spin (and no spin still settleable)
+    uint256 public constant SWEEP_IDLE = 30 days;
     /// @dev the exact distribution of the points is over 2^144 = (65536 x 256^4)^3 (BlockSlots.distribution)
     uint256 public constant DIST_DENOM = 1 << 144;
 
@@ -107,6 +126,10 @@ contract BlockSlotsV3 {
     /// @notice the prize pot, in TBLOCK, accounted (never balanceOf)
     uint256 public pot;
     uint256 public spinCount;
+    /// @notice the last paid spin (review M-1b: sweep only after SWEEP_IDLE of none); the deploy time to begin with
+    uint256 public lastPaidAt;
+    /// @notice the highest target block of any spin (review M-1b: sweep only once no spin can be settled any more)
+    uint256 public lastTarget;
     mapping(uint256 => Spin) public spins;
     /// @notice the points a wallet has gathered over all its settled spins (a counter shown, not a prize)
     mapping(address => uint256) public pointsOf;
@@ -121,6 +144,8 @@ contract BlockSlotsV3 {
     event Settled(uint256 indexed spinId, address indexed player, bytes32[3] blockHashes, uint8[5][3] faces, uint8 points, uint256 payout, uint256 potAfter, uint256 playerPoints);
     event Expired(uint256 indexed spinId, address indexed player);
     /// @notice V3: one router payment, split. All TBLOCK amounts raw (18 decimals); usdcIn and devUsdc raw USDC (6 decimals).
+    /// @notice review M-1b: the pot sent to DEST after a long silence
+    event Swept(uint256 amount, address indexed by);
     event RouterPaid(address indexed payer, uint256 indexed spinId, uint256 usdcIn, uint256 devUsdc, uint256 tblockBought, uint256 toPot, uint256 toDest, uint256 playRecorded);
 
     /* ---------------------------------------------------------------- errors */
@@ -138,6 +163,7 @@ contract BlockSlotsV3 {
     error NotWired();
     error StalePrice();
     error PlayGasTooLow();
+    error NotIdle();
 
     modifier nonReentrant() {
         if (_lock != 1) revert Reentrancy();
@@ -187,6 +213,7 @@ contract BlockSlotsV3 {
         SPIN_PRICE = c.spinPrice;
         POT_SHARE_BPS = c.potShareBps;
         SHARE_TABLE = packed;
+        lastPaidAt = block.timestamp;
     }
 
     /* ================================================================ router game: what the router and the vault V3 read */
@@ -253,6 +280,8 @@ contract BlockSlotsV3 {
         uint256 spinId = ++spinCount;
         uint40 t = uint40(block.number + TARGET_DELAY);
         spins[spinId] = Spin({player: payer, targetBlock: t, status: Status.Pending});
+        lastPaidAt = block.timestamp;
+        lastTarget = t;
         uint256 devUsdc = usdcIn * DEV_BPS / BPS;
         emit Spun(spinId, payer, t, usdcIn - devUsdc, devUsdc);
 
@@ -267,8 +296,10 @@ contract BlockSlotsV3 {
         _recordPlay(abi.encodeWithSelector(ISlotsV3Vault.recordPlay.selector, payer, rec));
     }
 
-    /// @notice anyone adds TBLOCK to the pot. No way back.
+    /// @notice anyone adds TBLOCK to the pot, once the game is wired (review M-1). No way back but a prize or, after a long silence,
+    ///         sweep() to DEST.
     function fund(uint256 amount) external nonReentrant {
+        if (!wired()) revert NotWired();
         if (amount == 0) revert ZeroAmount();
         uint256 before = _bal(TBLOCK, address(this));
         (bool ok, bytes memory ret) = TBLOCK.call(abi.encodeWithSelector(0x23b872dd, msg.sender, address(this), amount));
@@ -299,9 +330,10 @@ contract BlockSlotsV3 {
         for (uint256 i = 0; i < ids.length; i++) {
             Spin storage s = spins[ids[i]];
             if (s.status != Status.Pending) continue;
-            // the window is the EVM's own: blockhash(n) is 0 for n >= block.number (too early) and for n < block.number - 256
-            // (too late), so a spin outside [t + 3, t + 256] always has an unreadable hash here and is skipped by this one check
-            (bool lu, bytes32[3] memory h) = _hashes(s.targetBlock);
+            uint256 t = s.targetBlock;
+            // too early needs no check of its own: hashOf(n) is 0 for n >= block.number, so the unreadable-hash skip below skips it
+            if (block.number > t + SETTLE_WINDOW) continue;
+            (bool lu, bytes32[3] memory h) = _hashes(t);
             if (!lu) continue;
             _settle(ids[i], s, h);
             done++;
@@ -323,7 +355,7 @@ contract BlockSlotsV3 {
         emit Settled(spinId, player, h, f, points, payout, pot, total);
     }
 
-    /// @notice marks LOST a spin nobody can settle any more (its first hash left the 256-block window), by anyone. No funds move:
+    /// @notice marks LOST a spin nobody can settle any more (past target + SETTLE_WINDOW), by anyone. No funds move:
     ///         its pot share is already in the pot. Optional: a spin out of its window is lost without this call.
     function expire(uint256 spinId) external {
         Spin storage s = spins[spinId];
@@ -333,7 +365,30 @@ contract BlockSlotsV3 {
         emit Expired(spinId, s.player);
     }
 
+    /// @notice review M-1b: ANYONE sends the whole pot to DEST, only after SWEEP_IDLE with no paid spin AND once the last spin's
+    ///         window has passed (no spin can be settled any more). A later paid spin starts a new pot.
+    function sweep() external nonReentrant returns (uint256 amount) {
+        if (block.timestamp < lastPaidAt + SWEEP_IDLE || block.number <= lastTarget + SETTLE_WINDOW) revert NotIdle();
+        amount = pot;
+        if (amount == 0) revert ZeroAmount();
+        pot = 0;
+        uint256 destBefore = _bal(TBLOCK, DEST);
+        _push(DEST, amount);
+        if (_bal(TBLOCK, DEST) - destBefore != amount) revert TransferFailed();
+        emit Swept(amount, msg.sender);
+    }
+
     /* ================================================================ reads */
+
+    /// @notice the hash of block t: blockhash() for the last 256 blocks, the EIP-2935 history contract up to 8191 back, else 0
+    function hashOf(uint256 t) public view returns (bytes32 h) {
+        if (t >= block.number) return bytes32(0);
+        uint256 back = block.number - t;
+        if (back <= 256) return blockhash(t);
+        if (back > HISTORY_WINDOW) return bytes32(0);
+        (bool ok, bytes memory r) = BLOCK_HISTORY.staticcall(abi.encode(t));
+        if (ok && r.length == 32) h = abi.decode(r, (bytes32));
+    }
 
     /// @notice the share of the pot (bps) that `points` points win
     function shareBpsFor(uint8 points) public view returns (uint256) {
@@ -425,10 +480,10 @@ contract BlockSlotsV3 {
 
     /* ================================================================ internal */
 
-    /// @dev the three hashes: blockhash(t), blockhash(t + 1), blockhash(t + 2); false if one is unreadable (0)
+    /// @dev the three hashes: hashOf(t), hashOf(t + 1), hashOf(t + 2); false if one is unreadable (0)
     function _hashes(uint256 t) internal view returns (bool lu, bytes32[3] memory h) {
         for (uint256 r = 0; r < REELS; r++) {
-            h[r] = blockhash(t + r);
+            h[r] = hashOf(t + r);
             if (h[r] == bytes32(0)) return (false, h);
         }
         lu = true;

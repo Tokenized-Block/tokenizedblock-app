@@ -64,6 +64,9 @@ contract BlockSlotsV3Test is Test {
     address keeper = address(0x4EE9);
     uint256 constant SPIN = 500_000;
     uint256 constant PRICE_E18 = 5e12; // 0.000005 USD per TBLOCK
+    /// @dev the EIP-2935 runtime code as on Base (eth_getCode on the base-anvil fork, block 59,443,061; BlockRollsV3.review.t.sol)
+    bytes constant HISTORY_CODE = hex"3373fffffffffffffffffffffffffffffffffffffffe14604657602036036042575f35600143038111604257611fff81430311604257611fff9006545f5260205ff35b5f5ffd5b5f35611fff60014303065500";
+    uint256 constant W = 8000; // SETTLE_WINDOW
 
     function _table() internal pure returns (uint16[16] memory t) {
         t = [uint16(0), 0, 0, 50, 150, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000, 4000, 5000];
@@ -121,8 +124,14 @@ contract BlockSlotsV3Test is Test {
         revert("no hashes found");
     }
 
+    /// @dev plants the three hashes where the game reads them: blockhash() (last 256 blocks) AND the EIP-2935 history ring (slot n % 8191)
     function _setHashes(uint256 t, bytes32[3] memory h) internal {
-        for (uint256 r = 0; r < 3; r++) vm.setBlockhash(t + r, h[r]);
+        address hist = game.BLOCK_HISTORY();
+        if (hist.code.length == 0) vm.etch(hist, HISTORY_CODE);
+        for (uint256 r = 0; r < 3; r++) {
+            vm.setBlockhash(t + r, h[r]);
+            vm.store(hist, bytes32((t + r) % 8191), h[r]);
+        }
     }
 
     /// @dev roll to the first settleable block of spin `id` and plant hashes for `want` points
@@ -530,13 +539,14 @@ contract BlockSlotsV3Test is Test {
         _setHashes(t, h);
         vm.expectRevert(BlockSlotsV3.TooEarly.selector);
         game.settle(id);
-        assertEq(game.settleableUntil(id), t + 256);
-        vm.roll(t + 257);
+        assertEq(game.settleableUntil(id), t + W);
+        vm.roll(t + W + 1);
         _setHashes(t, h);
         vm.expectRevert(BlockSlotsV3.TooLate.selector);
         game.settle(id);
-        vm.roll(t + 256);
+        vm.roll(t + W);
         _setHashes(t, h);
+        assertTrue(game.hashOf(t) == h[0] && game.hashOf(t + 2) == h[2], "8000 back: read from the history");
         game.settle(id);
         assertEq(game.settleableUntil(id), 0);
     }
@@ -576,7 +586,8 @@ contract BlockSlotsV3Test is Test {
         assertEq(uint256(sc), uint256(BlockSlotsV3.Status.Pending));
         assertEq(game.wonOf(payer), p * 50 / 10_000);
         // out of its window: skipped as well
-        vm.roll(_target(c) + 257);
+        vm.roll(_target(c) + W + 1);
+        _setHashes(_target(c), h);
         ids = new uint256[](1);
         ids[0] = c;
         assertEq(game.settleMany(ids), 0);
@@ -593,21 +604,136 @@ contract BlockSlotsV3Test is Test {
         vm.roll(t + 2);
         _setHashes(t, h);
         assertEq(game.settleMany(ids), 0, "t + 2: too early, skipped");
-        vm.roll(t + 257);
+        vm.roll(t + W + 1);
         _setHashes(t, h);
-        assertEq(game.settleMany(ids), 0, "t + 257: out of the window, skipped");
-        vm.roll(t + 256);
+        assertTrue(game.hashOf(t) == h[0], "the history still serves the hash at t + 8001");
+        assertEq(game.settleMany(ids), 0, "t + 8001: out of the window, skipped");
+        vm.roll(t + W);
         _setHashes(t, h);
-        assertEq(game.settleMany(ids), 1, "t + 256: settled");
+        assertEq(game.settleMany(ids), 1, "t + 8000: settled");
+    }
+
+    // ================================================================== review M-2: the history window
+
+    function test_hashOf_reads_blockhash_then_history_then_nothing() public {
+        address hist = game.BLOCK_HISTORY();
+        vm.etch(hist, HISTORY_CODE);
+        vm.roll(20_000);
+        vm.setBlockhash(19_900, keccak256("recent"));
+        assertEq(game.hashOf(19_900), keccak256("recent"), "100 back: blockhash");
+        vm.store(hist, bytes32(uint256(19_000) % 8191), keccak256("old"));
+        assertEq(game.hashOf(19_000), keccak256("old"), "1000 back: the history");
+        vm.store(hist, bytes32(uint256(19_744) % 8191), keccak256("edge"));
+        assertEq(game.hashOf(19_744), blockhash(19_744), "256 back exactly: blockhash, not the history");
+        assertTrue(game.hashOf(19_744) != keccak256("edge"));
+        vm.store(hist, bytes32(uint256(20_000 - 8191) % 8191), keccak256("last"));
+        assertEq(game.hashOf(20_000 - 8191), keccak256("last"), "8191 back: still the history");
+        assertEq(game.hashOf(20_000 - 8192), bytes32(0), "8192 back: nothing");
+        assertEq(game.hashOf(20_000), bytes32(0), "this block: nothing");
+        assertEq(game.hashOf(25_000), bytes32(0), "a future block: nothing");
+    }
+
+    function test_history_without_code_is_no_hash() public {
+        vm.roll(20_000);
+        assertEq(game.BLOCK_HISTORY().code.length, 0);
+        assertEq(game.hashOf(19_000), bytes32(0), "no history contract: no hash, never a revert");
+    }
+
+    function test_winner_paid_minutes_after_its_target() public {
+        _seedPot(1000e18);
+        (, uint256 id) = _spin(payer);
+        uint256 t = _target(id);
+        bytes32[3] memory h = _hashesFor(id, 5);
+        vm.roll(t + 3000);
+        _setHashes(t, h);
+        uint256 p = game.pot();
+        (uint8 pts, uint256 payout) = game.settle(id);
+        assertEq(pts, 5);
+        assertEq(payout, p * 400 / 10_000, "paid 3000 blocks (10 min at 0.2 s) after its target");
+    }
+
+    // ================================================================== review M-1 / M-1b: no stranded pot
+
+    function test_fund_refused_while_not_wired() public {
+        vault.list(address(0));
+        tb.mint(keeper, 1e18);
+        vm.startPrank(keeper);
+        tb.approve(address(game), 1e18);
+        vm.expectRevert(BlockSlotsV3.NotWired.selector);
+        game.fund(1e18);
+        vm.stopPrank();
+        assertEq(tb.balanceOf(keeper), 1e18, "nothing taken");
+    }
+
+    function test_sweep_rules() public {
+        _seedPot(100e18);
+        (uint256 out,) = _spin(payer);
+        uint256 t = game.lastTarget();
+        assertEq(t, block.number + 2);
+        assertEq(game.lastPaidAt(), block.timestamp);
+        uint256 p = game.pot();
+        assertEq(p, 100e18 + out / 2);
+        // 30 days, but the spin is still settleable: no sweep
+        vm.warp(block.timestamp + 30 days);
+        vm.roll(t + W);
+        vm.expectRevert(BlockSlotsV3.NotIdle.selector);
+        game.sweep();
+        // the window has passed, but not 30 days: no sweep
+        vm.warp(block.timestamp - 1);
+        vm.roll(t + W + 1);
+        vm.expectRevert(BlockSlotsV3.NotIdle.selector);
+        game.sweep();
+        // both: the whole pot goes to DEST, from anyone
+        vm.warp(block.timestamp + 1);
+        uint256 v0 = tb.balanceOf(address(vault));
+        vm.prank(payer2);
+        assertEq(game.sweep(), p);
+        assertEq(tb.balanceOf(address(vault)) - v0, p, "the pot reached DEST");
+        assertEq(game.pot(), 0);
+        assertEq(tb.balanceOf(payer2), 0, "the caller gets nothing");
+        vm.expectRevert(BlockSlotsV3.ZeroAmount.selector);
+        game.sweep();
+        _invariant();
+    }
+
+    function test_a_new_spin_restarts_the_idle_clock() public {
+        _seedPot(100e18);
+        vm.warp(block.timestamp + 29 days);
+        vault.likes().set(PRICE_E18, block.timestamp);
+        _spin(payer);
+        vm.warp(block.timestamp + 2 days);
+        vm.roll(game.lastTarget() + W + 1);
+        vm.expectRevert(BlockSlotsV3.NotIdle.selector);
+        game.sweep();
+        vm.warp(block.timestamp + 28 days);
+        game.sweep();
+        assertEq(game.pot(), 0);
+    }
+
+    function test_sweep_after_a_fund_and_no_spin() public {
+        _seedPot(5e18);
+        vm.warp(block.timestamp + 30 days);
+        vm.roll(W + 1); // lastTarget is 0: past its window
+        game.sweep();
+        assertEq(tb.balanceOf(address(vault)), 5e18);
+    }
+
+    function test_sweep_arrival_checked() public {
+        _seedPot(5e18);
+        vm.warp(block.timestamp + 30 days);
+        vm.roll(W + 1);
+        tb.setFee(100);
+        vm.expectRevert(BlockSlotsV3.TransferFailed.selector);
+        game.sweep();
     }
 
     function test_expire_rules() public {
         (, uint256 id) = _spin(payer);
         uint256 t = _target(id);
-        vm.roll(t + 256);
+        vm.roll(t + W);
         vm.expectRevert(BlockSlotsV3.StillSettleable.selector);
         game.expire(id);
-        vm.roll(t + 257);
+        vm.roll(t + W + 1);
         uint256 p = game.pot();
         game.expire(id);
         (,, BlockSlotsV3.Status st) = game.spins(id);

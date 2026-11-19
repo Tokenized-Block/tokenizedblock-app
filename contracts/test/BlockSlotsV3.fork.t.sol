@@ -9,6 +9,7 @@ pragma solidity ^0.8.24;
 /// to refresh its stored price) happens inside forge's fork state; nothing is signed or sent on mainnet; the anvil node is not written.
 /// Run (from contracts/), against the shared base-anvil fork (B20 TBLOCK needs Base's precompiles):
 ///   ~/.foundry/bin/base-forge test --match-contract BlockSlotsV3Fork --fork-url http://127.0.0.1:9562 -vv
+/// (or a fresh base-anvil --fork-url https://mainnet.base.org on a port of your own when the shared one does not answer)
 
 import "forge-std/Test.sol";
 import {BlockSlotsV3} from "../src/BlockSlotsV3.sol";
@@ -246,6 +247,21 @@ contract BlockSlotsV3Fork is Test {
         IRouterSF(ROUTER).pay(address(game), SPIN, floor, block.timestamp + 600, "");
         emit log_named_uint("one spin through the router, gas (cold vault)", g1 - gasleft());
         assertGt(V.gamePlayIn(START, payer), 1e18, "the play of the spin was recorded too");
+    }
+
+    /// @dev review M-2 on the real chain: hashOf reads the REAL EIP-2935 history beyond 256 blocks (the fork block's own state)
+    function test_fork_hashOf_reads_the_real_history() public {
+        uint256 n = block.number;
+        assertGt(game.BLOCK_HISTORY().code.length, 0, "EIP-2935 history deployed on Base");
+        assertEq(game.hashOf(n - 100), blockhash(n - 100), "inside 256: blockhash");
+        assertEq(blockhash(n - 2000), bytes32(0), "BLOCKHASH is 0 beyond 256");
+        (bool ok, bytes memory r) = game.BLOCK_HISTORY().staticcall(abi.encode(n - 2000));
+        assertTrue(ok && r.length == 32);
+        bytes32 h = game.hashOf(n - 2000);
+        assertTrue(h != bytes32(0), "2000 back: the history answers");
+        assertEq(h, abi.decode(r, (bytes32)));
+        assertEq(game.hashOf(n - 8192), bytes32(0), "beyond 8191: nothing");
+        emit log_named_bytes32("hashOf(head - 2000) from the history", h);
     }
 
     /// @dev the pin holds the TABLE: the same source with one share changed has another runtime code hash, so armGame would refuse it
