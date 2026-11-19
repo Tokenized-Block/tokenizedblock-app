@@ -50,8 +50,8 @@ async function verifier(APP) {
   const run = async (reponse) => {
     const { $, document } = fauxDom(); const urls = []; const ouverts = [];
     const fetch = async (u) => { urls.push(u); if (reponse instanceof Error) throw reponse; return { json: async () => reponse }; };
-    const fn = new Function('$', 'document', 'fetch', 'HR', 'bcResoudre', 'court', 'allerA', 'choisirBrain', 'bcRepeindre', 'AbortSignal', src + '\nreturn peindreClassementWallet;')(
-      $, document, fetch, HR, () => ({}), (a) => a.slice(0, 6) + '…', (x) => ouverts.push('aller:' + x), (b) => ouverts.push('brain:' + b), () => ouverts.push('repeint'), { timeout: () => null });
+    const fn = new Function('$', 'document', 'fetch', 'HR', 'bcResoudre', 'court', 'allerA', 'choisirBrain', 'bcRepeindre', 'AbortSignal', 'bcOuvrirPop', src + '\nreturn peindreClassementWallet;')(
+      $, document, fetch, HR, () => ({}), (a) => a.slice(0, 6) + '…', (x) => ouverts.push('aller:' + x), (b) => ouverts.push('brain:' + b), () => ouverts.push('repeint'), { timeout: () => null }, () => ouverts.push('pop'));
     await fn();
     return { $, urls, ouverts };
   };
@@ -62,9 +62,9 @@ async function verifier(APP) {
     T('this week: one row, named (shortened block when no symbol), hearts and TBLOCK burned', sem.children.length === 1 && sem.children[0].children[0].textContent === '#1 0xb1b1…' && sem.children[0].children[2].textContent === '3 hearts · 300 TBLOCK burned');
     T('all time: two rows, symbol from the answer', tout.children.length === 2 && tout.children[0].children[0].textContent === '#1 FOO' && tout.children[1].children[2].textContent === '5 hearts · 500 TBLOCK burned');
     const bouton = tout.children[0].children[4];
-    T('a row has an open button', bouton && bouton.tag === 'button' && bouton.textContent === 'open' && bouton.attrs['aria-label'] === 'Open FOO in the Brain panel');
+    T('a row has an open button', bouton && bouton.tag === 'button' && bouton.textContent === 'open' && bouton.attrs['aria-label'] === 'Open FOO in its control panel');
     bouton.click();
-    T('the button opens THAT block in the Brain panel', ouverts.join() === ['aller:brain', 'brain:' + B2, 'repeint'].join());
+    T('the button opens THAT block in its control panel', ouverts.join() === ['brain:' + B2, 'pop', 'repeint'].join());
     T('all time title says how far the hearts were read', $('#wRangToutTitre').textContent === 'All time — read up to block 38,500,000');
     T('the rule with the minimum read', $('#wRangRegle').textContent.startsWith('Blocks whose creator has at least 1,000 TBLOCK locked right now'));
     T('the panel is shown', $('#wRang').hidden === false);
@@ -89,7 +89,7 @@ const MUT = [
   ['#wVault:not([data-v="rang"]) #wRang,', ''],
   ['  void peindreClassementWallet(); /* 2026-11-19: Holders > Ranking */\n', ''],
   ["fetch('/api/holders-ranking', {", "fetch('/api/holders-ranking' + (compte ? '?compte=' + compte : ''), {"],
-  ["k.addEventListener('click', () => { allerA('brain'); choisirBrain(l.bloc); bcRepeindre(); });\n        d.append(' ', k);\n      }\n      hote.append(d);\n    }\n  };\n  peindre($('#wRangSemaine')", "k.addEventListener('click', () => { allerA('brain'); bcRepeindre(); });\n        d.append(' ', k);\n      }\n      hote.append(d);\n    }\n  };\n  peindre($('#wRangSemaine')"],
+  ["k.addEventListener('click', () => { try { choisirBrain(l.bloc); bcOuvrirPop({ vue: 'chat', deplier: true, sansBasculer: true }); bcRepeindre(); } catch (_) {} });\n        d.append(' ', k);\n      }\n      hote.append(d);\n    }\n  };\n  peindre($('#wRangSemaine')", "k.addEventListener('click', () => { try { bcOuvrirPop({ vue: 'chat', deplier: true, sansBasculer: true }); bcRepeindre(); } catch (_) {} });\n        d.append(' ', k);\n      }\n      hote.append(d);\n    }\n  };\n  peindre($('#wRangSemaine')"],
   ["peindre($('#wRangTout'), HR.rankingLines(r, 'allTime', nom));", "peindre($('#wRangTout'), HR.rankingLines(r, 'week', nom));"],
   ['const nom = (b) => (r && r.symboles && r.symboles[b]) || bcResoudre(b).sym || court(b);\n  const peindre', 'const nom = (b) => bcResoudre(b).sym || court(b);\n  const peindre'],
   ['<button type="button" class="lkPuce" data-v="rang" aria-pressed="false">Ranking</button>', '<button type="button" class="lkPuce" data-v="rang" aria-pressed="false" hidden>Ranking</button>'],
