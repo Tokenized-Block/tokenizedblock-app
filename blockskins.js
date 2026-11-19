@@ -318,5 +318,20 @@ export function propositionSkin({ skins, moi, block, maintenant, achat, devise, 
     .map((s) => ({ genre: 'ENCHERIR', skin: s, montant: offreMinimale(s) })).filter((x) => dansLesBornes(x.montant)).sort(asc)[0];
   return enchere || null;
 }
+/** 2026-11-19 (the auction room): the contract's OWN sale rules, read on chain — SALE_FEE_BPS() (the 10 % the screen states before a
+ *  signature) and MAX_AUCTION() (the longest auction it accepts). Read-only. Rend { etat: 'LU', contrat, feeBps, maxAuction } or
+ *  { etat: 'NON_LU', pourquoi } : an answer that is not one whole 32-byte word is never read as a number. */
+export async function lireReglesSkin({ rpc, contrat = null }) {
+  try {
+    const k = contratDe(contrat);
+    const unMot = async (sig) => {
+      const brut = String(await rpc('eth_call', [{ to: k, data: '0x' + selecteur(sig) }, 'latest']));
+      if (!/^0x[0-9a-f]{64}$/i.test(brut)) throw new Error(sig + ' did not answer one word');
+      return BigInt(brut);
+    };
+    const feeBps = await unMot('SALE_FEE_BPS()'), maxAuction = await unMot('MAX_AUCTION()');
+    return { etat: 'LU', contrat: k, feeBps, maxAuction };
+  } catch (e) { return { etat: 'NON_LU', pourquoi: String((e && e.message) || e).slice(0, 120) }; }
+}
 /** pending(devise, compte) : ce que le marche doit a ce compte (offre depassee, paiement qu il n a pas pu recevoir). */
 export function appelCredit(devise, compte) { return '0x' + selecteur('pending(address,address)') + adrMot(devise) + adrMot(compte); }

@@ -129,6 +129,8 @@ function monde(liste, { moi = MOI } = {}) {
     mesSkins: {}, lireMesSkins: async () => {}, poserMesSkins() {}, bcPeindreSkinEtat() {}, bcPeindreMarche: async () => {},
     skmPeindreFiltres() {}, offresChangees: M.offresChangees, SKM_POULS_MS: 6000, SKM_RAFRAICHIR_MS: 25000,
     nomSkin: S.nomSkin, texteSkin: S.texteSkin, detailSkin: S.detailSkin, cleSkin: S.cleSkin, /* game390: the skin's app-wide name, rows keyed by contract + token id */
+    /* 2026-11-19: bcActionMarche checks the contract's sale rules (SALE_FEE_BPS, MAX_AUCTION) read on chain ; the room's credits cache */
+    bcReglesSkin: async () => ({ etat: 'LU', feeBps: S.SKIN_FRAIS_BPS, maxAuction: S.SKIN_ENCHERE_MAX_S }), SKIN_FRAIS_BPS: S.SKIN_FRAIS_BPS, appelCredit: S.appelCredit, salle: {},
   };
   vm.createContext(ctx);
   vm.runInContext([SRC.bcEl, SRC.jb, SRC.bcMontantSkin, SRC.bcDureeSkin, SRC.bcPastilleSkin, SRC.bcFormVendreSkin, SRC.bcLigneSkin, SRC.skmPouls, SRC.skmLigne, SRC.skmPeindreListe,

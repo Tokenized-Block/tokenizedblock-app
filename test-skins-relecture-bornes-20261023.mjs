@@ -108,7 +108,8 @@ const NOMS = ['bcOuvrirPop', 'bcMessage', 'bcVue', 'CHAINE', 'bcEtape', 'bcAvecW
   'bcMontantSkin', 'bcBoutons', 'peindreSkinsMarche', 'deviseAdmise', 'bcLireDevisesSkin', 'bcDevisesSkin', 'court', 'ETH_SKIN', 'bcSolde', 'appelApprouver', 'appelAcheter',
   'appelEncherir', 'appelRegler', 'appelRetirer', 'appelMettreEnVente', 'appelOuvrirEnchere', 'appelRetirerCredit', 'partage', 'bcSigner', 'bcDureeSkin', 'montantOffre', 'actionsSkin',
   'SKM_STATUTS', 'statutSkin', 'offreMinimale', 'bc', 'RESEAUX', 'mesSkins', 'lireMesSkins', 'poserMesSkins', 'bcPeindreSkinEtat', 'bcPeindreMarche', 'bcEl',
-  'bcAifiSkins', 'lireSkins', 'propositionSkin', 'BC_AIFI_ETH', 'bcAifiSauver', 'bcAifiPeindre', 'texteSkin', 'cleSkin'];
+  'bcAifiSkins', 'lireSkins', 'propositionSkin', 'BC_AIFI_ETH', 'bcAifiSauver', 'bcAifiPeindre', 'texteSkin', 'cleSkin',
+  'bcReglesSkin', 'SKIN_FRAIS_BPS', 'appelCredit', 'salle'];
 /** Un monde : la chaine (skin relue, solde, autorisation, devises admises) et un wallet qui n envoie RIEN. */
 function monde({ frais, solde = 10n ** 30n, autorise = 0n, admises = [ETH, USDC, NV.adr], vitrine = null, aifi = null }) {
   const j = { etapes: [], boutons: [], signes: [] };
@@ -133,6 +134,8 @@ function monde({ frais, solde = 10n ** 30n, autorise = 0n, admises = [ETH, USDC,
     BC_AIFI_ETH: () => ({ adr: ETH, sym: 'ETH', dec: 18 }), bcAifiSauver() {}, bcAifiPeindre() {},
     texteSkin: S.texteSkin, /* game390: the card title names the skin by its app-wide name */
     cleSkin: S.cleSkin, /* game399: the proposals already made are keyed contract:token */
+    /* 2026-11-19: the contract's sale rules read on chain before asking (a double: the deployed values) ; the room's credits cache */
+    bcReglesSkin: async () => ({ etat: 'LU', feeBps: S.SKIN_FRAIS_BPS, maxAuction: S.SKIN_ENCHERE_MAX_S }), SKIN_FRAIS_BPS: S.SKIN_FRAIS_BPS, appelCredit: S.appelCredit, salle: {},
   };
   // eslint-disable-next-line no-new-func
   const f = new Function(...NOMS, srcAction + '\n' + srcAifi + '\nreturn { bcActionMarche, bcAifiProposerSkin };')(...NOMS.map((k) => env[k]));
