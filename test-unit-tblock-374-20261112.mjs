@@ -2,7 +2,8 @@
  * THE REAL CODE OF app.html (the Pay with block, run by payer-avec-harnais-20261024.mjs), fed the recorded /api/misables list of 2026-10-25
  * PLUS the UNIT line exactly as prod served it on 2026-11-12 (GET /api/misables, x-ms-monitor: 1: UNIT, route unit-v4-eth-cl, misable at
  * 0.50 only, SANS_DEVIS at 5 and 10 USDC).
- *   A. no wallet: the greyed list (#payerListe) has no UNIT line; the "not deep enough" count does not count UNIT;
+ *   A. no wallet: the greyed list (#payerListe) has no UNIT line; 2026-11-19: the "not deep enough" count line is gone (Phil: noise),
+ *      so the muted note (#payerNote) is empty and hidden — for UNIT and every other unbettable token;
  *   B. a wallet that HOLDS UNIT (and NVDAc): the Pay with menu (#payerJeton) offers NVDAc, never UNIT; the greyed list has no UNIT;
  *   C. the TBLOCK line under the list: N TBLOCK for the size shown at the pool price the page already reads (tbPilule), "not a way to pay
  *      here", and without a price "price not read yet" — never an invented number;
@@ -44,7 +45,7 @@ function lireListe(ch) {
 async function sansWallet(t, ctx = {}) {
   const ch = charger(t, { lignes: [...LIGNES, LIGNE_UNIT], ctx });
   await ch.api.peindrePayerAvec();
-  return { liste: lireListe(ch), note: ch.ecran.el('payerNote').textContent, tb: ch.ecran.el('payerTblockCout').textContent, tous: ch.ecran.el('payerTous') };
+  return { liste: lireListe(ch), note: ch.ecran.el('payerNote').textContent, noteCachee: ch.ecran.el('payerNote').hidden, tb: ch.ecran.el('payerTblockCout').textContent, tous: ch.ecran.el('payerTous') };
 }
 async function avecUnit(t, ctx = {}) {
   const soldes = new Map([[NV.jeton, 6000000n], [bas(UNIT), 10n ** 26n]]);
@@ -63,7 +64,8 @@ async function verifier(t) {
   v(a.liste.length > 0 && !a.liste.some((x) => x.jeton === bas(UNIT) || x.sym === 'UNIT'), 'A: no UNIT line in the greyed list (' + a.liste.map((x) => x.sym).join(',') + ')');
   v(a.liste.length === LISTEES.length, 'A: the greyed list = the ' + LISTEES.length + ' recorded bettable tokens, nothing else (' + a.liste.length + ')');
   const autres = LIGNES.length - LISTEES.length;
-  v(new RegExp('^' + autres + ' other tokens are not deep enough to bet\\.$').test(a.note), 'A: the count ignores UNIT: "' + a.note + '" (expected ' + autres + ')');
+  v(autres > 0, 'A: the served list has ' + autres + ' unbettable lines (UNIT among them): the removed count would have had something to say');
+  v(a.note === '' && a.noteCachee === true, 'A: no count line any more, the muted note is empty and hidden: "' + a.note + '" (hidden ' + a.noteCachee + ')');
   /* C */
   v(a.tb === tbAttendu(0.5), 'C: TBLOCK line = "' + tbAttendu(0.5) + '" (got "' + a.tb + '")');
   const c0 = await sansWallet(t, {});
@@ -96,7 +98,8 @@ vu(!!pT && /\bTBLOCK\b/.test(visible) && !/\bUNIT\b/.test(visible) && !/\b[vV]\d
 /* E. mutants */
 const MUT = [
   ['UNIT offered again', 'const PAYER_UNIT_OFFERT = false;', 'const PAYER_UNIT_OFFERT = true;'],
-  ['UNIT counted as "not deep enough"', '  const n = payer.lignes ? payerServies().length - payerListees().length : 0;', '  const n = payer.lignes ? payer.lignes.length - payerListees().length : 0;'],
+  ['the "not deep enough" count line comes back', "  note.textContent = parts.length ? 'With ' + symbolePayer(jt) + ': ' + parts.join(' · ') + '.' : '';",
+    "  const n = payer.lignes ? payer.lignes.length - payerListees().length : 0; note.textContent = [parts.length ? 'With ' + symbolePayer(jt) + ': ' + parts.join(' · ') + '.' : '', n > 0 ? n + ' other tokens are not deep enough to bet.' : ''].filter(Boolean).join(' ');"],
   ['TBLOCK price invented when not read', "  let u = null; try { u = tbPilule && Number.isFinite(tbPilule.usd) && tbPilule.usd > 0 ? tbPilule.usd : null; } catch (_) { u = null; }",
     "  let u = 0.00001; try { u = tbPilule && Number.isFinite(tbPilule.usd) && tbPilule.usd > 0 ? tbPilule.usd : 0.00001; } catch (_) { u = 0.00001; }"],
   ['TBLOCK line never painted', '  if (tbC) tbC.textContent = tbTxt;', ''],

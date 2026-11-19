@@ -5,7 +5,8 @@
  * celle du 24/10) ; la liste /api/misables est batie par la VRAIE regle du serveur (coterMisableTailles -> ligneMisable -> listeMisables)
  * sur cette chaine, et ses comptes sont compares a un ORACLE independant de misables.js calcule sur l enregistrement (aucun chiffre tape). Le wallet est FACTICE (un wallet qui groupe : atomic « supported » ; un qui ne groupe pas : 4200).
  * SCENARIOS
- *   SANS_WALLET   « Pay with: USDC » seul + la ligne qui COMPTE les jetons non misables ; aucun selecteur, aucune lecture de solde ;
+ *   SANS_WALLET   « Pay with: USDC » seul, et (2026-11-19) PAS de ligne qui compte les jetons non misables : #payerNote vide et cache ;
+ *                 aucun selecteur, aucune lecture de solde ;
  *   SANS_JETON    un wallet qui ne tient aucun jeton liste : pas de selecteur (pas de controle mort) ; balanceOf SEULEMENT des jetons listes ;
  *   SELECTEUR     les options : USDC d abord, puis les jetons TENUS par valeur tenue ; libelle « SYM — about Q for 0.50 USDC · E % » ; un
  *                 jeton tenu en trop petite quantite est grise ; a une taille ou un jeton n est pas misable (taille 10 USDC), il est grise
@@ -38,6 +39,7 @@ import * as Slots from './slots-plan.js';
 import { USDC_BASE } from './frais-creation.js';
 import { ROUTEUR_AERODROME_CL } from './calldata-aerodrome.js';
 import { selecteur } from './keccak.js';
+import { avecBuilderCode } from './envoi.js';
 import { lireApp, appDuCommit, chaineFactice as chaineFacticeDe, lignesServies, walletFactice, appelsEnvoyes, charger, choisir, tempsRapide, ROLLS, SLOTS, MESURE_20261025, decisionMarche, lireMesure } from './payer-avec-harnais-20261024.mjs';
 import { FACTORY_AERODROME_CL } from './calldata-aerodrome.js';
 /* 2026-10-25 : RE-BASE sur l enregistrement du 25/10 (mesures/misables-live-20261025.json). Celui du 24/10 ne cote pas SANc / SEc / NOKc /
@@ -76,8 +78,12 @@ const ORACLE = (() => {
 vu(LIGNES.length === ORACLE.jetons && [0, 1, 2].map((i) => LIGNES.filter((l) => l.tailles[i].misable).length).join('/') === ORACLE.misables.join('/'),
   'la liste rejouee (regle du serveur) = l oracle sur l enregistrement du bloc ' + MESURE.bloc + ' : ' + ORACLE.jetons + ' jetons, ' + ORACLE.misables.join('/') + ' misables'
   + (ORACLE.nonMesures.length ? ' (non mesures dans cet enregistrement : ' + ORACLE.nonMesures.join(' ') + ')' : ''));
-/* 2026-10-25 : la ligne muette compte les jetons de la liste NON misables a 0,50 — derive de l oracle (24/10 : 26 - 20 = 6) */
-const AUTRES = (ORACLE.jetons - ORACLE.misables[0]) + ' other tokens are not deep enough to bet.';
+/* 2026-10-25 : la ligne muette comptait les jetons NON misables a 0,50 (derive de l oracle). 2026-11-19 (Phil: noise) : ce compte n est
+ *   PLUS JAMAIS ecrit ; la regle testee : la ligne muette ne dit QUE les autres totaux du jeton choisi. NON_MISABLES garde le compte de
+ *   l oracle pour prouver que le cas existe (sinon « jamais ecrit » serait creux). */
+const NON_MISABLES = ORACLE.jetons - ORACLE.misables[0];
+vu(NON_MISABLES > 0, 'the recording has ' + NON_MISABLES + ' served tokens not bettable at 0.50 USDC: the removed count line would have had something to say');
+const SANS_COMPTE = (txt) => !/not deep enough|other tokens? (is|are)/i.test(String(txt));
 /* 2026-10-25 : les « about Q » du selecteur et de la ligne muette etaient tapes depuis le 24/10 (0.00236, 0.0118, 0.0473, 0.196) ; ils
  *   sont maintenant DERIVES du devis ENREGISTRE de la pool servie : ceil(montantIn x mise / taille couvrante), tronque a 3 chiffres
  *   significatifs (formateur local, pas qteJeton de l app) ; l ecart affiche = ecartBps enregistre / 100, 2 decimales. */
@@ -147,7 +153,9 @@ function lireEnvoi(env) {
   }
   return { approves, sw, eo, sweep, refund };
 }
-const memes = (a, b) => a.length === b.length && a.every((x, i) => bas(x.to) === bas(b[i].to) && bas(x.data) === bas(b[i].data) && BigInt(x.value || 0) === BigInt(b[i].value || 0));
+/* 2026-11-19: since the Builder Code (2026-11-15, envoi.js avecBuilderCode, ERC-8021) every call the app sends ends with the code's suffix;
+ *   the planned call is compared AS THE APP SENDS IT (avecBuilderCode on the expected side), never by dropping bytes from what was sent */
+const memes = (a, b) => a.length === b.length && a.every((x, i) => bas(x.to) === bas(b[i].to) && bas(x.data) === bas(avecBuilderCode(b[i].data, b[i].to)) && BigInt(x.value || 0) === BigInt(b[i].value || 0));
 const planJeu = {
   roll: () => BR.planRoll({ contrat: ROLLS, usdc: USDC_BASE, guess: [1, 2, 3, 1, 2], rollPrice: 500000n }),
   auto: () => BR.planRolls({ contrat: ROLLS, usdc: USDC_BASE, guesses: Array.from({ length: 5 }, () => [2, 1, 0, 3, 1]), rollPrice: 500000n }),
@@ -190,8 +198,8 @@ S.SANS_WALLET = async (t) => {
   const e = r.ch.ecran.el;
   const soldes = r.chain.st.appels.filter((a) => a.methode === 'eth_getBalance' || (a.methode === 'eth_call' && a.params[0].data.startsWith('0x70a08231') && a.params[0].data.endsWith(JOUEUR.slice(2))));
   const ok = e('payerAvec').hidden === false && e('payerSeul').hidden === false && e('payerSeul').textContent === '' /* texte du HTML : « Pay with: USDC » */
-    && e('payerJeton').hidden === true && e('payerLab').hidden === true && e('payerNote').hidden === false
-    && e('payerNote').textContent === AUTRES && soldes.length === 0 && r.ch.fetchs.length === 1;
+    && e('payerJeton').hidden === true && e('payerLab').hidden === true && e('payerNote').hidden === true
+    && e('payerNote').textContent === '' && SANS_COMPTE(e('payerNote').textContent) && soldes.length === 0 && r.ch.fetchs.length === 1;
   const html = /<span class="note" id="payerSeul">Pay with: USDC<\/span>/.test(t);
   /* 2026-10-25 : sans wallet, la liste ENTIERE en lecture seule, « Connect a wallet to pay with a token », aucun solde lu (meme ouverte) */
   const av = lireListe(r.ch);
@@ -327,10 +335,10 @@ S.SELECTEUR = async (t) => {
   const c1 = choisir(r.ch, NV.jeton), noteNv = e('payerNote').textContent;
   const c2 = choisir(r.ch, INFY.jeton), noteInfy = e('payerNote').textContent;
   const c3 = choisir(r.ch, AAPL.jeton) === false; /* grise : la personne ne peut pas le choisir */
-  const notes = noteAvant === AUTRES
+  const notes = noteAvant === '' && e('payerNote').hidden === false && SANS_COMPTE(noteNv) && SANS_COMPTE(noteInfy)
     /* 2026-10-25 : quantites derivees du devis enregistre (24/10 : 0.0118 / 0.0473 / 0.196) */
-    && noteNv === 'With NVDAc: Auto-roll ×5 (2.50 USDC) about ' + aboutDe(NV, 2500000n) + ' · Week pass (10.00 USDC) about ' + aboutDe(NV, 10000000n) + '. ' + AUTRES
-    && noteInfy === 'With INFYc: Auto-roll ×5 (2.50 USDC) about ' + aboutDe(INFY, 2500000n) + ' · Week pass (10.00 USDC) USDC only: price gap over 1%. ' + AUTRES;
+    && noteNv === 'With NVDAc: Auto-roll ×5 (2.50 USDC) about ' + aboutDe(NV, 2500000n) + ' · Week pass (10.00 USDC) about ' + aboutDe(NV, 10000000n) + '.'
+    && noteInfy === 'With INFYc: Auto-roll ×5 (2.50 USDC) about ' + aboutDe(INFY, 2500000n) + ' · Week pass (10.00 USDC) USDC only: price gap over 1%.';
   /* a 10 USDC (un Roll a 10 USDC, hypothetique) : HSAIc et INFYc ne sont pas misables — grises, avec leur raison */
   const r10 = await jouer(t, { rollsCfg: { contrat: ROLLS, prixRoll: '10000000', prixPass: '10000000', passRolls: 3 } });
   const s10 = r10.ch.ecran.el('payerJeton'), t10 = (v) => s10.options.find((o) => o.value === v);

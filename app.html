@@ -4446,7 +4446,7 @@ details[open] > summary::before{transform:rotate(90deg)}
                « Pay with: USDC » en petit, jamais au-dessus d un geste gratuit). 2026-10-24 (Phil : « payer les jeux en USDC ou en tout jeton
                de l app qui a une liquidite profonde ») : UN selecteur pour le Spin, le Roll (et l Auto-roll) et le Week pass, USDC par defaut ;
                options = les jetons de /api/misables que CE wallet detient, par valeur tenue ; un jeton qui ne paie pas la taille montree est
-               grise avec sa raison ; les non misables ne sont jamais listes (#payerNote les compte) ; 2026-10-25 : les misables NON tenus
+               grise avec sa raison ; les non misables ne sont jamais listes (2026-11-19 : ni comptes) ; 2026-10-25 : les misables NON tenus
                sont dans #payerTous (grises, hors du selecteur). Cache tant qu aucun jeu payant n est servi. -->
           <div class="jourEtapes spinRangee">
             <button type="button" class="bouton spinBouton" id="slotsSpin" hidden>Spin</button>
@@ -6115,11 +6115,11 @@ function rendrePayerAvec(moi, actions) {
   }
   if (!avecSelect) payer.sig = '';
   sel.value = payer.choix;
-  /* la ligne muette : les autres totaux du jeton choisi, puis le COMPTE des jetons qui ne paient rien (jamais leur liste) */
+  /* la ligne muette : les autres totaux du jeton choisi, rien d autre. 2026-11-19 (Phil: noise): the count line "N other tokens are not
+   *   deep enough to bet." is gone; the folded #payerTous list already says, token by token, why each one cannot pay. */
   const jt = jetonChoisi(), parts = [];
   if (jt) for (const a of actions) if (a.usdc !== taille) { const e = payerTaille(jt, a.usdc); parts.push(a.nom + ' (' + usdcTexte(a.usdc) + ' USDC) ' + (e.ok ? 'about ' + qteJeton(e.est, payer.dec.get(jt.jeton)) : 'USDC only: ' + e.raison)); }
-  const n = payer.lignes ? payerServies().length - payerListees().length : 0;
-  note.textContent = [parts.length ? 'With ' + symbolePayer(jt) + ': ' + parts.join(' · ') + '.' : '', n > 0 ? n + ' other token' + (n === 1 ? ' is' : 's are') + ' not deep enough to bet.' : ''].filter(Boolean).join(' ');
+  note.textContent = parts.length ? 'With ' + symbolePayer(jt) + ': ' + parts.join(' · ') + '.' : '';
   note.hidden = !note.textContent;
   rendrePayerTous(moi, taille);
 }
