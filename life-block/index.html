@@ -52,7 +52,7 @@
   .chip { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #0c2530; border: 1px solid var(--ligne); font-size: 12px; }
   #progress { height: 4px; background: #0c2530; border-radius: 4px; overflow: hidden; margin-top: 6px; }
   #progress i { display: block; height: 100%; width: 0; background: var(--accent); }
-  .legend { position: fixed; right: 12px; bottom: 12px; z-index: 2; font-size: 12px; line-height: 1.7; color: var(--doux); text-align: right; max-width: calc(100vw - 24px); background: rgba(4,9,12,.6); padding: 4px 8px; border-radius: 8px; }
+  .legend { position: fixed; right: 172px; bottom: 16px; z-index: 2; font-size: 12px; line-height: 1.5; color: var(--doux); text-align: right; white-space: nowrap; max-width: calc(100vw - 196px); overflow: hidden; text-overflow: ellipsis; background: rgba(4,9,12,.6); padding: 4px 8px; border-radius: 8px; }
   @media (max-width: 760px) { .legend { font-size: 11px; } .lk { white-space: normal; } }
   @media (max-width: 760px) { .panel { width: auto; right: 12px; top: auto; max-height: 46vh; } }
   .panel[hidden] { display: none; }
@@ -366,7 +366,8 @@
 <canvas id="mini" class="mini" width="180" height="180" title="The whole map: click to go there"></canvas>
 <div id="loading" class="loading">Reading the live game…</div>
 <div id="helpBox" class="helpBox" hidden>Every tokenized stock is a colony living by Conway's Game of Life; its Brain AI reacts to that stock's trades on Base. The largest colony wears the crown 👑: bet on who wears it at the end of each 10-minute round. Enter a block for $2 of TBLOCK (one season), revive it or replay it in a later season for $1: paid to the holders' vault.</div>
-<div class="legend"><span class="lk">👑 = the largest colony</span> <span class="lk"><i class="lkFlash"></i>small flash + word = a block just reacted</span> <span class="lk"><i class="lkSeed"></i>dot = where a block just started (first minute)</span><br>hover a colony to see its faction · click to lock and follow it · drag · scroll or pinch to zoom</div>
+<!-- Phil 2026-11-19: one short line, left of "Add your block" (it sat behind it). 👑 = the king (the crown keeps a margin), not always the largest -->
+<div class="legend"><span class="lk">👑 king</span> · <span class="lk"><i class="lkFlash"></i>flash = a block reacted</span> · <span class="lk"><i class="lkSeed"></i>dot = a new block</span> · click a colony to follow it</div>
 
 <script type="module">
 import * as E from '../life-engine.js';
