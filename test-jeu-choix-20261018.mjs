@@ -25,7 +25,7 @@ for (const [carte, nom] of tuiles) vu(app.split('id="' + carte + '"').length ===
 for (const f of [...band.matchAll(/data-focus="([^"]+)"/g)].map((m) => m[1])) vu(app.split('id="' + f + '"').length >= 2, 'focus vers #' + f + ' qui existe');
 vu(!/\d+(\.\d+)? USDC/.test(band.replace(/<!--[\s\S]*?-->/g, '')), 'aucun prix tape dans les tuiles');
 const pb = app.slice(app.indexOf('function poserBoutonsRolls('), app.indexOf('async function envoyerAppels('));
-vu(/jb\('jbPass', usdcTexte\(rollsCfg\.prixPass\) \+ ' USDC'\)/.test(pb) && /rollsCfg\.passRolls \+ ' rolls'/.test(pb), 'tuile Week pass : prix et rolls de la fiche servie');
+vu(/jb\('jbPass', usdcTexte\(rollsCfg\.prixPass\) \+ ' USDC'\)/.test(pb) && /HV\.textePassSemaine\(\{ rolls: rollsCfg\.passRolls, fenetreS: PASS_FENETRE_S \}\)\.tuile/.test(pb), 'tuile Week pass : prix et rolls de la fiche servie'); /* 2026-11-19 : the rolls through HV.textePassSemaine, no "tickets" */
 vu(/if \(\$\('#jbRoll'\) && \$\('#jbRoll'\)\.textContent === '⚄'\) jb\('jbRollTxt', usdcTexte\(rollsCfg\.prixRoll\)/.test(pb), 'tuile Roll : prix servi, sans ecraser un score deja peint');
 vu(/jb\('jbBrain', on \? 'On' : 'Off'\)/.test(app.slice(app.indexOf('function bjPeindre('), app.indexOf('function bjAllumer('))), 'tuile du brain : On/Off peint par bjPeindre');
 /* 2026-10-24 (UN JEU A LA FOIS) : le clic ne fait plus que DEFILER — il passe par montrerJeu (la carte choisie d abord) ; la garde
