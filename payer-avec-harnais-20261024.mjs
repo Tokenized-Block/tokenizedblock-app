@@ -16,6 +16,8 @@ import { USDC_BASE } from './frais-creation.js';
 import { capaciteDeGroupement } from './groupe-wallet.js';
 import { envoyerLotAtomique, envoyerDepuisWallet } from './envoi.js';
 import { selecteur } from './keccak.js';
+import * as HV from './holders-vue.js'; /* 2026-11-19 : passPaye says the pass through HV.textePassSemaine */
+import { BLOCKROLLS_DEPLOIEMENT as BR_FICHE } from './blockrolls-deploiement.js';
 /* 2026-10-24 (revue adverse D1/D2) : la phrase d un paiement en jeton arrete en route et ses approbations (opts.arret : une copie mutee) */
 import * as PA_REEL from './payer-arret.js';
 /* 2026-10-28 : UNIT (payer-unit.js), importe par app.html dans le bloc PAY WITH — le VRAI module (opts.unit : une copie mutee) */
@@ -255,6 +257,7 @@ export function charger(t, opts = {}) {
     fetch: async (url) => { fetchs.push(url); if (opts.sansMisables) throw new Error('offline'); return { json: async () => ({ ok: true, etat: 'LU', lignes: opts.lignes || [] }) }; },
     rollsCfg, slotsCfg, slotsContrat: (j) => (j && j.ok && /^0x[0-9a-f]{40}$/.test(String(j.contrat || '').toLowerCase()) ? String(j.contrat).toLowerCase() : null),
     usdcTexte, Slots, USDC_BASE, capaciteDeGroupement, envoyerLotAtomique, envoyerDepuisWallet,
+    HV, PASS_FENETRE_S: Number(BR_FICHE.constructeur.passWindow) || null, /* 2026-11-19 : the app's pass text and the sheet's pass window */
     coterUnit: (opts.unit || PU_REEL).coterUnit, planPayerEnUnit: (opts.unit || PU_REEL).planPayerEnUnit, ROUTE_UNIT: (opts.unit || PU_REEL).ROUTE_UNIT,
     MISABLES_CANDIDATS: MIS.CANDIDATS_CL, coterMisable: MIS.coterMisable, planPayerEnJeton: MIS.planPayerEnJeton, usdcAViser: MIS.usdcAViser, besoinDuJeu: MIS.besoinDuJeu, tailleMisable: MIS.tailleCouvrante,
     planRoll: BR.planRoll, planRolls: BR.planRolls, planPass: BR.planPass, planRollAvecPass: BR.planRollAvecPass, planRollsAvecPass: BR.planRollsAvecPass,
