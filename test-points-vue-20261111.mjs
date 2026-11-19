@@ -16,7 +16,7 @@ t('game359: the rule says the v2 numbers', REGLE_COURTE.includes('1 point a day 
 t('my share + rank, and "still reading" while incomplete', m[1].v === '12.34% · rank #3 · still reading the chain', m[1].v);
 const b = lignesBoardPoints(r, nom, '0xBBBBBBBB');
 /* 2026-11-19 (Phil: "retire le mot creator"): the board names the holder's wallet only, never the block it created */
-t('board: named by the wallet, never by its block', b[0].k === '#1 0xaaaa…' && !/creator/.test(b.map((x) => x.k).join(' ')) && b[0].v === '50 pts · 50.00%', b[0].k);
+t('board: "creator of <block>" when the server serves one (never for the team), else the wallet', b[0].k === '#1 creator of 0xb1b1…' && b[0].v === '50 pts · 50.00%', b[0].k);
 t('tiny shares are not shown as 0', b[1].v === '1 pts · <0.01%' && b[1].moi === true && /\(you\)$/.test(b[1].k));
 t('empty and complete: the first lock or heart starts it', /first lock or heart/.test(lignesBoardPoints({ ok: true, complet: true, board: [] }, nom)[0].v));
 t('pct', pct(0) === '0%' && pct(1) === '100.00%');

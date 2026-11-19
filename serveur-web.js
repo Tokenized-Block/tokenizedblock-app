@@ -336,7 +336,10 @@ import { validerRequete, construireIndex, chercherB20 } from './recherche-b20.js
 import { prixEthUsd, CLES_PRIX as CLES_PRIX_ETH } from './prix-eth.js';
 /* 2026-10-28 (Phil) : le pot UNIT exige 10 $ d UNIT detenus au DERNIER bloc du jour (solde d archive, plus bas de deux prix) */
 import { evaluerJour as evaluerJourUnit } from './eligibilite-unit.js';
-import { moteurUsage, STATE_VIEW as STATE_VIEW_USAGE } from './usage-onchain.js';
+import { moteurUsage, STATE_VIEW as STATE_VIEW_USAGE, EQUIPE as EQUIPE_USAGE } from './usage-onchain.js';
+/* 2026-11-19 (Phil: "ne lie pas mon wallet en tant que creator"): the team's wallets are never shown as a block's creator on a public board */
+const WALLETS_PRIVES = new Set(EQUIPE_USAGE.map((e) => String(e.adresse).toLowerCase()));
+const blocksPublics = (inv, a) => (WALLETS_PRIVES.has(String(a || '').toLowerCase()) ? [] : (inv.get(a) || []));
 import { plancher7030, DESCRIPTEUR_7030 } from './hook-7030-descripteur.js';
 import { V4_ADRESSES } from './lancer-pool.js';
 /* 2026-10-04 : l etat des devises de paire de Create (born / not_born / not_read), lu une fois ici pour tous les visiteurs */
@@ -8516,7 +8519,7 @@ function traiterRequete(req, res) {
       coeurs: { complet: coeursOk },
       /* game359: rule v2 (points.js); the old text said points share what the vault received — false (the vault pays by hearts) */
       regle: 'v2: lock points per day = TBLOCK locked / 100,000 x commitment multiplier (x1 under 30 days, x1.25 from 30, x1.5 from 90, x1.75 from 180, x2 from 365 days; set at the last Locked/Extended) while the lock is active; hearts: 1 point per ' + (TBLOCK_PAR_POINT_JEU / 10n ** 18n).toLocaleString('en-US') + ' TBLOCK burned (a heart earns what it burns, at the hearts contract price, which moves with TBLOCK). Points decide a share of a separate community drop, not live; no rate is promised.',
-      board: tab.lignes.slice(0, 20).map((x) => ({ ...x, sesBlocks: [] /* 2026-11-19 (Phil): a public board never ties a wallet to its blocks */ })),
+      board: tab.lignes.slice(0, 20).map((x) => ({ ...x, sesBlocks: blocksPublics(inv, x.holder).slice(0, 3) /* 2026-11-19: never the team's wallets */ })),
       somme: tab.somme,
     };
     if (compteP) corps.compte = tab.lignes.find((x) => x.holder === compteP) || { holder: compteP, lock: 0, jeu: 0, total: 0, rang: null, part: 0 };
@@ -8543,7 +8546,8 @@ function traiterRequete(req, res) {
     const corps = {
       ok: true, complet: ix.complet(), lusJusqua: ix.etat.prochain - 1, tete: ix.etat.tete, trou: ix.etat.trou, depuis: LIKES_DEPLOY_BLOC, contrats: ix.contrats(),
       total: { coeurs: likes, burned, donneurs: new Set(tous.map((c) => c.liker)).size },
-      board: classement(tous, 10).map((e) => ({ ...e, sesBlocks: [] /* 2026-11-19 (Phil): a public board never ties a wallet to its blocks */ })),
+      board: classement(tous, 10).map((e) => { const bs = blocksPublics(inv, e.liker); let recus = 0n; for (const c of tous) if (bs.includes(c.bloc)) recus += c.likes;
+        return { ...e, sesBlocks: bs.slice(0, 3), recus }; }), /* 2026-11-19 (Phil): "creator of <block>" with hearts burned and RECEIVED; never the team's wallets */
       /* game359 (Phil: "montre à combien de joueurs"): per week, the distinct wallets that gave a heart and the TBLOCK burned */
       semaines: joueursParSemaine(tous),
       /* 2026-11-12: the same, per hearts contract (the live vault counts only the hearts given on Hearts) */
@@ -8558,7 +8562,7 @@ function traiterRequete(req, res) {
     if (blocC) {
       const par = new Map(); let n = 0n;
       for (const c of tous) if (c.bloc === blocC) { n += c.likes; par.set(c.liker, (par.get(c.liker) || 0n) + c.likes); }
-      corps.bloc = { adr: blocC, likes: n, createur: crDe(blocC), signaux: [...par.entries()].sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0)).slice(0, 8).map(([liker, k]) => ({ liker, likes: k, sesBlocks: [] /* 2026-11-19: givers by wallet only */ })) };
+      corps.bloc = { adr: blocC, likes: n, createur: crDe(blocC), signaux: [...par.entries()].sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0)).slice(0, 8).map(([liker, k]) => ({ liker, likes: k, sesBlocks: blocksPublics(inv, liker).slice(0, 3) /* 2026-11-19: never the team's wallets */ })) };
     }
     /* the blocks named in this answer, with the symbol the server already knows (its births, then the trending list); unknown = absent */
     const adrsC = new Set();

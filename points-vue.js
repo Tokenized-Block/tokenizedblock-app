@@ -53,6 +53,6 @@ export function lignesBoardPoints(r, nom, moi = null) {
   if (!r || !r.ok) return [{ k: 'Points board', v: 'not read just now' }];
   if (!(r.board || []).length) return [{ k: 'Points board', v: r.complet ? 'no points yet — the first lock or heart starts it' : 'reading the chain…' }];
   const m = String(moi || '').toLowerCase();
-  return r.board.slice(0, 10).map((e) => ({ k: '#' + e.rang + ' ' + nom(e.holder) /* 2026-11-19 (Phil): never "<block>'s creator" — a wallet is not tied to its block */ + (e.holder === m ? ' (you)' : ''),
+  return r.board.slice(0, 10).map((e) => ({ k: '#' + e.rang + ' ' + ((e.sesBlocks || [])[0] ? 'creator of ' + nom(e.sesBlocks[0]) : nom(e.holder)) /* 2026-11-19: the server serves no block for the team's wallets */ + (e.holder === m ? ' (you)' : ''),
     v: fmtPts(e.total) + ' pts · ' + pct(e.part) + (Number(e.parJour) > 0 ? ' · +' + fmtPts(e.parJour) + '/day' : ''), moi: e.holder === m }));
 }
