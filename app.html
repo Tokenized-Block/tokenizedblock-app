@@ -3877,7 +3877,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game587" hidden>Build <code>20261109-game587</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game588" hidden>Build <code>20261109-game588</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -17372,7 +17372,8 @@ const BULLE_NOMS = {};
  *    montre sous « Sent ». Deux portes vers la meme chose, sur un onglet deja nomme Feed.
  *  Les cartes RESTENT dans le DOM (rien n est supprime, regle de Phil du 2026-09-17) : elles n ont
  *  plus de bulle, donc plus de porte d entree. Rendre une bulle = retirer une ligne d ici. */
-const BULLE_SANS = new Set(['Who bought, and at what price', 'The feed']);
+/* 2026-11-19 (Phil: "OpenLaunch retire dans l'onglet Feed", "et private message"): their cards are hidden, and no chip leads to them either */
+const BULLE_SANS = new Set(['Who bought, and at what price', 'The feed', 'OpenLaunch · live on Base', 'Private messages']);
 function nomCourt(titre) {
   if (BULLE_NOMS[titre]) return BULLE_NOMS[titre];
   const t = String(titre).split(/\s+[—·]\s+/)[0].trim();
