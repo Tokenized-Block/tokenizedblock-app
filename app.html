@@ -3813,7 +3813,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game541" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game542" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -31717,7 +31717,9 @@ async function bcLireActivite(a, sym, mk) {
         bcEl('span', { cls: 'bcEtat ' + cls, text: verbe === 'bought' ? 'buy' : verbe === 'sold' ? 'sell' : verbe })]));
     }
     note.textContent = d.transactions.length ? 'Last ' + d.transactions.length + ' transactions · ' + fenetreTxt + ' window' + (sB ? ' at the measured block time' : '') : '';
-  } catch (_) { /* reseau : on reessaie au prochain tour */ } finally { bc.activiteEnVol = false; }
+  } catch (_) { /* reseau : on reessaie au prochain tour — et on le DIT (audit 2026-11-19 : la liste restait sur « Reading… ») */
+    const ul = $('#bcActivite'); if (ul && ul.dataset.de !== a && String(brainAdr || '').toLowerCase() === a) { ul.textContent = ''; ul.append(bcEl('li', { cls: 'note', text: 'Not read — retrying.' })); }
+  } finally { bc.activiteEnVol = false; }
 }
 /* ── LES GESTES DE LA FICHE, DANS LE PANNEAU (vue Market) : Buy, la page du block, et les quatre saluts ──────────────────────────
  * Rien n est reecrit : « Open profile » appelle `ouvrirProfil` ; un salut (GM, BM, GN, Gmeow) appelle `ouvrirSalut` — le MEME geste
@@ -32650,6 +32652,8 @@ function bcAifiPeindre() {
   for (const id of ['#bcAiAchat', '#bcAiVente', '#bcAiSkins', '#bcAiDevise', '#bcLimTrade', '#bcLimBudget', '#bcLimDuree']) $(id).disabled = !!s;
   b.textContent = s ? 'Stop S.I' : 'Start S.I';
   const mode = document.querySelector('#bcPanneau [data-mode="full"]'); if (mode) mode.textContent = s ? 'S.I · on' : 'S.I';
+  /* audit 2026-11-19: S.I restored from this browser on load ran while "Manual" was selected and its Stop button hidden in #bcLimites */
+  if (s && mode) { for (const x of document.querySelectorAll('#bcPanneau [data-mode]')) x.setAttribute('aria-selected', String(x === mode)); $('#bcLimites').hidden = false; }
   if (!s) { if (!e.classList.contains('wKo')) e.textContent = SI_AUTORISATION_ACTIVE ? 'One signature sets a capped, expiring allowance (enforced on chain); its brain then trades spot within it. Revoke any time.' : 'Its brain proposes; you confirm each trade in your wallet. Each trade pays the usual trade fee.'; return; }
   const h = Math.max(0, (Number(s.jusqua) - Date.now()) / 3600000);
   e.className = 'note';
@@ -36509,6 +36513,7 @@ setInterval(() => { void lireMesSkins().then(poserMesSkins); }, 15000);
 /* qui LANCE un trade : Manual (la personne ecrit ou touche) ou AiFi (le cerveau propose dans ses limites). Le wallet confirme toujours. */
 for (const b of document.querySelectorAll('#bcPanneau [data-mode]')) b.addEventListener('click', () => {
   const full = b.getAttribute('data-mode') === 'full';
+  if (!full && bc.aifi) bcAifiArreter('S.I stopped: back to Manual.'); /* Manual means the person trades: S.I does not keep running behind it */
   for (const x of document.querySelectorAll('#bcPanneau [data-mode]')) x.setAttribute('aria-selected', String(x === b));
   $('#bcLimites').hidden = !full;
 });
