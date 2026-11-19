@@ -122,7 +122,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tb-journal-mut-'));
 /* la copie mutee importe les dependances ORIGINALES par URL absolue : seul le module mute vit dans le dossier temporaire */
 const versOriginaux = (s) => s.replace(/from '\.\/([^']+)'/g, (_, f) => "from '" + pathToFileURL(path.join(ICI, f)).href + "'");
 const MUTANTS = [
-  ['adresse du contrat ignoree', 'const deRolls = rolls !== null && adr === rolls && TOPICS_ROLLS.includes(t0);', 'const deRolls = TOPICS_ROLLS.includes(t0);'],
+  /* 2026-11-19 : la ligne porte aussi BlockRollsV3 (|| deRollsV3) ; le mutant retire toujours la garde d adresse */
+  ['adresse du contrat ignoree', 'const deRolls = (rolls !== null && adr === rolls && TOPICS_ROLLS.includes(t0)) || deRollsV3;', 'const deRolls = TOPICS_ROLLS.includes(t0);'],
   ['de-doublonnage retire', 'if (valide(e) && e.t >= depuisMs && !parId.has(e.id)) parId.set(e.id, e);', 'if (valide(e) && e.t >= depuisMs) parId.set(e.id + Math.random(), e);'],
   ['ordre inverse', 'sort((a, b) => b.t - a.t ||', 'sort((a, b) => a.t - b.t ||'],
   ['plafond retire', '.slice(0, Math.max(0, max));', ';'],

@@ -16,6 +16,10 @@ import { planPoster } from './missions-plan.js';
 import { selecteur, topic } from './keccak.js';
 import { poolId } from './pool.js';
 import { estNotreHook } from './tokenomics.js';
+import { ROLLS_V3_DEPLOIEMENT, deploiementValide, planRollsV3 } from './rolls-v3-pay.js';
+import { ROUTER as ROUTEUR_TBLOCK, usdcEchange } from './economie-pack.js';
+import { devisUsdcVersTblock } from './tblock-route.js';
+import { FENETRE_V3 } from './blockrolls-plan.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const bas = (x) => String(x || '').toLowerCase();
@@ -45,8 +49,14 @@ const nomsGuess = (g) => Object.fromEntries(TRAITS.map((t, i) => [t, g[i]]));
 /**
  * Le roll d un agent : N rolls (1..ROLLS_MAX) sur UN guess, pour UN wallet_sendCalls. Avec un pass ACTIF lu sur le contrat : N rollWithPass
  * (aucun paiement) ; sinon UN approve EXACT de N x prix + N roll. Sans contrat : REFUSE, aucun appel.
+ * 2026-11-19 (review F7): `v3` = the BlockRollsV3 deployment record (rolls-v3-pay.js ROLLS_V3_DEPLOIEMENT, NULL until a deploy). When it is
+ *   valid, the game is v3.game and a PAID roll goes through the TBLOCK pay router: one approve of EXACTLY N x price to the ROUTER, then N
+ *   ROUTER.pay(ROLL_PORT, ...), minOut = a fresh quote x 0.99 above the router floor (read here). Pass rolls stay rollWithPass on the game.
+ *   ⛔ F8: the agent's wallet signs from its own account (EIP-5792 batch or one by one), never through a shared multicall.
  */
-export async function planRollAgent({ rpc, contrat, usdc, wallet, guess = null, rolls = 1, jourId, rollPrice = DEFAUTS.rollPrice, passRolls = DEFAUTS.passRolls, maintenant = Math.floor(Date.now() / 1000) }) {
+export async function planRollAgent({ rpc, contrat, usdc, wallet, guess = null, rolls = 1, jourId, rollPrice = DEFAUTS.rollPrice, passRolls = DEFAUTS.passRolls, maintenant = Math.floor(Date.now() / 1000), v3 = ROLLS_V3_DEPLOIEMENT, devisUsdc = devisUsdcVersTblock }) {
+  const routeur = deploiementValide(v3);
+  if (routeur) { contrat = v3.game; rollPrice = BigInt(v3.rollPrice); }
   const c = bas(contrat);
   if (!ADR.test(c)) return refus(SANS_CONTRAT, { jeu: 'PRACTICE' });
   const w = bas(wallet);
@@ -59,19 +69,33 @@ export async function planRollAgent({ rpc, contrat, usdc, wallet, guess = null, 
   try { pass = lirePass(await rpc('eth_call', [{ to: c, data: appelPass(w) }, 'latest'])); passLu = pass !== null; } catch (_) { pass = null; }
   const avecPass = passLu && passActif(pass, maintenant);
   const guesses = Array.from({ length: n }, () => g.slice());
-  const plan = avecPass ? planRollsAvecPass({ contrat: c, guesses, pass, passRolls, maintenant }) : planRolls({ contrat: c, usdc, guesses, rollPrice });
+  let plan;
+  if (avecPass) plan = planRollsAvecPass({ contrat: c, guesses, pass, passRolls, maintenant });
+  else if (routeur) {
+    /* the quote and the router floor of ONE roll's swapped USDC, read now (a read that fails: NON_MESURE, nothing to sign) */
+    const swapped = usdcEchange(v3.rollPrice, v3.devBps);
+    let devis = null, plancher = null;
+    try { const q = await devisUsdc({ rpc, montant: swapped }); devis = q && q.etat === 'OK' ? q.devis : null; } catch (_) { devis = null; }
+    try { plancher = lireUint(await rpc('eth_call', [{ to: ROUTEUR_TBLOCK, data: selecteur('minOutFloor(uint256)') + mot(swapped) }, 'latest'])); } catch (_) { plancher = null; }
+    plan = devis === null || plancher === null ? { etat: 'NON_MESURE', pourquoi: 'the TBLOCK quote or the router floor could not be read just now', appels: [] }
+      : planRollsV3({ d: v3, guesses, devis, plancher, maintenantSec: maintenant });
+  } else plan = planRolls({ contrat: c, usdc, guesses, rollPrice });
   return { ok: plan.etat === 'PRET', etat: plan.etat, pourquoi: plan.pourquoi || null, voie: avecPass ? 'PASS' : 'PAID', n, guess: g, traits: nomsGuess(g),
     guessDefaut: guess === null || guess === undefined, prixTotal: avecPass ? '0' : (plan.prix || null), prixUnitaire: avecPass ? '0' : BigInt(rollPrice).toString(),
     pass: passLu ? { rollsLeft: pass.rollsLeft, expiresAt: pass.expiresAt, actif: avecPass } : null, aSigner: plan.appels || [],
-    borne: 'unsigned calls for ' + w + ' to sign as ONE wallet_sendCalls batch (' + (avecPass ? 'no payment: pass rolls' : 'one exact approve, then the rolls') + '). The target block is 2 blocks after the roll; settle within '
-      + FENETRE + ' blocks with tblock_plan_settle, or the roll is lost. Not simulated here.' };
+    borne: 'unsigned calls for ' + w + ' to sign as ONE wallet_sendCalls batch (' + (avecPass ? 'no payment: pass rolls' : routeur ? 'one exact approve to the TBLOCK pay router, then one router payment per roll: each buys TBLOCK for the holders' : 'one exact approve, then the rolls') + '). The target block is 2 blocks after the roll; settle within '
+      + (routeur ? FENETRE_V3 : FENETRE) + ' blocks with tblock_plan_settle, or the roll is lost. Not simulated here.' };
 }
 
 /**
  * Le settle d un agent : settleableUntil(id) lu pour chaque roll, la tete lue, etatReglement par roll ; planSettleMany sur les REGLABLES
  * seulement (le contrat sauterait les autres, mais un agent doit savoir LESQUELS et pourquoi). Sans contrat : REFUSE.
  */
-export async function planSettleAgent({ rpc, contrat, rollIds }) {
+export async function planSettleAgent({ rpc, contrat, rollIds, v3 = ROLLS_V3_DEPLOIEMENT }) {
+  /* 2026-11-19 (review F7): BlockRollsV3 settles within FENETRE_V3 blocks (EIP-2935), its settleableUntil = target + FENETRE_V3 */
+  const routeur = deploiementValide(v3);
+  if (routeur) contrat = v3.game;
+  const W = routeur ? FENETRE_V3 : FENETRE;
   const c = bas(contrat);
   if (!ADR.test(c)) return refus(SANS_CONTRAT, { jeu: 'PRACTICE' });
   const ids = (Array.isArray(rollIds) ? rollIds : String(rollIds || '').split(',')).map((x) => String(x).trim()).filter(Boolean);
@@ -85,14 +109,14 @@ export async function planSettleAgent({ rpc, contrat, rollIds }) {
     try { u = lireUint(await rpc('eth_call', [{ to: c, data: selecteur(SIG_SETTLEABLE_UNTIL) + mot(id) }, 'latest'])); } catch (_) { u = null; }
     if (u === null) { rolls.push({ id, etat: 'NON_MESURE', pourquoi: 'settleableUntil not read' }); continue; }
     if (u === 0n) { rolls.push({ id, etat: 'PAS_EN_ATTENTE', pourquoi: 'not pending: already settled, expired, or never rolled' }); continue; }
-    const cible = Number(u) - FENETRE;
-    rolls.push({ id, cible, settleableUntil: Number(u), ...etatReglement(cible, tete) });
+    const cible = Number(u) - W;
+    rolls.push({ id, cible, settleableUntil: Number(u), ...etatReglement(cible, tete, W) });
   }
   const reglables = rolls.filter((r) => r.etat === 'REGLABLE').map((r) => r.id);
   const plan = reglables.length ? planSettleMany({ contrat: c, rollIds: reglables }) : null;
   return { ok: !!plan && plan.etat === 'PRET', etat: plan ? plan.etat : 'REFUSE', pourquoi: plan ? (plan.pourquoi || null) : 'none of these rolls can be settled at block ' + tete + ' (see `rolls`)',
     blocActuel: tete, rolls, reglables, aSigner: plan ? plan.appels : [],
-    borne: 'anyone may send a settle; the prize always goes to the player. TROP_TOT = wait `blocsAvant` blocks and ask again; PERDU = the ' + FENETRE + '-block window passed (expire only). Not simulated here.' };
+    borne: 'anyone may send a settle; the prize always goes to the player. TROP_TOT = wait `blocsAvant` blocks and ask again; PERDU = the ' + W + '-block window passed (expire only). Not simulated here.' };
 }
 
 /* « trade my block on its TokenizedBlock pool » : la MEME mission que le formulaire de l onglet Game (app.html, #missionForm) */

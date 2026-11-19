@@ -89,10 +89,10 @@ export function gainPrevu(pot, score, cfg = DEFAUTS) {
 }
 
 /** ou en est un roll : TROP_TOT (bloc <= cible), REGLABLE (cible < bloc <= cible + 256), PERDU (au-dela : expire() seulement) */
-export function etatReglement(targetBlock, blocActuel) {
-  const t = BigInt(targetBlock), b = BigInt(blocActuel);
+export function etatReglement(targetBlock, blocActuel, fenetre = FENETRE) {
+  const t = BigInt(targetBlock), b = BigInt(blocActuel), w = BigInt(fenetre);
   if (b <= t) return { etat: 'TROP_TOT', blocsAvant: Number(t - b + 1n) };
-  if (b <= t + BigInt(FENETRE)) return { etat: 'REGLABLE', blocsRestants: Number(t + BigInt(FENETRE) - b) };
+  if (b <= t + w) return { etat: 'REGLABLE', blocsRestants: Number(t + w - b) };
   return { etat: 'PERDU', blocsRestants: 0 };
 }
 
@@ -288,4 +288,50 @@ export function lireSettled(logs, contrat) {
   const m = motsDe(l.data);
   if (m.length !== 9) return null;
   return { rollId: BigInt(l.topics[1]), player: '0x' + bas(l.topics[2]).slice(-40), blockHash: '0x' + m[0].toString(16).padStart(64, '0'), face: m.slice(1, 6).map(Number), score: Number(m[6]), payout: m[7], potAfter: m[8] };
+}
+
+/* ══ BlockRollsV3 — the ROUTER rolls (2026-11-19, review F7). NOT USED until a BlockRollsV3 is deployed: the caller passes the deployment
+ *   record (rolls-v3-pay.js ROLLS_V3_DEPLOIEMENT, null today). A paid roll or a pass is paid through the TblockPayRouter: ONE approve of
+ *   EXACTLY the total USDC to the ROUTER (never to the game), then one ROUTER.pay(port, price, minOut, deadline, data) per roll — the
+ *   router takes 10 % in USDC for the dev and BUYS TBLOCK with the rest. Free rolls on a pass stay rollWithPass on the game itself.
+ *   ⛔ review F8: send these calls ONLY from the player's own account (an EOA one by one, or an EIP-5792 wallet_sendCalls of his own
+ *   smart account), NEVER through a shared multicall contract: the router pays its msg.sender, so the roll, the pass and the play would
+ *   belong to the multicall. ⛔ The window of BlockRollsV3 is FENETRE_V3 blocks (EIP-2935 history), not FENETRE. */
+export const SIG_ROUTER_PAY = 'pay(address,uint256,uint256,uint256,bytes)';
+export const FENETRE_V3 = 8000;
+const payRouteur = (routeur, port, prix, minOut, deadline, data, quoi) => {
+  const d = String(data || '').replace(/^0x/, '');
+  return { to: bas(routeur), data: '0x' + sel(SIG_ROUTER_PAY) + a(port) + u(prix) + u(minOut) + u(deadline) + u(160) + u(d.length / 2) + d, quoi };
+};
+/** n router rolls on n guesses: [approve(ROUTER, n x prix EXACT), pay(ROLL_PORT, prix, minOut, deadline, guess) x n]. */
+export function planRollsRouteur({ routeur, usdc, port, prix, minOut, deadline, guesses }) {
+  if (!Array.isArray(guesses) || guesses.length === 0) return refuse('at least one guess');
+  if (guesses.length > ROLLS_MAX) return refuse('at most ' + ROLLS_MAX + ' rolls in one batch');
+  for (let i = 0; i < guesses.length; i++) {
+    const r = refusGuess(guesses[i]);
+    if (r.length) return refuse('guess #' + (i + 1) + ': ' + r.join('; '));
+  }
+  try {
+    const p = BigInt(prix), m = BigInt(minOut), dl = BigInt(deadline);
+    if (p <= 0n) return refuse('the roll price must be > 0');
+    if (m <= 0n) return refuse('a router payment needs a minimum TBLOCK out');
+    if (dl <= 0n) return refuse('an absolute deadline is required');
+    const total = p * BigInt(guesses.length);
+    const appels = [approuver(usdc, routeur, total, 'approve exactly ' + guesses.length + ' roll(s) (' + total + ' raw USDC) for the TBLOCK pay router')];
+    guesses.forEach((g, i) => appels.push(payRouteur(routeur, port, p, m, dl, motsGuess(g), 'roll ' + (i + 1) + '/' + guesses.length + ' paid through the router: it buys TBLOCK for the holders; the block 2 blocks from now decides')));
+    return { etat: 'PRET', n: guesses.length, prix: total.toString(), prixUnitaire: p.toString(), routeur: bas(routeur), appels };
+  } catch (e) { return refuse(String(e.message || e)); }
+}
+/** a router week pass: [approve(ROUTER, prix EXACT), pay(PASS_PORT, prix, minOut, deadline, "")]. Refused while a pass is active. */
+export function planPassRouteur({ routeur, usdc, port, prix, minOut, deadline, pass = null, maintenant = Math.floor(Date.now() / 1000) }) {
+  if (pass && Number(pass.rollsLeft) > 0 && maintenant < Number(pass.expiresAt)) return refuse('your pass is still active with ' + pass.rollsLeft + ' rolls left');
+  try {
+    const p = BigInt(prix), m = BigInt(minOut), dl = BigInt(deadline);
+    if (p <= 0n) return refuse('the pass price must be > 0');
+    if (m <= 0n) return refuse('a router payment needs a minimum TBLOCK out');
+    return { etat: 'PRET', prix: p.toString(), routeur: bas(routeur), appels: [
+      approuver(usdc, routeur, p, 'approve exactly one week pass (' + p + ' raw USDC) for the TBLOCK pay router'),
+      payRouteur(routeur, port, p, m, dl, '', 'week pass paid through the router: it buys TBLOCK for the holders'),
+    ] };
+  } catch (e) { return refuse(String(e.message || e)); }
 }

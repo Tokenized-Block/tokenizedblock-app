@@ -177,6 +177,10 @@ export function ajouterListing(listings, sk, x, max = LISTINGS_PAR_SKIN_MAX) {
 export function lireEvenementsJeu(logs, contrats, ctx) {
   const adrOk = (k) => (ADR.test(bas(contrats && contrats[k])) ? bas(contrats[k]) : null);
   const rolls = adrOk('rolls'), skins = adrOk('skins'), duels = adrOk('duels'), missions = adrOk('missions');
+  /* 2026-11-19 (review F7): BlockRollsV3, the router rolls, emits the SAME event signatures; its Rolled.toPot + toDev and PassBought.paid
+   *   stay USDC (6 decimals), but its Settled.payout and potAfter are TBLOCK (18 decimals). Read only when contrats.rollsV3 is given
+   *   (the deployment record rolls-v3-pay.js ROLLS_V3_DEPLOIEMENT, null until a deploy): until then nothing here changes. */
+  const rollsV3 = adrOk('rollsV3');
   const horo = ctx && typeof ctx.horodatage === 'function' ? ctx.horodatage : () => null;
   const cibles = new Map(ctx && ctx.cibles ? ctx.cibles : []), devisesL = new Map(ctx && ctx.devisesListees ? ctx.devisesListees : []);
   /* jetons : 'd:<id>' -> jeton du duel (lu a son Created), 'm:<id>' -> jeton de recompense de la mission (lu a son TaskPosted) */
@@ -196,7 +200,8 @@ export function lireEvenementsJeu(logs, contrats, ctx) {
   for (const { l, b, i } of tries) {
     const adr = bas(l.address), t0 = bas(l.topics && l.topics[0]), tx = bas(l.transactionHash);
     if (!Array.isArray(l.topics) || !/^0x[0-9a-f]{64}$/.test(tx)) { illisibles++; continue; }
-    const deRolls = rolls !== null && adr === rolls && TOPICS_ROLLS.includes(t0);
+    const deRollsV3 = rollsV3 !== null && adr === rollsV3 && TOPICS_ROLLS.includes(t0);
+    const deRolls = (rolls !== null && adr === rolls && TOPICS_ROLLS.includes(t0)) || deRollsV3;
     const deSkins = skins !== null && adr === skins && TOPICS_SKINS.includes(t0);
     const deDuels = duels !== null && adr === duels && TOPICS_DUELS.includes(t0);
     const deMissions = missions !== null && adr === missions && TOPICS_MISSIONS.includes(t0);
@@ -268,8 +273,9 @@ export function lireEvenementsJeu(logs, contrats, ctx) {
       const w = adresseDuTopic(l.topics[2]), rid = idTopic(l.topics[1]);
       if (!w || rid === null || m.length !== 9 || m[6] > 5n) { illisibles++; continue; }
       const score = Number(m[6]), gain = m[7], cible = cibles.has(rid) ? cibles.get(rid) : null;
-      e = { kind: 'settled', wallet: w, rollId: rid, cible, score, payout: gain.toString(), text: court(w) + ' rolled ' + score + '/5'
-        + (cible !== null ? ' on block ' + numeroBloc(cible) : '') + (gain > 0n ? ' · +' + montantTexte(gain, 6) + ' USDC' : ' · no prize') };
+      const [pDec, pSym] = deRollsV3 ? [18, 'TBLOCK'] : [6, 'USDC'];
+      e = { kind: 'settled', wallet: w, rollId: rid, cible, score, payout: gain.toString(), payoutDec: pDec, payoutSym: pSym, text: court(w) + ' rolled ' + score + '/5'
+        + (cible !== null ? ' on block ' + numeroBloc(cible) : '') + (gain > 0n ? ' · +' + montantTexte(gain, pDec) + ' ' + pSym : ' · no prize') };
     } else if (t0 === T_PASS) {
       const w = adresseDuTopic(l.topics[1]);
       if (!w || m.length !== 4) { illisibles++; continue; }
@@ -349,7 +355,8 @@ export function completerJournal(evenements, { cibles, devisesListees, devises }
     if (e && e.kind === 'settled' && e.cible === null && typeof e.rollId === 'string' && Number.isSafeInteger(c.get(e.rollId)) && ADR.test(bas(e.wallet))) {
       const cible = c.get(e.rollId);
       let gain = null; try { gain = BigInt(e.payout); } catch (_) { return e; }
-      return { ...e, cible, text: court(e.wallet) + ' rolled ' + e.score + '/5 on block ' + numeroBloc(cible) + (gain > 0n ? ' · +' + montantTexte(gain, 6) + ' USDC' : ' · no prize') };
+      const pDec = e.payoutDec === 18 ? 18 : 6, pSym = e.payoutSym === 'TBLOCK' ? 'TBLOCK' : 'USDC';
+      return { ...e, cible, text: court(e.wallet) + ' rolled ' + e.score + '/5 on block ' + numeroBloc(cible) + (gain > 0n ? ' · +' + montantTexte(gain, pDec) + ' ' + pSym : ' · no prize') };
     }
     /* ⛔ 2e verdict 2026-10-23 : la devise du listing EN VIGUEUR au bloc du Bid (deviseEnVigueur), pas la devise actuelle du skin */
     const devB = e && e.kind === 'skin_bid' && e.devise === null && typeof e.skin === 'string' ? deviseEnVigueur(dl, e.skin, e.baseBlock, e.logIndex) : null;
