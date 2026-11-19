@@ -129,34 +129,34 @@
 /* FINALE panel (right column, between the kill feed and the minimap): who is the largest colony at the season's last block.
    Every figure is read from the game (live.season, world.chainBlock, E.ranking). It sits above the minimap and never moves;
    when the feed grows down toward it, finLayout() shows fewer race rows instead of overlapping. Hidden on phones and in replay. */
-.finale{position:fixed;right:12px;bottom:254px;z-index:2;width:300px;box-sizing:border-box;padding:10px 12px 11px;background:rgba(4,9,12,.84);border:1px solid var(--ligne);border-top:2px solid rgba(255,215,106,.6);border-radius:14px;backdrop-filter:blur(6px);box-shadow:0 10px 30px rgba(0,0,0,.4),0 0 22px rgba(255,215,106,.07);pointer-events:none;font-size:12px;color:var(--texte)}
+.finale{position:fixed;right:12px;bottom:254px;z-index:2;width:268px;box-sizing:border-box;padding:8px 10px 8px;background:rgba(4,9,12,.84);border:1px solid var(--ligne);border-top:2px solid rgba(255,215,106,.6);border-radius:14px;backdrop-filter:blur(6px);box-shadow:0 10px 30px rgba(0,0,0,.4),0 0 22px rgba(255,215,106,.07);pointer-events:none;font-size:12px;color:var(--texte)}
 .finale[hidden],#finPot[hidden]{display:none}
-.finTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.finTop h2{margin:0;font-size:13px;color:#ffd76a;letter-spacing:.14em}
-.finTop span{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#cfe7f2;font-weight:600;font-variant-numeric:tabular-nums}
-.finSub{margin:1px 0 8px;font-size:11px;color:var(--doux)}
-.finClock{display:grid;grid-template-columns:1.25fr 1fr;gap:6px}.finClock div{border:1px solid var(--ligne);border-radius:10px;padding:5px 8px;background:rgba(255,255,255,.03);min-width:0}
-.finClock small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}
-.finClock b{display:block;font-size:16px;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}.finClock .bets b{font-size:13px;line-height:1.55}
-.finClock span{display:block;font-size:10.5px;color:var(--doux);font-variant-numeric:tabular-nums;white-space:nowrap}.finClock .shut b{color:var(--doux)}
-.finProg{position:relative;height:4px;border-radius:2px;background:var(--ligne);margin:8px 0 9px}.finProg i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,var(--accent),#ffd76a);transition:width .9s linear}
+.finTop{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.finTop h2{margin:0;font-size:12px;color:#ffd76a;letter-spacing:.14em}
+.finTop span{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#cfe7f2;font-weight:600;font-variant-numeric:tabular-nums}
+.finSub{margin:0 0 5px;font-size:10.5px;color:var(--doux)}
+.finClock{display:grid;grid-template-columns:1.25fr 1fr;gap:5px}.finClock div{border:1px solid var(--ligne);border-radius:9px;padding:3px 7px;background:rgba(255,255,255,.03);min-width:0}
+.finClock small{display:block;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}
+.finClock b{display:block;font-size:14px;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}.finClock .bets b{font-size:12px;line-height:1.45}
+.finClock span{display:block;font-size:10px;color:var(--doux);font-variant-numeric:tabular-nums;white-space:nowrap}.finClock .shut b{color:var(--doux)}
+.finProg{position:relative;height:3px;border-radius:2px;background:var(--ligne);margin:6px 0 6px}.finProg i{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,var(--accent),#ffd76a);transition:width .9s linear}
 .finProg u{position:absolute;top:-3px;width:2px;height:10px;border-radius:1px;background:#ffd76a;opacity:.85}.finProg u[hidden]{display:none}
 .finRace{position:relative;transition:height .4s ease}
-.finRow{position:absolute;left:0;right:0;top:0;height:22px;display:grid;grid-template-columns:10px 62px 1fr auto;align-items:center;gap:7px;border-radius:6px;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s,background .9s}
+.finRow{position:absolute;left:0;right:0;top:0;height:18px;font-size:12px;display:grid;grid-template-columns:8px 56px 1fr auto;align-items:center;gap:6px;border-radius:6px;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s,background .9s}
 .finRow.in{opacity:0}.finRow.moved{background:rgba(53,211,240,.14)}
-.finRow .sw{width:10px;height:10px;border-radius:3px;background:var(--c,#9cc3cf);box-shadow:0 0 8px var(--c,transparent)}
+.finRow .sw{width:8px;height:8px;border-radius:2px;background:var(--c,#9cc3cf);box-shadow:0 0 8px var(--c,transparent)}
 .finRow .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.finRow.lead .nm{color:#ffd76a}
-.finRow .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}.finRow .bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--c,#9cc3cf);transition:width .9s cubic-bezier(.2,.8,.2,1)}
-.finRow .n{font-weight:600;font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
-.finLead{margin:6px 0 0;font-size:11px;color:var(--doux);min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.finLead b{color:var(--texte)}
-#finPot{margin-top:8px;padding-top:8px;border-top:1px solid var(--ligne);pointer-events:auto}
+.finRow .bar{height:5px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}.finRow .bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--c,#9cc3cf);transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.finRow .n{font-weight:600;font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
+.finLead{margin:4px 0 0;font-size:10.5px;color:var(--doux);min-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.finLead b{color:var(--texte)}
+#finPot{margin-top:6px;padding-top:6px;border-top:1px solid var(--ligne);pointer-events:auto}
 .finTop{pointer-events:auto;cursor:pointer}.finX{font-size:16px;line-height:1;color:var(--doux);margin-left:2px}.finTop:hover h2{text-decoration:underline}
-.finPrev{margin:6px 0 0;font-size:12px;color:var(--doux);pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.finPrev b{color:#ffd76a}
-#finPrevGo{padding:3px 9px;font-size:11px;font-weight:700;border-radius:8px}
-.finGo{width:100%;margin-top:7px;padding:7px 10px;font-weight:700}
+.finPrev{margin:4px 0 0;font-size:11px;line-height:1.3;color:var(--doux);pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.finPrev b{color:#ffd76a}
+#finPrevGo{padding:2px 8px;font-size:10.5px;font-weight:700;border-radius:8px}
+.finGo{width:100%;margin-top:6px;padding:6px 10px;font-weight:700}
 .finPB{display:grid;grid-template-columns:62px 1fr auto;gap:7px;align-items:center;font-size:11px;margin:2px 0}.finPB b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .finPB i{height:5px;border-radius:3px;background:var(--c,#9cc3cf);display:block}.finPB span{font-variant-numeric:tabular-nums;color:var(--doux)}
 #fmClaims button{margin-top:6px;width:100%}.card.flash{animation:cardPulse 1.3s ease-in-out 3}@keyframes cardPulse{0%,100%{box-shadow:0 0 0 1px var(--ligne)}50%{box-shadow:0 0 0 2px #ffd76a,0 0 26px rgba(255,215,106,.45)}}.finPotStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
-.finPotStats small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}.finPotStats b{font-size:15px;font-variant-numeric:tabular-nums}
+.finPotStats small{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--doux)}.finPotStats b{font-size:14px;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.finRow,.finRow .bar i,.finProg i,.finRace{transition:none}}
 /* CROWN BUBBLE (Phil 2026-11-18): a square crown button at the panel's bottom-right corner folds / unfolds the panel, on PC and phone;
    it glows in the colour of the team wearing the crown (--king). Phones start folded: the panel only opens on a tap. */
@@ -183,7 +183,7 @@
   /* measured at 375x812: the open menu reached 802 under the dock (749): it now stops above it (the panel is zoomed .84: 84 / .84 ~ 70 visual px);
      the zoom column stepped 15 px onto the open menu: it hides while the menu is open (the map is covered anyway) */
   .panel{bottom:calc(84px + env(safe-area-inset-bottom)) !important}body:has(.panel:not([hidden])) .nav{display:none}}
-@media (max-width:760px){.finale{right:12px;bottom:calc(76px + env(safe-area-inset-bottom));pointer-events:auto;width:min(300px,calc(100vw - 24px));zoom:.88}
+@media (max-width:760px){.finale{right:12px;bottom:calc(76px + env(safe-area-inset-bottom));pointer-events:auto;width:min(268px,calc(100vw - 24px));zoom:.88}
   .finBubble,.finBubble.closed{right:12px;bottom:calc(62px + env(safe-area-inset-bottom))} /* above the floating "Add your block" (bottom 12, 40 high) */}
 /* MOBILE PASS (Phil 2026-11-18, phone screenshots: "bad scale, the info takes too much room, and it overlaps"):
    - one tighter scale for everything that floats over the map (panel, colony card, dialogs, HUD): CSS zoom keeps their layout as is;
@@ -1344,7 +1344,7 @@ addEventListener('resize', layoutMobile); setInterval(layoutMobile, 1000); layou
 /* ── FINALE panel: the season's last block decides (largest colony). Read-only: season bounds from live.season, the clock from
    world.chainBlock (the next block this page plays), the race from E.ranking(world). Nothing here is estimated except the
    block → time conversion (1 block ≈ 0.2 s), which is written with "≈". ── */
-const FIN_ROWS = 5, FIN_ROW_H = 24, FIN_BETS_BEFORE = 18000; /* bets close 18,000 blocks (about one hour) before the season's end */
+const FIN_ROWS = 5, FIN_ROW_H = 19, FIN_BETS_BEFORE = 18000; /* bets close 18,000 blocks (about one hour) before the season's end */
 const finRows = new Map(); /* colony index -> { el, rank } */
 let finFit = FIN_ROWS;
 function finSpan(blocks) {
