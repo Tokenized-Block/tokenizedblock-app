@@ -5217,7 +5217,7 @@ import { creerRouleaux } from './rouleaux.js';
 import { reponseSpin, etapesHtml } from './reponse-spin.js';
 /* 2026-10-18 : le Brain OS — nos propres LECTURES (safety, explain, wallet, gas), sans cle tierce ; pur, le `rpc` de l app lui est passe */
 import * as BrainOs from './brain-os.js';
-import { SKIN_ACTIONS_CANDIDATES as DUEL_ACTIONS_CANDIDATES } from './blockskins.js';
+import { SKIN_ACTIONS_PREMIERES as DUEL_ACTIONS_CANDIDATES } from './blockskins.js';
 import { poolId as poolIdV4 } from './pool.js';
 import { topic as topicDe } from './keccak.js';
 import { coeursDuServeur, quiDuCoeur, tblockTexte as coeurTblockTexte } from './coeurs-fil.js'; /* game378: hearts in the Live feed */
@@ -5492,7 +5492,7 @@ import * as PanneauCmd from './panneau-commandes.js';
 /* 2026-10-18 : la palette Ctrl+K du panneau (filtre et classement purs ; la liste vient de COMMANDES, de la barre d onglets et des tuiles du Game) */
 import { entreesCommandes, entreesOnglets, entreesJeu, filtrerPalette, noterUsage, lireUsages, ecrireUsages, deplacer } from './palette.js';
 import { BLOCKSKINS, SKIN_MINT_USDC, SKIN_MINT_TEXTE, SKIN_MINT_OUVERT, appelMint, packRecette, appelApprouver, lireSkins, skinsDe, skinPortee, DEVISES_SKIN, montantVersBrut, actionsSkin, appelCredit,
-  offreMinimale, partage, appelAcheter, appelEncherir, appelRegler, appelRetirer, appelMettreEnVente, appelOuvrirEnchere, appelRetirerCredit, ETH as ETH_SKIN, propositionSkin, lireDevisesSkin, deviseAdmise, decoderPage, appelPage, nomSkin, texteSkin, detailSkin, BLOCKSKINS_LUS, SKIN_FRAIS_BPS, lireReglesSkin, cleSkin, BLOCKSKINS_SUITE } from './blockskins.js';
+  offreMinimale, partage, appelAcheter, appelEncherir, appelRegler, appelRetirer, appelMettreEnVente, appelOuvrirEnchere, appelRetirerCredit, ETH as ETH_SKIN, propositionSkin, lireDevisesSkin, garderAdmises, deviseAdmise, decoderPage, appelPage, nomSkin, texteSkin, detailSkin, BLOCKSKINS_LUS, SKIN_FRAIS_BPS, lireReglesSkin, cleSkin, BLOCKSKINS_SUITE } from './blockskins.js';
 import { SKM_RAFRAICHIR_MS, SKM_POULS_MS, SKM_FILTRES, SKM_STATUTS, filtrerSkins, ordonnerSkins, compterSkins, gestesSkin, montantOffre, relectureAvantSigner, cleLigneSkin, offresChangees, tempsRestant, apercuSkinFormes, detenteurCourt, statutSkin, brutVersTexte as brutVersTexteSkin, texteMarcheSkins } from './skins-marche.js';
 import { annonce as annonceSalle } from './salle-encheres.js';
 import { pensee as penseeVision, lecture as lectureCerveau } from './pensee-cerveau.js';
@@ -7761,7 +7761,7 @@ async function admisDuel(contrat, token) {
   if (!sig) return null;
   try { return Duels.lireBool(await rpc('eth_call', [{ to: contrat, data: Duels.appelAdmis(sig, t) }, 'latest'])); } catch (_) { return null; }
 }
-/* le menu « Stake in » : USDC + les actions que le contrat ADMET, lues une fois par visite (les 9 candidates du marche des skins) */
+/* le menu « Stake in » : USDC + les actions que le contrat ADMET, lues une fois par visite (les 9 premieres du marche des skins, SKIN_ACTIONS_PREMIERES) */
 async function remplirJetonsDuel(contrat) {
   const sel = $('#duelJeton');
   if (!sel || duelsCfg.jetons) return;
@@ -32288,11 +32288,13 @@ const bcDevisesOffertes = () => bc.devisesSkinAdmises || {};
 async function bcLireDevisesSkin() {
   const age = Date.now() - (bc.devisesSkinLu || 0), delai = bc.devisesSkinNonLues && bc.devisesSkinNonLues.length ? 60000 : 600000;
   if (bc.devisesSkinLu && age <= delai) return;
-  try { const d = await lireDevisesSkin({ rpc }); bc.devisesSkin = d.devises;
+  /* 2026-11-19 (61 candidate stocks): the reads go in small parallel batches with retry (lireDevisesSkin), and the decimals already
+   *   read are reused (connues) — currencyAllowed is read again every time. */
+  try { const d = await lireDevisesSkin({ rpc, connues: bc.devisesSkin }); bc.devisesSkin = d.devises;
     /* 2026-11-19 (Grok: Sell stuck on 'could not be read' after a read at 09:10): a re-read that FAILED for a currency (429 from the public
-     *   node) used to drop it; a currency already read as admitted now stays until a read says false. Never a currency never read as true. */
-    const avant = Object.assign({}, bc.devisesSkinAdmises), admises = { ...d.admises };
-    for (const [adr, dv] of Object.entries(avant)) if (!admises[adr] && d.nonLues.includes(dv.sym)) admises[adr] = dv;
+     *   node) used to drop it; a currency already read as admitted now stays until a read says false (garderAdmises, blockskins.js).
+     *   Never a currency never read as true. */
+    const admises = garderAdmises(bc.devisesSkinAdmises, d);
     for (const [adr, dv] of Object.entries(admises)) if (!bc.devisesSkin[adr]) bc.devisesSkin[adr] = dv; bc.devisesSkinAdmises = admises; bc.devisesSkinNonLues = d.nonLues; bc.devisesSkinLu = Date.now(); } catch (_) { /* rien de plus n est propose */ }
 }
 /** Le texte « payable in » : les devises LUES admises, dans l ordre du contrat (ETH, USDC, puis les actions). */

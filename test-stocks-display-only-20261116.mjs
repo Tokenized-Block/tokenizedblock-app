@@ -162,7 +162,7 @@ check(GO.every(([, a]) => S.estDeviseConnue(a) === false), 'B11 none is a known 
 const T = await import('./pools-actions-aerodrome.js');
 check(GO.every(([, a]) => !T.POOLS_ACTIONS_AERODROME.has(a)), 'B12 none in the measured Aerodrome stock table (no Buy)');
 const B = await import('./blockskins.js');
-const skinSyms = new Set(B.SKIN_ACTIONS_CANDIDATES || []);
+const skinSyms = new Set((B.SKIN_ACTIONS_CANDIDATES || []).map((c) => c.sym)); /* 2026-11-19: by symbol (a Set of objects never matched a symbol) */
 check(GO.every(([s]) => !skinSyms.has(s)), 'B13 none is a skins currency');
 /* actions-chaine.js is a server module, not served: in a snapshot of the served files it is absent, so B14 is not measured there. */
 if (existsSync(new URL('./actions-chaine.js', import.meta.url))) {

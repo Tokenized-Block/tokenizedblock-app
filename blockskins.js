@@ -219,8 +219,20 @@ export const DEVISES_SKIN = Object.freeze({
 /* ── LES ACTIONS COMME DEVISE (Phil, 2026-10-11 : « enchères avec des actions tokenized Coinbase » ; son choix : « les 9 plus
  *    profondes ») ── chacune > 700 k$ cote USDC sur Aerodrome (etude wse49fh8o, bloc ~52 470 683). Elles n entrent dans le contrat
  *    QUE par setCurrency(action, true) signe par l OWNER ; adresses = celles de paires.js (ACTIONS_COINBASE), jamais recopiees. */
-export const SKIN_ACTIONS_CANDIDATES = Object.freeze(['NVDAc', 'AMZNc', 'AAPLc', 'GOOGLc', 'TSLAc', 'METAc', 'MSFTc', 'MSTRc', 'SPCXc']
-  .map((s) => ACTIONS_COINBASE.find((x) => x.symbole === s)).filter(Boolean).map((x) => Object.freeze({ sym: x.symbole, adr: bas(x.adr) })));
+const actionsDe = (syms) => Object.freeze(syms.map((s) => ACTIONS_COINBASE.find((x) => x.symbole === s)).filter(Boolean)
+  .map((x) => Object.freeze({ sym: x.symbole, adr: bas(x.adr) })));
+/** The first 9 (Phil, 2026-10-11), admitted on chain one by one. The Duels still probe only these (app.html DUEL_ACTIONS_CANDIDATES). */
+export const SKIN_ACTIONS_PREMIERES = actionsDe(['NVDAc', 'AMZNc', 'AAPLc', 'GOOGLc', 'TSLAc', 'METAc', 'MSFTc', 'MSTRc', 'SPCXc']);
+/* 2026-11-19 (the owner: « more tokenized stocks usable as currencies when a skin is resold »). The rule: every stock of the registry
+ *   (paires.js ACTIONS_COINBASE, addresses never copied here) whose totalSupply() was read > 0 on Base. Measured block 59 454 847
+ *   (publicnode, read-only): 76 registry stocks read, 61 with units, 15 at 0 (AEOc BYNDc CIFRc CLSKc HUTc KSSc LCIDc MARAc OPENc RIOTc
+ *   USDEc VVVc WULFc WWc XYZc: left out). The 29 DISPLAY_ONLY_STOCKS (supply 0) are not in ACTIONS_COINBASE: never a candidate.
+ *   A candidate is NOT a currency: the app offers one only once currencyAllowed() reads true (lireDevisesSkin). */
+export const SKIN_ACTIONS_CANDIDATES = actionsDe(['NVDAc', 'AMZNc', 'AAPLc', 'GOOGLc', 'TSLAc', 'METAc', 'MSFTc', 'MSTRc', 'SPCXc',
+  'AMDc', 'ASTSc', 'AVGOc', 'BEc', 'CAKEc', 'DJTc', 'DUOLc', 'HIMSc', 'LLYc', 'MRNAc', 'MRVLc', 'MUc', 'NFLXc', 'NVAXc', 'ORCLc', 'PLTRc',
+  'PTONc', 'PYPLc', 'QUBTc', 'RBLXc', 'RDDTc', 'SNDKc', 'TTWOc', 'WENc', 'GMEc', 'HTZc', 'PFEc', 'PMc', 'ARMc', 'SKHYc', 'WRDc', 'BIDUc',
+  'BILIc', 'HSAIc', 'INFYc', 'NIOc', 'NVOc', 'PDDc', 'SAPc', 'VALEc', 'SONYc', 'SANc', 'SEc', 'ULc', 'NOKc', 'LIc', 'AMCc', 'BMNRc',
+  'BIRDc', 'CRCLc', 'CRWVc', 'SOUNc']);
 /** setCurrency(devise, oui) : SEUL l owner du contrat peut le signer (sinon NotOwner). Non signe ici. */
 export function appelAdmettre(devise, oui = true) {
   return appel('setCurrency(address,bool)', [adrMot(devise), mot(oui ? 1n : 0n)], 0n, (oui ? 'Allow ' : 'Disallow ') + 'this currency on the skins market');
@@ -244,24 +256,80 @@ export async function deviseAdmise({ rpc, devise, contrat = null }) {
     return v === 1n ? true : v === 0n ? false : null;
   } catch (_) { return null; }
 }
-export async function lireDevisesSkin({ rpc, candidats = SKIN_ACTIONS_CANDIDATES }) {
-  const devises = { ...DEVISES_SKIN }, admises = {}, nonLues = [];
-  for (const [adr, d] of Object.entries(DEVISES_SKIN)) {
-    const oui = await deviseAdmise({ rpc, devise: adr });
-    if (oui === true) admises[adr] = d; else if (oui === null) nonLues.push(d.sym);
+/* 2026-11-19 (61 candidates instead of 9): the reads no longer go one after another. No Multicall3 address is named anywhere in this
+ *   repo, so there is no single-call aggregate here: small PARALLEL batches (`taille` reads at once), each read retried with back-off
+ *   (`attente` ms, doubled at each try, `essais` tries). `lireUn` answers a value, or null for « not read » (that is what is retried).
+ *   A read that still fails stays null: never a guess. Pure scheduling: it decides nothing about a currency. */
+export async function lireParLots(items, lireUn, { taille = 6, essais = 4, attente = 300 } = {}) {
+  const liste = Array.from(items || []), out = new Array(liste.length).fill(null);
+  const n = Math.max(1, Math.floor(Number(taille) || 1)), k = Math.max(1, Math.floor(Number(essais) || 1)), a0 = Math.max(0, Number(attente) || 0);
+  const unAvecReprises = async (x) => {
+    for (let t = 0; t < k; t += 1) {
+      if (t > 0 && a0 > 0) await new Promise((r) => setTimeout(r, a0 * 2 ** (t - 1)));
+      let v = null;
+      try { v = await lireUn(x); } catch (_) { v = null; }
+      if (v !== null && v !== undefined) return v;
+    }
+    return null;
+  };
+  for (let i = 0; i < liste.length; i += n) {
+    const part = await Promise.all(liste.slice(i, i + n).map(unAvecReprises));
+    part.forEach((v, j) => { out[i + j] = v; });
   }
-  for (const c of candidats) {
-    try {
-      const oui = await deviseAdmise({ rpc, devise: c.adr });
-      if (oui === false) continue;
-      if (oui !== true) { nonLues.push(c.sym); continue; }
-      const dec = Number(BigInt(await rpc('eth_call', [{ to: c.adr, data: '0x' + selecteur('decimals()') }, 'latest'])));
-      if (!Number.isInteger(dec) || dec < 0 || dec > 36) { nonLues.push(c.sym); continue; }
-      devises[c.adr] = Object.freeze({ sym: c.sym, dec });
-      admises[c.adr] = devises[c.adr];
-    } catch (_) { nonLues.push(c.sym); }
-  }
-  return { devises, admises, nonLues };
+  return out;
+}
+/** currencyAllowed for many currencies at once (lireParLots): an array, in the same order, of true | false | null (not read). */
+export async function lireAdmissionsSkin({ rpc, devises, contrat = null, taille, essais, attente }) {
+  return lireParLots(devises || [], (d) => deviseAdmise({ rpc, devise: d, contrat }), { taille, essais, attente });
+}
+/** decimals() of a token: an integer 0..36 from one whole 32-byte word, else null (not read). */
+export async function lireDecimales({ rpc, jeton }) {
+  const brut = String(await rpc('eth_call', [{ to: bas(jeton), data: '0x' + selecteur('decimals()') }, 'latest']));
+  if (!/^0x[0-9a-f]{64}$/i.test(brut)) return null;
+  const dec = Number(BigInt(brut));
+  return Number.isInteger(dec) && dec >= 0 && dec <= 36 ? dec : null;
+}
+/* `connues` (adr -> { dec }): decimals already read for that token (a B20 stock never changes them) are reused, not read again: on a
+ *   10-minute re-read of 61 stocks this halves the calls. currencyAllowed is ALWAYS read again: it is the owner's switch. */
+export async function lireDevisesSkin({ rpc, candidats = SKIN_ACTIONS_CANDIDATES, contrat = null, connues = null, taille, essais, attente }) {
+  const devises = { ...DEVISES_SKIN }, admises = {}, nonLues = [], nonLuesAdr = [];
+  const opts = { taille, essais, attente };
+  const bases = Object.entries(DEVISES_SKIN);
+  const lus = await lireAdmissionsSkin({ rpc, devises: [...bases.map(([adr]) => adr), ...candidats.map((c) => c.adr)], contrat, ...opts });
+  bases.forEach(([adr, d], i) => {
+    if (lus[i] === true) admises[adr] = d; else if (lus[i] !== false) { nonLues.push(d.sym); nonLuesAdr.push(adr); }
+  });
+  const decConnue = (adr) => { const d = connues && connues[adr] && connues[adr].dec; return Number.isInteger(d) && d >= 0 && d <= 36 ? d : null; };
+  /* THE guard: a stock is offered only when its currencyAllowed was READ true now; not read (null) is never « allowed » */
+  const admisLu = (i) => lus[bases.length + i] === true;
+  const aLire = candidats.filter((c, i) => admisLu(i) && decConnue(c.adr) === null);
+  const decs = await lireParLots(aLire, (c) => lireDecimales({ rpc, jeton: c.adr }), opts);
+  const decDe = new Map(aLire.map((c, i) => [c.adr, decs[i]]));
+  candidats.forEach((c, i) => {
+    if (lus[bases.length + i] === false) return;
+    if (!admisLu(i)) { nonLues.push(c.sym); nonLuesAdr.push(c.adr); return; }
+    const dec = decConnue(c.adr) !== null ? decConnue(c.adr) : decDe.get(c.adr);
+    if (dec === null || dec === undefined) { nonLues.push(c.sym); nonLuesAdr.push(c.adr); return; }
+    devises[c.adr] = Object.freeze({ sym: c.sym, dec });
+    admises[c.adr] = devises[c.adr];
+  });
+  return { devises, admises, nonLues, nonLuesAdr };
+}
+/** What the app OFFERS after a re-read (pure). `avant` = the admitted set before, `lu` = lireDevisesSkin's answer:
+ *  - a currency read true now is offered;
+ *  - one read true BEFORE whose read just FAILED (in lu.nonLuesAdr) stays offered (a 429 never drops it);
+ *  - one read FALSE now is dropped (the owner's switch); one never read true is never offered. */
+export function garderAdmises(avant, lu) {
+  const admises = { ...((lu && lu.admises) || {}) };
+  const rates = new Set(((lu && lu.nonLuesAdr) || []).map(bas));
+  for (const [adr, dv] of Object.entries(avant || {})) if (!admises[adr] && rates.has(bas(adr))) admises[adr] = dv;
+  return admises;
+}
+/** The owner's batch (pure): setCurrency(stock, true) for EVERY candidate read FALSE, in candidate order; a candidate read true or not
+ *  read is never in it. `admissions` = lireAdmissionsSkin's array for `candidats`. Rend { stocks: [{ sym, adr }], calls: [...] }. */
+export function lotAdmettre(candidats, admissions) {
+  const stocks = (candidats || []).filter((c, i) => admissions && admissions[i] === false);
+  return { stocks, calls: stocks.map((c) => appelAdmettre(c.adr)) };
 }
 /** Un montant TAPE (« 2 », « 0.015 ») -> unites brutes. Strict : jamais de flottant, plus de decimales que la devise = refus (pas d arrondi). */
 export function montantVersBrut(texte, dec) {

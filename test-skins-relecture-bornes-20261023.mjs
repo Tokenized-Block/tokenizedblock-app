@@ -254,7 +254,8 @@ vu(/const bcDevisesOffertes = \(\) => bc\.devisesSkinAdmises \|\| \{\};/.test(ht
 /* 2026-11-19 (Grok: a failed re-read emptied the list and stuck Sell): the admitted set = what this read says true (d.admises) PLUS a
    currency already read true before whose read just FAILED (in d.nonLues); a read that says false drops it; never one never read true. */
 { const f = fonction('async function bcLireDevisesSkin(');
-  vu(/admises = \{ \.\.\.d\.admises \}/.test(f) && /if \(!admises\[adr\] && d\.nonLues\.includes\(dv\.sym\)\) admises\[adr\] = dv;/.test(f) && /bc\.devisesSkinAdmises = admises;/.test(f) && /const avant = Object\.assign\(\{\}, bc\.devisesSkinAdmises\)/.test(f),
+  /* 2026-11-19: the rule moved, unchanged, into blockskins.js garderAdmises (pure, RUN with mutants in test-skins-devises-lots-20261119) */
+  vu(/const admises = garderAdmises\(bc\.devisesSkinAdmises, d\);/.test(f) && /bc\.devisesSkinAdmises = admises;/.test(f) && /lireDevisesSkin\(\{ rpc, connues: bc\.devisesSkin \}\)/.test(f),
     'B10c les devises admises viennent de lireDevisesSkin (currencyAllowed lu) ; une relecture ratee ne retire pas une devise deja lue admise'); }
 vu(/\(stock\)/.test(form), 'B10d une action tokenisee est dite « (stock) » dans le choix de devise');
 
@@ -281,9 +282,11 @@ if (!process.env.TB_RB_SANS_MUTANTS) {
     ['skm', 'montant tape sous le minimum accepte', 'if (montant < min) return', 'if (false) return'],
     ['skm', 'devise du brain non verifiee', 'if (devise != null && bas(frais.devise) !== bas(devise))', 'if (false)'],
     ['skm', 'devise de l annonce non verifiee', 'if (bas(frais.devise) !== bas(montre.devise))', 'if (false)'],
-    ['bsk', 'ETH/USDC admis sans lecture', 'if (oui === true) admises[adr] = d; else if (oui === null) nonLues.push(d.sym);', 'admises[adr] = d;'],
-    ['bsk', 'decodage laxiste de currencyAllowed', "if (!/^0x[0-9a-f]{64}$/i.test(brut)) return null;", ''],
-    ['bsk', 'action non lue proposee', "if (oui !== true) { nonLues.push(c.sym); continue; }", ''],
+    /* 2026-11-19: the same three guards, in the batched lireDevisesSkin */
+    ['bsk', 'ETH/USDC admis sans lecture', 'if (lus[i] === true) admises[adr] = d; else if (lus[i] !== false) { nonLues.push(d.sym); nonLuesAdr.push(adr); }', 'admises[adr] = d;'],
+    ['bsk', 'decodage laxiste de currencyAllowed', "if (!/^0x[0-9a-f]{64}$/i.test(brut)) return null;\n    const v = BigInt(brut);", 'const v = BigInt(brut);'],
+    ['bsk', 'action non lue proposee', 'const admisLu = (i) => lus[bases.length + i] === true;', 'const admisLu = (i) => lus[bases.length + i] !== false;'],
+    ['app', 'une relecture ratee retire une devise admise', 'const admises = garderAdmises(bc.devisesSkinAdmises, d);', 'const admises = { ...d.admises };'],
   ];
   const lancer = (env) => spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, TB_RB_SANS_MUTANTS: '1', ...env }, encoding: 'utf8' });
   const fSkm = path.join(tmp, 'skins-marche.js'), fBsk = path.join(tmp, 'blockskins.js'), fApp = path.join(tmp, 'app.html');

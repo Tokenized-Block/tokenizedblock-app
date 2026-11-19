@@ -115,8 +115,19 @@ vu(pr && pr.genre === 'REGLER' && pr.skin.tokenId === 9n, 'une enchere FINIE gag
 vu(S.propositionSkin({ skins: [fixeEth(6, 10n ** 15n)], moi: null, block: B, maintenant: T, achat: true, devise: S.ETH, parTrade: 1n, reste: 1n }) === null, 'sans compte : rien');
 /* LES ACTIONS COMME DEVISE (Phil, 2026-10-11 : « les 9 plus profondes ») : jamais affichees sans currencyAllowed LU a vrai */
 const { ACTIONS_COINBASE } = await import('./paires.js');
-vu(S.SKIN_ACTIONS_CANDIDATES.length === 9 && S.SKIN_ACTIONS_CANDIDATES.every((c) => ACTIONS_COINBASE.some((x) => x.symbole === c.sym && x.adr.toLowerCase() === c.adr))
-  && JSON.stringify(S.SKIN_ACTIONS_CANDIDATES.map((c) => c.sym)) === JSON.stringify(['NVDAc', 'AMZNc', 'AAPLc', 'GOOGLc', 'TSLAc', 'METAc', 'MSFTc', 'MSTRc', 'SPCXc']), 'les 9 candidates = celles de paires.js, dans l ordre choisi');
+/* 2026-11-19 (the owner: more stocks as skin currencies) — THE NEW RULE: the candidates = the registry stocks (ACTIONS_COINBASE) read with
+ *   totalSupply > 0 on Base (block 59 454 847: 61 of 76), never a DISPLAY_ONLY_STOCKS entry; the first 9 stay Phil's 2026-10-11 choice,
+ *   in his order (SKIN_ACTIONS_PREMIERES, still the Duels' list). The supply itself is re-measured by sonde-skins-devises-supply-20261119.mjs. */
+const { DISPLAY_ONLY_STOCKS } = await import('./paires.js');
+const NEUF = ['NVDAc', 'AMZNc', 'AAPLc', 'GOOGLc', 'TSLAc', 'METAc', 'MSFTc', 'MSTRc', 'SPCXc'];
+const ZERO_UNITS = ['AEOc', 'BYNDc', 'CIFRc', 'CLSKc', 'HUTc', 'KSSc', 'LCIDc', 'MARAc', 'OPENc', 'RIOTc', 'USDEc', 'VVVc', 'WULFc', 'WWc', 'XYZc'];
+vu(S.SKIN_ACTIONS_CANDIDATES.every((c) => ACTIONS_COINBASE.some((x) => x.symbole === c.sym && x.adr.toLowerCase() === c.adr))
+  && new Set(S.SKIN_ACTIONS_CANDIDATES.map((c) => c.adr)).size === S.SKIN_ACTIONS_CANDIDATES.length, 'every candidate = a paires.js stock, its address from there, no duplicate');
+vu(S.SKIN_ACTIONS_CANDIDATES.length === ACTIONS_COINBASE.length - ZERO_UNITS.length && ZERO_UNITS.every((s) => !S.SKIN_ACTIONS_CANDIDATES.some((c) => c.sym === s))
+  && ZERO_UNITS.every((s) => ACTIONS_COINBASE.some((x) => x.symbole === s)), 'candidates = the registry minus the ' + ZERO_UNITS.length + ' stocks read at supply 0 (' + S.SKIN_ACTIONS_CANDIDATES.length + ')');
+vu(S.SKIN_ACTIONS_CANDIDATES.every((c) => !DISPLAY_ONLY_STOCKS.some((d) => d.adr.toLowerCase() === c.adr)), 'no display-only stock (supply 0) is a candidate');
+vu(JSON.stringify(S.SKIN_ACTIONS_CANDIDATES.slice(0, 9).map((c) => c.sym)) === JSON.stringify(NEUF) && JSON.stringify(S.SKIN_ACTIONS_PREMIERES.map((c) => c.sym)) === JSON.stringify(NEUF),
+  'the first 9 = Phil\'s choice of 2026-10-11, in his order (SKIN_ACTIONS_PREMIERES)');
 const adm = S.appelAdmettre(S.SKIN_ACTIONS_CANDIDATES[0].adr);
 vu(adm.to === S.BLOCKSKINS && adm.value === '0x0' && adm.data === '0x' + selecteur('setCurrency(address,bool)') + S.SKIN_ACTIONS_CANDIDATES[0].adr.slice(2).padStart(64, '0') + '1'.padStart(64, '0'), 'setCurrency(action, true) mal encode');
 const parSym = (s) => S.SKIN_ACTIONS_CANDIDATES.find((c) => c.sym === s);
