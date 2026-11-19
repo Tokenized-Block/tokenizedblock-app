@@ -320,7 +320,8 @@ for (const [k, s] of Object.entries(SCENARIOS)) { const r = await s(BLOC); vu(r.
 const MUTANTS = [
   ['D1', 'le lot reprend tous les spins reglables (le defaut 1)', "envoyes = p.lignes.filter((l) => l.decision === 'LOT');", "envoyes = p.lignes.filter((l) => l.etat === 'REGLABLE');"],
   ['D1', 'avant la signature, les spins laisses hors du lot ne sont pas dits', 'slotsListe([...envoyes, ...laisses].map(', 'slotsListe([...envoyes].map('],
-  ['D1', 'apres le recu, le manque des spins laisses n est pas dit', '...laisses.map((l) => Slots.phraseAvant(l))].join', '].join'],
+/* 2026-11-19 (BlockSlotsV3 wired): same mutant, its line now carries the V3 unit / parts argument */
+  ['D1', 'apres le recu, le manque des spins laisses n est pas dit', '...laisses.map((l) => Slots.phraseAvant(l, fmtA, uniteA))].join', '].join'],
   ['D1', 'la liste ne montre que le dernier spin', 'const lignes = slotsLignes(plan);', 'const lignes = slotsLignes(plan).slice(-1);'],
   ['D1', 'le bouton Settle compte les spins que le pot ne couvre pas', "const lot = plan.lignes.filter((l) => l.decision === 'LOT');", "const lot = plan.lignes.filter((l) => l.etat === 'REGLABLE');"],
   ['D1b', 'Accept sans le minimum vu', 'plan = Slots.planAccepter({ contrat, spinId: l.id, minimum: l.paie });', 'plan = Slots.planAccepter({ contrat, spinId: l.id, minimum: 0n });'],

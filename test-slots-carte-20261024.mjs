@@ -194,7 +194,8 @@ const MUTANTS = [
   ['S0', 'statut 0 clot le spin (0f9d8ec)', '    if (st === 0) st = null;\n', ''],
   ['S0', 'un spin non lu n est jamais relu (pas de minuteur)', "  if (nonLus || plan.lignes.some((l) => l.decision !== 'PERDU'))", "  if (plan.lignes.some((l) => l.decision !== 'PERDU'))"],
   ['CACHE', 'la marge du cache ignoree', '  const marge = Slots.margeEnvoi(msB);', '  const marge = 1;'],
-  ['CACHE', 'la vue ne garde pas la marge (le clic replanifie sans)', 'slotsCfg.vue = { spins, pot, table, tete, marge, nonLus };', 'slotsCfg.vue = { spins, pot, table, tete, nonLus };'],
+/* 2026-11-19 (BlockSlotsV3 wired): same mutant, its line now carries the V3 unit / parts argument */
+  ['CACHE', 'la vue ne garde pas la marge (le clic replanifie sans)', 'slotsCfg.vue = { spins, pot, table, tete, marge, nonLus, parts: v3 };', 'slotsCfg.vue = { spins, pot, table, tete, nonLus, parts: v3 };'],
   ['FIN', 'les secondes arrondies a 0', "(sec < 1 ? 'under a second' : 'about ' + Math.round(sec) + ' s')", "('about ' + Math.round(sec) + ' s')"],
 ];
 for (const [s, nom, de, vers] of MUTANTS) {

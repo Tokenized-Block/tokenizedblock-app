@@ -252,7 +252,8 @@ const MUT = [
     "    if (!pj.ok) { $('#slotsEtat').textContent = 'Not rolled: ' + pj.pourquoi + ' Nothing was sent.'; return; }\n    r = await envoyerPaiementJeton(pj, c, dit, av.phrase);"],
   ['JETON', 'le Week pass en jeton ecrit dans la ligne du Roll', "      if (!pj.ok) { dit('No pass bought: ' + pj.pourquoi + ' Nothing was sent.'); return; }", "      if (!pj.ok) { $('#rollsEtat').textContent = 'No pass bought: ' + pj.pourquoi + ' Nothing was sent.'; return; }"],
   ['JETON', 'le Spin en jeton ecrit dans la ligne du Roll', "      if (!pj.ok) { dit(refus + ': ' + pj.pourquoi + ' Nothing was sent.'); return; }", "      if (!pj.ok) { $('#rollsEtat').textContent = refus + ': ' + pj.pourquoi + ' Nothing was sent.'; return; }"],
-  ['JETON', 'le Spin ignore le jeton choisi', "    const jt = quoi === 'spin' ? jetonChoisi() : null;", '    const jt = null;'],
+  /* 2026-11-19: the live Spin reads the token choice unless BlockSlotsV3 is served (USDC through the router only) — same mutant, new line */
+  ['JETON', 'le Spin ignore le jeton choisi', "    const jt = quoi === 'spin' && !v3 ? jetonChoisi() : null;", '    const jt = null;'],
   ['REGLE', 'la regle reste dans le pli avec un wallet', '    if (moi) { if (rangee.previousElementSibling !== rg) rangee.parentNode.insertBefore(rg, rangee); }', '    if (moi) { /* rien */ }'],
 ];
 let tues = 0;

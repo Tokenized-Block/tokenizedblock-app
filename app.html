@@ -4483,6 +4483,8 @@ details[open] > summary::before{transform:rotate(90deg)}
               <label class="note" id="payerLab" for="payerJeton" hidden>Pay with</label>
               <select id="payerJeton" hidden></select>
               <span class="note" id="payerSeul">Pay with: USDC</span>
+              <!-- 2026-11-19: BlockSlotsV3 only (hidden otherwise): the spin's USDC buys TBLOCK through the payment router -->
+              <span class="note" id="slotsPayeV3" hidden></span>
               <p class="note" id="payerNote" hidden></p>
               <!-- 2026-10-25 (Phil : « on ne peut payer qu en USDC et NVDAc ; le reste possible n est pas montre ») : TOUTE la liste
                    misable, repliee. Chaque jeton qui n est PAS une option ouverte du selecteur y est grise, jamais choisissable (ce n est
@@ -4525,6 +4527,13 @@ details[open] > summary::before{transform:rotate(90deg)}
             <table class="slotsTable" id="slotsTable"><thead><tr><th>Points</th><th>Chance</th><th>Prize (USDC)</th><th>Pays now</th></tr></thead><tbody></tbody></table>
             <p class="note" id="slotsTableNote" style="margin:4px 0 0"></p>
             <p class="note" id="slotsPayer" style="margin:6px 0 0"></p>
+            <!-- 2026-11-19: BlockSlotsV3 only (hidden otherwise): anyone adds TBLOCK to the pot, no way back (fund) -->
+            <div class="jourEtapes" id="slotsFondsV3" hidden>
+              <label class="note" for="slotsFondsMontant">Add TBLOCK to the pot</label>
+              <input id="slotsFondsMontant" inputmode="decimal" autocomplete="off" placeholder="TBLOCK amount" style="max-width:9em">
+              <button type="button" class="bouton" id="slotsFondsBouton" hidden>Add to the pot</button>
+              <p class="note" id="slotsFondsEtat" style="margin:4px 0 0"></p>
+            </div>
           </details>
         </div>
       </div>
@@ -5245,6 +5254,9 @@ import * as DuelsV2 from './duels-v2-plan.js';
 let Duels = DuelsV1;
 /* 2026-10-23 : les slots (BlockSlots) — encodeurs purs, faces, points, loi exacte ; le contrat vient de /api/slots, sinon rien ne se montre */
 import * as Slots from './slots-plan.js';
+/* 2026-11-19 (owner-approved): BlockSlotsV3, the slots paid through the TBLOCK payment router — used ONLY when /api/slots serves version 3
+ *   (the server serves it once its record exists AND its code and rules were read on chain); otherwise the card is the live Spin, unchanged */
+import * as SV3 from './slots-v3-pay.js';
 /* 2026-10-24 : « Pay with » — payer un jeu avec un jeton profond (swap exact-output en USDC, puis les appels du jeu inchanges) */
 import { CANDIDATS_CL as MISABLES_CANDIDATS, coterMisable, planPayerEnJeton, usdcAViser, besoinDuJeu, tailleCouvrante as tailleMisable, WETH as WETH_BASE_ADR } from './misables.js';
 /* 2026-10-28 (Phil) : UNIT, UNE option de plus (UNIT -> ETH -> USDC, un lot atomique) — la ligne servie a la forme des autres ; au clic, un
@@ -6024,7 +6036,8 @@ async function envoyerUnParUn(appels, c) {
    *   jamais regles. Chaque hash CONFIRME est garde (hashes), y compris ceux d avant un echec (ils sont sur la chaine). */
   let dernier = null; const hashes = [];
   for (const a of appels) {
-    try { dernier = await envoyerDepuisWallet({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte: c, to: a.to, data: a.data, value: a.value || '0x0' }); }
+    /* 2026-11-19: a call may carry margeGazBps (a BlockSlotsV3 router pay(): +30 %, slots-v3-pay.js MARGE_GAZ_PAY_BPS); others keep +25 % */
+    try { dernier = await envoyerDepuisWallet({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte: c, to: a.to, data: a.data, value: a.value || '0x0', margeGazBps: a.margeGazBps ?? null }); }
     catch (err) { return { etat: 'ECHEC_ENVOI', pourquoi: String((err && err.message) || err), hashes }; }
     if (dernier && dernier.etat === 'CONFIRME' && dernier.hash) hashes.push(dernier.hash);
     if (!dernier || dernier.etat !== 'CONFIRME') return { ...(dernier || { etat: 'ECHEC_ENVOI', pourquoi: 'no answer' }), hashes };
@@ -6117,7 +6130,7 @@ async function lireSoldesPayer(moi) {
 function payerActions(c) {
   const a = [];
   if (rollsCfg && c) a.push({ nom: 'Roll', usdc: BigInt(rollsCfg.prixRoll) }, { nom: 'Auto-roll ×5', usdc: BigInt(rollsCfg.prixRoll) * 5n }, { nom: 'Week pass', usdc: BigInt(rollsCfg.prixPass) });
-  try { if (c && slotsCfg.j && slotsContrat(slotsCfg.j)) a.push({ nom: 'Spin', usdc: BigInt(slotsCfg.j.prixSpin) }); } catch (_) { /* slots non lus */ }
+  try { if (c && slotsCfg.j && slotsContrat(slotsCfg.j) && slotsCfg.j.version !== 3) a.push({ nom: 'Spin', usdc: BigInt(slotsCfg.j.prixSpin) }); } catch (_) { /* slots non lus */ }
   return a;
 }
 /* le jeton choisi (sa ligne servie), ou null = USDC */
@@ -8777,6 +8790,25 @@ const slotsCfg = { j: null, lu: 0, enVol: null, enCours: false, dernier: null, d
   fermes: new Map(), ailleurs: null, poseVu: null };
 const SLOTS_TRAITS = ['colour', 'orbit', 'facet', 'material', 'ornament'];
 const slotsContrat = (j) => (j && j.ok && /^0x[0-9a-f]{40}$/.test(String(j.contrat || '').toLowerCase()) ? String(j.contrat).toLowerCase() : null);
+/* ══ 2026-11-19 (owner-approved): BlockSlotsV3 — /api/slots version 3 = the router slots: a spin is 0.50 USDC paid THROUGH the TBLOCK payment
+ *   router (its dev part in USDC, the rest BUYS TBLOCK: part stays in the pot, the rest goes to the holders vault), the pot is TBLOCK, a
+ *   win is a SHARE of the pot (shareBps by points), never "short", no Accept. Without version 3 every line below is the live Spin's, unchanged. */
+const slotsV3 = (j = slotsCfg.j) => !!(j && j.ok && j.version === 3 && Array.isArray(j.shareBps) && j.shareBps.length === 16);
+const slotsFmt = (x) => (slotsV3() ? SV3.tblockTexte(x) : Slots.usdcPrecis(x));
+const slotsUnite = () => (slotsV3() ? 'TBLOCK' : 'USDC');
+/* the V3 record as slots-v3-pay.js reads it, BUILT from /api/slots (served only once read on chain) — never typed here */
+const slotsRecV3 = (j) => ({ game: slotsContrat(j), spinPrice: String(j.prixSpin), devBps: Number(j.devBps), potShareBps: Number(j.potShareBps), shareBps: j.shareBps.map(String), bloc: Number(j.bloc) });
+/* a MEASURED TBLOCK price (USD, read from the pool at the chain head by /api/tblock/hold), at most once a minute; null = no estimate is said */
+const slotsPrixTb = { usd: null, a: 0 };
+async function prixTblockSlots() {
+  if (Date.now() - slotsPrixTb.a < 60000) return slotsPrixTb.usd;
+  slotsPrixTb.a = Date.now();
+  try { const h = await fetch('/api/tblock/hold', { cache: 'no-store', signal: AbortSignal.timeout(20000) }).then((x) => x.json()); const v = h && h.ok ? Number(h.priceNow) : NaN; slotsPrixTb.usd = Number.isFinite(v) && v > 0 ? v : null; }
+  catch (_) { slotsPrixTb.usd = null; }
+  return slotsPrixTb.usd;
+}
+/* a TBLOCK amount with its unit, and a USD estimate only when a measured price was read */
+const tbSlots = (x, usd = slotsPrixTb.usd) => { const e = SV3.usdEstime(x, usd); return SV3.tblockTexte(x) + ' TBLOCK' + (e ? (e.startsWith('$') ? ' (about ' + e + ')' : ' (' + e + ')') : ''); };
 async function lireSlotsServis(force = false) {
   const ttl = slotsCfg.j && !slotsContrat(slotsCfg.j) ? 120000 : 30000;
   if (!force && slotsCfg.j && Date.now() - slotsCfg.lu < ttl) return slotsCfg.j;
@@ -8815,6 +8847,7 @@ function peindreFacesSlots(hashes, spinId, t = null) {
 }
 /* D1 (verdict 2026-10-23) : la table dit le prix de la table ET ce qu il paie MAINTENANT (min(prix, pot)) ; repeinte quand le pot change */
 function remplirTableSlots(j, pot) {
+  if (slotsV3(j)) { remplirTableSlotsV3(j, pot); return; }
   const corps = $('#slotsTable tbody'), note = $('#slotsTableNote');
   if (!corps) return;
   const cle = String(pot);
@@ -8833,6 +8866,52 @@ function remplirTableSlots(j, pot) {
     + ' Settle pays a prize only in full: when the pot holds less than a spin\'s prize, Settle leaves that spin out and says how much is missing. Only you can accept less — what the pot holds, for that one spin — or you can wait for the pot to grow until its window closes.'
     + ' After you spin, the panel under Spin follows that spin to its result and shows the next step with its button.';
   slotsCfg.table = cle;
+}
+/* 2026-11-19 (V3): the table says each SHARE of the pot and what it wins at the pot read now (gainMaintenant), TBLOCK */
+function remplirTableSlotsV3(j, pot) {
+  const corps = $('#slotsTable tbody'), note = $('#slotsTableNote');
+  if (!corps) return;
+  const cle = 'v3:' + String(pot) + ':' + String(slotsPrixTb.usd);
+  if (slotsCfg.table === cle) return;
+  try { const th = document.querySelectorAll('#slotsTable thead th'); ['Points', 'Chance', 'Share of the pot', 'Wins now'].forEach((t, i) => { if (th[i]) th[i].textContent = t; }); } catch (_) { /* hors de la page (banc) */ }
+  const { num, den } = Slots.distributionExacte();
+  const chance = (v) => { if (v === 0n) return 'impossible'; const x = Number((v * 10n ** 12n) / den) / 1e12; return x >= 0.001 ? (x * 100).toFixed(2) + '%' : '1 in ' + Math.round(1 / x).toLocaleString('en-US'); };
+  corps.textContent = '';
+  num.forEach((v, k) => {
+    const g = SV3.gainMaintenant(pot, k, j.shareBps);
+    const tr = document.createElement('tr');
+    for (const t of [String(k), chance(v), SV3.partTexte(j.shareBps[k]), g === null ? 'not read' : SV3.tblockTexte(g) + ' TBLOCK']) { const td = document.createElement('td'); td.textContent = t; tr.append(td); }
+    corps.append(tr);
+  });
+  if (note) note.textContent = 'A win is a share of the pot as it is when the spin is settled' + (pot === null ? ' (the pot was not read just now).' : ': "Wins now" is that share of the ' + tbSlots(pot) + ' in the pot now.')
+    + ' Spins settled before yours, by anyone, take their share first, so the amount moves; a share never asks for more than the pot holds, so a win is always paid.'
+    + ' After you spin, the panel under Spin follows that spin to its result and shows the next step with its button.';
+  slotsCfg.table = cle;
+}
+/* 2026-11-19 (V3): the rule, the fold and the tile — every figure read from /api/slots (the record read on chain) or computed from it */
+function peindreTextesSlotsV3(j, pot, prix, reg, fenetreTxt) {
+  const rec = slotsRecV3(j), dev = (prix * BigInt(j.devBps)) / 10000n, ach = prix - dev, partPot = Number(j.potShareBps) / 100;
+  const haut = BigInt(j.shareBps[15]), ev = j.esperancePart || {};
+  jb('jbSlots', usdcTexte(prix) + ' USDC');
+  jb('jbSlotsTxt', pot === null ? 'three faces · a share of the pot' : 'three faces · up to ' + SV3.tblockTexte(SV3.gainMaintenant(pot, 15, j.shareBps)) + ' TBLOCK now');
+  const rg = $('#slotsRegle'), rgPli = $('#slotsComment'), rgPayer = $('#slotsPayer');
+  if (rg) rg.textContent = 'A spin costs ' + usdcTexte(prix) + ' USDC, paid through the TBLOCK payment router: ' + Slots.usdcPrecis(dev) + ' USDC goes to TokenizedBlock and ' + Slots.usdcPrecis(ach) + ' USDC buys TBLOCK. '
+    + partPot + '% of that TBLOCK stays in the slots pot and ' + (100 - partPot) + '% goes to the holders vault, when you spin, whatever happens next. '
+    + 'A win is a share of the pot, paid in TBLOCK to you by the contract: from 0 to ' + SV3.partTexte(haut) + ' of the pot a spin, never the whole pot. '
+    + 'A spin not settled in time is lost: nothing is returned. Settle within ' + Slots.FENETRE + ' blocks of the first face block — ' + fenetreTxt + '. '
+    + 'The server settles spins automatically when its keeper is on (it is ' + reg + ' right now); anyone can settle, and the prize always goes to the spin\'s player.';
+  const blocsFaces = Array.from({ length: Slots.REELS }, (_, r) => Slots.DELAI_CIBLE + r);
+  const partMoy = /^\d+$/.test(String(ev.partBpsMillioniemes || '')) ? Number(BigInt(ev.partBpsMillioniemes)) / 1e8 : null;
+  if (rgPli) rgPli.textContent = 'Each spin draws three faces from three different blocks: the blocks ' + blocsFaces.slice(0, -1).join(', ') + ' and ' + blocsFaces[blocsFaces.length - 1] + ' blocks after the spin, one face each. For each trait, all three the same scores 3, two the same scores 1. '
+    + 'The points of a spin pick its share of the pot in the table below. '
+    + (Number.isFinite(Number(ev.probGainBps)) ? Slots.pourcentTexte(ev.probGainBps) + '% of spins get a share of the pot; what a share is worth depends on the pot and on the TBLOCK price. ' : '')
+    + (partMoy !== null ? 'On average a settled spin wins ' + partMoy.toFixed(4) + '% of the pot' + (pot === null ? '' : ' — ' + tbSlots((pot * BigInt(ev.partBpsMillioniemes)) / 10000000000n) + ' at the pot read now') + '. ' : '')
+    + 'Points also add up as a running total kept on chain; prizes are paid per spin, points pay nothing on their own.';
+  if (rgPayer) rgPayer.textContent = 'This machine takes USDC only, through the TBLOCK payment router: your wallet approves exactly the spin price to the router, and the router buys the TBLOCK in the same transaction (at least a fresh quote less 1%, or nothing is paid). Prizes are paid in TBLOCK. '
+    + 'The "Pay with" choice still pays the classic roll (its own fold, "Other ways to play: classic roll") and the Week pass.';
+  const pl = $('#slotsPayeV3'); if (pl) { pl.textContent = SV3.textePayerAvec(rec); pl.hidden = false; }
+  const f = $('#slotsFondsV3'), bF = $('#slotsFondsBouton'); if (f) f.hidden = false; if (bF) bF.hidden = false;
+  remplirTableSlots(j, pot);
 }
 const lireUintSlots = async (to, data) => { try { return Slots.lireUint(await rpc('eth_call', [{ to, data }, 'latest'])); } catch (_) { return null; } };
 /* v4 : le temps de bloc MESURE — celui du regleur du serveur s il tourne, sinon deux blocs lus ici (la tete et 1000 blocs plus tot), une
@@ -8887,7 +8966,7 @@ async function lireRegleAilleurs({ contrat, moi, id, t, tete, table, potAvant, a
     const jusqua = Math.min(tete, tt + Slots.FENETRE + Slots.DELAI_CIBLE + 1);
     const logs = await rpc('eth_getLogs', [{ address: contrat, topics: [topicDe(Slots.EV_SETTLED), mot(id), mot(moi)], fromBlock: '0x' + tt.toString(16), toBlock: '0x' + Math.max(tt, jusqua).toString(16) }]);
     const d = Slots.lireSettledTous(logs, contrat).find((x) => String(x.spinId) === String(id) && x.player === moi);
-    if (d) return { ...r, lu: true, hashes: d.blockHashes, bilan: { id: String(id), issue: 'REGLE_AILLEURS', points: d.points, prix: table[d.points], paie: d.payout, source: 'evenement' } };
+    if (d) return { ...r, lu: true, hashes: d.blockHashes, bilan: { id: String(id), issue: 'REGLE_AILLEURS', points: d.points, ...(slotsV3() ? { part: table[d.points] } : { prix: table[d.points] }), paie: d.payout, source: 'evenement' } };
   } catch (_) { /* recalcule ci-dessous */ }
   if (r.bilan && r.bilan.source === 'calcul') return r;
   const h = await hashesSlots(tt);
@@ -8895,6 +8974,8 @@ async function lireRegleAilleurs({ contrat, moi, id, t, tete, table, potAvant, a
   /* ⛔ 2026-10-25 (revue adverse, defaut confirme) : acceptCapped (le joueur seul, BlockSlots.sol:254) regle aussi en statut 2 avec MOINS
    *   que le prix : un montant recalcule n est JAMAIS dit paye. Points et prix de la table, oui ; « the amount paid was not read ». */
   const points = Slots.points(Slots.facesDuSpin(h, id)), prix = table[points];
+  /* 2026-11-19 (V3): the table holds shares of the pot — the share is said, never as a prize */
+  if (slotsV3()) return { ...r, hashes: h, bilan: { id: String(id), issue: 'REGLE_AILLEURS', points, part: prix, source: 'calcul' } };
   return { ...r, hashes: h, bilan: { id: String(id), issue: 'REGLE_AILLEURS', points, prix, source: 'calcul' } };
 }
 /* les spins de ce wallet encore EN ATTENTE : les Spun lus par TRANCHES (la premiere bornee, puis les seuls blocs nouveaux), le statut relu
@@ -8922,14 +9003,14 @@ function slotsListe(lignes) {
   ul.textContent = '';
   for (const l of lignes) { const li = document.createElement('li'); li.textContent = l.texte; if (l.court) li.dataset.court = '1'; ul.append(li); }
 }
-const slotsLignes = (plan) => plan.lignes.map((l) => ({ texte: Slots.phraseAvant(l), court: l.decision === 'COURT' || l.decision === 'PERDU' }));
+const slotsLignes = (plan) => plan.lignes.map((l) => ({ texte: Slots.phraseAvant(l, slotsFmt, slotsUnite()), court: l.decision === 'COURT' || l.decision === 'PERDU' }));
 /* la phrase d etat : le bilan du dernier envoi tant qu il n est pas remplace, sinon un resume du plan */
 function slotsResume(plan) {
   if (!plan.lignes.length) return 'No spin waiting.';
   const p = [];
   if (plan.lot.length) {
     const somme = plan.lignes.filter((l) => l.decision === 'LOT').reduce((s, l) => s + l.paie, 0n);
-    p.push('Settle pays ' + plan.lot.length + ' spin' + (plan.lot.length === 1 ? '' : 's') + ' in full: ' + Slots.usdcPrecis(somme) + ' USDC. Settle within ' + Math.min(...plan.lignes.filter((l) => l.decision === 'LOT').map((l) => l.blocsRestants)) + ' block(s).');
+    p.push('Settle pays ' + plan.lot.length + ' spin' + (plan.lot.length === 1 ? '' : 's') + (plan.parts ? ' at the pot read now: ' : ' in full: ') + slotsFmt(somme) + ' ' + slotsUnite() + '. Settle within ' + Math.min(...plan.lignes.filter((l) => l.decision === 'LOT').map((l) => l.blocsRestants)) + ' block(s).');
   }
   if (plan.courts.length) p.push('The pot is short for ' + plan.courts.length + ' spin' + (plan.courts.length === 1 ? '' : 's') + ': the amount missing is listed for each.');
   /* 2026-10-24 (revue keeper 5) : un spin dont la fenetre du CONTRAT est encore ouverte (fermeDans > 0 : trop tard pour un settle envoye
@@ -8971,7 +9052,9 @@ function peindreReponseSlots(tete = null) {
   const bilan = ici && ici.issue !== 'REGLE_AILLEURS' && ici.issue !== 'NON_LU' ? ici : ailleurs || ici || (ferme && ferme.st === 3 ? { id: sid, issue: 'PERDU' } : null);
   const ms = j && j.regleur && Number(j.regleur.msParBlocMesure) > 0 ? Number(j.regleur.msParBlocMesure) : slotsCfg.msBloc;
   /* 2026-10-25 : le prix du spin (lu de /api/slots, servi depuis la fiche du contrat) — le resultat dit le net */
-  const r = reponseSpin({ moi: !!c && !!vue, suivi: s, plan, tete: t, posees, regleurOn: !!(j && j.regleur && j.regleur.etat === 'ON'), msParBloc: ms, bilan, arret, prixSpin: j && /^\d+$/.test(String(j.prixSpin || '')) ? j.prixSpin : null });
+  const r = reponseSpin({ moi: !!c && !!vue, suivi: s, plan, tete: t, posees, regleurOn: !!(j && j.regleur && j.regleur.etat === 'ON'), msParBloc: ms, bilan, arret, prixSpin: j && /^\d+$/.test(String(j.prixSpin || '')) ? j.prixSpin : null,
+    /* 2026-11-19: V3 prizes are TBLOCK (a share of the pot): the panel says TBLOCK; the USDC net is never computed against them */
+    ...(slotsV3(j) ? { fmt: slotsFmt, unite: 'TBLOCK', prixSpin: null } : {}) });
   ol.innerHTML = etapesHtml(r.etapes);
   suite.hidden = !r.action;
   txt.textContent = r.action ? r.action.texte : '';
@@ -9042,17 +9125,21 @@ async function peindreSlotsUneFois(force = false) {
   /*   ⛔ MESURE au navigateur (375 px) : ouvert aussi quand /api/slots n avait PAS ENCORE repondu (j null) — seulement une fiche LUE sans contrat */
   if (!on && j && typeof j === 'object' && j.ok !== undefined) { const pli = $('#rollPli'); if (pli && !pli.dataset.ouvertSeul) { pli.open = true; pli.dataset.ouvertSeul = '1'; } }
   if (!on) return null;
-  const prix = BigInt(j.prixSpin), table = j.prizes.map((x) => BigInt(x)), part = Number(j.potShareBps);
+  const v3 = slotsV3(j);
+  const prix = BigInt(j.prixSpin), table = (v3 ? j.shareBps : j.prizes).map((x) => BigInt(x)), part = Number(j.potShareBps);
   /* le plus haut prix de la table (5 USDC au plus, le contrat le borne) ; D2 : les chances et la moyenne sont CALCULEES (loi exacte) */
   /* v4 : ev.toDev = la part du dev, prise au spin quoi qu il arrive ; ev.meilleureBrut = ce que rend en moyenne la MEILLEURE strategie
    *   (tout regler : laisser expirer ne rend rien) = l esperance, strictement sous le prix (bestPlayNumerator du contrat) — calcules */
-  const haut = table[table.length - 1], ev = Slots.esperance(table, prix, part);
+  const haut = table[table.length - 1], ev = v3 ? null : Slots.esperance(table, prix, part);
   const pot = await lireUintSlots(contrat, Slots.appelPot());
+  if (v3) await prixTblockSlots();
   /* round 4 : DEGRADE = ON mais sa tete ne bouge plus (slots-regleur.js teteGeleeBlocs) : il n envoie rien — jamais dit « on » */
   const reg = j.regleur && j.regleur.etat === 'ON' ? 'on' : j.regleur && j.regleur.etat === 'DEGRADE' ? 'degraded, sending nothing' : j.regleur && j.regleur.etat === 'ARRETE' ? 'stopped' : 'off';
   const msB = await msBlocSlots(j);
   const fenetreTxt = msB ? 'about ' + Math.round(Slots.secondesFenetre(msB)) + ' s at the block time measured just now (' + Math.round(msB) + ' ms a block)'
     : 'about ' + (Slots.secondesFenetre(2000) / 60).toFixed(1) + ' min at 2-second blocks, about ' + Math.round(Slots.secondesFenetre(200)) + ' s at 200 ms blocks (the block time was not measured just now)';
+  /* 2026-11-19: V3 says its own rule (shares of a TBLOCK pot); the live Spin's lines below are unchanged (not re-indented on purpose) */
+  if (v3) peindreTextesSlotsV3(j, pot, prix, reg, fenetreTxt); else {
   /* D1 : la tuile dit ce que le pot PEUT payer (min(plus haut prix, pot)), pas le prix brut de la table */
   jb('jbSlots', usdcTexte(prix) + ' USDC');
   if (pot === null) jb('jbSlotsTxt', 'three faces · up to ' + usdcTexte(haut) + ', capped by the pot');
@@ -9082,6 +9169,7 @@ async function peindreSlotsUneFois(force = false) {
   if (rgPayer) rgPayer.textContent = 'Paying with a token: "Pay with" next to Spin offers USDC and the tokens from the app\'s list that you hold (only tokens with deep liquidity on a pool this app swaps on). With a token, your wallet first swaps it for the ' + usdcTexte(prix) + ' USDC the spin takes, then pays the spin in USDC; the swap amounts and the app\'s swap fee are shown before you sign. Prizes are always paid in USDC. '
     + 'The same choice pays the classic roll (its own fold, "Other ways to play: classic roll") and the Week pass.';
   remplirTableSlots(j, pot);
+  }
   let c = null; try { c = compte; } catch (_) { c = null; }
   const moi = c ? String(c).toLowerCase() : null;
   if (!moi) { try { rouleauxSuivre(null, 0, null); } catch (_) { /* hors de la page (banc) */ } }
@@ -9093,7 +9181,7 @@ async function peindreSlotsUneFois(force = false) {
   /* 2026-10-24 (revue 3) : un lien froid #game/slots (ou la tuile) tape avant /api/slots : le focus attendu arrive maintenant sur Spin */
   try { jeuReprendreFocus(); } catch (_) { /* hors de la page (banc) */ }
   try { void peindrePayerAvec().catch(() => {}); } catch (_) { /* hors de la page (banc) */ }
-  if (!moi) { bR.hidden = true; bA.hidden = true; slotsCfg.vue = null; slotsCfg.suivi = null; slotsListe([]); etat.textContent = 'Pot ' + (pot === null ? 'not read' : usdcTexte(pot) + ' USDC') + '. A spin costs ' + usdcTexte(prix) + ' USDC.'; mien.textContent = ''; try { peindreReponseSlots(); } catch (_) { /* hors de la page (banc) */ } return null; }
+  if (!moi) { bR.hidden = true; bA.hidden = true; slotsCfg.vue = null; slotsCfg.suivi = null; slotsListe([]); etat.textContent = 'Pot ' + (pot === null ? 'not read' : v3 ? tbSlots(pot) : usdcTexte(pot) + ' USDC') + '. A spin costs ' + usdcTexte(prix) + ' USDC.'; mien.textContent = ''; try { peindreReponseSlots(); } catch (_) { /* hors de la page (banc) */ } return null; }
   /* un autre wallet ou un autre contrat : rien de l ancien n est garde */
   const cle = contrat + ':' + moi;
   if (slotsCfg.cle !== cle) { slotsCfg.cle = cle; slotsCfg.spins = new Map(); slotsCfg.clos = new Set(); slotsCfg.scanne = null; slotsCfg.moi = null; slotsCfg.vue = null; slotsCfg.dernier = null; slotsCfg.dernierFaces = null; slotsCfg.suivi = null; slotsCfg.dernierBilan = null; slotsCfg.fermes = new Map(); slotsCfg.ailleurs = null; slotsCfg.poseVu = null; }
@@ -9105,7 +9193,7 @@ async function peindreSlotsUneFois(force = false) {
     slotsCfg.moi = { pts, gagne };
   }
   const { pts, gagne } = slotsCfg.moi;
-  mien.textContent = 'Your points (a running total, no prize of its own): ' + (pts === null ? 'not read' : pts.toString()) + ' · won ' + (gagne === null ? 'not read' : usdcTexte(gagne) + ' USDC') + ' · pot ' + (pot === null ? 'not read' : usdcTexte(pot) + ' USDC');
+  mien.textContent = 'Your points (a running total, no prize of its own): ' + (pts === null ? 'not read' : pts.toString()) + ' · won ' + (gagne === null ? 'not read' : v3 ? SV3.tblockTexte(gagne) + ' TBLOCK' : usdcTexte(gagne) + ' USDC') + ' · pot ' + (pot === null ? 'not read' : v3 ? tbSlots(pot) : usdcTexte(pot) + ' USDC');
   if (lu === null) { bR.hidden = true; bA.hidden = true; slotsCfg.vue = null; slotsListe([]); etat.textContent = 'Your pending spins could not be read just now.'; return null; }
   /* ⛔ 2026-10-24 (audit) : une tx signee a la tete H tombe au mieux en H + 1, et la tete lue ici peut dater de 4 s (cache) : la marge */
   const marge = Slots.margeEnvoi(msB);
@@ -9119,16 +9207,17 @@ async function peindreSlotsUneFois(force = false) {
   }
   const nonLus = enAttente.length - spins.length;
   /* v3 (defaut 1) : CHAQUE spin, dans l ordre du contrat, le pot baissant spin apres spin ; R2 : le chemin Settle part de CETTE vue */
-  const plan = Slots.planReglement({ spins, pot, table, tete, marge });
+  /* 2026-11-19: V3 (parts: true) — each spin wins pot x its share, in settle order; never short (slots-plan.js planReglement) */
+  const plan = Slots.planReglement({ spins, pot, table, tete, marge, parts: v3 });
   /* 2026-10-24 (revue 3) : le pot lu AVANT ce tour (un spin regle ailleurs entre les deux : son prix recalcule se compare a lui) */
   const potAvant = slotsCfg.vue ? slotsCfg.vue.pot : null;
-  slotsCfg.vue = { spins, pot, table, tete, marge, nonLus };
+  slotsCfg.vue = { spins, pot, table, tete, marge, nonLus, parts: v3 };
   const lot = plan.lignes.filter((l) => l.decision === 'LOT');
   bR.hidden = lot.length === 0;
   /* ⛔ 2026-10-25 (test live : « Settle spin #2 · 0.00 USDC » a cote de « Nothing to do: no prize ») : un lot qui ne paie RIEN dit ce que fait
    *   le bouton (il enregistre les points), jamais « · 0.00 USDC » ; la phrase du panneau (reponse-spin.js, SANS_PRIX) dit la meme chose */
   const sommeLot = lot.reduce((s, l) => s + l.paie, 0n);
-  if (lot.length) bR.textContent = sommeLot > 0n ? 'Settle ' + (lot.length === 1 ? 'spin #' + lot[0].id : lot.length + ' spins') + ' · ' + Slots.usdcPrecis(sommeLot) + ' USDC' : 'Record ' + (lot.length === 1 ? 'spin #' + lot[0].id + '\'s' : lot.length + ' spins\'') + ' points (no prize)';
+  if (lot.length) bR.textContent = sommeLot > 0n ? 'Settle ' + (lot.length === 1 ? 'spin #' + lot[0].id : lot.length + ' spins') + ' · ' + slotsFmt(sommeLot) + ' ' + slotsUnite() : 'Record ' + (lot.length === 1 ? 'spin #' + lot[0].id + '\'s' : lot.length + ' spins\'') + ' points (no prize)';
   /* Accept : seulement quand aucun spin n est payable en entier (sinon le montant dependrait de l ordre des deux envois) ; le montant affiche
    *   est alors EXACTEMENT min(prix, pot lu), et c est le minimum signe */
   const court = plan.lot.length ? null : plan.courts.find((l) => l.paie > 0n) || null;
@@ -9183,6 +9272,42 @@ async function peindreSlotsUneFois(force = false) {
   if (nonLus || plan.lignes.some((l) => l.decision !== 'PERDU')) slotsCfg.minuteur = setTimeout(() => { void slotsTic(); }, 3000);
   return { contrat, plan };
 }
+/* 2026-11-19 (V3): ONE spin through the router — approve EXACTLY the price to the router, then ROUTER.pay(game, price, minOut, deadline, "")
+ *   with minOut = a FRESH quote of the USDC the router swaps, less 1 %, never under the router's own floor (read now); the deadline from the
+ *   chain's clock; the pay() carries +30 % gas headroom (slots-v3-pay.js). Not ready = a sentence, nothing asked. */
+async function planSpinV3(j, dit) {
+  const rec = slotsRecV3(j), prix = BigInt(j.prixSpin);
+  const spend = EP.usdcEchange(prix, rec.devBps), dev = prix - spend;
+  let q = null; try { q = await fetch('/api/tblock/devis-routeur?montant=' + spend.toString(), { cache: 'no-store', signal: AbortSignal.timeout(30000) }).then((x) => x.json()); } catch (_) { q = null; }
+  let plancher = null; try { plancher = EP.word(await rpc('eth_call', [EP.VIEW.minOutFloor(spend), 'latest'])); } catch (_) { plancher = null; }
+  if (!q || !q.ok || plancher === null) { dit('Not spun: the TBLOCK quote could not be read just now. Nothing was asked.'); return null; }
+  let t0 = Math.floor(Date.now() / 1000);
+  try { const b = await rpc('eth_getBlockByNumber', ['latest', false]); const ts = b && b.timestamp ? Number(BigInt(b.timestamp)) : 0; if (ts > t0) t0 = ts; } catch (_) { /* the device clock */ }
+  const r = SV3.payBatchSlotsV3({ d: rec, n: 1, devis: q.devis, plancher, maintenantSec: t0 });
+  if (!r.ok) { dit('Not spun: ' + r.why + '. Nothing was asked.'); return null; }
+  const { toPot } = SV3.partageSpin(r.minOut, rec.potShareBps);
+  dit('A spin costs ' + usdcTexte(prix) + ' USDC: ' + Slots.usdcPrecis(dev) + ' USDC to TokenizedBlock, ' + Slots.usdcPrecis(spend) + ' USDC buys at least ' + SV3.tblockTexte(r.minOut) + ' TBLOCK (a fresh quote less 1%): at least '
+    + SV3.tblockTexte(toPot) + ' to the slots pot, the rest to the holders vault. If the pools move more than that before you sign, nothing is paid. Confirm in your wallet…');
+  return { etat: 'PRET', appels: [{ ...r.appels[0], quoi: 'allow the TBLOCK payment router to take exactly ' + usdcTexte(prix) + ' USDC' }, ...r.appels.slice(1).map((a) => ({ ...a, quoi: 'pay the spin through the router: your USDC buys TBLOCK' }))] };
+}
+/* 2026-11-19 (V3): add TBLOCK to the pot (anyone, no way back) — approve EXACTLY the amount to the game, then fund(amount) */
+async function slotsFonds() {
+  const j = slotsCfg.j, e = $('#slotsFondsEtat'), dit = (t) => { if (e) e.textContent = t; };
+  if (!slotsV3(j) || slotsCfg.enCours) return;
+  let c = null; try { c = compte; } catch (_) { c = null; }
+  if (!c) { dit('Connect a wallet first. Nothing was asked.'); return; }
+  const txt = String(($('#slotsFondsMontant') || {}).value || '').trim();
+  if (!/^\d{1,12}(\.\d{1,18})?$/.test(txt)) { dit('Type a TBLOCK amount, like 100 or 12.5. Nothing was asked.'); return; }
+  const [ent, frac = ''] = txt.split('.'), brut = BigInt(ent) * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18));
+  const p = SV3.planFundTblock({ d: slotsRecV3(j), montant: brut });
+  if (!p.ok) { dit('Not added: ' + p.why + '. Nothing was asked.'); return; }
+  slotsCfg.enCours = true;
+  try {
+    dit('Adding ' + SV3.tblockTexte(brut) + ' TBLOCK to the slots pot: no way back, it can only be won by spins. Confirm in your wallet…');
+    const r = await envoyerAppels(p.appels, c);
+    dit(r && r.etat === 'CONFIRME' ? 'Added: ' + SV3.tblockTexte(brut) + ' TBLOCK is in the slots pot.' : phraseNonConfirme(r, 'Not added'));
+  } finally { slotsCfg.enCours = false; setTimeout(() => { void peindreSlots(true); }, 1500); }
+}
 async function slotsAgir(quoi) {
   const j = slotsCfg.j, contrat = slotsContrat(j), etat = $('#slotsEtat');
   let c = null; try { c = compte; } catch (_) { c = null; }
@@ -9190,13 +9315,16 @@ async function slotsAgir(quoi) {
   if (contrat && !c && quoi === 'spin') { await connecterPourSpin(); return; }
   if (!contrat || !c || slotsCfg.enCours) return;
   const moi = String(c).toLowerCase(), dit = (t) => { etat.textContent = t; };
+  /* 2026-11-19: V3 read from the served answer here (benches run slotsAgir alone); its amounts in TBLOCK, the live Spin's in USDC */
+  const v3 = !!(j && j.ok && j.version === 3), fmtA = v3 ? SV3.tblockTexte : Slots.usdcPrecis, uniteA = v3 ? 'TBLOCK' : 'USDC';
   const BOUTONS = ['#slotsSpin', '#slotsRegler', '#slotsAccepter'];
   slotsCfg.enCours = true; BOUTONS.forEach((s) => { const b = $(s); if (b) b.disabled = true; });
   try {
     let plan;
     let envoyes = [], laisses = [];
     const vue = slotsCfg.vue;
-    if (quoi === 'spin') plan = Slots.planSpin({ contrat, usdc: USDC_BASE, spinPrice: BigInt(j.prixSpin) });
+    if (quoi === 'spin' && v3) { plan = await planSpinV3(j, dit); if (!plan) return; }
+    else if (quoi === 'spin') plan = Slots.planSpin({ contrat, usdc: USDC_BASE, spinPrice: BigInt(j.prixSpin) });
     else {
       /* SETTLE / ACCEPT (R2, verdict 2026-10-23) : la fenetre peut ne durer que ~51 s (Denim). AUCUN repeint ici (getLogs, blocs,
        *   statuts, pot) avant la signature : les spins, leurs faces et le pot viennent de la derniere lecture de la carte (slotsCfg.vue) ;
@@ -9209,7 +9337,7 @@ async function slotsAgir(quoi) {
       if (quoi === 'settle') {
         envoyes = p.lignes.filter((l) => l.decision === 'LOT');
         laisses = p.lignes.filter((l) => l.decision === 'COURT');
-        if (!envoyes.length) { dit('Nothing pays in full right now — nothing was asked.'); return; }
+        if (!envoyes.length) { dit(vue.parts ? 'No spin can be settled right now — nothing was asked.' : 'Nothing pays in full right now — nothing was asked.'); return; }
         plan = Slots.planSettleMany({ contrat, spinIds: envoyes.map((l) => l.id) });
       } else {
         const l = p.lot.length ? null : p.courts.find((x) => x.paie > 0n);
@@ -9219,7 +9347,7 @@ async function slotsAgir(quoi) {
       }
       if (plan.etat === 'PRET') {
         /* AVANT la signature : chaque spin envoye ET chaque spin laisse hors du lot, avec ce qu il paie et ce qui manque */
-        slotsListe([...envoyes, ...laisses].map((l) => ({ texte: Slots.phraseAvant(l), court: l.decision === 'COURT' })));
+        slotsListe([...envoyes, ...laisses].map((l) => ({ texte: Slots.phraseAvant(l, fmtA, uniteA), court: l.decision === 'COURT' })));
         const reste = Math.min(...envoyes.map((x) => x.blocsRestants));
         const msB = slotsCfg.msBloc || (j.regleur && Number(j.regleur.msParBlocMesure) > 0 ? Number(j.regleur.msParBlocMesure) : null);
         const sec = (Slots.secondesFenetre(msB || 200) * reste) / Slots.FENETRE;
@@ -9229,7 +9357,8 @@ async function slotsAgir(quoi) {
     const refus = quoi === 'spin' ? 'Not spun' : 'Not settled';
     if (plan.etat !== 'PRET') { dit(refus + ': ' + plan.pourquoi); return; }
     /* 2026-10-24 : « Pay with » un jeton (le Spin seulement) : le swap, puis CE plan (Slots.planSpin), messages sur #slotsEtat */
-    const jt = quoi === 'spin' ? jetonChoisi() : null;
+    /* 2026-11-19: a V3 spin is paid in USDC through the router only — never a token swap first */
+    const jt = quoi === 'spin' && !v3 ? jetonChoisi() : null;
     let r;
     if (jt) {
       const pj = await preparerPaiementJeton({ ligne: jt, c, planUsdc: plan, jeu: { genre: 'spins', contrat, n: 1, spinPrice: BigInt(j.prixSpin) } });
@@ -9254,7 +9383,10 @@ async function slotsAgir(quoi) {
       slotsCfg.suivi = sp.length ? { id: String(sp[0].spinId), t: sp[0].targetBlock } : null;
       /* les rouleaux suivent ce spin TOUT DE SUITE (pas au repeint 1,5 s plus tard) : panneau et rouleaux parlent du meme spin */
       if (sp.length) { try { peindreFacesSlots(null, sp[0].spinId, sp[0].targetBlock); } catch (_) { /* hors de la page (banc) */ } }
-      dit(sp.length ? 'Spin #' + sp[0].spinId + ' is in: blocks ' + Slots.blocsDesFaces(sp[0].targetBlock).join(', ') + ' draw your three faces, one each.' : 'Sent; the spin was not read in the receipt — it shows up here once read.');
+      /* 2026-11-19 (V3): what the router bought, read from the receipt (RouterPaid of this game) */
+      let achat = '';
+      if (v3) { try { const rp = SV3.lireRouterPaidTous(logs, contrat).find((x) => sp.length && x.spinId === sp[0].spinId); if (rp) achat = ' Your USDC bought ' + SV3.tblockTexte(rp.tblockBought) + ' TBLOCK: ' + SV3.tblockTexte(rp.toPot) + ' to the slots pot, ' + SV3.tblockTexte(rp.toDest) + ' to the holders vault.'; } catch (_) { achat = ''; } }
+      dit(sp.length ? 'Spin #' + sp[0].spinId + ' is in: blocks ' + Slots.blocsDesFaces(sp[0].targetBlock).join(', ') + ' draw your three faces, one each.' + achat : 'Sent; the spin was not read in the receipt — it shows up here once read.');
       try { peindreReponseSlots(); } catch (_) { /* hors de la page (banc) */ }
     } else {
       /* APRES le recu : spin par spin, paye en entier, plafonne (et de combien), saute par le pot, ou fenetre passee — jamais en silence */
@@ -9270,13 +9402,13 @@ async function slotsAgir(quoi) {
           try { const rc = await rpc('eth_getTransactionReceipt', [h]); const b = rc ? parseInt(rc.blockNumber, 16) : NaN; if (Number.isSafeInteger(b)) blocRecu = Math.max(blocRecu ?? 0, b); } catch (_) { /* non lu : la cause n est pas dite */ }
         }
       }
-      const bilan = Slots.bilanReglement({ envoyes, settled: st, statuts, tete, table: vue.table, blocRecu });
+      const bilan = Slots.bilanReglement({ envoyes, settled: st, statuts, tete, table: vue.table, blocRecu, parts: !!vue.parts });
       /* 2026-10-24 (revue 3) : les faces montrees sont celles du spin SUIVI s il est dans le recu (un autre spin regle ici ne prend pas sa
        *   place : son bilan est sur la ligne d etat) ; aucun spin suivi : le dernier regle */
       const sid0 = slotsCfg.suivi ? String(slotsCfg.suivi.id) : null;
       const d = sid0 !== null ? st.find((x) => String(x.spinId) === sid0) || null : st[st.length - 1];
       if (d) { peindreFacesSlots(d.blockHashes, d.spinId); slotsCfg.dernierFaces = { hashes: d.blockHashes, id: d.spinId }; }
-      slotsCfg.dernier = [...bilan.map((b) => Slots.phraseApres(b)), ...laisses.map((l) => Slots.phraseAvant(l))].join(' ');
+      slotsCfg.dernier = [...bilan.map((b) => Slots.phraseApres(b, fmtA, uniteA)), ...laisses.map((l) => Slots.phraseAvant(l, fmtA, uniteA))].join(' ');
       dit(slotsCfg.dernier);
       /* 2026-10-24 : le bilan donne au panneau son resultat et son action (PAYE, PLAFONNE, FENETRE…) pour le spin montre */
       slotsCfg.dernierBilan = bilan;
@@ -9291,6 +9423,7 @@ async function slotsAgir(quoi) {
 $('#slotsSpin').addEventListener('click', () => { void slotsAgir('spin'); });
 $('#slotsRegler').addEventListener('click', () => { void slotsAgir('settle'); });
 $('#slotsAccepter').addEventListener('click', () => { void slotsAgir('accepter'); });
+{ const bF = $('#slotsFondsBouton'); if (bF) bF.addEventListener('click', () => { void slotsFonds(); }); }
 setInterval(() => { const v = document.getElementById('v-missions'); if (!document.hidden && v && v.classList.contains('on')) void peindreSlots(); }, 20000);
 setTimeout(() => { void peindreSlots(); }, 1700);
 
@@ -35182,6 +35315,21 @@ async function bcCommandeSpin() {
   /* 2026-11-19 : Spin is never greyed any more — a click while the wallet is already open for a spin says so, and asks nothing */
   if (slotsCfg.enCours) { bcEtape(m, 'Your wallet is already open for a spin: confirm or reject it there. Nothing new was asked.'); bcTerminer('spin', m); return; }
   const prix = BigInt(j.prixSpin);
+  /* 2026-11-19 (V3): the router slots — its rule and its two steps; the quote is read when the spin button is pressed (slotsAgir) */
+  if (j && j.ok && j.version === 3) {
+    const rec = slotsRecV3(j);
+    bcEtape(m, SV3.texteRegle(rec) || 'A spin costs ' + usdcTexte(prix) + ' USDC.');
+    bcEtape(m, SV3.textePayerAvec(rec) + '.');
+    bcEtape(m, 'allow the TBLOCK payment router to take exactly ' + usdcTexte(prix) + ' USDC');
+    bcEtape(m, 'pay the spin through the router: your USDC buys TBLOCK (at least a fresh quote less 1%, or nothing is paid)');
+    bcBoutons(m, [['Spin · ' + usdcTexte(prix) + ' USDC — sign in your wallet', async () => {
+      await slotsAgir('spin');
+      bcBoutons(m, []);
+      const e = $('#slotsEtat'); if (e && e.textContent) bcEtape(m, e.textContent);
+      bcSuivreSpin(m);
+    }], ['Dismiss', () => { bcBoutons(m, []); bcEtape(m, 'Dismissed — nothing was sent.'); bcTerminer('spin', m); }, true]]);
+    return;
+  }
   const plan = Slots.planSpin({ contrat, usdc: USDC_BASE, spinPrice: prix });
   if (plan.etat !== 'PRET') { bcEtape(m, 'Not planned: ' + plan.pourquoi, 'non'); bcTerminer('spin', m); return; }
   bcEtape(m, 'A spin costs ' + usdcTexte(prix) + ' USDC. Three Base blocks draw your three faces; matching traits win a fixed prize, never more than the pot holds. A spin not settled in time is lost.');

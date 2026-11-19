@@ -133,7 +133,8 @@ vu(r3.ok, 'PUR : SAUTE_PERDU, TROP_TOT (ouvert / ferme), FENETRE, FERME, SAUTE '
 const MUT_BLOC = [
   ['RESUME', 'slotsResume dit perdu tout spin PERDU (518653b)', "const fermant = plan.lignes.filter((l) => l.decision === 'PERDU' && l.fermeDans > 0), clos = plan.lignes.filter((l) => l.decision === 'PERDU' && !(l.fermeDans > 0));", "const fermant = [], clos = plan.lignes.filter((l) => l.decision === 'PERDU');"],
   ['RESUME', 'le regleur toujours promis', "const reg = slotsCfg.j && slotsCfg.j.regleur && slotsCfg.j.regleur.etat === 'ON';", 'const reg = true;'],
-  ['RECU', 'le bloc du recu n est pas passe au bilan (518653b)', 'table: vue.table, blocRecu });', 'table: vue.table });'],
+/* 2026-11-19 (BlockSlotsV3 wired): same mutant, its line now carries the V3 unit / parts argument */
+  ['RECU', 'le bloc du recu n est pas passe au bilan (518653b)', 'table: vue.table, blocRecu, parts: !!vue.parts });', 'table: vue.table, parts: !!vue.parts });'],
 ];
 for (const [s, nom, de, vers] of MUT_BLOC) {
   vu(BLOC.split(de).length === 2, 'mutant « ' + nom + ' » : ancre unique dans le bloc');

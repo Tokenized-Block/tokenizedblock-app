@@ -367,7 +367,7 @@ export async function envoyerLotAtomique({ eth, rpc, chaineAttendue, compte, cal
 }
 
 export async function envoyerDepuisWallet({ eth, rpc, chaineAttendue, compte, to, data = '0x',
-  value = '0x0', attendre = true, delai = 2000, essais = 30 }) {
+  value = '0x0', attendre = true, delai = 2000, essais = 30, margeGazBps = null }) {
   if (!ADRESSE.test(String(to || ''))) {
     return { etat: 'DESTINATION_INVALIDE', pourquoi: 'the destination is not an address — nothing was sent' };
   }
@@ -391,7 +391,11 @@ export async function envoyerDepuisWallet({ eth, rpc, chaineAttendue, compte, to
     else if (createPaid) estimation = 450000n; /* measured ~305k createPaid Base */
     else estimation = 900000n; /* v4 swap / Launch ceiling */
   }
-  const gaz = estimation * 125n / 100n;
+  /* 2026-11-19: a call may ask for MORE headroom than the default +25 % (margeGazBps, 12 500..20 000 bps of the estimate): a router pay()
+   *   of BlockSlotsV3 asks +30 % (slots-v3-pay.js MARGE_GAZ_PAY_BPS) — its game's play record needs its full gas after the swap, and a
+   *   pay() sent at the node's own estimate reverted (PlayGasTooLow) in the V3 pack rehearsal. Anything else keeps +25 %. */
+  const marge = Number.isSafeInteger(Number(margeGazBps)) && Number(margeGazBps) > 12500 && Number(margeGazBps) <= 20000 ? BigInt(margeGazBps) : 12500n;
+  const gaz = estimation * marge / 10000n;
 
   noterWalletUtilise(compte);
   let hash;
