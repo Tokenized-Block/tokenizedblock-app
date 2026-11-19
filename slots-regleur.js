@@ -540,6 +540,9 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
     for (const [id, s] of suivis) if (Slots.etatReglement(s.t, tete).etat === 'PERDU') { suivis.delete(id); ecartes.delete(id); }
     for (const [id, t] of ecartes) if (Slots.etatReglement(t, tete).etat === 'PERDU') ecartes.delete(id);
     while (suivis.size > bornes.suivisMax) suivis.delete(suivis.keys().next().value);
+    /* review L-1 (BlockSlotsV3, 2026-11-19): a router-slots prize is a SHARE of the pot at settle, so the order of the settles decides
+     *   what each winner of the same blocks gets. The rule kept here: every spin in ASCENDING id, sent as soon as it is REGLABLE
+     *   (target + 3), so the order of payment is the order of the spins. Do not reorder (e.g. by prize) when wiring BlockSlotsV3. */
     const reglables = [...suivis.entries()].filter(([id, s]) => Slots.etatReglement(s.t, tete).etat === 'REGLABLE' && !ecartes.has(id))
       .sort((a, b) => (BigInt(a[0]) < BigInt(b[0]) ? -1 : 1)).slice(0, bornes.statutsParTour);
     if (!reglables.length) return [];

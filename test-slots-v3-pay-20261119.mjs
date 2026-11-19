@@ -96,6 +96,15 @@ async function verifier(M) {
   const rp = M.lireRouterPaidTous([log, { ...log, address: '0x' + '99'.repeat(20) }], REC.game);
   v(rp.length === 1 && rp[0].spinId === 7n && rp[0].payer === '0x' + 'ab'.repeat(20) && rp[0].toDest === 40n && rp[0].playRecorded === 33n,
     'D: RouterPaid decoded, only from the game');
+  /* L-1 / M-2: settle in ascending id, from target + 3 to target + 8000 */
+  const sp = [{ id: 9, targetBlock: 100 }, { id: 2, targetBlock: 100 }, { id: 5, targetBlock: 99 }, { id: 7, targetBlock: 200 }];
+  const st = M.planSettleV3({ d: REC, spins: sp, tete: 102 });
+  v(st && st.ids.join() === '2,5,9' && st.data === '0x' + selecteur('settleMany(uint256[])').slice(2) + [32n, 3n, 2n, 5n, 9n].map((x) => x.toString(16).padStart(64, '0')).join(''),
+    'L-1: settleMany in ascending id, the too-early spin left out (' + (st && st.ids.join()) + ')');
+  v(M.planSettleV3({ d: REC, spins: [{ id: 1, targetBlock: 100 }], tete: 101 }) === null, 'M-2: head = target + 1: too early');
+  v(M.planSettleV3({ d: REC, spins: [{ id: 1, targetBlock: 100 }], tete: 8099 })?.ids.join() === '1', 'M-2: lands at target + 8000: settled');
+  v(M.planSettleV3({ d: REC, spins: [{ id: 1, targetBlock: 100 }], tete: 8100 }) === null, 'M-2: lands at target + 8001: lost');
+  v(M.FENETRE_V3 === 8000, 'M-2: the window is 8000 blocks');
   return e;
 }
 
@@ -130,6 +139,9 @@ const MUT = [
   ['pot rounds up', 'toPot = (o * BigInt(potShareBps)) / 10000n;', 'toPot = (o * BigInt(potShareBps) + 9999n) / 10000n;'],
   ['prize = the whole pot', 'return (BigInt(pot) * BigInt(shareBps[k])) / 10000n;', 'return BigInt(shareBps[k]) > 0n ? BigInt(pot) : 0n;'],
   ['fund approves the router', "data: '0x' + SEL_APPROVE + wa(g) + w(a)", "data: '0x' + SEL_APPROVE + wa(ROUTER) + w(a)"],
+  ['settle order not ascending', '.map((x) => BigInt(x.id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));', '.map((x) => BigInt(x.id));'],
+  ['window of the live Spin', 'export const FENETRE_V3 = 8000;', 'export const FENETRE_V3 = 256;'],
+  ['settled one block early', 'return h >= t + 2n && h + 1n', 'return h >= t + 1n && h + 1n'],
   ['RouterPaid from any contract', 'filter((l) => adr(l.address) === c && ', 'filter((l) => '],
 ];
 let tues = 0;

@@ -9,7 +9,14 @@
  * WHAT CHANGES FOR THE SCREEN (vs slots-plan.js, the live Spin): a prize is a SHARE of the pot (gainMaintenant), in TBLOCK; the pot,
  *   payouts, wonOf and Funded are TBLOCK (18 decimals); there is no acceptCapped and no "short" spin (a share never exceeds the pot);
  *   fund() takes TBLOCK. The faces, points, settle window, settle / settleMany selectors and the Spun / Settled / Expired events are
- *   the live ones (slots-plan.js reads them unchanged). */
+ *   the live ones (slots-plan.js reads them unchanged), EXCEPT the window: SETTLE_WINDOW = 8000 blocks (EIP-2935 history), not 256.
+ * UNITS (review, info): Spun.toPot is the USDC SWAPPED to TBLOCK (not what entered the pot) and Spun.toDev the dev's USDC cut; Funded,
+ *   Settled (payout, potAfter), pot() and wonOf() are TBLOCK, 18 decimals. RouterPaid gives the TBLOCK split of each payment.
+ * PAY ONLY FROM THE PLAYER'S OWN ACCOUNT (review, info): the router credits its msg.sender, so the batch below is sent by the player's
+ *   own wallet (an EOA, or an EIP-5792 batch of his own smart account), never through a shared multicall contract (the spin, its
+ *   prize and its play would belong to that contract).
+ * SETTLE ORDER (review L-1): a prize is a share of the pot at settle; planSettleV3 settles in ASCENDING id from target + 3, the keeper's
+ *   rule (slots-regleur.js). */
 import { selecteur, topic } from './keccak.js';
 import { ROUTER, USDC, TBLOCK, minimumDepuisDevis, usdcEchange, DELAI_PAIEMENT_S } from './economie-pack.js';
 import { distributionExacte, SPINS_MAX } from './slots-plan.js';
@@ -27,6 +34,8 @@ export const PAY_WITH_ROUTER = 'Pay with: USDC → TBLOCK · your USDC buys TBLO
 export const MARGE_GAZ_PAY_BPS = 13000;
 export const MAX_POT_SHARE_BPS = 5000;
 export const MAX_PRIZE_BPS = 5000;
+/** review M-2: the contract's SETTLE_WINDOW (blocks after the target); the live Spin's 256 does not apply here */
+export const FENETRE_V3 = 8000;
 export const EV_ROUTER_PAID = 'RouterPaid(address,uint256,uint256,uint256,uint256,uint256,uint256,uint256)';
 
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -170,4 +179,17 @@ export function usdEstime(raw, usdParTblock) {
   if (!(p > 0) || !Number.isFinite(p)) return null;
   const x = (Number(BigInt(raw) / 10n ** 12n) / 1e6) * p;
   return x >= 0.01 ? '$' + x.toFixed(2) : 'under $0.01';
+}
+/**
+ * review L-1: the settleMany of the spins settleable at head `tete` (target + 3 <= tete + 1 <= target + FENETRE_V3, the tx lands at
+ * tete + 1 at the earliest), in ASCENDING id. `spins` = [{ id, targetBlock }] (pending ones, read from the chain). null when none.
+ */
+export function planSettleV3({ d = SLOTS_V3_DEPLOIEMENT, spins, tete }) {
+  if (!deploiementValide(d)) return null;
+  const h = BigInt(tete);
+  const ids = (spins || []).filter((x) => { const t = BigInt(x.targetBlock); return h >= t + 2n && h + 1n <= t + BigInt(FENETRE_V3); })
+    .map((x) => BigInt(x.id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (!ids.length) return null;
+  const sel = strip(selecteur('settleMany(uint256[])'));
+  return Object.freeze({ to: adr(d.game), data: '0x' + sel + w(32) + w(ids.length) + ids.map((x) => w(x)).join(''), value: '0x0', ids });
 }
