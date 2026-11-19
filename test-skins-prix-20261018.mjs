@@ -119,8 +119,9 @@ const hits = prixTapes(app);
 vu(hits.length === 0, 'C app.html : aucun prix de skin tape dans les textes servis (' + hits.join(' ; ') + ')');
 /* 2026-10-26 : 5 — la section Skins de l onglet Market porte aussi le titre et le bouton Mint (memes spans, meme remplissage) */
 /* 2026-11-19 : 7 — the holders-vault line under the Game buttons (#jourSkinVault) and How it works tile 01 name the skin by its price span too */
-vu((appCode.match(/<span class="skinPrix"><\/span>/g) || []).length === 7 &&/for \(const e of document\.querySelectorAll\('\.skinPrix'\)\) e\.textContent = SKIN_MINT_TEXTE;/.test(appCode),
-  'C les 5 <span class="skinPrix"> (bouton Draws, titre et bouton de la carte Skin market, titre et bouton Mint de la section Skins du Market) sont remplis depuis SKIN_MINT_TEXTE');
+/* 2026-11-19 (Phil: "$1" like TAM's "$5"): the spans read "$" + the price of the deployed record (SKIN_MINT_USDC), never a typed price */
+vu((appCode.match(/<span class="skinPrix"><\/span>/g) || []).length === 8 && /for \(const e of document\.querySelectorAll\('\.skinPrix'\)\) e\.textContent = '\$' \+ EP\.usdcTexte\(SKIN_MINT_USDC\);/.test(appCode),
+  'C les <span class="skinPrix"> (vides dans le HTML) sont remplis depuis SKIN_MINT_USDC, l enregistrement du contrat deploye');
 vu(/import \{[^}]*\bSKIN_MINT_TEXTE\b[^}]*\} from '\.\/blockskins\.js';/.test(app), 'C app.html importe SKIN_MINT_TEXTE de blockskins.js');
 const achat = corps('async function bcAcheterSkin(');
 vu(/'Pay ' \+ SKIN_MINT_TEXTE/.test(achat) && /a skin is ' \+ SKIN_MINT_TEXTE \+ '\./.test(achat) && /take exactly ' \+ SKIN_MINT_TEXTE \}/.test(achat) && /bcEtape\(m, SKIN_MINT_TEXTE \+ ' through the TBLOCK payment router: /.test(achat) /* 2026-11-12: the router payment */ && / — ' \+ SKIN_MINT_TEXTE\);/.test(achat),

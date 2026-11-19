@@ -174,7 +174,8 @@ S.UNE = (t) => {
     const pasJeux = PAS_JEUX.every((c) => app.dom.el(c).offsetParent !== null && app.dom.el(c).getAttribute('data-hors') === null);
     r.push(m.length === 1 && m[0] === id && p.length > 0 && p.every((x) => x === id) && app.dom.el(id).offsetParent !== null && pasJeux && app.st._m.get('tbJeuChoisi') === id);
   }
-  return { ok: r.length >= 6 && r.every(Boolean), r };
+  /* 2026-11-19 (Phil: missions removed from the Game screen): 5 visible tiles, each still shows exactly its own card */
+  return { ok: r.length >= 5 && r.every(Boolean), r };
 };
 S.DEFAUT = (t) => {
   const app = monter(t); ouvrir(app);
@@ -214,8 +215,9 @@ S.STOCKAGE = (t) => {
     try {
       const app = monter(t, { stock: mode }); ouvrir(app);
       const a = montrees(app).join() === 'tirCarte';
-      tuileDe(app, 'missionsCarte').click();
-      ok = ok && a && montrees(app).join() === 'missionsCarte';
+      /* 2026-11-19: the Missions tile is gone (Phil) — the storage scenario uses the Skins tile */
+      tuileDe(app, 'skinCarte').click();
+      ok = ok && a && montrees(app).join() === 'skinCarte';
     } catch (e) { ok = false; err = String(e.message); }
   }
   return { ok, err };
@@ -245,7 +247,8 @@ S.PALETTE = async (t) => {
   const entrees = app.palConstruire();
   const jeux = entrees.filter((e) => e.faire === 'jeu');
   /* Duels et Slots : tuiles cachees (pas de contrat) -> pas proposees */
-  const sansCachees = jeux.length === 6 && !jeux.some((e) => /duelsCarte|slotsCarte/.test(e.id));
+  /* 2026-11-19 (Phil): the Missions card is removed too -> 5 game entries, none for missions */
+  const sansCachees = jeux.length === 5 && !jeux.some((e) => /duelsCarte|slotsCarte|missionsCarte/.test(e.id));
   const brain = jeux.find((e) => e.jeu === 'brainJeuCarte');
   app.palChoisir(brain);
   await app.vider();
@@ -256,8 +259,9 @@ S.POST_TASK = async (t) => {
   const app = monter(t, { garde: 'skinCarte' });
   app.bcCommandePostTask({ reward: '10', players: 3, hold: '1' });
   await app.vider();
-  const form = app.dom.el('missionForm'), d = app.dom.etat.defile.filter((x) => x.id === 'missionForm');
-  return { ok: montrees(app).join() === 'missionsCarte' && form.offsetParent !== null && d.length === 1 && d[0].vu === true && app.dom.el('mfReward').value === '10', m: montrees(app), d };
+  /* 2026-11-19 (Phil: missions removed): the command opens nothing — the shown card stays, no scroll to the old form, no field filled */
+  const d = app.dom.etat.defile.filter((x) => x.id === 'missionForm');
+  return { ok: montrees(app).join() === 'skinCarte' && d.length === 0 && app.dom.el('mfReward').value !== '10', m: montrees(app), d };
 };
 S.OPEN_TAB = async (t) => {
   const app = monter(t, { garde: 'skinCarte', avant: (dom) => { dom.el('rollsRegler').hidden = false; } });
@@ -283,13 +287,14 @@ S.LIEN = async (t) => {
   const a = r1 === true && montrees(app).join() === 'brainJeuCarte' && app.dom.etat.focus === 'bjJouer' && app.dom.etat.focusVu.every((x) => x.vu);
   const r2 = app.ouvrirJeuDuLien('game/inconnu');
   const b = r2 === false && montrees(app).join() === 'brainJeuCarte';
-  /* au chargement : /app.html#game/missions */
-  const app2 = monter(t, { hash: '#game/missions' });
+  /* au chargement : /app.html#game/skins (2026-11-19: missions removed, the link test uses the skins card) */
+  const app2 = monter(t, { hash: '#game/skins' });
   await app2.vider();
-  const c = montrees(app2).join() === 'missionsCarte' && app2.dom.el('v-missions').classList.contains('on');
+  const c = montrees(app2).join() === 'skinCarte' && app2.dom.el('v-missions').classList.contains('on');
   /* au changement : le hashchange */
-  app2.ctx.location.hash = '#missions/skins'; app2.ecouteFenetre.hashchange();
-  const d = montrees(app2).join() === 'skinCarte';
+  /* 2026-11-19: the load now shows skins, so the change must target ANOTHER card for the mutant to be seen */
+  app2.ctx.location.hash = '#game/brain'; app2.ecouteFenetre.hashchange();
+  const d = montrees(app2).join() === 'brainJeuCarte';
   return { ok: a && b && c && d, a, b, c, d };
 };
 /* 2026-10-24 (Draws + Slots) : la tuile Slots et #game/slots montrent tirCarte (plus de carte a part) ; sans contrat la tuile est cachee et
@@ -424,7 +429,8 @@ const MUTANTS = [
   ['HIDDEN_INTACT', 'le choix ecrit `hidden` au lieu de data-hors', "if (c === id) el.removeAttribute('data-hors'); else el.setAttribute('data-hors', '1');", 'el.hidden = c !== id;'],
   ['PALETTE', 'la palette propose les tuiles cachees', "querySelectorAll('.jeuBandeau [data-jeu]')].filter((b) => !b.hidden).map((b) => {", "querySelectorAll('.jeuBandeau [data-jeu]')].map((b) => {"],
   ['PALETTE', 'la palette defile vers la carte sans la tuile (contourne montrerJeu)', "    if (tuile) setTimeout(() => { try { tuile.click(); } catch (_) {} }, 60);", "    if (tuile) setTimeout(() => { const c = document.getElementById(e.jeu); if (c) c.scrollIntoView(); const f = e.focus ? document.getElementById(e.focus) : null; if (f && f.offsetParent !== null) f.focus(); }, 60);"],
-  ['POST_TASK', 'post task contourne montrerJeu', "  montrerJeu('missionsCarte', null, { defiler: false });\n  f.hidden = false;", '  f.hidden = false;'],
+  /* 2026-11-19: missions removed — the mutant puts the old opening back (drops the early stop); POST_TASK must turn red */
+  ['POST_TASK', 'post task rouvre les missions', "  bcEtape(m, 'Tasks are switched off in this app for now: nothing was prepared and nothing was posted.', 'non'); return;\n", ''],
   ['OPEN_TAB', 'Open the Game tab contourne montrerJeu', "() => { allerA('missions'); montrerJeu('tirCarte', 'rollsRegler'); }", "() => allerA('missions')"],
   ['DUEL', 'Open a challenge / la marque contourne montrerJeu', "  montrerJeu('duelsCarte', null, { defiler: false });\n  void peindreDuels()", '  void peindreDuels()'],
   ['LIEN', 'le lien #game/<jeu> contourne montrerJeu', "allerA('missions'); montrerJeu(l[0], l[1]); return true; }", "allerA('missions'); return true; }"],

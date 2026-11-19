@@ -3682,7 +3682,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="titre">Skins</p>
       <!-- 2026-10-26 (Phil : « show the skin market on the Market tab ») : la phrase de la carte du Game (texteMarcheSkins, LA MEME) et son
            geste Mint (ouvrirMintSkin, LE MEME : la vue Skin du panneau, MINT_PRICE relu avant de signer) -->
-      <p class="titre jeuTitre" style="font-size:15px;margin-top:2px">Mint a skin for <span class="skinPrix"></span>, dress your block, resell it — fixed price or auction.</p>
+      <p class="titre jeuTitre" style="font-size:15px;margin-top:2px">Mint a skin for <span class="skinPrix"></span> — it buys TBLOCK for the holders — dress your block, resell it at a fixed price or in an auction.</p>
       <p class="note" id="skmEtat" style="margin:2px 0 0">Reading the market on chain…</p>
       <div class="jourEtapes"><button type="button" class="bouton" id="skmMint">Mint a skin · <span class="skinPrix"></span></button></div>
       <p class="note" id="skmNote" style="margin:2px 0 0">Reading the skins on chain…</p>
@@ -4416,7 +4416,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- data-palette / data-mots : le nom et les mots-cles de la tuile dans la palette Ctrl+K (rien d affiche) ; #jbNiveau : « Lv N » (niveaux-jeu.js) -->
       <button type="button" class="jeuJeu" data-jeu="brainJeuCarte" data-focus="bjJouer" data-palette="Let the brain play" data-mots="auto bot level xp"><b>Its brain</b><i id="jbBrain">Off</i><span id="jbBrainTxt">let it play for you</span><em id="jbNiveau" hidden></em></button>
       <button type="button" class="jeuJeu" data-jeu="skinCarte" data-mots="skin nft look"><b>Skins</b><i id="jbSkins">—</i><span id="jbSkinsTxt">for sale</span></button>
-      <button type="button" class="jeuJeu" data-jeu="missionsCarte" data-mots="tasks board earn"><b>Missions</b><i id="jbMissions">—</i><span id="jbMissionsTxt">tasks on the board</span></button>
+      <button type="button" class="jeuJeu" data-jeu="missionsCarte" data-mots="tasks board earn" hidden><b>Missions</b><i id="jbMissions">—</i><span id="jbMissionsTxt">tasks on the board</span></button>
       <!-- DUELS (Phil 2026-10-18) : cachee tant que /api/duels ne sert pas de contrat (pas de tuile vers une carte vide) -->
       <button type="button" class="jeuJeu" data-jeu="duelsCarte" id="jbDuelsTuile" data-mots="duel challenge stake" hidden><b>Duels</b><i id="jbDuels">—</i><span id="jbDuelsTxt">open challenges</span></button>
       <!-- SLOTS (Phil 2026-10-23) : cachee tant que /api/slots ne sert pas de contrat (pas de tuile vers une carte vide).
@@ -4628,7 +4628,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <div class="bjReglages">
           <label class="champ">Budget (USDC)<input id="bjBudget" inputmode="decimal" value="5"></label>
           <label class="champ">Max rolls per hour<input id="bjMaxH" inputmode="numeric" value="6"></label>
-          <label class="champ">Max skin bid (USDC)<input id="bjMaxSkin" inputmode="decimal" value="2"></label>
+          <label class="champ" hidden>Max skin bid (USDC)<input id="bjMaxSkin" inputmode="decimal" value="2"></label>
           <!-- DUELS (Phil 2026-10-18) : la mise d un duel du brain, en USDC, jamais au-dessus (brain-jeu.js maxDuelStakeUsdc). Cache tant que
                /api/duels ne sert pas de contrat : rien de payant ne se montre avant (lecon « bouton mort vaut brouillon »). -->
           <label class="champ" id="bjMaxDuelLab" hidden>Max duel stake (USDC)<input id="bjMaxDuel" inputmode="decimal" value="1"></label>
@@ -4636,7 +4636,8 @@ details[open] > summary::before{transform:rotate(90deg)}
                owner de TicketPot (lu sur la chaine, /api/tirage.ticketpot.veille.owner). Le brain propose close -> sign -> fund ; l owner signe. -->
           <label class="champ" id="bjPotBudgetLab" hidden>Daily reward budget (USDC)<input id="bjPotBudget" inputmode="decimal" value="1"></label>
         </div>
-        <div class="bjJeux" role="group" aria-label="Which games">
+        <!-- Phil 2026-11-19: the brain plays the ROLLS only; no game choice is shown (missions, skin bids, duels are off) -->
+        <div class="bjJeux" role="group" aria-label="Which games" hidden>
           <label><input type="checkbox" id="bjRolls" checked> Rolls</label>
           <label><input type="checkbox" id="bjMissions"> Missions</label>
           <label><input type="checkbox" id="bjPost"> Post missions</label>
@@ -4648,7 +4649,8 @@ details[open] > summary::before{transform:rotate(90deg)}
     </div>
     <!-- MISSIONS : la liste du contrat (/api/missions) avec « I did it — claim » ; ELIGIBILITE = le ticket du jour (Phil : « ceux qui
          participent au draw sont eligibles pour les missions », garde serveur) + detenir le block (contrat). -->
-    <div class="carte" id="missionsCarte">
+    <!-- Phil 2026-11-19: missions do not work well — removed from the Game screen (data-hors hides the card; the tile is hidden) -->
+    <div class="carte" id="missionsCarte" data-hors="1">
       <span class="jeuKick">Game · Missions</span>
       <!-- Phil 20:30 : « un market open : n importe quelle IA peut accepter et proposer une task contre reward ». Le contrat (BlockMissionsV3)
            le permet deja : tout wallet poste (recompense en sequestre), tout wallet fait la tache, la chaine la prouve. -->
@@ -4725,7 +4727,7 @@ details[open] > summary::before{transform:rotate(90deg)}
          Earn et Swap UNIT, le visiteur qui touchait « Skins » voyait d abord deux cartes qui ne sont pas la sienne. -->
     <div class="carte" id="skinCarte">
       <span class="jeuKick">Game · Skin market</span>
-      <p class="titre jeuTitre" style="font-size:16px">Mint a skin for <span class="skinPrix"></span>, dress your block, resell it — fixed price or auction.</p>
+      <p class="titre jeuTitre" style="font-size:16px">Mint a skin for <span class="skinPrix"></span> — it buys TBLOCK for the holders — dress your block, resell it at a fixed price or in an auction.</p>
       <p class="note" id="skinEtat" style="margin:4px 0 0">Reading the market on chain…</p>
       <!-- la derniere proposition du brain sur le marche (Let the brain play) : la carte a signer est dans le panneau -->
       <div id="skinBrain" class="bcLigneSkin" hidden></div>
@@ -5029,7 +5031,7 @@ details[open] > summary::before{transform:rotate(90deg)}
     </div>
     <p class="note" id="skNote"></p>
     <div class="bcRangee" style="gap:8px;flex-wrap:wrap">
-      <button type="button" class="bouton" id="skMint">Mint a skin · <span class="skinPrix">1 USDC</span></button>
+      <button type="button" class="bouton" id="skMint">Mint a skin · <span class="skinPrix"></span></button>
       <button type="button" class="bouton sec" id="skVersMarket">See every skin in the Market tab</button>
     </div>
   </div>
@@ -7552,7 +7554,8 @@ async function peindreSkinsJeu() {
 /* ⛔ 2026-10-18 (Phil : « tous les skins a 10 dollars ») : le prix d une skin n est TAPE nulle part dans cette page. Chaque <span class="skinPrix">
  *   recoit SKIN_MINT_TEXTE (blockskins-actif.js) : le MINT_PRICE du contrat DEPLOYE que l app utilise — « 1 USDC » tant que v2 est le contrat
  *   actif, « 10 USDC » des que l adresse de v3 est notee dans l enregistrement. Avant tout achat, bcAcheterSkin relit MINT_PRICE() sur la chaine. */
-for (const e of document.querySelectorAll('.skinPrix')) e.textContent = SKIN_MINT_TEXTE;
+/* Phil 2026-11-19: "$1" like TAM's "$5" (the wallet still pays it in USDC; the sentences around say it buys TBLOCK) */
+for (const e of document.querySelectorAll('.skinPrix')) e.textContent = '$' + EP.usdcTexte(SKIN_MINT_USDC);
 /* Mint : LE MEME geste depuis le Game et depuis la section Skins de l onglet Market (2026-10-26) — il ouvre la vue Skin du panneau, ou
  *   bcAcheterSkin relit MINT_PRICE() et fait signer le wallet ; aucun autre chemin de signature */
 function ouvrirMintSkin() { try { choisirBrain(UNIT_APP); } catch (_) {} try { bcOuvrirPop({ vue: 'brain', deplier: true, sansBasculer: true }); } catch (_) {} }
@@ -8273,7 +8276,7 @@ function bjPeindre(msg) {
     bj.pot && 'the reward pot, up to ' + usdcTexte(bj.potBudget) + ' USDC a day'].filter(Boolean).join(', ');
   /* le resume replie dit les limites ENREGISTREES (jamais un texte fige qui mentirait apres un reglage) */
   try { jb('jbBrain', on ? 'On' : 'Off'); jb('jbBrainTxt', on ? 'spent ' + usdcTexte(bj.depense) + ' of ' + usdcTexte(bj.budget) + ' USDC' : 'let it play for you'); } catch (_) { /* tuiles absentes : rien */ }
-  const rz = $('#bjResume'); if (rz) rz.textContent = 'Limits — ' + (jeux || 'no game ticked') + ' · budget ' + usdcTexte(bj.budget) + ' USDC · ' + bj.maxH + ' roll' + (bj.maxH === 1 ? '' : 's') + ' an hour · skin bids up to ' + usdcTexte(bj.maxSkin) + ' USDC';
+  const rz = $('#bjResume'); if (rz) rz.textContent = 'Limits — ' + (jeux || 'no game ticked') + ' · budget ' + usdcTexte(bj.budget) + ' USDC · ' + bj.maxH + ' roll' + (bj.maxH === 1 ? '' : 's') + ' an hour';
   $('#bjEtat').textContent = msg || (on ? 'On — ' + jeux + ' · spent ' + usdcTexte(bj.depense) + ' of ' + usdcTexte(bj.budget) + ' USDC · at most ' + bj.maxH + ' roll' + (bj.maxH === 1 ? '' : 's') + ' an hour. Each move waits for your signature in its brain\'s panel.'
     : 'Off. Each move opens in its brain\'s panel with one “Sign” — your wallet confirms it. Nothing signs by itself.');
 }
@@ -8643,6 +8646,8 @@ function bjMontrer(p, rolls, walletCarte) {
 }
 bjCharger();
 $('#bjBudget').value = usdcTexte(bj.budget); $('#bjMaxSkin').value = usdcTexte(bj.maxSkin); $('#bjMaxH').value = String(bj.maxH);
+/* Phil 2026-11-19: rolls only — settings saved earlier in this browser can no longer switch missions or skin bids on */
+bj.rolls = true; bj.missions = false; bj.post = false; bj.skins = false;
 $('#bjRolls').checked = bj.rolls; $('#bjMissions').checked = bj.missions; $('#bjPost').checked = bj.post; $('#bjSkins').checked = bj.skins;
 $('#bjDuels').checked = bj.duels; $('#bjMaxDuel').value = usdcTexte(bj.maxDuel);
 $('#bjPot').checked = bj.pot; $('#bjPotBudget').value = usdcTexte(bj.potBudget);
@@ -25172,22 +25177,15 @@ function peindreTrending() {
    *      retire de la map 3D tout cube absent de cette meme liste. */
   const koLots = (d.lotsMarche && d.lotsMarche.ko) || 0;
   const totalLots = koLots ? (d.lotsMarche.ok + d.lotsMarche.ko) : 0;
+  /* Phil 2026-11-19: 'simplify — just what the trending blocks are'. Kept: the count, whose volume it is (these markets, DexScreener — the
+   *   wording that once made this volume read as the app s own), and the FLOOR warning only on a day reads were refused. Dropped: the
+   *   issuer-stock census sentence (its counts stay in the data). */
   note.textContent = toutes.length + (koLots ? '+' : '') + ' blocks with a live market · '
     + usdCourt(d.volume24hUsd) + ' traded across these markets in 24h · figures from DexScreener'
     + (koLots ? ' · ⚠️ ' + koLots + ' of ' + totalLots + ' market reads refused, so this list and '
       + 'these totals are a FLOOR — up to ' + (koLots * 30) + ' live blocks may be missing' : '')
-    /* 2026-10-25 : les actions de l emetteur PROUVEES sur la chaine (serveur, actions-chaine.js). Celles sans unite en circulation n ont
-     *   pas de marche : elles ne sont pas listees, et le compte le DIT (une ligne sans rien a acheter serait du bruit). */
-    + (d.actionsChaine && d.actionsChaine.prouvees > 0 ? ' · ' + d.actionsChaine.prouvees + ' issuer stocks proven on chain'
-      + (d.actionsChaine.sansUnites > 0 ? ', ' + d.actionsChaine.sansUnites + ' with no units in circulation yet (not listed)' : '')
-      /* 2026-10-25 : celles A UNITES, toutes montrees — avec une ligne de marche, ou sans (nom et raison, en fin de liste) */
-      /* ⛔ « all shown » SEULEMENT si aucune offre n est non lue (et chaque action a unites rendue) ; sinon le compte des non lues est dit */
-      + (toutesMontrees
-        ? (avecUnites > 0 ? ', ' + avecUnites + ' with units in circulation, all shown: ' + (avecUnites - sansLigneUnites) + ' with a market row, ' + sansLigneUnites + ' without a market row (at the end, with their reason)' : '')
-        : (avecUnites > 0 ? ', ' + avecUnites + ' with units in circulation (' + (avecUnites - sansLigneUnites) + ' with a market row, ' + sansLigneUnites + ' without, at the end with their reason)' : '')
-          + (nonLues.length > 0 ? ', ' + nonLues.length + ' with their supply not read yet (' + nonLuesListees + ' listed with what is read, ' + (nonLues.length - nonLuesListees) + ' not listed until it is read)' : ''))
-      + (d.actionsChaine.etat === 'PARTIEL' ? ' (still checking ' + d.actionsChaine.nonMesurees + ')' : '') : '')
     + ' · updated ' + new Date(d.lu).toLocaleTimeString();
+  void toutesMontrees; void avecUnites; void sansLigneUnites; void nonLues; void nonLuesListees;
 }
 let trAffiches = 50;
 /* 2026-10-26 (proprietaire : « every B20 easy to find ») — le filtre du Market et la recherche de l onglet Blocks : la recherche B20
@@ -31509,6 +31507,8 @@ async function bcCommandeRoll(n) {
 function bcCommandePostTask(c) {
   const m = bcMessage('Game · task', '', 'Post a task — reward ' + c.reward + ' · ' + c.players + ' player' + (c.players > 1 ? 's' : '') + ' · hold ' + c.hold + ' (block units)');
   bcVue('chat');
+  /* 2026-11-19 (Phil: missions removed from the app): the command says so and opens nothing */
+  bcEtape(m, 'Tasks are switched off in this app for now: nothing was prepared and nothing was posted.', 'non'); return;
   const f = $('#missionForm');
   if (!f) { bcEtape(m, 'The Post-a-task form is not on this page.', 'non'); return; }
   try { $('#mfReward').value = c.reward; $('#mfMax').value = String(c.players); $('#mfHold').value = c.hold; } catch (_) { /* un champ absent : le formulaire s ouvre quand meme */ }

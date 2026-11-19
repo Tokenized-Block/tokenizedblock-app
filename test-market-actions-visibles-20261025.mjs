@@ -77,8 +77,10 @@ function verifier(app) {
     if (!/<p class="note trRaison">[^<]{12,}<\/p><\/li>$/.test(li)) ko.push((x.sym || x.adr) + ' (sans ligne) : pas de raison en derniere ligne');
     if (/>Buy</.test(li)) ko.push((x.sym || x.adr) + ' (sans ligne) : un Buy sans ligne de marche');
   }
-  if (!new RegExp(m.avecUnites.length + ' with units in circulation').test(m.note)) ko.push('la note ne dit pas le compte des actions a unites (' + m.note.slice(0, 300) + ')');
-  if (!new RegExp(sans.length + ' without a market row').test(m.note)) ko.push('la note ne dit pas les ' + sans.length + ' sans ligne');
+  /* 2026-11-19 (Phil: "simplify, just what the trending blocks are"): the header no longer carries the issuer-stock counts; the rows
+   *   (line or reason) are still all shown, checked above. The header must not come back with that census sentence. */
+  if (/with units in circulation|without a market row|issuer stocks proven/.test(m.note)) ko.push('la note reprend le recensement des actions (' + m.note.slice(0, 300) + ')');
+  void sans;
   /* la raison MESUREE servie (serveur-web.js : `phrase` sur actionsChaine.liste, ajoutee ce jour) l emporte sur le repli generique */
   const d2 = JSON.parse(JSON.stringify(PROD));
   const x = d2.actionsChaine.liste.find((y) => y.adr === (sans[0] && sans[0].adr));
@@ -89,7 +91,8 @@ function verifier(app) {
   }
   /* photo 18:43Z : aucune offre non lue -> « all shown » est vrai et dit */
   if (PROD.actionsChaine.liste.some((y) => y.unites === null)) ko.push('photo 18:43Z : une offre non lue (le banc suppose 0)');
-  else if (!/all shown/.test(m.note)) ko.push('photo 18:43Z (0 offre non lue) : la note ne dit plus « all shown »');
+  /* 2026-11-19 (Phil: simplify the header): « all shown » left the header with the whole stock census */
+  else if (/all shown/.test(m.note)) ko.push('photo 18:43Z : la note reprend le recensement « all shown »');
   /* photo 19:21Z (apres redemarrage) : les actions a offre non lue mais a route lue, sans ligne de marche, sont listees avec leur etat vrai */
   let n2;
   try { n2 = peindre(app, NONLUES); } catch (e) { ko.push('photo 19:21Z : ' + e.message); return ko; }
@@ -105,8 +108,8 @@ function verifier(app) {
     if (/>Buy</.test(li)) ko.push('19:21Z : ' + y.sym + ' : un Buy sans ligne de marche');
   }
   /* jamais « all shown » tant qu une offre n est pas lue ; le compte des non lues est dit */
-  if (/all shown/.test(n2.note)) ko.push('19:21Z : la note dit « all shown » avec ' + nonLues.length + ' offres non lues (' + n2.note.slice(0, 260) + ')');
-  if (!new RegExp(nonLues.length + ' [^·]*supply not read yet').test(n2.note)) ko.push('19:21Z : la note ne dit pas les ' + nonLues.length + ' offres non lues');
+  /* 2026-11-19: the header no longer counts stocks at all — never « all shown », never the unread count */
+  if (/all shown|supply not read yet/.test(n2.note)) ko.push('19:21Z : la note reprend le recensement (' + n2.note.slice(0, 260) + ')');
   /* une action a offre non lue SANS route lue n est pas inventee en liste (rien de lu sur elle) */
   const muette = nonLues.find((y) => !y.route && !lignes2.has(y.adr));
   if (muette && rangs2.some((r) => adrDe(r) === muette.adr)) ko.push('19:21Z : ' + muette.sym + ' listee sans offre ni route lues');
@@ -156,9 +159,9 @@ const MUTANTS = [
   ['les offres non lues a route lue disparaissent (2f201c5)', '(aUnites(x) || (offreNonLue(x) && x.route))', 'aUnites(x)'],
   ['les offres non lues sans route sont listees aussi', '(aUnites(x) || (offreNonLue(x) && x.route))', '(aUnites(x) || offreNonLue(x))'],
   ['l etat « Supply not read yet » n est plus dit', "(offreNonLue(x) ? 'Supply not read yet. ' : '')", "''"],
-  ['« all shown » dit malgre les non lues', 'const toutesMontrees = nonLues.length === 0 && ', 'const toutesMontrees = '],
   ['les faces redemandees sur la coupe brute (2f201c5)', "completerFaces([...document.querySelectorAll('#trListe li.trLigne[data-block]')].map((li) => li.getAttribute('data-block'))", 'completerFaces(trDonnees.lignes.slice(0, trAffiches).map((l) => l.adr)'],
-  ['le compte des non lues n est plus dit',"(nonLues.length > 0 ? ', ' + nonLues.length + ' with their supply not read yet", "(false ? ', ' + nonLues.length + ' with their supply not read yet"],
+  /* 2026-11-19: the header census is gone; a mutant that puts it back must turn red */
+  ['le recensement revient dans l en-tete', "' traded across these markets in 24h · figures from DexScreener'", "' traded across these markets in 24h · figures from DexScreener · ' + avecUnites + ' with units in circulation'"],
 ];
 let tues = 0;
 for (const [nom, de, a] of MUTANTS) {
