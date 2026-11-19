@@ -34,15 +34,19 @@ const pts = (p) => p + ' point' + (p === 1 ? '' : 's');
  *   bilan     : la ligne de bilanReglement du dernier envoi pour `suivi` (PAYE, PLAFONNE…), ou null
  *   arret     : un paiement en jeton arrete en route est dit sur la ligne d etat (ses boutons y sont)
  *   fmt       : USDC brut -> texte (usdcPrecis par defaut)
+ *   unite     : 2026-11-19 — the unit said after each amount ('USDC' by default: the live Spin, unchanged; 'TBLOCK' for BlockSlotsV3, whose
+ *               plan lines carry `part`, a share of the pot: the result says that share and the amount at the pot read now)
  * @returns {{ etapes: [{ cle, texte, etat }], action: { cle, texte, bouton } | null, spin: string | null }}
  *   etat d une etape : 'fait' | 'encours' | 'attente' ; bouton : 'regler' | 'accepter' | null
  */
-export function reponseSpin({ moi, suivi = null, plan = null, tete = null, posees = false, regleurOn = false, msParBloc = null, bilan = null, arret = false, fmt = usdcPrecis, prixSpin = null } = {}) {
+export function reponseSpin({ moi, suivi = null, plan = null, tete = null, posees = false, regleurOn = false, msParBloc = null, bilan = null, arret = false, fmt = usdcPrecis, prixSpin = null, unite = 'USDC' } = {}) {
   if (!moi) return { etapes: [], action: null, spin: null };
   /* ⛔ 2026-10-25 (Phil, test live : « spin gagnant = perte ») : 3 points paient 0,25 pour une mise de 0,50 — vrai, mais lu comme un bug.
    *   Le resultat dit aussi le cout du spin et le NET, quand un montant est connu et le prix du spin lu (jamais tape ici). */
   const prix = typeof prixSpin === 'bigint' ? prixSpin : (/^\d+$/.test(String(prixSpin ?? '')) ? BigInt(prixSpin) : null);
-  const net = (recu) => (prix === null || typeof recu !== 'bigint' ? '' : ' — the spin cost ' + fmt(prix) + ' USDC: net ' + (recu >= prix ? '+' + fmt(recu - prix) : '−' + fmt(prix - recu)) + ' USDC');
+  const U = ' ' + unite;
+  /* the net is a USDC difference: never said for a prize in another unit (BlockSlotsV3 pays TBLOCK for a USDC spin) */
+  const net = (recu) => (prix === null || unite !== 'USDC' || typeof recu !== 'bigint' ? '' : ' — the spin cost ' + fmt(prix) + ' USDC: net ' + (recu >= prix ? '+' + fmt(recu - prix) : '−' + fmt(prix - recu)) + ' USDC');
   const lignes = (plan && plan.lignes) || [];
   const id = suivi ? String(suivi.id) : null;
   const ligne = id ? lignes.find((l) => String(l.id) === id) || null : null;
@@ -70,8 +74,10 @@ export function reponseSpin({ moi, suivi = null, plan = null, tete = null, posee
     } else etapes.push(enVol ? { cle: 'blocs', texte: pre + 'Its three blocks are in — the reels are landing', etat: 'encours' } : { cle: 'blocs', texte: pre + 'Its three blocks drew your faces', etat: 'fait' });
     let res = null;
     if (enVol) res = null;
-    else if (b && (b.issue === 'PAYE' || b.issue === 'PLAFONNE')) res = { texte: pts(b.points) + ' → ' + (b.paie > 0n ? fmt(b.paie) + ' USDC paid to you' + (b.manque > 0n ? ' (' + fmt(b.manque) + ' short of the ' + fmt(b.prix) + ' prize)' : '') : 'no prize') + net(b.paie), etat: 'fait' };
-    else if (b && b.issue === 'REGLE_AILLEURS') res = { texte: regleAilleurs(b, fmt) + (b.source === 'evenement' ? net(b.paie) : ''), etat: 'fait' };
+    else if (b && (b.issue === 'PAYE' || b.issue === 'PLAFONNE')) res = { texte: pts(b.points) + ' → ' + (b.paie > 0n ? (b.part !== undefined ? (Number(b.part) / 100) + '% of the pot, ' : '') + fmt(b.paie) + U + ' paid to you' + (b.manque > 0n ? ' (' + fmt(b.manque) + ' short of the ' + fmt(b.prix) + ' prize)' : '') : 'no prize') + net(b.paie), etat: 'fait' };
+    else if (b && b.issue === 'REGLE_AILLEURS') res = { texte: regleAilleurs(b, fmt, U) + (b.source === 'evenement' ? net(b.paie) : ''), etat: 'fait' };
+    else if (ligne && Number.isInteger(ligne.points) && posees && ligne.part !== undefined) res = { texte: pts(ligne.points) + ' → '
+      + (BigInt(ligne.part) > 0n ? (Number(ligne.part) / 100) + '% of the pot' + (typeof ligne.paie === 'bigint' ? ': ' + fmt(ligne.paie) + U + ' at the pot read now' : '') : 'no prize'), etat: 'fait' };
     else if (ligne && Number.isInteger(ligne.points) && posees) res = { texte: pts(ligne.points) + ' → ' + (ligne.prix > 0n ? 'prize ' + fmt(ligne.prix) + ' USDC (the contract\'s table)' + (ligne.decision === 'COURT' ? '; the pot pays ' + fmt(ligne.paie) + ' now' : '') : 'no prize') + net(ligne.decision === 'COURT' ? ligne.paie : ligne.prix), etat: 'fait' };
     else if (ligne && ligne.decision === 'PERDU') res = { texte: 'Not settled in time — lost', etat: 'fait' };
     etapes.push(res ? { cle: 'resultat', etat: res.etat, texte: pre + res.texte } : { cle: 'resultat', texte: pre + 'Result: points per trait and the prize', etat: 'attente' });
@@ -88,7 +94,7 @@ export function reponseSpin({ moi, suivi = null, plan = null, tete = null, posee
   const leLot = lot.length === 1 ? 'spin #' + lot[0].id : 'spins ' + lot.map((l) => '#' + l.id).join(', ');
   if (lot.length && somme > 0n) {
     const reste = Math.min(...lot.map((l) => l.blocsRestants));
-    return action(ACTIONS.REGLER, (seul ? 'Settle now' : 'Settle ' + leLot + ' now') + ' — ' + secondesTexte(reste, msParBloc) + ' left: ' + fmt(somme) + ' USDC'
+    return action(ACTIONS.REGLER, (seul ? 'Settle now' : 'Settle ' + leLot + ' now') + ' — ' + secondesTexte(reste, msParBloc) + ' left: ' + fmt(somme) + U
       + (regleurOn ? '. The server\'s keeper also settles ' + (lot.length > 1 ? 'them' : 'it') + ' on its own.' : '.'), 'regler');
   }
   const court = lot.length ? null : lignes.find((l) => l.decision === 'COURT' && l.paie > 0n) || null;
@@ -102,18 +108,19 @@ export function reponseSpin({ moi, suivi = null, plan = null, tete = null, posee
   /* un spin perdu : celui suivi, ou (aucun spin suivi : les rouleaux ne montrent pas un spin sans faces) le premier perdu de la liste */
   const perdu = ligne && ligne.decision === 'PERDU' ? ligne : !ligne && !b ? lignes.find((l) => l.decision === 'PERDU') || null : null;
   if (perdu || (b && (b.issue === 'FENETRE' || b.issue === 'PERDU'))) return action(ACTIONS.PERDU, 'Lost: the ' + FENETRE + '-block window of spin #' + (perdu ? perdu.id : b.id) + ' closed.');
-  if (b && b.issue === 'PAYE') return b.paie > 0n ? action(ACTIONS.PAYE, rien + fmt(b.paie) + ' USDC is in your wallet.') : action(ACTIONS.SANS_PRIX, rien + 'no prize.');
+  if (b && b.issue === 'PAYE') return b.paie > 0n ? action(ACTIONS.PAYE, rien + fmt(b.paie) + U + ' is in your wallet.') : action(ACTIONS.SANS_PRIX, rien + 'no prize.');
   if (b && b.issue === 'PLAFONNE') return action(ACTIONS.PLAFONNE, rien + 'the pot paid ' + fmt(b.paie) + ' USDC to your wallet.');
   /* 2026-10-24 (revue 3, defaut 2) : regle par une AUTRE transaction (le regleur du serveur, ou n importe qui) : dit, avec ce qu il a paye s il est lu */
   if (b && b.issue === 'REGLE_AILLEURS') return action(ACTIONS.REGLE_AILLEURS, rien + 'another transaction settled it (the server\'s keeper, or anyone)'
-    + (typeof b.paie === 'bigint' ? ' — ' + (b.paie > 0n ? fmt(b.paie) + ' USDC went to your wallet.' : 'no prize.') : '; any prize went to you.'));
+    + (typeof b.paie === 'bigint' ? ' — ' + (b.paie > 0n ? fmt(b.paie) + U + ' went to your wallet.' : 'no prize.') : '; any prize went to you.'));
   if ((ligne && ligne.decision === 'NON_LU') || (b && b.issue === 'NON_LU')) return action(ACTIONS.NON_LU, (nomme ? 'The result of spin #' + id : 'Its result') + ' was not read just now — this panel reads it again in a few seconds.');
   return action(ACTIONS.JOUER, 'Spin: the next three Base blocks draw your three faces.');
 }
 /* le resultat d un spin regle AILLEURS : ce qu il a paye, et d ou vient le chiffre (son evenement Settled, ou recalcule de ses faces) */
-function regleAilleurs(b, fmt) {
+function regleAilleurs(b, fmt, U = ' USDC') {
   const source = b.source === 'evenement' ? 'read from its Settled event' : 'computed from its faces and the contract\'s table; its Settled event was not read';
-  if (typeof b.paie === 'bigint' && Number.isInteger(b.points)) return 'Settled — ' + (b.paie > 0n ? fmt(b.paie) + ' USDC paid to you' : 'no prize') + ' (' + pts(b.points) + '; ' + source + ')';
+  if (typeof b.paie === 'bigint' && Number.isInteger(b.points)) return 'Settled — ' + (b.paie > 0n ? fmt(b.paie) + U + ' paid to you' : 'no prize') + ' (' + pts(b.points) + '; ' + source + ')';
+  if (Number.isInteger(b.points) && b.part !== undefined) return 'Settled — ' + pts(b.points) + ', ' + (Number(b.part) / 100) + '% of the pot as it was then; the amount paid was not read';
   if (Number.isInteger(b.points) && typeof b.prix === 'bigint') return 'Settled — ' + pts(b.points) + ', prize ' + fmt(b.prix) + ' USDC; the amount paid was not read';
   return 'Settled by another transaction — its result was not read';
 }

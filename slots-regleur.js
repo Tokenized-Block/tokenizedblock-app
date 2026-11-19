@@ -295,7 +295,11 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   duelsV2 = null, rollsJoues = null,
   /* 2026-11-12 (Phil: the new Spin, dev share through the router): slotsAvant = { contrat, table, bloc } — the EARLIER Spin, still settled
    *   (settleMany only, its own spin ids, its own logs from its own block) while `contrat` is the new one: its last spins are never lost */
-  slotsAvant = null } = {}) {
+  slotsAvant = null,
+  /* 2026-11-19 (BlockSlotsV3): partsDuPot = true when `contrat` is the router slots machine — `table` is then its 16 SHARES of the pot
+   *   (shareTable()), and each spin wins pot x share in settle order (slots-plan.js planReglement parts): nothing is ever short, nothing is
+   *   left out for the pot. The earlier Spin (slotsAvant) keeps its USDC prize table. */
+  partsDuPot = false } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bornesIn };
   const c = adresseOk(contrat);
   const off = (pourquoi) => ({
@@ -336,7 +340,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   const suivis = new Map(); /* slots : id -> { t, player } */
   const ecartes = new Map(); /* slots : id -> t — settle seul qui ne se simule pas (paiement refuse) : ecarte jusqu a la fin de sa fenetre */
   /* the slots contexts: the slots contract (its scan cursor stays st.scanne) and, when given, the earlier Spin with its OWN ids and cursor */
-  const principal = { c, tb, blocDeploiement, suivis, ecartes, scan: st };
+  const principal = { c, tb, blocDeploiement, suivis, ecartes, scan: st, parts: partsDuPot === true };
   const avant = cAvant ? { c: cAvant, tb: slotsAvant.table.map((x) => BigInt(x)), blocDeploiement: Number(slotsAvant.bloc) || 0, suivis: new Map(), ecartes: new Map(), scan: { scanne: null } } : null;
   const slotsDe = (to) => (avant && bas(to) === avant.c ? avant : principal);
   const hashes = new Map(); /* bloc -> hash */
@@ -522,7 +526,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
 
   /* ---------------------------------------------------------------- slots : le lot settleMany du tour (au plus un candidat) */
   async function candidatsSlots(tete, info, x = principal) {
-    const { c, tb, suivis, ecartes, blocDeploiement } = x, st = x.scan;
+    const { c, tb, suivis, ecartes, blocDeploiement } = x, st = x.scan, parts = x.parts === true;
     /* les Spun d une fenetre BORNEE : jamais plus de reculLogs blocs, jamais avant le deploiement ; puis les seuls blocs nouveaux (+ 8) */
     const plancher = Math.max(Number(blocDeploiement) || 0, tete - bornes.reculLogs + 1);
     const de = st.scanne === null ? plancher : Math.max(plancher, st.scanne + 1 - 8);
@@ -552,7 +556,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
     if (!spins.length) return [];
     const pot = Slots.lireUint(await appel(c, Slots.appelPot()));
     if (pot === null) throw new Error('pot not read');
-    const plan = Slots.planReglement({ spins, pot, table: tb, tete });
+    const plan = Slots.planReglement({ spins, pot, table: tb, tete, parts });
     info.courts = plan.courts.length;
     const lignes = plan.lignes.filter((l) => l.decision === 'LOT').slice(0, bornes.spinsParTx);
     if (!lignes.length) return [];
@@ -1114,7 +1118,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
         envoisDerniereHeure: CONTRATS.reduce((s, x) => s + heure(x), 0), compteurs: { ...st.compteurs },
         /* 2026-10-24 : l activite PAR CONTRAT (/sante) ; revue keeper 2 : son plafond horaire et ses envois de l heure */
         contrats: {
-          slots: { contrat: c, suivis: suivis.size, ecartes: [...ecartes.keys()], envoisDerniereHeure: heure('slots'), plafondHeure: plafondHeure(bornes, 'slots'), ...st.parContrat.slots },
+          slots: { contrat: c, partsDuPot: principal.parts, suivis: suivis.size, ecartes: [...ecartes.keys()], envoisDerniereHeure: heure('slots'), plafondHeure: plafondHeure(bornes, 'slots'), ...st.parContrat.slots },
           slotsAvant: avant ? { contrat: avant.c, suivis: avant.suivis.size, ecartes: [...avant.ecartes.keys()] } : null,
           /* revue duels-gate D1 : lu (derniere lecture REUSSIE des duels, ISO) et erreurLecture (la derniere ratee ; null apres un succes) —
            *   duels-plan-app.js regleurCouvre les exige frais et sans erreur ; clos = egalites / finals jamais relus */

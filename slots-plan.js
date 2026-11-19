@@ -297,10 +297,31 @@ export const planPayDev = ({ contrat }) => ({ etat: 'PRET', appels: [{ to: bas(c
  * `dernierBloc` = le dernier bloc ou le spin se regle encore (cible + 256). Rend { lignes, lot: [ids LOT, dans l ordre],
  * courts: [lignes COURT], perdus: [ids PERDU], potApres }. Le meme calcul sert au bouton Settle de l app ET au regleur du serveur.
  */
-export function planReglement({ spins, pot, table, tete, marge = 1 }) {
+/* 2026-11-19 (BlockSlotsV3, the router slots): `parts: true` = `table` holds 16 SHARES OF THE POT in bps (shareTable()), not prizes. Each
+ *   spin then wins pot x share / 10000 of the pot as it is when ITS turn comes, in settle order (the contract's _settle, rounded down),
+ *   and the pot drops by that much: a share never exceeds the pot, so every settleable spin is LOT — never COURT, never an Accept.
+ *   `prix` = `paie` = that payout, `part` = the share (bps). */
+export function planReglement({ spins, pot, table, tete, marge = 1, parts = false }) {
   const tb = (table || []).map((x) => BigInt(x));
   const lus = pot !== null && pot !== undefined;
   let reste = lus ? BigInt(pot) : null;
+  if (parts) {
+    const lignesP = [...(spins || [])].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0)).map((s) => {
+      const id = String(s.id), base = { id, t: Number(s.t), ...etatReglement(s.t, tete, marge), dernierBloc: Number(s.t) + FENETRE };
+      if (base.etat === 'TROP_TOT') return { ...base, decision: 'ATTENDRE' };
+      if (base.etat === 'PERDU') return { ...base, decision: 'PERDU', paie: 0n };
+      if (!Array.isArray(s.faces)) return { ...base, decision: 'NON_LU' };
+      const points = Number.isInteger(s.points) ? s.points : points_(s.faces);
+      const part = tb[points];
+      if (part === undefined) return { ...base, decision: 'NON_LU' };
+      if (!lus) return { ...base, points, part, decision: 'NON_LU' };
+      const potAvant = reste, gain = (reste * part) / 10000n;
+      reste -= gain;
+      return { ...base, points, part, prix: gain, decision: 'LOT', paie: gain, manque: 0n, potAvant };
+    });
+    return { lignes: lignesP, lot: lignesP.filter((l) => l.decision === 'LOT').map((l) => l.id), courts: [],
+      perdus: lignesP.filter((l) => l.decision === 'PERDU').map((l) => l.id), potApres: reste, parts: true };
+  }
   const lignes = [...(spins || [])].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0)).map((s) => {
     const id = String(s.id), base = { id, t: Number(s.t), ...etatReglement(s.t, tete, marge), dernierBloc: Number(s.t) + FENETRE };
     if (base.etat === 'TROP_TOT') return { ...base, decision: 'ATTENDRE' };
@@ -328,14 +349,18 @@ export function planReglement({ spins, pot, table, tete, marge = 1 }) {
 const points_ = (faces) => points(faces);
 
 /** la phrase d UNE ligne de planReglement, AVANT la signature ; `fmt` = USDC brut -> texte (usdcPrecis par defaut : exact) */
-export function phraseAvant(l, fmt = usdcPrecis) {
+/*   2026-11-19: `unite` = the unit said after each amount ('USDC' by default: the live Spin, unchanged); a line of a parts plan (l.part,
+ *   BlockSlotsV3) says its share of the pot and that the amount is the pot read now, never a fixed prize */
+export function phraseAvant(l, fmt = usdcPrecis, unite = 'USDC') {
   const pts = (p) => p + ' point' + (p === 1 ? '' : 's');
   const fin = ' Settle by block ' + l.dernierBloc + ': after that the spin is lost and nothing is returned.';
   switch (l.decision) {
-    case 'LOT': return 'Spin #' + l.id + ': ' + pts(l.points) + (l.paie > 0n ? ' → ' + fmt(l.paie) + ' USDC, paid in full by Settle.' : ', no prize — Settle records its points.');
-    case 'COURT': return 'Spin #' + l.id + ': ' + pts(l.points) + ' → prize ' + fmt(l.prix) + ' USDC, but the pot holds ' + fmt(l.potApresLot) + ' USDC'
-      + ' after the spins above: ' + fmt(l.manque) + ' USDC short. Settle leaves it out. '
-      + (l.paie > 0n ? (l.apresLot ? 'Once Settle has paid the spins above, you can accept ' : 'You can accept ') + fmt(l.paie) + ' USDC for it (' + fmt(l.manque) + ' short), or wait for the pot to grow.' : 'Wait for the pot to grow.') + fin;
+    case 'LOT': if (l.part !== undefined) return 'Spin #' + l.id + ': ' + pts(l.points) + (l.paie > 0n ? ' → ' + (Number(l.part) / 100) + '% of the pot, ' + fmt(l.paie) + ' ' + unite + ' at the pot read now, paid by Settle.'
+        : BigInt(l.part) > 0n ? ' → ' + (Number(l.part) / 100) + '% of the pot, which pays nothing at the pot read now — Settle records its points.' : ', no prize — Settle records its points.');
+      return 'Spin #' + l.id + ': ' + pts(l.points) + (l.paie > 0n ? ' → ' + fmt(l.paie) + ' ' + unite + ', paid in full by Settle.' : ', no prize — Settle records its points.');
+    case 'COURT': return 'Spin #' + l.id + ': ' + pts(l.points) + ' → prize ' + fmt(l.prix) + ' ' + unite + ', but the pot holds ' + fmt(l.potApresLot) + ' ' + unite
+      + ' after the spins above: ' + fmt(l.manque) + ' ' + unite + ' short. Settle leaves it out. '
+      + (l.paie > 0n ? (l.apresLot ? 'Once Settle has paid the spins above, you can accept ' : 'You can accept ') + fmt(l.paie) + ' ' + unite + ' for it (' + fmt(l.manque) + ' short), or wait for the pot to grow.' : 'Wait for the pot to grow.') + fin;
     case 'ATTENDRE': return 'Spin #' + l.id + ': its three blocks are in after ' + l.blocsAvant + ' more block(s).';
     case 'PERDU': return l.fermeDans > 0
       ? 'Spin #' + l.id + ': its ' + FENETRE + '-block window closes within ' + l.fermeDans + ' block(s), too soon for a new settle to land. Unless a settle already sent lands, it is lost and nothing is returned.'
@@ -357,11 +382,15 @@ export function phraseAvant(l, fmt = usdcPrecis) {
  *   sautee pour le pot, fenetre fermee depuis), TROP_TOT (incluse avant cible + 3 : settleMany saute), FENETRE (incluse trop tard) ; sans
  *   bloc du recu et fenetre fermee : FERME (perdu, la cause — pot ou fenetre — n est pas dite, elle n est pas connue).
  */
-export function bilanReglement({ envoyes, settled, statuts, tete, table, blocRecu = null }) {
+/* 2026-11-19: parts = BlockSlotsV3 (table = shares of the pot): a Settled spin is PAYE with what it paid (a share is never "short"); a
+ *   spin still pending after the receipt was NOT skipped for the pot (a share always fits) — its line carries parts: true (phraseApres) */
+export function bilanReglement({ envoyes, settled, statuts, tete, table, blocRecu = null, parts = false }) {
   const tb = (table || []).map((x) => BigInt(x));
   const parId = new Map((settled || []).map((d) => [String(d.spinId), d]));
-  return (envoyes || []).map((x) => {
+  const avecParts = (o) => (parts ? { ...o, parts: true } : o);
+  return (envoyes || []).map((x) => avecParts((() => {
     const id = String(x.id), d = parId.get(id);
+    if (d && parts) return { id, issue: 'PAYE', points: d.points, part: tb[d.points], prix: d.payout, paie: d.payout, manque: 0n };
     if (d) { const prix = tb[d.points], manque = prix > d.payout ? prix - d.payout : 0n; return { id, issue: manque > 0n ? 'PLAFONNE' : 'PAYE', points: d.points, prix, paie: d.payout, manque }; }
     const st = statuts ? statuts.get(id) : null;
     if (st === null || st === undefined) return { id, issue: 'NON_LU' };
@@ -376,15 +405,21 @@ export function bilanReglement({ envoyes, settled, statuts, tete, table, blocRec
       return { id, issue: ferme ? 'FERME' : 'SAUTE', prix: x.prix, dernierBloc: fin };
     }
     return { id, issue: 'NON_LU' };
-  });
+  })()));
 }
 
 /** la phrase d UNE ligne de bilanReglement */
-export function phraseApres(b, fmt = usdcPrecis) {
+/*   2026-11-19: `unite` after each amount ('USDC' by default, unchanged); a parts line (BlockSlotsV3) says its share and never "short" */
+export function phraseApres(b, fmt = usdcPrecis, unite = 'USDC') {
   const pts = (p) => p + ' point' + (p === 1 ? '' : 's');
+  const pas = 'Spin #' + b.id + ': not settled by your transaction';
+  if (b.parts && (b.issue === 'SAUTE' || b.issue === 'SAUTE_PERDU' || b.issue === 'FERME')) return b.issue === 'SAUTE'
+    ? pas + '. It is still yours to settle until block ' + b.dernierBloc + '; after that it is lost.'
+    : pas + ', and its window has closed (block ' + b.dernierBloc + ') — the spin is lost, nothing is returned.';
   switch (b.issue) {
-    case 'PAYE': return 'Spin #' + b.id + ': ' + pts(b.points) + (b.paie > 0n ? ', ' + fmt(b.paie) + ' USDC paid to your wallet by the contract, in full.' : ', no prize.');
-    case 'PLAFONNE': return 'Spin #' + b.id + ': ' + pts(b.points) + ', prize ' + fmt(b.prix) + ' USDC; the pot paid ' + fmt(b.paie) + ' USDC — ' + fmt(b.manque) + ' USDC short.';
+    case 'PAYE': if (b.parts) return 'Spin #' + b.id + ': ' + pts(b.points) + (b.paie > 0n ? ', ' + (b.part !== undefined ? (Number(b.part) / 100) + '% of the pot: ' : '') + fmt(b.paie) + ' ' + unite + ' paid to your wallet by the contract.' : ', no prize.');
+      return 'Spin #' + b.id + ': ' + pts(b.points) + (b.paie > 0n ? ', ' + fmt(b.paie) + ' ' + unite + ' paid to your wallet by the contract, in full.' : ', no prize.');
+    case 'PLAFONNE': return 'Spin #' + b.id + ': ' + pts(b.points) + ', prize ' + fmt(b.prix) + ' ' + unite + '; the pot paid ' + fmt(b.paie) + ' ' + unite + ' — ' + fmt(b.manque) + ' ' + unite + ' short.';
     case 'SAUTE': return 'Spin #' + b.id + ': not settled — when your settle was included the pot could not pay its full ' + (b.prix !== undefined ? fmt(b.prix) + ' USDC ' : '') + 'prize, so nothing was taken. It is still yours to settle until block ' + b.dernierBloc + '; after that it is lost.';
     case 'FENETRE': return 'Spin #' + b.id + ': the ' + FENETRE + '-block window closed before your settle was included — the spin is lost, nothing is returned.';
     case 'SAUTE_PERDU': return 'Spin #' + b.id + ': not settled — your settle was included in time (block ' + b.blocRecu + '), but the pot could not pay its full ' + (b.prix !== undefined ? fmt(b.prix) + ' USDC ' : '') + 'prize, so it was skipped and nothing was taken. Its window has closed since (block ' + b.dernierBloc + '): the spin is lost, nothing is returned.';

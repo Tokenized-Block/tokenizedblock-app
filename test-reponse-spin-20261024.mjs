@@ -536,7 +536,8 @@ const MUT_RS = [
   ['A', 'Settle ne nomme pas l autre spin', '  const seul = lot.length === 1 && String(lot[0].id) === id;', '  const seul = lot.length === 1;'],
   ['DEUX_SPINS', 'Settle ne nomme pas l autre spin (vrai code de la page)', '  const seul = lot.length === 1 && String(lot[0].id) === id;', '  const seul = lot.length === 1;'],
   ['A', 'la source du chiffre dite a l envers', "b.source === 'evenement' ? 'read from its Settled event'", "b.source !== 'evenement' ? 'read from its Settled event'"],
-  ['A', 'regle ailleurs sans son resultat', "    else if (b && b.issue === 'REGLE_AILLEURS') res = { texte: regleAilleurs(b, fmt) + (b.source === 'evenement' ? net(b.paie) : ''), etat: 'fait' };\n", ''],
+/* 2026-11-19 (BlockSlotsV3 wired): same mutant, its line now carries the V3 unit / parts argument */
+  ['A', 'regle ailleurs sans son resultat', "    else if (b && b.issue === 'REGLE_AILLEURS') res = { texte: regleAilleurs(b, fmt, U) + (b.source === 'evenement' ? net(b.paie) : ''), etat: 'fait' };\n", ''],
   /* 2026-10-25 : le net, et la phrase sans prix qui dit ce que fait le bouton */
   ['A', 'le signe du net inverse', "(recu >= prix ? '+' + fmt(recu - prix) : '−' + fmt(prix - recu))", "(recu >= prix ? '−' + fmt(recu - prix) : '+' + fmt(prix - recu))"],
   ['A', 'le net dit quand le montant paye n est pas lu', "regleAilleurs(b, fmt) + (b.source === 'evenement' ? net(b.paie) : '')", "regleAilleurs(b, fmt) + net(typeof b.paie === 'bigint' ? b.paie : b.prix)"],
