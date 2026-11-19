@@ -3407,7 +3407,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="sous">TokenizedBlock was founded by <b>Clansy</b> —
         <a href="https://x.com/Clansy314495853" target="_blank" rel="noopener author">@Clansy314495853 on X</a>.
         Blocks live on Base, and can be paired with Coinbase tokenized stocks.</p>
-      <!-- game422 (Phil 2026-11-15): the app's Base Builder Code next to the founder, so people find it. MUST equal envoi.js BUILDER_CODE
+      <!-- game422 (2026-11-15): the app's Base Builder Code next to the founder, so people find it. MUST equal envoi.js BUILDER_CODE
            (test-builder-code-20261115.mjs checks it): every transaction this app prepares ends with it (ERC-8021). -->
       <p class="sous" id="lBuilderCode">On Base, find us by our Builder Code <b><code>bc_yjpkqm2o</code></b>: every transaction this app prepares carries it,
         so Base counts that activity for TokenizedBlock. <a href="https://docs.base.org/specifications/builder-codes/overview" target="_blank" rel="noopener">What is a Builder Code →</a></p>
@@ -3518,7 +3518,7 @@ details[open] > summary::before{transform:rotate(90deg)}
          others (display:none), never the hidden attribute: each painter keeps owning its own card's hidden state. -->
     <div class="lkPuces wSeg" id="wSeg" role="group" aria-label="Wallet sections">
       <button type="button" class="lkPuce on" data-w="hold" aria-pressed="true">Holders</button>
-      <button type="button" class="lkPuce" data-w="actifs" aria-pressed="false">Assets</button>
+      <button type="button" class="lkPuce" data-w="actifs" aria-pressed="false" hidden>Assets</button>
       <button type="button" class="lkPuce" data-w="fiat" aria-pressed="false">Cash in</button>
       <button type="button" class="lkPuce" data-w="bank" aria-pressed="false">Bank</button>
     </div>
@@ -3848,7 +3848,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game558" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game559" hidden>Build <code>20261109-game559</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4422,7 +4422,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-mots="holders vault play week lock"><b>Holders vault</b><i id="jbTicket">—</i><span id="jbTicketTxt">play this week</span></button>
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="jourPass" data-mots="7 days weekly"><b>Week pass</b><i id="jbPass">—</i><span id="jbPassTxt">rolls for 24 h</span></button>
       <!-- data-palette / data-mots : le nom et les mots-cles de la tuile dans la palette Ctrl+K (rien d affiche) ; #jbNiveau : « Lv N » (niveaux-jeu.js) -->
-      <button type="button" class="jeuJeu" data-jeu="brainJeuCarte" data-focus="bjJouer" data-palette="Let the brain play" data-mots="auto bot level xp"><b>Its brain</b><i id="jbBrain">Off</i><span id="jbBrainTxt">let it play for you</span><em id="jbNiveau" hidden></em></button>
+      <button type="button" class="jeuJeu" data-jeu="brainJeuCarte" data-focus="bjJouer" hidden data-palette="Let the brain play" data-mots="auto bot level xp"><b>Its brain</b><i id="jbBrain">Off</i><span id="jbBrainTxt">let it play for you</span><em id="jbNiveau" hidden></em></button>
       <button type="button" class="jeuJeu" data-jeu="skinCarte" data-mots="skin nft look"><b>Skins</b><i id="jbSkins">—</i><span id="jbSkinsTxt">for sale</span></button>
       <button type="button" class="jeuJeu" data-jeu="missionsCarte" data-mots="tasks board earn" hidden><b>Missions</b><i id="jbMissions">—</i><span id="jbMissionsTxt">tasks on the board</span></button>
       <!-- DUELS (Phil 2026-10-18) : cachee tant que /api/duels ne sert pas de contrat (pas de tuile vers une carte vide) -->
@@ -15213,7 +15213,7 @@ function peindreTrustFacts(adr, v, origine) {
     if (CHAINE === 8453) {
       cta.innerHTML = '<b>Next</b>: Instant Birth on TB.'
         + '<div class="pActions" style="margin-top:8px;grid-template-columns:1fr">'
-        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Instant Birth on TB · 0.001 ETH</button></div>';
+        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Instant Birth on TB</button></div>';
       void eligibleNaissanceV8(adr).then((el) => {
         if (!cta.isConnected || !el.ok) return;
         cta.innerHTML = '<b>Next</b>: open its market.'
@@ -15232,7 +15232,7 @@ function peindreTrustFacts(adr, v, origine) {
       cta.innerHTML = 'Outside market — trades here do not feed this block.<br>'
         + '<b>Instant Birth on TB opens a market that feeds this block.</b>'
         + '<div class="pActions" style="margin-top:8px;grid-template-columns:1fr 1fr">'
-        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Instant Birth on TB · 0.001 ETH</button>'
+        + '<button type="button" class="bouton" data-tf-act="instant-birth-tb">Instant Birth on TB</button>'
         + '<button type="button" class="bouton sec" data-tf-act="buy">Open external market</button></div>';
       void eligibleNaissanceV8(adr).then((el) => {
         if (!cta.isConnected || !el.ok) return;
@@ -16701,7 +16701,7 @@ async function lireOpenLaunch() {
       + '<p class="filS">' + enTexte(frais) + (l.palier ? ' · ' + enTexte(l.palier) : '')
       + (l.lien ? ' · <a href="' + enTexte(l.lien) + '" target="_blank" rel="noopener noreferrer">open on OpenLaunch ↗</a>' : '')
       /* tip 20260923-reclaim-volume: Dex-only OL dead end → Instant Birth reclaim beside */
-      + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Instant Birth on TB · 0.001 ETH</button>'
+      + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Instant Birth on TB</button>'
       + '</p></div></li>';
   }).join('');
   note.textContent = d.lignes.length + ' launches shown (their "live" order)' + (d.ecartees ? ' · ' + d.ecartees + ' malformed rows skipped' : '')
@@ -17505,7 +17505,7 @@ const estEtrangere = (e) => e.type === 'CREATION' && CHAINE === 8453 && e.paidCr
 function actionsEtrangeres(jeton) {
   const j = enTexte(jeton);
   return '<span class="filActs" style="white-space:nowrap"><a href="#" class="filOpen" data-fil-profil="' + j + '">Buy</a>'
-    + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Open&nbsp;on&nbsp;TB&nbsp;0.001&nbsp;ETH</button>'
+    + ' · <button type="button" class="puce" data-tf-act="instant-birth-tb">Open&nbsp;on&nbsp;TB</button>'
     + ' · <a href="#" class="filOpen" data-fil-profil="' + j + '">profile&nbsp;›</a></span>';
 }
 async function lireNotesDuGroupe(cleG) {

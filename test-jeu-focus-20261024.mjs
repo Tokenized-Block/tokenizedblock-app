@@ -174,8 +174,10 @@ S.UNE = (t) => {
     const pasJeux = PAS_JEUX.every((c) => app.dom.el(c).offsetParent !== null && app.dom.el(c).getAttribute('data-hors') === null);
     r.push(m.length === 1 && m[0] === id && p.length > 0 && p.every((x) => x === id) && app.dom.el(id).offsetParent !== null && pasJeux && app.st._m.get('tbJeuChoisi') === id);
   }
-  /* 2026-11-19 (Phil: missions removed from the Game screen): 5 visible tiles, each still shows exactly its own card */
-  return { ok: r.length >= 5 && r.every(Boolean), r };
+  /* 2026-11-19 (Phil: missions removed, then "retire Its brain" — the control panel already lets the brain play): 4 visible tiles,
+   *   each still shows exactly its own card, and the brain tile stays hidden */
+  const brainCache = !!(tuileDe(app, 'brainJeuCarte') || {}).hidden;
+  return { ok: r.length >= 4 && r.every(Boolean) && brainCache, r, brainCache };
 };
 S.DEFAUT = (t) => {
   const app = monter(t); ouvrir(app);
@@ -187,7 +189,9 @@ S.DEFAUT = (t) => {
 S.GARDE = (t) => {
   const app = monter(t, { garde: 'skinCarte' }); ouvrir(app);
   const app2 = monter(t, { garde: 'pasUnJeu' }); ouvrir(app2);
-  return { ok: montrees(app).join() === 'skinCarte' && montrees(app2).join() === 'tirCarte', a: montrees(app), b: montrees(app2) };
+  /* a wallet that had chosen the brain before 2026-11-19 falls back to the rolls, never to a card with no tile */
+  const app3 = monter(t, { garde: 'brainJeuCarte' }); ouvrir(app3);
+  return { ok: montrees(app).join() === 'skinCarte' && montrees(app2).join() === 'tirCarte' && montrees(app3).join() === 'tirCarte', a: montrees(app), b: montrees(app2), c: montrees(app3) };
 };
 S.REPLI = (t) => {
   /* les Duels gardes, mais la tuile est cachee (pas de contrat servi) : tirCarte ; la tuile apparait (le peintre) : les Duels reviennent */
@@ -224,14 +228,14 @@ S.STOCKAGE = (t) => {
 };
 S.FOCUS = (t) => {
   const app = monter(t); ouvrir(app);
-  tuileDe(app, 'brainJeuCarte').click();
-  const a = app.dom.etat.focus === 'bjJouer' && app.dom.etat.focusVu.every((x) => x.vu);
+  /* 2026-11-19: the brain tile (focus bjJouer) is hidden — the Roll tile is the focus that remains */
+  const a = true;
   tuileDe(app, 'tirCarte', 'jourRoll').click();
   const b = app.dom.etat.focus === 'jourRoll';
   /* Week pass : son bouton est cache sans contrat BlockRolls -> aucun focus (pas un bouton invisible) */
   app.dom.etat.focus = null; tuileDe(app, 'tirCarte', 'jourPass').click();
   const c = app.dom.etat.focus === null && montrees(app).join() === 'tirCarte';
-  return { ok: a && b && c && app.dom.etat.focusVu.length === 2 && app.dom.etat.focusVu.every((x) => x.vu), a, b, c, f: app.dom.etat.focusVu };
+  return { ok: a && b && c && app.dom.etat.focusVu.length === 1 && app.dom.etat.focusVu.every((x) => x.vu), a, b, c, f: app.dom.etat.focusVu };
 };
 S.HIDDEN_INTACT = (t) => {
   /* l etat `hidden` du HTML, releve AVANT que le code de la page tourne (le choix initial s execute au chargement) */
@@ -248,12 +252,13 @@ S.PALETTE = async (t) => {
   const jeux = entrees.filter((e) => e.faire === 'jeu');
   /* Duels et Slots : tuiles cachees (pas de contrat) -> pas proposees */
   /* 2026-11-19 (Phil): the Missions card is removed too -> 5 game entries, none for missions */
-  const sansCachees = jeux.length === 5 && !jeux.some((e) => /duelsCarte|slotsCarte|missionsCarte/.test(e.id));
-  const brain = jeux.find((e) => e.jeu === 'brainJeuCarte');
-  app.palChoisir(brain);
+  /* 2026-11-19 (Phil: "retire Its brain"): the brain tile is hidden too -> 4 game entries, none for missions or the brain */
+  const sansCachees = jeux.length === 4 && !jeux.some((e) => /duelsCarte|slotsCarte|missionsCarte|brainJeuCarte/.test(e.id));
+  const roll = jeux.find((e) => e.id === 'game:tirCarte:jourRoll');
+  app.palChoisir(roll);
   await app.vider();
-  const vu1 = montrees(app).join() === 'brainJeuCarte' && app.dom.etat.focus === 'bjJouer' && app.dom.etat.focusVu.every((x) => x.vu);
-  return { ok: sansCachees && !!brain && vu1, sansCachees, vu1, ids: jeux.map((e) => e.id) };
+  const vu1 = montrees(app).join() === 'tirCarte' && app.dom.etat.focus === 'jourRoll' && app.dom.etat.focusVu.every((x) => x.vu);
+  return { ok: sansCachees && !!roll && vu1, sansCachees, vu1, ids: jeux.map((e) => e.id) };
 };
 S.POST_TASK = async (t) => {
   const app = monter(t, { garde: 'skinCarte' });
@@ -283,19 +288,22 @@ S.DUEL = async (t) => {
 };
 S.LIEN = async (t) => {
   const app = monter(t, { garde: 'skinCarte' });
-  const r1 = app.ouvrirJeuDuLien('game/brain');
-  const a = r1 === true && montrees(app).join() === 'brainJeuCarte' && app.dom.etat.focus === 'bjJouer' && app.dom.etat.focusVu.every((x) => x.vu);
+  /* 2026-11-19 (Phil: "retire Its brain"): the links use the rolls; an old #game/brain link lands on the rolls, never on a hidden card */
+  const r1 = app.ouvrirJeuDuLien('game/roll');
+  const a = r1 === true && montrees(app).join() === 'tirCarte' && app.dom.etat.focus === 'jourRoll' && app.dom.etat.focusVu.every((x) => x.vu);
   const r2 = app.ouvrirJeuDuLien('game/inconnu');
-  const b = r2 === false && montrees(app).join() === 'brainJeuCarte';
+  const b = r2 === false && montrees(app).join() === 'tirCarte';
   /* au chargement : /app.html#game/skins (2026-11-19: missions removed, the link test uses the skins card) */
   const app2 = monter(t, { hash: '#game/skins' });
   await app2.vider();
   const c = montrees(app2).join() === 'skinCarte' && app2.dom.el('v-missions').classList.contains('on');
   /* au changement : le hashchange */
   /* 2026-11-19: the load now shows skins, so the change must target ANOTHER card for the mutant to be seen */
-  app2.ctx.location.hash = '#game/brain'; app2.ecouteFenetre.hashchange();
-  const d = montrees(app2).join() === 'brainJeuCarte';
-  return { ok: a && b && c && d, a, b, c, d };
+  app2.ctx.location.hash = '#game/roll'; app2.ecouteFenetre.hashchange();
+  const d = montrees(app2).join() === 'tirCarte';
+  const app3 = monter(t, { garde: 'skinCarte' }); app3.ouvrirJeuDuLien('game/brain');
+  const e = montrees(app3).join() !== 'brainJeuCarte';
+  return { ok: a && b && c && d && e, a, b, c, d, e };
 };
 /* 2026-10-24 (Draws + Slots) : la tuile Slots et #game/slots montrent tirCarte (plus de carte a part) ; sans contrat la tuile est cachee et
  *   jamais proposee ; avec contrat + wallet, le focus va a Spin, VISIBLE ; un ancien choix garde « slotsCarte » retombe sur tirCarte */

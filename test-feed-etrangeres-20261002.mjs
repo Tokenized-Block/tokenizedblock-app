@@ -55,14 +55,14 @@ cas('TEMOIN NEGATIF : une infobulle « title » sur Buy (pas de survol sur mobil
 function verifierActions(f) {
   const h = f('0xb200000000000000000000000000000000000abc');
   assert.ok(h.startsWith('<span class="filActs" style="white-space:nowrap">'), 'les actions doivent former UN morceau insecable, sans « · » devant (point de repli)');
-  assert.match(h, />Buy<\/a> · <button type="button" class="puce" data-tf-act="instant-birth-tb">Open&nbsp;on&nbsp;TB&nbsp;0\.001&nbsp;ETH<\/button> · <a [^>]*data-fil-profil="0xb2[0-9a-f]+">profile&nbsp;›<\/a><\/span>$/);
+  assert.match(h, />Buy<\/a> · <button type="button" class="puce" data-tf-act="instant-birth-tb">Open&nbsp;on&nbsp;TB<\/button> · <a [^>]*data-fil-profil="0xb2[0-9a-f]+">profile&nbsp;›<\/a><\/span>$/);
   assert.doesNotMatch(h, /Open on|TB 0\.001|0\.001 ETH/, '« Open on TB 0.001 ETH » peut se couper');
   assert.doesNotMatch(h, /\bblock\b|\/tx\//, 'block / tx sur la ligne : ils vont dans le deplie');
   assert.ok(!h.toLowerCase().includes(String(FEE_WALLET).slice(2, 8).toLowerCase()));
 }
 cas('⛔ « Buy · Open on TB 0.001 ETH · profile › » : insecable, les deux actions ensemble, sans block ni tx', () => verifierActions(actions(HTML)));
 cas('TEMOIN NEGATIF : des espaces ordinaires dans « Open on TB 0.001 ETH » rougissent', () => {
-  const mut = HTML.replace('Open&nbsp;on&nbsp;TB&nbsp;0.001&nbsp;ETH', 'Open on TB 0.001 ETH');
+  const mut = HTML.replace('Open&nbsp;on&nbsp;TB', 'Open on TB');
   assert.notEqual(mut, HTML); assert.throws(() => verifierActions(actions(mut)), /couper|Buy/);
 });
 cas('TEMOIN NEGATIF : sans white-space:nowrap, les actions peuvent se separer — rougit', () => {

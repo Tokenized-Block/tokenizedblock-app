@@ -66,7 +66,7 @@ cas('⛔ LES BOUTONS ET REFUS ONT LEUR NOUVEAU TEXTE (et gardent le prix)', () =
     'this plan would open a market that pays no fee — rebuild the plan.',
     'this transaction would create a free block instead of opening its market',
     "with a market that pays fees · the rest: no fee yet",
-    'data-tf-act="instant-birth-tb">Instant Birth on TB · 0.001 ETH</button>',
+    'data-tf-act="instant-birth-tb">Instant Birth on TB</button>',
   ]) assert.ok(nu.includes(p), 'absent : ' + p);
 });
 

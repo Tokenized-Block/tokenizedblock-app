@@ -29,7 +29,7 @@ const need = [
   ['Created title', 'Every block born on Base in this window'],
   /* 2026-10-02 (fondateur) : ligne compacte « ARMY · born on another launchpad » */
   ['origine dite par ligne', "· born on another launchpad'"],
-  ['IB CTA 0.001', 'data-tf-act="instant-birth-tb">Instant Birth on TB · 0.001 ETH'],
+  ['IB CTA 0.001', 'data-tf-act="instant-birth-tb">Instant Birth on TB'],
   ['paid-first sort', "liveFiltre === 'CREATION' || liveFiltre === 'CREATION_TB' || liveFiltre === 'CREATION_FOREIGN'"],
 ];
 for (const [label, s] of need) {

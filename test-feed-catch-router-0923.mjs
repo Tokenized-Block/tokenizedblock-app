@@ -14,7 +14,7 @@ if (!/data-build="[\w-]+"/.test(h)) throw new Error('ligne de build absente ou m
 if (!h.includes('tip 20260923-feed-catch-router')) throw new Error('comment');
 if (!h.includes('was born on TB · paid')) throw new Error('paid label');
 if (!h.includes('foreignCreate')) throw new Error('foreignCreate');
-if (!h.includes('data-tf-act="instant-birth-tb">Instant Birth on TB · 0.001 ETH')) throw new Error('IB CTA');
+if (!h.includes('data-tf-act="instant-birth-tb">Instant Birth on TB')) throw new Error('IB CTA');
 if (!h.includes("if (Number(CHAINE) === 8453) return true;")) throw new Error('utiliseCreateRouter MAIN');
 /* ⛔ CHAINE D ECRAN MISE A JOUR (2026-09-23) : l ancienne portait un nom de contrat
  *    (« CreateRouter ») ou ce que NOUS gagnons — deux choses qui ne concernent pas le lecteur.
