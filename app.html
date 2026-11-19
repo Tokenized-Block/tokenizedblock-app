@@ -1026,6 +1026,9 @@ dialog.bcPop{border:0;padding:0;background:transparent;color:inherit;margin:0;po
 dialog.bcPop>.carte{background-color:rgb(var(--fondRgb));backdrop-filter:none;margin:0;height:100%;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ligne) transparent;
   box-shadow:0 18px 50px rgb(0 0 0 / .55),0 0 0 1px rgb(var(--accentRgb) / .18)}
 @media (max-width:760px){dialog.bcPop{left:8px;right:8px;top:auto;bottom:calc(var(--bcNav,66px) + 8px);width:auto;height:var(--bcHLibre,62dvh)}}
+/* 2026-11-19 (Grok, real wallet: "Sell does nothing"): a market gesture from the auction room writes its wallet card in the control panel,
+   which sat BEHIND the room. The panel now comes in front while its card is there; a press inside the room puts the room back on top. */
+dialog.bcPop.bcDevant{z-index:74}
 /* 2026-10-11 (Phil : « la fleche pour abaisser ou agrandir le control panel, la meme sur tel ») : LA POIGNEE. --bcHLibre / --bcWLibre
  *   (posees par bcAppliquerTaille sur le dialog) remplacent la taille d origine, qui reste la valeur par defaut ; replie, les regles
  *   .bcReduit (plus precises) gardent la main et la poignee se cache. */
@@ -3820,7 +3823,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game545" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game546" hidden>Build <code>20261109-game503</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -7587,6 +7590,7 @@ function peindreSalle() {
 }
 async function ouvrirSalle() {
   const dl = $('#skPop'); if (!dl) return;
+  if (!dl.dataset.devant) { dl.dataset.devant = '1'; dl.addEventListener('pointerdown', () => { const b = $('#bcPop'); if (b) b.classList.remove('bcDevant'); }); }
   if (dl.parentElement !== document.body) document.body.append(dl);
   try { dl.show(); } catch (_) { dl.setAttribute('open', ''); }
   peindreSalle();
@@ -32284,7 +32288,12 @@ const bcDevisesOffertes = () => bc.devisesSkinAdmises || {};
 async function bcLireDevisesSkin() {
   const age = Date.now() - (bc.devisesSkinLu || 0), delai = bc.devisesSkinNonLues && bc.devisesSkinNonLues.length ? 60000 : 600000;
   if (bc.devisesSkinLu && age <= delai) return;
-  try { const d = await lireDevisesSkin({ rpc }); bc.devisesSkin = d.devises; bc.devisesSkinAdmises = d.admises; bc.devisesSkinNonLues = d.nonLues; bc.devisesSkinLu = Date.now(); } catch (_) { /* rien de plus n est propose */ }
+  try { const d = await lireDevisesSkin({ rpc }); bc.devisesSkin = d.devises;
+    /* 2026-11-19 (Grok: Sell stuck on 'could not be read' after a read at 09:10): a re-read that FAILED for a currency (429 from the public
+     *   node) used to drop it; a currency already read as admitted now stays until a read says false. Never a currency never read as true. */
+    const avant = Object.assign({}, bc.devisesSkinAdmises), admises = { ...d.admises };
+    for (const [adr, dv] of Object.entries(avant)) if (!admises[adr] && d.nonLues.includes(dv.sym)) admises[adr] = dv;
+    for (const [adr, dv] of Object.entries(admises)) if (!bc.devisesSkin[adr]) bc.devisesSkin[adr] = dv; bc.devisesSkinAdmises = admises; bc.devisesSkinNonLues = d.nonLues; bc.devisesSkinLu = Date.now(); } catch (_) { /* rien de plus n est propose */ }
 }
 /** Le texte « payable in » : les devises LUES admises, dans l ordre du contrat (ETH, USDC, puis les actions). */
 function bcTexteDevisesOffertes() {
@@ -32576,6 +32585,7 @@ async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
   /* 2026-10-23 : un geste venu de l onglet Market ou du Game ouvre le panneau (sa carte a signer y vit) — sans lui, la carte s ecrivait
    *   dans un panneau ferme et le bouton semblait mort */
   try { bcOuvrirPop({ vue: 'chat', sansBasculer: true, deplier: true }); } catch (_) { /* la carte est quand meme dans le fil */ }
+  try { const salle = $('#skPop'); if (salle && salle.open) $('#bcPop').classList.add('bcDevant'); } catch (_) { /* no room on this page */ } /* the card must not open behind the auction room */
   const m = bcMessage(qui, '', (qui === 'Skins' ? '' : 'Its brain proposes: ') + titre);
   bcVue('chat');
   if (CHAINE !== 8453) { bcEtape(m, 'The skins market is on Base mainnet only.', 'non'); return; }

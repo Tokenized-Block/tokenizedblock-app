@@ -251,7 +251,11 @@ const libelles = (j) => j.boutons.flat().filter(Array.isArray).map((x) => String
 const form = fonction('function bcFormVendreSkin(');
 vu(/const offertes = bcDevisesOffertes\(\);/.test(form) && /Object\.entries\(offertes\)/.test(form) && !/bcDevisesSkin\(\)/.test(form), 'B10a Sell / Start an auction : les options viennent de bcDevisesOffertes (lues admises), jamais de la liste d affichage');
 vu(/const bcDevisesOffertes = \(\) => bc\.devisesSkinAdmises \|\| \{\};/.test(html), 'B10b rien de lu = aucune devise proposee (jamais ETH/USDC par defaut)');
-vu(/bc\.devisesSkinAdmises = d\.admises;/.test(fonction('async function bcLireDevisesSkin(')), 'B10c les devises admises viennent de lireDevisesSkin (currencyAllowed lu)');
+/* 2026-11-19 (Grok: a failed re-read emptied the list and stuck Sell): the admitted set = what this read says true (d.admises) PLUS a
+   currency already read true before whose read just FAILED (in d.nonLues); a read that says false drops it; never one never read true. */
+{ const f = fonction('async function bcLireDevisesSkin(');
+  vu(/admises = \{ \.\.\.d\.admises \}/.test(f) && /if \(!admises\[adr\] && d\.nonLues\.includes\(dv\.sym\)\) admises\[adr\] = dv;/.test(f) && /bc\.devisesSkinAdmises = admises;/.test(f) && /const avant = Object\.assign\(\{\}, bc\.devisesSkinAdmises\)/.test(f),
+    'B10c les devises admises viennent de lireDevisesSkin (currencyAllowed lu) ; une relecture ratee ne retire pas une devise deja lue admise'); }
 vu(/\(stock\)/.test(form), 'B10d une action tokenisee est dite « (stock) » dans le choix de devise');
 
 /* ── C. MUTANTS (sur des COPIES) ── */
