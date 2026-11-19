@@ -177,14 +177,17 @@ S.UNE = (t) => {
   /* 2026-11-19 (Phil: missions removed, then "retire Its brain" — the control panel already lets the brain play): 4 visible tiles,
    *   each still shows exactly its own card, and the brain tile stays hidden */
   const brainCache = !!(tuileDe(app, 'brainJeuCarte') || {}).hidden;
-  return { ok: r.length >= 4 && r.every(Boolean) && brainCache, r, brainCache };
+  /* 2026-11-19 (Phil, capture: Holders vault, Week pass and Duels circled): those tiles are hidden too -> Roll and Skins (+ Slots when
+   *   a contract is served, + the Game of Life LINK which is not a card) */
+  const retirees = ['jourPass', undefined].every((f) => app.dom.tuiles.filter((t) => t.getAttribute('data-jeu') === 'tirCarte' && t.getAttribute('data-focus') === (f || null) && !t.hidden).length === 0);
+  return { ok: r.length >= 2 && r.every(Boolean) && brainCache && retirees, r, brainCache, retirees };
 };
 S.DEFAUT = (t) => {
   const app = monter(t); ouvrir(app);
   const m = montrees(app);
   /* 2026-10-24 : la tuile Slots (cachee sans contrat) mene aussi a tirCarte — on compte les tuiles pressees VISIBLES (Roll, Ticket, Week pass) */
   const pv = app.dom.tuiles.filter((t) => !t.hidden && t.getAttribute('aria-pressed') === 'true').map((t) => t.getAttribute('data-jeu'));
-  return { ok: m.length === 1 && m[0] === 'tirCarte' && presses(app).every((x) => x === 'tirCarte') && pv.length === 3 && app.dom.el('v-missions').getAttribute('data-jeu') === 'tirCarte', m };
+  return { ok: m.length === 1 && m[0] === 'tirCarte' && presses(app).every((x) => x === 'tirCarte') && pv.length === 1 /* 2026-11-19: Roll only (Holders vault + Week pass tiles hidden) */ && app.dom.el('v-missions').getAttribute('data-jeu') === 'tirCarte', m };
 };
 S.GARDE = (t) => {
   const app = monter(t, { garde: 'skinCarte' }); ouvrir(app);
@@ -253,7 +256,8 @@ S.PALETTE = async (t) => {
   /* Duels et Slots : tuiles cachees (pas de contrat) -> pas proposees */
   /* 2026-11-19 (Phil): the Missions card is removed too -> 5 game entries, none for missions */
   /* 2026-11-19 (Phil: "retire Its brain"): the brain tile is hidden too -> 4 game entries, none for missions or the brain */
-  const sansCachees = jeux.length === 4 && !jeux.some((e) => /duelsCarte|slotsCarte|missionsCarte|brainJeuCarte/.test(e.id));
+  /* 2026-11-19 (Phil): Holders vault and Week pass tiles hidden too -> 2 game entries: the roll and the skins */
+  const sansCachees = jeux.length === 2 && !jeux.some((e) => /duelsCarte|slotsCarte|missionsCarte|brainJeuCarte|jourPass/.test(e.id));
   const roll = jeux.find((e) => e.id === 'game:tirCarte:jourRoll');
   app.palChoisir(roll);
   await app.vider();
