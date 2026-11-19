@@ -2,7 +2,7 @@
  *   hearts price (L), driven by the real croupier (finale-resolver.js) with a random TEST key as resolver.
  * PROVES: season 1 has stakes only on a LOSER; the croupier posts the finale; nobody can claim (no refund in v2); after the challenge
  *   window the CROUPIER rolls the whole pot into the carry; the carry joins season 3 when the croupier opens it (public before any bet);
- *   in season 3 the winner claims exactly (its stake + the carry + the loser's stake - 5 %), the vault gets exactly that fee, the loser nothing, nothing stays stuck but rounding dust. A roll is refused
+ *   in season 3 the winner claims exactly (own bets + a 25 % tranche of the carry - 5 %), the rest of the carry rolls on, the vault gets exactly that fee, the loser nothing, nothing stays stuck but rounding dust. A roll is refused
  *   before signing by a croupier without `report`.
  * DOES NOT PROVE: the production key, the real 108,000-block timing (scaled down to 1,000), mainnet gas prices, a challenge on the fork. */
 import { randomBytes } from 'node:crypto';
@@ -77,14 +77,14 @@ try {
   const rp = await k.tour(); await inclusion();
   t('F7 season 3 takes bets on top of the carry, and the croupier posts it', ra.status === '0x1' && rb2.status === '0x1' && rp.fait === true && rp.type === 'post', JSON.stringify(rp));
   await mine(CH + 2);
-  const pot = 5n * min, fee = pot * 500n / 10000n;
+  const pp = 2n * min + (3n * min) / 4n, fee = pp * 500n / 10000n; /* own bets + a 25 % tranche of the carry */
   const a0 = await bal(A), v0 = await bal(V);
   const rA = await send(A, MK, selecteur('claim(uint256)') + n(de3));
-  t('F8 the season-3 winner receives exactly (stake + carry + loser) - 5 %', rA.status === '0x1' && (await bal(A)) - a0 === pot - fee, String((await bal(A)) - a0));
-  t('F9 the vault receives exactly 5 % of the whole pot', (await bal(V)) - v0 === fee, String((await bal(V)) - v0));
-  const rr2 = await k.tour();
-  t('F10 a won pot is never rolled', !(rr2.fait && rr2.type === 'roll') && BigInt(await call(MK, 'rollable(uint256)', n(de3))) === 0n, JSON.stringify(rr2));
-  t('F11 nothing stays in the market but rounding dust', (await bal(MK)) <= 1n, String(await bal(MK)));
+  t('F8 the season-3 winner receives exactly (own bets + a quarter of the carry) - 5 %', rA.status === '0x1' && (await bal(A)) - a0 === pp - fee, String((await bal(A)) - a0));
+  t('F9 the vault receives exactly 5 % of what the season paid out of', (await bal(V)) - v0 === fee, String((await bal(V)) - v0));
+  await mine(CH + 2); const rr2 = await k.tour(); await inclusion();
+  t('F10 the croupier rolls the three quarters of the carry left over', rr2.fait === true && rr2.type === 'roll' && BigInt(await call(MK, 'carry()')) === 5n * min - pp, JSON.stringify(rr2));
+  t('F11 the market holds exactly the carry, plus rounding dust', (await bal(MK)) - (5n * min - pp) <= 1n, String(await bal(MK)));
   let refus = false; try { K.verifierEnvoi({ to: MK, value: 0n, chainId: 8453, data: K.donneesRoll(de1), gas: 100000n, maxFeePerGas: 10n ** 8n }, { marche: MK, chainId: 8453 }); } catch (_) { refus = true; }
   t('F12 a croupier without report refuses roll before signing', refus);
 } finally { await rpc('evm_revert', [snap]); }

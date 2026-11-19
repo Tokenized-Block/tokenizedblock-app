@@ -9,11 +9,13 @@ pragma solidity ^0.8.24;
 ///   - security review 2026-11-19 (findings fixed here):
 ///     * a rolled amount ALWAYS waits in `carry` and joins a pot only at openSeason: it is public before the season's first bet, and no
 ///       caller picks which season receives it;
-///     * the winners of a season take at most CARRY_MULT x that season's OWN bets out of the carry (paidPot); the rest of the carry
-///       rolls on after the challenge window, so a tiny season cannot take a large carry;
+///     * the carry is released in TRANCHES (Phil 2026-11-19, "go burn + tranches"): the winners of a season take out of the carry at
+///       most CARRY_RELEASE_BPS (25 %) of it AND at most CARRY_MULT x that season's OWN bets (paidPot); the rest rolls on after the
+///       challenge window. A false result can cost at most a quarter of the carry at a time, publicly, season after season;
 ///     * the challenge bond is computed on the season's own bets, never on the carry, so a big carry never prices honest challengers out;
 ///     * a carry never stays stuck: when no season is opened for IDLE_SEASONS seasons (the game stopped, or no resolver), anyone
-///       sends the waiting carry to the holders' vault (sweepCarry).
+///       BURNS the waiting carry (sent to the dead address, like the TBLOCK buyback): nobody, the house and the croupier included,
+///       gains by letting the game sleep (review 2: the vault was a path for a croupier who stops opening seasons).
 ///   - the fee is taken only when a pot pays winners (v1 rule), on what it pays out of (paidPot). No path sends a carry to anyone else.
 /// v1 text follows.
 /// @title FinaleMarket - "which colony is the LARGEST at the season's last block?" on the live Game of Life Block, paid in TBLOCK.
@@ -76,6 +78,8 @@ contract FinaleMarketV2 {
     mapping(uint256 => uint256) public carryIn;                   // round => carry it received (part of its pot)
     mapping(uint256 => bool) public rolled;                       // round => its rollable amount has rolled
     uint256 public constant CARRY_MULT = 10;                      // a season's winners take at most 10 x its own bets out of the carry
+    uint256 public constant CARRY_RELEASE_BPS = 2_500;            // ... and at most 25 % of the carry it received
+    address public constant DEAD = 0x000000000000000000000000000000000000dEaD;
     uint256 public constant IDLE_SEASONS = 28;                    // 28 seasons (7 days of 6 h) without a season opened: the carry is swept
     uint256 public lastOpenAt = block.number;                     // block of the last openSeason (deployment at first)
 
@@ -200,15 +204,16 @@ contract FinaleMarketV2 {
         rolled[r] = true; carry += amount;
         emit Rolled(r, amount);
     }
-    /// what a won season pays out of: its own bets + at most CARRY_MULT x its own bets of the carry it received
+    /// what a won season pays out of: its own bets + of the carry it received, at most 25 % of it and at most CARRY_MULT x its own bets
     function paidPot(uint256 r) public view returns (uint256) {
-        uint256 c = carryIn[r]; uint256 own = rounds[r].pot - c; uint256 cap = own * CARRY_MULT;
+        uint256 c = carryIn[r]; uint256 own = rounds[r].pot - c; uint256 cap = own * CARRY_MULT; uint256 tranche = (c * CARRY_RELEASE_BPS) / BPS;
+        if (tranche < cap) cap = tranche;
         return own + (c < cap ? c : cap);
     }
     function sweepCarry() external nonReentrant {
         uint256 c = carry;
         if (c == 0 || block.number <= lastOpenAt + IDLE_SEASONS * SEASON_BLOCKS) revert TooEarly();
-        carry = 0; _send(VAULT, c); emit CarrySwept(c);
+        carry = 0; _send(DEAD, c); emit CarrySwept(c);
     }
     function payable_(uint256 r, address bettor) public view returns (uint256 amount, bool refund) {
         Round storage R = rounds[r];
@@ -224,7 +229,6 @@ contract FinaleMarketV2 {
         (uint256 amount, bool refund) = payable_(r, msg.sender);
         if (amount == 0) revert NothingToClaim();
         claimed[r][msg.sender] = true;
-        Round storage R = rounds[r];
         if (!refund && !_feeSent[r]) { _feeSent[r] = true; uint256 fee = (paidPot(r) * FEE_BPS) / BPS; if (fee > 0) { _send(VAULT, fee); emit FeePaid(r, fee); } }
         _send(msg.sender, amount);
         emit Claimed(r, msg.sender, amount, refund);

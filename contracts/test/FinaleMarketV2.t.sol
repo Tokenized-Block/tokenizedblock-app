@@ -111,10 +111,12 @@ contract FinaleMarketV2Test is Test {
         _bet(b, de2, AAPL, 1 * min); _bet(c, de2, NVDA, 1 * min);
         vm.roll(de2 + SB); vm.prank(res); m.post(de2, AAPL, bytes32('h2'));
         vm.roll(de2 + SB + CH + 1);
-        uint256 pot = 5 * min; uint256 fee = pot * 500 / 10_000;              /* own 2 min, carry 3 min <= 10 x 2: all of it pays */
-        uint256 b0 = t.balanceOf(b); vm.prank(b); m.claim(de2); assertEq(t.balanceOf(b) - b0, pot - fee);
-        assertEq(t.balanceOf(vault), fee); assertEq(m.rollable(de2), 0);
-        assertLe(t.balanceOf(address(m)), 1);
+        uint256 pp = 2 * min + (3 * min) / 4; uint256 fee = pp * 500 / 10_000; /* own 2 min + a 25 % tranche of the 3 min carry */
+        assertEq(m.paidPot(de2), pp);
+        uint256 b0 = t.balanceOf(b); vm.prank(b); m.claim(de2); assertEq(t.balanceOf(b) - b0, pp - fee);
+        assertEq(t.balanceOf(vault), fee); assertEq(m.rollable(de2), 5 * min - pp);
+        m.roll(de2); assertEq(m.carry(), 5 * min - pp);
+        assertLe(t.balanceOf(address(m)) - m.carry(), 1);                     /* only the carry (+ dust) is held */
     }
 
     function test_v2_aTinySeason_takesAtMost10xItsOwnBets_theRestRollsOn() public {
@@ -171,7 +173,22 @@ contract FinaleMarketV2Test is Test {
         vm.expectRevert(FinaleMarketV2.TooEarly.selector); m.sweepCarry();
         vm.roll(m.lastOpenAt() + 28 * SB); vm.expectRevert(FinaleMarketV2.TooEarly.selector); m.sweepCarry();
         vm.roll(m.lastOpenAt() + 28 * SB + 1); vm.prank(c); m.sweepCarry();
-        assertEq(t.balanceOf(vault), 4 * min); assertEq(m.carry(), 0); assertEq(t.balanceOf(address(m)), 0);
+        assertEq(t.balanceOf(m.DEAD()), 4 * min); assertEq(t.balanceOf(vault), 0);  /* burnt, never to the vault */
+        assertEq(m.carry(), 0); assertEq(t.balanceOf(address(m)), 0);
+    }
+
+    /* review 2, F1b: a croupier's wallet stakes carry / 10 on a fake colony; the tranche limits its take to 25 % of the carry */
+    function test_v2_aFakeResultTakesAtMostAQuarterOfTheCarry() public {
+        uint256 min = m.minBet(); _lose(DE, 1000);
+        vm.roll(DE + SB + CH + 1); m.roll(DE);
+        uint256 de2 = DE + SB + CH + 5; vm.roll(de2); _open(de2);
+        _bet(b, de2, AAPL, 2 * min); _bet(c, de2, NVDA, 100 * min);          /* c = the cheating wallet, NVDA = the fake colony */
+        vm.roll(de2 + SB); vm.prank(res); m.post(de2, NVDA, bytes32('fake'));
+        vm.roll(de2 + SB + CH + 1);
+        uint256 pp = 102 * min + 250 * min; assertEq(m.paidPot(de2), pp);
+        uint256 c0 = t.balanceOf(c); vm.prank(c); m.claim(de2);
+        assertEq(t.balanceOf(c) - c0, pp - pp * 500 / 10_000);
+        assertEq(m.rollable(de2), 750 * min);                                 /* three quarters of the carry roll on */
     }
 
     function test_v2_winnerRound_withoutCarry_hasNothingToRoll() public {
