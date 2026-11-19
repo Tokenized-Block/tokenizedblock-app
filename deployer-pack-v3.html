@@ -43,7 +43,10 @@ the vault address PREDICTED at nonce N+4; then the vault, which lists those four
 <!-- optional step 0 (owner decision 2026-11-19): the vault's NEW hearts contest, through the CREATE2 deployer, any wallet, before or
      after the seven steps (the vault only stores its address). Shown only when the record carries a contest. -->
 <div class="card" id="contest" hidden>
-  <h2>Step 0 (optional, any wallet): the weekly hearts contest</h2>
+  <h2>Step 0 (optional): the weekly hearts contest</h2>
+  <p class="warn">Step 0 (the contest) must be sent from ANOTHER wallet than the pack wallet, or from the pack wallet only AFTER step 7.
+  Every transaction of the pack wallet uses one of its nonces, and the seven steps need theirs untouched: this page refuses step 0
+  from the pack wallet until step 7 is mined.</p>
   <div id="contestInfo"></div>
   <button id="contestGo" disabled>Deploy the hearts contest (sign in the wallet)</button>
   <div id="contestState" class="note" style="margin-top:10px"></div>
@@ -70,7 +73,7 @@ the vault address PREDICTED at nonce N+4; then the vault, which lists those four
 </main>
 <script type="module">
 import { LETTRES, PRODUIT, integrite, adressesPack, creationEtape, sha256Hex, etapeSuivante, controleEtape, verifierPack, slotSuivant, controleSlot, donneesSlot,
-  contestSuivant, controleContest, donneesContest } from './pack-v3.js';
+  contestSuivant, controleContest, donneesContest, REGLE_ETAPE0 } from './pack-v3.js';
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const row = (k, v) => '<div class="row"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>';
@@ -232,8 +235,8 @@ for (const k of [0, 1]) $('#slot' + k).onclick = async () => {
 if (D) await dessinerSlots();
 
 /* ---------- optional step 0: the hearts contest (any wallet) ---------- */
-async function majContest() {
-  const p = await contestSuivant(D, rpc);
+async function majContest(who) {
+  const p = await contestSuivant(D, rpc, who || null);   /* the pack wallet is refused before step 7 (REGLE_ETAPE0) */
   $('#contestGo').disabled = !p.pret;
   $('#contestState').innerHTML = p.pret ? 'Ready: lands at ' + esc(p.attendu) + ' · fingerprint ' + esc(p.sha256) + ' (recomputed now).' : (p.arret ? warn(p.raison) : esc(p.raison));
   return p;
@@ -250,7 +253,7 @@ if (D && D.contest) {
     if (!window.ethereum) { $('#contestState').textContent = 'No wallet in this browser.'; return; }
     let who;
     try { [who] = await rpc('eth_requestAccounts', []); } catch (e) { $('#contestState').textContent = 'Wallet refused: ' + (e.message || e); return; }
-    const p = await majContest(); /* fresh reads and a fresh sha256 right before the wallet opens */
+    const p = await majContest(String(who).toLowerCase()); /* fresh reads, the wallet rule, a fresh sha256, right before the wallet opens */
     if (!p.pret) return;
     let h;
     try { h = await rpc('eth_sendTransaction', [{ from: String(who).toLowerCase(), to: p.to, data: p.data, value: '0x0' }]); }
@@ -263,6 +266,6 @@ if (D && D.contest) {
     const ko = controleContest(D, tx, recu, code);
     $('#contestState').innerHTML = ko.length ? warn('STOP: ' + ko.join(' · ')) + '<br>' + lien(h) : '<span class="st ok">The hearts contest is deployed at ' + esc(D.contest.adresse) + '.</span><br>' + lien(h);
   };
-  $('#contestState').textContent = D.fixtureDeTest || D.provisoire ? 'Not offered for this record.' : 'Any wallet: the button checks the chain, then asks the wallet.';
+  $('#contestState').textContent = D.fixtureDeTest || D.provisoire ? 'Not offered for this record.' : REGLE_ETAPE0 + '. The button checks the chain and the wallet, then asks the wallet.';
 }
 </script>

@@ -351,14 +351,23 @@ export function controleSlot(rec, k, tx, recu, code) {
   return ko;
 }
 
+/** the plain rule for step 0 (2026-11-19: the pack wallet sent step 0 at nonce 358 and moved the whole pack to 359) */
+export const REGLE_ETAPE0 = 'Step 0 (the contest) must be sent from ANOTHER wallet than the pack wallet, or from the pack wallet only AFTER step 7';
 /**
- * The optional step 0 (owner decision 2026-11-19): deploy V3's hearts contest through the CREATE2 deployer, any wallet, any time (its
- * address does not depend on a nonce; the vault only stores it and calls it from feedContest). { pret: true, to, data, attendu, sha256 }
- * when it may be sent; { pret: false, fait: true } once code is there; else a refusal. A record without a contest has no step 0.
+ * The optional step 0 (owner decision 2026-11-19): deploy V3's hearts contest through the CREATE2 deployer (its address does not
+ * depend on a nonce; the vault only stores it and calls it from feedContest). { pret: true, to, data, attendu, sha256 } when it may be
+ * sent; { pret: false, fait: true } once code is there; else a refusal. A record without a contest has no step 0.
+ * ⛔ REGLE_ETAPE0: every transaction of the pack wallet takes a nonce, and the seven steps need nonceN .. nonceN + 6 untouched. So
+ *   from the pack wallet (`wallet` = the record's deployer) step 0 is refused until step 7 (the claim guarantee) is mined.
  */
-export async function contestSuivant(rec, rpc) {
+export async function contestSuivant(rec, rpc, wallet = null) {
   const non = (raison, plus = {}) => ({ pret: false, raison, ...plus });
   if (!rec.contest) return non('this pack names an existing contest: there is no step 0');
+  if (wallet && essai(() => adresse(wallet)) === essai(() => adresse(rec.deployeur))) {
+    const g = await rpc('eth_getCode', [adressesPack(rec).G, 'latest']).catch(() => null);
+    if (g === null) return non('code not read: try again');
+    if (g === '0x' || g === '0x0') return non(REGLE_ETAPE0 + '. This wallet IS the pack wallet and step 7 is not mined yet: sending step 0 now would take a pack nonce and break the pack. Use another wallet.', { arret: true });
+  }
   if (rec.fixtureDeTest || rec.provisoire) return non('this record is a TEST FIXTURE (or carries a provisional slot code hash): nothing is offered');
   const faux = await integrite(rec);
   if (faux.length) return non('record integrity MISMATCH: ' + faux.join(', '));
