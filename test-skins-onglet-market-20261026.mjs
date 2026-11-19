@@ -114,7 +114,7 @@ function monde(liste, { moi = MOI } = {}) {
     lireSkins: async () => { j.lectures += 1; return { etat: 'LU', total: liste.length, skins: liste, tronque: false }; },
     texteMarcheSkins: M.texteMarcheSkins, statutSkin: M.statutSkin, detenteurCourt: M.detenteurCourt, tempsRestant: M.tempsRestant, apercuSkinFormes: M.apercuSkinFormes,
     gestesSkin: M.gestesSkin, montantOffre: M.montantOffre, brutVersTexteSkin: M.brutVersTexte, compterSkins: M.compterSkins, filtrerSkins: M.filtrerSkins,
-    ordonnerSkins: M.ordonnerSkins, cleLigneSkin: M.cleLigneSkin, relectureAvantSigner: M.relectureAvantSigner, SKM_STATUTS: M.SKM_STATUTS,
+    ordonnerSkins: M.ordonnerSkins, cleLigneSkin: M.cleLigneSkin, relectureAvantSigner: M.relectureAvantSigner, SKM_STATUTS: M.SKM_STATUTS, peutRelancer: M.peutRelancer, appelsRelance: M.appelsRelance,
     actionsSkin: S.actionsSkin, offreMinimale: S.offreMinimale, montantVersBrut: S.montantVersBrut, DEVISES_SKIN: S.DEVISES_SKIN, decoderPage: S.decoderPage, appelPage: S.appelPage,
     BLOCKSKINS: S.BLOCKSKINS, ETH_SKIN: ETH, appelApprouver: S.appelApprouver, appelAcheter: S.appelAcheter, appelEncherir: S.appelEncherir, appelRegler: S.appelRegler,
     appelRetirer: S.appelRetirer, appelMettreEnVente: S.appelMettreEnVente, appelOuvrirEnchere: S.appelOuvrirEnchere, appelRetirerCredit: S.appelRetirerCredit, partage: S.partage,

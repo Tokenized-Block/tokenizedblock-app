@@ -1189,6 +1189,11 @@ dialog.bvPop.bvMax{inset:8px 8px calc(var(--bcNav,66px) + 8px) 8px;width:auto;he
  *   form wraps inside the window (375 px: no sideways scroll) */
 #skPop .bouton,#skPop .bcVendre input,#skPop .bcVendre select,#skPop .skmLigne .skmOffre,#skPop .bvPetit{min-height:40px;box-sizing:border-box}
 #skPop .bcVendre,#skPop .bcLigneSkin,#skPop .skmGestes{min-width:0;max-width:100%}
+/* 2026-11-19 (owner: relist an auction that ended with no bid): the relist form is 40 px high in the Market tab too, and wraps at 375 px */
+.skmRelance{min-width:0;max-width:100%;box-sizing:border-box}
+.skmRelance .bouton,.skmRelance input,.skmRelance select{min-height:40px;box-sizing:border-box}
+.skmRelance .bouton{flex:1 1 140px;min-width:0;white-space:normal}
+.skmRelanceNote{width:100%;margin:2px 0 0;overflow-wrap:anywhere}
 #skPop .bvBody{overflow-x:hidden}
 #skPop .skPartage{margin:10px 0 0;padding:8px 10px;border-radius:10px;border:1px dashed var(--ligne);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere}
 #skPop #skConnecter{margin:4px 0}
@@ -5527,7 +5532,7 @@ import * as PanneauCmd from './panneau-commandes.js';
 import { entreesCommandes, entreesOnglets, entreesJeu, filtrerPalette, noterUsage, lireUsages, ecrireUsages, deplacer } from './palette.js';
 import { BLOCKSKINS, SKIN_MINT_USDC, SKIN_MINT_TEXTE, SKIN_MINT_OUVERT, appelMint, packRecette, appelApprouver, lireSkins, skinsDe, skinPortee, DEVISES_SKIN, montantVersBrut, actionsSkin, appelCredit,
   offreMinimale, partage, appelAcheter, appelEncherir, appelRegler, appelRetirer, appelMettreEnVente, appelOuvrirEnchere, appelRetirerCredit, ETH as ETH_SKIN, propositionSkin, lireDevisesSkin, garderAdmises, deviseAdmise, decoderPage, appelPage, nomSkin, texteSkin, detailSkin, BLOCKSKINS_LUS, SKIN_FRAIS_BPS, lireReglesSkin, cleSkin, BLOCKSKINS_SUITE } from './blockskins.js';
-import { SKM_RAFRAICHIR_MS, SKM_POULS_MS, SKM_FILTRES, SKM_STATUTS, filtrerSkins, ordonnerSkins, compterSkins, gestesSkin, montantOffre, relectureAvantSigner, cleLigneSkin, offresChangees, tempsRestant, apercuSkinFormes, detenteurCourt, statutSkin, brutVersTexte as brutVersTexteSkin, texteMarcheSkins } from './skins-marche.js';
+import { SKM_RAFRAICHIR_MS, SKM_POULS_MS, SKM_FILTRES, SKM_STATUTS, filtrerSkins, ordonnerSkins, compterSkins, gestesSkin, montantOffre, relectureAvantSigner, cleLigneSkin, offresChangees, tempsRestant, apercuSkinFormes, detenteurCourt, statutSkin, brutVersTexte as brutVersTexteSkin, texteMarcheSkins, peutRelancer, appelsRelance } from './skins-marche.js';
 import { annonce as annonceSalle } from './salle-encheres.js';
 import { pensee as penseeVision, lecture as lectureCerveau } from './pensee-cerveau.js';
 /* game76 (Phil : « EXCITED, calm, Mood sont les seuls que je vois ») : partout ou l humeur s ecrit, le RESSENTI (pensee-cerveau#lecture,
@@ -30716,6 +30721,39 @@ async function bcSignerBanque(m, appels, enLot) {
   bcEtape(m, messageEnvoi(r), 'non');
   return { ok: false, refuse: false, diffusee: true, hash: r.hash || null, hashOperation: null, faits: 0 };
 }
+/** 2026-11-19 (owner: "Auction ended · no bid … there is no button to relaunch the bid on it") — A SKIN RELIST: settle + the new listing.
+ *  Two calls (appelsRelance): settle(tokenId) gives the skin back to its seller, then startAuction / list escrows it again. Signed as ONE
+ *  batch (envoyerLotAtomique, sansRepliV1: never the 1.0 retry that does not require atomicity) when the wallet DECLARES `atomic:
+ *  supported` (bcPeutGrouper). Otherwise — or when the wallet answers that it does not know wallet_sendCalls, i.e. nothing was sent —
+ *  one after the other (bcSigner): settle first. That order is safe on its own: a settle alone only gives the skin back to its seller,
+ *  and a second settle is refused by the contract (NotListed), so nothing can be done twice. */
+const BC_RELANCE_DEMI = 'Cancelled in your wallet: the settle before it was confirmed on chain, so the skin is back in your wallet. No new listing was opened.';
+async function bcSignerRelance(m, appels) {
+  if (await bcPeutGrouper(appels)) {
+    bcEtape(m, 'Your wallet signs the ' + appels.length + ' steps together — both go through, or neither…');
+    let r;
+    try { r = await envoyerLotAtomique({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte, sansRepliV1: true, calls: appels.map((c) => ({ to: c.to, data: c.data || '0x', value: c.value || '0x0' })) }); }
+    catch (e) { r = { etat: 'ECHEC_ENVOI', pourquoi: String((e && e.message) || e) }; }
+    if (r.etat === 'CONFIRME' && r.tousConfirmes === true) {
+      bcEtape(m, 'Confirmed — both steps, in one transaction.', 'oui');
+      signalerPaye(r.hash, 'skin_vente');
+      return { ok: true, hash: r.hash, hashOperation: r.hash, faits: appels.length, enLot: true };
+    }
+    if (BC_RIEN_PARTI.includes(r.etat)) { bcEtape(m, String(r.pourquoi || r.etat).slice(0, 160), 'non'); return { ok: false, refuse: false, diffusee: false, hash: null, faits: 0 }; }
+    if (r.etat === 'ECHEC_ENVOI' && /user rejected|user denied|rejected the request|denied transaction|cancel|4001/i.test(String(r.pourquoi || ''))) {
+      bcEtape(m, 'You declined in your wallet — nothing was sent.', 'non');
+      return { ok: false, refuse: true, diffusee: false, hash: null, faits: 0 };
+    }
+    if (r.sendCallsUnsupported !== true) {
+      /* sent, pending, partial, reverted, or a confirmation that does not prove every step: never reopened on its own */
+      bcEtape(m, messageEnvoi(r), 'non');
+      return { ok: false, refuse: false, diffusee: true, hash: r.hash || null, faits: 0 };
+    }
+    bcBanque.lotRefusePour = String(compte).toLowerCase();
+    bcEtape(m, 'Your wallet does not take these steps as one batch — nothing was sent. They go one after the other instead: the settle first, then the new listing.', 'non');
+  } else bcEtape(m, 'Your wallet signs these steps one after the other: the settle first (the skin comes back to you), then the new listing.');
+  return bcSigner(m, appels, 'skin_vente');
+}
 /** Apres un plan de banque NON termine : ce qui est deja confirme reste sur la chaine. Si une etape au moins est passee (ou partie sans
  *  confirmation), on ne propose PAS de recommencer le meme plan - il referait un emprunt complet ; on dit quoi verifier. Sinon, « Start again ». */
 function bcBanqueApresEchec(m, s, total, planifier) {
@@ -32527,7 +32565,7 @@ function bcLigneSkin(s, moi, t) {
 }
 /** Vendre SA skin : un prix tape, une devise admise, et pour une enchere une duree (7 jours au plus). Le prix tape sert aux deux : prix
  *  fixe, ou offre d ouverture. Partage par la ligne du panneau / du Game (bcLigneSkin) et la section Skins de l onglet Market. */
-function bcFormVendreSkin(s, texteVente) {
+function bcFormVendreSkin(s, texteVente, relance = false) {
   const id = String(s.tokenId);
   const prix = bcEl('input', { type: 'text', inputmode: 'decimal', placeholder: 'price', 'aria-label': 'Price', 'data-input-key': 'skin-price:' + id });
   const dev = bcEl('select', { 'aria-label': 'Currency', 'data-input-key': 'skin-currency:' + id }), duree = bcEl('select', { 'aria-label': 'Auction length', 'data-input-key': 'skin-duration:' + id });
@@ -32537,7 +32575,7 @@ function bcFormVendreSkin(s, texteVente) {
   for (const [adr, d] of Object.entries(offertes)) dev.append(bcEl('option', { value: adr, text: d.sym + (DEVISES_SKIN[adr] ? '' : ' (stock)') }));
   for (const [lib, sec] of BC_DUREES_ENCHERE) duree.append(bcEl('option', { value: String(sec), text: lib }));
   duree.value = '86400';
-  const lire = () => { const d = offertes[dev.value]; if (!d) throw new Error('choose a currency this market accepts'); return { devise: dev.value, brut: montantVersBrut(prix.value, d.dec), duree: BigInt(duree.value) }; };
+  const lire = () => { const d = offertes[dev.value]; if (!d) throw new Error('choose a currency this market accepts'); return { devise: dev.value, brut: montantVersBrut(prix.value, d.dec), duree: BigInt(duree.value), relance: relance === true }; };
   /* 2026-11-19: next to the price, its USD estimate when the currency is a stock (bcUsdSkin: the Market tab's price; « USD not read »
    *   when it was not read). Empty field: the estimate of 1 unit. Nothing for ETH / USDC, nothing for an amount that does not parse. */
   const usd = bcEl('span', { cls: 'note bcUsdPrix', 'aria-live': 'polite' });
@@ -32553,8 +32591,13 @@ function bcFormVendreSkin(s, texteVente) {
   /* Phil 2026-10-18 : « Sell at a price » / « Start an auction » */
   const bv = bcEl('button', { type: 'button', cls: 'bouton sec', text: texteVente }), be = bcEl('button', { type: 'button', cls: 'bouton sec', text: 'Start an auction' });
   bv.addEventListener('click', () => vendre('VENDRE')); be.addEventListener('click', () => vendre('ENCHERE'));
+  /* 2026-11-19 (owner: "no button to relaunch the bid on it"): the same form relists an auction that ended with no bid — x.relance makes
+   *   bcActionMarche sign settle + the new listing together (appelsRelance) */
+  if (relance) be.textContent = 'Start a new auction';
   majUsd();
-  return bcEl('div', { cls: 'bcVendre' }, [prix, usd, dev, duree, bv, be]);
+  const forme = bcEl('div', { cls: 'bcVendre' }, [prix, usd, dev, duree, bv, be]);
+  if (relance) forme.classList.add('skmRelance');
+  return forme;
 }
 /* ══ LA SECTION SKINS DE L ONGLET MARKET (Phil 2026-10-23 : « build the market for skins and the auctions » ; « je ne vois pas de
  *   market »). CHAQUE skin du contrat, lue par lireSkins (totalSupply + pages de 100 : 1 + ceil(n/100) eth_call par lecture, jamais un
@@ -32699,6 +32742,9 @@ function skmLigne(s, moi, t) {
     else if (g.genre === 'METTRE_EN_VENTE') gestes.append(bcFormVendreSkin(s, g.libelle));
     /* OUVRIR_ENCHERE : son bouton « Start an auction » est dans le meme formulaire que Sell (meme prix tape, + une duree) */
   }
+  /* 2026-11-19 (owner: "Auction ended · no bid … there is no button to relaunch the bid on it"): its seller relists it from the row —
+   *   one batch, settle (the skin comes back) then the new auction or fixed price (bcActionMarche, x.relance) */
+  if (peutRelancer(s, moi, t)) gestes.append(bcEl('p', { cls: 'note skmRelanceNote', text: 'No bid came. Relist it here: your wallet signs two steps, together when it can — settle (the skin comes back to you), then the new auction or fixed price.' }), bcFormVendreSkin(s, 'Sell at a fixed price', true));
   li.append(gestes);
   return li;
 }
@@ -32710,10 +32756,15 @@ setInterval(() => {
   if (Date.now() - skm.lu >= SKM_RAFRAICHIR_MS && Date.now() - skm.rate >= SKM_RAFRAICHIR_MS) void peindreSkinsMarche(true); else skmPeindreListe();
 }, 5000);
 async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
+  /* 2026-11-19: the relist form (bcFormVendreSkin, relance) sends VENDRE / ENCHERE with x.relance: they become RELANCE_VENTE /
+   *   RELANCE_ENCHERE — settle + the new listing, in one batch */
+  if (x && x.relance === true && (genre === 'VENDRE' || genre === 'ENCHERE')) genre = genre === 'VENDRE' ? 'RELANCE_VENTE' : 'RELANCE_ENCHERE';
+  const relance = genre === 'RELANCE_VENTE' || genre === 'RELANCE_ENCHERE', nouvelleAnnonce = genre === 'VENDRE' || genre === 'ENCHERE' || relance;
   /* game390: the card names the skin as every list does (its app-wide name) ; the calls below keep s.tokenId and its contract */
   const laSkin = s ? texteSkin(s) : null;
   const titre = { ACHETER: 'Buy ' + laSkin, ENCHERIR: 'Bid on ' + laSkin, REGLER: 'Settle ' + laSkin, RETIRER: 'Take back ' + laSkin,
-    VENDRE: 'Sell ' + laSkin, ENCHERE: 'Auction ' + laSkin, CREDIT: 'Withdraw from the skins market' }[genre];
+    VENDRE: 'Sell ' + laSkin, ENCHERE: 'Auction ' + laSkin, CREDIT: 'Withdraw from the skins market',
+    RELANCE_ENCHERE: 'New auction for ' + laSkin, RELANCE_VENTE: 'Relist ' + laSkin + ' at a fixed price' }[genre];
   /* 2026-10-23 : un geste venu de l onglet Market ou du Game ouvre le panneau (sa carte a signer y vit) — sans lui, la carte s ecrivait
    *   dans un panneau ferme et le bouton semblait mort */
   try { bcOuvrirPop({ vue: 'chat', sansBasculer: true, deplier: true }); } catch (_) { /* la carte est quand meme dans le fil */ }
@@ -32755,7 +32806,7 @@ async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
       v = frais; montant = rl.montant;
     }
     /* une NOUVELLE annonce : la devise est relue admise (currencyAllowed) a l instant — la liste du formulaire peut dater de 10 min */
-    if ((genre === 'VENDRE' || genre === 'ENCHERE') && (await deviseAdmise({ rpc, devise: x.devise, contrat: K })) !== true) {
+    if (nouvelleAnnonce && (await deviseAdmise({ rpc, devise: x.devise, contrat: K })) !== true) {
       const dsym = (bcDevisesSkin()[String(x.devise).toLowerCase()] || {}).sym || court(x.devise);
       bcEtape(m, 'This market does not accept ' + dsym + ' for a new listing right now, or it could not be read on chain. Nothing was asked.', 'non');
       bc.devisesSkinLu = 0; void bcLireDevisesSkin().then(() => void peindreSkinsMarche(true));
@@ -32764,11 +32815,11 @@ async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
     /* 2026-11-19 (owner: "state the split before signing"; "every amount read on chain"): the split this card states (partage: 90 % to
      *   the seller, 10 % to TokenizedBlock) is checked against the contract's OWN SALE_FEE_BPS(), and an auction's length against its
      *   MAX_AUCTION(), read on chain before anything is asked. Not read, or different = nothing is asked. */
-    if (genre === 'ACHETER' || genre === 'ENCHERIR' || genre === 'REGLER' || genre === 'VENDRE' || genre === 'ENCHERE') {
+    if (genre === 'ACHETER' || genre === 'ENCHERIR' || genre === 'REGLER' || nouvelleAnnonce) {
       const rg = await bcReglesSkin(K);
       if (!rg) { bcEtape(m, 'The sale rules of this market (its fee, its longest auction) could not be read on chain — nothing was asked.', 'non'); bcBoutons(m, [['Try again', go, true], ['Dismiss', refuser, true]]); return; }
       if (rg.feeBps !== SKIN_FRAIS_BPS) { bcEtape(m, 'This market takes a fee of ' + String(rg.feeBps) + ' basis points, not the 10 % this app states — nothing was asked.', 'non'); return; }
-      if (genre === 'ENCHERE' && (BigInt(x.duree) <= 0n || BigInt(x.duree) > rg.maxAuction)) { bcEtape(m, 'An auction on this market lasts ' + bcDureeSkin(Number(rg.maxAuction)) + ' at most (read on chain) — nothing was asked.', 'non'); return; }
+      if ((genre === 'ENCHERE' || genre === 'RELANCE_ENCHERE') && (BigInt(x.duree) <= 0n || BigInt(x.duree) > rg.maxAuction)) { bcEtape(m, 'An auction on this market lasts ' + bcDureeSkin(Number(rg.maxAuction)) + ' at most (read on chain) — nothing was asked.', 'non'); return; }
     }
     try {
       if (genre === 'ACHETER' || genre === 'ENCHERIR') {
@@ -32799,6 +32850,14 @@ async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
       } else if (genre === 'ENCHERE') {
         appels = [appelOuvrirEnchere(s.tokenId, x.devise, x.brut, x.duree, K)];
         bcEtape(m, 'Auction from ' + bcMontantSkin(x.brut, x.devise) + ' for ' + bcDureeSkin(Number(x.duree)) + '. Each bid must raise the highest by 5 %; a bid in the last 5 minutes adds 5 minutes (never past 7 days). Of the winning bid, you receive 90 % and TokenizedBlock 10 %. With no bid, settling gives the skin back to you.');
+      } else if (relance) {
+        /* 2026-11-19: settle (no bid: the contract gives the skin back to its seller, no payment) THEN the new listing, on the SAME
+         *   contract. No approval: the contract moves the skin into its escrow itself (_open -> _move) once it is the seller's again. */
+        appels = appelsRelance({ tokenId: s.tokenId, devise: x.devise, brut: x.brut, duree: x.duree, enchere: genre === 'RELANCE_ENCHERE', contrat: K });
+        const p = partage(x.brut);
+        bcEtape(m, 'Two steps, signed together: 1. settle the ended auction — no bid came, so the skin comes back to your wallet (nothing is paid); 2. '
+          + (genre === 'RELANCE_ENCHERE' ? 'a new auction from ' + bcMontantSkin(x.brut, x.devise) + ' for ' + bcDureeSkin(Number(x.duree)) + ' (each bid +5 %, 7 days at most)' : 'a fixed price of ' + bcMontantSkin(x.brut, x.devise))
+          + '. The market contract holds the skin again while it is listed. When it sells you receive 90 % (' + bcMontantSkin(p.vendeur, x.devise) + (genre === 'RELANCE_ENCHERE' ? ' at the opening price' : '') + ') and TokenizedBlock 10 % (' + bcMontantSkin(p.frais, x.devise) + ').');
       } else if (genre === 'CREDIT') {
         /* 2026-11-19: what the market owes is read AGAIN on chain (the row may date from a minute ago) ; withdraw(currency) sends all of it */
         let du = null;
@@ -32810,7 +32869,7 @@ async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
       }
     } catch (e) { bcEtape(m, 'This could not be prepared: ' + String((e && e.message) || e).slice(0, 120), 'non'); return; }
     bcBoutons(m, [['Sign ' + appels.length + ' step' + (appels.length > 1 ? 's' : '') + ' in my wallet', async () => {
-      const r = await bcSigner(m, appels, 'skin_vente');
+      const r = relance ? await bcSignerRelance(m, appels) : await bcSigner(m, appels, 'skin_vente');
       /* relancer est SUR quand rien n est parti, ou quand seule une approbation est passee (relue au re-plan) ; jamais apres un envoi
        *   diffuse sans confirmation (il pourrait passer deux fois) */
       if (!r.ok) {
@@ -32818,10 +32877,12 @@ async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
          *   its last line (its refusal) is reworded here. In the skins market only an exact approval can come before the gesture. */
         if (r.refuse) {
           const ul = typeof m.querySelector === 'function' ? m.querySelector('ul') : null, der = ul && ul.lastElementChild;
-          const txt = r.faits ? 'Cancelled in your wallet: nothing more was sent. The approval before it was confirmed on chain (exactly the amount shown; an approval alone moves no money).'
+          const txt = r.faits ? (relance ? BC_RELANCE_DEMI : 'Cancelled in your wallet: nothing more was sent. The approval before it was confirmed on chain (exactly the amount shown; an approval alone moves no money).')
             : 'Cancelled in your wallet: nothing was sent.';
           if (der) der.textContent = txt; else bcEtape(m, txt, 'non');
-        }
+        } else if (relance && r.faits && !r.diffusee) bcEtape(m, 'The settle went through: the skin is back in your wallet. The new listing did not — list it again from your skins.', 'non');
+        if (relance && r.faits) { mesSkins.lu = 0; bc.skinsLues = 0; void peindreSkinsMarche(true); }
+        if (relance && r.faits && !r.diffusee) { bcBoutons(m, []); return; }
         if (r.diffusee) { bcEtape(m, 'Sent, not confirmed yet — check your wallet before signing anything again.', 'non'); bcBoutons(m, []); }
         else bcBoutons(m, [['Start again', go, true], ['Dismiss', refuser, true]]);
         return;

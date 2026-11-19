@@ -7,7 +7,7 @@
  *   bcActionMarche (app.html) et le wallet de la personne. Les gestes possibles viennent de actionsSkin (blockskins.js) — ce que le
  *   contrat ACCEPTERAIT — jamais d une regle a cote.
  */
-import { actionsSkin, offreMinimale } from './blockskins.js';
+import { actionsSkin, offreMinimale, appelRegler, appelOuvrirEnchere, appelMettreEnVente, ETH } from './blockskins.js';
 import { isFeeAddress, displayShort } from './frais-creation.js';
 
 /** Relecture de la liste tant que la section est visible (Phil : « live ») : 25 s, bornee a lireSkins (1 + ceil(n/100) eth_call). */
@@ -99,7 +99,15 @@ export function montantOffre(s, saisi) {
  *  ⛔ 2026-10-23 (defaut 2) : un prix ou une offre qui a CHANGE n est plus « dit puis demande » : sans montant tape, rien n est demande
  *    (la personne relance au nouveau montant, qu elle voit). Un montant TAPE reste le sien : demande s il couvre le nouveau minimum. */
 export function relectureAvantSigner({ genre, montre, frais, moi, t, saisi = null, plafond = null, devise = null }) {
-  const geste = { ACHETER: 'ACHETER', ENCHERIR: 'ENCHERIR', REGLER: 'REGLER', RETIRER: 'RETIRER', VENDRE: 'METTRE_EN_VENTE', ENCHERE: 'OUVRIR_ENCHERE' }[genre];
+  /* 2026-11-19 (owner: "no button to relaunch the bid on it"): a relist is checked by its OWN rule (pourquoiPasRelancer) on the skin
+   *   read again: ended, no bid, this wallet its seller. Anything else = the reason, and nothing is asked. */
+  if (genre === 'RELANCE_VENTE' || genre === 'RELANCE_ENCHERE') {
+    if (!montre) return { ok: false, code: 'GESTE', raison: 'This could not be prepared. Nothing was asked.' };
+    if (!frais || String(frais.tokenId) !== String(montre.tokenId)) return { ok: false, code: 'NON_LU', raison: 'This skin could not be read again on chain — nothing was asked.' };
+    const pourquoi = pourquoiPasRelancer(frais, moi, t);
+    return pourquoi ? { ok: false, code: 'RELANCE', raison: pourquoi } : { ok: true, montant: 0n };
+  }
+  const geste ={ ACHETER: 'ACHETER', ENCHERIR: 'ENCHERIR', REGLER: 'REGLER', RETIRER: 'RETIRER', VENDRE: 'METTRE_EN_VENTE', ENCHERE: 'OUVRIR_ENCHERE' }[genre];
   if (!geste || !montre) return { ok: false, code: 'GESTE', raison: 'This could not be prepared. Nothing was asked.' };
   if (!frais || String(frais.tokenId) !== String(montre.tokenId)) return { ok: false, code: 'NON_LU', raison: 'This skin could not be read again on chain — nothing was asked.' };
   if (!actionsSkin(frais, moi, t).includes(geste)) return { ok: false, code: 'CHANGE', raison: 'This skin changed since it was shown — ' + SKM_STATUTS[statutSkin(frais, t)] + ' now. Nothing was asked.' };
@@ -122,6 +130,27 @@ export function relectureAvantSigner({ genre, montre, frais, moi, t, saisi = nul
   }
   if (plafond != null && montant > BigInt(plafond)) return { ok: false, code: 'BORNE', nouveau: montant, raison: 'This now costs more than your brain was allowed to propose. Nothing was asked.' };
   return { ok: true, montant };
+}
+/** RELIST AN AUCTION THAT ENDED WITH NO BID (owner, 2026-11-19: "there is no button to relaunch the bid on it"). Pure.
+ *  Contract facts (contracts/src/BlockSkins1.sol, the live 0x8af3…d1d8): settle() on an ended auction with no bidder moves the skin
+ *  from the contract back to its seller (_move, no approval) and deletes the listing ; list() / startAuction() then only require
+ *  _ownerOf == msg.sender (again an internal _move into escrow, no approval) and a currency allowed NOW. So the seller does it in two
+ *  calls signed together: settle, then the new listing. Rend null when it can be done, or the reason (English, on screen). */
+export function pourquoiPasRelancer(s, moi, t) {
+  const m = bas(moi);
+  if (!ADR.test(m)) return 'Connect the wallet that listed this skin — nothing was asked.';
+  if (!s || !s.enVente || !s.enchere) return 'This skin is not in an auction any more — nothing was asked.';
+  if (Number(t) < Number(s.fin)) return 'This auction has not ended yet — nothing was asked.';
+  if (BigInt(s.offre || 0) !== 0n || bas(s.encherisseur) !== ETH) return 'This auction has a bid: settling it pays the seller and gives the skin to the winner, it cannot be relisted — nothing was asked.';
+  if (bas(s.detenteur) !== m) return 'Only its seller can relist this skin; anyone can still settle it, which gives it back to its seller — nothing was asked.';
+  return null;
+}
+export function peutRelancer(s, moi, t) { return pourquoiPasRelancer(s, moi, t) === null; }
+/** The calls of a relist, in order: settle(tokenId) (the skin comes back to the seller), then startAuction or list on the SAME contract.
+ *  Built only by the existing builders of blockskins.js. `enchere` true = a new auction (`duree` seconds), false = a fixed price. */
+export function appelsRelance({ tokenId, devise, brut, duree = null, enchere, contrat }) {
+  const second = enchere ? appelOuvrirEnchere(tokenId, devise, brut, duree, contrat) : appelMettreEnVente(tokenId, devise, brut, contrat);
+  return [appelRegler(tokenId, contrat), second];
 }
 /** Une cle qui change quand la LIGNE doit etre repeinte (statut, prix, offre, encherisseur, fin, detenteur, ce compte, ses gestes).
  *  Le temps restant n y est pas : il se met a jour sans repeindre la ligne (un prix tape ne s efface pas a chaque relecture). */
