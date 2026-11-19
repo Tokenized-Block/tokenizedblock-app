@@ -178,6 +178,10 @@ import { SLOTS_DEPLOIEMENT } from './slots-deploiement.js';
 /* 2026-11-12 (Phil): WHICH Spin is served and settled — the new Spin (dev share through the TBLOCK payment router) once its address is
  *   recorded in skins-spin-deploiement.js, with the earlier Spin still settled; until then the live Spin, exactly as before (spin-actif.js) */
 import { SPIN_ACTIF } from './spin-actif.js';
+/* 2026-11-19 (owner-approved): BlockSlotsV3, the slots paid through the TBLOCK payment router — its record slots-v3-deploiement.js (null =
+ *   OFF, nothing changes). With a record, it is served ONLY once sonderV3 has read its code and fixed rules on chain (sondeSlotsV3 below);
+ *   until then the live Spin above is served exactly as before. V3 has no payDev: the dev keeper target comes from cibleDevKeeper. */
+import { SPIN_V3, sonderV3, cibleDevKeeper } from './spin-actif.js';
 import { TAMART_DEPLOIEMENT } from './tamart-deploiement.js';
 import { serveurTam } from './tam-serveur.js';
 /* 2026-10-24 (Phil : « miser en USDC ou en tout B20 / action de l app, seul ce qui a une liquidite profonde ») : la regle et les devis
@@ -5943,6 +5947,33 @@ if (process.env.TB_SONDES !== '0') setInterval(() => { if (duelsV2()) void conso
  *   mode essai : OFF, et pourquoi. */
 const contratSlotsFiche = SPIN_ACTIF ? SPIN_ACTIF.contrat : null; /* 2026-11-12: the served Spin (spin-actif.js); before the new Spin is recorded, the record's as before */
 if (SPIN_ACTIF && SPIN_ACTIF.refus) console.log('[slots] ' + SPIN_ACTIF.refus);
+/* 2026-11-19: the V3 probe. OFF without a record; NON_LU until read (retried every 5 min); REFUSE when the chain says otherwise than the
+ *   record (retried too: a record noted before its deploy is mined turns OK once mined); OK = served, for good (its rules are immutable). */
+const sondeSlotsV3 = { etat: SPIN_V3 ? 'NON_LU' : 'OFF', pourquoi: SPIN_V3 ? 'not read yet' : 'no BlockSlotsV3 record', lu: null, luA: 0, enVol: null };
+/* one read at a time (the in-flight read is shared: /api/slots waits for it); NON_LU is read again after 30 s, REFUSE after 5 min */
+function sonderSlotsV3() {
+  if (!SPIN_V3 || sondeSlotsV3.etat === 'OK') return Promise.resolve();
+  if (sondeSlotsV3.enVol) return sondeSlotsV3.enVol;
+  sondeSlotsV3.enVol = (async () => {
+    try {
+      const r = await sonderV3({ rpc: rpcServeur, v3: SPIN_V3 });
+      Object.assign(sondeSlotsV3, { etat: r.ok ? 'OK' : r.lu ? 'REFUSE' : 'NON_LU', pourquoi: r.ok ? null : r.pourquoi, lu: new Date().toISOString(), luA: Date.now() });
+      console.log('[slots-v3] ' + (r.ok ? 'served: ' + SPIN_V3.contrat + ' read on chain, equal to its record' : sondeSlotsV3.etat + ': ' + r.pourquoi));
+    } catch (e) { Object.assign(sondeSlotsV3, { etat: 'NON_LU', pourquoi: String((e && e.message) || e).slice(0, 160), luA: Date.now() }); }
+    finally { sondeSlotsV3.enVol = null; }
+  })();
+  return sondeSlotsV3.enVol;
+}
+if (SPIN_V3) {
+  setTimeout(() => { void sonderSlotsV3(); }, 2000).unref?.();
+  setInterval(() => { if (Date.now() - sondeSlotsV3.luA >= (sondeSlotsV3.etat === 'REFUSE' ? 300000 : 30000)) void sonderSlotsV3(); }, 30000).unref?.();
+}
+/** the V3 machine when it is SERVED (record + read on chain), else null: then the live Spin is served exactly as before */
+const spinV3Servi = () => (SPIN_V3 && sondeSlotsV3.etat === 'OK' ? SPIN_V3 : null);
+/* the keeper settles V3 (its shares of the pot) as soon as a record exists — a spin there is only possible once V3 is deployed — and the
+ *   live Spin as the earlier one (slotsAvant), so no spin played on either is lost at the switch. Without a record: the config below, unchanged. */
+const REGLEUR_SLOTS_V3 = SPIN_V3 ? { contrat: SPIN_V3.contrat, table: [...SPIN_V3.shareBps], blocDeploiement: SPIN_V3.bloc, partsDuPot: true,
+  slotsAvant: SPIN_V3.avant ? { contrat: SPIN_V3.avant.contrat, table: [...SPIN_V3.avant.table], bloc: SPIN_V3.avant.bloc } : null } : {};
 /* 2026-10-24 (audit rolls-duels) : la MEME cle regle aussi chaque duel rejoint dans sa fenetre (settle, sinon le joueur qui a rejoint garde
  *   une option gratuite : regler s il gagne, laisser rembourser s il perd) et tire le pot du pass de chaque jour fini (closeDay / drawDay,
  *   sinon un acheteur re-arme jusqu a etre choisi). Les adresses viennent des fiches (duels : import dynamique, relu a chaque tour), sur la
@@ -5979,7 +6010,8 @@ const regleurSlots = ESSAI_SRV.actif
      *   Decouverte : les logs Joined / Rolled d une fenetre bornee ; v2 aussi par la liste de l ETAT du lecteur v2 (duelsV2JointsKeeper). */
     duelsV2: { contrat: contratDuelsV2Keeper, bloc: () => (DUELS_V2_DEPLOIEMENT && Number.isSafeInteger(DUELS_V2_DEPLOIEMENT.bloc) ? DUELS_V2_DEPLOIEMENT.bloc : 0),
       joints: () => duelsV2JointsKeeper(contratDuelsV2Keeper()) },
-    rollsJoues: { contrat: contratRollsKeeper, bloc: Number.isSafeInteger(BLOCKROLLS_DEPLOIEMENT.bloc) ? BLOCKROLLS_DEPLOIEMENT.bloc : 0 } });
+    rollsJoues: { contrat: contratRollsKeeper, bloc: Number.isSafeInteger(BLOCKROLLS_DEPLOIEMENT.bloc) ? BLOCKROLLS_DEPLOIEMENT.bloc : 0 },
+    ...REGLEUR_SLOTS_V3 });
 if (regleurSlots.demarrer()) console.log('[slots-keeper] on, keeper ' + regleurSlots.etat().adresse);
 else console.log('[slots-keeper] off: ' + regleurSlots.etat().pourquoi);
 /* 2026-11-12 : le keeper des buybacks. La fiche tblock-buyback-vault-deploiement.js (adresse null = OFF, rien ne change) ; ensuite il
@@ -5996,7 +6028,7 @@ else console.log('[buyback-keeper] off: ' + keeperBuyback.etat().pourquoi);
  *   nomme dans la fiche du buyback (la meme adresse gas-only) ; meme verrou que le buyback pour le nonce */
 const keeperSpinDev = ESSAI_SRV.actif
   ? creerKeeperSpinDev({ desactive: 'trial mode (ESSAI): the Spin dev keeper never runs against a trial node' })
-  : creerKeeperSpinDev({ cle: process.env.BUYBACK_KEEPER_KEY || null, spin: SPIN_ACTIF && SPIN_ACTIF.devRouteur ? SPIN_ACTIF.contrat : null,
+  : creerKeeperSpinDev({ cle: process.env.BUYBACK_KEEPER_KEY || null, spin: SPIN_ACTIF && SPIN_ACTIF.devRouteur ? cibleDevKeeper() : null, /* 2026-11-19: never a V3 machine (no payDev) */
     chaine: BUYBACK_VAULT_DEPLOIEMENT.chaine, keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
     rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 if (keeperSpinDev.demarrer()) console.log('[spin-dev-keeper] on, keeper ' + keeperSpinDev.etat().adresse);
@@ -6699,6 +6731,8 @@ const SERVIS = [
    *   record (generated, adresse null until noted), the pure module (record -> transactions, checks, what the app may follow), and the
    *   served-Spin choice imported by the fees page. ⛔ absent here = 404 = a dead page */
   'deployer-skins-spin.html', 'skins-spin-deploiement.js', 'skins-spin.js', 'spin-actif.js',
+  /* 2026-11-19: BlockSlotsV3 (the slots paid through the TBLOCK payment router): the app module and its record (null = off) */
+  'slots-v3-pay.js', 'slots-v3-deploiement.js',
   /* 2026-11-12: the last step of the pack page, the hook payee moves its creator fee slot to the lock rewards (payee-slot.js) */
   'payee-slot.js',
   /* 2026-11-12: the pack page shows the six deployed steps without a wallet (record judged, code read on Base) */
@@ -9548,6 +9582,23 @@ function traiterRequete(req, res) {
     const rendreS = (o) => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(o)); };
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, pourquoi: 'GET only' })); return; }
     /* 2026-11-12: the served Spin (spin-actif.js): the new Spin once recorded (its dev share paid through the router: devRouteur), else the live one */
+    /* 2026-11-19: BlockSlotsV3 once SERVED (its record, read on chain: spinV3Servi) — version 3: shares of a TBLOCK pot, paid through the
+     *   router; no USDC prize table, no Accept. The expected value is a SHARE of the pot (esperancePart), never a USDC figure. */
+    /* the first answers after a start wait (8 s at most) for the V3 read in flight: a page never sees the live Spin for a few seconds and
+     *   then V3 (or the other way round, after a restart) only because the read had not come back yet */
+    if (SPIN_V3 && sondeSlotsV3.etat === 'NON_LU' && !req.slotsV3Attendu) {
+      req.slotsV3Attendu = true;
+      void Promise.race([sonderSlotsV3(), new Promise((ok) => setTimeout(ok, 8000))]).catch(() => {}).then(() => traiterRequete(req, res));
+      return;
+    }
+    const v3S = spinV3Servi();
+    if (v3S) {
+      rendreS({ ok: true, etat: 'OUVERT', version: 3, contrat: v3S.contrat, bloc: v3S.bloc, routeur: v3S.routeur, usdc: v3S.usdc, tblock: v3S.tblock,
+        prixSpin: v3S.spinPrice, devBps: v3S.devBps, potShareBps: v3S.potShareBps, shareBps: [...v3S.shareBps], esperancePart: { ...v3S.esperance },
+        fenetre: 256, delai: 2, contratAvant: v3S.avant ? v3S.avant.contrat : null,
+        regleur: (() => { const e = regleurSlots.etat(); return { etat: e.etat, adresse: e.adresse || null, msParBlocMesure: e.msParBlocMesure ?? null, dernierRegle: e.dernierRegle ? e.dernierRegle.a : null }; })() });
+      return;
+    }
     const contratSlots = SPIN_ACTIF ? SPIN_ACTIF.contrat : null;
     if (!contratSlots) { rendreS({ ok: false, etat: 'PAS_OUVERT' }); return; }
     const sc = SPIN_ACTIF.config;
@@ -9700,6 +9751,8 @@ function traiterRequete(req, res) {
       paires: etatPaires.resume(),
       /* 2026-10-23 : le regleur des slots — OFF (et pourquoi) / ON / ARRETE, son ADRESSE, le dernier reglement, les erreurs ; jamais la cle */
       slotsRegleur: regleurSlots.etat(),
+      /* 2026-11-19: the BlockSlotsV3 probe (OFF without a record; OK = served) */
+      slotsV3: { etat: sondeSlotsV3.etat, pourquoi: sondeSlotsV3.pourquoi, lu: sondeSlotsV3.lu, contrat: SPIN_V3 ? SPIN_V3.contrat : null },
       /* 2026-11-12 : le keeper des buybacks — OFF (et pourquoi) / ON / ARRETE, son adresse, ses compteurs ; jamais la cle */
       buybackKeeper: keeperBuyback.etat(),
       spinDevKeeper: keeperSpinDev.etat(),
