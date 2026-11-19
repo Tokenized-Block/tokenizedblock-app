@@ -3848,7 +3848,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game565" hidden>Build <code>20261109-game565</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game566" hidden>Build <code>20261109-game566</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -13326,7 +13326,7 @@ $('#pReseau').addEventListener('click', () => {
   try { peindreActionsSansPool(); } catch (_) { /* hidden off mainnet, or a card that cannot paint */ }
   majFraisEtRecap();
   /* ⛔ LE FIL LIVE PARLAIT DE L AUTRE CHAINE */
-  liveEvts = []; liveDernier = null; livePlusAncien = null; liveRatees = 0; liveRateesParQuoi.clear(); liveTrou = 0;
+  liveEvts = []; liveDernier = null; livePlusAncien = null; liveRatees = 0; liveRateesParQuoi.clear(); liveTrou = 0; creationsHistoLues = false;
   $('#sfLive').innerHTML = '';
   try { peindreHookedRoute(); filHookedTbgasHandlers(); } catch (_) {}
 });
@@ -16521,6 +16521,7 @@ $('#pEnvoyer').addEventListener('click', () => {
  *    refuser les lectures que quelqu un regarde vraiment.
  * ⚠️ Un trou plus long qu une fenetre (onglet ferme longtemps) repart de zero plutot que de sauter en
  *    silence la periode manquee. */
+const CREATIONS_HISTO = 18000; let creationsHistoLues = false; /* 2026-11-19: births of the last ~1 h at the first read */
 const LIVE_MS = 20000, LIVE_FENETRE = 999; /* tip 20260923-map-anim: Base getLogs ≤1000 — NEVER raise above 999 */
 const LIVE_HISTOIRE_BLOCS = 12000; /* tip 20260923-created-history: auto lireLive('ancien') until ~12k covered */
 let liveEvts = [], liveDernier = null, livePlusAncien = null, liveMinuterie = null, liveEnCours = false, liveRatees = 0;
@@ -16785,6 +16786,23 @@ async function lireLive(sens) {
     /* un block cree dans une fenetre lue (meme ancienne) est suivi a partir de maintenant */
     for (const e of nouveaux) {
       if (e.type === 'CREATION' && !creationsLive.has(e.jeton)) creationsLive.set(e.jeton, { jeton: e.jeton, sym: e.sym, dec: e.dec ?? null });
+    }
+    /* 2026-11-19 (Phil: "Created 0 … souvent remis a zero alors que les autres sont a jour"). MEASURED: the feed's first window is
+     *   999 blocks (~3.3 min at 0.2 s) and births on Base came at 9 in the last hour (~1 every 6-7 min, 0 refused windows), so a fresh
+     *   page showed Created 0 most of the time while sends (hundreds a minute) filled up. At the first read, the births of the last
+     *   CREATIONS_HISTO blocks (~1 h) are read too — creations only (no pools, no transfers), same reader, same refusal accounting. */
+    if (sens !== 'ancien' && liveDernier === null && !creationsHistoLues && deBloc > 0) {
+      creationsHistoLues = true;
+      try {
+        const h = await evenementsLive({ rpc, poolManager: V.poolm, blocks: [], deBloc: Math.max(0, deBloc - CREATIONS_HISTO), aBloc: deBloc - 1, pause: 250, lireTransferts: false });
+        noterRateesLive(h.fenetresRatees, 'creations');
+        const dj = new Set(liveEvts.map(cleEvtLive));
+        for (const e of h.evenements) {
+          if (e.type !== 'CREATION' || dj.has(cleEvtLive(e))) continue;
+          liveEvts.push(e);
+          if (!creationsLive.has(e.jeton)) creationsLive.set(e.jeton, { jeton: e.jeton, sym: e.sym, dec: e.dec ?? null });
+        }
+      } catch (_) { creationsHistoLues = false; /* read again next round */ }
     }
     /* ⛔ LES CERVEAUX SENTENT LES ECHANGES — sauf la PREMIERE fenetre lue : des achats d il y a une heure ne sont pas
      *    « nouveaux » a l ouverture de la page (sinon tous les blocks parleraient d un coup de leur passe). */
@@ -17697,6 +17715,7 @@ function peindreLive() {
     + (liveRatees ? ' · ⚠️ ' + liveRatees + ' read(s) refused by the node — incomplete, not quiet' : '')
     + (liveTrou ? ' · ' + liveTrou.toLocaleString('en-US') + ' chain blocks not read while you were away — a gap, not a quiet time' : '')
     + (liveEvts.some((e) => e.type === 'COEUR') ? ' · hearts: the latest given since Hearts opened, not only these blocks' : '')
+    + (creationsHistoLues ? ' · births: the last hour too, not only these blocks' : '')
     + reconciliationFiltres() + '.';
   /* ⛔⛔ DEFAUT TROUVE EN VERIFIANT (2026-09-13) : le repere du bas etait DEJA visible avant la premiere
    * lecture ; l IntersectionObserver ne se redeclenche que sur un CHANGEMENT de visibilite — le passe ne se
