@@ -1,0 +1,155 @@
+{
+ "lu": "2026-11-19T10:02:13.347Z",
+ "mcd": "0xb200000000000000000000d2f4cf2f7debb244bb",
+ "txCreation": "0x6007fbf63c4808303e5103ccd9f2d575f8b698e7bc908b075a786912021c27b1",
+ "etapes": {
+  "preuve": {
+   "etat": "PROUVE",
+   "symbole": "MCDc",
+   "nom": "McDonald's Corporation",
+   "decimales": 8,
+   "bloc": 52564931,
+   "createur": "0xe090ecbee12d4b6aee5e73ff60945f2545ef5c6f",
+   "code": "0xef"
+  },
+  "etatDuFork": {
+   "poolUsdc": "205671556",
+   "aeroNew": {
+    "venue": "aero-new",
+    "passe": false,
+    "code": "LIQUIDITE_SOUS_SEUIL",
+    "pool": "0x743f16ee460ab7401321e7f35c3fd187eff7d711",
+    "tickSpacing": 10,
+    "usdcPool": "205671556",
+    "usdcUtilisable": "205625242",
+    "achat": "3657317",
+    "venteMemeEtat": "9987423",
+    "ecartBps": 6,
+    "perteBps": 12
+   },
+   "meilleure": null,
+   "porte": {
+    "etat": "REFUSE",
+    "code": "LIQUIDITE_SOUS_SEUIL",
+    "usdcPool": "205671556",
+    "usdcUtilisable": "205625242",
+    "pourquoi": "not offered: this stock’s pool fails this app’s liquidity rules right now (LIQUIDITE_SOUS_SEUIL; the pool holds $205.67 of USDC, selling $10,000 worth would return $205.63). Its depth moves: try again later."
+   },
+   "planRailVerdictPerime": {
+    "etat": "REFUSE",
+    "via": "porteAchatNeuve",
+    "codePorte": "LIQUIDITE_SOUS_SEUIL",
+    "pourquoi": "not offered: this stock’s pool fails this app’s liquidity rules right now (LIQUIDITE_SOUS_SEUIL; the pool holds $205.67 of USDC, selling $10,000 worth would return $205.63). Its depth moves: try again later."
+   }
+  },
+  "verdictServeur": {
+   "remise": null,
+   "positionPropre": {
+    "npm": "0x4857db576ee0e45f10525ec59527bfd10beec60b",
+    "tokenId": "3580930",
+    "tick": -10053,
+    "sqrtP": "47928908480326129160273526784",
+    "tickLower": -10050,
+    "tickUpper": -9550,
+    "usdc": "100000000000",
+    "tx": "0xde356ced1bef2b30f6d8ab031358edb7bc2733782b52d4c76a4222550c32486b",
+    "pourquoi": "the market maker’s own put-back did not replay on this fork: the MINT replay reverts: execution reverted: FAIR_STALE (tx 0xac004feefcd3c9ee887f0ebfbd250909611c40edd78a5d2d460bc6b031e2a6d2, mainnet block 59251927)"
+   },
+   "avant": {
+    "notreRoute": "SANS_POOL_ROUTEUR",
+    "aeroNew": "HORS_REGISTRE"
+   },
+   "apres": {
+    "notreRoute": "SANS_POOL_ROUTEUR",
+    "meilleure": "aero-new",
+    "aeroNew": {
+     "venue": "aero-new",
+     "passe": true,
+     "code": null,
+     "pool": "0x743f16ee460ab7401321e7f35c3fd187eff7d711",
+     "tickSpacing": 10,
+     "usdcPool": "100205671556",
+     "usdcUtilisable": "9968163161",
+     "achat": "3657317",
+     "venteMemeEtat": "9987423",
+     "ecartBps": 6,
+     "perteBps": 12
+    }
+   },
+   "poolUsdc": "100205671556"
+  },
+  "achats": [
+   {
+    "usdc": 10,
+    "etapes": "APPROBATIONS>PRET",
+    "paye": "10000000",
+    "recu": "3653660",
+    "recoitAuMoins": "3617122",
+    "quote": "3657317",
+    "impactBps": "6",
+    "frais": "3657",
+    "gaz": 396392,
+    "tx": "0xe2c26644092381c36cf53a1d3681f277cf1f16cbbc011c6de0582ecbeca43224"
+   },
+   {
+    "usdc": 100,
+    "etapes": "APPROBATIONS>PRET",
+    "paye": "100000000",
+    "recu": "36484832",
+    "recoitAuMoins": "36119982",
+    "quote": "36521353",
+    "impactBps": "17",
+    "frais": "36521",
+    "gaz": 345860,
+    "tx": "0xbc8c789e792d6992b3213d6a1ff6508856a5247b66af8f022708420fd38dd217"
+   }
+  ],
+  "retrait": {
+   "liquidite": "2450624324636",
+   "tx": "0x1ebf89c45f1066cd14c758f620817dc819f8ca3bc5afa9637ae0c3e43cc61b9c",
+   "txCollect": "0x9efe3caa434c8c76096e9cdddc05d61395e80bee534d7002de05db0e7ef7b17e",
+   "via": "own LP removed (decreaseLiquidity)",
+   "poolUsdcAvant": "100205671556",
+   "poolUsdcApres": "315671557",
+   "porte": {
+    "etat": "REFUSE",
+    "code": "LIQUIDITE_SOUS_SEUIL",
+    "usdcPool": "315671557",
+    "usdcUtilisable": "315570240",
+    "pourquoi": "not offered: this stock’s pool fails this app’s liquidity rules right now (LIQUIDITE_SOUS_SEUIL; the pool holds $315.67 of USDC, selling $10,000 worth would return $315.57). Its depth moves: try again later."
+   },
+   "planRailVerdictPerime": {
+    "etat": "REFUSE",
+    "via": "porteAchatNeuve",
+    "pourquoi": "not offered: this stock’s pool fails this app’s liquidity rules right now (LIQUIDITE_SOUS_SEUIL; the pool holds $315.67 of USDC, selling $10,000 worth would return $315.57). Its depth moves: try again later.",
+    "codePorte": "LIQUIDITE_SOUS_SEUIL"
+   },
+   "verdictServeurFrais": {
+    "aeroNew": {
+     "venue": "aero-new",
+     "passe": false,
+     "code": "LIQUIDITE_SOUS_SEUIL",
+     "pool": "0x743f16ee460ab7401321e7f35c3fd187eff7d711",
+     "tickSpacing": 10,
+     "usdcPool": "315671557",
+     "usdcUtilisable": "315570240",
+     "achat": "3646961",
+     "venteMemeEtat": "9987428",
+     "ecartBps": 6,
+     "perteBps": 12
+    },
+    "meilleure": null
+   },
+   "census": {
+    "code": "LIQUIDITE_SOUS_SEUIL",
+    "sentence": "500 units issued on Base. Best pool ≈ $316 of USDC; a $10 buy costs 0.06 %; selling $10,000 worth here returns ≈ $316 (this app requires $9,800). No buy (LIQUIDITE_SOUS_SEUIL)."
+   }
+  }
+ },
+ "fork": {
+  "url": "http://127.0.0.1:9549",
+  "forkBlock": 59247570,
+  "head": 59247650
+ },
+ "revert": true
+}
