@@ -6,8 +6,10 @@
  * 2026-11-19: the pack was signed and read back (economie-v3-pack-deploye.js, 95 checks on two nodes): V3_LIVE = true. */
 export const V3_LIVE = true;
 /** ⛔ ONE LINE: true ONLY in the release where the rolls V3 and the slots V3 are deployed (CREATE2), armed in the vault (armGame) and their
- *  records filled (the rolls record, slots-v3-deploiement.js). Until then a roll or a spin is NOT play for the vault: no sentence says so. */
-export const ROLLS_SPINS_V3_LIVE = false;
+ *  records filled (the rolls record, slots-v3-deploiement.js). Until then a roll or a spin is NOT play for the vault: no sentence says so.
+ *  2026-11-20: both deployed (CREATE2), armed (vault slotActive(0) and (1) = true, read on two nodes) and their records generated from the
+ *  chain (contracts/noter-deploiement-jeux-v3.mjs): true. */
+export const ROLLS_SPINS_V3_LIVE = true;
 
 /** what counts this week, in one sentence (the Game strip, the help sheet, holders.html, the birth card's Lock step) */
 export const PHRASE_JEUX = !V3_LIVE
