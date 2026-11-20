@@ -47,7 +47,7 @@ export const SPIN_ACTIF = spinActif();
 import { SLOTS_V3_DEPLOIEMENT } from './slots-v3-deploiement.js';
 import { deploiementValide, esperancePart } from './slots-v3-pay.js';
 import { ROUTER as ROUTEUR_PACK, TBLOCK as TBLOCK_PACK, USDC as USDC_PACK } from './economie-pack.js';
-import { selecteur as selV3 } from './keccak.js';
+import { selecteur as selV3, keccak256Hex as keccakV3 } from './keccak.js';
 
 /**
  * @returns {null | { version: 3, contrat, bloc, routeur, tblock, usdc, spinPrice, devBps, potShareBps, shareBps: string[16],
@@ -67,6 +67,8 @@ export function spinV3(rec = SLOTS_V3_DEPLOIEMENT, v1 = SPIN_ACTIF) {
   return Object.freeze({
     version: 3, contrat, bloc: rec.bloc, routeur: ROUTEUR_PACK, tblock: bas(TBLOCK_PACK), usdc: USDC_PACK,
     spinPrice: String(BigInt(rec.spinPrice)), devBps: Number(rec.devBps), potShareBps: Number(rec.potShareBps), fenetre: rec.settleWindow, sweepIdleS: rec.sweepIdleS,
+    /* 2026-11-20: the runtime code hash the vault V3 pinned for this slot (the record copies it from the frozen pack); the probe compares it */
+    codehash: /^0x[0-9a-f]{64}$/.test(String(rec.codehash || '')) ? String(rec.codehash) : null,
     shareBps: Object.freeze(rec.shareBps.map((x) => String(BigInt(x)))),
     esperance: Object.freeze({ partBpsMillioniemes: String(ev.partBpsMillioniemes), probGainBps: ev.probGainBps, potEquilibre: ev.potEquilibre }),
     avant,
@@ -83,8 +85,10 @@ export function cibleDevKeeper(v1 = SPIN_ACTIF, v3 = SPIN_V3) {
 const mot = (h, i = 0) => { const m = String(h || '').replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
 export const APPELS_SONDE_V3 = Object.freeze({
   ROUTER: selV3('ROUTER()'), PRICE_USDC: selV3('PRICE_USDC()'), USDC_SPLIT: selV3('USDC_SPLIT()'), POT_SHARE_BPS: selV3('POT_SHARE_BPS()'), SETTLE_WINDOW: selV3('SETTLE_WINDOW()'), SWEEP_IDLE: selV3('SWEEP_IDLE()'),
-  shareTable: selV3('shareTable()'), TBLOCK: selV3('TBLOCK()'),
+  shareTable: selV3('shareTable()'), TBLOCK: selV3('TBLOCK()'), wired: selV3('wired()'),
 });
+/** keccak256 of a runtime code read by eth_getCode (0x + hex) */
+export const hashDuCode = (code) => keccakV3(Uint8Array.from((String(code).slice(2).match(/../g) || []).map((x) => parseInt(x, 16))));
 
 /**
  * Pure: do the values READ on chain match the record? lu = { code, router, tblock, prix, devBps, potShareBps, table: bigint[16] } (null = not read).
@@ -94,7 +98,10 @@ export function verifierV3Lu(v3, lu) {
   if (!v3) return { ok: false, lu: true, pourquoi: 'no BlockSlotsV3 record' };
   if (!lu || lu.code === null || lu.code === undefined) return { ok: false, lu: false, pourquoi: 'its code was not read' };
   if (!/^0x[0-9a-f]+$/i.test(String(lu.code)) || String(lu.code).length <= 2) return { ok: false, lu: true, pourquoi: 'no code at ' + v3.contrat };
-  for (const k of ['router', 'tblock', 'prix', 'devBps', 'potShareBps', 'table', 'fenetre', 'sweepIdle']) if (lu[k] === null || lu[k] === undefined) return { ok: false, lu: false, pourquoi: k + ' was not read' };
+  /* 2026-11-20: the code IS the code the vault pinned (keccak of the runtime code = the record's codehash), and the vault lists the game */
+  if (v3.codehash && hashDuCode(lu.code) !== v3.codehash) return { ok: false, lu: true, pourquoi: 'the code at ' + v3.contrat + ' is not the code the record names (code hash)' };
+  for (const k of ['router', 'tblock', 'prix', 'devBps', 'potShareBps', 'table', 'fenetre', 'sweepIdle', 'wired']) if (lu[k] === null || lu[k] === undefined) return { ok: false, lu: false, pourquoi: k + ' was not read' };
+  if (Number(lu.wired) !== 1) return { ok: false, lu: true, pourquoi: 'wired() is false: the holders vault does not list this game yet' };
   if (bas(lu.router) !== v3.routeur) return { ok: false, lu: true, pourquoi: 'ROUTER() is ' + bas(lu.router) + ', not the pay router' };
   if (bas(lu.tblock) !== v3.tblock) return { ok: false, lu: true, pourquoi: 'TBLOCK() is not the canonical TBLOCK' };
   if (BigInt(lu.prix) !== BigInt(v3.spinPrice)) return { ok: false, lu: true, pourquoi: 'PRICE_USDC() is ' + lu.prix + ', the record says ' + v3.spinPrice };
@@ -112,8 +119,8 @@ export async function sonderV3({ rpc, v3 = SPIN_V3 }) {
   const appel = async (sel) => { try { return await rpc('eth_call', [{ to: v3.contrat, data: sel }, 'latest']); } catch (_) { return null; } };
   let code = null; try { code = await rpc('eth_getCode', [v3.contrat, 'latest']); } catch (_) { code = null; }
   if (code === null || String(code).length <= 2) return verifierV3Lu(v3, { code });
-  const [r, t, p, s, ps, tab, fw, si] = await Promise.all(['ROUTER', 'TBLOCK', 'PRICE_USDC', 'USDC_SPLIT', 'POT_SHARE_BPS', 'shareTable', 'SETTLE_WINDOW', 'SWEEP_IDLE'].map((k) => appel(APPELS_SONDE_V3[k])));
+  const [r, t, p, s, ps, tab, fw, si, wi] = await Promise.all(['ROUTER', 'TBLOCK', 'PRICE_USDC', 'USDC_SPLIT', 'POT_SHARE_BPS', 'shareTable', 'SETTLE_WINDOW', 'SWEEP_IDLE', 'wired'].map((k) => appel(APPELS_SONDE_V3[k])));
   const adrDe = (h) => { const m = mot(h); return m === null ? null : '0x' + m.toString(16).padStart(40, '0'); };
   const table = tab && String(tab).length === 2 + 16 * 64 ? Array.from({ length: 16 }, (_, k) => mot(tab, k)) : null;
-  return verifierV3Lu(v3, { code, router: adrDe(r), tblock: adrDe(t), prix: mot(p), devBps: s ? mot(s, 1) : null, potShareBps: mot(ps), table, fenetre: mot(fw), sweepIdle: mot(si) });
+  return verifierV3Lu(v3, { code, router: adrDe(r), tblock: adrDe(t), prix: mot(p), devBps: s ? mot(s, 1) : null, potShareBps: mot(ps), table, fenetre: mot(fw), sweepIdle: mot(si), wired: mot(wi) });
 }
