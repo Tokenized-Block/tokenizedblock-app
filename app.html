@@ -3916,7 +3916,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game591" hidden>Build <code>20261109-game591</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game592" hidden>Build <code>20261109-game592</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -34819,6 +34819,9 @@ async function peindreVaultWallet() {
      *   vault (V2) keeps its weeks: a week it owes this wallet is a line below, claimed on claim.html */
     const VJ = EP.VIEW_JEUX, deuxV = VJ.vault !== EP.VIEW_V2.vault;
     const [bal, res, ep] = await Promise.all([lit(VJ.vaultBalance()), lit(VJ.reserved()), lit(EP.VIEW.currentEpoch())]);
+    /* 2026-11-20 (Phil: "ya plus rien dans le vault" — the card showed V3 only, which starts at 0; the 4.9 M TBLOCK are in V2, which keeps
+     *   paying the hearts' weeks): the hero shows BOTH vaults, total first, then each one */
+    let balV2 = 0n; if (deuxV) { try { balV2 = await lit(EP.VIEW_V2.vaultBalance()); } catch (_) { balV2 = 0n; } }
     /* game359 (Phil: "valeur en $, date de fin de semaine, montant réservé attendu, combien de joueurs") — on the live vault: the play of
      *   the week = hearts burned + TBLOCK bought by TAM art and skins (TBlockVaultV2.totalPlayIn) */
     const lirePrixCoeur = lit(EP.VIEW.likePrice()).then((p) => { wLikePrix = p; }, () => { /* not read: the rule says the burn rule alone */ });
@@ -34842,7 +34845,9 @@ async function peindreVaultWallet() {
       w = { fac, mien, locked, unlockAt };
     }
     const hero = bloc('hvHero', 'vault');
-    hero.append(mk('span', 'hvK', 'In the vault'), ' ', mk('b', 'hvGros', EP.fmt(bal) + ' TBLOCK'), mk('span', 'hvSous', usd(bal) + (res > 0n ? ' · ' + EP.fmt(res) + ' of it reserved for past weeks’ players' : '')));
+    const tot = bal + balV2;
+    hero.append(mk('span', 'hvK', 'In the holders vaults'), ' ', mk('b', 'hvGros', EP.fmt(tot) + ' TBLOCK'), mk('span', 'hvSous', usd(tot)
+      + (deuxV ? ' · hearts vault ' + EP.fmt(balV2) + ' · games vault ' + EP.fmt(bal) : '') + (res > 0n ? ' · ' + EP.fmt(res) + ' of the games vault reserved for past weeks’ players' : '')));
     const sem = HV.semaine({ fin, longueur: wVaultSemaineS, maintenant });
     const bs = bloc('hvSemaine', 'week');
     bs.append(tete('Week ' + ep + ' ends', HV.minute(fin) + dans));
