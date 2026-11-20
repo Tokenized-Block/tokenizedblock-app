@@ -3615,6 +3615,9 @@ details[open] > summary::before{transform:rotate(90deg)}
            Blocks only: never a creator's wallet. A row opens its block in the Brain panel. -->
       <div class="wCoeurs" id="wRang" hidden data-r="week">
         <p class="sousTitre">Most loved holders’ blocks</p>
+        <!-- 2026-11-20 (Phil): enter this week's draw of the hearts contest (prize B, free; the contract checks the holders-vault lock) -->
+        <button type="button" class="bouton sec" id="wDrawEntrer">Enter this week’s draw</button>
+        <p class="note" id="wDrawNote">Free to enter for holders with the vault lock; one wallet is drawn after the week closes. Your wallet signs; nothing else is sent.</p>
         <div class="lkPuces" id="wRangSeg" role="group" aria-label="Ranking period">
           <button type="button" class="lkPuce on" data-r="week" aria-pressed="true">This week</button>
           <button type="button" class="lkPuce" data-r="all" aria-pressed="false">All time</button>
@@ -3916,7 +3919,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game595" hidden>Build <code>20261109-game595</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game596" hidden>Build <code>20261109-game596</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5507,6 +5510,7 @@ const MONTANT_MIN_X402_WEI = 1_000_000_000_000n;
 import { encodeTransferAvecMemo, lireMemo, validerMemo, AVERTISSEMENT as AVERT_MEMO } from './messages.js';
 import { montantHumain, formaterUnites } from './montants.js';
 import { selecteur } from './pool.js';
+import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
  *     PoolKey. Aerodrome CL est un fork Uniswap v3 : chaque pool EST son contrat, `slot0()`
@@ -6130,6 +6134,18 @@ function poserBoutonsRolls(t, c) {
   /* 2026-10-24 : le selecteur « Pay with » suit les gestes payants montres (ses lectures sont bornees a une par minute) */
   try { void peindrePayerAvec().catch(() => {}); } catch (_) { /* hors de la page (banc) */ }
 }
+/* 2026-11-20 (Phil): enter the hearts contest draw — one call, enterDraw(), to the contest read from its record; the contract decides */
+document.addEventListener('click', async (ev) => {
+  const b = ev.target && ev.target.closest && ev.target.closest('#wDrawEntrer'); if (!b) return;
+  const note = document.getElementById('wDrawNote');
+  if (!compte) { if (note) note.textContent = 'Connect your wallet first.'; return; }
+  b.disabled = true; if (note) note.textContent = 'Waiting for your wallet…';
+  try {
+    const r = await envoyerAppels([{ to: HEARTS_CONTEST_DEPLOIEMENT.adresse, data: selecteur('enterDraw()'), value: '0x0' }], compte);
+    if (note) note.textContent = r && r.etat === 'CONFIRME' ? 'You are in this week’s draw.' : 'Not entered: ' + String((r && (r.pourquoi || r.etat)) || 'no answer').slice(0, 160);
+  } catch (e) { if (note) note.textContent = 'Not sent: ' + String((e && e.message) || e).slice(0, 160); }
+  b.disabled = false;
+});
 async function envoyerAppels(appels, c) {
   /* 2026-11-15 (growth): every game / economy signature goes through here (29 call sites: rolls, hearts, locks, vault, rewards, TAM,
    *   skins...). Counted: proposed to the wallet, confirmed, or not confirmed (refused / failed). Counts only, no address. */
