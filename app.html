@@ -3916,7 +3916,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game594" hidden>Build <code>20261109-game594</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game595" hidden>Build <code>20261109-game595</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -34908,13 +34908,17 @@ async function peindreVaultWallet() {
     /* game359 (Phil: "valeur en $, date de fin de semaine, montant réservé attendu, combien de joueurs") — on the live vault: the play of
      *   the week = hearts burned + TBLOCK bought by TAM art and skins (TBlockVaultV2.totalPlayIn) */
     const lirePrixCoeur = lit(EP.VIEW.likePrice()).then((p) => { wLikePrix = p; }, () => { /* not read: the rule says the burn rule alone */ });
-    const [fin, jeu, libre, rBps, rbBps, maxB, need] = await Promise.all([lit(EP.VIEW.epochEnd(ep)), lit(VJ.totalPlayIn(ep)), lit(VJ.free()),
+    const [fin, jeuV3, libre, rBps, rbBps, maxB, need] = await Promise.all([lit(EP.VIEW.epochEnd(ep)), lit(VJ.totalPlayIn(ep)), lit(VJ.free()),
       lit(VJ.rewardBps()), lit(VJ.rebateBps()), lit(VJ.maxEpochBudget()), lit(EP.VIEW.minHold())]);
     await lirePrixCoeur;
     let px = null; try { const h = await fetch('/api/tblock/hold', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json()); px = h && h.ok && Number(h.priceNow) > 0 ? Number(h.priceNow) : null; } catch (_) { px = null; }
     const usd = (raw) => (px === null ? '' : ' ≈ $' + (Number(raw) / 1e18 * px).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 }));
     let joueurs = null; try { const c = await fetch('/api/coeurs', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json()); if (c && c.ok && c.complet && c.semainesParContrat) joueurs = Number((((c.semainesParContrat[EP.HEARTS] || {})[String(ep)]) || {}).joueurs || 0); } catch (_) { joueurs = null; }
-    const attendu = EP.budgetAttendu({ free: libre, totalPlay: jeu, rewardBps: rBps, rebateBps: rbBps, maxBudget: maxB });
+    /* 2026-11-20 (Phil: count the week's hearts too): the week's play = V2 (hearts) + V3 (games); each vault's budget is added */
+    let jeuV2 = 0n, attenduV2 = 0n;
+    if (deuxV) { try { const [j2, l2, r2, rb2, m2] = await Promise.all([lit(EP.VIEW_V2.totalPlayIn(ep)), lit(EP.VIEW_V2.free()), lit(EP.VIEW_V2.rewardBps()), lit(EP.VIEW_V2.rebateBps()), lit(EP.VIEW_V2.maxEpochBudget())]); jeuV2 = j2; attenduV2 = EP.budgetAttendu({ free: l2, totalPlay: j2, rewardBps: r2, rebateBps: rb2, maxBudget: m2 }); } catch (_) { /* V2 not read: V3 alone */ } }
+    const jeu = jeuV3 + jeuV2;
+    const attendu = attenduV2 + EP.budgetAttendu({ free: libre, totalPlay: jeuV3, rewardBps: rBps, rebateBps: rbBps, maxBudget: maxB });
     const maintenant = Math.floor(Date.now() / 1000);
     const resteS = Number(fin) - maintenant, dans = resteS > 0 ? ' (in ' + Math.floor(resteS / 86400) + ' d ' + Math.floor((resteS % 86400) / 3600) + ' h)' : ' (over — waiting for its close)';
     /* the vault's rules (read once) give the claim step its $ and days and the factor gauge its marks; the hearts' EPOCH gives the week its start */
