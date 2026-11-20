@@ -9,11 +9,14 @@
  * NE PROUVE PAS: the rendering in a browser. */
 import { readFileSync } from 'node:fs';
 import * as FR from './frais-risques.js';
+/* 2026-11-20: the router rolls and slots (records rollsV3 / slotsV3) have their own tests (test-rolls-slots-v3-live-20261120,
+ *   test-slots-v3-frais-20261119); this test checks the page's CLASSIC branch, which it still renders without those records — CHANGED ON PURPOSE */
+const CLASSIQUE = { ...FR.CHIFFRES, rollsV3: null, slotsV3: null };
 const HTML = readFileSync(new URL('./frais-et-risques.html', import.meta.url), 'utf8');
 let ok = 0, ko = 0;
 const t = (m, c, x = '') => { if (c) ok++; else { ko++; console.log('KO', m, x); } };
 t('the page passes the week pot', HTML.includes('ticketpot: d.ticketpot || null'));
-const r = FR.rendre(FR.CHIFFRES, null), txt = r.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const r = FR.rendre(CLASSIQUE, null), txt = r.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 t('no "the app holds no key" claim', !/the app holds no key/i.test(txt));
 t('the fly key is said', txt.includes('The fly trader signs on its own') && txt.includes('kept unencrypted in this browser only'));
 /* game374 (audit F-holder-1): the holder row now names its two routes in its label */
@@ -26,7 +29,7 @@ for (const k of ['Slots lose on average.', 'Holders vault.', 'Anyone can also ca
   t('risk: ' + k, txt.includes(k));
 t('the real TBLOCK is linked', r.includes('0xb200000000000000000000ba9bf8330307f8830e'));
 /* nothing typed: swap the new figures, the page follows */
-const f = structuredClone(FR.CHIFFRES);
+const f = structuredClone(CLASSIQUE);
 f.slots.spinPrice = 900000n; f.tam.prix = 6000000n; f.message.usdc = 200000n; f.contest.vote = 1n * 10n ** 18n; f.cl.bps = 20n;
 const rf = FR.rendre(f, null).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 t('swapped figures are what the page says', rf.includes('Slots spin 0.90 USDC') && rf.includes('TAM art mint 6 USDC') && rf.includes('Message to a block 0.20 USDC') && rf.includes('vote 1 TBLOCK') && rf.includes('Buy or sell TBLOCK 0.2% app fee') && rf.includes('TAM art mint 6 USDC Paid through the TBLOCK payment router: 10% (0.60 USDC) stays USDC')); /* 2026-11-12: the dev part follows the price */

@@ -1,5 +1,6 @@
 /* test-rolls-v3-f7-20261119.mjs — review F7 of BlockRollsV3 (2026-11-19): the app and server code that reads or builds the rolls, written
- * for the router game but UNWIRED behind its deployment record (rolls-v3-pay.js ROLLS_V3_DEPLOIEMENT = null).
+ * for the router game. 2026-11-20: the record is the DEPLOYED BlockRollsV3; the agent planners take it ONLY when the server passes it
+ * (v3 = null by default: serveur-web.js passes ROLLS_V3_DEPLOIEMENT once rollsV3Servi(), its record read on chain).
  *   A. journal-jeu.js: a Settled of BlockRollsV3 (contrats.rollsV3) is written in TBLOCK (18 decimals); the classic BlockRolls stays USDC;
  *      without contrats.rollsV3 (today) a log of that address is not read at all; completerJournal keeps the TBLOCK unit;
  *   B. blockrolls-plan.js: planRollsRouteur / planPassRouteur = ONE approve of EXACTLY the total to the ROUTER, then ROUTER.pay(port,
@@ -8,7 +9,7 @@
  *      game); with a record, the router path (approve to the ROUTER, pay to ROLL_PORT, minOut = quote x 0.99), NON_MESURE when the quote
  *      is not read; the settle window is 8000 blocks;
  *   D. mutants (in memory): each must turn the test red.
- * DOES NOT PROVE: a deployed BlockRollsV3 (none exists), real logs, a real wallet, the MCP transport. */
+ * DOES NOT PROVE: the chain itself (banc-rolls-slots-v3-live-fork-20261120), real logs, a real wallet, the MCP transport. */
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,17 +78,20 @@ async function verifier({ J, P, A, V }) {
   };
   const devisOk = async () => ({ etat: 'OK', devis: 80000n * 10n ** 18n });
   const a0 = await A.planRollAgent({ rpc: fauxRpc(), contrat: OLD, usdc: USDC, wallet: JOUEUR, guess: g, rolls: 2, jourId: 1, rollPrice: 500000n, passRolls: 30, devisUsdc: devisOk });
-  v(a0.ok && a0.voie === 'PAID' && mot(a0.aSigner[0].data.slice(10), 0) === BigInt(OLD) && bas(a0.aSigner[1].to) === bas(OLD), 'C: record null (today): the classic path, approve to the game, roll on the game');
+  v(a0.ok && a0.voie === 'PAID' && mot(a0.aSigner[0].data.slice(10), 0) === BigInt(OLD) && bas(a0.aSigner[1].to) === bas(OLD), 'C: no v3 passed (the default): the classic path, approve to the game, roll on the game');
   const a1 = await A.planRollAgent({ rpc: fauxRpc(), contrat: OLD, usdc: USDC, wallet: JOUEUR, guess: g, rolls: 2, jourId: 1, v3: REC, devisUsdc: devisOk, maintenant: 1000 });
   v(a1.ok && a1.aSigner.length === 3 && mot(a1.aSigner[0].data.slice(10), 0) === BigInt(ROUTER) && mot(a1.aSigner[0].data.slice(10), 1) === 1000000n
     && a1.aSigner.slice(1).every((x) => bas(x.to) === bas(ROUTER) && mot(x.data.slice(10), 0) === BigInt(REC.rollPort) && mot(x.data.slice(10), 2) === 80000n * 10n ** 18n * 9900n / 10000n && mot(x.data.slice(10), 3) === 1600n),
     'C: with a record: approve 1.00 USDC to the ROUTER, 2 pays to ROLL_PORT, minOut = quote x 0.99, deadline now + 600 (' + (a1.pourquoi || '') + ')');
-  v(/8000 blocks/.test(a1.borne) && /TBLOCK pay router/.test(a1.borne), 'C: the agent is told the router path and the 8000-block window');
+  v(/8000 blocks/.test(a1.borne) && /TBLOCK pay router/.test(a1.borne) && /ONE BY ONE, never as a batch/.test(a1.borne), 'C: the agent is told the router path, the 8000-block window, and to send the pays one by one');
+  v(a1.aSigner.slice(1).every((x) => x.margeGazBps === 13000), 'C: each router pay carries margeGazBps 13000 for the agent wallet');
   const a2 = await A.planRollAgent({ rpc: fauxRpc(), contrat: OLD, usdc: USDC, wallet: JOUEUR, guess: g, rolls: 1, jourId: 1, v3: REC, devisUsdc: async () => ({ etat: 'NON_MESURE' }), maintenant: 1000 });
   v(!a2.ok && a2.etat === 'NON_MESURE' && a2.aSigner.length === 0, 'C: quote not read: NON_MESURE, nothing to sign');
   const st = await A.planSettleAgent({ rpc: async (m) => (m === 'eth_blockNumber' ? '0x' + (100 + 5000).toString(16) : '0x' + w(100 + 8000)), contrat: OLD, rollIds: '7', v3: REC });
   v(st.rolls[0] && st.rolls[0].cible === 100 && st.rolls[0].etat === 'REGLABLE', 'C: settle on V3: target = settleableUntil - 8000, still settleable 5000 blocks later');
-  v(V.ROLLS_V3_DEPLOIEMENT === null, 'C: the record is null today');
+  v(!!V.ROLLS_V3_DEPLOIEMENT && V.ROLLS_V3_DEPLOIEMENT.game === '0x7e8e2d5f69a74b34be35a0a946c0cffc872a2f65', 'C: the record is the deployed BlockRollsV3');
+  const SRVT = fs.readFileSync(path.join(ICI, 'serveur-web.js'), 'utf8');
+  v(SRVT.includes('v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null }))') && SRVT.includes('rollIds: a.rollIds, v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null }))'), 'C: the server passes the record to both MCP planners only once served');
   return e;
 }
 
@@ -119,4 +123,4 @@ for (const [fichier, cle, nom, de, vers] of MUT) {
   vu(e.length > 0, 'MUTANT "' + nom + '" turns red');
   if (e.length > 0) tues += 1;
 }
-console.log('ok rolls-v3-f7 - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE a deployed BlockRollsV3 (none exists), real logs, a real wallet, the MCP transport');
+console.log('ok rolls-v3-f7 - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE the chain itself, real logs, a real wallet, the MCP transport');

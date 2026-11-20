@@ -1,19 +1,24 @@
 /* test-slots-v3-actif-20261119.mjs — spin-actif.js, the BlockSlotsV3 branch (2026-11-19, owner-approved design).
- *   A. today (slots-v3-deploiement.js = null): SPIN_V3 is null, SPIN_ACTIF is the live Spin exactly as before, the dev keeper targets it;
+ *   A. 2026-11-20 (rewritten): slots-v3-deploiement.js is the DEPLOYED BlockSlotsV3 (generated from the chain): SPIN_V3 = that machine
+ *      (the pack's slot-1 address and code hash, its deploy block), SPIN_ACTIF is still the live Spin (settled as `avant`), the dev keeper
+ *      targets the live Spin, never V3;
  *   B. a valid record: SPIN_V3 = version 3, its address, block, router (the pack's), shares, expected share (25.601154 bps), and the live
  *      Spin as `avant` (its address, block, USDC table) — an incomplete record (no block, a truncated address, another chain, a bad table)
  *      gives null;
  *   C. the dev keeper NEVER gets a V3 address (no payDev there), and keeps the live Spin's;
- *   D. the probe: verifierV3Lu refuses no code, another router, another TBLOCK, another price / dev part / pot share / table, and says
+ *   D. the probe: verifierV3Lu refuses no code, a code whose keccak is not the record's codehash, wired() false, another router, another TBLOCK, another price / dev part / pot share / table, and says
  *      "not read" for a missing value; sonderV3 on a fake node: OK for the right contract, REFUSE (lu) for a wrong one, NON_LU when the node fails;
  *   E. mutants (in memory, on a copy of spin-actif.js): each must turn the test red.
- * DOES NOT PROVE: a deployed BlockSlotsV3 (none exists), the server serving it (test-slots-v3-serveur-20261119.mjs reads its source). */
+ * DOES NOT PROVE: the chain itself (fake nodes here; the live read is banc-rolls-slots-v3-live-fork-20261120), the server serving it (test-slots-v3-serveur-20261119.mjs reads its source). */
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { selecteur } from './keccak.js';
 import { ROUTER, TBLOCK } from './economie-pack.js';
+import { keccak256Hex } from './keccak.js';
+import { PACK_V3 } from './economie-v3-pack-deploiement.js';
+const K = (h) => keccak256Hex(Uint8Array.from(String(h).slice(2).match(/../g).map((x) => parseInt(x, 16))));
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE = fs.readFileSync(path.join(ICI, 'spin-actif.js'), 'utf8');
@@ -22,7 +27,7 @@ const REC = Object.freeze({ chaine: 8453, game: '0x' + '5a'.repeat(20), bloc: 39
 const w = (x) => BigInt(x).toString(16).padStart(64, '0');
 const wa = (a) => String(a).toLowerCase().slice(2).padStart(64, '0');
 
-function noeud({ code = '0x6080', router = ROUTER, tblock = TBLOCK, prix = 500000n, dev = 1000n, pot = 5000n, table = TABLE, panne = false, fen = 8000n, idle = 2592000n } = {}) {
+function noeud({ code = '0x6080', router = ROUTER, tblock = TBLOCK, prix = 500000n, dev = 1000n, pot = 5000n, table = TABLE, panne = false, fen = 8000n, idle = 2592000n, wired = 1n } = {}) {
   const S = (sig) => selecteur(sig).toLowerCase();
   return async (m, p) => {
     if (panne) throw new Error('node down');
@@ -37,6 +42,7 @@ function noeud({ code = '0x6080', router = ROUTER, tblock = TBLOCK, prix = 50000
     if (d === S('shareTable()')) return '0x' + table.map(w).join('');
     if (d === S('SETTLE_WINDOW()')) return '0x' + w(fen);
     if (d === S('SWEEP_IDLE()')) return '0x' + w(idle);
+    if (d === S('wired()')) return '0x' + w(wired);
     throw new Error('unknown call ' + d);
   };
 }
@@ -45,9 +51,11 @@ async function verifier(M) {
   const e = [];
   const v = (c, m) => { if (!c) e.push(m); };
   /* A */
-  v(M.SPIN_V3 === null, 'A: no V3 record today: SPIN_V3 null');
+  const P1 = PACK_V3.slots[1];
+  v(!!M.SPIN_V3 && M.SPIN_V3.contrat === P1.adresse && M.SPIN_V3.codehash === P1.codehash && M.SPIN_V3.bloc === 59682049 && M.SPIN_V3.fenetre === 8000, 'A: SPIN_V3 = the deployed machine of pack slot 1 (address, code hash, block 59682049, window 8000)');
+  v(!!M.SPIN_V3 && M.SPIN_V3.avant && M.SPIN_V3.avant.contrat === M.SPIN_ACTIF.contrat, 'A: the live Spin is its `avant` (still settled by the keeper)');
   v(M.SPIN_ACTIF && M.SPIN_ACTIF.contrat === '0x60aee70e95cea9493b1c7710e323e12ddfdcc664' && !!M.SPIN_ACTIF.devRouteur, 'A: SPIN_ACTIF is the live Spin, unchanged');
-  v(M.cibleDevKeeper() === M.SPIN_ACTIF.contrat, 'A: the dev keeper targets the live Spin');
+  v(M.cibleDevKeeper() === M.SPIN_ACTIF.contrat && M.cibleDevKeeper() !== M.SPIN_V3.contrat, 'A: the dev keeper targets the live Spin, never V3');
   /* B */
   const s = M.spinV3(REC);
   v(!!s && s.version === 3 && s.contrat === REC.game && s.bloc === REC.bloc && s.routeur === String(ROUTER).toLowerCase() && s.tblock === String(TBLOCK).toLowerCase(), 'B: version 3 with its address, block, the pack router and TBLOCK');
@@ -63,9 +71,16 @@ async function verifier(M) {
   v(M.cibleDevKeeper({ ...M.SPIN_ACTIF, contrat: REC.game }, s) === null, 'C: a dev target equal to the V3 machine is refused');
   v(M.cibleDevKeeper({ ...M.SPIN_ACTIF, devRouteur: null }, s) === null, 'C: no router dev part, no target');
   /* D */
-  const ok = M.verifierV3Lu(s, { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt), fenetre: 8000n, sweepIdle: 2592000n });
+  const ok = M.verifierV3Lu(s, { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt), fenetre: 8000n, sweepIdle: 2592000n, wired: 1n });
   v(ok.ok === true, 'D: the right reads pass (' + ok.pourquoi + ')');
-  const base = { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt), fenetre: 8000n, sweepIdle: 2592000n };
+  const base = { code: '0x60', router: ROUTER, tblock: TBLOCK, prix: 500000n, devBps: 1000n, potShareBps: 5000n, table: TABLE.map(BigInt), fenetre: 8000n, sweepIdle: 2592000n, wired: 1n };
+  { const r = M.verifierV3Lu(s, { ...base, wired: 0n }); v(r.ok === false && r.lu === true && /wired/.test(r.pourquoi), 'D: wired() false = refused (the vault does not list it)'); }
+  { const r = M.verifierV3Lu(s, { ...base, wired: null }); v(r.ok === false && r.lu === false, 'D: wired() not read = retry'); }
+  { const sh = M.spinV3({ ...REC, codehash: K('0x6080') }); v(!!sh && sh.codehash === K('0x6080'), 'D: the record codehash is carried');
+    v(M.verifierV3Lu(sh, { ...base, code: '0x6080' }).ok === true, 'D: the code whose keccak is the codehash passes');
+    const r = M.verifierV3Lu(sh, { ...base, code: '0x6081' }); v(r.ok === false && r.lu === true && /code hash/.test(r.pourquoi), 'D: another runtime code = refused (code hash)');
+    v((await M.sonderV3({ rpc: noeud({ code: '0x6081' }), v3: sh })).ok === false && (await M.sonderV3({ rpc: noeud({ code: '0x6080' }), v3: sh })).ok === true, 'D: sonderV3 compares the code hash read on the node'); }
+  v((await M.sonderV3({ rpc: noeud({ wired: 0n }), v3: s })).ok === false, 'D: sonderV3 refuses a machine the vault does not list');
   for (const [k, x] of [['code', '0x'], ['router', '0x' + '77'.repeat(20)], ['tblock', '0x' + '78'.repeat(20)], ['prix', 400000n], ['devBps', 900n], ['potShareBps', 4000n], ['fenetre', 256n], ['sweepIdle', 86400n], ['table', TABLE.map((t, i) => BigInt(i === 15 ? 4900 : t))]]) {
     const r = M.verifierV3Lu(s, { ...base, [k]: x });
     v(r.ok === false && r.lu === true, 'D: a different ' + k + ' is refused as read');
@@ -112,6 +127,8 @@ const MUT = [
   ['no settle window required', '  if (!Number.isSafeInteger(rec.settleWindow) || rec.settleWindow < 3 || rec.settleWindow > 8189) return null;', '  if (false) return null;'],
   ['another settle window accepted', '  if (Number(lu.fenetre) !== v3.fenetre) return', '  if (false) return'],
   ['another idle delay accepted', '  if (Number(lu.sweepIdle) !== v3.sweepIdleS) return', '  if (false) return'],
+  ['another code hash accepted', '  if (v3.codehash && hashDuCode(lu.code) !== v3.codehash) return', '  if (false) return'],
+  ['wired() false accepted', '  if (Number(lu.wired) !== 1) return', '  if (false) return'],
   ['expected share not from the record', "partBpsMillioniemes: String(ev.partBpsMillioniemes)", "partBpsMillioniemes: '0'"],
 ];
 let tues = 0;
@@ -121,4 +138,4 @@ for (const [nom, de, vers] of MUT) {
   vu(e.length > 0, 'MUTANT "' + nom + '" turns red');
   if (e.length > 0) tues += 1;
 }
-console.log('ok slots-v3-actif - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE a deployed BlockSlotsV3 (none exists) nor the server serving it');
+console.log('ok slots-v3-actif - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE the chain itself (fake nodes) nor the server serving it');

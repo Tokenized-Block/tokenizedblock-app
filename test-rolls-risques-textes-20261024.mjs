@@ -21,14 +21,17 @@ const imp = (f) => import(pathToFileURL(path.isAbsolute(f) ? f : path.join(ICI, 
 let n = 0, ko = 0;
 const ok = (c, m) => { n += 1; if (c) console.log('ok  ' + m); else { ko += 1; console.log('KO  ' + m); } };
 const F = await imp(process.env.FRAIS_RISQUES_MODULE || 'frais-risques.js');
+/* 2026-11-20: the router rolls and slots (records rollsV3 / slotsV3) have their own tests (test-rolls-slots-v3-live-20261120,
+ *   test-slots-v3-frais-20261119); this test checks the page's CLASSIC branch, which it still renders without those records — CHANGED ON PURPOSE */
+const CLASSIQUE = { ...F.CHIFFRES, rollsV3: null, slotsV3: null };
 const RA = await imp(process.env.ROLLS_ATTENTE_MODULE || 'rolls-en-attente.js');
 const texte = (h) => String(h).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
 const CR = '0x' + 'c0'.repeat(20);
 /* des regles LUES volontairement differentes de la fiche (5/3/1/0.5, min 2) : la page doit dire CELLES-CI */
-const live = { mode: 'SHADOW', rolls: { contrat: F.CHIFFRES.rolls.adresse, prizes: ['7000000', '4000000', '2000000', '1000000'], minScore: 3, pot: '250000', potLu: '2026-10-24T12:00:00.000Z',
+const live = { mode: 'SHADOW', rolls: { contrat: CLASSIQUE.rolls.adresse, prizes: ['7000000', '4000000', '2000000', '1000000'], minScore: 3, pot: '250000', potLu: '2026-10-24T12:00:00.000Z',
   regles: { version: 2, createur: CR, maxPrize: '1000000000', lu: '2026-10-24T12:00:00.000Z' } } };
-const nonLu = { mode: 'SHADOW', rolls: { contrat: F.CHIFFRES.rolls.adresse, prizes: null, minScore: null, regles: null, pot: null } };
-const pLive = texte(F.rendre(F.CHIFFRES, live)), pNon = texte(F.rendre(F.CHIFFRES, nonLu)), pNull = texte(F.rendre(F.CHIFFRES, null));
+const nonLu = { mode: 'SHADOW', rolls: { contrat: CLASSIQUE.rolls.adresse, prizes: null, minScore: null, regles: null, pot: null } };
+const pLive = texte(F.rendre(CLASSIQUE, live)), pNon = texte(F.rendre(CLASSIQUE, nonLu)), pNull = texte(F.rendre(CLASSIQUE, null));
 
 console.log('— (3) qui peut changer les gains');
 ok([pLive, pNon, pNull].every((p) => !/no owner, no withdrawal/i.test(p) && !/nobody can (take|withdraw)/i.test(p)), 'la page ne dit plus « no owner, no withdrawal » (ni « nobody can take »), regles lues ou non');

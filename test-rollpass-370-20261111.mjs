@@ -10,6 +10,9 @@
  * Expected: no "Roll pass"; exactly ONE "Week pass" row, priced, saying both halves (contract + server), every number from CHIFFRES. */
 import { readFileSync } from 'node:fs';
 import * as FR from './frais-risques.js';
+/* 2026-11-20: the router rolls and slots (records rollsV3 / slotsV3) have their own tests (test-rolls-slots-v3-live-20261120,
+ *   test-slots-v3-frais-20261119); this test checks the page's CLASSIC branch, which it still renders without those records — CHANGED ON PURPOSE */
+const CLASSIQUE = { ...FR.CHIFFRES, rollsV3: null, slotsV3: null };
 
 let ko = 0;
 const ok = (c, m) => { console.log((c ? 'OK  ' : 'KO  ') + m); if (!c) ko++; };
@@ -32,8 +35,8 @@ function verifier(C, etiquette) {
     ok(!w.detail.includes(bout), etiquette + ': Week pass row no longer says « ' + bout + ' »');
 }
 
-verifier(FR.CHIFFRES, 'real');
-const faux = structuredClone(FR.CHIFFRES);
+verifier(CLASSIQUE, 'real');
+const faux = structuredClone(CLASSIQUE);
 faux.rolls.passPrice = 12000000n; faux.rolls.passRolls = 25; faux.rolls.passWindow = 172800; faux.tirage.joursPassSemaine = 5; faux.tirage.bonusPassSemaine = 2;
 verifier(faux, 'fake sources');
 

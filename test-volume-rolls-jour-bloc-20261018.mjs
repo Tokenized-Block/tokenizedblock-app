@@ -46,9 +46,11 @@ function monter({ tete, tsIllisible = null }) {
     'blocsPour', 'sParBlocMesure', 'enteteVersMesure', 'RECUL_MESURE_BLOCS',
     /* 2026-11-05 : la marge suit le temps SERVI (sParBlocServi, defini apres cette tranche) ; non mesure ici -> 3 blocs */
     'sParBlocServi',
+    /* 2026-11-20 : le scan des rolls du routeur (BlockRollsV3) — sans fiche ici : null, le scan de la fiche classique seul */
+    'ROLLS_V3',
     src + '\nreturn crediterVolumeRolls;');
   const crediterVolumeRolls = f({ adresse: C, bloc: 100 }, rpcServeur, revenu, false, () => new Set(), '0x' + '00'.repeat(20), { env: { TB_SONDES: '0' } }, crediter, jourDe, depensesJeu, TOPIC_ROLLED, TOPIC_PASS, () => null, async () => null, () => '0x',
-    passesAchetes, crediterPassSemaine, blocsPour, sParBlocMesure, enteteVersMesure, RECUL_MESURE_BLOCS, () => null);
+    passesAchetes, crediterPassSemaine, blocsPour, sParBlocMesure, enteteVersMesure, RECUL_MESURE_BLOCS, () => null, null);
   return { crediterVolumeRolls, revenu, lus };
 }
 /* (1) (2) */

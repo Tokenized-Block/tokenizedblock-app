@@ -1,15 +1,17 @@
 /* test-slots-v3-frais-20261119.mjs — the fees and risks page with BlockSlotsV3 (frais-risques.js, 2026-11-19).
- *   A. today (no V3 record): CHIFFRES.slotsV3 is null and the page keeps the live Spin's lines (USDC prizes, its 256-block window);
+ *   A. 2026-11-20 (rewritten): the V3 record is the DEPLOYED machine: CHIFFRES.slotsV3 = its figures (0.50 USDC, 10 %, 50 %, the pack's
+ *      16 shares, 8000 blocks) and the page shows the V3 lines, never the live Spin's 256-block risk;
  *   B. with a V3 record (spin-actif.js spinV3, the cherry-picked contract's values): the "Slots spin" line says the router split, the pot
  *      share, a win as 0.5%..50% of the pot paid in TBLOCK, 21.06 % of spins; the risk says the average share (0.2560 %), the 8000-block
  *      window and the 30-day sweep to the holders vault; no USDC prize, no "short", no 256 in those two;
  *   C. mutants (in memory, on a copy of frais-risques.js): each must turn the test red.
- * DOES NOT PROVE: the page in a browser, a deployed BlockSlotsV3. */
+ * DOES NOT PROVE: the page in a browser, the chain itself (the record is checked against it by the server probe and the fork bench). */
 import { strict as assert } from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spinV3 } from './spin-actif.js';
+import { PACK_V3 } from './economie-v3-pack-deploiement.js';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(ICI, 'frais-risques.js'), 'utf8');
@@ -20,10 +22,11 @@ const texte = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 async function verifier(M) {
   const e = [];
   const v = (c, m) => { if (!c) e.push(m); };
-  v(M.CHIFFRES.slotsV3 === null, 'A: no V3 record: slotsV3 null');
+  const S = M.CHIFFRES.slotsV3;
+  v(!!S && S.spinPrice === 500000n && S.devBps === 1000n && S.potShareBps === 5000n && S.fenetre === 8000 && S.shares.map(String).join(',') === PACK_V3.slots[1].args.shareBps.join(','), 'A: slotsV3 = the deployed record (price, cuts, the pack shares, 8000 blocks)');
   const t0 = texte(M.rendre(M.CHIFFRES, null));
-  v(/Slots spin 0\.50 USDC 50\.00% goes to the slots prize pot/.test(t0) || /Slots spin [^ ]+ USDC/.test(t0), 'A: the live slots line is there');
-  v(/once 256 blocks have passed/.test(t0) && !/share of the pot, paid in TBLOCK/.test(t0), 'A: the live risk (256 blocks), no V3 text');
+  v(/Slots spin 0\.50 USDC Paid through the TBLOCK payment router/.test(t0) && /share of the pot, paid in TBLOCK/.test(t0), 'A: the page shows the V3 slots line and risk');
+  v(!/once 256 blocks have passed/.test(t0), 'A: no live-Spin 256-block risk on the page');
   const C = { ...M.CHIFFRES, slotsV3: { spinPrice: BigInt(V.spinPrice), devBps: BigInt(V.devBps), potShareBps: BigInt(V.potShareBps), shares: V.shareBps.map(BigInt),
     probGainBps: V.esperance.probGainBps, partMillioniemes: BigInt(V.esperance.partBpsMillioniemes), fenetre: V.fenetre, sweepIdleS: V.sweepIdleS } };
   const t = texte(M.rendre(C, null));
@@ -46,7 +49,7 @@ const MUT = [
   ['V3 risk never used', '    + (C.slotsV3 ? risqueSlotsV3(C.slotsV3) :', '    + (false ? risqueSlotsV3(C.slotsV3) :'],
   ['V3 window typed 256', "spin not settled within ' + v.fenetre + ' blocks", "spin not settled within ' + 256 + ' blocks"],
   ['V3 pot share typed', "pctV3(v.potShareBps) + ' of that TBLOCK", "'40%' + ' of that TBLOCK"],
-  ['V3 line in the live Spin', "  slotsV3: SPIN_V3 ? {", '  slotsV3: true ? {'],
+  ['V3 record ignored', "  slotsV3: SPIN_V3 ? {", '  slotsV3: null ? {'],
 ];
 let tues = 0;
 for (const [nom, de, vers] of MUT) {
@@ -55,4 +58,4 @@ for (const [nom, de, vers] of MUT) {
   vu(e.length > 0, 'MUTANT "' + nom + '" turns red');
   if (e.length > 0) tues += 1;
 }
-console.log('ok slots-v3-frais - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE the page in a browser nor a deployed BlockSlotsV3');
+console.log('ok slots-v3-frais - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE the page in a browser nor the chain itself');

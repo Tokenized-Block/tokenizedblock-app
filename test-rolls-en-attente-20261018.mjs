@@ -43,7 +43,8 @@ const iV = app.indexOf('async function verifierRollsEnAttente('), iR = app.index
 vu(iV > 0 && iR > iV && app.split('async function verifierRollsEnAttente(').length === 2, 'verifierRollsEnAttente defini une fois');
 const V = app.slice(iV, iR), R = app.slice(iR, app.indexOf('async function suivreRollsEnAttente('));
 vu(/rollsCfg\.bloc/.test(V) && /fenetresLogs\(de, tete\)/.test(V) && /filtreLogsJoueur\(\{ contrat, joueur: moi/.test(V) && /rpc\('eth_getLogs'/.test(V) && /rollsEnAttente\(\{ logs:/.test(V), 'verifier : logs depuis le bloc servi, fenetres de 2 000, filtre joueur, module pur');
-vu(/bt\.hidden = n === 0;/.test(V) && /'Settle ' \+ n \+ ' pending roll'/.test(V) && /lost: the ' \+ texteBlocs\(FENETRE_ROLLS, sParBlocApp\) \+ ' window passed/.test(V) /* 2026-10-23 Denim : la fenetre dit sa duree au temps mesure */, 'bouton « Settle N pending rolls » seulement s il y a des reglables ; les perdus sont DITS');
+vu(/bt\.hidden = n === 0;/.test(V) && /'Settle ' \+ n \+ ' pending roll'/.test(V) && /lost: the ' \+ texteBlocs\(fenetreRolls\(\), sParBlocApp\) \+ ' window passed/.test(V) /* 2026-10-23 Denim : la fenetre dit sa duree au temps mesure ; 2026-11-20 : la fenetre SERVIE (8000 blocs sur les rolls du routeur) */
+  && /rollsEnAttente\(\{ logs: \[\.\.\.attenteRolls\.logs\.values\(\)\], contrat, joueur: moi, tete, fenetre: fenetreRolls\(\) \}\)/.test(V), 'bouton « Settle N pending rolls » seulement s il y a des reglables ; les perdus sont DITS');
 vu(/planSettleMany\(\{ contrat: rollsCfg\.contrat, rollIds: r\.reglables\.map\(\(x\) => x\.rollId\) \}\)/.test(R) && /envoyerAppels\(ps\.appels, c\)/.test(R) && /lireSettledTous\(lus\.logs/.test(R) && /montrerSettled\(/.test(R), 'regler : UN settleMany pour tous les reglables, Settled lus, faces et scores montres');
 vu(/\$\('#rollsRegler'\)\.addEventListener\('click', \(\) => \{ void reglerRollsEnAttente\(\); \}\);/.test(app), 'le bouton est cable');
 /* (3) */

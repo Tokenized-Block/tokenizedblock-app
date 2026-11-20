@@ -33,5 +33,7 @@ const f = srv.slice(f0, f1);
 vu(/BLOCKROLLS_DEPLOIEMENT\.adresse/.test(f) && /depensesJeu\(logs, contrat\)/.test(f) && /!internes\.has\(d\.joueur\)/.test(f) && /usd: Number\(d\.brut\) \/ 1e6/.test(f), 'logs du contrat de la fiche, internes exclus, USD = brut / 1e6');
 /* 2026-10-18 (revue adverse) : le JOUR DU BLOC (horodatage lu), plus le jour du scan — execute par test-volume-rolls-jour-bloc */
 vu(/revenu\.jours = crediter\(revenu\.jours \|\| \{\}, \{ saison: jourDuBloc\.get\(d\.bloc\), payeur: d\.joueur, hash: d\.tx, usd/.test(f) && !/jourDe\(Date\.now\(\)\)/.test(f), 'credite le jour UTC du BLOC dans revenu.jours (deduplique par hash), jamais le jour du scan');
-vu(/Math\.min\(sur, de \+ 1999\)/.test(f) && /const sur = tete - margeBlocsRolls\(\);/.test(f) && /revenu\.rollsScan = /.test(f), 'scan incremental par fenetres de 2 000 blocs, curseur persiste, jamais au-dela de tete - 3');
+/* 2026-11-20 : le meme scan pour BlockRollsV3, son propre curseur (rollsV3Scan) — CHANGEMENT VOULU : le curseur est revenu[cleScan] */
+vu(/Math\.min\(sur, de \+ 1999\)/.test(f) && /const sur = tete - margeBlocsRolls\(\);/.test(f) && /revenu\[cleScan\] = a;/.test(f)
+  && f.includes("BLOCKROLLS_DEPLOIEMENT.bloc, 'rollsScan');") && f.includes("crediterVolumeRollsDe(ROLLS_V3.contrat, ROLLS_V3.bloc, 'rollsV3Scan')"),'scan incremental par fenetres de 2 000 blocs, curseur persiste, jamais au-dela de tete - 3');
 console.log('ok volume-rolls - ' + n + ' assertions ; NE PROUVE PAS un roll reel');

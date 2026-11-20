@@ -30,6 +30,9 @@ if (REF) {
   writeFileSync(tmp, lireSrc('frais-risques.js'));
   try { FR = await import(pathToFileURL(tmp).href); } finally { unlinkSync(tmp); }
 } else FR = await import(pathToFileURL(path.join(ICI, 'frais-risques.js')).href);
+/* 2026-11-20: the router rolls and slots (records rollsV3 / slotsV3) have their own tests (test-rolls-slots-v3-live-20261120,
+ *   test-slots-v3-frais-20261119); this test checks the page's CLASSIC branch, which it still renders without those records — CHANGED ON PURPOSE */
+const CLASSIQUE = { ...FR.CHIFFRES, rollsV3: null, slotsV3: null };
 const imp = (f) => import(pathToFileURL(path.join(ICI, f)).href);
 const TK = await imp('tokenomics.js'), HD = await imp('hook-7030-descripteur.js'), PA = await imp('paires.js'), FD = await imp('frais-degressif.js');
 const FC = (await imp('frais-contrats.js')).FRAIS_CONTRATS, EC = await imp('economie.js'), ED = (await imp('economie-deploiement.js')).ECONOMIE_DEPLOIEMENT;
@@ -37,7 +40,7 @@ const CO = (await imp('block-contest-deploiement.js')).CONTEST_DEPLOIEMENT, LK =
 const TR = await imp('tblock-route.js'), PLT = await imp('pool-lanceur-taxe.js');
 
 const texte = (html) => String(html).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, '\'').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-const C = FR.CHIFFRES;
+const C = CLASSIQUE;
 const brut = FR.rendre(C, null), txt = texte(brut);
 const off = texte(FR.rendre(C, { regleur: { etat: 'OFF' } }));
 const clone = () => structuredClone(C);

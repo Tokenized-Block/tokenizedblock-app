@@ -18,6 +18,9 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
 
 const FR = await import('./frais-risques.js');
+/* 2026-11-20: the router rolls and slots (records rollsV3 / slotsV3) have their own tests (test-rolls-slots-v3-live-20261120,
+ *   test-slots-v3-frais-20261119); this test checks the page's CLASSIC branch, which it still renders without those records — CHANGED ON PURPOSE */
+const CLASSIQUE = { ...FR.CHIFFRES, rollsV3: null, slotsV3: null };
 const { HOOK_7030_PPM, HOOK_7030, fraisHookBps, HOOKS_PAIENT_DEJA_A6CF } = await import('./tokenomics.js');
 const { FRAIS_OUVERTURE_WEI, CREATE_FEE_WEI_FLOOR } = await import('./frais-creation.js');
 const { BLOCKROLLS_DEPLOIEMENT } = await import('./blockrolls-deploiement.js');
@@ -52,7 +55,7 @@ let leve = false; try { GEN.constantes('contract X {}', ['SALE_FEE_BPS']); } cat
 ok(leve, 'temoin : une constante absente LEVE (jamais un defaut)');
 
 /* ---- 1. chaque chiffre de CHIFFRES = la source */
-const C = FR.CHIFFRES;
+const C = CLASSIQUE;
 eq(C.hook.adresse, HOOK_7030.toLowerCase(), 'hook = HOOK_7030');
 eq(C.hook.walletPpm, BigInt(HOOK_7030_PPM.walletDeFrais), 'hook : part du wallet de frais = HOOK_7030_PPM');
 eq(C.hook.createurPpm, BigInt(HOOK_7030_PPM.createur), 'hook : part du createur = HOOK_7030_PPM');
@@ -119,7 +122,7 @@ ok(evMax < Number(rc.rollPrice) && evUni < Number(rc.rollPrice), 'un roll perd e
 ok(evMax > evUni, 'le meilleur guess (valeurs biaisees par le modulo) paie un peu plus que le guess uniforme');
 
 /* ---- 3. le rendu suit les sources : appele avec des sources FAUSSES, il doit dire les valeurs fausses */
-const vrai = FR.rendre(FR.CHIFFRES, null);
+const vrai = FR.rendre(CLASSIQUE, null);
 for (const attendu of ['>0.1%<', '0.07% to TokenizedBlock', '0.03% to the block', '0.001 ETH', '0.0007 ETH when', '0.0003 ETH when', '>0.50 USDC<', '>10 USDC<', '30 rolls',
   '24 hours', '50% goes to the roll pot', '0.5% on a single Uniswap v4 market', /* game374 (audit F-route-6, F-mis-3): the tiers as frais-degressif.js applies them; the 7% goes to a wallet, not a pool */ '0.2% up to $100', '0.1% from $200',
   'takes 10% of each sale', /* 2026-11-12: the skin is 10 USDC on the pack's Skins (already in the list) */ FR.usdc4(E.uniforme) + ' USDC on average', FR.usdc4(E.meilleur) + ' USDC (', 'Rolls lose on average.',
@@ -131,10 +134,10 @@ for (const parti of ['Doer 90%', 'Mission reward', 'Day credit for tasks', 'Tick
 ok(!/prepared but not signed|new skin contract/i.test(vrai), 'rendu reel : the Skin row announces no contract that is not live (prepared but not signed is gone)');
 /* 2026-10-18 16:50 UTC : TicketPot est LIVE (0xf986…1df1) — il reste Missions et Duels a dire « not deployed » */
 /* 2026-10-18 18:20 UTC : Missions et Duels sont LIVE aussi — « not deployed » n apparait que pour les fiches SANS adresse (lu, jamais suppose) */
-const nonDeployes = ['missions', 'ticketpot', 'duels'].filter((k) => FR.CHIFFRES[k].deploye !== true).length;
+const nonDeployes = ['missions', 'ticketpot', 'duels'].filter((k) => CLASSIQUE[k].deploye !== true).length;
 void nonDeployes; /* 2026-11-19: the missions / pot / duels rows are gone, so no « not deployed » note is left on the page */
 ok((vrai.match(/not deployed/gi) || []).length === 0, 'rendu : aucune mention « not deployed »');
-const faux = structuredClone(FR.CHIFFRES);
+const faux = structuredClone(CLASSIQUE);
 faux.hook.walletPpm = 1100n; faux.hook.createurPpm = 400n;
 faux.naissance.totalWei = 2000000000000000n; faux.naissance.creationWei = 1500000000000000n; faux.naissance.inscriptionWei = 500000000000000n;
 faux.rolls.rollPrice = 700000n; faux.rolls.passPrice = 12000000n; faux.rolls.passRolls = 25; faux.rolls.potShareBps = 6000; faux.rolls.passWindow = 172800;
@@ -155,11 +158,11 @@ eq((r.match(/not deployed/gi) || []).length, 0, 'rendu FAUX : aucune mention « 
 ok(/not read/i.test(vrai), 'sans /api/tirage : « not read »');
 /* ⛔ 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll ») : la ligne « Daily draw … practice » est retiree ; re-pointe sur le pot de la
  *   SEMAINE lu (ticketpot.semaine), meme intention : une donnee en direct LUE, non lue -> dit, jamais un 0 ecrit */
-const live = FR.rendre(FR.CHIFFRES, { mode: 'SHADOW', rolls: { pot: '250000', potLu: '2026-10-18T15:00:00.000Z' }, ticketpot: { semaine: { jourId: 'J2026-10-25', ferme: false, reste: '1500000', potAtClose: '0' } } });
+const live = FR.rendre(CLASSIQUE, { mode: 'SHADOW', rolls: { pot: '250000', potLu: '2026-10-18T15:00:00.000Z' }, ticketpot: { semaine: { jourId: 'J2026-10-25', ferme: false, reste: '1500000', potAtClose: '0' } } });
 /* 2026-11-19 (Phil): the older pot (TicketPot) row is removed — a served week pot is no longer shown */
 ok(live.includes('0.25 USDC') && !live.includes('1.50 USDC') && !/TicketPot|older pot/.test(live)
   && !/Daily draw|no prize yet|tickets are drawn/i.test(live), 'avec /api/tirage : pot des rolls 0.25 USDC lu ; le pot de la semaine (TicketPot) n est plus montre');
-const live2 = FR.rendre(FR.CHIFFRES, { mode: 'SHADOW', rolls: { pot: null } });
+const live2 = FR.rendre(CLASSIQUE, { mode: 'SHADOW', rolls: { pot: null } });
 ok(/pot[^.]*not read/i.test(live2) && !live2.includes('0.00 USDC') && !/The week's pot/.test(live2), 'pot null -> « not read », jamais un 0 ecrit ; plus de pot de la semaine');
 
 /* la mesure des launchpads n est pas une constante de contrat. game374 (audit R-launch-3/4) : c est la mesure la plus RECENTE, celle que porte
@@ -169,7 +172,7 @@ ok(plt.includes('taxBps() (0x3eacd2f8) = ' + FR.MESURE_LAUNCHPAD.taxBps) && plt.
   && FR.MESURE_LAUNCHPAD.rendusWei === 99980006964n && FR.MESURE_LAUNCHPAD.payeWei === 10n ** 15n,
   'MESURE_LAUNCHPAD = la mesure notee dans pool-lanceur-taxe.js');
 /* les conclusions « perd en moyenne » sont CALCULEES : avec des gains enormes, la page ne doit plus les dire */
-const genereux = structuredClone(FR.CHIFFRES);
+const genereux = structuredClone(CLASSIQUE);
 Object.assign(genereux.rolls, { prize2: 400000000n, prize3: 400000000n, prize4: 400000000n, prize5: 400000000n });
 const rg = FR.rendre(genereux, null);
 ok(!rg.includes('Rolls lose on average.') && !rg.includes('A pass loses on average too.'), 'gains enormes -> la page ne dit plus « lose on average »');

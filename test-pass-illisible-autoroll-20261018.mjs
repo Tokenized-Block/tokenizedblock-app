@@ -42,5 +42,6 @@ vu(/const n = avecPass \? Math\.min\(5, pass\.rollsLeft\) : 5;/.test(lot)
 vu(!/practice/i.test(lot), 'autoRollLot ne parle jamais de practice');
 /* (4) */
 const pb = tranche('function poserBoutonsRolls(', 'async function envoyerAppels(');
-vu(/ba\.textContent = on \? 'Auto-roll ×5 · pass or ' \+ usdcTexte\(BigInt\(rollsCfg\.prixRoll\) \* 5n\) \+ ' USDC' : 'Auto-roll ×5';/.test(pb), 'le bouton Auto-roll dit le prix (servi) avant le clic');
+/* 2026-11-20 (BlockRollsV3) : sur les rolls du routeur, aucun pass n est offert : le bouton ne dit plus « pass or » — CHANGEMENT VOULU */
+vu(pb.includes("ba.textContent = on ? (rollsV3() ? 'Auto-roll ×5 · ' : 'Auto-roll ×5 · pass or ') + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC' : 'Auto-roll ×5';"), 'le bouton Auto-roll dit le prix (servi) avant le clic (sans « pass » sur les rolls du routeur)');
 console.log('ok pass-illisible-autoroll - ' + n + ' assertions ; NE PROUVE PAS un vrai wallet');

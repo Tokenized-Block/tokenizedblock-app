@@ -31,6 +31,7 @@ import { LIFE_REVIVE_DEPLOIEMENT } from './life-revive-deploiement.js';
 import { GUARANTEE_DEPLOIEMENT } from './guarantee-deploiement.js';
 import { LOCK_WEEKLY_DEPLOIEMENT } from './lock-weekly-deploiement.js';
 import { SLOTS_V3_DEPLOIEMENT } from './slots-v3-deploiement.js';
+import { ROLLS_V3_DEPLOIEMENT } from './rolls-v3-deploiement.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { selecteur } from './keccak.js';
 
@@ -77,9 +78,12 @@ t('B a heart never appends markPlayed to Wk (its vault records no hearts); a TAM
 t('B app.html: the heart batch uses marquageApresCoeur', /compter = LW\.marquageApresCoeur\(\{ holder: moi/.test(lire('app.html')) && !/compter = LW\.marquageApresJeu\(/.test(lire('app.html')));
 t('B claim page: V2 + V3, Wk + the earlier weekly, G + the earlier guarantee', CV.V === EP.VAULT && CV.V3 === ADRESSES_PACK_V3.V && CV.R2 === ADRESSES_PACK_V3.Wk && CV.R2_V2 === LOCK_WEEKLY_DEPLOIEMENT.adresse
   && CV.G === ADRESSES_PACK_V3.G && CV.G_V2 === GUARANTEE_DEPLOIEMENT.adresse);
-t('B rolls and spins stay off: the sentence lists the four live games only', V3L.ROLLS_SPINS_V3_LIVE === false && SLOTS_V3_DEPLOIEMENT === null && !/roll|spin/i.test(V3L.PHRASE_JEUX) && !/roll|spin/i.test(V3L.JEUX_COURT)
-  && /a heart, a TAM art, a skin or a Game of Life Block entry/.test(V3L.PHRASE_JEUX));
-t('B a week pass (a roll) is still said NOT to count', /not play/.test(HV.PASS_VAULT) && /V3_LIVE && ROLLS_SPINS_V3_LIVE \?/.test(lire('frais-risques.js')));
+/* 2026-11-20 (rewritten): the rolls V3 and the slots V3 are deployed, armed and recorded: the switch is ON and the sentences name them */
+t('B rolls and spins are ON: the records exist and the sentence lists the six games', V3L.ROLLS_SPINS_V3_LIVE === true && SLOTS_V3_DEPLOIEMENT !== null && ROLLS_V3_DEPLOIEMENT !== null
+  && V3L.PHRASE_JEUX === 'Every game counts as play for the holders vault this week: a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin.'
+  && V3L.JEUX_COURT === 'hearts, TAM art, skins, Game of Life Block, rolls and spins');
+t('B the classic week pass is never said to count (it is not a vault game; the router pass is never offered)', HV.PASS_VAULT === 'Today it is not play for the holders vault.'
+  && /'Today it is not play for the holders vault\.'\)\]\), \/\* the classic BlockRolls pass/.test(lire('frais-risques.js')));
 
 /* TAM art numbering across two TAM art contracts (tam-onglet.js nomPublicTam with rang = { decalage, max }) */
 const TO = await import('./tam-onglet.js');
@@ -98,8 +102,8 @@ t('F the served list was read (' + SERVIS.size + ' files) and includes the pages
 const f0 = fautifs(lire);
 t('F no served file but v3-live.js writes "a heart or a TAM art"', f0.length === 0, f0.join(', '));
 t('F witness: the same literal put back in a served module is caught', fautifs((f) => (f === 'holders-vue.js' ? lire(f) + "\nconst x = 'a heart or a TAM art mint';" : lire(f))).join() === 'holders-vue.js');
-t('F the sentences follow v3-live.js: JEU_UN (vaults), JEU_HEBDO (weekly, no heart once V3 is live), JEU_V2 (monthly, LP lock: a heart)', V3L.JEU_UN === 'a heart, a TAM art, a skin or a Game of Life Block entry'
-  && V3L.JEU_HEBDO === 'a TAM art, a skin or a Game of Life Block entry' && V3L.JEU_V2 === 'a heart' && LW.etatSemaine({ poids: 1n, joue: false, marque: false }).texte === 'not played yet: ' + V3L.JEU_HEBDO
+t('F the sentences follow v3-live.js: JEU_UN (vaults), JEU_HEBDO (weekly, no heart once V3 is live), JEU_V2 (monthly, LP lock: a heart)', V3L.JEU_UN === 'a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin'
+  && V3L.JEU_HEBDO === 'a TAM art, a skin, a Game of Life Block entry, a roll or a spin' && V3L.JEU_V2 === 'a heart' && LW.etatSemaine({ poids: 1n, joue: false, marque: false }).texte === 'not played yet: ' + V3L.JEU_HEBDO
   && HV.jeuVaultLignes({ wallet: null, fmt: String }).jeu.includes(V3L.JEU_UN));
 
 /* ── G. Grok's live test of game586 (2026-11-19) ── */

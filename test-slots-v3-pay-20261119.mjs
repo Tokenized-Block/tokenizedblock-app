@@ -1,5 +1,6 @@
 /* test-slots-v3-pay-20261119.mjs — slots-v3-pay.js, the app side of BlockSlotsV3, written but NOT wired (2026-11-19).
- *   A. today: no BlockSlotsV3 is deployed (SLOTS_V3_DEPLOIEMENT = null, its record slots-v3-deploiement.js): the line is "Pay with: USDC".
+ *   A. 2026-11-20 (rewritten): SLOTS_V3_DEPLOIEMENT is the DEPLOYED machine (generated from the chain): pack slot 1's address and code
+ *      hash, its CREATE2 tx and block, the pack's args; it is valid, so the line is the router copy and the rule is said.
  *      2026-11-19 (rewritten: the module is now WIRED): app.html imports it, and only ever calls it behind /api/slots version 3 (the
  *      router line is never typed in app.html: it comes from textePayerAvec); every pay() carries +30 % gas headroom (margeGazBps 13000);
  *   B. with a valid record the line is the router copy; an incomplete record (truncated address, price 0, dev cut above 10 %, pot share
@@ -10,8 +11,9 @@
  *      by BlockSlotsV3Test test_expected_share_of_the_proposed_table), 21.06 % of spins win; the split and the prize are the contract's
  *      rounding; fund() approves exactly the TBLOCK amount to the game; RouterPaid is decoded;
  *   E. mutants (in memory, on a copy of the module): each must turn the test red.
- * DOES NOT PROVE: a deployed BlockSlotsV3 (none exists), the page painting anything (not wired), a real wallet. */
+ * DOES NOT PROVE: the chain itself (the probe and banc-rolls-slots-v3-live-fork-20261120 read it), the page painting anything, a real wallet. */
 import { strict as assert } from 'node:assert';
+import { PACK_V3 } from './economie-v3-pack-deploiement.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -30,9 +32,10 @@ async function verifier(M) {
   const e = [];
   const v = (c, m) => { if (!c) e.push(m); };
   /* A */
-  v(M.SLOTS_V3_DEPLOIEMENT === null, 'A: no deployment record today');
-  v(M.textePayerAvec() === 'Pay with: USDC', 'A: today the line is "Pay with: USDC"');
-  v(M.texteRegle() === null, 'A: no rule text without a record');
+  const D = M.SLOTS_V3_DEPLOIEMENT, P1 = PACK_V3.slots[1];
+  v(!!D && D.game === P1.adresse && D.codehash === P1.codehash && D.bloc === 59682049 && D.tx === '0x8c1bcf9009420f1b5680116dd22256784e0a1d896d9eb75c9a4e70402f96cb75'
+    && D.deployeur === PACK_V3.deployeur && D.spinPrice === P1.args.spinPrice && D.devBps === P1.args.devBps && D.potShareBps === P1.args.potShareBps && D.shareBps.join(',') === P1.args.shareBps.join(','), 'A: the record = the deployed machine (pack slot 1, its CREATE2 tx and block)');
+  v(M.textePayerAvec() === M.PAY_WITH_ROUTER && typeof M.texteRegle() === 'string', 'A: the record is valid: the router line and the rule');
   /* B */
   v(M.textePayerAvec(REC) === 'Pay with: USDC → TBLOCK · your USDC buys TBLOCK for the pot and the holders', 'B: router copy with a valid record (says the USDC buys TBLOCK)');
   v(M.tblockTexte(1234567890000000000000n) === '1,234.56' && M.tblockTexte(123456789000000n) === '0.000123' && M.tblockTexte(5n) === 'under 0.000001' && M.tblockTexte(0n) === '0', 'B: TBLOCK text rounded down');
@@ -151,4 +154,4 @@ for (const [nom, de, vers] of MUT) {
   vu(e.length > 0, 'MUTANT "' + nom + '" turns red');
   if (e.length > 0) tues += 1;
 }
-console.log('ok slots-v3-pay - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE a deployed BlockSlotsV3 (none exists), the page painting anything (test-slots-v3-app-20261119.mjs), a real wallet');
+console.log('ok slots-v3-pay - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE the chain itself, the page painting anything (test-slots-v3-app-20261119.mjs), a real wallet');

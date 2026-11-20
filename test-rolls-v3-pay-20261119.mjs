@@ -1,12 +1,14 @@
 /* test-rolls-v3-pay-20261119.mjs — rolls-v3-pay.js, the app side of BlockRollsV3, written but NOT wired (2026-11-19).
- *   A. today: no BlockRollsV3 is deployed (ROLLS_V3_DEPLOIEMENT = null): the line is "Pay with: USDC", app.html shows exactly that in
- *      #payerSeul and imports nothing from rolls-v3-pay.js;
+ *   A. 2026-11-20 (rewritten): ROLLS_V3_DEPLOIEMENT is the DEPLOYED BlockRollsV3 (generated from the chain: pack slot 0's address and
+ *      code hash, its CREATE2 tx and block, ROLL_PORT / PASS_PORT read on the game): valid, so the line is the router copy; app.html
+ *      imports the module and uses it only behind /api/tirage version 3; every router pay() carries margeGazBps 13000;
  *   B. with a valid record the line is "Pay with USDC · it buys TBLOCK for the holders"; an incomplete record keeps today's line;
  *   C. the batch: approve EXACTLY the price to the router (never unlimited), then pay(port, price, minOut, deadline, data), decoded
  *      field by field; minOut = quote x 0.99, refused under the router floor; a bad guess, an unknown kind or no record: no batch;
  *   D. mutants (in memory, on a copy of the module): each must turn the test red.
- * DOES NOT PROVE: a deployed BlockRollsV3 (none exists), the page painting the line (not wired), a real wallet. */
+ * DOES NOT PROVE: the chain itself (the probe and the fork bench read it), the page painting, a real wallet. */
 import { strict as assert } from 'node:assert';
+import { PACK_V3 } from './economie-v3-pack-deploiement.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,8 +27,10 @@ async function verifier(M) {
   const e = [];
   const v = (c, m) => { if (!c) e.push(m); };
   /* A */
-  v(M.ROLLS_V3_DEPLOIEMENT === null, 'A: no deployment record today');
-  v(M.textePayerAvec() === 'Pay with: USDC', 'A: today the line is "Pay with: USDC" (' + M.textePayerAvec() + ')');
+  const D = M.ROLLS_V3_DEPLOIEMENT, P0 = PACK_V3.slots[0];
+  v(!!D && D.game === P0.adresse && D.codehash === P0.codehash && D.bloc === 59681823 && D.tx === '0x1cb280c388184d73080970ec087169dd9a4016438befd8a88fe5cca9f7941f7b'
+    && D.rollPort === '0xf393d5c01bf0984675deea059769fba90fe09051' && D.passPort === '0x49879f5f02cbff5c2342d1ae6a7423c3ca9df90a' && D.rollPrice === P0.args.rollPrice && D.devBps === P0.args.devBps, 'A: the record = the deployed BlockRollsV3 (pack slot 0, its tx, block and ports)');
+  v(M.textePayerAvec() === M.PAY_WITH_ROUTER, 'A: the record is valid: the router line (' + M.textePayerAvec() + ')');
   /* B */
   v(M.textePayerAvec(REC) === 'Pay with USDC · it buys TBLOCK for the holders', 'B: router copy with a valid record (' + M.textePayerAvec(REC) + ')');
   v(M.textePayerAvec({ ...REC, passPort: '0x12' }) === 'Pay with: USDC', 'B: a truncated port keeps today\'s line');
@@ -50,6 +54,9 @@ async function verifier(M) {
     v(mot(ph, 4) === 160n && mot(ph, 5) === 160n, 'C: data offset 160, 160 bytes (5 words)');
     v([0, 1, 2, 3, 4].map((i) => Number(mot(ph, 6 + i))).join() === '1,2,3,4,5', 'C: data = the guess');
     v(r.swapped === 450000n, 'C: 0.45 USDC swapped (10 % dev cut)');
+    v(p.margeGazBps === 13000 && a.margeGazBps === undefined, 'C: the pay carries +30 % gas (margeGazBps 13000), the approve none');
+    const pr = M.planRollsV3({ d: REC, guesses: [[1, 2, 3, 4, 5], [0, 0, 0, 0, 0]], devis, plancher, maintenantSec: 1_800_000_000 });
+    v(pr.etat === 'PRET' && pr.appels.length === 3 && pr.appels[0].margeGazBps === undefined && pr.appels.slice(1).every((x) => x.margeGazBps === 13000), 'C: planRollsV3: every router pay carries the margin, the approve none');
   }
   const ps = M.payBatchRollsV3({ d: REC, quoi: 'pass', devis, plancher, maintenantSec: 1_800_000_000 });
   v(ps.ok && mot(ps.appels[1].data.slice(10), 0) === BigInt(REC.passPort) && mot(ps.appels[1].data.slice(10), 1) === 10_000_000n
@@ -72,10 +79,10 @@ const charger = async (src) => {
 
 const e0 = await verifier(await import('./rolls-v3-pay.js'));
 vu(e0.length === 0, 'A/B/C on rolls-v3-pay.js: ' + (e0.join(' | ') || 'all green'));
-/* A: the page today */
-vu(/<span class="note" id="payerSeul">Pay with: USDC<\/span>/.test(APP), 'A: app.html still shows "Pay with: USDC" in #payerSeul');
-vu(!/rolls-v3-pay\.js/.test(APP), 'A: app.html does not import rolls-v3-pay.js (unwired until a deploy)');
-vu(!/it buys TBLOCK for the holders/.test(APP), 'A: the router copy is not on the page yet');
+/* A: the page (2026-11-20: wired behind /api/tirage version 3) */
+vu(/<span class="note" id="payerSeul">Pay with: USDC<\/span>/.test(APP), 'A: app.html still shows "Pay with: USDC" in #payerSeul (a roll is paid in USDC)');
+vu(/import \* as RV3 from '\.\/rolls-v3-pay\.js';/.test(APP), 'A: app.html imports rolls-v3-pay.js');
+vu(APP.includes('const rollsV3 = () => !!(rollsCfg && rollsCfg.version === 3);') && APP.includes('const plan = RV3.planRollsV3({ d: rec, guesses, devis: q.devis, plancher, maintenantSec: t0 });'), 'A: the app plans router rolls only on a served version 3');
 
 const MUT = [
   ['router copy shown without a deploy', 'return deploiementValide(d) ? PAY_WITH_ROUTER : PAY_WITH_TODAY;', 'return PAY_WITH_ROUTER;'],
@@ -85,6 +92,8 @@ const MUT = [
   ['router floor ignored', '  if (!m.ok) return { ok: false, why: m.why };\n', ''],
   ['guess range unchecked', "if (g.length !== 5 || g.some((x, i) => !Number.isInteger(x) || x < 0 || x >= max[i]))", 'if (g.length !== 5)'],
   ['dev cut above the router cap accepted', '&& BigInt(d.devBps) <= 1000n', ''],
+  ['no gas margin on the pay', "value: '0x0', margeGazBps: MARGE_GAZ_PAY_BPS }),", "value: '0x0' }),"],
+  ['no gas margin on planned rolls', "(adr(a.to) === adr(ROUTER) ? { ...a, margeGazBps: MARGE_GAZ_PAY_BPS } : a)", '(a)'],
   ['truncated address accepted', "  if (!adr(d.game) || !adr(d.rollPort) || !adr(d.passPort)) return false;\n", ''],
 ];
 let tues = 0;
@@ -94,4 +103,4 @@ for (const [nom, de, vers] of MUT) {
   vu(e.length > 0, 'MUTANT "' + nom + '" turns red');
   if (e.length > 0) tues += 1;
 }
-console.log('ok rolls-v3-pay - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE a deployed BlockRollsV3 (none exists), the page painting the line (unwired), a real wallet');
+console.log('ok rolls-v3-pay - ' + n + ' assertions, ' + tues + '/' + MUT.length + ' mutants killed; DOES NOT PROVE the chain itself (banc-rolls-slots-v3-live-fork-20261120 reads it), the page painting, a real wallet');
