@@ -110,7 +110,11 @@ const ROLLS_DELAI_CIBLE = 2; /* BlockRolls.TARGET_DELAY : closeDay arme a bloc +
  *                une egalite (le defaut la donne au createur ; la regler changerait l issue : decision de Phil, pas du regleur).
  *   rollsJoues — BlockRolls : settleMany(ids) des rolls PAYES par les joueurs, GAGNANTS, dans leur fenetre (un roll non regle dans les 256
  *                blocs apres sa cible est PERDU). Meme contrat que `rolls` (closeDay / drawDay), un autre selecteur, un autre plafond. */
-export const CONTRATS = Object.freeze(['slots', 'duels', 'rolls', 'duelsV2', 'rollsJoues']);
+/* 2026-11-20: rollsV3 — BlockRollsV3 (the router rolls, slot 0 of the holders vault V3): settleMany(ids) of the WINNING rolls in their
+ *   window of SETTLE_WINDOW blocks (8000, EIP-2935 history), in ascending id. A prize is a SHARE of the TBLOCK pot at settle (pot x
+ *   PRIZEk_BPS / 10000): never short, nothing waits for the pot. rolls(id) = (player, targetBlock, status, guess): 4 words, no rules
+ *   version. Only settleMany is ever sent there (never closeDay / drawDay / sweep: the week pass is not offered by the app). */
+export const CONTRATS = Object.freeze(['slots', 'duels', 'rolls', 'duelsV2', 'rollsJoues', 'rollsV3']);
 export const SEL_ROLLS = selecteur('rolls(uint256)').toLowerCase();
 export const SEL_RULES = selecteur('rules(uint16)').toLowerCase();
 export const SEL_POT = selecteur('pot()').toLowerCase();
@@ -125,7 +129,7 @@ export const BORNES_DEFAUT = Object.freeze({
   prioWeiMax: 100_000_000n, /* 0,1 gwei de pourboire au plus */
   /* PAR CONTRAT (un nombre seul = le meme plafond pour chacun) : slots 60, duels 30, rolls 12 tx par heure glissante */
   /* DENIM 2026-11-05 : duelsV2 30 (comme v1), rollsJoues 60 (comme les slots : un lot de 10 rolls par tx) */
-  txParHeure: Object.freeze({ slots: 60, duels: 30, rolls: 12, duelsV2: 30, rollsJoues: 60 }),
+  txParHeure: Object.freeze({ slots: 60, duels: 30, rolls: 12, duelsV2: 30, rollsJoues: 60, rollsV3: 60 }),
   rollsParTx: 10, /* rollsJoues : au plus 10 rolls par settleMany (la garde le verifie) */
   delaiDuelBlocs: 16, /* un duel ou le createur gagne : regle a partir de cible + 16 (le gagnant en ligne regle d abord) */
   margeFinDuelBlocs: 64, /* un duel ou le rejoignant gagne : regle a partir de cible + 256 - marge (marge >= 3 tours mesures) */
@@ -248,9 +252,9 @@ function lotCanonique(d, max) {
   if (n > max) throw new Error('keeper: refused, ' + n + ' rolls in one transaction (max ' + max + ')');
   return n;
 }
-export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT, duels = null, rolls = null, duelsV2 = null, slotsAvant = null }) {
-  const cS = adresseOk(contrat), cD = adresseOk(duels), cR = adresseOk(rolls), cV = adresseOk(duelsV2), cA = adresseOk(slotsAvant);
-  if (!cS && !cD && !cR && !cV && !cA) throw new Error('keeper: no keeper contract');
+export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT, duels = null, rolls = null, duelsV2 = null, slotsAvant = null, rollsV3 = null }) {
+  const cS = adresseOk(contrat), cD = adresseOk(duels), cR = adresseOk(rolls), cV = adresseOk(duelsV2), cA = adresseOk(slotsAvant), c3 = adresseOk(rollsV3);
+  if (!cS && !cD && !cR && !cV && !cA && !c3) throw new Error('keeper: no keeper contract');
   if (BigInt(tx.value ?? 0) !== 0n) throw new Error('keeper: refused, a keeper call carries no value');
   if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('keeper: refused, wrong chain');
   const to = bas(tx.to), d = bas(tx.data);
@@ -276,6 +280,11 @@ export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT, du
     if (d.startsWith(SEL_SETTLE_MANY)) return lotCanonique(d, Number(bornes.rollsParTx) > 0 ? Number(bornes.rollsParTx) : 10);
     if ((d.startsWith(SEL_CLOSE_DAY) || d.startsWith(SEL_DRAW_DAY)) && d.length === 10 + 64 && /^[0-9a-f]{64}$/.test(d.slice(10)) && BigInt('0x' + d.slice(10)) < 2n ** 32n) return 1;
     throw new Error('keeper: refused, only closeDay / drawDay are ever sent to the rolls contract');
+  }
+  /* 2026-11-20: BlockRollsV3 — settleMany only (canonical, 1..rollsParTx ids) */
+  if (c3 && to === c3) {
+    if (d.startsWith(SEL_SETTLE_MANY)) return lotCanonique(d, Number(bornes.rollsParTx) > 0 ? Number(bornes.rollsParTx) : 10);
+    throw new Error('keeper: refused, only settleMany is ever sent to the router rolls contract');
   }
   throw new Error('keeper: refused, the destination is not a keeper contract');
 }
@@ -304,7 +313,9 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   partsDuPot = false,
   /* review M-2: fenetreSlots = the settle window of `contrat` in blocks (its SETTLE_WINDOW(): 8000 on BlockSlotsV3); 256 = the live Spin.
    *   The earlier Spin (slotsAvant) keeps 256. */
-  fenetreSlots = FENETRE } = {}) {
+  fenetreSlots = FENETRE,
+  /* 2026-11-20: rollsV3 = { contrat, bloc, fenetre (SETTLE_WINDOW()), partsBps: { 5, 4, 3, 2 }, minScore } — BlockRollsV3 (see CONTRATS) */
+  rollsV3 = null } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bornesIn };
   const c = adresseOk(contrat);
   const off = (pourquoi) => ({
@@ -319,7 +330,9 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   const v2Cfg = duelsV2 && duelsV2.contrat ? duelsV2 : null, joueCfg = rollsJoues && rollsJoues.contrat ? rollsJoues : null;
   const cAvant = slotsAvant ? adresseOk(slotsAvant.contrat) : null;
   if (cAvant && (cAvant === c || !Array.isArray(slotsAvant.table) || slotsAvant.table.length !== Slots.MAX_POINTS + 1)) return off('the earlier Spin given to the keeper is the new one, or has no prize table');
-  if (!c && !duelsCfg && !rollsCfg && !v2Cfg && !joueCfg) return off('no contract address in the slots, duels or rolls records');
+  const r3Cfg = rollsV3 && adresseOk(rollsV3.contrat) && Number.isSafeInteger(rollsV3.fenetre) && rollsV3.fenetre >= 3 && rollsV3.fenetre <= 8189
+    && rollsV3.partsBps && Number.isInteger(rollsV3.minScore) ? rollsV3 : null;
+  if (!c && !duelsCfg && !rollsCfg && !v2Cfg && !joueCfg && !r3Cfg) return off('no contract address in the slots, duels or rolls records');
   if (typeof rpc !== 'function') return off('no RPC reader');
   if (c && (!Array.isArray(table) || table.length !== Slots.MAX_POINTS + 1)) return off('no prize table in slots-deploiement.js');
   let adresse;
@@ -334,10 +347,10 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
     etat: 'ON', adresse, depuis: new Date(maintenant()).toISOString(), msParBloc: fixe, mesureA: 0, intervalleMs: intervalleDepuisBloc(fixe, bornes),
     /* DENIM 2026-11-05 : la mesure longue et la courte (ms), et l instant de la derniere lecture courte */
     msLong: null, msCourt: null, mesureCourteA: -Infinity,
-    scanne: null, enVol: null, envoisHeure: { slots: [], duels: [], rolls: [], duelsV2: [], rollsJoues: [] }, echecsSuite: 0, dernierEchec: null, dernierTour: null, dernierEnvoi: null, dernierRegle: null, erreurs: [],
+    scanne: null, enVol: null, envoisHeure: { slots: [], duels: [], rolls: [], duelsV2: [], rollsJoues: [], rollsV3: [] }, echecsSuite: 0, dernierEchec: null, dernierTour: null, dernierEnvoi: null, dernierRegle: null, erreurs: [],
     compteurs: { tours: 0, envois: 0, spinsEnvoyes: 0, spinsRegles: 0, reverts: 0, revertsExpliques: 0, simulationsRefusees: 0, simulationsNonLues: 0, envoisRefuses: 0, envoisRetrouves: 0,
       nonInclus: 0, recusIlisibles: 0, sautsGas: 0, sautsHeure: 0, spinsEcartes: 0, toursSains: 0, duelsEgalites: 0, duelsEvinces: 0, toursTeteGelee: 0 },
-    parContrat: { slots: activite(), duels: activite(), rolls: activite(), duelsV2: activite(), rollsJoues: activite() },
+    parContrat: { slots: activite(), duels: activite(), rolls: activite(), duelsV2: activite(), rollsJoues: activite(), rollsV3: activite() },
     arret: null, chaineVue: false,
     /* round 4 : la plus haute tete lue et l instant ou elle l a ete pour la premiere fois ; gelee = { ... } tant qu elle ne bouge plus */
     teteMax: null, teteMaxA: 0, gelee: null,
@@ -371,6 +384,14 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   /* rollsJoues : suivis id -> { t, g (emballe, du log Rolled) } ; clos id -> t (perdant, deja regle, joueur = le regleur) ; ecartes id -> t
    *   (settle seul qui ne se simule pas : paiement refuse) ; regles version -> [p5, p4, p3, p2, minScore] (immuables par version) */
   const rj = { contrat: null, scanne: null, suivis: new Map(), clos: new Map(), ecartes: new Map(), regles: new Map(), lecture: { lu: null, erreur: null }, perdants: 0 };
+  /* 2026-11-20: rollsV3 — the same shape as rj, its own window (fen) */
+  const r3 = { contrat: null, scanne: null, suivis: new Map(), clos: new Map(), ecartes: new Map(), lecture: { lu: null, erreur: null }, perdants: 0, fen: r3Cfg ? r3Cfg.fenetre : FENETRE };
+  const closRollV3 = (id) => {
+    const s = r3.suivis.get(id);
+    r3.suivis.delete(id); r3.ecartes.delete(id);
+    r3.clos.set(id, s ? s.t : Number.MAX_SAFE_INTEGER - r3.fen);
+    while (r3.clos.size > bornes.closMax) r3.clos.delete(r3.clos.keys().next().value);
+  };
   let enCours = false, minuteur = null, echecsCeTour = 0;
 
   const erreur = (quoi) => {
@@ -483,6 +504,10 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
       const ok = (r.logs || []).filter((l) => bas(l.address) === v.to && bas(l.topics && l.topics[0]) === TOPIC_ROLL_SETTLED && l.topics[1]).map((l) => String(BigInt(l.topics[1])));
       act.regles += ok.length; act.dernierInclus = { a, hash: v.hash, ids: v.ids, regles: ok.length, bloc };
       for (const id of v.ids) closRoll(String(id));
+    } else if (v.cible === 'rollsV3') {
+      const ok = (r.logs || []).filter((l) => bas(l.address) === v.to && bas(l.topics && l.topics[0]) === TOPIC_ROLL_SETTLED && l.topics[1]).map((l) => String(BigInt(l.topics[1])));
+      act.regles += ok.length; act.dernierInclus = { a, hash: v.hash, ids: v.ids, regles: ok.length, bloc };
+      for (const id of v.ids) closRollV3(String(id));
     } else {
       const tir = (r.logs || []).filter((l) => bas(l.address) === v.to && bas(l.topics && l.topics[0]) === TOPIC_DAY_DRAWN).length;
       const fer = (r.logs || []).filter((l) => bas(l.address) === v.to && bas(l.topics && l.topics[0]) === TOPIC_DAY_CLOSED).length;
@@ -944,7 +969,64 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
     return [{ cible: 'rollsJoues', to: cR, ids: lot.map((x) => x.id), fin: Math.min(...lot.map((x) => x.t + FENETRE)), quoi: 'settleMany' }];
   }
 
-  const donneesDe = (k) => (k.cible === 'slots' || k.cible === 'rollsJoues' ? donneesSettleMany(k.ids) : k.cible === 'duels' || k.cible === 'duelsV2' ? donnees1(SEL_SETTLE, k.ids[0]) : donnees1(k.quoi === 'drawDay' ? SEL_DRAW_DAY : SEL_CLOSE_DAY, k.ids[0]));
+  /* ---------------------------------------------------------------- rollsV3 : settleMany(ids) des rolls GAGNANTS de BlockRollsV3 */
+  async function candidatsRollsV3(c3, tete, info) {
+    if (r3.contrat !== c3) Object.assign(r3, { contrat: c3, scanne: null, suivis: new Map(), clos: new Map(), ecartes: new Map(), lecture: { lu: null, erreur: null } });
+    try {
+      const out = await lireRollsV3(c3, tete, info);
+      r3.lecture = { lu: new Date(maintenant()).toISOString(), erreur: null };
+      return out;
+    } catch (e) { r3.lecture.erreur = msg(e); throw e; }
+  }
+  async function lireRollsV3(c3, tete, info) {
+    const W = r3.fen;
+    const dans = (t) => tete > t && tete + 1 <= t + W;
+    for (const [id, s] of r3.suivis) if (s.t + W < tete + 1) { r3.suivis.delete(id); r3.ecartes.delete(id); }
+    for (const [id, t] of r3.clos) if (t + W < tete + 1) r3.clos.delete(id);
+    for (const [id, t] of r3.ecartes) if (t + W < tete + 1) r3.ecartes.delete(id);
+    /* the Rolled of a BOUNDED range (the window + the target delay + a margin, never before the deploy), then only the new blocks (+ 8) */
+    const plancher = Math.max(blocDe(r3Cfg), tete - Math.max(bornes.reculLogs, W + ROLLS_DELAI_CIBLE + 40) + 1);
+    const de = r3.scanne === null ? plancher : Math.max(plancher, r3.scanne - 7);
+    if (de <= tete) {
+      const logs = await rpc('eth_getLogs', [{ address: c3, topics: [TOPIC_ROLLED], fromBlock: '0x' + de.toString(16), toBlock: '0x' + tete.toString(16) }]);
+      if (!Array.isArray(logs)) throw new Error('getLogs did not return a list');
+      for (const l of logs) {
+        if (bas(l.address) !== c3 || bas(l.topics && l.topics[0]) !== TOPIC_ROLLED || !l.topics[1]) continue;
+        const mr = motsDe(l.data);
+        if (mr.length !== 9) continue;
+        const id = String(BigInt(l.topics[1])), t = Number(mr[5]);
+        if (!Number.isSafeInteger(t) || t <= 0 || tete + 1 > t + W || r3.clos.has(id) || r3.suivis.has(id)) continue;
+        r3.suivis.set(id, { t });
+      }
+      r3.scanne = tete;
+    }
+    while (r3.suivis.size > bornes.suivisMaxLong) r3.suivis.delete(r3.suivis.keys().next().value);
+    const aLire = [...r3.suivis.entries()].filter(([id, s]) => dans(s.t) && !r3.ecartes.has(id)).sort((a, b) => (BigInt(a[0]) < BigInt(b[0]) ? -1 : 1)).slice(0, bornes.statutsParTour);
+    if (!aLire.length) return [];
+    const gagnants = [];
+    for (const [id, s] of aLire) {
+      /* rolls(id) = (player, targetBlock, status, guess) : the chain decides, never the log */
+      const mr = motsDe(await appel(c3, donnees1(SEL_ROLLS, id)));
+      if (mr.length !== 4 || Number(mr[2]) === 0) { info.sain = false; continue; }
+      if (Number(mr[2]) !== ROLL_PENDING) { closRollV3(id); continue; }
+      const joueur = '0x' + mr[0].toString(16).padStart(40, '0'), t = Number(mr[1]);
+      if (joueur === bas(adresse)) { closRollV3(id); continue; } /* ⛔ never a roll whose player is the keeper */
+      s.t = t;
+      if (!dans(t)) continue;
+      if (!hashes.has(t)) { await hashDe(t); if (!hashes.has(t)) { info.sain = false; continue; } }
+      const face = faceDuHash(hashes.get(t)), g = deballerGuess(Number(mr[3]));
+      const score = g.reduce((n, x, i) => n + (x === face[i] ? 1 : 0), 0);
+      const part = score < r3Cfg.minScore ? 0 : Number(r3Cfg.partsBps[score] || 0);
+      if (!(part > 0)) { closRollV3(id); r3.perdants += 1; continue; } /* a loser wins nothing, settled or not: no gas for it */
+      gagnants.push({ id, t });
+    }
+    if (!gagnants.length) return [];
+    /* a share of the pot is never short: the winners go as soon as settleable, ascending id (the contract pays each in that order) */
+    const lot = gagnants.slice(0, Number(bornes.rollsParTx) > 0 ? Number(bornes.rollsParTx) : 10);
+    return [{ cible: 'rollsV3', to: c3, ids: lot.map((x) => x.id), fin: Math.min(...lot.map((x) => x.t + W)), quoi: 'settleMany' }];
+  }
+
+  const donneesDe = (k) => (k.cible === 'slots' || k.cible === 'rollsJoues' || k.cible === 'rollsV3' ? donneesSettleMany(k.ids) : k.cible === 'duels' || k.cible === 'duelsV2' ? donnees1(SEL_SETTLE, k.ids[0]) : donnees1(k.quoi === 'drawDay' ? SEL_DRAW_DAY : SEL_CLOSE_DAY, k.ids[0]));
   const estimer = async (to, data) => BigInt(await rpc('eth_estimateGas', [{ from: adresse, to, data, value: '0x0' }]));
 
   /* la simulation d UN candidat : rend { k, estime } ou null (revert : rien a envoyer pour lui) ; jette Passagere sur une panne RPC.
@@ -957,12 +1039,12 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
       try { return { k: kk, estime: await estimer(k.to, donneesDe(kk)) }; } catch (e) {
         if (!estRevert(e)) throw new Passagere(msg(e));
         st.compteurs.simulationsRefusees += 1;
-        if (k.cible !== 'slots' && k.cible !== 'rollsJoues') { erreur('simulation reverted (' + k.quoi + ' ' + k.cible + ' #' + ids[0] + '): ' + msg(e)); return null; }
+        if (k.cible !== 'slots' && k.cible !== 'rollsJoues' && k.cible !== 'rollsV3') { erreur('simulation reverted (' + k.quoi + ' ' + k.cible + ' #' + ids[0] + '): ' + msg(e)); return null; }
         /* rollsJoues : settleMany SAUTE un roll non reglable ; il ne revert que si un paiement echoue (liste noire USDC) : coupe en deux, le
          *   roll fautif ecarte jusqu a la fin de sa fenetre, comme un spin */
-        if (ids.length === 1 && k.cible === 'rollsJoues') {
-          const sr = rj.suivis.get(ids[0]);
-          rj.ecartes.set(ids[0], sr ? sr.t : tete);
+        if (ids.length === 1 && (k.cible === 'rollsJoues' || k.cible === 'rollsV3')) {
+          const x = k.cible === 'rollsV3' ? r3 : rj, sr = x.suivis.get(ids[0]);
+          x.ecartes.set(ids[0], sr ? sr.t : tete);
           erreur('roll #' + ids[0] + ': settling it alone reverts (its payout transfer fails?), left out of the batches: ' + msg(e));
           return null;
         }
@@ -1019,8 +1101,9 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
       await mesurerBloc(tete);
       const cD = duelsCfg ? resoudre(duelsCfg.contrat) : null, cR = rollsCfg ? resoudre(rollsCfg.contrat) : null;
       const cV = v2Cfg ? resoudre(v2Cfg.contrat) : null, cJ = joueCfg ? resoudre(joueCfg.contrat) : null;
+      const c3 = r3Cfg ? adresseOk(r3Cfg.contrat) : null;
       const info = { sain: true, courts: 0 };
-      const listes = { slots: [], duels: [], rolls: [], duelsV2: [], rollsJoues: [] };
+      const listes = { slots: [], duels: [], rolls: [], duelsV2: [], rollsJoues: [], rollsV3: [] };
       const lire = async (nom, f) => { try { listes[nom] = await f(); } catch (e) { info.sain = false; erreur(nom + ' not read: ' + msg(e)); } };
       if (c) await lire('slots', () => candidatsSlots(tete, info));
       if (avant) { const a = await (async () => { try { return await candidatsSlots(tete, info, avant); } catch (e) { info.sain = false; erreur('earlier Spin not read: ' + msg(e)); return []; } })(); listes.slots = [...listes.slots, ...a].sort((p, q) => p.fin - q.fin); }
@@ -1028,6 +1111,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
       if (cR) await lire('rolls', () => candidatsRolls(cR, tete));
       if (cV) await lire('duelsV2', () => candidatsDuelsV2(cV, tete, info));
       if (cJ) await lire('rollsJoues', () => candidatsRollsJoues(cJ, tete, info));
+      if (c3) await lire('rollsV3', () => candidatsRollsV3(c3, tete, info));
       if (!CONTRATS.some((x) => listes[x].length)) {
         /* ⛔ un tour SAIN (tout lu, aucun echec, rien a faire) remet le compte des echecs a zero */
         if (info.sain && echecsCeTour === 0) { st.echecsSuite = 0; st.compteurs.toursSains += 1; }
@@ -1044,7 +1128,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
       /* la plus PRESSEE d abord (le dernier bloc ou elle passe) : chaque contrat garde SON ordre (duels : presses, puis mise), la tete de
        *   chaque liste est comparee ; a echeance egale, l ordre slots, duels, rolls */
       const candidats = [];
-      for (const q = { slots: 0, duels: 0, rolls: 0, duelsV2: 0, rollsJoues: 0 }; ;) {
+      for (const q = { slots: 0, duels: 0, rolls: 0, duelsV2: 0, rollsJoues: 0, rollsV3: 0 }; ;) {
         let pris = null;
         for (const x of CONTRATS) { const k = listes[x][q[x]]; if (k && (!pris || k.fin < listes[pris][q[pris]].fin)) pris = x; }
         if (!pris) break;
@@ -1076,7 +1160,7 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
       if (gas > bornes.gasMaxParTx) { erreur('gas ' + gas + ' above the per-tx cap'); return { fait: false, pourquoi: 'gas above the per-tx cap' }; }
       const nonce = BigInt(await rpc('eth_getTransactionCount', [adresse, 'pending']));
       const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: k.to, value: 0n, data };
-      verifierEnvoi(tx, { contrat: c, chainId, bornes, duels: cD, rolls: cR || cJ, duelsV2: cV, slotsAvant: cAvant }); /* ⛔ jette AVANT la signature si quoi que ce soit n est pas un appel admis */
+      verifierEnvoi(tx, { contrat: c, chainId, bornes, duels: cD, rolls: cR || cJ, duelsV2: cV, slotsAvant: cAvant, rollsV3: c3 }); /* ⛔ jette AVANT la signature si quoi que ce soit n est pas un appel admis */
       const signe = signerEip1559(tx, cle);
       if (bas(signe.de) !== bas(adresse)) throw new Error('keeper: the signature does not recover the keeper address');
       try {
@@ -1144,6 +1228,9 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
             lu: v2.lecture.lu, erreurLecture: v2.lecture.erreur, envoisDerniereHeure: heure('duelsV2'), plafondHeure: plafondHeure(bornes, 'duelsV2'), ...st.parContrat.duelsV2 },
           rollsJoues: { contrat: joueCfg ? resoudre(joueCfg.contrat) : null, configure: !!joueCfg, suivis: rj.suivis.size, clos: rj.clos.size, ecartes: [...rj.ecartes.keys()], perdants: rj.perdants,
             lu: rj.lecture.lu, erreurLecture: rj.lecture.erreur, envoisDerniereHeure: heure('rollsJoues'), plafondHeure: plafondHeure(bornes, 'rollsJoues'), ...st.parContrat.rollsJoues },
+          /* 2026-11-20: BlockRollsV3 (settleMany of the winning rolls within its own window) */
+          rollsV3: { contrat: r3Cfg ? adresseOk(r3Cfg.contrat) : null, configure: !!r3Cfg, fenetre: r3Cfg ? r3.fen : null, suivis: r3.suivis.size, clos: r3.clos.size, ecartes: [...r3.ecartes.keys()], perdants: r3.perdants,
+            lu: r3.lecture.lu, erreurLecture: r3.lecture.erreur, envoisDerniereHeure: heure('rollsV3'), plafondHeure: plafondHeure(bornes, 'rollsV3'), ...st.parContrat.rollsV3 },
         },
         bornes: { spinsParTx: bornes.spinsParTx, maxFeeWei: String(bornes.maxFeeWei), txParHeure: Object.fromEntries(CONTRATS.map((x) => [x, plafondHeure(bornes, x)])), gasMaxParTx: String(bornes.gasMaxParTx), echecsMax: bornes.echecsMax, simulationsParTour: bornes.simulationsParTour, joursRecul: bornes.joursRecul,
           delaiDuelBlocs: bornes.delaiDuelBlocs, margeFinDuelBlocs: margeFinDuel(bornes, st.msParBloc, st.intervalleMs),

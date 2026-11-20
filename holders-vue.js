@@ -1,4 +1,4 @@
-import { V3_LIVE, ROLLS_SPINS_V3_LIVE, JEUX_COURT, JEU_UN, JEU_HEBDO, JEU_V2, PHRASE_JEUX } from './v3-live.js';
+import { V3_LIVE, JEUX_COURT, JEU_UN, JEU_HEBDO, JEU_V2, PHRASE_JEUX } from './v3-live.js';
 /* 2026-11-19: re-exported so every app function reads them through HV (one source: v3-live.js) */
 export { JEU_UN, JEU_HEBDO, JEU_V2, PHRASE_JEUX };
 /* holders-vue.js — the visual parts of the Wallet → Holders cards (lot 378, Phil 2026-11-12: "visually easy to understand, better than plain
@@ -97,8 +97,9 @@ export function jeuVaultLignes({ wallet, semaineNo = null, fin = null, mien = nu
  *  counts it from the week of 2 December. Unread figure -> not said. `serveur` stays (empty) for older callers. */
 /** the pass and the holders vault, said once (the pass card, the panel) */
 /* 2026-11-19 (Phil): no date; flips with the V3 switch (v3-live.js) */
-/* 2026-11-19 (V3 live): the week pass is a ROLL; rolls count only once the rolls V3 is deployed and armed (v3-live.js ROLLS_SPINS_V3_LIVE) */
-export const PASS_VAULT = V3_LIVE && ROLLS_SPINS_V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.';
+/* 2026-11-19 (V3 live): the week pass is a ROLL. 2026-11-20: the only pass the app can show is the classic BlockRolls one (the router rolls'
+ *   pass is never offered), and the classic BlockRolls is not a game of the holders vault: its pass is never play there */
+export const PASS_VAULT = 'Today it is not play for the holders vault.';
 export function textePassSemaine({ prix = null, rolls = null, fenetreS = null }) {
   const r = Number.isInteger(rolls) && rolls > 0 ? rolls : null, f = Number(fenetreS) > 0 ? Number(fenetreS) : null;
   const duree = f === null ? 'for the pass window' : 'for ' + (f % 3600 === 0 ? f / 3600 + ' h' : Math.round(f / 60) + ' min');

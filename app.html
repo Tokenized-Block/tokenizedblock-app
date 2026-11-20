@@ -5325,6 +5325,8 @@ import * as Slots from './slots-plan.js';
 /* 2026-11-19 (owner-approved): BlockSlotsV3, the slots paid through the TBLOCK payment router — used ONLY when /api/slots serves version 3
  *   (the server serves it once its record exists AND its code and rules were read on chain); otherwise the card is the live Spin, unchanged */
 import * as SV3 from './slots-v3-pay.js';
+/* 2026-11-20: BlockRollsV3, the router rolls — its record (generated from the chain) and planners; used ONLY when /api/tirage serves it */
+import * as RV3 from './rolls-v3-pay.js';
 /* 2026-10-24 : « Pay with » — payer un jeu avec un jeton profond (swap exact-output en USDC, puis les appels du jeu inchanges) */
 import { CANDIDATS_CL as MISABLES_CANDIDATS, coterMisable, planPayerEnJeton, usdcAViser, besoinDuJeu, tailleCouvrante as tailleMisable, WETH as WETH_BASE_ADR } from './misables.js';
 /* 2026-10-28 (Phil) : UNIT, UNE option de plus (UNIT -> ETH -> USDC, un lot atomique) — la ligne servie a la forme des autres ; au clic, un
@@ -6043,6 +6045,43 @@ async function peindreDernierBlock() {
  *   (Settled -> score, gain). « Day pass · 10 USDC » = approve EXACT + buyPass. Le guess = les 5 traits de TON ticket du jour. Chaque montant
  *   vient des prix servis (la fiche), jamais tape ici. Le wallet signe tout ; rien ne part d ici. */
 let rollsCfg = null;
+/* ══ 2026-11-20: BlockRollsV3 (the router rolls) when /api/tirage serves it (version 3, read on chain by the server): a roll is paid in USDC
+ *   through the TBLOCK pay router (+30 % gas on the pay, never in a wallet batch), a win is a SHARE of a TBLOCK pot, the settle window is
+ *   the contract's (8000 blocks). The week pass is never offered. The record the planners use is the app's own copy of the generated
+ *   record, and ONLY when the served game, port and price are that record's (otherwise nothing is planned). */
+const rollsV3 = () => !!(rollsCfg && rollsCfg.version === 3);
+const fenetreRolls = () => (rollsV3() && Number.isSafeInteger(rollsCfg.fenetre) && rollsCfg.fenetre >= 3 ? rollsCfg.fenetre : FENETRE_ROLLS);
+const rollsMontant = (x) => (rollsV3() ? SV3.tblockTexte(x) + ' TBLOCK' : usdcTexte(x) + ' USDC');
+function rollsRecV3() {
+  const d = RV3.ROLLS_V3_DEPLOIEMENT, v = RV3.ROLLS_V3;
+  if (!rollsV3() || !d || !v) return null;
+  const b = (x) => String(x || '').toLowerCase();
+  return b(rollsCfg.contrat) === b(d.game) && b(rollsCfg.rollPort) === b(d.rollPort) && String(rollsCfg.prixRoll) === String(d.rollPrice) ? d : null;
+}
+/* N router rolls on N guesses: a FRESH quote of ONE roll's swapped USDC, less 1 %, never under the router's floor (read now); the deadline
+ *   from the chain's clock. Not ready = a sentence, nothing asked (null). */
+async function planRollsV3App(guesses, dit) {
+  const rec = rollsRecV3();
+  if (!rec) { dit('Not rolled: the roll game served is not the one this page knows. Reload the page. Nothing was asked.'); return null; }
+  const spend = EP.usdcEchange(BigInt(rec.rollPrice), rec.devBps);
+  let q = null; try { q = await fetch('/api/tblock/devis-routeur?montant=' + spend.toString(), { cache: 'no-store', signal: AbortSignal.timeout(30000) }).then((x) => x.json()); } catch (_) { q = null; }
+  let plancher = null; try { plancher = EP.word(await rpc('eth_call', [EP.VIEW.minOutFloor(spend), 'latest'])); } catch (_) { plancher = null; }
+  if (!q || !q.ok || plancher === null) { dit('Not rolled: the TBLOCK quote could not be read just now. Nothing was asked.'); return null; }
+  let t0 = Math.floor(Date.now() / 1000);
+  try { const b = await rpc('eth_getBlockByNumber', ['latest', false]); const ts = b && b.timestamp ? Number(BigInt(b.timestamp)) : 0; if (ts > t0) t0 = ts; } catch (_) { /* the device clock */ }
+  const plan = RV3.planRollsV3({ d: rec, guesses, devis: q.devis, plancher, maintenantSec: t0 });
+  if (plan.etat !== 'PRET') { dit('Not rolled: ' + plan.pourquoi + '. Nothing was asked.'); return null; }
+  return plan;
+}
+/* the sentence before a router roll is signed: price, where it goes, the pot read now and what a 5/5 would win from it */
+function phraseAvantRollV3(n, pot) {
+  const p = BigInt(rollsCfg.prixRoll), dev = (p * BigInt(rollsCfg.devBps)) / 10000n;
+  const g5 = pot === null ? null : RV3.gainV3(RV3.ROLLS_V3, pot, 5);
+  return (n > 1 ? n + ' rolls × ' + usdcTexte(p) + ' USDC = ' + usdcTexte(p * BigInt(n)) + ' USDC' : 'Roll ' + usdcTexte(p) + ' USDC') + ': ' + usdcTexte(dev * BigInt(n))
+    + ' USDC to TokenizedBlock, the rest buys TBLOCK — ' + Number(rollsCfg.potShareBps) / 100 + '% of it to the roll pot, the rest to the holders vault. '
+    + (pot === null ? 'The roll pot could not be read just now: a win is a share of what it holds when it is settled. ' : 'The roll pot holds ' + SV3.tblockTexte(pot) + ' TBLOCK: a 5/5 now would win ' + SV3.tblockTexte(g5) + ' TBLOCK. ')
+    + 'One approve, then one payment per roll, each signed alone. Confirm in your wallet…';
+}
 /* le temps de bloc MESURE (s), servi par /api/tirage ; null = non mesure (les textes ne disent alors que les blocs) */
 let sParBlocApp = null;
 /* attendre un bloc : une lecture de la tete par temps de bloc (250 ms - 2 s), pendant ~180 s au plus — comme avant Denim (90 x 2 s) */
@@ -6058,21 +6097,26 @@ function poserBoutonsRolls(t, c) {
   /* Phil 14:45 : « j ai rien signe pour jouer » — contrat servi + wallet : le roll d entrainement s efface, le roll PAYE est LE bouton */
   const bpr = $('#jourRoll'); if (bpr) bpr.hidden = on;
   /* les tuiles de choix disent le PRIX servi (jamais tape) ; un score deja peint sur la tuile Roll n est pas ecrase */
-  if (rollsCfg) {
+  if (rollsV3()) {
+    /* 2026-11-20 (router rolls): "win up to" = the 5/5 share of the TBLOCK pot read now; no pass tile is ever painted */
+    const g5 = rollsCfg.pot != null ? RV3.gainV3(RV3.ROLLS_V3, rollsCfg.pot, 5) : null;
+    if ($('#jbRoll') && $('#jbRoll').textContent === '⚄') jb('jbRollTxt', usdcTexte(rollsCfg.prixRoll) + ' USDC' + (g5 !== null && g5 > 0n ? ' · win up to ' + SV3.tblockTexte(g5) + ' TBLOCK (the pot now)' : ''));
+  } else if (rollsCfg) {
     /* game367: "win up to" is what the contract can pay NOW — the prize, capped by the pot read (BlockRolls pays min(prize, pot)) */
     const gm = Rg.gainMaxReel(rollsCfg, rollsCfg.pot);
     if ($('#jbRoll') && $('#jbRoll').textContent === '⚄') jb('jbRollTxt', usdcTexte(rollsCfg.prixRoll) + ' USDC' + (gm !== null ? ' · win up to ' + usdcTexte(gm.brut) + (gm.plafonne ? ' (the pot now)' : '') : ''));
     /* 2026-11-19 (Phil: "there is still the mention of ticket"): the pass tile says what the contract gives (rolls, its window), no ticket */
     jb('jbPass', usdcTexte(rollsCfg.prixPass) + ' USDC'); jb('jbPassTxt', HV.textePassSemaine({ rolls: rollsCfg.passRolls, fenetreS: PASS_FENETRE_S }).tuile);
   }
-  if (on) { bp.textContent = 'Roll · ' + usdcTexte(rollsCfg.prixRoll) + ' USDC'; bd.textContent = 'Week pass · ' + usdcTexte(rollsCfg.prixPass) + ' USDC'; }
+  if (on) { bp.textContent = 'Roll · ' + usdcTexte(rollsCfg.prixRoll) + ' USDC'; if (!rollsV3()) bd.textContent = 'Week pass · ' + usdcTexte(rollsCfg.prixPass) + ' USDC'; }
   /* 2026-10-24 (revue 3) : un lien froid #game/roll tape avant /api/tirage : le focus attendu arrive sur le roll visible (paye ou d entrainement) */
   try { jeuReprendreFocus(); } catch (_) { /* hors de la page (banc) */ }
   /* Auto-roll : avec le contrat, 5 rolls REELS (sur le pass s il est actif, sinon payes) — son texte le dit avant le clic */
   const ba = $('#jourAuto');
-  if (ba) ba.textContent = on ? 'Auto-roll ×5 · pass or ' + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC' : 'Auto-roll ×5';
+  if (ba) ba.textContent = on ? (rollsV3() ? 'Auto-roll ×5 · ' : 'Auto-roll ×5 · pass or ') + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC' : 'Auto-roll ×5';
   const rg = $('#regleRolls');
-  if (rg && rollsCfg) rg.textContent = 'Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll costs '
+  if (rg && rollsV3()) rg.textContent = RV3.texteRegleRollsV3(RV3.ROLLS_V3, usdcTexte) + (rollsCfg.pot != null ? ' The roll pot holds ' + SV3.tblockTexte(rollsCfg.pot) + ' TBLOCK at the last read.' : '');
+  else if (rg && rollsCfg) rg.textContent = 'Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll costs '
     + usdcTexte(rollsCfg.prixRoll) + ' USDC and a winning score pays from the roll pot the prize set by the current rules, read live ('
     + (Rg.texteGains(rollsCfg, usdcTexte) || Rg.PHRASE_GAINS_NON_LUS.toLowerCase()) + ') — never more than the pot holds'
     + (rollsCfg.pot != null ? ' (' + usdcTexte(rollsCfg.pot) + ' USDC at the last read)' : '') + '. The UNIT creator wallet can change the prizes (up to '
@@ -6081,6 +6125,8 @@ function poserBoutonsRolls(t, c) {
   /* la ligne du Week pass / du pot : sans wallet, aucun de ses boutons n existe — son dernier message s efface aussi */
   { const ep = $('#potEtat'); if (ep && !c) ep.hidden = true; }
   if (!on) { const r = $('#rollsRegler'); if (r) r.hidden = true; const j = $('#jourTirerJour'); if (j) j.hidden = true; }
+  /* 2026-11-20: the router rolls offer no pass: its day draw is never shown */
+  if (rollsV3()) { const j = $('#jourTirerJour'); if (j) j.hidden = true; const pe = $('#jourPassEtat'); if (pe) pe.hidden = true; }
   /* 2026-10-24 : le selecteur « Pay with » suit les gestes payants montres (ses lectures sont bornees a une par minute) */
   try { void peindrePayerAvec().catch(() => {}); } catch (_) { /* hors de la page (banc) */ }
 }
@@ -6096,6 +6142,10 @@ async function envoyerAppels(appels, c) {
 }
 async function envoyerAppelsSansCompte(appels, c) {
   /* un lot atomique si le wallet groupe (wallet_sendCalls 2.0), sinon chaque appel signe a la suite ; un echec arrete tout et est DIT */
+  /* ⛔ 2026-11-20: a call that carries margeGazBps (a router pay(): the game's play record needs its full gas after the swap; a pay() at
+   *   the bare estimate was MEASURED to revert) is NEVER put in a wallet batch: wallet_sendCalls sets no per-call gas and a smart wallet
+   *   may under-estimate the batch. Those plans go one call at a time, each pay() with its margin (envoyerDepuisWallet). */
+  if (Array.isArray(appels) && appels.some((a) => a && a.margeGazBps)) return envoyerUnParUn(appels, c);
   let r = null;
   try { r = await envoyerLotAtomique({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte: c, calls: appels, sansRepliV1: true }); } catch (err) { r = { etat: 'ECHEC_ENVOI', pourquoi: String((err && err.message) || err) }; }
   if (r && r.etat === 'CONFIRME') return r;
@@ -6201,7 +6251,8 @@ async function lireSoldesPayer(moi) {
 /* les gestes payants montres, et leur total (le Roll et le Spin a l unite : la taille des options ; les autres dans #payerNote) */
 function payerActions(c) {
   const a = [];
-  if (rollsCfg && c) a.push({ nom: 'Roll', usdc: BigInt(rollsCfg.prixRoll) }, { nom: 'Auto-roll ×5', usdc: BigInt(rollsCfg.prixRoll) * 5n }, { nom: 'Week pass', usdc: BigInt(rollsCfg.prixPass) });
+  /* 2026-11-20: a router roll (V3) is paid in USDC through the router only — never a token swap first (like a V3 spin) */
+  if (rollsCfg && c && rollsCfg.version !== 3) a.push({ nom: 'Roll', usdc: BigInt(rollsCfg.prixRoll) }, { nom: 'Auto-roll ×5', usdc: BigInt(rollsCfg.prixRoll) * 5n }, { nom: 'Week pass', usdc: BigInt(rollsCfg.prixPass) });
   try { if (c && slotsCfg.j && slotsContrat(slotsCfg.j) && slotsCfg.j.version !== 3) a.push({ nom: 'Spin', usdc: BigInt(slotsCfg.j.prixSpin) }); } catch (_) { /* slots non lus */ }
   return a;
 }
@@ -6290,7 +6341,7 @@ function rendrePayerTous(moi, taille) {
   if (!z || !titre || !ul || !tn) return;
   /* sans wallet, payerActions ne rend aucun geste : la taille montree est alors le prix du Roll, sinon celui du Spin (lecture seule) */
   if (!taille && !moi) {
-    try { if (rollsCfg) taille = BigInt(rollsCfg.prixRoll); } catch (_) { taille = null; }
+    try { if (rollsCfg && rollsCfg.version !== 3) taille = BigInt(rollsCfg.prixRoll); } catch (_) { taille = null; }
     try { if (!taille && slotsCfg.j && slotsContrat(slotsCfg.j)) taille = BigInt(slotsCfg.j.prixSpin); } catch (_) { taille = null; }
   }
   const toutes = taille ? payerListees() : [];
@@ -6638,16 +6689,22 @@ async function rollPaye() {
     const fr0 = nouvelleFaceRoll();
     if (!fr0) { dit('Your roll face could not be drawn — nothing was asked.'); return; }
     const guess = fr0.guess;
-    /* ⛔ 2026-10-18 (revue adverse) : un pass ILLISIBLE n est pas « pas de pass » — on faisait payer un roll a quelqu un qui en tenait un */
-    const lp = await lirePassSur(contrat, c);
-    if (!lp.ok) { dit('Your pass could not be read just now — nothing was asked (a paid roll would charge you even if you hold a pass). Try again in a moment.'); return; }
-    const pass = lp.pass;
-    const avecPass = passActif(pass);
-    const plan = avecPass ? planRollAvecPass({ contrat, guess, pass }) : planRoll({ contrat, usdc: USDC_BASE, guess, rollPrice: BigInt(rollsCfg.prixRoll) });
+    /* 2026-11-20: the router rolls (V3) offer no pass: no pass is read, every roll is paid through the router */
+    const v3 = rollsV3();
+    let pass = null, avecPass = false;
+    if (!v3) {
+      /* ⛔ 2026-10-18 (revue adverse) : un pass ILLISIBLE n est pas « pas de pass » — on faisait payer un roll a quelqu un qui en tenait un */
+      const lp = await lirePassSur(contrat, c);
+      if (!lp.ok) { dit('Your pass could not be read just now — nothing was asked (a paid roll would charge you even if you hold a pass). Try again in a moment.'); return; }
+      pass = lp.pass;
+      avecPass = passActif(pass);
+    }
+    const plan = v3 ? await planRollsV3App([guess], dit) : avecPass ? planRollAvecPass({ contrat, guess, pass }) : planRoll({ contrat, usdc: USDC_BASE, guess, rollPrice: BigInt(rollsCfg.prixRoll) });
+    if (!plan) return;
     if (plan.etat !== 'PRET') { dit('Not rolled: ' + plan.pourquoi); return; }
-    const av = await lireAvantRoll(contrat);
+    const av = v3 ? { phrase: '' } : await lireAvantRoll(contrat);
     /* 2026-10-24 : « Pay with » un jeton (jamais pour un roll de pass, qui ne paie rien) : le swap, puis CE plan, au meme endroit */
-    const jt = avecPass ? null : jetonChoisi();
+    const jt = avecPass || v3 ? null : jetonChoisi();
     let r;
     if (jt) {
       const pj = await preparerPaiementJeton({ ligne: jt, c, planUsdc: plan, jeu: { genre: 'rolls', contrat, guesses: [guess], rollPrice: BigInt(rollsCfg.prixRoll) } });
@@ -6655,7 +6712,8 @@ async function rollPaye() {
       r = await envoyerPaiementJeton(pj, c, dit, av.phrase);
       if (r && r.aLaSuite && r.etat !== 'CONFIRME') { await direArretJeton({ pj, r, c, e, jeu: 'roll', refaire: () => rollPaye() }); return; }
     } else {
-      dit((avecPass ? 'Rolling with your pass (' + pass.rollsLeft + ' left) — sign in your wallet…' : 'Roll ' + usdcTexte(rollsCfg.prixRoll) + ' USDC: half to the pot, half to TokenizedBlock. Sign ' + plan.appels.length + ' step' + (plan.appels.length > 1 ? 's' : '') + ' in your wallet…') + av.phrase);
+      if (v3) dit(phraseAvantRollV3(1, await lirePotRolls(contrat)));
+      else dit((avecPass ? 'Rolling with your pass (' + pass.rollsLeft + ' left) — sign in your wallet…' : 'Roll ' + usdcTexte(rollsCfg.prixRoll) + ' USDC: half to the pot, half to TokenizedBlock. Sign ' + plan.appels.length + ' step' + (plan.appels.length > 1 ? 's' : '') + ' in your wallet…') + av.phrase);
       r = await envoyerAppels(plan.appels, c);
     }
     if (!r || r.etat !== 'CONFIRME' || !r.hash) { dit(phraseNonConfirme(r, 'Not rolled')); return; }
@@ -6667,9 +6725,9 @@ async function rollPaye() {
     rollEnCours = true; $('#dernierNom').textContent = 'Rolling… block ' + cible.toLocaleString('en-US') + ' decides';
     let tete = 0;
     for (let k = 0, nT = toursAttente(); k < nT && tete <= cible; k++) { await new Promise((o) => setTimeout(o, pasAttente())); try { tete = parseInt(await rpc('eth_blockNumber', []), 16); } catch (_) {} }
-    const er = etatReglement(cible, tete);
-    if (er.etat !== 'REGLABLE') { dit('Roll #' + rolled.rollId + ': ' + (er.etat === 'PERDU' ? 'the ' + texteBlocs(FENETRE_ROLLS, sParBlocApp) + ' window passed before it was settled — it is lost (no refund).' : 'the block is not there yet — “Settle pending rolls” appears here once it is (' + er.blocsAvant + ' block(s) to go).')); return; }
-    const ps = planSettle({ contrat, rollId: rolled.rollId, targetBlock: cible, blocActuel: tete });
+    const er = etatReglement(cible, tete, fenetreRolls());
+    if (er.etat !== 'REGLABLE') { dit('Roll #' + rolled.rollId + ': ' + (er.etat === 'PERDU' ? 'the ' + texteBlocs(fenetreRolls(), sParBlocApp) + ' window passed before it was settled — it is lost (no refund).' : 'the block is not there yet — “Settle pending rolls” appears here once it is (' + er.blocsAvant + ' block(s) to go).')); return; }
+    const ps = planSettle({ contrat, rollId: rolled.rollId, targetBlock: cible, blocActuel: tete, fenetre: fenetreRolls() });
     if (ps.etat !== 'PRET') { dit('Not settled: ' + ps.pourquoi); return; }
     dit('Block ' + cible.toLocaleString('en-US') + ' is in — sign the settle to reveal (anyone may, the prize is always yours)…');
     const rs = await envoyerAppels(ps.appels, c);
@@ -6679,12 +6737,12 @@ async function rollPaye() {
     /* la FACE tiree par le bloc cible, a cote de ton ticket (le contrat l a calculee du meme hash : st.blockHash) */
     try { $('#dernierFace').innerHTML = logoSvg(paramsLogoDepuisApparence(faceRevelee(st.blockHash), '★')); } catch (_) {}
     $('#dernierNom').textContent = 'Block ' + cible.toLocaleString('en-US') + ' drew this face';
-    $('#dernierMoi').textContent = (st.score >= 2 ? '🎯 ' : '') + 'Your roll matched ' + st.score + '/5' + (st.payout > 0n ? ' — +' + usdcTexte(st.payout) + ' USDC' : '');
+    $('#dernierMoi').textContent = (st.score >= 2 ? '🎯 ' : '') + 'Your roll matched ' + st.score + '/5' + (st.payout > 0n ? ' — +' + rollsMontant(st.payout) : '');
     rollDerniers.unshift({ bloc: cible, score: st.score }); rollDerniers.length = Math.min(rollDerniers.length, 5);
     $('#dernierQuand').textContent = 'Last rolls: ' + rollDerniers.map((x) => x.score + '/5').join(' · ');
     jb('jbRoll', st.score + '/5'); jb('jbRollTxt', 'block ' + cible.toLocaleString('en-US'));
     void signalerRoll(cible, st.score);
-    dit('Block ' + cible.toLocaleString('en-US') + ' drew ' + st.score + '/5 against your roll face — ' + phraseSettle(st) + '. Pot now ' + usdcTexte(st.potAfter) + ' USDC.');
+    dit('Block ' + cible.toLocaleString('en-US') + ' drew ' + st.score + '/5 against your roll face — ' + phraseSettle(st) + '. Pot now ' + rollsMontant(st.potAfter) + '.');
     /* la face tiree reste affichee 12 s avant que l apercu live reprenne la main */
     await new Promise((o) => setTimeout(o, 12000));
   } finally { b.disabled = false; rollEnCours = false; void verifierRollsEnAttente(); }
@@ -6693,7 +6751,8 @@ async function passPaye() {
   /* 2026-10-24 : la ligne d etat sous la rangee du Week pass (#potEtat), pas celle du Roll */
   const e = $('#potEtat'), b = $('#jourPass');
   let c = null; try { c = compte; } catch (_) { c = null; }
-  if (!rollsCfg || !c || b.disabled) return;
+  /* 2026-11-20: never a pass on the router rolls (the owner: the pass is not offered) */
+  if (!rollsCfg || !c || b.disabled || rollsV3()) return;
   const dit = (txt) => { e.hidden = false; e.textContent = txt; };
   b.disabled = true;
   try {
@@ -7023,9 +7082,14 @@ async function autoRoll() {
 async function autoRollLot(c) {
   const e = $('#rollsEtat'), contrat = rollsCfg.contrat;
   const dit = (txt) => { e.hidden = false; e.textContent = txt; };
-  const lp = await lirePassSur(contrat, c);
-  if (!lp.ok) { dit('Your pass could not be read just now — nothing was asked (a paid batch would charge you even if you hold a pass). Try again in a moment.'); return; }
-  const pass = lp.pass, avecPass = passActif(pass);
+  /* 2026-11-20: the router rolls (V3) offer no pass: 5 rolls paid through the router */
+  const v3 = rollsV3();
+  let pass = null, avecPass = false;
+  if (!v3) {
+    const lp = await lirePassSur(contrat, c);
+    if (!lp.ok) { dit('Your pass could not be read just now — nothing was asked (a paid batch would charge you even if you hold a pass). Try again in a moment.'); return; }
+    pass = lp.pass; avecPass = passActif(pass);
+  }
   const n = avecPass ? Math.min(5, pass.rollsLeft) : 5;
   /* Phil 2026-10-18 : UNE face neuve au hasard PAR roll du lot ; le lot tient l ecran (l apercu live ne l ecrase pas) */
   const faces = Array.from({ length: n }, () => { try { return tirerFaceDeRoll(); } catch (_) { return null; } });
@@ -7033,11 +7097,12 @@ async function autoRollLot(c) {
   rollEnCours = true;
   peindreFaceRoll(faces[0], 'Your roll — ' + n + ' new random faces, one per roll (first shown).');
   const guesses = faces.map((x) => x.guess);
-  const plan = avecPass ? planRollsAvecPass({ contrat, guesses, pass, passRolls: rollsCfg.passRolls }) : planRolls({ contrat, usdc: USDC_BASE, guesses, rollPrice: BigInt(rollsCfg.prixRoll) });
+  const plan = v3 ? await planRollsV3App(guesses, dit) : avecPass ? planRollsAvecPass({ contrat, guesses, pass, passRolls: rollsCfg.passRolls }) : planRolls({ contrat, usdc: USDC_BASE, guesses, rollPrice: BigInt(rollsCfg.prixRoll) });
+  if (!plan) return;
   if (plan.etat !== 'PRET') { dit('Not rolled: ' + plan.pourquoi); return; }
-  const av = await lireAvantRoll(contrat);
+  const av = v3 ? { phrase: '' } : await lireAvantRoll(contrat);
   /* 2026-10-24 : « Pay with » un jeton (lot PAYE seulement) : un swap pour le total du lot, puis CE plan (planRolls), meme ligne */
-  const jt = avecPass ? null : jetonChoisi();
+  const jt = avecPass || v3 ? null : jetonChoisi();
   let r;
   if (jt) {
     const pj = await preparerPaiementJeton({ ligne: jt, c, planUsdc: plan, jeu: { genre: 'rolls', contrat, guesses, rollPrice: BigInt(rollsCfg.prixRoll) } });
@@ -7045,7 +7110,8 @@ async function autoRollLot(c) {
     r = await envoyerPaiementJeton(pj, c, dit, av.phrase);
     if (r && r.aLaSuite && r.etat !== 'CONFIRME') { await direArretJeton({ pj, r, c, e, jeu: 'auto', refaire: () => (typeof autoRoll === 'function' ? autoRoll() : autoRollLot(c)) }); return; }
   } else {
-    dit((avecPass ? 'Rolling ' + n + ' times with your pass (' + pass.rollsLeft + ' left) — one signature if your wallet groups them…'
+    if (v3) dit(phraseAvantRollV3(n, await lirePotRolls(contrat)));
+    else dit((avecPass ? 'Rolling ' + n + ' times with your pass (' + pass.rollsLeft + ' left) — one signature if your wallet groups them…'
       : n + ' paid rolls × ' + usdcTexte(rollsCfg.prixRoll) + ' USDC = ' + usdcTexte(plan.prix) + ' USDC: one approve of exactly that, then ' + n + ' rolls (half to the pot, half to TokenizedBlock) — one signature if your wallet groups them, else ' + plan.appels.length + '…') + av.phrase);
     r = await envoyerAppels(plan.appels, c);
   }
@@ -7057,8 +7123,8 @@ async function autoRollLot(c) {
   dit(rolled.length + ' roll' + (rolled.length > 1 ? 's' : '') + ' in' + (lus.manque ? ' (' + lus.manque + ' receipt(s) not read yet — the settler below picks them up)' : '') + ' — block ' + cible.toLocaleString('en-US') + ' decides. Waiting…');
   let tete = 0;
   for (let k = 0, nT = toursAttente(); k < nT && tete <= cible; k++) { await new Promise((o) => setTimeout(o, pasAttente())); try { tete = parseInt(await rpc('eth_blockNumber', []), 16); } catch (_) {} }
-  const er = etatReglement(cible, tete);
-  if (er.etat !== 'REGLABLE') { dit(er.etat === 'PERDU' ? 'The ' + texteBlocs(FENETRE_ROLLS, sParBlocApp) + ' window passed before settling — these rolls are lost (no refund).' : 'The block is not there yet — “Settle pending rolls” appears here once it is (' + er.blocsAvant + ' block(s) to go).'); return; }
+  const er = etatReglement(cible, tete, fenetreRolls());
+  if (er.etat !== 'REGLABLE') { dit(er.etat === 'PERDU' ? 'The ' + texteBlocs(fenetreRolls(), sParBlocApp) + ' window passed before settling — these rolls are lost (no refund).' : 'The block is not there yet — “Settle pending rolls” appears here once it is (' + er.blocsAvant + ' block(s) to go).'); return; }
   const ps = planSettleMany({ contrat, rollIds: rolled.map((x) => x.rollId) });
   if (ps.etat !== 'PRET') { dit('Not settled: ' + ps.pourquoi); return; }
   dit('Block ' + cible.toLocaleString('en-US') + ' is in — sign the settle for all ' + rolled.length + ' rolls (anyone may, the prize is always yours)…');
@@ -7103,7 +7169,7 @@ function phrasePot(pot) {
 /* le mot juste d un settle : gagne / score gagnant mais pot vide / sous le minimum (minimum non lu : « nothing paid », sans deviner pourquoi) */
 function phraseSettle(st) {
   const ms = rollsCfg && Number.isInteger(rollsCfg.minScore) ? rollsCfg.minScore : null;
-  if (st.payout > 0n) return 'you won ' + usdcTexte(st.payout) + ' USDC, paid to your wallet';
+  if (st.payout > 0n) return 'you won ' + rollsMontant(st.payout) + ', paid to your wallet';
   if (ms === null) return 'nothing paid';
   const k = motSettle({ score: st.score, payout: st.payout, minScore: ms });
   return k === 'POT_VIDE' ? 'a winning score, but the pot was empty: nothing paid'
@@ -7127,11 +7193,11 @@ function montrerSettled(st, cibles) {
   rollDerniers.length = Math.min(rollDerniers.length, 5);
   const scores = st.map((x) => x.score), gain = st.reduce((a, x) => a + x.payout, 0n);
   if (q) q.textContent = 'Last rolls: ' + scores.map((x) => x + '/5').join(' · ') + ' — best ' + Math.max(...scores) + '/5.';
-  $('#dernierMoi').textContent = (Math.max(...scores) >= 2 ? '🎯 ' : '') + 'You matched ' + scores.map((x) => x + '/5').join(', ') + (gain > 0n ? ' — +' + usdcTexte(gain) + ' USDC' : '');
+  $('#dernierMoi').textContent = (Math.max(...scores) >= 2 ? '🎯 ' : '') + 'You matched ' + scores.map((x) => x + '/5').join(', ') + (gain > 0n ? ' — +' + rollsMontant(gain) : '');
   jb('jbRoll', Math.max(...scores) + '/5'); if (cible) jb('jbRollTxt', 'block ' + cible.toLocaleString('en-US'));
   for (const x of st) { const b = cibles ? cibles.get(String(x.rollId)) : null; if (Number.isSafeInteger(b)) void signalerRoll(b, x.score); }
   e.hidden = false;
-  e.textContent = st.map((x) => 'Roll #' + x.rollId + ': ' + x.score + '/5 — ' + phraseSettle(x)).join(' · ') + '. Pot now ' + usdcTexte(dernier.potAfter) + ' USDC.';
+  e.textContent = st.map((x) => 'Roll #' + x.rollId + ': ' + x.score + '/5 — ' + phraseSettle(x)).join(' · ') + '. Pot now ' + rollsMontant(dernier.potAfter) + '.';
 }
 
 /* ══ LE REGLEUR DES ROLLS EN ATTENTE (2026-10-18, revue adverse : 3 defauts HAUTS « aucun moyen de regler un roll paye ») — les Rolled,
@@ -7155,7 +7221,8 @@ async function verifierRollsEnAttente() {
       /* ⛔ revue adverse (2026-10-18, HIGH) : partir du bloc de DEPLOIEMENT cassait le regleur des que le contrat avait ~10 000 blocs (les
        *   noeuds publics refusent getLogs aussi profond). Un roll ne se regle que 256 blocs apres sa cible : seuls les ~1 000 derniers blocs
        *   comptent (cible <= tete, fenetre 256, marge). Plus vieux = perdu de toute facon, et n est plus compte ici. */
-      const FENETRE_UTILE = 1000;
+      /* 2026-11-20: the router rolls settle within their own window (8000 blocks): the reach follows it (+ 744 blocks of margin) */
+      const FENETRE_UTILE = Math.max(1000, fenetreRolls() + 744);
       const de = Math.max(deploie, tete - FENETRE_UTILE, attenteRolls.jusqua === null ? 0 : attenteRolls.jusqua - 300);
       for (const [x, y] of fenetresLogs(de, tete).slice(0, 40)) {
         const logs = await rpc('eth_getLogs', [filtreLogsJoueur({ contrat, joueur: moi, de: x, a: y })]);
@@ -7163,7 +7230,7 @@ async function verifierRollsEnAttente() {
         for (const l of logs) attenteRolls.logs.set(String(l.transactionHash) + ':' + String(l.logIndex), l);
         attenteRolls.jusqua = y;
       }
-      const r = rollsEnAttente({ logs: [...attenteRolls.logs.values()], contrat, joueur: moi, tete });
+      const r = rollsEnAttente({ logs: [...attenteRolls.logs.values()], contrat, joueur: moi, tete, fenetre: fenetreRolls() });
       attenteRolls.dernier = r;
       const n = r.reglables.length, nT = r.tropTot.length, nP = r.perdus.length, partiel = attenteRolls.jusqua < tete;
       bt.hidden = n === 0;
@@ -7171,7 +7238,7 @@ async function verifierRollsEnAttente() {
       const l = [];
       if (n) l.push(n + ' paid roll' + (n === 1 ? '' : 's') + ' ready to settle — the first one closes in ' + texteBlocs(Math.min(...r.reglables.map((x) => x.blocsRestants)), sParBlocApp) + '; after that it is lost. One signature settles them all (anyone may settle, the prize is always yours).');
       if (nT) l.push(nT + ' roll' + (nT === 1 ? '' : 's') + ' waiting for their block.');
-      if (nP) l.push(nP + ' roll' + (nP === 1 ? ' was' : 's were') + ' lost: the ' + texteBlocs(FENETRE_ROLLS, sParBlocApp) + ' window passed before anyone settled ' + (nP === 1 ? 'it' : 'them') + ' — no refund.');
+      if (nP) l.push(nP + ' roll' + (nP === 1 ? ' was' : 's were') + ' lost: the ' + texteBlocs(fenetreRolls(), sParBlocApp) + ' window passed before anyone settled ' + (nP === 1 ? 'it' : 'them') + ' — no refund.');
       if (partiel) l.push('Still reading older blocks — checked up to ' + attenteRolls.jusqua.toLocaleString('en-US') + '.');
       p.hidden = !l.length; p.textContent = l.join(' ');
       return r;
@@ -7235,7 +7302,8 @@ async function peindreTirageJourPass() {
   const bt = $('#jourTirerJour'), p = $('#jourPassEtat');
   let c = null; try { c = compte; } catch (_) { c = null; }
   if (!bt || !p) return null;
-  if (!rollsCfg || !c) { bt.hidden = true; p.hidden = true; return null; }
+  /* 2026-11-20: the router rolls offer no pass: no pass pot is shown or drawn from the app */
+  if (!rollsCfg || !c || rollsV3()) { bt.hidden = true; p.hidden = true; return null; }
   try {
     const contrat = rollsCfg.contrat, aujourdhui = jourContrat(Math.floor(Date.now() / 1000)), day = aujourdhui - 1;
     const [hb, hd, ht] = await Promise.all([rpc('eth_call', [{ to: contrat, data: appelBuyerCount(day) }, 'latest']), rpc('eth_call', [{ to: contrat, data: appelDayPot(day) }, 'latest']), rpc('eth_blockNumber', [])]);
@@ -7256,7 +7324,7 @@ async function peindreTirageJourPass() {
 async function tirerJourPass() {
   const bt = $('#jourTirerJour'), p = $('#jourPassEtat');
   let c = null; try { c = compte; } catch (_) { c = null; }
-  if (!rollsCfg || !c || !bt || bt.disabled) return;
+  if (!rollsCfg || !c || !bt || bt.disabled || rollsV3()) return;
   const dit = (t) => { p.hidden = false; p.textContent = t; p.dataset.peint = ''; };
   bt.disabled = true;
   try {
@@ -8467,7 +8535,8 @@ async function bjTour() {
     const t = bjVol.tirage, rc = t && t.rolls && /^0x[0-9a-fA-F]{40}$/.test(String(t.rolls.contrat)) ? t.rolls : null;
     if (t && t.ok === true && t.tempsDeBloc) { const s = Number(t.tempsDeBloc.sParBloc); if (Number.isFinite(s) && s > 0) sParBlocApp = s; }
     let rolls = null;
-    if (rc && bj.rolls) {
+    /* 2026-11-20: the block brain proposes no router roll (V3): its planner builds classic USDC rolls only; the keeper settles V3 winners */
+    if (rc && bj.rolls && rc.version !== 3) {
       const contrat = String(rc.contrat).toLowerCase();
       let bloc = null, pass = null, pot = null, guess = null;
       try { bloc = parseInt(await rpc('eth_blockNumber', []), 16); } catch (_) { bloc = null; }
@@ -31052,7 +31121,8 @@ async function bcSigner(m, appels, ligne = 'autre') {
     const c = appels[i];
     bcEtape(m, 'Step ' + (i + 1) + ' of ' + appels.length + ': ' + (c.nom || 'transaction') + ' — check it in your wallet…');
     let r;
-    try { r = await envoyerDepuisWallet({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte, to: c.to, data: c.data || '0x', value: c.value || '0x0' }); }
+    /* 2026-11-20: a router pay() carries its gas margin (margeGazBps, +30 %) here too */
+    try { r = await envoyerDepuisWallet({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte, to: c.to, data: c.data || '0x', value: c.value || '0x0', margeGazBps: c.margeGazBps ?? null }); }
     catch (e) { r = { etat: 'ECHEC_ENVOI', pourquoi: String((e && e.message) || e) }; }
     if (r.etat !== 'CONFIRME') {
       const refuse = estRefusWallet(r);
@@ -31879,7 +31949,11 @@ async function bcCommandeGame() {
   } else bcEtape(m, jv.jeu);
   /* le pot : LU sur le contrat quand il est servi ; sinon dit « practice » — jamais un chiffre invente */
   const rc = t.rolls && t.rolls.contrat ? t.rolls : null;
-  if (rc) {
+  if (rc && rc.version === 3) {
+    /* 2026-11-20: the router rolls — the rule, the pot read now (TBLOCK); never a pass line (the pass is not offered) */
+    let pot = null; try { pot = lireUint(await rpc('eth_call', [{ to: rc.contrat, data: appelPot() }, 'latest'])); } catch (_) { pot = null; }
+    bcEtape(m, RV3.texteRegleRollsV3(RV3.ROLLS_V3, usdcTexte) + ' Up to 10 rolls in one go. The roll pot holds ' + (pot === null ? '(not read)' : SV3.tblockTexte(pot) + ' TBLOCK') + '.');
+  } else if (rc) {
     let pot = null; try { pot = lireUint(await rpc('eth_call', [{ to: rc.contrat, data: appelPot() }, 'latest'])); } catch (_) { pot = null; }
     /* Phil 2026-10-18 15:45 : « le brain donne mauvaise info » — dire en une ligne COMMENT on gagne et COMBIEN, lu sur la fiche + le pot lu */
     /* 2026-10-24 : les gains LUS sur le contrat (currentRules, servis par /api/tirage), ou « could not be read » — jamais la fiche */
@@ -31921,18 +31995,27 @@ async function bcCommandeRoll(n) {
    *   signe (revue adverse : une face peinte avant signature restait affichee apres un Dismiss), et un roll du Game peut tenir l ecran. */
   let faces = []; try { faces = Array.from({ length: n }, () => tirerFaceDeRoll()); } catch (_) { faces = [null]; }
   if (!faces.length || faces.some((x) => !x)) { bcEtape(m, 'A roll face could not be drawn — nothing was asked.', 'non'); return; }
-  /* un pass ILLISIBLE n est pas « pas de pass » : on ne propose pas de payer (revue adverse 2026-10-18) */
-  const lp = await lirePassSur(contrat, c);
-  if (!lp.ok) { bcEtape(m, 'Your pass could not be read just now — nothing is proposed (a paid roll would charge you even if you hold a pass). Try again in a moment.', 'non'); return; }
-  const pass = lp.pass;
-  const avecPass = passActif(pass), guesses = faces.map((x) => x.guess);
-  const plan = avecPass ? planRollsAvecPass({ contrat, guesses, pass, passRolls: rollsCfg.passRolls }) : planRolls({ contrat, usdc: USDC_BASE, guesses, rollPrice: BigInt(rollsCfg.prixRoll) });
+  const guesses = faces.map((x) => x.guess);
+  /* 2026-11-20: the router rolls (V3): no pass is read, each roll is paid through the router (the pay steps carry +30 % gas, bcSigner) */
+  const v3 = rollsV3();
+  let pass = null, avecPass = false;
+  if (!v3) {
+    /* un pass ILLISIBLE n est pas « pas de pass » : on ne propose pas de payer (revue adverse 2026-10-18) */
+    const lp = await lirePassSur(contrat, c);
+    if (!lp.ok) { bcEtape(m, 'Your pass could not be read just now — nothing is proposed (a paid roll would charge you even if you hold a pass). Try again in a moment.', 'non'); return; }
+    pass = lp.pass; avecPass = passActif(pass);
+  }
+  const plan = v3 ? await planRollsV3App(guesses, (t) => bcEtape(m, t, 'non')) : avecPass ? planRollsAvecPass({ contrat, guesses, pass, passRolls: rollsCfg.passRolls }) : planRolls({ contrat, usdc: USDC_BASE, guesses, rollPrice: BigInt(rollsCfg.prixRoll) });
+  if (!plan) return;
   if (plan.etat !== 'PRET') { bcEtape(m, 'Not planned: ' + plan.pourquoi, 'non'); return; }
-  const av = await lireAvantRoll(contrat);
-  bcEtape(m, 'Guess = a new random face per roll (' + guesses.map((x) => x.join(', ')).join(' · ') + '). ' + (avecPass ? n + ' roll' + (n > 1 ? 's' : '') + ' on your pass (' + pass.rollsLeft + ' left) — no payment.'
-    : n + ' roll' + (n > 1 ? 's' : '') + ' × ' + usdcTexte(rollsCfg.prixRoll) + ' USDC = ' + usdcTexte(plan.prix) + ' USDC: one approve of exactly that, then the roll' + (n > 1 ? 's' : '') + '. Half to the pot, half to TokenizedBlock.') + av.phrase);
+  if (v3) bcEtape(m, 'Guess = a new random face per roll (' + guesses.map((x) => x.join(', ')).join(' · ') + '). ' + phraseAvantRollV3(n, await lirePotRolls(contrat)).replace(/ Confirm in your wallet…$/, ''));
+  else {
+    const av = await lireAvantRoll(contrat);
+    bcEtape(m, 'Guess = a new random face per roll (' + guesses.map((x) => x.join(', ')).join(' · ') + '). ' + (avecPass ? n + ' roll' + (n > 1 ? 's' : '') + ' on your pass (' + pass.rollsLeft + ' left) — no payment.'
+      : n + ' roll' + (n > 1 ? 's' : '') + ' × ' + usdcTexte(rollsCfg.prixRoll) + ' USDC = ' + usdcTexte(plan.prix) + ' USDC: one approve of exactly that, then the roll' + (n > 1 ? 's' : '') + '. Half to the pot, half to TokenizedBlock.') + av.phrase);
+  }
   for (const a of plan.appels) bcEtape(m, a.quoi);
-  bcEtape(m, 'Each step is one signature here. Once the block is in, the Game tab shows “Settle pending rolls” — one signature settles them all, within ' + texteBlocs(FENETRE_ROLLS, sParBlocApp) + ' (the prize is always yours).');
+  bcEtape(m, 'Each step is one signature here. Once the block is in, the Game tab shows “Settle pending rolls” — one signature settles them all, within ' + texteBlocs(fenetreRolls(), sParBlocApp) + ' (the prize is always yours).');
   bcBoutons(m, [['Sign in your wallet', async () => {
     const s = await bcSigner(m, plan.appels.map((a) => ({ ...a, nom: a.quoi })), null);
     if (s.ok) bcEtape(m, 'Rolled — the block after each roll decides. Watching for them to be ready to settle…', 'oui');

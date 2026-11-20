@@ -212,11 +212,11 @@ export function planDrawDay({ contrat, day, targetBlock = null, blocActuel = nul
 }
 
 /** settle : n importe qui peut l envoyer, le gain va TOUJOURS au joueur. Refuse hors fenetre si cible et bloc sont donnes. */
-export function planSettle({ contrat, rollId, targetBlock = null, blocActuel = null }) {
+export function planSettle({ contrat, rollId, targetBlock = null, blocActuel = null, fenetre = FENETRE }) {
   if (targetBlock != null && blocActuel != null) {
-    const e = etatReglement(targetBlock, blocActuel);
+    const e = etatReglement(targetBlock, blocActuel, fenetre);
     if (e.etat === 'TROP_TOT') return refuse('too early: wait ' + e.blocsAvant + ' more block(s)');
-    if (e.etat === 'PERDU') return refuse('too late: this roll can no longer be settled (256-block window)');
+    if (e.etat === 'PERDU') return refuse('too late: this roll can no longer be settled (' + fenetre + '-block window)');
   }
   try { return { etat: 'PRET', appels: [{ to: bas(contrat), data: '0x' + sel(SIG_SETTLE) + u(rollId), quoi: 'reveal and settle roll #' + rollId }] }; }
   catch (e) { return refuse(String(e.message || e)); }

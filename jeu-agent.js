@@ -16,7 +16,7 @@ import { planPoster } from './missions-plan.js';
 import { selecteur, topic } from './keccak.js';
 import { poolId } from './pool.js';
 import { estNotreHook } from './tokenomics.js';
-import { ROLLS_V3_DEPLOIEMENT, deploiementValide, planRollsV3 } from './rolls-v3-pay.js';
+import { deploiementValide, planRollsV3 } from './rolls-v3-pay.js';
 import { ROUTER as ROUTEUR_TBLOCK, usdcEchange } from './economie-pack.js';
 import { devisUsdcVersTblock } from './tblock-route.js';
 import { FENETRE_V3 } from './blockrolls-plan.js';
@@ -49,12 +49,13 @@ const nomsGuess = (g) => Object.fromEntries(TRAITS.map((t, i) => [t, g[i]]));
 /**
  * Le roll d un agent : N rolls (1..ROLLS_MAX) sur UN guess, pour UN wallet_sendCalls. Avec un pass ACTIF lu sur le contrat : N rollWithPass
  * (aucun paiement) ; sinon UN approve EXACT de N x prix + N roll. Sans contrat : REFUSE, aucun appel.
- * 2026-11-19 (review F7): `v3` = the BlockRollsV3 deployment record (rolls-v3-pay.js ROLLS_V3_DEPLOIEMENT, NULL until a deploy). When it is
+ * 2026-11-19 (review F7): `v3` = the BlockRollsV3 deployment record. 2026-11-20: null by default; the server passes it (rolls-v3-pay.js
+ *   ROLLS_V3_DEPLOIEMENT) only once rollsV3Servi() (its record read on chain); then the router path below. When it is
  *   valid, the game is v3.game and a PAID roll goes through the TBLOCK pay router: one approve of EXACTLY N x price to the ROUTER, then N
  *   ROUTER.pay(ROLL_PORT, ...), minOut = a fresh quote x 0.99 above the router floor (read here). Pass rolls stay rollWithPass on the game.
  *   ⛔ F8: the agent's wallet signs from its own account (EIP-5792 batch or one by one), never through a shared multicall.
  */
-export async function planRollAgent({ rpc, contrat, usdc, wallet, guess = null, rolls = 1, jourId, rollPrice = DEFAUTS.rollPrice, passRolls = DEFAUTS.passRolls, maintenant = Math.floor(Date.now() / 1000), v3 = ROLLS_V3_DEPLOIEMENT, devisUsdc = devisUsdcVersTblock }) {
+export async function planRollAgent({ rpc, contrat, usdc, wallet, guess = null, rolls = 1, jourId, rollPrice = DEFAUTS.rollPrice, passRolls = DEFAUTS.passRolls, maintenant = Math.floor(Date.now() / 1000), v3 = null, devisUsdc = devisUsdcVersTblock }) {
   const routeur = deploiementValide(v3);
   if (routeur) { contrat = v3.game; rollPrice = BigInt(v3.rollPrice); }
   const c = bas(contrat);
@@ -83,7 +84,9 @@ export async function planRollAgent({ rpc, contrat, usdc, wallet, guess = null, 
   return { ok: plan.etat === 'PRET', etat: plan.etat, pourquoi: plan.pourquoi || null, voie: avecPass ? 'PASS' : 'PAID', n, guess: g, traits: nomsGuess(g),
     guessDefaut: guess === null || guess === undefined, prixTotal: avecPass ? '0' : (plan.prix || null), prixUnitaire: avecPass ? '0' : BigInt(rollPrice).toString(),
     pass: passLu ? { rollsLeft: pass.rollsLeft, expiresAt: pass.expiresAt, actif: avecPass } : null, aSigner: plan.appels || [],
-    borne: 'unsigned calls for ' + w + ' to sign as ONE wallet_sendCalls batch (' + (avecPass ? 'no payment: pass rolls' : routeur ? 'one exact approve to the TBLOCK pay router, then one router payment per roll: each buys TBLOCK for the holders' : 'one exact approve, then the rolls') + '). The target block is 2 blocks after the roll; settle within '
+    /* 2026-11-20: a router payment is never batched: its game's play record needs its full gas after the swap (a pay() at the bare
+     *   estimate was measured to revert); each pay call carries margeGazBps (13000 = +30 % over eth_estimateGas) */
+    borne: 'unsigned calls for ' + w + (avecPass || !routeur ? ' to sign as ONE wallet_sendCalls batch (' : ' to sign ONE BY ONE, never as a batch (') + (avecPass ? 'no payment: pass rolls' : routeur ? 'one exact approve to the TBLOCK pay router, then one router payment per roll, each sent alone with gas = eth_estimateGas x margeGazBps / 10000 (+30 %): each buys TBLOCK for the holders' : 'one exact approve, then the rolls') + '). The target block is 2 blocks after the roll; settle within '
       + (routeur ? FENETRE_V3 : FENETRE) + ' blocks with tblock_plan_settle, or the roll is lost. Not simulated here.' };
 }
 
@@ -91,7 +94,7 @@ export async function planRollAgent({ rpc, contrat, usdc, wallet, guess = null, 
  * Le settle d un agent : settleableUntil(id) lu pour chaque roll, la tete lue, etatReglement par roll ; planSettleMany sur les REGLABLES
  * seulement (le contrat sauterait les autres, mais un agent doit savoir LESQUELS et pourquoi). Sans contrat : REFUSE.
  */
-export async function planSettleAgent({ rpc, contrat, rollIds, v3 = ROLLS_V3_DEPLOIEMENT }) {
+export async function planSettleAgent({ rpc, contrat, rollIds, v3 = null }) {
   /* 2026-11-19 (review F7): BlockRollsV3 settles within FENETRE_V3 blocks (EIP-2935), its settleableUntil = target + FENETRE_V3 */
   const routeur = deploiementValide(v3);
   if (routeur) contrat = v3.game;
@@ -169,7 +172,9 @@ export function etatJeuAgent({ tirage, wallet = null, rollsRecents = [], pot = n
       regle: 'today\'s ticket = 1 entry in this week\'s reward pot; the pot is shared by entries after the week closes (UTC)' },
     apercu: tirage.apercu || null,
     rolls: { contrat: r.contrat || null, jeu: r.contrat ? 'PAID' : 'PRACTICE', prixRoll: r.prixRoll || null, prixPass: r.prixPass || null, passRolls: r.passRolls ?? null, prizes: r.prizes || null, minScore: r.minScore ?? null,
-      rollsMax: ROLLS_MAX, pot: pot === null ? null : String(pot) },
+      rollsMax: ROLLS_MAX, pot: pot === null ? null : String(pot),
+      /* 2026-11-20: the router rolls (BlockRollsV3) once served: paid in USDC through the TBLOCK pay router, a win = a share of a TBLOCK pot */
+      ...(r.version === 3 ? { version: 3, potUnite: 'TBLOCK (18 decimals)', partsBps: r.partsBps || null, fenetreBlocs: r.fenetre ?? null, paiement: 'USDC through the TBLOCK pay router (ROLL_PORT)' } : { potUnite: 'USDC (6 decimals)' }) },
     moi, rollsRecents: (rollsRecents || []).slice(-10), regle: tirage.regle || null,
     borne: 'read-only. rollsRecents are off-chain practice scores reported by the Game tab (block + score, no identity); pot is read on the contract when one is served, else null.' };
 }

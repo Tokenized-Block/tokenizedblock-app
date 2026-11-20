@@ -44,6 +44,9 @@ import { TARGET_USD } from './create-vault-tip.js';
 import { SLOTS_DEPLOIEMENT } from './slots-deploiement.js';
 /* 2026-11-12 (Phil): the served Spin (the new one, dev share through the TBLOCK payment router, once recorded; else the live one) */
 import { SPIN_ACTIF, SPIN_V3 } from './spin-actif.js';
+/* 2026-11-20: BlockRollsV3, the router rolls (rolls-v3-deploiement.js, generated from the chain): when recorded, the Roll lines are
+ *   its own (paid through the router, a win = a share of a TBLOCK pot) and the Week pass is not on the page (the app never offers it) */
+import { ROLLS_V3 } from './rolls-v3-pay.js';
 import { PRIX_TAM } from './tam-plan.js';
 import { FRAIS_MESSAGE_USDC, FRAIS_MESSAGE_TBLOCK } from './messagerie-blocks.js';
 import { CONTEST_DEPLOIEMENT } from './block-contest-deploiement.js';
@@ -108,6 +111,8 @@ export const CHIFFRES = Object.freeze({
     prizes: SLOTS_DEPLOIEMENT.constructeur.prizes.map(BigInt), probGainBps: Number(SLOTS_DEPLOIEMENT.probGainBps), esperance: BigInt(SLOTS_DEPLOIEMENT.esperanceBrut), devRouteur: null },
   /* 2026-11-19 (owner-approved): BlockSlotsV3, the slots paid through the TBLOCK payment router, from its record (slots-v3-deploiement.js;
    *   null = none, and the slots lines below are the live Spin's, unchanged). Every figure from the record (checked on chain by the server). */
+  rollsV3: ROLLS_V3 ? { adresse: ROLLS_V3.contrat, rollPrice: BigInt(ROLLS_V3.rollPrice), devBps: BigInt(ROLLS_V3.devBps), potShareBps: BigInt(ROLLS_V3.potShareBps),
+    parts: { 5: BigInt(ROLLS_V3.partsBps[5]), 4: BigInt(ROLLS_V3.partsBps[4]), 3: BigInt(ROLLS_V3.partsBps[3]), 2: BigInt(ROLLS_V3.partsBps[2]) }, minScore: ROLLS_V3.minScore, fenetre: ROLLS_V3.fenetre } : null,
   slotsV3: SPIN_V3 ? { spinPrice: BigInt(SPIN_V3.spinPrice), devBps: BigInt(SPIN_V3.devBps), potShareBps: BigInt(SPIN_V3.potShareBps), shares: SPIN_V3.shareBps.map(BigInt),
     probGainBps: Number(SPIN_V3.esperance.probGainBps), partMillioniemes: BigInt(SPIN_V3.esperance.partBpsMillioniemes), fenetre: SPIN_V3.fenetre, sweepIdleS: SPIN_V3.sweepIdleS } : null,
   /* 2026-11-12: TAM art of the pack, paid through the TBLOCK payment router (TamArtV2.sol PRICE_USDC, DEV_BPS); the optional buy after a
@@ -295,6 +300,13 @@ export function rendre(C, live) {
   /* le pass perd-il en moyenne ? 30 x EV (meilleur guess) + part du pot du pass (si chaque acheteur a pris UN pass) < prix -- CALCULE, pas affirme */
   const passPerd = passRollsEv.num + passPot * passRollsEv.den < ro.passPrice * passRollsEv.den;
   const potLu = live && live.rolls && live.rolls.pot != null && /^\d+$/.test(String(live.rolls.pot));
+  /* 2026-11-20: the router rolls. Their odds, EXACT from the face law (esperanceRoll with the shares in bps as the prizes): the share of the
+   *   pot a random guess wins on average, and the chance to win any share (prizes = 1) */
+  const r3 = C.rollsV3 || null;
+  const r3Part = r3 ? esperanceRoll({ minScore: r3.minScore, prize5: r3.parts[5], prize4: r3.parts[4], prize3: r3.parts[3], prize2: r3.parts[2] }).uniforme : null;
+  const r3Gain = r3 ? esperanceRoll({ minScore: r3.minScore, prize5: 1n, prize4: 1n, prize3: 1n, prize2: 1n }).uniforme : null;
+  const potLu3 = r3 && potLu && live.rolls.version === 3;
+  const tblock18 = (x) => { const v = BigInt(x), e = v / 10n ** 18n, c = ((v % 10n ** 18n) / 10n ** 16n).toString().padStart(2, '0'); return e.toLocaleString('en-US') + '.' + c; };
   /* ⛔ 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll ») : plus de « Daily draw » — le pot de la SEMAINE lu par le serveur
    *   (/api/tirage.ticketpot.semaine : dayPot du dernier jour UTC de la semaine) ; non lu -> « not read », jamais un 0 ecrit */
   const ps = live && live.ticketpot && live.ticketpot.semaine ? live.ticketpot.semaine : null;
@@ -363,13 +375,17 @@ export function rendre(C, live) {
       + 'After the birth, a separate signature sends that TBLOCK to the holders vault — a gift, not refunded; skipping that one never undoes the birth.'),
     ligne('GM (send tokens to a friend)', pctBps(C.geste.bps),
       'A separate, visible transfer: your friend receives exactly what you typed. Too small to take, or an ETH send: no fee.'),
+    ...(r3 ? [ligne('Roll', usdc(r3.rollPrice),
+      'Paid through the TBLOCK payment router: ' + pctBps(r3.devBps) + ' (' + usdc(r3.rollPrice * r3.devBps / 10000n) + ') stays USDC for TokenizedBlock, the rest buys TBLOCK; '
+      + pctBps(r3.potShareBps) + ' of that TBLOCK goes to the roll pot, the rest to the holders vault. '
+      + (V3_LIVE && ROLLS_SPINS_V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.'))] : [
     ligne('Roll', usdc(ro.rollPrice),
       pctBps(partPot) + ' goes to the roll pot, ' + pctBps(partDev) + ' to TokenizedBlock at once.'),
     /* game370: ONE product. The app's "Week pass" button buys BlockRolls buyPass(); the server reads PassBought and adds the week's tickets.
      *   The page used to list it twice ("Roll pass" here + a price-less "Week pass" in the Game card). */
     ligne('Week pass', usdc(ro.passPrice),
       'From the BlockRolls contract: ' + ro.passRolls + ' rolls to use within ' + heures(ro.passWindow) + ' and one entry per wallet in that UTC day\'s pass pot (a second pass the same day adds to the pot but not a second entry); ' + pctBps(partPot) + ' of the price goes to that pot, ' + pctBps(partDev) + ' to TokenizedBlock. '
-      + (V3_LIVE && ROLLS_SPINS_V3_LIVE ? 'It counts as play for the holders vault this week.' : 'Today it is not play for the holders vault.')), /* a roll: only once the rolls V3 is armed */
+      + 'Today it is not play for the holders vault.')]), /* the classic BlockRolls pass: never vault play (only the router rolls are) */
     ligne('Skin', usdc(sk.mintUsdc),
       (pk ? 'Paid through the TBLOCK payment router, like TAM art: ' + pctBps(pk.skinDevBps) + ' (' + usdc(sk.mintUsdc * pk.skinDevBps / 10000n) + ') stays USDC for TokenizedBlock, the rest buys TBLOCK, all of it for the holders vault. ' : 'All of it to TokenizedBlock. ')
       + 'On a resale (fixed price or auction), the contract takes ' + pctBps(sk.venteBps) + ' of each sale; the seller gets the rest.' + (pk ? ' Skins bought earlier stay yours, each on its own contract and market.' : '')
@@ -423,7 +439,15 @@ export function rendre(C, live) {
     /* 2026-11-19 (Phil): the "Day credit for tasks" row is removed — tasks and the older pot (TicketPot) are gone from the app */
   ]));
 
-  const jeux = carte('Game', 'Prizes, and what is real today', table([
+  const jeux = carte('Game', 'Prizes, and what is real today', table(r3 ? [
+    ligne('Roll prizes', 'a share of the pot',
+      'Traits in common with the block\'s face, out of 5: ' + [5, 4, 3, 2].filter((k) => k >= r3.minScore).map((k) => k + ' → ' + pctBps(r3.parts[k]) + ' of the roll pot').join(', ')
+      + '; fewer than ' + r3.minScore + ' → nothing. Paid in TBLOCK when the roll is settled, from the pot as it is then. These shares are fixed in the contract: nobody can change them. '
+      + 'With a random guess, a roll wins something ' + pctFrac(r3Gain.num, r3Gain.den) + ' of the time and, on average, ' + (decimal(r3Part.num * 100n, r3Part.den * 10000n, 3) + '%') + ' of the pot (computed exactly from the face law).'),
+    ligne('Roll pot right now', potLu3 ? tblock18(live.rolls.pot) + ' TBLOCK' : '—',
+      potLu3 ? 'Read from the contract by our server' + (live.rolls.potLu ? ' at ' + esc(String(live.rolls.potLu).replace('T', ' ').slice(0, 16)) + ' UTC' : '') + '. It can be small.'
+        : 'The pot was not read just now. It can be small.'),
+  ] : [
     ligne('Roll prizes', usdc([0n, 0n, ro.prize2, ro.prize3, ro.prize4][ro.minScore] ?? ro.prize5) + ' – ' + usdc(ro.prize5),
       'Traits in common with the block\'s face, out of 5: ' + [[2, ro.prize2], [3, ro.prize3], [4, ro.prize4], [5, ro.prize5]].filter(([k]) => k >= ro.minScore).map(([k, p]) => k + ' → ' + usdc(p)).join(', ')
       + '; fewer than ' + ro.minScore + ' → nothing. Never more than the pot holds when the roll is settled. '
@@ -434,7 +458,9 @@ export function rendre(C, live) {
         : 'The pot was not read just now. It can be empty.'),
     ligne('Pass pot', usdc(passPot) + ' per pass', 'The whole pot of a UTC day goes to one pass buyer of that day (one entry per wallet), drawn from a later block.'),
     /* 2026-11-19 (Phil): the week's reward pot (TicketPot) and "Skin and tasks" rows are removed */
-  ]) + '<p class="note">BlockRolls contract: ' + (deploye(ro.adresse) ? lienBase(ro.adresse) + ' (it has no withdraw function: USDC leaves only through a winning settle or a day draw; who can change the prizes is under Risks).' : 'not on Base yet.') + '</p>');
+  ]) + (r3 ? '<p class="note">Roll contract: ' + lienBase(r3.adresse) + ' (it has no withdraw function: TBLOCK leaves the roll pot only through a winning settle). Rolls made earlier on '
+    + (deploye(ro.adresse) ? lienBase(ro.adresse) : 'the earlier contract') + ' are still settled there.</p>'
+    : '<p class="note">BlockRolls contract: ' + (deploye(ro.adresse) ? lienBase(ro.adresse) + ' (it has no withdraw function: USDC leaves only through a winning settle or a day draw; who can change the prizes is under Risks).' : 'not on Base yet.') + '</p>'));
 
   const slotsEv = C.slots.esperance;
   const risques = carte('Risks', 'Read this before you sign', '<ul class="risques">'
@@ -442,7 +468,10 @@ export function rendre(C, live) {
       + 'The server code has room for keys of its own: a game keeper that settles slot spins and winning rolls, and closes and draws the pass day (' + gardien + '). It cannot move your wallet.</li>'
     + '<li><b>The fly trader signs on its own.</b> If you fund the fly (its own page, fly-brain.html), it gets its own wallet, whose key is kept unencrypted in this browser only. That key signs the fly\'s trades with no wallet preview. It can spend only what its wallet holds (the budget and gas you sent). Its caps are enforced by this site\'s page code, not by a contract, so you trust the site\'s code with that budget. '
       + 'Stop halts its trading from this page; Withdraw all sends what the fly wallet holds (stocks as stocks, USDC, ETH) back to the wallet that funded it. Both work only from this browser while it still holds the fly\'s key and a little ETH for gas; if this browser\'s data is cleared without exporting the key, or the key is taken from this browser, they cannot help. Your real protection is a small budget. The money can be lost.</li>'
-    + '<li><b>' + (E.meilleur.num < E.meilleur.den * ro.rollPrice ? 'Rolls lose on average.' : 'Rolls can win on average with the best guess — check the numbers.') + '</b> A ' + usdc(ro.rollPrice) + ' roll pays back ' + evU + ' USDC on average with a random guess (' + pctFrac(E.uniforme.num, E.uniforme.den * ro.rollPrice) + ' of its price), and at most '
+    + (r3 ? '<li><b>A roll wins a share of the pot, not a fixed prize.</b> A ' + usdc(r3.rollPrice) + ' roll puts ' + pctBps(r3.potShareBps) + ' of the TBLOCK it buys in the roll pot; a win pays its share of the pot as it is when the roll is settled, in TBLOCK, '
+      + 'so a win can be worth less than the roll. With a random guess a roll wins ' + (decimal(r3Part.num * 100n, r3Part.den * 10000n, 3) + '%') + ' of the pot on average.</li>'
+      + '<li><b>Settle in time.</b> A roll must be settled within ' + r3.fenetre + ' blocks of its target block, or it is lost — no refund. Anyone can settle it for you; the prize always goes to the player.</li>' : '')
+    + (r3 ? '' : '<li><b>' + (E.meilleur.num < E.meilleur.den * ro.rollPrice ? 'Rolls lose on average.' : 'Rolls can win on average with the best guess — check the numbers.') + '</b> A ' + usdc(ro.rollPrice) + ' roll pays back ' + evU + ' USDC on average with a random guess (' + pctFrac(E.uniforme.num, E.uniforme.den * ro.rollPrice) + ' of its price), and at most '
       + evM + ' USDC (' + pctFrac(E.meilleur.num, E.meilleur.den * ro.rollPrice) + ') with the best possible guess — computed exactly from the contract\'s rules, before the pot cap, which can only lower it.</li>'
     + '<li><b>' + (passPerd ? 'A pass loses on average too.' : 'A pass, on average:') + '</b> Its ' + ro.passRolls + ' rolls pay back at most ' + usdc4(passRollsEv) + ' USDC on average. The pass pot is a draw: the whole pot of a UTC day goes to ONE of that day\'s buyers (one entry per wallet). '
       + 'With n buyers your chance is 1 in n, so on average you get back that day\'s pot divided by its buyers — ' + usdc(passPot) + ' per pass when each buyer bought one; most buyers get nothing from it. '
@@ -456,7 +485,7 @@ export function rendre(C, live) {
     /* 2026-10-24 (audit rolls-duels, BlockRolls.sol:261-288 + PoC test_V_DayPotGrind) */
     + '<li><b>The day-pass draw can be re-armed.</b> After a UTC day ends, anyone can close it, which picks a draw block; the draw must then be made within ' + ro.fenetreBlocs
       + ' blocks after that block. If nobody draws in time, the day can be closed again on a new block. A buyer who sees that the hash does not pick them can wait and close again until it does, unless someone else draws in time. '
-      + 'With a connected wallet, anyone can close and draw yesterday\'s pass pot from the Game tab; older days are not offered there and can only be drawn by calling the contract directly. ' + gardienTirage + '</li>'
+      + 'With a connected wallet, anyone can close and draw yesterday\'s pass pot from the Game tab; older days are not offered there and can only be drawn by calling the contract directly. ' + gardienTirage + '</li>')
     /* 2026-11-19 (Phil): duels are removed from the app — duelsRisque stays exported for its tests, no longer on the page */
     + '<li><b>Where the luck comes from.</b> Faces come from the hash of a Base block, which the Base sequencer produces. The sequencer chooses what goes into each block, so it could in principle steer a block\'s hash; the game trusts it not to. There is no extra randomness source, said rather than hidden.</li>'
     + '<li><b>Launchpad tokens that tax resale.</b> Some third-party launchpad pools on Base use a hook that charges sellers. We measured hooks reporting taxBps() = ' + MESURE_LAUNCHPAD.taxBps

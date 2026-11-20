@@ -40,7 +40,7 @@ export function filtreLogsJoueur({ contrat, joueur, de, a }) {
  * (rollId en BigInt, blocs en Number). Un log d un autre contrat ou d un autre joueur, un topic inconnu, une donnee de mauvaise taille :
  * ignores (jamais invente). Les doublons (fenetres qui se recouvrent) comptent une fois.
  */
-export function rollsEnAttente({ logs, contrat, joueur, tete }) {
+export function rollsEnAttente({ logs, contrat, joueur, tete, fenetre = FENETRE }) {
   const c = bas(contrat), j = motAdr(joueur);
   const rolled = new Map(), finis = new Set(), regles = new Map();
   for (const l of logs || []) {
@@ -56,8 +56,8 @@ export function rollsEnAttente({ logs, contrat, joueur, tete }) {
   const enAttente = [];
   for (const [k, r] of rolled) {
     if (finis.has(k)) continue;
-    const e = Number.isSafeInteger(tete) && tete > 0 ? etatReglement(r.targetBlock, tete) : { etat: 'NON_LU' };
-    enAttente.push({ ...r, settleableUntil: r.targetBlock + FENETRE, ...e });
+    const e = Number.isSafeInteger(tete) && tete > 0 ? etatReglement(r.targetBlock, tete, fenetre) : { etat: 'NON_LU' };
+    enAttente.push({ ...r, settleableUntil: r.targetBlock + fenetre, ...e });
   }
   enAttente.sort((x, y) => (x.rollId < y.rollId ? -1 : 1));
   return { enAttente, reglables: enAttente.filter((x) => x.etat === 'REGLABLE'), tropTot: enAttente.filter((x) => x.etat === 'TROP_TOT'),

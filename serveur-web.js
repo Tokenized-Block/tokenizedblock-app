@@ -183,6 +183,10 @@ import { SPIN_ACTIF } from './spin-actif.js';
  *   OFF, nothing changes). With a record, it is served ONLY once sonderV3 has read its code and fixed rules on chain (sondeSlotsV3 below);
  *   until then the live Spin above is served exactly as before. V3 has no payDev: the dev keeper target comes from cibleDevKeeper. */
 import { SPIN_V3, sonderV3, cibleDevKeeper } from './spin-actif.js';
+/* 2026-11-20: BlockRollsV3, the router rolls (rolls-v3-deploiement.js, generated from the chain). Served ONLY once sonderRollsV3 has read its
+ *   code hash and fixed rules on chain (sondeRollsV3 below); until then the live BlockRolls is served exactly as before. Once served, the
+ *   live BlockRolls is no longer offered: the keeper still settles its leftover rolls (rollsJoues). */
+import { ROLLS_V3, ROLLS_V3_DEPLOIEMENT, sonderRollsV3 } from './rolls-v3-pay.js';
 import { TAMART_DEPLOIEMENT } from './tamart-deploiement.js';
 import { serveurTam } from './tam-serveur.js';
 /* 2026-10-24 (Phil : « miser en USDC ou en tout B20 / action de l app, seul ce qui a une liquidite profonde ») : la regle et les devis
@@ -5757,15 +5761,20 @@ async function horodatageBloc(n) {
   return ts;
 }
 let rollsScanEnVol = false;
+/* 2026-11-20: the SAME scan for BlockRollsV3 (its Rolled toPot + toDev and PassBought paid stay USDC, 6 decimals), its own cursor
+ *   revenu.rollsV3Scan from its deploy block: a roll paid through the router counts for the day's ticket like a classic one */
 async function crediterVolumeRolls() {
-  const contrat = String(BLOCKROLLS_DEPLOIEMENT.adresse || '').toLowerCase();
-  if (rollsScanEnVol || !/^0x[0-9a-f]{40}$/.test(contrat) || !Number.isSafeInteger(BLOCKROLLS_DEPLOIEMENT.bloc)) return;
+  await crediterVolumeRollsDe(String(BLOCKROLLS_DEPLOIEMENT.adresse || '').toLowerCase(), BLOCKROLLS_DEPLOIEMENT.bloc, 'rollsScan');
+  if (ROLLS_V3) await crediterVolumeRollsDe(ROLLS_V3.contrat, ROLLS_V3.bloc, 'rollsV3Scan');
+}
+async function crediterVolumeRollsDe(contrat, blocDeploiement, cleScan) {
+  if (rollsScanEnVol || !/^0x[0-9a-f]{40}$/.test(contrat) || !Number.isSafeInteger(blocDeploiement)) return;
   rollsScanEnVol = true;
   try {
     const tete = parseInt(await rpcServeur('eth_blockNumber', []), 16);
     if (!Number.isSafeInteger(tete)) return;
     const sur = tete - margeBlocsRolls();
-    let de = Number.isSafeInteger(revenu.rollsScan) ? revenu.rollsScan + 1 : BLOCKROLLS_DEPLOIEMENT.bloc;
+    let de = Number.isSafeInteger(revenu[cleScan]) ? revenu[cleScan] + 1 : blocDeploiement;
     const internes = walletsInternes([COMPTE_SONDE, '0x31e0dbc9038c82184b9fa6a90057a3ed500bde3b', ...String(process.env.REVENU_INTERNES || '').split(',')]);
     for (let tour = 0; tour < 10 && de <= sur; tour++) {
       const a = Math.min(sur, de + 1999);
@@ -5786,7 +5795,7 @@ async function crediterVolumeRolls() {
         const cp = crediterPassSemaine({ passes: revenu.passes || {}, bonusSemaine: revenu.bonusSemaine || {} }, pa);
         revenu.passes = cp.passes; revenu.bonusSemaine = cp.bonusSemaine; revenuSale = true;
       }
-      revenu.rollsScan = a; revenuSale = true; de = a + 1;
+      revenu[cleScan] = a; revenuSale = true; de = a + 1;
     }
   } catch (_) { /* relu au prochain tour, depuis le meme curseur */ } finally { rollsScanEnVol = false; }
 }
@@ -6076,6 +6085,37 @@ const spinV3Servi = () => (SPIN_V3 && sondeSlotsV3.etat === 'OK' ? SPIN_V3 : nul
  *   live Spin as the earlier one (slotsAvant), so no spin played on either is lost at the switch. Without a record: the config below, unchanged. */
 const REGLEUR_SLOTS_V3 = SPIN_V3 ? { contrat: SPIN_V3.contrat, table: [...SPIN_V3.shareBps], blocDeploiement: SPIN_V3.bloc, partsDuPot: true, fenetreSlots: SPIN_V3.fenetre,
   slotsAvant: SPIN_V3.avant ? { contrat: SPIN_V3.avant.contrat, table: [...SPIN_V3.avant.table], bloc: SPIN_V3.avant.bloc } : null } : {};
+/* 2026-11-20: the BlockRollsV3 probe, the same rule as the slots (OFF without a record; NON_LU retried after 30 s; REFUSE after 5 min; OK for good) */
+const sondeRollsV3 = { etat: ROLLS_V3 ? 'NON_LU' : 'OFF', pourquoi: ROLLS_V3 ? 'not read yet' : 'no BlockRollsV3 record', lu: null, luA: 0, enVol: null };
+function sonderRollsV3Srv() {
+  if (!ROLLS_V3 || sondeRollsV3.etat === 'OK') return Promise.resolve();
+  if (sondeRollsV3.enVol) return sondeRollsV3.enVol;
+  sondeRollsV3.enVol = (async () => {
+    try {
+      const r = await sonderRollsV3({ rpc: rpcServeur, v3: ROLLS_V3 });
+      Object.assign(sondeRollsV3, { etat: r.ok ? 'OK' : (r.lu ? 'REFUSE' : 'NON_LU'), pourquoi: r.ok ? null : r.pourquoi, lu: new Date().toISOString(), luA: Date.now() });
+      console.log('[rolls-v3] ' + (r.ok ? 'served: ' + ROLLS_V3.contrat + ' read on chain, equal to its record' : sondeRollsV3.etat + ': ' + r.pourquoi));
+    } catch (e) { Object.assign(sondeRollsV3, { etat: 'NON_LU', pourquoi: String((e && e.message) || e).slice(0, 160), luA: Date.now() }); }
+    finally { sondeRollsV3.enVol = null; }
+  })();
+  return sondeRollsV3.enVol;
+}
+if (ROLLS_V3) {
+  setTimeout(() => { void sonderRollsV3Srv(); }, 2500).unref?.();
+  setInterval(() => { if (Date.now() - sondeRollsV3.luA >= (sondeRollsV3.etat === 'REFUSE' ? 300000 : 30000)) void sonderRollsV3Srv(); }, 30000).unref?.();
+}
+/** BlockRollsV3 when it is SERVED (record + read on chain), else null: then the live BlockRolls is served exactly as before */
+const rollsV3Servi = () => (ROLLS_V3 && sondeRollsV3.etat === 'OK' ? ROLLS_V3 : null);
+/* the keeper settles the V3 winning rolls as soon as a record exists (a roll there is only possible once deployed), within its own window */
+const REGLEUR_ROLLS_V3 = ROLLS_V3 ? { rollsV3: { contrat: ROLLS_V3.contrat, bloc: ROLLS_V3.bloc, fenetre: ROLLS_V3.fenetre, partsBps: { ...ROLLS_V3.partsBps }, minScore: ROLLS_V3.minScore } } : {};
+/* its pot (TBLOCK, 18 decimals), read at most every 30 s for /api/tirage (null until read: never a 0 written) */
+const potRollsV3Srv = { brut: null, lu: 0, enVol: false };
+async function lirePotRollsV3Srv(contrat) {
+  if (potRollsV3Srv.enVol || Date.now() - potRollsV3Srv.lu < 30000) return;
+  potRollsV3Srv.enVol = true;
+  try { const v = lireUintRolls(await rpcRails('eth_call', [{ to: contrat, data: appelPotRolls() }, 'latest'])); if (v !== null) { potRollsV3Srv.brut = v.toString(); potRollsV3Srv.lu = Date.now(); } }
+  catch (_) { /* read again on the next call */ } finally { potRollsV3Srv.enVol = false; }
+}
 /* 2026-10-24 (audit rolls-duels) : la MEME cle regle aussi chaque duel rejoint dans sa fenetre (settle, sinon le joueur qui a rejoint garde
  *   une option gratuite : regler s il gagne, laisser rembourser s il perd) et tire le pot du pass de chaque jour fini (closeDay / drawDay,
  *   sinon un acheteur re-arme jusqu a etre choisi). Les adresses viennent des fiches (duels : import dynamique, relu a chaque tour), sur la
@@ -6113,7 +6153,7 @@ const regleurSlots = ESSAI_SRV.actif
     duelsV2: { contrat: contratDuelsV2Keeper, bloc: () => (DUELS_V2_DEPLOIEMENT && Number.isSafeInteger(DUELS_V2_DEPLOIEMENT.bloc) ? DUELS_V2_DEPLOIEMENT.bloc : 0),
       joints: () => duelsV2JointsKeeper(contratDuelsV2Keeper()) },
     rollsJoues: { contrat: contratRollsKeeper, bloc: Number.isSafeInteger(BLOCKROLLS_DEPLOIEMENT.bloc) ? BLOCKROLLS_DEPLOIEMENT.bloc : 0 },
-    ...REGLEUR_SLOTS_V3 });
+    ...REGLEUR_SLOTS_V3, ...REGLEUR_ROLLS_V3 });
 if (regleurSlots.demarrer()) console.log('[slots-keeper] on, keeper ' + regleurSlots.etat().adresse);
 else console.log('[slots-keeper] off: ' + regleurSlots.etat().pourquoi);
 /* 2026-11-12 : le keeper des buybacks. La fiche tblock-buyback-vault-deploiement.js (adresse null = OFF, rien ne change) ; ensuite il
@@ -6238,7 +6278,8 @@ const journalSauve = { dernier: 0, arme: false, chargeEssaye: false };
 const attenteRattrapageJournal = (refus) => JOURNAL_TOUR_EFFECTIF_MS * Math.min(JOURNAL_ATTENTE_MAX_TOURS, 2 ** Math.max(0, refus - 1));
 const contratsJournal = () => {
   const ok = (x) => { const v = String(x || '').toLowerCase(); return /^0x[0-9a-f]{40}$/.test(v) ? v : null; };
-  return { rolls: ok(BLOCKROLLS_DEPLOIEMENT.adresse), skins: ok(BLOCKSKINS_SRV), duels: contratDuels(), missions: ok(MISSIONS_DEPLOIEMENT && MISSIONS_DEPLOIEMENT.adresse) };
+  /* 2026-11-20: rollsV3 = BlockRollsV3 (its Settled payout is TBLOCK: journal-jeu.js), from its record */
+  return { rolls: ok(BLOCKROLLS_DEPLOIEMENT.adresse), rollsV3: ok(ROLLS_V3 && ROLLS_V3.contrat), skins: ok(BLOCKSKINS_SRV), duels: contratDuels(), missions: ok(MISSIONS_DEPLOIEMENT && MISSIONS_DEPLOIEMENT.adresse) };
 };
 /** ce que l endpoint dit de la couverture du jour : mesure, jamais supposee */
 function couvertureJournal() {
@@ -6274,7 +6315,7 @@ function chargerJournal(tete, sur) {
   try { if (!existsSync(FICHIER_JOURNAL)) return false; o = JSON.parse(readFileSync(FICHIER_JOURNAL, 'utf8')); } catch (_) { return false; }
   const ent = Number.isSafeInteger, c = contratsJournal();
   if (!o || typeof o !== 'object' || o.v !== 1 || o.chainId !== 8453 || !o.contrats) return false;
-  if (['rolls', 'skins', 'duels', 'missions'].some((k) => (o.contrats[k] ?? null) !== c[k])) return false;
+  if (['rolls', 'rollsV3', 'skins', 'duels', 'missions'].some((k) => (o.contrats[k] ?? null) !== c[k])) return false;
   if (o.jour !== jourDe(Date.now()).id) return false;
   if (!ent(o.curseur) || o.curseur > tete || !ent(o.bas) || o.bas < 1 || o.bas > o.curseur + 1) return false;
   /* game372 review: a cursor deeper than the normal boot's first direct window (sur - JOURNAL_RECENT_BLOCS) is NOT restored. The direct
@@ -6303,8 +6344,8 @@ async function premierBlocJournal(tete, j) {
 }
 /** UNE fenetre [de, a] de logs de nos contrats -> journalEtat ; true si elle est consommee entiere, false sinon (rien n est avance) */
 async function lireFenetreJournal(de, a, c) {
-  const adresses = [c.rolls, c.skins, c.duels, c.missions].filter(Boolean);
-  const topics = [[...(c.rolls ? TOPICS_ROLLS_JOURNAL : []), ...(c.skins ? TOPICS_SKINS_JOURNAL : []), ...(c.duels ? TOPICS_DUELS_JOURNAL : []), ...(c.missions ? TOPICS_MISSIONS_JOURNAL : [])]];
+  const adresses = [c.rolls, c.rollsV3, c.skins, c.duels, c.missions].filter(Boolean);
+  const topics = [[...(c.rolls || c.rollsV3 ? TOPICS_ROLLS_JOURNAL : []), ...(c.skins ? TOPICS_SKINS_JOURNAL : []), ...(c.duels ? TOPICS_DUELS_JOURNAL : []), ...(c.missions ? TOPICS_MISSIONS_JOURNAL : [])]];
   const logs = await rpcServeur('eth_getLogs', [{ address: adresses, fromBlock: '0x' + de.toString(16), toBlock: '0x' + a.toString(16), topics }]);
   if (!Array.isArray(logs)) return false;
   const heures = new Map();
@@ -6845,6 +6886,8 @@ const SERVIS = [
   'deployer-skins-spin.html', 'skins-spin-deploiement.js', 'skins-spin.js', 'spin-actif.js',
   /* 2026-11-19: BlockSlotsV3 (the slots paid through the TBLOCK payment router): the app module and its record (null = off) */
   'slots-v3-pay.js', 'slots-v3-deploiement.js',
+  /* 2026-11-20: the router rolls (BlockRollsV3): the app pays a roll through the router */
+  'rolls-v3-pay.js', 'rolls-v3-deploiement.js',
   /* 2026-11-12: the last step of the pack page, the hook payee moves its creator fee slot to the lock rewards (payee-slot.js) */
   'payee-slot.js',
   /* 2026-11-12: the pack page shows the six deployed steps without a wallet (record judged, code read on Base) */
@@ -8517,8 +8560,10 @@ function traiterRequete(req, res) {
             return etatJeuAgent({ tirage: t, wallet: a.wallet || null, rollsRecents: jeuRolls.slice(-10), pot });
           },
           tblock_plan_roll: avecBudget((a) => planRollAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, usdc: USDC_BASE, wallet: a.wallet, guess: a.guess ? lireGuessAgent(a.guess) : null,
-            rolls: a.rolls || '1', jourId: jourDe(Date.now()).id, rollPrice: BigInt((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).rollPrice || 0), passRolls: Number((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).passRolls || 0) })),
-          tblock_plan_settle: avecBudget((a) => planSettleAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, rollIds: a.rollIds })),
+            rolls: a.rolls || '1', jourId: jourDe(Date.now()).id, rollPrice: BigInt((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).rollPrice || 0), passRolls: Number((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).passRolls || 0),
+            /* 2026-11-20: the router rolls once served (rollsV3Servi), else the live BlockRolls (v3 null) */
+            v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null })),
+          tblock_plan_settle: avecBudget((a) => planSettleAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, rollIds: a.rollIds, v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null })),
           tblock_plan_task: avecBudget(async (a) => planTaskAgent({ contrat: MISSIONS_DEPLOIEMENT.adresse, block: a.block, reward: a.reward, maxDone: a.maxDone, hold: a.hold,
             cles: MISSIONS_DEPLOIEMENT.adresse ? await clesRails(a.block) : [], poolManager: V4_ADRESSES[8453].poolm })),
           /* 2026-11-19 (Phil): tblock_missions is removed from the MCP server (missions are gone) */
@@ -9388,9 +9433,19 @@ function traiterRequete(req, res) {
       regles: rgR ? { version: rgR.version, createur: rgR.createur, maxPrize: rgR.maxPrize, lu: rgR.lu } : null,
       bloc: contratRolls && Number.isSafeInteger(BLOCKROLLS_DEPLOIEMENT.bloc) ? BLOCKROLLS_DEPLOIEMENT.bloc : null,
       pot: contratRolls && potRollsSrv.brut !== null ? potRollsSrv.brut : null, potLu: contratRolls && potRollsSrv.lu ? new Date(potRollsSrv.lu).toISOString() : null };
+    /* 2026-11-20: BlockRollsV3 once SERVED (its record, read on chain: rollsV3Servi) — version 3: a roll is paid through the TBLOCK pay
+     *   router (its ROLL_PORT), a win is a SHARE of a TBLOCK pot (partsBps), settled within `fenetre` blocks. The week pass is never served
+     *   (prixPass / passRolls null: the app offers no pass). The live BlockRolls is then no longer offered; the keeper settles its last rolls. */
+    if (ROLLS_V3 && sondeRollsV3.etat === 'NON_LU') void sonderRollsV3Srv();
+    const v3R = rollsV3Servi();
+    if (v3R) void lirePotRollsV3Srv(v3R.contrat);
+    const rollsServi = !v3R ? rolls : { version: 3, contrat: v3R.contrat, bloc: v3R.bloc, routeur: v3R.routeur, rollPort: v3R.rollPort, tblock: v3R.tblock,
+      prixRoll: v3R.rollPrice, prixPass: null, passRolls: null, devBps: v3R.devBps, potShareBps: v3R.potShareBps, partsBps: { ...v3R.partsBps }, minScore: v3R.minScore,
+      fenetre: v3R.fenetre, prizes: null, regles: null,
+      pot: potRollsV3Srv.brut !== null ? potRollsV3Srv.brut : null, potLu: potRollsV3Srv.lu ? new Date(potRollsV3Srv.lu).toISOString() : null };
     /* 2026-10-23 DENIM : le temps de bloc MESURE (null tant qu il ne l est pas) — l app en tire les durees des fenetres et son rythme de relecture */
     void sParBlocSrv();
-    return ({ ok: true, mode: 'SHADOW', pot: 0, seuilVolumeUsd: SEUIL_VOLUME_JOUR_USD, veille, rolls, ticketpot: ticketpotJson(), ticketpotUnit: ticketpotJsonDe(POT_TP_UNIT), tempsDeBloc: tempsDeBlocServiJson(),
+    return ({ ok: true, mode: 'SHADOW', pot: 0, seuilVolumeUsd: SEUIL_VOLUME_JOUR_USD, veille, rolls: rollsServi, ticketpot: ticketpotJson(), ticketpotUnit: ticketpotJsonDe(POT_TP_UNIT), tempsDeBloc: tempsDeBlocServiJson(),
       apercu: apercuFace.hash ? { bloc: apercuFace.bloc, hash: apercuFace.hash, lu: new Date(apercuFace.lu).toISOString() } : null,
       jour: { id: j.id, debut: iso(j.debut), fin: iso(j.fin), tickets: tJ, racine: racine(tJ),
         wallets: Object.entries(etatJ).map(([adresse, w]) => ({ adresse, volumeUsd: w.usd, hashes: w.hashes, ticket: tJ.includes(adresse) })),
@@ -9898,6 +9953,8 @@ function traiterRequete(req, res) {
       slotsRegleur: regleurSlots.etat(),
       /* 2026-11-19: the BlockSlotsV3 probe (OFF without a record; OK = served) */
       slotsV3: { etat: sondeSlotsV3.etat, pourquoi: sondeSlotsV3.pourquoi, lu: sondeSlotsV3.lu, contrat: SPIN_V3 ? SPIN_V3.contrat : null },
+      /* 2026-11-20: the BlockRollsV3 probe (OFF without a record; OK = served) */
+      rollsV3: { etat: sondeRollsV3.etat, pourquoi: sondeRollsV3.pourquoi, lu: sondeRollsV3.lu, contrat: ROLLS_V3 ? ROLLS_V3.contrat : null },
       /* 2026-11-12 : le keeper des buybacks — OFF (et pourquoi) / ON / ARRETE, son adresse, ses compteurs ; jamais la cle */
       buybackKeeper: keeperBuyback.etat(),
       spinDevKeeper: keeperSpinDev.etat(),
