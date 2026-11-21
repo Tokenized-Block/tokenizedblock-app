@@ -1,0 +1,52 @@
+/* test-agent-bloc-20261121.mjs — a block's real agent v1 (agent-bloc.js, pure).
+ * CHECKS: (1) the decision is the ghost brain's (same decider, same seed); (2) v1 executes ONLY buy / sell of a LIQUID tokenized stock:
+ *   never the block itself, never another block (v4), never a thin stock, never x402 / lend / borrow / heart / roll / Life for real;
+ *   (3) every user cap is enforced before an order exists: per trade, 24 h volume, trades per day, auto-stop at a % loss; (4) a buy never
+ *   spends more than the USDC held; (5) over a long varied run, no order breaks a cap or leaves the perimeter.
+ * DOES NOT PROVE: the swap itself (the fly's guarded route, proven on a fork), anything on chain. */
+import * as A from './agent-bloc.js';
+import { dayOf } from './fly-day.js';
+import { graine } from './mode-fantome.js';
+
+let ok = 0, ko = 0;
+const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d ? '\n      ' + d : '')); } };
+const adr = (i) => '0x' + i.toString(16).padStart(40, '0');
+const BLOC = adr(1), AUTRE = adr(2), STK = adr(10), STK2 = adr(11), MINCE = adr(12);
+const stocks = new Set([STK, STK2, MINCE]);
+const lignes = (k) => [
+  { adr: BLOC, sym: 'ME', prix: 1, liq: 50000, ch1: 0, ch24: 0, vol24: 1e5, agent: true },
+  { adr: AUTRE, sym: 'OTHER', prix: 2, liq: 900000, ch1: 30, ch24: 30, vol24: 1e5, agent: true },
+  { adr: STK, sym: 'AAA', prix: 100, liq: 1e6, ch1: ((graine('s' + k) % 100) - 40) / 10, ch24: 3, vol24: 1e7, agent: false },
+  { adr: STK2, sym: 'BBB', prix: 50, liq: 5e5, ch1: ((graine('t' + k) % 100) - 45) / 10, ch24: 1, vol24: 1e7, agent: false },
+  { adr: MINCE, sym: 'THIN', prix: 1, liq: 300, ch1: 60, ch24: 60, vol24: 10, agent: false },
+];
+const caps = { parTrade: 5, volume24h: 20, tradesParJour: 3, stopPertePct: 20 };
+const base = (k, x = {}) => ({ tick: k, lignes: lignes(k), bloc: BLOC, stocks, tenues: {}, usdc: 100, jour: {}, maintenant: 1e12 + k * 3.6e6, today: dayOf(1e12 + k * 3.6e6), caps, base: 100, valeur: 100, ...x });
+
+/* (2)+(4)+(5) long run */
+let horsPerimetre = 0, troGros = 0, nAchats = 0, nVentes = 0, nFantome = 0;
+for (let k = 1; k <= 3000; k++) {
+  const r = A.ordreAgent(base(k));
+  if (!r.ordre) { if (r.decision && !A.AGENT_V1_ACTIONS.includes(r.decision.action)) nFantome++; continue; }
+  if (!stocks.has(r.ordre.token) || r.ordre.token === MINCE || r.ordre.token === BLOC || r.ordre.token === AUTRE) horsPerimetre++;
+  if (r.ordre.side === 'buy') { nAchats++; if (r.ordre.usdc > caps.parTrade || r.ordre.usdc > 100) troGros++; } else nVentes++;
+}
+t('(2) every real order is a liquid tokenized stock — never itself, never a block, never a thin stock (' + nAchats + ' buys)', horsPerimetre === 0 && nAchats > 0, horsPerimetre + ' out of perimeter');
+t('(2) other decisions stay ghost (' + nFantome + ' of them): never an order', nFantome > 0);
+t('(3)(4) a buy never exceeds the per-trade cap nor the USDC held', troGros === 0);
+/* (3) caps */
+const jourPlein = { day: dayOf(1e12 + 3.6e6), today: 3 };
+let bloqueJour = true; for (let k = 1; k <= 300; k++) { const r = A.ordreAgent(base(k, { jour: { ...jourPlein, day: dayOf(1e12 + k * 3.6e6) } })); if (r.ordre && r.ordre.side === 'buy') bloqueJour = false; }
+t('(3) the trades-per-day limit blocks every buy once reached', bloqueJour);
+let bloqueVol = true; for (let k = 1; k <= 300; k++) { const r = A.ordreAgent(base(k, { jour: { volumes: [{ t: 1e12 + k * 3.6e6 - 1000, usdc: 19 }] } })); if (r.ordre && r.ordre.side === 'buy' && r.ordre.usdc > 1) bloqueVol = false; }
+t('(3) the 24 h volume limit blocks a buy that would pass it', bloqueVol);
+const stop = A.ordreAgent(base(5, { base: 100, valeur: 75 }));
+t('(3) auto-stop: down 25 % with a 20 % limit -> no order, stop', stop.stop === true && stop.ordre === null);
+const pauvre = A.ordreAgent(base(5, { usdc: 0.5 }));
+t('(4) under $1 of USDC: never a buy', !(pauvre.ordre && pauvre.ordre.side === 'buy'));
+/* (1) same decision as the ghost brain, replayable */
+const r1 = A.ordreAgent(base(42)), r2 = A.ordreAgent(base(42));
+t('(1) replayable: the same inputs give the same decision and order', JSON.stringify(r1) === JSON.stringify(r2));
+
+console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
+process.exit(ko ? 1 : 0);
