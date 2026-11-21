@@ -2089,8 +2089,18 @@ details[open] > summary::before{transform:rotate(90deg)}
 .creaHeros.compacte .creaBoutonsHeros{margin:0;flex:0 0 auto}
 .creaHeros.compacte .creaBoutonsHeros .bouton{padding:7px 12px;font-size:12px}
 .creaScene,.creaHeros .creaArt,.creaHeros .creaNom{transition:width .18s ease,height .18s ease,font-size .18s ease}
-/* 2026-11-21: the compact switch is measured and applied without the size easing (an eased height read mid-way left the page jumping) */
-.creaHeros.sansAnim,.creaHeros.sansAnim *{transition:none!important}
+/* 2026-11-21: the hero never folds in place any more — a separate bar fades in at the top (no layout change, nothing jumps) */
+.creaMini{position:fixed;top:0;left:50%;translate:-50% 0;width:min(760px,calc(100vw - 24px));z-index:30;display:flex;gap:10px;align-items:center;
+  padding:8px 12px;background:rgb(var(--fond2Rgb) / .96);border:1px solid rgb(var(--accentRgb) / .35);border-top:0;border-radius:0 0 16px 16px;
+  box-shadow:0 8px 24px rgb(0 0 0 / .4);opacity:0;pointer-events:none;transition:opacity .2s ease}
+.creaMini.on{opacity:1;pointer-events:auto}
+.creaMiniArt{width:44px;height:48px;flex:0 0 auto}
+.creaMiniArt svg,.creaMiniArt img{width:100%;height:100%}
+.creaMiniNom{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.creaMiniPrix{font-size:12px;white-space:nowrap}
+.creaMini .bouton{width:auto;margin:0;padding:7px 12px;font-size:12px;flex:0 0 auto}
+@media (max-width:600px){.creaMiniPrix{display:none}}
+@media (prefers-reduced-motion:reduce){.creaMini{transition:none}}
 .creaBoutonsHeros{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
 .creaBoutonsHeros .bouton{width:auto;padding:10px 16px;margin:0}
 /* les styles : une rangee de vrais apercus, jamais une liste de mots */
@@ -2182,7 +2192,9 @@ details[open] > summary::before{transform:rotate(90deg)}
 @media (prefers-reduced-motion:reduce){#tbTour .tbTourTrou,#tbTour .tbTourCarte{transition:none}}
 #tbTour .tbTourBoutons .bouton{width:auto;flex:0 0 auto;margin:0}
 /* measured 2026-11-21: .bouton is full width (1009 px at 1024): the pill is sized by its text, never wider than the screen */
-.tbNext{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;border-radius:999px;padding:9px 16px;font-weight:600;box-shadow:0 6px 22px rgb(0 0 0 / .4);white-space:nowrap;width:auto;max-width:calc(100vw - 32px);margin:0}
+/* 2026-11-21 (Phil: "the Connect wallet button jumps"): centred with `translate`, NOT `transform` — .bouton:active sets transform
+ *   (scale / translateY), which replaced the translateX(-50%) and threw the pill half its width aside on each press */
+.tbNext{position:fixed;left:50%;translate:-50% 0;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;border-radius:999px;padding:9px 16px;font-weight:600;box-shadow:0 6px 22px rgb(0 0 0 / .4);white-space:nowrap;width:auto;max-width:calc(100vw - 32px);margin:0}
 </style>
 </head>
 <body class="surMap">
@@ -2418,6 +2430,16 @@ details[open] > summary::before{transform:rotate(90deg)}
         <button class="bouton sec" id="cHasard" type="button">🎲 Surprise me</button>
         <button class="bouton sec" id="cManuel" type="button" aria-expanded="false">🎛 Manual settings</button>
       </div>
+    </div>
+    <!-- 2026-11-21 (Phil, tested with the wheel in Chrome: the hero folded IN PLACE and left a blank gap — "the block jumps"): the hero no
+         longer changes; this SEPARATE bar fades in at the top once the hero has scrolled away (nothing in the page moves). Its face,
+         name and price are copied from the hero when it shows; its buttons press the hero's own. -->
+    <div class="creaMini" id="creaMini" aria-hidden="true">
+      <div class="creaMiniArt" id="creaMiniArt"></div>
+      <b class="creaMiniNom" id="creaMiniNom">Your block</b>
+      <span class="creaMiniPrix" id="creaMiniPrix"></span>
+      <button class="bouton sec" type="button" data-mini="cHasard" tabindex="-1">🎲 Surprise me</button>
+      <button class="bouton sec" type="button" data-mini="cManuel" tabindex="-1">🎛 Manual settings</button>
     </div>
 
     <!-- tip 0032 — REFONTE CREATE (Phil 2026-09-17 : « retravailler l onglet creation »). Un choix clair en haut
@@ -3943,7 +3965,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game603" hidden>Build <code>20261109-game603</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game604" hidden>Build <code>20261109-game604</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -29974,29 +29996,34 @@ $('#cManuel').addEventListener('click', () => {
  *   compact hero is much shorter, so toggling it pulled everything below up by the difference — and that shift moved scrollY back across
  *   the threshold (it flickered). Now the full height is KEPT in the flow (a bottom margin = full - compact) and the threshold has two
  *   edges (compact past 160 px, full again under 100 px). */
+/* 2026-11-21 (second fix, tested with the wheel in Chrome): the first one kept the layout still but the hero folded in place and left a
+ *   blank gap the size of the big preview — it still looked like a jump. Now the hero NEVER changes: it scrolls away like any card, and
+ *   the separate #creaMini bar fades in at the top once the hero's bottom is above the screen (and out when it comes back). */
 function majHeroCompact() {
-  const h = document.querySelector('.creaHeros');
-  if (!h) return;
+  const h = document.querySelector('.creaHeros'), mini = document.getElementById('creaMini');
+  if (!h || !mini) return;
   const v = document.querySelector('#v-creer');
-  if (!v || v.hidden) return;
-  const y = window.scrollY || document.documentElement.scrollTop || 0;
-  const deja = h.classList.contains('compacte');
-  const veut = deja ? y > 100 : y > 160;
-  if (veut === deja) return;
-  h.classList.add('sansAnim');
-  if (veut) {
-    const pleine = h.offsetHeight, marge0 = parseFloat(getComputedStyle(h).marginBottom) || 0;
-    h.classList.add('compacte');
-    const compacte = h.offsetHeight;
-    h.style.marginBottom = (marge0 + Math.max(0, pleine - compacte)) + 'px';
-  } else {
-    h.classList.remove('compacte');
-    h.style.marginBottom = '';
+  const ongletVu = !!v && !v.hidden && v.classList.contains('on');
+  const on = ongletVu && h.getBoundingClientRect().bottom < 24;
+  if (on && !mini.classList.contains('on')) {
+    const art = document.getElementById('cArt'), nom = document.getElementById('cApercuNom'), prix = h.querySelector('.creaPrix');
+    document.getElementById('creaMiniArt').innerHTML = art ? art.innerHTML : '';
+    document.getElementById('creaMiniNom').textContent = nom ? nom.textContent : 'Your block';
+    document.getElementById('creaMiniPrix').innerHTML = prix ? prix.innerHTML : '';
   }
-  void h.offsetHeight; /* the new sizes are laid out before the easing comes back */
-  h.classList.remove('sansAnim');
+  mini.classList.toggle('on', on);
+  mini.setAttribute('aria-hidden', on ? 'false' : 'true');
+  for (const b of mini.querySelectorAll('button')) b.tabIndex = on ? 0 : -1;
 }
 window.addEventListener('scroll', majHeroCompact, { passive: true });
+/* leaving the tab hides the bar (the tab switch does not scroll) */
+{ const nav = document.querySelector('.navIn'); if (nav) nav.addEventListener('click', () => setTimeout(majHeroCompact, 50)); }
+document.addEventListener('click', (ev) => {
+  const b = ev.target && ev.target.closest && ev.target.closest('#creaMini [data-mini]'); if (!b) return;
+  const orig = document.getElementById(b.getAttribute('data-mini')); if (orig) orig.click();
+  /* Surprise me changes the face: the bar copies it again */
+  setTimeout(() => { const m = document.getElementById('creaMini'); if (m && m.classList.contains('on')) { m.classList.remove('on'); majHeroCompact(); } }, 80);
+});
 $('#cManuel').textContent = $('#cReglagesDetail') && $('#cReglagesDetail').open ? '🎛 Hide settings' : '🎛 Manual settings';
 if ($('#cManuel')) $('#cManuel').setAttribute('aria-expanded', $('#cReglagesDetail') && $('#cReglagesDetail').open ? 'true' : 'false');
 $('#cStyle') && $('#cStyle').addEventListener('change', (e) => {
