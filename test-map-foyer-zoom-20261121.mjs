@@ -63,6 +63,19 @@ const avant = loin(A);
 for (let i = 0; i < 6; i++) { ecouteurs.wheel(evt({ deltaY: 300 })); frames(4); }
 t('(6) RED WITNESS: without the follow, zooming moves A off the middle (> 20 px) — the bug is real', loin(A) - avant > 20, 'moved ' + (loin(A) - avant).toFixed(1));
 
+/* (8) measured on the live site 2026-11-21 (173 blocks): a zoom DURING the flight went forward, and a slow frame rate dragged the
+ *   flight (405 -> 258 px in 3 s). At 10 frames/s, zooming right after the click: A is at the middle within 1.5 s and drawn bigger. */
+{
+  A.wx = -350; A.wy = 250; A.wz = -100;
+  moteur.centrerSur(A);
+  const lent = (n) => { for (let i = 0; i < n; i++) { now += 100; moteur.image(now); } };
+  lent(1);
+  const kAvant = A.k, ecartDepart = loin(A);
+  for (let i = 0; i < 5; i++) { ecouteurs.wheel(evt({ deltaY: -300 })); lent(1); }
+  lent(9);
+  t('(8) zoom during the flight, at 10 frames/s: A at the middle within 1.5 s (< 6 px)', loin(A) < 6, 'start ' + ecartDepart.toFixed(0) + ' px, now ' + loin(A).toFixed(1));
+  t('(8) and the zoom went onto A (drawn bigger)', A.k > kAvant * 1.2, 'k ' + kAvant + ' -> ' + A.k);
+}
 moteur.centrerSur(A); frames(60);
 t('(7) select again: followed', moteur.foyerActuel() === A);
 moteur.vueDeDepart(true);

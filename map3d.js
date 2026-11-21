@@ -302,7 +302,7 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
 
   /** keep `foyer` at the visible middle: the same aim as vers(), at the CURRENT distance; never closer than the hiding plane (the map
    *  hides a block nearer than 0.12 S), so zooming in stops on the block instead of passing through it. A block gone (not finite): released. */
-  function suivreFoyer(L, H) {
+  function suivreFoyer(L, H, k = 1) {
     const h = foyer;
     if (!Number.isFinite(h.wx) || !Number.isFinite(h.wy) || !Number.isFinite(h.wz)) { foyer = null; return; }
     const [x1, y2, z2] = tourner(h.wx, h.wy, h.wz);
@@ -312,7 +312,7 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
     if (!Number.isFinite(zc) || zc <= 0) return;
     const cx = L >= 700 ? (L - 380) / 2 : L / 2, cy = L >= 700 ? H / 2 : H * 0.28;
     const ox = cx - L / 2 - x1 * fo / zc, oy = cy - H / 2 - y2 * fo / zc;
-    if (Number.isFinite(ox) && Number.isFinite(oy)) { cam.ox = ox; cam.oy = oy; }
+    if (Number.isFinite(ox) && Number.isFinite(oy)) { cam.ox += (ox - cam.ox) * k; cam.oy += (oy - cam.oy) * k; }
   }
   function lien(de, a, couleur) {
     if (!de || !a || de === a) return;
@@ -378,15 +378,21 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
       for (const p of pointsWallet.values()) { p.point[0] *= f; p.point[1] *= f; p.point[2] *= f; }
     }
     if (cam.auto && !cam.cible) cam.yaw += ROT_AUTO;
+    /* 2026-11-21 (measured on the live site, 173 blocks: the flight in closed 405 -> 258 px in 3 s): the easing is per SECOND, not per
+     *   frame (a slow frame rate no longer drags the flight), and with a selected block the flight moves yaw / pitch / dist only — the
+     *   offset is aimed by suivreFoyer at the CURRENT distance, so a zoom during the flight already goes onto the block. */
+    const q = dt > 0 ? 1 - Math.pow(0.86, dt * 60) : 0.14;
     if (cam.cible) {
-      const c = cam.cible, q = 0.14;
-      for (const key of ['yaw', 'pitch', 'dist', 'ox', 'oy']) cam[key] += (c[key] - cam[key]) * q;
-      if (Math.abs(c.dist - cam.dist) < 1 && Math.abs(c.ox - cam.ox) < 0.5 && Math.abs(c.oy - cam.oy) < 0.5 && Math.abs(c.yaw - cam.yaw) < 0.001) {
-        Object.assign(cam, c); cam.cible = null;
+      const c = cam.cible;
+      for (const key of foyer ? ['yaw', 'pitch', 'dist'] : ['yaw', 'pitch', 'dist', 'ox', 'oy']) cam[key] += (c[key] - cam[key]) * q;
+      const posee = foyer || (Math.abs(c.ox - cam.ox) < 0.5 && Math.abs(c.oy - cam.oy) < 0.5);
+      if (Math.abs(c.dist - cam.dist) < 1 && posee && Math.abs(c.yaw - cam.yaw) < 0.001 && Math.abs(c.pitch - cam.pitch) < 0.001) {
+        cam.yaw = c.yaw; cam.pitch = c.pitch; cam.dist = c.dist; if (!foyer) { cam.ox = c.ox; cam.oy = c.oy; }
+        cam.cible = null;
       }
     }
-    /* the selected block stays at the visible middle (after the flight in): zoom onto it, rotate around it, follow its drift */
-    if (foyer && !cam.cible) suivreFoyer(L, H);
+    /* the selected block stays at the visible middle: eased in during the flight, then held — zoom onto it, rotate around it, follow its drift */
+    if (foyer) suivreFoyer(L, H, cam.cible ? q : 1);
     const tf = foyer ? String(foyer.adr || '?') : '';
     if (map.dataset.foyer !== tf) map.dataset.foyer = tf;
     const f = focale(L, H), R = Math.hypot(SX, SY, SZ);
