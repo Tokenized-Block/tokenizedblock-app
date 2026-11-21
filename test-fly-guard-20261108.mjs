@@ -47,7 +47,7 @@ async function banc(dir) {
   const w = (a) => a.slice(2).toLowerCase().padStart(64, '0'), u = (x) => BigInt(x).toString(16).padStart(64, '0');
   ok(chk([{ to: USDC_BASE, data: '0x095ea7b3' + w(thief) + u(A), value: '0x0' }]) !== null, 'approve to a stranger refused');
   ok(chk([{ to: USDC_BASE, data: '0x095ea7b3' + w(ROUTEUR_AERO_NOUVEAU) + u(A + 1n), value: '0x0' }]) !== null, 'approve above the amount refused');
-  ok(chk([{ to: NV, data: '0x095ea7b3' + w(ROUTEUR_AERO_NOUVEAU) + u(A), value: '0x0' }]) !== null, 'approve on the token NOT paid refused');
+  ok(/not on the token paid/.test((chk([{ to: NV, data: '0x095ea7b3' + w(ROUTEUR_AERO_NOUVEAU) + u(A), value: '0x0' }]) || {}).why || ''), 'approve on the token NOT paid refused, for that reason');
   ok(chk([{ to: USDC_BASE, data: '0xa9059cbb' + w(thief) + u(1), value: '0x0' }]) !== null, 'a transfer to a stranger refused, even of 1 unit');
   ok(chk([{ to: USDC_BASE, data: '0xa9059cbb' + w(FEE_WALLET) + u(A / 100n), value: '0x0' }]) === null && chk([{ to: USDC_BASE, data: '0xa9059cbb' + w(FEE_WALLET) + u(A / 100n + 1n), value: '0x0' }]) !== null, 'the fee transfer: 1% allowed, one unit more refused');
   const p2 = (tok, sp, amt, exp) => ({ to: PERMIT2, data: '0x87517c45' + w(tok) + w(sp) + u(amt) + u(exp), value: '0x0' });
@@ -60,6 +60,25 @@ async function banc(dir) {
   ok(noFly.etat === 'PRET' && /does not pay the fly/.test((chk([{ to: noFly.to, data: noFly.data, value: '0x0' }]) || {}).why || ''), 'a swap paying a KNOWN address that is not the fly (another router) is refused');
   ok(/not readable/.test((chk([{ to: sw.to, data: sw.data.slice(0, 200), value: '0x0' }]) || {}).why || ''), 'a truncated multicall is refused, not half-read');
   ok(chk(buy, { fly: thief }) !== null, 'the guard is bound to THIS fly: the plan built for another account is refused');
+  /* 2026-11-22 — the block agent's TBLOCK leg (wtCOIN -> TBLOCK on Uniswap v4), REAL calldata from tblock-route.js; the fly passes
+   *   none of the new options and stays fail-closed */
+  {
+    const { calldataSwapTblock, TBLOCK_KEY } = await imp('tblock-route.js');
+    const { WTCOIN, TBLOCK_POOL } = await imp('tblock-hold.js');
+    const TB = lc(TBLOCK_POOL.currency1), WT = lc(WTCOIN), HOOK = lc(TBLOCK_KEY.hooks), P2 = lc(PERMIT2), UR = lc(ROUTEUR_UNIVERSEL[8453]);
+    const M = 19_000_000_000_000_000n;
+    const v4 = calldataSwapTblock({ entree: WT, montant: M, min: 1n, deadline: now + 600 });
+    const agent = { known: { ...K, extras: [HOOK, WT], pivots: { [WT]: M.toString() }, v4TakeAll: true } };
+    const leg = [{ to: WT, data: '0x095ea7b3' + w(P2) + u(M), value: '0x0' }, p2(WT, UR, M, now + 3600), { to: v4.to, data: v4.data, value: '0x0' }];
+    const chkA = (calls, o = agent) => G.checkPlanCalls({ calls, fly, pay: USDC_BASE, receive: TB, amount: A, nowSec: now, ...o });
+    ok(G.v4PaieLAppelant(v4.data) === true, 'a real TBLOCK v4 swap (SETTLE_ALL + TAKE_ALL) is read as paying its signer');
+    ok(chkA(leg) === null, 'the agent: pivot approve + Permit2 + v4 TAKE_ALL swap, within the pivot bound, allowed');
+    ok(chkA(leg, {}) !== null, 'the fly (no options): the same leg refused');
+    ok(chkA(leg, { known: { ...agent.known, v4TakeAll: false } }) !== null, 'without v4TakeAll: the v4 swap naming no recipient is refused');
+    ok(chkA([{ to: WT, data: '0x095ea7b3' + w(P2) + u(M + 1n), value: '0x0' }]) !== null && chkA([p2(WT, UR, M + 1n, now + 60)]) !== null, 'pivot approve / Permit2 one unit above its bound: refused');
+    const i = v4.data.indexOf('060c0f');
+    ok(i > 0 && G.v4PaieLAppelant(v4.data.slice(0, i) + '060c0e' + v4.data.slice(i + 6)) === false, 'TAKE (which names a recipient) instead of TAKE_ALL: not read as paying the signer');
+  }
   return n;
 }
 
@@ -69,8 +88,12 @@ const MUTANTS = [
   ['adresses inconnues tolerees', (s) => s.replace("for (const a of found) if (!allowed.has(a)) return no(", "for (const a of found) if (false) return no(")],
   ['multicall non parcouru', (s) => s.replace('const nest = NESTED[sel];', 'const nest = null;')],
   ['elements lus sans leur selecteur', (s) => s.replace("addressesIn(nest.selector ? '0x' + body : '0x00000000' + body, depth + 1)", "addressesIn('0x00000000' + body, depth + 1)")],
-  ['destinataire non exige', (s) => s.replace("if (!found.has(F)) return no('the swap does not pay the fly itself');", '')],
-  ['approve sans plafond', (s) => s.replace("if (word(d, 1) > A) return no('approves more than the amount paid');", '')],
+  ['destinataire non exige', (s) => s.replace("if (!found.has(F) && !(known.v4TakeAll === true && v4PaieLAppelant(d))) return no('the swap does not pay the fly itself');", '')],
+  ['approve sans plafond', (s) => s.replace("if (word(d, 1) > borne(to)) return no('approves more than the amount paid');", '')],
+  ['v4 lu sans decodage', (s) => s.replace("if (h.slice(0, 8) !== '3593564c') return false;", "return true;")],
+  ['v4TakeAll ignore', (s) => s.replace("known.v4TakeAll === true && v4PaieLAppelant(d)", "v4PaieLAppelant(d)")],
+  ['TAKE accepte comme TAKE_ALL', (s) => s.replace("if (!['06', '0c', '0f'].includes(acts.slice(i, i + 2))) return false;", "").replace("!/^(06|0c|0f)+$/.test(acts) || ", "")],
+  ['pivot sans plafond', (s) => s.replace("if (word(d, 2) > borne(addrAt(d, 0))) return no('Permit2 approval above the amount paid');", '')],
   ['approve a tout spender', (s) => s.replace("if (!routers.has(addrAt(d, 0)) && addrAt(d, 0) !== lc(known.permit2)) return no(", "if (false) return no(")],
   ['transfer a tout le monde', (s) => s.replace("|| addrAt(d, 0) !== lc(known.feeWallet)) return no(", ") return no(")],
   ['frais sans plafond', (s) => s.replace("if (word(d, 1) * 10000n > A * MAX_FEE_BPS) return no('a fee above 1% of the amount paid');", '')],
@@ -78,7 +101,7 @@ const MUTANTS = [
   ['ETH accepte', (s) => s.replace("if (v !== 0n) return no('ETH attached');", '')],
   ['tout contrat', (s) => s.replace("if (!routers.has(to)) return no('a call to an unknown contract ' + to);", '')],
   ['plan vide signe', (s) => s.replace("if (!Array.isArray(calls) || !calls.length) return { index: -1, why: 'no call to sign' };", "if (!Array.isArray(calls)) return { index: -1, why: 'no call to sign' };")],
-  ['approve sur un autre jeton', (s) => s.replace("if (to !== P || d.length !== 138) return no('an approve that is not on the token paid');", "if (d.length !== 138) return no('an approve that is not on the token paid');")],
+  ['approve sur un autre jeton', (s) => s.replace("if (borne(to) === null || d.length !== 138) return no('an approve that is not on the token paid');", "if (d.length !== 138) return no('an approve that is not on the token paid');")],
 ];
 let tues = 0;
 const source = readFileSync(join(ICI, 'fly-guard.js'), 'utf8');

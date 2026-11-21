@@ -81,7 +81,21 @@ function sauver() {
     for (const k of cles) if (CACHES_RECONSTRUCTIBLES.includes(k) || /^tb-rpc-essai-/.test(String(k))) { localStorage.removeItem(k); liberes.push(k); }
   } catch (_) { /* storage unreadable */ }
   try { const ok = ecrire(); if (ok && liberes.length) note('this site\'s storage was full: the app\'s rebuildable caches (' + liberes.join(', ') + ') were cleared to keep the agent\'s wallet'); return ok; }
-  catch (e) { st.dernierRefus = String((e && e.name) || 'Error') + ': ' + String((e && e.message) || e).slice(0, 100); return false; }
+  catch (e) { st.dernierRefus = String((e && e.name) || 'Error') + ': ' + String((e && e.message) || e).slice(0, 100) + occupation(); return false; }
+}
+/* 2026-11-22 (Phil: "what do we have too much of?"): a static audit could not explain a full storage (worst case ~0.8-1.5 M chars of
+ *   ~5 MB); on a failure the page SAYS what takes the room, by key prefix (names and sizes only, never a value) */
+function occupation() {
+  try {
+    const par = new Map(); let tout = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = String(localStorage.key(i)), n = k.length + String(localStorage.getItem(k) || '').length; tout += n;
+      const pre = k.replace(/0x[0-9a-fA-F]{40}.*$/, '<adr>').replace(/-v?\d+$/, '').slice(0, 40);
+      par.set(pre, (par.get(pre) || 0) + n);
+    }
+    const top = [...par].sort((x, y) => y[1] - x[1]).slice(0, 4).map(([k, n]) => k + ' ' + Math.round(n / 1000) + 'k');
+    return ' — this site stores ' + Math.round(tout / 1000) + 'k characters; most: ' + top.join(', ');
+  } catch (_) { return ''; }
 }
 /* [M2] a Stop pressed in another tab is obeyed (the stored state is read again), but a Stop kept in memory here wins over storage */
 function relire() { const x = charger(); if (x && st.s && x.key === st.s.key) st.s = x; if (st.s && st.stopMemoire) st.s.running = false; return st.s; }
@@ -147,15 +161,17 @@ async function marche() {
 
 /* ── 1 · connect ── */
 const eth = () => window.ethereum || null;
+/* review: on the picker, step 1 is hidden — the connection's message goes to the picker's note instead */
+const sayConnexion = (t) => say($('picker').hidden ? 'liveState' : 'pickerNote', t);
 async function connecter() {
-  if (!eth()) { say('liveState', 'No browser wallet found on this page (install one, or open the page inside your wallet).'); return; }
+  if (!eth()) { sayConnexion('No browser wallet found on this page (install one, or open the page inside your wallet).'); return; }
   try {
     const accs = await eth().request({ method: 'eth_requestAccounts' });
     const chain = String(await eth().request({ method: 'eth_chainId' })).toLowerCase();
-    if (chain !== '0x2105') { say('liveState', 'Your wallet is not on Base (chain ' + chain + '). Switch to Base and connect again.'); return; }
+    if (chain !== '0x2105') { sayConnexion('Your wallet is not on Base (chain ' + chain + '). Switch to Base and connect again.'); return; }
     st.account = String(accs[0] || '').toLowerCase();
-    say('liveState', 'Connected: ' + displayShort(st.account) + ' on Base.');
-  } catch (e) { say('liveState', 'Connection refused: ' + String((e && e.message) || e).slice(0, 120)); }
+    sayConnexion('Connected: ' + displayShort(st.account) + ' on Base.');
+  } catch (e) { sayConnexion('Connection refused: ' + String((e && e.message) || e).slice(0, 120)); }
 }
 
 /* ── 2 · create ── */
@@ -246,11 +262,18 @@ const avecVerrou = (fn, bloquant = false) => (navigator.locks ? navigator.locks.
 
 /* [L4] [M6] the agent's own checks on a plan, on top of fly-guard: fee exactly 0 means NO fee transfer and NO fee wallet anywhere;
  *   the minimum received must be worth at least (100 - PERTE_MAX_PCT) % of what is paid, at the market price read this hour */
-function refusPlan(p, { side, montant, prix, jeton }) {
+function refusPlan(p, { side, montant, prix, jeton, tblock = false }) {
   const fee = String(KNOWN.feeWallet).toLowerCase().slice(2);
+  let frais = 0;
   for (const c of p.aSigner || []) {
     const d = String(c.data || '').toLowerCase();
-    if (d.startsWith('0xa9059cbb')) return 'a transfer in a trade plan (the agent\'s trades carry no fee)';
+    if (d.startsWith('0xa9059cbb')) {
+      /* the TBLOCK route only: its one interface-fee transfer, on USDC, to the fee wallet, at most FRAIS_TBLOCK_BPS */
+      const ok = tblock && String(c.to).toLowerCase() === USDC_BASE.toLowerCase() && d.length === 138 && d.slice(34, 74) === fee
+        && BigInt('0x' + d.slice(74)) * 10000n <= BigInt(montant) * BigInt(FRAIS_TBLOCK_BPS) && ++frais === 1;
+      if (!ok) return 'a transfer in a trade plan (only the TBLOCK route\'s one 0.1 % app fee is accepted)';
+      continue;
+    }
     if (d.includes(fee)) return 'the app\'s fee wallet appears in a trade the agent pays no fee on';
   }
   const auMoins = String((p.resume && p.resume.recoitAuMoins) || '');
@@ -266,9 +289,22 @@ function refusPlan(p, { side, montant, prix, jeton }) {
 }
 /* TBLOCK's USD price, read by the server in its pool (the same source as the price top right of the app); null when not read */
 async function prixTblock() {
-  try { const h = await fetch('/api/tblock/hold', { cache: 'no-store', signal: AbortSignal.timeout(20000) }).then((x) => x.json()); const u = h && h.ok ? Number(h.priceNow) : NaN; return Number.isFinite(u) && u > 0 ? u : null; }
-  catch (_) { return null; }
+  try {
+    const h = await fetch('/api/tblock/hold', { cache: 'no-store', signal: AbortSignal.timeout(20000) }).then((x) => x.json());
+    const u = h && h.ok ? Number(h.priceNow) : NaN, w = h && h.ok ? Number(h.wtcoinUsd) : NaN;
+    /* both prices or none: the wtCOIN price bounds the pivot approval of the TBLOCK route */
+    return Number.isFinite(u) && u > 0 && Number.isFinite(w) && w > 0 ? { usd: u, wtcoinUsd: w } : null;
+  } catch (_) { return null; }
 }
+/* 2026-11-22 (review): the TBLOCK route (USDC -> wtCOIN on Aerodrome -> TBLOCK on Uniswap v4) needs, on top of the extras: an approval
+ *   of the pivot wtCOIN bounded by the market (amount paid / wtCOIN price, +5 %), and a v4 swap that pays the signer (TAKE_ALL only,
+ *   decoded by fly-guard v4PaieLAppelant). The app's 0.1 % interface fee stays on this route (the server keeps it for everyone below
+ *   $15 of TBLOCK held; dropping it is a revenue decision, not the agent's): exactly ONE transfer, on USDC, to the fee wallet, at most
+ *   FRAIS_TBLOCK_BPS of the amount paid. */
+const FRAIS_TBLOCK_BPS = 10;
+const garde = (ordre, montant, pTb) => (ordre.tblock && pTb
+  ? { ...KNOWN, extras: EXTRAS, pivots: { [WTCOIN]: BigInt(Math.ceil(Number(montant) / 1e6 / pTb.wtcoinUsd * 1.05 * 1e18)).toString() }, v4TakeAll: true }
+  : { ...KNOWN, extras: EXTRAS });
 
 /* ── 4 · one hour, one decision ── */
 async function heure() {
@@ -277,7 +313,7 @@ async function heure() {
   const tick = Math.floor(Date.now() / 3600000);
   if (st.s.dernierTick === tick) return; /* one decision per hour, kept across reloads */
   st.busy = true;
-  let parti = false;
+  let parti = false, essaiTb = false;
   try {
     const fait = await avecVerrou(async () => {
       const { lignes, achetables, blocsAchetables } = await marche();
@@ -286,11 +322,12 @@ async function heure() {
        *   they do) */
       const stocks = new Set([...[...st.stocks].filter((a) => achetables.has(a)), ...blocsAchetables]);
       const prix = Object.fromEntries(lignes.map((l) => [l.adr, l.prix]));
-      const pTb = await prixTblock(); if (pTb) prix[TBLOCK] = pTb;
+      const pTb = await prixTblock(); if (pTb) prix[TBLOCK] = pTb.usd;
       /* what it holds, read on chain: USDC, and each token it traded (TBLOCK included: valued, never sold in v1) */
       const a = await compte();
       const tenues = {}; let valeur = Number(BigInt(a.usdc)) / 1e6, sansPrix = false, qTb = 0;
-      for (const tok of st.s.traded.slice(0, 12)) {
+      /* review: TBLOCK is always read (first), then the traded tokens — a late TBLOCK never falls past the cap */
+      for (const tok of [...new Set([...(st.s.traded.includes(TBLOCK) ? [TBLOCK] : []), ...st.s.traded])].slice(0, 13)) {
         const t = await compte(tok); const q = t.stock ? Number(BigInt(t.stock)) / 10 ** decimalesDe(tok) : 0;
         if (tok === TBLOCK) qTb = q;
         if (q > 0) { if (tok !== TBLOCK) tenues[tok] = q; if (prix[tok] > 0) valeur += q * prix[tok]; else sansPrix = true; }
@@ -302,8 +339,12 @@ async function heure() {
       if (!(st.s.baseUsd > 0) && Number.isFinite(valeur)) { st.s.baseUsd = valeur; if (!sauverOuArreter('base value')) return; }
       const today = dayOf(), maintenant = Date.now();
       const r = ordreAgent({ tick, lignes, bloc: BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
-        tblock: pTb ? TBLOCK : null /* no TBLOCK price read: no TBLOCK buy this hour (its minimum received could not be checked) */, aConvertir: Number(st.s.aConvertir) || 0 });
-      st.s.dernierTick = tick; if (!sauverOuArreter('the hour')) return;
+        tblock: pTb ? TBLOCK : null /* no TBLOCK price read: no TBLOCK buy this hour (its minimum received could not be checked) */,
+        /* review (liveness): a TBLOCK attempt that did not go through pauses TBLOCK for 6 hours — the brain decides meanwhile */
+        aConvertir: Number(st.s.tblockPause) > tick ? 0 : Number(st.s.aConvertir) || 0 });
+      st.s.dernierTick = tick;
+      if (r.ordre && r.ordre.tblock) { essaiTb = true; st.s.tblockPause = tick + 6; /* cleared when the buy is done */ }
+      if (!sauverOuArreter('the hour')) return;
       if (r.stop) { st.s.running = false; st.s.stopPerte = { at: maintenant, valeur }; sauver(); note({ b: 'auto-stop' }, ': ' + r.pourquoi); return; }
       if (!r.ordre) { note('hour ' + tick + ': ' + r.pourquoi + (sansPrix ? ' (a held stock has no price this hour: no loss check)' : '')); return; }
       const sym = st.syms[r.ordre.token] || displayShort(r.ordre.token);
@@ -316,18 +357,19 @@ async function heure() {
         if (!p || !p.ok) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': no order (' + String((p && p.etat) || '?') + ')'); return; }
         if (!p.resume || String(p.resume.paye) !== montant) throw new Error('the plan does not pay the amount asked');
         const bps = p.resume.fraisBps;
-        if (!((typeof bps === 'string' || typeof bps === 'number') && String(bps) === '0')) { note(sym + ': this route states an interface fee; the agent\'s trades carry none: nothing signed'); return; }
+        const fraisOk = (typeof bps === 'string' || typeof bps === 'number') && (String(bps) === '0' || (r.ordre.tblock && Number(bps) >= 0 && Number(bps) <= FRAIS_TBLOCK_BPS));
+        if (!fraisOk) { note(sym + ': this route states an interface fee above what the agent accepts: nothing signed'); return; }
         /* the fly's guard, with the agent's CLOSED list on top (TBLOCK's hook and pivot, our 7030 hook) — nothing else */
-        const refus = checkPlanCalls({ calls: p.aSigner, fly: st.s.address, pay: de, receive: vers, amount: montant, nowSec: Math.floor(Date.now() / 1000), known: { ...KNOWN, extras: EXTRAS } });
+        const refus = checkPlanCalls({ calls: p.aSigner, fly: st.s.address, pay: de, receive: vers, amount: montant, nowSec: Math.floor(Date.now() / 1000), known: garde(r.ordre, montant, pTb) });
         if (refus) throw new Error('the agent refused to sign: ' + refus.why);
         /* [L4] [M6] on the swap round (not the approvals), the agent's own checks */
-        if (p.etat !== 'APPROBATIONS') { const no = refusPlan(p, { side: r.ordre.side, montant, prix: prix[r.ordre.token], jeton: r.ordre.token }); if (no) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': not signed — ' + no); return; } }
+        if (p.etat !== 'APPROBATIONS') { const no = refusPlan(p, { side: r.ordre.side, montant, prix: prix[r.ordre.token], jeton: r.ordre.token, tblock: !!r.ordre.tblock }); if (no) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': not signed — ' + no); return; } }
         for (const c of p.aSigner) {
           if (!relire().running || st.stopMemoire) { note('stopped before sending: nothing more goes out'); return; }
           if (!reserve) {
             /* [M2] the slot, the volume and the token are SAVED before the first send — or nothing goes out */
             Object.assign(st.s, reserveTrade(st.s, today));
-            const vol = r.ordre.side === 'buy' ? r.ordre.usdc : Number(montant) / 10 ** DEC_STOCK * (prix[r.ordre.token] || 0); /* [L3] sells count too */
+            const vol = r.ordre.side === 'buy' ? r.ordre.usdc : Number(montant) / 10 ** decimalesDe(r.ordre.token) * (prix[r.ordre.token] || 0); /* [L3] sells count too; review: a block sells at 18 decimals */
             Object.assign(st.s, reserveVolume(st.s, maintenant, vol));
             /* [M4] the token is listed BEFORE the swap: a swap that mines without its receipt seen is still withdrawn and valued */
             if (!st.s.traded.includes(r.ordre.token)) st.s.traded.push(r.ordre.token);
@@ -347,7 +389,7 @@ async function heure() {
       let recuVente = null;
       if (r.ordre.side === 'sell') { try { recuVente = Number(BigInt((await compte()).usdc) - BigInt(a.usdc)) / 1e6; } catch (_) { recuVente = null; } }
       relire();
-      if (r.ordre.tblock) st.s.aConvertir = Math.max(0, (Number(st.s.aConvertir) || 0) - r.ordre.usdc);
+      if (r.ordre.tblock) { st.s.aConvertir = Math.max(0, (Number(st.s.aConvertir) || 0) - r.ordre.usdc); st.s.tblockPause = 0; }
       else if (r.ordre.side === 'buy') st.s.couts[r.ordre.token] = (Number(st.s.couts[r.ordre.token]) || 0) + r.ordre.usdc;
       else {
         const cout = Number(st.s.couts[r.ordre.token]) || 0; delete st.s.couts[r.ordre.token];
@@ -358,7 +400,9 @@ async function heure() {
     });
     if (fait === 'locked') note('another tab is running this agent: this tab does nothing');
   } catch (err) {
-    if (err && err.transient && !parti) note('skipped this hour: ' + String(err.message).slice(0, 140) + ' — nothing sent, it tries again');
+    /* review (liveness): a TBLOCK attempt refused BEFORE anything was sent does not stop the agent: TBLOCK pauses 6 h, the brain goes on */
+    if (essaiTb && !parti) note('TBLOCK buy not signed: ' + String((err && err.message) || err).slice(0, 160) + ' — nothing sent; TBLOCK waits 6 h, the brain decides meanwhile');
+    else if (err && err.transient && !parti) note('skipped this hour: ' + String(err.message).slice(0, 140) + ' — nothing sent, it tries again');
     else { note({ b: 'error, the agent stops' }, ': ' + String((err && err.message) || err).slice(0, 200)); relire(); st.s.running = false; sauver(); }
   } finally { st.busy = false; rendre(); }
 }

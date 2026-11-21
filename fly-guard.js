@@ -53,6 +53,30 @@ export function addressesIn(data, depth = 0) {
   }
   return out;
 }
+/** 2026-11-22 (the block agent's TBLOCK leg): true when a Universal Router execute(bytes,bytes[],uint256) is ONLY V4_SWAP commands
+ *  (0x10) whose actions are ONLY SWAP_EXACT_IN_SINGLE (0x06), SETTLE_ALL (0x0c), TAKE_ALL (0x0f) — codes copied from pool.js
+ *  ACTIONS_V4 and multipool.js CMD. TAKE_ALL has no recipient: the router pays msg.sender, i.e. the signer itself. Anything else:
+ *  false (the swap must then name the signer, as before). Malformed: false. */
+export function v4PaieLAppelant(data) {
+  try {
+    const h = String(data).toLowerCase().replace(/^0x/, '');
+    if (h.slice(0, 8) !== '3593564c') return false;
+    const a = h.slice(8), W = (s, k) => Number(BigInt('0x' + s.slice(64 * k, 64 * k + 64)));
+    const octets = (s, off) => { const n = Number(BigInt('0x' + s.slice(off, off + 64))); const b = s.slice(off + 64, off + 64 + n * 2); if (b.length !== n * 2) throw new Error('short'); return b; };
+    const cmds = octets(a, W(a, 0) * 2);
+    if (!cmds.length || !/^(10)+$/.test(cmds)) return false;
+    const base = W(a, 1) * 2, len = Number(BigInt('0x' + a.slice(base, base + 64)));
+    if (len !== cmds.length / 2) return false;
+    for (let e = 0; e < len; e++) {
+      const at = base + 64 + Number(BigInt('0x' + a.slice(base + 64 + 64 * e, base + 128 + 64 * e))) * 2;
+      const inp = octets(a, at);
+      const acts = octets(inp, W(inp, 0) * 2);
+      if (!acts.length || !/^(06|0c|0f)+$/.test(acts) || !/(0f)$/.test(acts) || acts.length % 2) return false;
+      for (let i = 0; i < acts.length; i += 2) if (!['06', '0c', '0f'].includes(acts.slice(i, i + 2))) return false;
+    }
+    return true;
+  } catch (_) { return false; }
+}
 /** null if every call may be signed, else { index, why }. `pay` and `receive`: the two tokens of the trade; `amount`: raw units paid. */
 export function checkPlanCalls({ calls, fly, pay, receive, amount, nowSec, known = KNOWN }) {
   if (!Array.isArray(calls) || !calls.length) return { index: -1, why: 'no call to sign' };
@@ -60,6 +84,11 @@ export function checkPlanCalls({ calls, fly, pay, receive, amount, nowSec, known
   /* 2026-11-22: `known.extras` — a CLOSED list a caller may add (the block agent: the BaseStonk hook and wtCOIN for TBLOCK, the 7030
    *   hook for blocks). The fly passes none: for it nothing changes (still fail-closed on any v4 hook). */
   const allowed = new Set([F, P, R, lc(known.permit2), lc(known.weth), lc(known.feeWallet), ...routers, ...(Array.isArray(known.extras) ? known.extras.map(lc) : [])]);
+  /* 2026-11-22: `known.pivots` — { token: maxRaw } a caller may add for a two-leg route (the block agent's USDC -> wtCOIN -> TBLOCK):
+   *   an approve / Permit2 approval of THAT intermediate token, to a known router or Permit2, of at most maxRaw (the caller bounds it
+   *   from the market price). The fly passes none. */
+  const pivots = new Map(Object.entries(known.pivots && typeof known.pivots === 'object' ? known.pivots : {}).map(([k, v]) => [lc(k), BigInt(v)]));
+  const borne = (tok) => (tok === P ? A : pivots.has(tok) ? pivots.get(tok) : null);
   for (let i = 0; i < calls.length; i++) {
     const c = calls[i], to = lc(c.to), d = lc(c.data);
     const no = (why) => ({ index: i, why: 'call ' + (i + 1) + ' refused: ' + why });
@@ -68,15 +97,15 @@ export function checkPlanCalls({ calls, fly, pay, receive, amount, nowSec, known
     if (v !== 0n) return no('ETH attached');
     const sel = d.slice(0, 10);
     if (sel === SEL.approve) {
-      if (to !== P || d.length !== 138) return no('an approve that is not on the token paid');
+      if (borne(to) === null || d.length !== 138) return no('an approve that is not on the token paid');
       if (!routers.has(addrAt(d, 0)) && addrAt(d, 0) !== lc(known.permit2)) return no('approve to an unknown spender ' + addrAt(d, 0));
-      if (word(d, 1) > A) return no('approves more than the amount paid');
+      if (word(d, 1) > borne(to)) return no('approves more than the amount paid');
       continue;
     }
     if (sel === SEL.permit2Approve) {
       if (to !== lc(known.permit2) || d.length !== 266) return no('not Permit2');
-      if (addrAt(d, 0) !== P || !routers.has(addrAt(d, 1))) return no('Permit2 approval of another token or to an unknown spender');
-      if (word(d, 2) > A) return no('Permit2 approval above the amount paid');
+      if (borne(addrAt(d, 0)) === null || !routers.has(addrAt(d, 1))) return no('Permit2 approval of another token or to an unknown spender');
+      if (word(d, 2) > borne(addrAt(d, 0))) return no('Permit2 approval above the amount paid');
       if (word(d, 3) > BigInt(nowSec) + MAX_PERMIT_S) return no('Permit2 approval lasting more than 2 hours');
       continue;
     }
@@ -88,7 +117,9 @@ export function checkPlanCalls({ calls, fly, pay, receive, amount, nowSec, known
     if (!routers.has(to)) return no('a call to an unknown contract ' + to);
     let found; try { found = addressesIn(d); } catch (e) { return no('calldata not readable (' + e.message + ')'); }
     for (const a of found) if (!allowed.has(a)) return no('the swap names an unknown address ' + a + ' (only the fly, the two tokens, known routers and the fee wallet may appear)');
-    if (!found.has(F)) return no('the swap does not pay the fly itself');
+    /* the fly passes no `v4TakeAll`: for it, unchanged. The agent: a pure v4 swap that TAKE_ALLs to msg.sender pays the signer by
+     *   construction (and names no other recipient: every address in it was checked just above) */
+    if (!found.has(F) && !(known.v4TakeAll === true && v4PaieLAppelant(d))) return no('the swap does not pay the fly itself');
   }
   return null;
 }
