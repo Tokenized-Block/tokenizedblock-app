@@ -151,6 +151,7 @@ import { createFly, createSession, foreseeNext, FLY } from './fly-core.js';
 import { readPrices as tbReadPrices, readHold as tbReadHold, holdMessage as tbHoldMessage, verifyOwnership as tbVerifyOwnership,
   telegramInvite as tbTelegramInvite, telegramConfigured as tbTelegramConfigured, telegramReply as tbTelegramReply, joinRequestDecision as tbJoinRequestDecision, holderTagCall as tbHolderTagCall, HOLD_THRESHOLD_USD as TB_HOLD_USD, CHALLENGE_TTL_S as TB_CHALLENGE_TTL_S, TBLOCK_POOL as TB_POOL } from './tblock-hold.js';
 import { readBurn as tbReadBurn } from './tblock-burn.js';
+import { RE_B20 as RE_B20_AGENT } from './pool-sans-hook.js'; /* 2026-11-22: a block agent may hold blocks (B20 factory prefix) */
 import { verifierFrais, compterRevenu, walletsInternes, devisesComptees, LIGNES_FRAIS } from './revenu-externe.js';
 import { ligneRegistre, totauxParCreateur } from './ref-vitrine.js';
 import { saisonDe, valeurUsd, crediter, tickets, racine, tirer, F_USD_V1, jourDe, moisDe, joursEntre, entreesPeriode, SEUIL_VOLUME_JOUR_USD, JOUR_MS, ticketsJour, joursPass, crediterPassSemaine } from './tirage-saison.js';
@@ -3438,7 +3439,12 @@ async function fenetreMouche() {
   return 60000;
 }
 /* the autonomous fly's relay guard (fly-relay.js): only calls this server planned, withdraw transfers, plain ETH sends */
-const GARDE_MOUCHE = createRelayGuard({ usdc: USDC_BASE, isStock: (a) => !!POOLS_ACTIONS_AERODROME.get(a), transferSelector: selecteurSrv('transfer(address,uint256)') });
+/* 2026-11-22 (Phil: "open TBLOCK and the blocks to the agent"): a block agent holds TBLOCK (bought with a share of its gains) and may
+ *   hold blocks; its Withdraw must send them back, and its page must read them. TBLOCK = the pinned pool's token (TB_POOL.currency1, read
+ *   on chain); a block = a B20 token (factory prefix). Only transfer(address,uint256) with no ETH is added: still not an open relay. */
+const TBLOCK_AGENT = String(TB_POOL.currency1).toLowerCase();
+const jetonAgent = (a) => !!POOLS_ACTIONS_AERODROME.get(a) || a === TBLOCK_AGENT || RE_B20_AGENT.test(String(a));
+const GARDE_MOUCHE = createRelayGuard({ usdc: USDC_BASE, isStock: jetonAgent, transferSelector: selecteurSrv('transfer(address,uint256)') });
 /* per IP and per minute, for each fly route */
 const FLY_BUDGET = { minute: -1, parIp: new Map() }, FLY_LIMITES = { account: 60, estimate: 30, relay: 12, receipt: 60, gas: 20, hold: 20 };
 function budgetMouche(req, route) {
@@ -8359,7 +8365,7 @@ function traiterRequete(req, res) {
     if (route === 'account') {
       const adr = chemin.slice('/api/fly/account/'.length).toLowerCase(), q = new URL(req.url, 'http://x').searchParams, tok = String(q.get('token') || '').toLowerCase();
       if (!/^0x[0-9a-f]{40}$/.test(adr)) { send(400, { ok: false, why: 'usage: /api/fly/account/<address>[?token=<stock of the pool table>]' }); return; }
-      if (tok && !POOLS_ACTIONS_AERODROME.get(tok)) { send(404, { ok: false, why: 'token: not a stock of the measured pool table' }); return; }
+      if (tok && !jetonAgent(tok)) { send(404, { ok: false, why: 'token: not a stock of the measured pool table, TBLOCK or a block' }); return; }
       /* game366: + the ETH price (the server's own, cached 60 s) so the fly prices its gas; null when unread (the fly then does not buy) */
       compteMouche(adr, tok || null).then(async (r) => send(200, { ...r, ethUsd: await prixUsdPourPlan(null).catch(() => null) })).catch(panne);
       return;

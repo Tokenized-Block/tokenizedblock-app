@@ -57,7 +57,9 @@ export function addressesIn(data, depth = 0) {
 export function checkPlanCalls({ calls, fly, pay, receive, amount, nowSec, known = KNOWN }) {
   if (!Array.isArray(calls) || !calls.length) return { index: -1, why: 'no call to sign' };
   const lc = (x) => String(x || '').toLowerCase(), F = lc(fly), P = lc(pay), R = lc(receive), A = BigInt(amount), routers = new Set(known.routers.map(lc));
-  const allowed = new Set([F, P, R, lc(known.permit2), lc(known.weth), lc(known.feeWallet), ...routers]);
+  /* 2026-11-22: `known.extras` — a CLOSED list a caller may add (the block agent: the BaseStonk hook and wtCOIN for TBLOCK, the 7030
+   *   hook for blocks). The fly passes none: for it nothing changes (still fail-closed on any v4 hook). */
+  const allowed = new Set([F, P, R, lc(known.permit2), lc(known.weth), lc(known.feeWallet), ...routers, ...(Array.isArray(known.extras) ? known.extras.map(lc) : [])]);
   for (let i = 0; i < calls.length; i++) {
     const c = calls[i], to = lc(c.to), d = lc(c.data);
     const no = (why) => ({ index: i, why: 'call ' + (i + 1) + ' refused: ' + why });

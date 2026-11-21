@@ -11,7 +11,7 @@
  * Text from the server or a node is never written as HTML. */
 import { checkPlanCalls, KNOWN } from './fly-guard.js';
 import { dayOf, reserveTrade, reserveVolume, countedToday } from './fly-day.js';
-import { ordreAgent } from './agent-bloc.js';
+import { ordreAgent, PART_GAIN_TBLOCK } from './agent-bloc.js';
 import { USDC_BASE, displayShort } from './frais-creation.js';
 import { selecteur } from './keccak.js';
 
@@ -21,6 +21,16 @@ const BLOC = String(new URLSearchParams(location.search).get('block') || '').toL
 const GAS_ETH = 200000000000000n /* 0.0002 ETH */, ETH_KEEP = 5000000000000n, LOG_MAX = 200, TICK_MS = 60000;
 const KEY = 'block-agent-v1-' + BLOC;
 const DEC_STOCK = 8; /* tokenized stocks: 8 decimals (memory note, measured); used to VALUE only, sells send the raw balance */
+/* 2026-11-22 (Phil: "open TBLOCK and the blocks to the agent"). COPIED from tblock-hold.js (TBLOCK, TBLOCK_POOL: read on chain from the
+ *   PoolManager Initialize log, block 55,156,509; that module is server-only) — test-agent-page checks they stay EQUAL to it. */
+const TBLOCK = '0xb200000000000000000000ba9bf8330307f8830e';
+const TBLOCK_HOOK_BASESTONK = '0x3e6b46810b1fd5085086fd1417e8adb02f34a044';
+const WTCOIN = '0x5cda0e1ca4ce2af96315f7f8963c85399c172204';
+const DEC_B20 = 18; /* TBLOCK and every block: B20 tokens, 18 decimals */
+const decimalesDe = (tok) => (st.stocks.has(tok) || st.tous.includes(tok) ? DEC_STOCK : DEC_B20);
+/* the CLOSED list fly-guard may accept on top of its own, for the agent only: TBLOCK's route (BaseStonk hook, wtCOIN pivot) and our
+ *   7030 hook (blocks); filled at start from hook-7030-descripteur.js */
+let EXTRAS = [TBLOCK_HOOK_BASESTONK, WTCOIN];
 const PERTE_MAX_PCT = 5; /* [M6] the minimum received must be worth at least 95 % of what is paid, at the market price */
 /* [M2] a Stop pressed here is kept in memory too: a failed save can never bring the agent back to "running" */
 const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stopMemoire: false, stocks: new Set(), syms: {}, tous: [] };
@@ -58,7 +68,21 @@ function charger() {
     return x;
   } catch (_) { return null; }
 }
-function sauver() { try { localStorage.setItem(KEY, JSON.stringify(st.s)); return JSON.parse(localStorage.getItem(KEY)).key === st.s.key; } catch (_) { return false; } }
+/* 2026-11-22 (Phil's capture: "This browser did not keep the key: no wallet was created"): this site's storage is shared with the whole
+ *   app, whose caches can fill it. When a save fails, the app's REBUILDABLE caches are dropped (immutable chain reads, the block creators:
+ *   the app reads them again) and the save is tried again. Never a wallet key, an agent, a memory or a setting. */
+const CACHES_RECONSTRUCTIBLES = ['tb-rpc-immuable-v1', 'tb-createurs-v1'];
+function ecrire() { localStorage.setItem(KEY, JSON.stringify(st.s)); return JSON.parse(localStorage.getItem(KEY)).key === st.s.key; }
+function sauver() {
+  try { return ecrire(); } catch (_) { /* full: free the rebuildable caches below */ }
+  const liberes = [];
+  try {
+    const cles = []; for (let i = 0; i < localStorage.length; i++) cles.push(localStorage.key(i));
+    for (const k of cles) if (CACHES_RECONSTRUCTIBLES.includes(k) || /^tb-rpc-essai-/.test(String(k))) { localStorage.removeItem(k); liberes.push(k); }
+  } catch (_) { /* storage unreadable */ }
+  try { const ok = ecrire(); if (ok && liberes.length) note('this site\'s storage was full: the app\'s rebuildable caches (' + liberes.join(', ') + ') were cleared to keep the agent\'s wallet'); return ok; }
+  catch (e) { st.dernierRefus = String((e && e.name) || 'Error') + ': ' + String((e && e.message) || e).slice(0, 100); return false; }
+}
 /* [M2] a Stop pressed in another tab is obeyed (the stored state is read again), but a Stop kept in memory here wins over storage */
 function relire() { const x = charger(); if (x && st.s && x.key === st.s.key) st.s = x; if (st.s && st.stopMemoire) st.s.running = false; return st.s; }
 /* [M2] fail closed: a state that cannot be saved before money moves stops the agent */
@@ -75,13 +99,28 @@ function rendre() {
     $('wallet').append(') · funded by ' + (s.owner ? displayShort(s.owner) : 'nobody yet') + ' · ' + countedToday(s, dayOf()) + ' trade(s) today');
   }
   const bouge = st.funding || st.withdrawing;
-  $('create').disabled = !!s || !ADDR_RE.test(BLOC);
+  $('create').disabled = !!s || !ADDR_RE.test(BLOC) || !$('picker').hidden;
   $('fund').disabled = !s || bouge;
   $('start').disabled = !s || !s.owner || s.running || bouge;
   $('stop').disabled = !s || !s.running;
   $('withdraw').disabled = !s || !s.owner || bouge;
   $('export').disabled = !s;
-  say('state', !s ? 'No agent wallet yet.' : s.running ? 'TRADING ALONE — its brain decides each hour; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start to resume.' : 'Stopped.');
+  /* the glow-up (Phil 2026-11-22): the status pill, the steps done, the stats — text only */
+  const on = !!(s && s.running);
+  $('pill').classList.toggle('on', on);
+  say('pillTxt', !s ? 'No wallet yet' : on ? 'Trading alone' : s.stopPerte ? 'Stopped by your loss limit' : !s.owner ? 'Not funded' : 'Stopped');
+  $('etape1').classList.toggle('fait', !!st.account || !!(s && s.owner));
+  $('etape2').classList.toggle('fait', !!s);
+  $('etape3').classList.toggle('fait', !!(s && s.owner));
+  $('etape4').classList.toggle('fait', on);
+  say('vTrades', s ? String(countedToday(s, dayOf())) + ' / ' + String(limites().tradesParJour) : '—');
+  if (st.vue) {
+    say('vValeur', Number.isFinite(st.vue.valeur) ? '$' + st.vue.valeur.toFixed(2) : 'not priced');
+    const b = s && s.baseUsd > 0 ? s.baseUsd : null;
+    say('vResultat', b && Number.isFinite(st.vue.valeur) ? (st.vue.valeur >= b ? '+' : '') + ((st.vue.valeur / b - 1) * 100).toFixed(1) + ' %' : '—');
+    say('vTblock', st.vue.tblock > 0 ? st.vue.tblock.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0');
+  }
+  say('state',!s ? 'No agent wallet yet.' : s.running ? 'TRADING ALONE — its brain decides each hour; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start to resume.' : 'Stopped.');
 }
 
 /* ── server reads (the fly's routes) ── */
@@ -100,7 +139,10 @@ async function marche() {
       liq: l.liquiditePapier ? 0 : (Number(l.liquiditeUsd) || 0), agent: l.emetteur !== true }));
   /* [H1] buyable = the Market's own Buy rule on the measured table pool: the server's route judged ACHETABLE on its table pool */
   const achetables = new Set(((d.actionsChaine && d.actionsChaine.liste) || []).filter((x) => x && x.route === 'ACHETABLE' && x.table === true).map((x) => String(x.adr).toLowerCase()));
-  return { lignes, achetables };
+  /* 2026-11-22: a block (not a stock) the Market itself has a Buy for: its row carries a buy route and no refusal */
+  const blocsAchetables = new Set(d.lignes.filter((l) => l && l.emetteur !== true && l.achat && !l.achatRefus && !l.liquiditePapier && Number(l.liquiditeUsd) >= 10000)
+    .map((l) => String(l.adr).toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a) && a !== BLOC));
+  return { lignes, achetables, blocsAchetables };
 }
 
 /* ── 1 · connect ── */
@@ -123,7 +165,7 @@ async function creer() {
   try {
     const W = await wallet(), key = W.newKeyHex();
     st.s = { v: 1, block: BLOC, key, address: W.addressOf(key), owner: null, running: false, day: '', today: 0, traded: [], couts: {}, caps: limitesChamps(), created: Date.now(), consentAt: Date.now() };
-    if (!sauver()) { st.s = null; say('state', 'This browser did not keep the key: no wallet was created (a key not kept would lose the money sent to it).'); return; }
+    if (!sauver()) { st.s = null; say('state', 'This browser did not keep the key' + (st.dernierRefus ? ' (' + st.dernierRefus + ')' : '') + ': no wallet was created (a key not kept would lose the money sent to it). A private window, or this site\'s data blocked, keeps nothing.'); return; }
     note('agent wallet created in this browser: ' + displayShort(st.s.address) + '. Nothing is in it yet.');
   } catch (e) { say('state', 'Not created: ' + String((e && e.message) || e).slice(0, 120)); }
   rendre();
@@ -204,7 +246,7 @@ const avecVerrou = (fn, bloquant = false) => (navigator.locks ? navigator.locks.
 
 /* [L4] [M6] the agent's own checks on a plan, on top of fly-guard: fee exactly 0 means NO fee transfer and NO fee wallet anywhere;
  *   the minimum received must be worth at least (100 - PERTE_MAX_PCT) % of what is paid, at the market price read this hour */
-function refusPlan(p, { side, montant, prix }) {
+function refusPlan(p, { side, montant, prix, jeton }) {
   const fee = String(KNOWN.feeWallet).toLowerCase().slice(2);
   for (const c of p.aSigner || []) {
     const d = String(c.data || '').toLowerCase();
@@ -213,13 +255,19 @@ function refusPlan(p, { side, montant, prix }) {
   }
   const auMoins = String((p.resume && p.resume.recoitAuMoins) || '');
   if (!/^\d+$/.test(auMoins)) return 'the plan does not say its minimum received';
-  if (!(prix > 0)) return 'no market price for this stock this hour';
-  const paye = side === 'buy' ? Number(montant) / 1e6 : Number(montant) / 10 ** DEC_STOCK * prix;
-  const recu = side === 'buy' ? Number(auMoins) / 10 ** DEC_STOCK * prix : Number(auMoins) / 1e6;
+  if (!(prix > 0)) return 'no market price for this token this hour';
+  const dec = decimalesDe(jeton);
+  const paye = side === 'buy' ? Number(montant) / 1e6 : Number(montant) / 10 ** dec * prix;
+  const recu = side === 'buy' ? Number(auMoins) / 10 ** dec * prix : Number(auMoins) / 1e6;
   if (!(recu >= paye * (1 - PERTE_MAX_PCT / 100))) return 'its minimum received ($' + recu.toFixed(2) + ') is worth less than ' + (100 - PERTE_MAX_PCT) + ' % of what it pays ($' + paye.toFixed(2) + ')';
   const ecart = p.resume && p.resume.reference && Number(p.resume.reference.ecartBps);
   if (Number.isFinite(ecart) && ecart > 100) return 'its price is ' + (ecart / 100).toFixed(1) + ' % off the pool\'s own price (the app allows 1 %)';
   return null;
+}
+/* TBLOCK's USD price, read by the server in its pool (the same source as the price top right of the app); null when not read */
+async function prixTblock() {
+  try { const h = await fetch('/api/tblock/hold', { cache: 'no-store', signal: AbortSignal.timeout(20000) }).then((x) => x.json()); const u = h && h.ok ? Number(h.priceNow) : NaN; return Number.isFinite(u) && u > 0 ? u : null; }
+  catch (_) { return null; }
 }
 
 /* ── 4 · one hour, one decision ── */
@@ -232,23 +280,29 @@ async function heure() {
   let parti = false;
   try {
     const fait = await avecVerrou(async () => {
-      const { lignes, achetables } = await marche();
-      /* [H1] what it may buy this hour: the table, minus the pools the app refuses, and only what the Market itself can buy now */
-      const stocks = new Set([...st.stocks].filter((a) => achetables.has(a)));
+      const { lignes, achetables, blocsAchetables } = await marche();
+      /* [H1] what it may buy this hour: the table, minus the pools the app refuses, and only what the Market itself can buy now; + the
+       *   blocks the Market itself has a Buy for (2026-11-22: none passes today — measured, 1 buyable market row of 166 — they come as
+       *   they do) */
+      const stocks = new Set([...[...st.stocks].filter((a) => achetables.has(a)), ...blocsAchetables]);
       const prix = Object.fromEntries(lignes.map((l) => [l.adr, l.prix]));
-      /* what it holds, read on chain: USDC, and each stock it traded */
+      const pTb = await prixTblock(); if (pTb) prix[TBLOCK] = pTb;
+      /* what it holds, read on chain: USDC, and each token it traded (TBLOCK included: valued, never sold in v1) */
       const a = await compte();
-      const tenues = {}; let valeur = Number(BigInt(a.usdc)) / 1e6, sansPrix = false;
-      for (const tok of st.s.traded.slice(0, 10)) {
-        const t = await compte(tok); const q = t.stock ? Number(BigInt(t.stock)) / 10 ** DEC_STOCK : 0;
-        if (q > 0) { tenues[tok] = q; if (prix[tok] > 0) valeur += q * prix[tok]; else sansPrix = true; }
+      const tenues = {}; let valeur = Number(BigInt(a.usdc)) / 1e6, sansPrix = false, qTb = 0;
+      for (const tok of st.s.traded.slice(0, 12)) {
+        const t = await compte(tok); const q = t.stock ? Number(BigInt(t.stock)) / 10 ** decimalesDe(tok) : 0;
+        if (tok === TBLOCK) qTb = q;
+        if (q > 0) { if (tok !== TBLOCK) tenues[tok] = q; if (prix[tok] > 0) valeur += q * prix[tok]; else sansPrix = true; }
       }
       /* [M5] a held stock without a price: no loss verdict this hour, and the base is never set from a partial value */
       if (sansPrix) valeur = NaN;
+      st.vue = { valeur, tblock: qTb };
       relire();
       if (!(st.s.baseUsd > 0) && Number.isFinite(valeur)) { st.s.baseUsd = valeur; if (!sauverOuArreter('base value')) return; }
       const today = dayOf(), maintenant = Date.now();
-      const r = ordreAgent({ tick, lignes, bloc: BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur });
+      const r = ordreAgent({ tick, lignes, bloc: BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
+        tblock: pTb ? TBLOCK : null /* no TBLOCK price read: no TBLOCK buy this hour (its minimum received could not be checked) */, aConvertir: Number(st.s.aConvertir) || 0 });
       st.s.dernierTick = tick; if (!sauverOuArreter('the hour')) return;
       if (r.stop) { st.s.running = false; st.s.stopPerte = { at: maintenant, valeur }; sauver(); note({ b: 'auto-stop' }, ': ' + r.pourquoi); return; }
       if (!r.ordre) { note('hour ' + tick + ': ' + r.pourquoi + (sansPrix ? ' (a held stock has no price this hour: no loss check)' : '')); return; }
@@ -263,10 +317,11 @@ async function heure() {
         if (!p.resume || String(p.resume.paye) !== montant) throw new Error('the plan does not pay the amount asked');
         const bps = p.resume.fraisBps;
         if (!((typeof bps === 'string' || typeof bps === 'number') && String(bps) === '0')) { note(sym + ': this route states an interface fee; the agent\'s trades carry none: nothing signed'); return; }
-        const refus = checkPlanCalls({ calls: p.aSigner, fly: st.s.address, pay: de, receive: vers, amount: montant, nowSec: Math.floor(Date.now() / 1000) });
+        /* the fly's guard, with the agent's CLOSED list on top (TBLOCK's hook and pivot, our 7030 hook) — nothing else */
+        const refus = checkPlanCalls({ calls: p.aSigner, fly: st.s.address, pay: de, receive: vers, amount: montant, nowSec: Math.floor(Date.now() / 1000), known: { ...KNOWN, extras: EXTRAS } });
         if (refus) throw new Error('the agent refused to sign: ' + refus.why);
         /* [L4] [M6] on the swap round (not the approvals), the agent's own checks */
-        if (p.etat !== 'APPROBATIONS') { const no = refusPlan(p, { side: r.ordre.side, montant, prix: prix[r.ordre.token] }); if (no) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': not signed — ' + no); return; } }
+        if (p.etat !== 'APPROBATIONS') { const no = refusPlan(p, { side: r.ordre.side, montant, prix: prix[r.ordre.token], jeton: r.ordre.token }); if (no) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': not signed — ' + no); return; } }
         for (const c of p.aSigner) {
           if (!relire().running || st.stopMemoire) { note('stopped before sending: nothing more goes out'); return; }
           if (!reserve) {
@@ -286,9 +341,18 @@ async function heure() {
         p = await fetch('/api/rails/plan?' + q, { cache: 'no-store' }).then((x) => x.json());
       }
       if (!fini) { note(sym + ': still asking for approvals after 3 rounds: no swap'); return; }
-      /* [M3] its cost: the USDC paid, kept for its take-gain / cut-loss rule; a sell clears it */
+      /* [M3] its cost: the USDC paid, kept for its take-gain / cut-loss rule; a sell clears it.
+       *   2026-11-22: a sell's REALISED gain (USDC received, read on chain, minus its cost) sends half to `aConvertir` (TBLOCK next);
+       *   a TBLOCK buy spends from it. A gain that cannot be read is not counted (nothing invented). */
+      let recuVente = null;
+      if (r.ordre.side === 'sell') { try { recuVente = Number(BigInt((await compte()).usdc) - BigInt(a.usdc)) / 1e6; } catch (_) { recuVente = null; } }
       relire();
-      if (r.ordre.side === 'buy') st.s.couts[r.ordre.token] = (Number(st.s.couts[r.ordre.token]) || 0) + r.ordre.usdc; else delete st.s.couts[r.ordre.token];
+      if (r.ordre.tblock) st.s.aConvertir = Math.max(0, (Number(st.s.aConvertir) || 0) - r.ordre.usdc);
+      else if (r.ordre.side === 'buy') st.s.couts[r.ordre.token] = (Number(st.s.couts[r.ordre.token]) || 0) + r.ordre.usdc;
+      else {
+        const cout = Number(st.s.couts[r.ordre.token]) || 0; delete st.s.couts[r.ordre.token];
+        if (recuVente !== null && cout > 0 && recuVente > cout) { const vers = (recuVente - cout) * PART_GAIN_TBLOCK; st.s.aConvertir = (Number(st.s.aConvertir) || 0) + vers; note('gain $' + (recuVente - cout).toFixed(2) + ': $' + vers.toFixed(2) + ' set aside for TBLOCK'); }
+      }
       sauver();
       note({ b: r.ordre.side.toUpperCase() + ' ' + sym + ' done' }, ' — ' + r.pourquoi);
     });
@@ -326,7 +390,7 @@ async function retirer() {
       const word = (a) => a.slice(2).toLowerCase().padStart(64, '0'), T = selecteur('transfer(address,uint256)'), to = st.s.owner;
       /* [M4] every stock it traded AND every stock of the table, each on its own: one unreadable balance never blocks the others */
       const unread = [];
-      for (const tok of [...new Set([...st.s.traded, ...st.tous])].slice(0, 60)) {
+      for (const tok of [...new Set([...st.s.traded, TBLOCK, ...st.tous])].slice(0, 60)) {
         let a = null;
         try { a = await compte(tok); } catch (_) { unread.push(st.syms[tok] || displayShort(tok)); }
         if (a && a.stock && BigInt(a.stock) > 0n) note('stock back: ', { tx: (await envoyer({ to: tok, data: T + word(to) + BigInt(a.stock).toString(16).padStart(64, '0'), value: '0x0' })).hash });
@@ -349,8 +413,34 @@ function montrerCle() {
 }
 
 /* ── start ── */
+/* the block picker (Phil 2026-11-22: "NVDA was the example, it must be general"): the connected wallet's blocks, or any pasted address */
+function ouvrir(adr) { location.href = '/agent.html?block=' + adr; }
+async function montrerChoix(pourquoi) {
+  $('picker').hidden = false; say('pillTxt', 'Pick a block');
+  for (const id of ['stats', 'etape1', 'etape2', 'etape3', 'etape4']) $(id).hidden = true;
+  if (pourquoi) say('pickerNote', pourquoi);
+  $('choisir').onclick = () => { const v = String($('autreBloc').value || '').trim().toLowerCase(); if (ADDR_RE.test(v)) ouvrir(v); else say('pickerNote', 'That is not an address (0x + 40 hex characters).'); };
+  const liste = $('mesBlocs');
+  const remplir = async () => {
+    liste.textContent = '';
+    if (!st.account) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Connect to see my blocks'; b.onclick = async () => { await connecter(); if (st.account) void remplir(); }; liste.append(b); return; }
+    const r = await fetch('/api/blocks-de?adr=' + st.account, { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
+    const blocks = r && r.ok && Array.isArray(r.blocks) ? r.blocks.filter((a) => ADDR_RE.test(a)).slice(0, 24) : [];
+    if (!blocks.length) { liste.append(r && r.ok ? (r.couvertureComplete ? 'No block created by this wallet yet.' : 'No block of this wallet indexed yet: paste its address below.') : 'Your blocks could not be read: paste an address below.'); return; }
+    for (const a of blocks) {
+      const b = document.createElement('button'); b.type = 'button';
+      const img = document.createElement('img'); img.src = '/face/' + a + '.png'; img.alt = ''; img.width = 22; img.height = 24; img.onerror = () => img.remove();
+      b.append(img, (r.faits && r.faits[a] && r.faits[a].symbole) || displayShort(a)); b.onclick = () => ouvrir(a); liste.append(b);
+    }
+  };
+  await remplir();
+}
+
 (async () => {
-  if (!ADDR_RE.test(BLOC)) { say('sousTitre', 'Open this page from a block\'s control panel (Autonomy): no block was given.'); rendre(); return; }
+  if (!ADDR_RE.test(BLOC)) { await montrerChoix(null); return; }
+  /* a tokenized stock has no brain: its own agent does not exist (the Autonomy button is a block's, not a stock's) */
+  const PAS_UN_BLOC = 'This is a tokenized stock, not a block: a stock has no brain of its own. Your block\'s agent can BUY it — pick your block.';
+  { const f = document.createElement('img'); f.src = '/face/' + BLOC + '.png'; f.alt = ''; f.onload = () => { $('face').textContent = ''; $('face').append(f); }; }
   try {
     const { POOLS_ACTIONS_AERODROME, ALLER_RETOUR_REFUSES } = await import('./pools-actions-aerodrome.js');
     const refuses = new Set([...ALLER_RETOUR_REFUSES.keys()].map((x) => String(x).toLowerCase()));
@@ -358,7 +448,14 @@ function montrerCle() {
     /* [H1] never the pools the app itself refuses (round trip 3.2 to 16.5 % measured): those are kept in the table for selling only */
     st.stocks = new Set(st.tous.filter((a) => !refuses.has(a)));
   } catch (_) { st.stocks = new Set(); st.tous = []; }
-  try { const { lignes } = await marche(); for (const x of lignes) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); say('titre', (moi && moi.sym ? moi.sym : displayShort(BLOC)) + ' · agent'); } catch (_) { say('titre', displayShort(BLOC) + ' · agent'); }
+  if (st.tous.includes(BLOC)) { await montrerChoix(PAS_UN_BLOC); return; }
+  /* our 7030 hook joins the agent's closed list (the blocks' pools), read from its descriptor; unread: blocks stay out (fail-closed) */
+  try { const { DESCRIPTEUR_7030 } = await import('./hook-7030-descripteur.js'); if (/^0x[0-9a-fA-F]{40}$/.test(DESCRIPTEUR_7030.adresse)) EXTRAS = [...EXTRAS, DESCRIPTEUR_7030.adresse.toLowerCase()]; } catch (_) { /* blocks: refused by the guard */ }
+  st.syms[TBLOCK] = 'TBLOCK';
+  let estAction = false;
+  try { const { lignes } = await marche(); for (const x of lignes) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); say('titre', (moi && moi.sym ? moi.sym : displayShort(BLOC)) + '’s brain, trading for you'); } catch (_) { say('titre', displayShort(BLOC) + '’s brain, trading for you'); }
+  if (estAction) { await montrerChoix(PAS_UN_BLOC); return; }
+  if (BLOC === TBLOCK) { await montrerChoix('TBLOCK is what every block\'s agent buys with half of its gains, not a block with a brain: pick your block.'); return; }
   st.s = charger();
   if (st.s && st.s.consentAt) $('risk').checked = true;
   /* [M1] the saved limits go back into the fields */

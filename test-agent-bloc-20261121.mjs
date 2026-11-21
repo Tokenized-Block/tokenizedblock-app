@@ -58,6 +58,18 @@ t('(4) under $1 of USDC: never a buy', !(pauvre.ordre && pauvre.ordre.side === '
 /* the simulation's defect: with 2 USDC left and a 25 % rule, a buy is still $1 (not skipped under $1) */
 { let un = false; for (let k = 1; k <= 400 && !un; k++) { const r = A.ordreAgent(base(k, { usdc: 2 })); if (r.ordre && r.ordre.side === 'buy' && r.ordre.usdc >= 1) un = true; }
   t('a buy is at least $1 while it holds $1 (measured: it slept 68 h at 25 % of a small budget)', un); }
+/* 2026-11-22: half of its realised gains go to TBLOCK first, under the same limits */
+{
+  const TB = '0xb200000000000000000000ba9bf8330307f8830e';
+  const r = A.ordreAgent(base(9, { tblock: TB, aConvertir: 3 }));
+  t('TBLOCK: $3 of gains waiting -> a TBLOCK buy first, capped by the per-trade limit', r.ordre && r.ordre.token === TB && r.ordre.tblock === true && r.ordre.usdc === 3);
+  const gros = A.ordreAgent(base(9, { tblock: TB, aConvertir: 40 }));
+  t('TBLOCK: never above the per-trade limit ($40 waiting -> $5)', gros.ordre && gros.ordre.usdc === 5);
+  const peu = A.ordreAgent(base(9, { tblock: TB, aConvertir: 0.5 }));
+  t('TBLOCK: under $1 waiting -> the brain decides as usual (no TBLOCK buy)', !(peu.ordre && peu.ordre.token === TB));
+  const plein = A.ordreAgent(base(9, { tblock: TB, aConvertir: 3, jour: { day: dayOf(1e12 + 9 * 3.6e6), today: 3 } }));
+  t('TBLOCK: the trades-per-day limit holds for it too', !(plein.ordre && plein.ordre.token === TB));
+}
 /* (1) same decision as the ghost brain, replayable */
 const r1 = A.ordreAgent(base(42)), r2 = A.ordreAgent(base(42));
 t('(1) replayable: the same inputs give the same decision and order', JSON.stringify(r1) === JSON.stringify(r2));

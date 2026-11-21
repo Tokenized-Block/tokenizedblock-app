@@ -3693,7 +3693,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <label class="champ" id="sMessageRang">Message — optional, rides inside the transaction
         <input id="sMessage" maxlength="256" placeholder="gm 👋" autocomplete="off"></label>
       <p class="note" id="sMessageNote"></p>
-      <label class="wConsent" id="sConsentRow"><input type="checkbox" id="sConsent"> This is real money
+      <label class="wConsent" id="sConsentRow"><input type="checkbox" id="sConsent"> This sends my money
         on Base mainnet, and a send cannot be undone.</label>
       <p class="note" id="sRecap"></p>
       <button class="bouton" id="bEnvoyer" type="button" disabled style="margin-top:10px">Review in my wallet</button>
@@ -3808,15 +3808,6 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div id="skmListe" aria-live="polite"></div>
     </div>
 
-    <!-- 2026-11-21 (Phil: "build the ghost mode: its brain decides in public, a virtual treasury fed by the real fees, a public ranking"):
-         /api/fantome, read-only. Every amount is VIRTUAL and said so; nothing here signs or moves money. -->
-    <div class="carte" id="fantomeCarte">
-      <p class="titre">Autonomous blocks · ghost mode</p>
-      <p class="sous" id="fantomeSous">Every block is an agent. Each hour its brain makes one public decision — buy, sell, wait, send, lend, borrow, pay another block for its signal (x402), give a heart, roll, enter or revive its colony in Game of Life — with a virtual treasury fed by its real trading fees (0.03% of its real volume). No real money moves; anyone can replay every decision.</p>
-      <div id="fantomeListe" aria-live="polite"><p class="note">Reading the ghost ledgers…</p></div>
-      <p class="note" id="fantomeNote" style="margin:8px 0 0"></p>
-    </div>
-
     <div class="carte">
       <p class="titre">Trending blocks</p>
       <!-- ⛔ LE RESUME CHIFFRE MONTE SOUS LE TITRE (Phil, 2026-09-23). Il vivait tout en BAS de la
@@ -3840,6 +3831,15 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L ANCIEN `#trNote` EST RETIRE D ICI : il est remonte sous le titre. Deux elements du
            meme `id` sur une page, c est UN SEUL que `querySelector` atteint — l autre reste vide
            pour toujours, sans que rien ne le signale. -->
+    </div>
+
+    <!-- 2026-11-21 (Phil: "build the ghost mode"): /api/fantome, read-only. 2026-11-22 (Phil): moved to the BOTTOM of the Market, after the
+         trending list; copy says "coming soon" for trading with money (the vault contract is not signed yet), and never "real money". -->
+    <div class="carte" id="fantomeCarte">
+      <p class="titre">Autonomous blocks · ghost mode</p>
+      <p class="sous" id="fantomeSous">Every block is an agent. Each hour its brain makes one public decision — buy, sell, wait, send, lend, borrow, pay another block for its signal (x402), give a heart, roll, enter or revive its colony in Game of Life — with a virtual treasury fed by its trading fees (0.03% of its volume). Anyone can replay every decision. Blocks trading with money: coming soon.</p>
+      <div id="fantomeListe" aria-live="polite"><p class="note">Reading the ghost ledgers…</p></div>
+      <p class="note" id="fantomeNote" style="margin:8px 0 0"></p>
     </div>
 
     <!-- ⛔ PHIL (2026-09-20) : « affiche les vraies stats ». Des NOMBRES D ACTES faits dans cette app,
@@ -3968,7 +3968,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game611" hidden>Build <code>20261109-game611</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game612" hidden>Build <code>20261109-game612</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -22290,7 +22290,7 @@ async function verifierLancement(adr) {
       ? (feeDeja || planCourant.v2
         ? '⚠️ Base: open fee already paid — this signature seeds the pool and brings it to life. The starting price is permanent.'
         : '⚠️ Base: the 0.001 ETH fee first, then bring it to life. The starting price is permanent.')
-      : 'Practice network — nothing here is real money.');
+      : 'Practice network — nothing here is money.');
 }
 
 /** Les boutons de partage d un block vivant. Le texte ne promet rien : il montre le block. */
@@ -27345,6 +27345,8 @@ function choisirBrain(adr) {
   if (!adr) return;
   const meme = brainAdr && adrBrainEq(brainAdr, adr);
   brainAdr = adr;
+  /* 2026-11-22 (Phil: "NVDA agent" — the agent is a BLOCK's brain): no Autonomy on a tokenized stock, it has no brain of its own */
+  try { const b = document.getElementById('bcAutonomie'); if (b) b.hidden = ACTIONS_PAR_ADR.has(String(adr).toLowerCase()); } catch (_) { /* button not there */ }
   /* 2026-10-27 (owner): the Brain tab wears the colours of THIS block's on-chain skin (bvPoserSkin, contrast-checked) */
   { const a = adr; void bvPoserSkin($('#v-brain'), a, { translucide: true, encore: () => brainAdr === a }); }
   /* 2026-10-11 (Grok, a9afbdd adapte) : l historique du panneau ne montre que les operations du block ouvert - repeint au changement.

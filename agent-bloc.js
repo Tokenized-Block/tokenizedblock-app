@@ -18,13 +18,24 @@ export const LIQ_MIN_USD = RULES_FANTOME.liqMinCible;
  *    jour: the fly-day state, maintenant, today, caps: { parTrade, volume24h, tradesParJour, stopPertePct }, base: value at Start,
  *    valeur: value now }
  *  -> { ordre: { side, token, usdc? , qte? } | null, decision, pourquoi } */
+/* 2026-11-22 (Phil: "open TBLOCK to the agent; the neurons own TBLOCK; its value can buy TBLOCK"): half of every REALISED gain is set
+ *   aside (`aConvertir`, kept by the page) and converted to TBLOCK first, within the same limits; TBLOCK is held, never sold in v1, and
+ *   goes back to the owner on Withdraw. */
+export const PART_GAIN_TBLOCK = 0.5;
 export function ordreAgent(etat) {
-  const { tick, lignes, bloc, stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0 } = etat || {};
+  const { tick, lignes, bloc, stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, tblock = null, aConvertir = 0 } = etat || {};
   const b = String(bloc || '').toLowerCase();
   /* the auto-stop comes first: a loss beyond the user's % stops everything until a human presses Start again
    *   (a value that cannot be priced — `valeur` not finite — is no verdict: verdictPerte returns null, nothing stops, nothing is said) */
   const v = verdictPerte(Number(base), Number(valeur), Number(caps.stopPertePct));
   if (v && v.arret) return { ordre: null, decision: null, stop: true, pourquoi: 'stopped: down ' + v.perte.toFixed(1) + ' % since Start (your limit ' + caps.stopPertePct + ' %)' };
+  /* its gains to TBLOCK first (at least $1 waiting), under every limit */
+  if (/^0x[0-9a-f]{40}$/.test(String(tblock || '')) && Number(aConvertir) >= 1) {
+    const m = Math.min(Number(aConvertir), Number(caps.parTrade) || 0, Number(usdc) || 0);
+    if (m >= 1 && mayTrade(jour, today, Number(caps.tradesParJour) || 0) && mayBuyVolume(jour, maintenant, m, Number(caps.volume24h) || 0)) {
+      return { ordre: { side: 'buy', token: String(tblock).toLowerCase(), usdc: Math.floor(m * 100) / 100, tblock: true }, decision: { action: 'buy', raison: 'turns half of its gains into TBLOCK' }, pourquoi: 'turns half of its gains into TBLOCK ($' + m.toFixed(2) + ')' };
+    }
+  }
   /* the brain's decision, on a ledger that mirrors the real wallet (cash = its USDC; positions = the stocks it holds, at what it PAID)
    *   security review 2026-11-22 M3: the cost was rebuilt at TODAY's price, so its take-gain / cut-loss rule (+15 % / -10 %) could never
    *   fire and the agent never sold. The cost is the USDC the page recorded when each buy was mined; a position without a recorded cost
