@@ -5409,6 +5409,10 @@ const ETAPES_ENTONNOIR = [
   'jeu_sign_propos', 'jeu_sign_ok', 'jeu_sign_refus',
   /* 2026-11-16 (game426): the film of the "?" sheet — shown, watched to its end, skipped. Counts only, as every step here. */
   'film_lance', 'film_fini', 'film_passe',
+  /* 2026-11-21 (Phil: "newcomers are lost, they don't know what to do"): the first-visit tour and the Next step button — where people
+   *   leave the tour (tour_skip_N = skipped at card N), and which next step they take. Counts only, no address (guide-tour.js). */
+  'tour_start', 'tour_done', 'tour_skip_1', 'tour_skip_2', 'tour_skip_3', 'tour_skip_4', 'tour_skip_5', 'tour_replay',
+  'next_connect', 'next_create', 'next_play',
 ];
 /* ⛔ PERSISTANT (Phil, 2026-09-19 : « oui cree le volume ») : mesure — les compteurs repartaient de zero a CHAQUE deploiement
  *    (10 deploiements ce jour-la : aucun chiffre ne survivait). Volume Railway monte sur /data : lu au demarrage, ecrit
@@ -6664,6 +6668,8 @@ const SERVIS = [
   /* 2026-10-03 (Phil) : les sauts d un echange block -> block (importe par app.html : absent d ici = 404 = app morte) */
   'bloc-vers-bloc.js',
   'hook-7030-descripteur.js', 'deploy-7030.html', 'deploy-7030.json',
+  /* 2026-11-21: the first-visit tour + Next step (imported by app.html: absent here = 404 = the whole app module dead) */
+  'guide-tour.js',
   /* 2026-10-04 : le panneau de commande (telecommande MCP) — ses modules sont ceux de l app, deja servis */
   'panel.html',
   /* 2026-10-04 : le minimum du createur, lu et rendu depuis la page du block (importe par app.html : absent d ici = 404 = app morte) */

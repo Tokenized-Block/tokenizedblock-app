@@ -2166,6 +2166,21 @@ details[open] > summary::before{transform:rotate(90deg)}
   .jeuBandeau,.jeuBandeau[data-n="7"],.jeuBandeau[data-slots="1"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;scroll-snap-type:none;padding:0}
   .jeuBandeau>.jeuJeu{min-width:0}
 }
+/* 2026-11-21 (Phil: newcomers are lost): the first-visit tour (guide-tour.js) and the Next step button — on top of the app, nothing moved */
+#tbTour{position:fixed;inset:0;z-index:2000}
+#tbTour .tbTourTrou{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgb(var(--fondRgb) / .72);outline:2px solid var(--accent);transition:all .25s ease;pointer-events:none}
+#tbTour .tbTourCarte{position:fixed;background:rgb(var(--fond2Rgb));border:1px solid rgb(var(--accentRgb) / .45);border-radius:16px;padding:16px 16px 12px;box-shadow:0 12px 40px rgb(0 0 0 / .5);transition:top .25s ease,left .25s ease}
+#tbTour .tbTourTitre{margin:0 0 6px;font-weight:700;font-size:1.05rem;color:var(--accent)}
+#tbTour .tbTourTexte{margin:0 0 12px;line-height:1.45}
+#tbTour .tbTourPoints{display:flex;gap:6px;margin-bottom:10px}
+#tbTour .tbTourPoints i{width:7px;height:7px;border-radius:50%;background:rgb(var(--accentRgb) / .3)}
+#tbTour .tbTourPoints i.on{background:var(--accent);width:18px;border-radius:4px}
+#tbTour .tbTourBoutons{display:flex;gap:8px;align-items:center}
+#tbTour .tbTourPousse{flex:1}
+@media (prefers-reduced-motion:reduce){#tbTour .tbTourTrou,#tbTour .tbTourCarte{transition:none}}
+#tbTour .tbTourBoutons .bouton{width:auto;flex:0 0 auto;margin:0}
+/* measured 2026-11-21: .bouton is full width (1009 px at 1024): the pill is sized by its text, never wider than the screen */
+.tbNext{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;border-radius:999px;padding:9px 16px;font-weight:600;box-shadow:0 6px 22px rgb(0 0 0 / .4);white-space:nowrap;width:auto;max-width:calc(100vw - 32px);margin:0}
 </style>
 </head>
 <body class="surMap">
@@ -3924,7 +3939,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game597" hidden>Build <code>20261109-game597</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game598" hidden>Build <code>20261109-game598</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5517,6 +5532,7 @@ import { montantHumain, formaterUnites } from './montants.js';
 import { selecteur } from './pool.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
 import { DESCRIPTEUR_7030 } from './hook-7030-descripteur.js'; /* 2026-11-21: the hook's currency list, to find a block's pool by createurs(poolId) */
+import { ouvrirTour, tourDejaVu, prochaineEtape } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
  *     PoolKey. Aerodrome CL est un fork Uniswap v3 : chaque pool EST son contrat, `slot0()`
@@ -5625,7 +5641,7 @@ import { analyserCommande, enUnitesBrutes, PRECOMMANDES, AIDE_COMMANDES, COMMAND
 /* 2026-10-25 : les quatre groupes du panneau, les badges reads / you sign, les raisons et les actions suivantes (pur) */
 import * as PanneauCmd from './panneau-commandes.js';
 /* 2026-10-18 : la palette Ctrl+K du panneau (filtre et classement purs ; la liste vient de COMMANDES, de la barre d onglets et des tuiles du Game) */
-import { entreesCommandes, entreesOnglets, entreesJeu, filtrerPalette, noterUsage, lireUsages, ecrireUsages, deplacer } from './palette.js';
+import { entreesCommandes, entreesOnglets, entreesJeu, filtrerPalette, noterUsage, lireUsages, ecrireUsages, deplacer, normaliser } from './palette.js';
 import { BLOCKSKINS, SKIN_MINT_USDC, SKIN_MINT_TEXTE, SKIN_MINT_OUVERT, appelMint, packRecette, appelApprouver, lireSkins, skinsDe, skinPortee, DEVISES_SKIN, montantVersBrut, actionsSkin, appelCredit,
   offreMinimale, partage, appelAcheter, appelEncherir, appelRegler, appelRetirer, appelMettreEnVente, appelOuvrirEnchere, appelRetirerCredit, ETH as ETH_SKIN, propositionSkin, lireDevisesSkin, garderAdmises, deviseAdmise, decoderPage, appelPage, nomSkin, texteSkin, detailSkin, BLOCKSKINS_LUS, SKIN_FRAIS_BPS, lireReglesSkin, cleSkin, BLOCKSKINS_SUITE } from './blockskins.js';
 import { SKM_RAFRAICHIR_MS, SKM_POULS_MS, SKM_FILTRES, SKM_STATUTS, filtrerSkins, ordonnerSkins, compterSkins, gestesSkin, montantOffre, relectureAvantSigner, cleLigneSkin, offresChangees, tempsRestant, apercuSkinFormes, detenteurCourt, statutSkin, brutVersTexte as brutVersTexteSkin, texteMarcheSkins, peutRelancer, appelsRelance } from './skins-marche.js';
@@ -6232,6 +6248,40 @@ document.addEventListener('click', async (ev) => {
     else dit('Not entered: ' + String((r && (r.pourquoi || r.etat)) || 'no answer').slice(0, 160));
   } catch (e) { dit('Not sent: ' + String((e && e.message) || e).slice(0, 160)); }
   finally { b.disabled = false; }
+});
+/* ══ 2026-11-21 (Phil: "newcomers have too much at once, are lost and don't know what to do") — guide-tour.js ════════════════════════
+ * A. the tour, once on a first visit (after the map has drawn), replayed from the palette ("Tour"); it starts on the map.
+ * B. ONE Next step button, read from this visitor's state (wallet, blocks created: /api/blocks-de), refreshed every few seconds.
+ * C. each step counted through etape() (server whitelist). Nothing here signs: Connect and Create open their own existing flows. */
+function tbTour(rejoue = false) {
+  ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, avantCarte: (i) => { if (i === 0) { try { allerA('map'); } catch (_) {} } } });
+}
+setTimeout(() => { try { if (!tourDejaVu(palStock()) && !document.querySelector('dialog[open]')) tbTour(false); } catch (_) {} }, 3500);
+const tbNextEtat = { moi: null, blocks: null, lu: 0 };
+const tbNextBtn = (() => { const b = document.createElement('button'); b.type = 'button'; b.id = 'tbNext'; b.className = 'bouton tbNext'; b.hidden = true; document.body.appendChild(b); return b; })();
+async function tbNextPeindre() {
+  const moi = compte ? String(compte).toLowerCase() : null;
+  if (moi !== tbNextEtat.moi) { tbNextEtat.moi = moi; tbNextEtat.blocks = null; tbNextEtat.lu = 0; }
+  /* blocks created: read once per wallet, again every minute while it is 0 (a block just created shows up) */
+  if (moi && (tbNextEtat.blocks === null || (tbNextEtat.blocks === 0 && Date.now() - tbNextEtat.lu > 60000)) && Date.now() - tbNextEtat.lu > 15000) {
+    tbNextEtat.lu = Date.now();
+    try {
+      const j = await fetch('/api/blocks-de?' + new URLSearchParams({ adr: moi }), { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => r.json());
+      if (tbNextEtat.moi === moi && j && j.ok && Array.isArray(j.blocks)) tbNextEtat.blocks = j.blocks.length;
+    } catch (_) { /* not read: the button waits (prochaineEtape shows nothing rather than a wrong step) */ }
+  }
+  const p = prochaineEtape({ connecte: !!moi, blocks: tbNextEtat.blocks });
+  const cache = !p || !!document.getElementById('tbTour');
+  tbNextBtn.hidden = cache;
+  if (!cache) { tbNextBtn.textContent = p.label; tbNextBtn.dataset.cle = p.cle; }
+}
+setInterval(() => { void tbNextPeindre(); }, 3000);
+tbNextBtn.addEventListener('click', () => {
+  const k = tbNextBtn.dataset.cle;
+  etape('next_' + k);
+  if (k === 'connect') { const c = document.getElementById('pCompte'); if (c) c.click(); }
+  else if (k === 'create') { const c = document.getElementById('mapCta'); if (c) c.click(); }
+  else if (k === 'play') allerA('missions');
 });
 async function envoyerAppels(appels, c) {
   /* 2026-11-15 (growth): every game / economy signature goes through here (29 call sites: rolls, hearts, locks, vault, rewards, TAM,
@@ -35939,7 +35989,10 @@ function palConstruire() {
     palTuiles.set('game:' + o.jeu + ':' + o.focus, b);
     return o;
   });
-  return [...entreesCommandes(COMMANDES), ...entreesOnglets(onglets), ...entreesJeu(jeux)];
+  /* 2026-11-21: replay the first-visit tour (guide-tour.js) */
+  const tour = { id: 'tour', groupe: 'Help', nom: 'Tour: how the app works', faire: 'tour', mots: 'tour help guide tutorial start how' };
+  tour.nomN = normaliser(tour.nom); tour.motsN = normaliser(tour.mots);
+  return [...entreesCommandes(COMMANDES), ...entreesOnglets(onglets), ...entreesJeu(jeux), tour];
 }
 function palPeindre() {
   const ul = $('#palListe'), champ = $('#palSaisie');
@@ -36000,6 +36053,7 @@ function palChoisir(e) {
   palRendre = false;
   palFermer();
   if (e.faire === 'onglet') { allerA(e.volet); return; }
+  if (e.faire === 'tour') { setTimeout(() => tbTour(true), 60); return; }
   if (e.faire === 'jeu') {
     allerA('missions');
     /* LA tuile : son clic passe par montrerJeu (la carte choisie d abord, puis le focus) — un seul chemin, celui du doigt */
