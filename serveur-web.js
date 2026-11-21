@@ -5412,7 +5412,7 @@ const ETAPES_ENTONNOIR = [
   /* 2026-11-21 (Phil: "newcomers are lost, they don't know what to do"): the first-visit tour and the Next step button — where people
    *   leave the tour (tour_skip_N = skipped at card N), and which next step they take. Counts only, no address (guide-tour.js). */
   'tour_start', 'tour_done', 'tour_skip_1', 'tour_skip_2', 'tour_skip_3', 'tour_skip_4', 'tour_skip_5', 'tour_replay',
-  'tour_skip_6', 'tour_skip_7', 'tour_skip_8', 'tour_skip_9', 'tour_skip_10', 'tour_skip_11', 'tour_skip_12',
+  'tour_skip_6', 'tour_skip_7', 'tour_skip_8', 'tour_skip_9', 'tour_skip_10', 'tour_skip_11', 'tour_skip_12', 'tour_skip_13',
   'tour_sec_start', 'tour_sec_done', 'tour_sec_skip', 'tour_sec_replay',
   'tour_pan_start', 'tour_pan_done', 'tour_pan_skip', 'tour_pan_replay',
   'tour_fly_start', 'tour_fly_done', 'tour_fly_skip', 'tour_fly_replay',

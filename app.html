@@ -3955,7 +3955,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game607" hidden>Build <code>20261109-game607</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game608" hidden>Build <code>20261109-game608</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -6344,7 +6344,7 @@ async function tbNextPeindre() {
     tbNextEtat.lu = Date.now();
     try {
       const j = await fetch('/api/blocks-de?' + new URLSearchParams({ adr: moi }), { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => r.json());
-      if (tbNextEtat.moi === moi && j && j.ok && Array.isArray(j.blocks)) tbNextEtat.blocks = j.blocks.length;
+      if (tbNextEtat.moi === moi && j && j.ok && Array.isArray(j.blocks)) { tbNextEtat.blocks = j.blocks.length; tbNextEtat.liste = j.blocks.map((b) => String(b).toLowerCase()); }
     } catch (_) { /* not read: the button waits (prochaineEtape shows nothing rather than a wrong step) */ }
   }
   /* 2026-11-21 (chronological Next): the lock is read like the Game tab does (activeLockedOf >= minHold); every minute at most */
@@ -6367,7 +6367,13 @@ tbNextBtn.addEventListener('click', () => {
   if (k === 'connect') { const c = document.getElementById('pCompte'); if (c) c.click(); }
   else if (k === 'create') { const c = document.getElementById('mapCta'); if (c) c.click(); }
   else if (k === 'lock') void tbPreparer('walletLock');
-  else if (k === 'skin') { try { localStorage.setItem(CLE_SKIN_VU, '1'); } catch (_) {} allerA('missions'); setTimeout(() => { tbClic('[data-jeu="skinCarte"]'); }, 120); }
+  /* 2026-11-21 (Phil: "dress your block belongs here", the panel's Skin tab): YOUR block's control panel, on Skin */
+  else if (k === 'skin') {
+    try { localStorage.setItem(CLE_SKIN_VU, '1'); } catch (_) {}
+    const mien = (tbNextEtat.liste || [])[0];
+    if (mien) { try { choisirBrain(mien); } catch (_) {} }
+    void tbPreparer('bcSkin');
+  }
   else if (k === 'play') allerA('missions');
 });
 async function envoyerAppels(appels, c) {

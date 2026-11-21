@@ -57,14 +57,18 @@ const prep = app.slice(app.indexOf('async function tbPreparer(k)'), app.indexOf(
 const geres = (k) => new RegExp("k === '" + k + "'").test(prep) || new RegExp('\\b' + k + ": '").test(prep);
 t('(2) every card gesture is handled by tbPreparer (' + [...gestes].join(', ') + ')', prep.length > 400 && [...gestes].every(geres), [...gestes].filter((k) => !geres(k)).join(', '));
 const par = (fin) => G.TOUR_APP.find((e) => e.titre.endsWith(' · ' + fin)) || {};
-t('(2) the cards GO where their thing is: TAM -> tam, Lock -> walletLock, contest -> walletRang, block/hearts/share -> panneau, Play/Skins -> missions',
+t('(2) the cards GO where their thing is: TAM -> tam, Lock -> walletLock, contest -> walletRang, the block -> panneau, Dress -> the panel\'s Skin tab, Play -> missions',
   par('TAM').preparer === 'tam' && par('Lock TBLOCK').preparer === 'walletLock' && par('This week’s contest').preparer === 'walletRang'
-  && ['Meet a block', 'Hearts ♥', 'Share'].every((x) => par(x).preparer === 'panneau') && par('Play').preparer === 'missions' && par('Dress your block').preparer === 'missions');
+  && par('Meet a block').preparer === 'panneau' && par('Dress your block').preparer === 'bcSkin' && liste(par('Dress your block').cible)[0] === '.bcSkin'
+  && par('Play').preparer === 'missions');
+/* 2026-11-21 (Phil: "no back and forth into the control panel"): every card that needs the panel comes in ONE run */
+const panneau = G.TOUR_APP.map((e, i) => (/^(panneau|bc)/.test(e.preparer || '') ? i : -1)).filter((i) => i >= 0);
+t('(2) the panel\'s cards come in one run (no going back to it later): ' + panneau.map((i) => i + 1).join(','), panneau.length >= 4 && panneau.every((v, k) => k === 0 || v === panneau[k - 1] + 1));
 t('(2) the Play card holds v3-live.js\'s sentence (one source of "what counts")', (par('Play').texte || '').includes(PHRASE_JEUX));
 /* 2026-11-21 (Phil: "first create the block, then the skin, not the slots — a chronological logic") */
 const rang = (fin) => G.TOUR_APP.findIndex((e) => e.titre.endsWith(' · ' + fin));
-t('(2) the app tour is chronological: map < meet a block < create < lock < dress < play < contest, numbered 1..N',
-  [rang('The map'), rang('Meet a block'), rang('Create your Block'), rang('Lock TBLOCK'), rang('Dress your block'), rang('Play'), rang('This week’s contest')].every((v, i, a) => v >= 0 && (i === 0 || v > a[i - 1]))
+t('(2) the app tour is in order: map < meet a block < dress (in its panel) < create < lock < play < contest, numbered 1..N',
+  [rang('The map'), rang('Meet a block'), rang('Dress your block'), rang('Create your Block'), rang('Lock TBLOCK'), rang('Play'), rang('This week’s contest')].every((v, i, a) => v >= 0 && (i === 0 || v > a[i - 1]))
   && G.TOUR_APP.every((e, i) => e.titre.startsWith((i + 1) + ' · ')));
 const gm = G.TOURS_SECTIONS.missions.map((e) => e.titre);
 t('(2) the Game tab shows Skins before Roll and Slots', gm.indexOf('Skins') >= 0 && gm.indexOf('Skins') < gm.indexOf('Roll') && gm.indexOf('Roll') < gm.indexOf('Slots'));
@@ -108,7 +112,7 @@ t('(5) every counted name is whitelisted by the server (' + noms.length + ')', m
 t('(6) the app imports the tours', /import \{ ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU, CLE_SKIN_VU \} from '\.\/guide-tour\.js'/.test(app));
 t('(6) Next: the lock is READ (activeLockedOf vs minHold), lock opens Wallet > Lock, skin opens the Skins tile and is remembered',
   /lit\(LK\.VIEW\.activeLockedOf\(moi\)\), lit\(EP\.VIEW\.minHold\(\)\)/.test(app) && /else if \(k === 'lock'\) void tbPreparer\('walletLock'\);/.test(app)
-  && /else if \(k === 'skin'\) \{ try \{ localStorage\.setItem\(CLE_SKIN_VU, '1'\); \} catch \(_\) \{\} allerA\('missions'\); setTimeout\(\(\) => \{ tbClic\('\[data-jeu="skinCarte"\]'\); \}, 120\); \}/.test(app));
+  && /const mien = \(tbNextEtat\.liste \|\| \[\]\)\[0\];\s+if \(mien\) \{ try \{ choisirBrain\(mien\); \} catch \(_\) \{\} \}\s+void tbPreparer\('bcSkin'\);/.test(app));
 t('(6) the first visit opens the app tour, with its gestures, never over an open dialog', /if \(!tourDejaVu\(palStock\(\)\) && !document\.querySelector\('dialog\[open\]'\)\) tbTour\(false\)/.test(app)
   && /etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer/.test(app));
 const sections = Object.keys(G.TOURS_SECTIONS);
@@ -136,7 +140,8 @@ t('(9) life-block/ loads tour-life.js (external), which runs TOUR_LIFE', /<scrip
   && /tourDePage\(\{ etapes: TOUR_LIFE, cle: CLE_TOUR_LIFE, nom: 'tour_life'(, ancre: '#helpBox')? \}\)/.test(lire('tour-life.js')) && !/<script type="module">import \{ tourDePage/.test(life));
 t('(9) the server serves guide-tour.js, tour-fly.js and tour-life.js', ["'guide-tour.js'", "'tour-fly.js'", "'tour-life.js'"].every((f) => srv.includes(f)));
 t('(9) Life Block\'s Guide tour button lives in its ? box (#helpBox)', /ancre: '#helpBox'/.test(lire('tour-life.js')) && /id="helpBox"/.test(life));
-t('(9) the control panel tour opens each of its 5 categories', ['chat', 'market', 'trade', 'brain', 'bank'].every((v) => G.TOUR_PANNEAU.some((e) => liste(e.cible)[0] === '.bcOnglets [data-bc="' + v + '"]' && e.preparer)));
+t('(9) the control panel tour opens each of its 5 categories (Skin lights its Original + card, its tab as fallback)', ['chat', 'market', 'trade', 'brain', 'bank'].every((v) => G.TOUR_PANNEAU.some((e) => liste(e.cible).includes('.bcOnglets [data-bc="' + v + '"]') && e.preparer))
+  && liste(G.TOUR_PANNEAU.find((e) => e.titre === 'Skin').cible)[0] === '.bcSkin');
 t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle\(doc\)/.test(lire('guide-tour.js')) && !/#tbTour \.tbTourCarte\{/.test(app));
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

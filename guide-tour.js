@@ -17,20 +17,23 @@ const carte = (cible, titre, texte, preparer = null) => Object.freeze({ cible, t
 
 /** the first visit: the whole journey IN THE ORDER OF UNDERSTANDING (Phil 2026-11-21: "explain in the order you understand it") —
  *  see the world, meet a block, create yours, lock TBLOCK, dress it, play, then the weekly contest; each card where its thing is */
+/* 2026-11-21 (Phil, 3rd pass: "you go back and forth into the control panel — explain everything in it at once"; "dress your block
+ *   belongs HERE", the panel's Skin tab): the panel's cards come in one run (cards 2-6), then the rest of the journey */
 export const TOUR_APP = Object.freeze([
   carte('#map', '1 · The map', 'Every living block on Base, moving in real time. Tap any block to meet it.', 'map'),
   carte(['#bcPop', '#map'], '2 · Meet a block', 'Tapping a block opens its control panel: its face, its price and market, its brain, and the commands you can give it.', 'panneau'),
-  carte('#mapCta', '3 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
-  carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '4 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week. Hearts ask for it too.', 'walletLock'),
-  carte(['[data-jeu="skinCarte"]', '.jeuBandeau'], '5 · Dress your block', 'Skins: the looks your block wears on the map, for sale here.', 'missions'),
-  carte('.jeuBandeau', '6 · Play', 'Rolls, slots and Game of Life Block. ' + PHRASE_JEUX, 'missions'),
+  carte(['.bcOnglets', '#bcPop'], '3 · Its five parts', 'Chat to talk to it and give it commands · Market for its live market · Trade to buy or sell it · Skin for its looks · Bank for your positions.', 'bcChat'),
+  carte(['#bcLikeBtn', '#bcPop'], '4 · Hearts ♥', 'Give a heart to the blocks you like: it asks for a small TBLOCK lock, counts as play, and the most loved holders’ block of the week wins.', 'bcChat'),
+  carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], '5 · Dress your block', 'In Skin, the + opens the skins: the look your block wears on the map. Mint one, wear it, resell it.', 'bcSkin'),
+  carte(['#bcPartager', '#bcPop'], '6 · Share', 'Share a block’s own link: it opens with its face.', 'bcChat'),
+  carte('#mapCta', '7 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
+  carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '8 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week.', 'walletLock'),
+  carte('.jeuBandeau', '9 · Play', 'Rolls, slots, skins and Game of Life Block. ' + PHRASE_JEUX, 'missions'),
   /* measured locally: a[href="/life-block/"] matched an earlier hidden link first — the tile has its own id */
-  carte(['#jbLifeTuile', '.jeuBandeau'], '7 · Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
-  carte('#v-tam', '8 · TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
-  carte(['#bcLikeBtn', '#bcPop'], '9 · Hearts ♥', 'Give a heart to the blocks you like: a heart counts as play, and the most loved holders’ block of the week wins.', 'panneau'),
-  carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], '10 · This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
-  carte(['#bcPartager', '#bcPop'], '11 · Share', 'Share a block’s own link: it opens with its face.', 'panneau'),
-  carte('#pCompte', '12 · Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step, in this order.', 'map'),
+  carte(['#jbLifeTuile', '.jeuBandeau'], '10 · Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
+  carte('#v-tam', '11 · TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
+  carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], '12 · This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
+  carte('#pCompte', '13 · Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step: create, lock, dress, play.', 'map'),
 ]);
 /** kept for the callers of the first version */
 export const ETAPES_TOUR = TOUR_APP;
@@ -99,7 +102,7 @@ export const TOUR_PANNEAU = Object.freeze([
   carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
   carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),
   carte(['.bcOnglets [data-bc="trade"]', '#bcPop'], 'Trade', 'Buy or sell it: the quote is read first, your wallet signs.', 'bcTrade'),
-  carte(['.bcOnglets [data-bc="brain"]', '#bcPop'], 'Skin', 'Its looks: the skins it wears and the ones for sale.', 'bcSkin'),
+  carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], 'Skin', 'Its looks: the + opens the skins — dress your block, wear one, resell it.', 'bcSkin'),
   carte(['.bcOnglets [data-bc="bank"]', '#bcPop'], 'Bank', 'The Bank from this block: your positions and what you can do with them.', 'bcBank'),
   carte(['#bcReduire', '#bcPop'], 'Fold or close', 'Fold it to keep the map in view, or close it.', 'bcChat'),
 ]);
@@ -216,7 +219,7 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
   const fermer = (fini) => {
     jeton++;
     noter(stock, cle);
-    compter(nom === 'tour' ? (fini ? 'tour_done' : 'tour_skip_' + Math.min(i + 1, 12)) : (fini ? nom + '_done' : nom + '_skip'));
+    compter(nom === 'tour' ? (fini ? 'tour_done' : 'tour_skip_' + Math.min(i + 1, 13)) : (fini ? nom + '_done' : nom + '_skip'));
     win.removeEventListener('resize', placer); doc.removeEventListener('keydown', clavier, true);
     fond.remove();
   };
