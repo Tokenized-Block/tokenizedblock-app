@@ -1,13 +1,15 @@
 /* agent-page.js — agent.html?block=<address>: a block's REAL agent (Phil 2026-11-21: "build the agent page and the Autonomy button").
- * The money mechanics are the fly's, unchanged (fly-brain.js auto wallet, reviewed 2026-11-08 and proven on a fork): a key made and kept
- *   ONLY in this browser (fly-wallet.js, @noble), ONE funding transaction signed by the user's wallet, Start / Stop / Withdraw all to
- *   the wallet that funded it, the user's limits checked here before every signature, every call checked by fly-guard.js (known
- *   routers, no v4 hook, pays the agent itself, no ETH attached), the interface fee exactly "0", signed transactions relayed by the
- *   server's guarded relay (/api/fly/relay), one tab at a time.
- * What changes: WHO decides. The block's brain — agent-bloc.js ordreAgent: the ghost-mode decider, seeded by (block, hour) — and v1
- *   executes only a buy / sell of a liquid tokenized stock of the measured pool table; every other decision is logged as ghost.
- * Text from the server or a node is never written as HTML. Nothing here is reachable without the user's own clicks. */
-import { checkPlanCalls } from './fly-guard.js';
+ * The money mechanics are the fly's (fly-brain.js auto wallet, reviewed 2026-11-08 and proven on a fork): a key made and kept ONLY in
+ *   this browser (fly-wallet.js, @noble), ONE funding transaction signed by the user's wallet, Start / Stop / Withdraw all to the wallet
+ *   that funded it, the user's limits checked here before every signature, every call checked by fly-guard.js, the interface fee exactly
+ *   "0", signed transactions relayed by the server's guarded relay (/api/fly/relay), one tab at a time.
+ * What changes: WHO decides — the block's brain (agent-bloc.js ordreAgent, the ghost decider, seeded by block and hour); v1 executes
+ *   only a buy / sell of a BUYABLE liquid tokenized stock of the measured pool table; every other decision is logged as ghost.
+ * SECURITY REVIEW 2026-11-22 (independent, read-only) — every finding addressed here, marked [H1] [M1]… at its place.
+ *   Residual, said plainly: the page checks the planner's SUMMARY (amount, minimum received vs the market price, fee 0) and fly-guard
+ *   checks every address in the calldata; it does not decode each router's calldata to prove the summary matches it [M6, partly].
+ * Text from the server or a node is never written as HTML. */
+import { checkPlanCalls, KNOWN } from './fly-guard.js';
 import { dayOf, reserveTrade, reserveVolume, countedToday } from './fly-day.js';
 import { ordreAgent } from './agent-bloc.js';
 import { USDC_BASE, displayShort } from './frais-creation.js';
@@ -18,7 +20,10 @@ const ADDR_RE = /^0x[0-9a-f]{40}$/, HASH_RE = /^0x[0-9a-f]{64}$/;
 const BLOC = String(new URLSearchParams(location.search).get('block') || '').toLowerCase();
 const GAS_ETH = 200000000000000n /* 0.0002 ETH */, ETH_KEEP = 5000000000000n, LOG_MAX = 200, TICK_MS = 60000;
 const KEY = 'block-agent-v1-' + BLOC;
-const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stocks: new Set(), syms: {} };
+const DEC_STOCK = 8; /* tokenized stocks: 8 decimals (memory note, measured); used to VALUE only, sells send the raw balance */
+const PERTE_MAX_PCT = 5; /* [M6] the minimum received must be worth at least 95 % of what is paid, at the market price */
+/* [M2] a Stop pressed here is kept in memory too: a failed save can never bring the agent back to "running" */
+const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stopMemoire: false, stocks: new Set(), syms: {}, tous: [] };
 
 /* ── text only ── */
 const clock = () => new Date().toISOString().slice(11, 19) + ' UTC';
@@ -35,7 +40,9 @@ function note(...parts) {
 const say = (id, t) => { $(id).textContent = t; };
 const usd6 = (x) => (Number(BigInt(x)) / 1e6).toFixed(2);
 function champ(id, min, max) { const el = $(id); let v = Number(el.value); if (!Number.isFinite(v)) v = min; v = Math.min(max, Math.max(min, Math.round(v))); el.value = String(v); return v; }
-const limites = () => ({ parTrade: champ('cap', 1, 100), tradesParJour: champ('day', 1, 24), volume24h: champ('vol', 1, 1000), stopPertePct: champ('loss', 1, 50) });
+const limitesChamps = () => ({ parTrade: champ('cap', 1, 100), tradesParJour: champ('day', 1, 24), volume24h: champ('vol', 1, 1000), stopPertePct: champ('loss', 1, 50) });
+/* [M1] the limits that RUN are the saved ones (set at Start and on every change), never the page's defaults after a reload */
+const limites = () => (st.s && st.s.caps ? st.s.caps : limitesChamps());
 
 /* ── storage: the key lives here only ── */
 function charger() {
@@ -44,13 +51,18 @@ function charger() {
     if (!x || !/^0x[0-9a-f]{64}$/.test(x.key) || !ADDR_RE.test(x.address)) return null;
     x.owner = ADDR_RE.test(String(x.owner)) ? x.owner : null;
     x.traded = Array.isArray(x.traded) ? x.traded.filter((a) => ADDR_RE.test(a)) : [];
+    x.couts = x.couts && typeof x.couts === 'object' ? Object.fromEntries(Object.entries(x.couts).filter(([a, v]) => ADDR_RE.test(a) && Number(v) > 0)) : {};
+    const c = x.caps && typeof x.caps === 'object' ? x.caps : null;
+    x.caps = c && [c.parTrade, c.tradesParJour, c.volume24h, c.stopPertePct].every((n) => Number.isFinite(n) && n > 0) ? c : null;
     x.running = x.running === true;
     return x;
   } catch (_) { return null; }
 }
 function sauver() { try { localStorage.setItem(KEY, JSON.stringify(st.s)); return JSON.parse(localStorage.getItem(KEY)).key === st.s.key; } catch (_) { return false; } }
-/* a Stop pressed in another tab is obeyed: the stored state is read again before acting */
-function relire() { const x = charger(); if (x && st.s && x.key === st.s.key) st.s = x; return st.s; }
+/* [M2] a Stop pressed in another tab is obeyed (the stored state is read again), but a Stop kept in memory here wins over storage */
+function relire() { const x = charger(); if (x && st.s && x.key === st.s.key) st.s = x; if (st.s && st.stopMemoire) st.s.running = false; return st.s; }
+/* [M2] fail closed: a state that cannot be saved before money moves stops the agent */
+function sauverOuArreter(pourquoi) { if (sauver()) return true; st.stopMemoire = true; if (st.s) st.s.running = false; note({ b: 'stopped' }, ': this browser could not save the agent\'s state (' + pourquoi + ') — nothing more is sent'); return false; }
 async function wallet() { if (!st.W) st.W = await import('./fly-wallet.js'); return st.W; }
 
 function rendre() {
@@ -83,9 +95,12 @@ async function marche() {
   const d = await fetch('/api/trending', { cache: 'no-store' }).then((x) => x.json());
   if (!d || d.ok !== true || !Array.isArray(d.lignes)) throw Object.assign(new Error('market not read'), { transient: true });
   /* the same mapping as the server's ghost tick (serveur-web.js tourFantome) */
-  return d.lignes.filter((l) => l && /^0x[0-9a-fA-F]{40}$/.test(String(l.adr || '')) && Number(l.prixUsd) > 0)
+  const lignes = d.lignes.filter((l) => l && /^0x[0-9a-fA-F]{40}$/.test(String(l.adr || '')) && Number(l.prixUsd) > 0)
     .map((l) => ({ adr: String(l.adr).toLowerCase(), sym: l.sym || null, prix: Number(l.prixUsd), vol24: Number(l.volume24hUsd) || 0, ch1: Number(l.change1h) || 0, ch24: Number(l.change24h) || 0,
       liq: l.liquiditePapier ? 0 : (Number(l.liquiditeUsd) || 0), agent: l.emetteur !== true }));
+  /* [H1] buyable = the Market's own Buy rule on the measured table pool: the server's route judged ACHETABLE on its table pool */
+  const achetables = new Set(((d.actionsChaine && d.actionsChaine.liste) || []).filter((x) => x && x.route === 'ACHETABLE' && x.table === true).map((x) => String(x.adr).toLowerCase()));
+  return { lignes, achetables };
 }
 
 /* ── 1 · connect ── */
@@ -107,7 +122,7 @@ async function creer() {
   if (st.s || !ADDR_RE.test(BLOC)) return;
   try {
     const W = await wallet(), key = W.newKeyHex();
-    st.s = { v: 1, block: BLOC, key, address: W.addressOf(key), owner: null, running: false, day: '', today: 0, traded: [], created: Date.now(), consentAt: Date.now() };
+    st.s = { v: 1, block: BLOC, key, address: W.addressOf(key), owner: null, running: false, day: '', today: 0, traded: [], couts: {}, caps: limitesChamps(), created: Date.now(), consentAt: Date.now() };
     if (!sauver()) { st.s = null; say('state', 'This browser did not keep the key: no wallet was created (a key not kept would lose the money sent to it).'); return; }
     note('agent wallet created in this browser: ' + displayShort(st.s.address) + '. Nothing is in it yet.');
   } catch (e) { say('state', 'Not created: ' + String((e && e.message) || e).slice(0, 120)); }
@@ -115,8 +130,18 @@ async function creer() {
 }
 
 /* ── 3 · fund: ONE transaction the user signs (USDC + gas ETH, batched when the wallet can) ── */
+async function attendreRecu(h) {
+  for (let k = 0; k < 60; k++) {
+    const rc = await eth().request({ method: 'eth_getTransactionReceipt', params: [h] }).catch(() => null);
+    if (rc) { if (rc.status !== '0x1') throw new Error('the funding failed on chain (' + h.slice(0, 10) + '…)'); return rc; }
+    await new Promise((o) => setTimeout(o, 2000));
+  }
+  throw new Error('no receipt after 2 minutes (' + h.slice(0, 10) + '…): check it on Basescan before pressing Fund again');
+}
 async function financer() {
   if (st.funding || st.withdrawing || !st.s) return;
+  /* [L2] the consent box, as the fly asks it */
+  if (!$('risk').checked) { say('state', 'Tick the box first.'); return; }
   st.funding = true; rendre();
   try {
     if (!st.account) await connecter();
@@ -140,12 +165,13 @@ async function financer() {
       }
     }
     if (batched) {
-      say('state', 'Funding sent: waiting until it is mined…');
+      say('state', 'Funding sent: waiting until it is mined (Fund stays off meanwhile)…');
       let vu = false;
       for (let k = 0; k < 60 && !vu; k++) { await new Promise((o) => setTimeout(o, 2000)); try { const a = await compte(); vu = BigInt(a.usdc) >= BigInt(held.usdc) + needUsdc && (!needEth || BigInt(a.eth) >= GAS_ETH / 2n); } catch (_) { /* again */ } }
       if (!vu) note('the funding is not seen mined after 2 minutes: check your wallet before pressing Fund again');
     } else {
-      for (const c of calls) { const h = await eth().request({ method: 'eth_sendTransaction', params: [{ from: st.account, ...c }] }); note('sent ', { tx: h }); }
+      /* [L2] each send waits for its receipt before Fund can be pressed again (the fly does the same) */
+      for (const c of calls) { const h = await eth().request({ method: 'eth_sendTransaction', params: [{ from: st.account, ...c }] }); note('sent ', { tx: h }); await attendreRecu(h); }
     }
     relire(); st.s.owner = st.account; sauver();
     say('state', 'Funded. Press Start to let it trade alone.');
@@ -173,32 +199,59 @@ async function envoyer(c, { sweep = false } = {}) {
   }
   throw new Error('no receipt after 2 minutes: check ' + s.hash + ' on Basescan before anything else');
 }
-const avecVerrou = (fn) => (navigator.locks ? navigator.locks.request('block-agent-' + BLOC, { ifAvailable: true }, (l) => (l ? fn() : 'locked')) : fn());
+/* one tab at a time; `bloquant`: wait for the lock (Withdraw) instead of skipping (an hour) */
+const avecVerrou = (fn, bloquant = false) => (navigator.locks ? navigator.locks.request('block-agent-' + BLOC, bloquant ? {} : { ifAvailable: true }, (l) => (l ? fn() : 'locked')) : fn());
+
+/* [L4] [M6] the agent's own checks on a plan, on top of fly-guard: fee exactly 0 means NO fee transfer and NO fee wallet anywhere;
+ *   the minimum received must be worth at least (100 - PERTE_MAX_PCT) % of what is paid, at the market price read this hour */
+function refusPlan(p, { side, montant, prix }) {
+  const fee = String(KNOWN.feeWallet).toLowerCase().slice(2);
+  for (const c of p.aSigner || []) {
+    const d = String(c.data || '').toLowerCase();
+    if (d.startsWith('0xa9059cbb')) return 'a transfer in a trade plan (the agent\'s trades carry no fee)';
+    if (d.includes(fee)) return 'the app\'s fee wallet appears in a trade the agent pays no fee on';
+  }
+  const auMoins = String((p.resume && p.resume.recoitAuMoins) || '');
+  if (!/^\d+$/.test(auMoins)) return 'the plan does not say its minimum received';
+  if (!(prix > 0)) return 'no market price for this stock this hour';
+  const paye = side === 'buy' ? Number(montant) / 1e6 : Number(montant) / 10 ** DEC_STOCK * prix;
+  const recu = side === 'buy' ? Number(auMoins) / 10 ** DEC_STOCK * prix : Number(auMoins) / 1e6;
+  if (!(recu >= paye * (1 - PERTE_MAX_PCT / 100))) return 'its minimum received ($' + recu.toFixed(2) + ') is worth less than ' + (100 - PERTE_MAX_PCT) + ' % of what it pays ($' + paye.toFixed(2) + ')';
+  const ecart = p.resume && p.resume.reference && Number(p.resume.reference.ecartBps);
+  if (Number.isFinite(ecart) && ecart > 100) return 'its price is ' + (ecart / 100).toFixed(1) + ' % off the pool\'s own price (the app allows 1 %)';
+  return null;
+}
 
 /* ── 4 · one hour, one decision ── */
 async function heure() {
   relire();
-  if (!st.s || !st.s.running || st.busy) return;
+  if (!st.s || !st.s.running || st.busy || st.stopMemoire) return;
   const tick = Math.floor(Date.now() / 3600000);
   if (st.s.dernierTick === tick) return; /* one decision per hour, kept across reloads */
   st.busy = true;
   let parti = false;
   try {
     const fait = await avecVerrou(async () => {
-      const lignes = await marche();
+      const { lignes, achetables } = await marche();
+      /* [H1] what it may buy this hour: the table, minus the pools the app refuses, and only what the Market itself can buy now */
+      const stocks = new Set([...st.stocks].filter((a) => achetables.has(a)));
+      const prix = Object.fromEntries(lignes.map((l) => [l.adr, l.prix]));
       /* what it holds, read on chain: USDC, and each stock it traded */
       const a = await compte();
-      const tenues = {}; let valeur = Number(BigInt(a.usdc)) / 1e6;
+      const tenues = {}; let valeur = Number(BigInt(a.usdc)) / 1e6, sansPrix = false;
       for (const tok of st.s.traded.slice(0, 10)) {
-        const t = await compte(tok); const q = t.stock ? Number(BigInt(t.stock)) / 1e8 : 0;
-        if (q > 0) { tenues[tok] = q; const l = lignes.find((x) => x.adr === tok); valeur += q * (l ? l.prix : 0); }
+        const t = await compte(tok); const q = t.stock ? Number(BigInt(t.stock)) / 10 ** DEC_STOCK : 0;
+        if (q > 0) { tenues[tok] = q; if (prix[tok] > 0) valeur += q * prix[tok]; else sansPrix = true; }
       }
-      relire(); if (!(st.s.baseUsd > 0)) { st.s.baseUsd = valeur; sauver(); }
+      /* [M5] a held stock without a price: no loss verdict this hour, and the base is never set from a partial value */
+      if (sansPrix) valeur = NaN;
+      relire();
+      if (!(st.s.baseUsd > 0) && Number.isFinite(valeur)) { st.s.baseUsd = valeur; if (!sauverOuArreter('base value')) return; }
       const today = dayOf(), maintenant = Date.now();
-      const r = ordreAgent({ tick, lignes, bloc: BLOC, stocks: st.stocks, tenues, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur });
-      relire(); st.s.dernierTick = tick; sauver();
+      const r = ordreAgent({ tick, lignes, bloc: BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur });
+      st.s.dernierTick = tick; if (!sauverOuArreter('the hour')) return;
       if (r.stop) { st.s.running = false; st.s.stopPerte = { at: maintenant, valeur }; sauver(); note({ b: 'auto-stop' }, ': ' + r.pourquoi); return; }
-      if (!r.ordre) { note('hour ' + tick + ': ' + r.pourquoi); return; }
+      if (!r.ordre) { note('hour ' + tick + ': ' + r.pourquoi + (sansPrix ? ' (a held stock has no price this hour: no loss check)' : '')); return; }
       const sym = st.syms[r.ordre.token] || displayShort(r.ordre.token);
       const de = r.ordre.side === 'buy' ? USDC_BASE : r.ordre.token, vers = r.ordre.side === 'buy' ? r.ordre.token : USDC_BASE;
       const montant = r.ordre.side === 'buy' ? String(Math.round(r.ordre.usdc * 1e6)) : String((await compte(r.ordre.token)).stock || '0');
@@ -212,9 +265,20 @@ async function heure() {
         if (!((typeof bps === 'string' || typeof bps === 'number') && String(bps) === '0')) { note(sym + ': this route states an interface fee; the agent\'s trades carry none: nothing signed'); return; }
         const refus = checkPlanCalls({ calls: p.aSigner, fly: st.s.address, pay: de, receive: vers, amount: montant, nowSec: Math.floor(Date.now() / 1000) });
         if (refus) throw new Error('the agent refused to sign: ' + refus.why);
+        /* [L4] [M6] on the swap round (not the approvals), the agent's own checks */
+        if (p.etat !== 'APPROBATIONS') { const no = refusPlan(p, { side: r.ordre.side, montant, prix: prix[r.ordre.token] }); if (no) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': not signed — ' + no); return; } }
         for (const c of p.aSigner) {
-          if (!relire().running) { note('stopped before sending: nothing more goes out'); return; }
-          if (!reserve) { Object.assign(st.s, reserveTrade(st.s, today)); if (r.ordre.side === 'buy') Object.assign(st.s, reserveVolume(st.s, maintenant, r.ordre.usdc)); sauver(); reserve = true; parti = true; }
+          if (!relire().running || st.stopMemoire) { note('stopped before sending: nothing more goes out'); return; }
+          if (!reserve) {
+            /* [M2] the slot, the volume and the token are SAVED before the first send — or nothing goes out */
+            Object.assign(st.s, reserveTrade(st.s, today));
+            const vol = r.ordre.side === 'buy' ? r.ordre.usdc : Number(montant) / 10 ** DEC_STOCK * (prix[r.ordre.token] || 0); /* [L3] sells count too */
+            Object.assign(st.s, reserveVolume(st.s, maintenant, vol));
+            /* [M4] the token is listed BEFORE the swap: a swap that mines without its receipt seen is still withdrawn and valued */
+            if (!st.s.traded.includes(r.ordre.token)) st.s.traded.push(r.ordre.token);
+            if (!sauverOuArreter('the trade slot')) return;
+            reserve = true; parti = true;
+          }
           const e = await envoyer(c);
           note(r.ordre.side.toUpperCase() + ' ' + sym + ' · ' + String(c.nom || c.role || 'call').slice(0, 60) + ' mined · ', { tx: e.hash });
         }
@@ -222,7 +286,10 @@ async function heure() {
         p = await fetch('/api/rails/plan?' + q, { cache: 'no-store' }).then((x) => x.json());
       }
       if (!fini) { note(sym + ': still asking for approvals after 3 rounds: no swap'); return; }
-      relire(); if (!st.s.traded.includes(r.ordre.token)) st.s.traded.push(r.ordre.token); sauver();
+      /* [M3] its cost: the USDC paid, kept for its take-gain / cut-loss rule; a sell clears it */
+      relire();
+      if (r.ordre.side === 'buy') st.s.couts[r.ordre.token] = (Number(st.s.couts[r.ordre.token]) || 0) + r.ordre.usdc; else delete st.s.couts[r.ordre.token];
+      sauver();
       note({ b: r.ordre.side.toUpperCase() + ' ' + sym + ' done' }, ' — ' + r.pourquoi);
     });
     if (fait === 'locked') note('another tab is running this agent: this tab does nothing');
@@ -232,26 +299,46 @@ async function heure() {
   } finally { st.busy = false; rendre(); }
 }
 
-function demarrer() { if (!st.s || !st.s.owner) return; relire(); st.s.running = true; st.s.stopPerte = null; st.s.baseUsd = null; st.s.dernierTick = null; sauver(); note({ b: 'started' }, ': its brain decides each hour, within your limits'); rendre(); void heure(); }
-function arreter() { if (!st.s) return; relire(); st.s.running = false; sauver(); note({ b: 'stopped' }); rendre(); }
+function demarrer() {
+  if (!st.s || !st.s.owner) return;
+  relire(); st.stopMemoire = false;
+  /* [M1] the limits that will run are saved with the Start; [L7] the hour already decided stays decided */
+  st.s.caps = limitesChamps(); st.s.running = true; st.s.stopPerte = null; st.s.baseUsd = null;
+  if (!sauver()) { st.s.running = false; st.stopMemoire = true; say('state', 'This browser could not save the agent\'s state: not started.'); return; }
+  note({ b: 'started' }, ': its brain decides each hour, within your limits (' + st.s.caps.parTrade + ' USDC a trade, ' + st.s.caps.tradesParJour + ' trades a day, ' + st.s.caps.volume24h + ' USDC in 24 h, stop at -' + st.s.caps.stopPertePct + ' %)');
+  rendre(); void heure();
+}
+/* [M2] a Stop holds in memory even if the save fails */
+function arreter() { if (!st.s) return; st.stopMemoire = true; relire(); st.s.running = false; if (!sauver()) note('this browser could not save the Stop: it holds in this tab; close the other tabs of this agent'); else st.stopMemoire = false; note({ b: 'stopped' }); rendre(); }
+/* [M1] a limit changed while it runs is saved at once */
+function limitesChangees() { if (!st.s) return; relire(); st.s.caps = limitesChamps(); sauver(); }
+
 async function retirer() {
   if (!st.s || !st.s.owner || st.withdrawing || st.funding) return;
   arreter();
   if (!confirm('Send everything in the agent wallet back to ' + st.s.owner + ' (the wallet that funded it)?')) return;
   st.withdrawing = true; rendre();
   try {
+    /* [L1] a trade in flight finishes first, or the withdraw does not start; it runs under the agent's lock (other tabs too) */
     for (let k = 0; k < 90 && st.busy; k++) await new Promise((o) => setTimeout(o, 2000));
-    const word = (a) => a.slice(2).toLowerCase().padStart(64, '0'), T = selecteur('transfer(address,uint256)'), to = st.s.owner;
-    for (const tok of st.s.traded.slice(0, 20)) {
-      const a = await compte(tok);
-      if (a.stock && BigInt(a.stock) > 0n) note('stock back: ', { tx: (await envoyer({ to: tok, data: T + word(to) + BigInt(a.stock).toString(16).padStart(64, '0'), value: '0x0' })).hash });
-      await new Promise((o) => setTimeout(o, 2100));
-    }
-    const u = await compte();
-    if (BigInt(u.usdc) > 0n) note(usd6(u.usdc) + ' USDC back: ', { tx: (await envoyer({ to: USDC_BASE, data: T + word(to) + BigInt(u.usdc).toString(16).padStart(64, '0'), value: '0x0' })).hash });
-    const r = await envoyer({ to, data: '0x' }, { sweep: true });
-    if (r) note('ETH back: ', { tx: r.hash });
-    note({ b: 'withdrawn' }, '. A dust of ETH stays for the network fee of that last send.');
+    if (st.busy) { note('a trade is still in flight after 3 minutes: withdraw not started, press again later'); return; }
+    await avecVerrou(async () => {
+      const word = (a) => a.slice(2).toLowerCase().padStart(64, '0'), T = selecteur('transfer(address,uint256)'), to = st.s.owner;
+      /* [M4] every stock it traded AND every stock of the table, each on its own: one unreadable balance never blocks the others */
+      const unread = [];
+      for (const tok of [...new Set([...st.s.traded, ...st.tous])].slice(0, 60)) {
+        let a = null;
+        try { a = await compte(tok); } catch (_) { unread.push(st.syms[tok] || displayShort(tok)); }
+        if (a && a.stock && BigInt(a.stock) > 0n) note('stock back: ', { tx: (await envoyer({ to: tok, data: T + word(to) + BigInt(a.stock).toString(16).padStart(64, '0'), value: '0x0' })).hash });
+        await new Promise((o) => setTimeout(o, 2100)); /* the server's per-minute budget for balance reads */
+      }
+      if (unread.length) note({ b: 'not read' }, ': ' + unread.join(', ') + ' — press Withdraw again later for them.');
+      const u = await compte();
+      if (BigInt(u.usdc) > 0n) note(usd6(u.usdc) + ' USDC back: ', { tx: (await envoyer({ to: USDC_BASE, data: T + word(to) + BigInt(u.usdc).toString(16).padStart(64, '0'), value: '0x0' })).hash });
+      const r = await envoyer({ to, data: '0x' }, { sweep: true });
+      if (r) note('ETH back: ', { tx: r.hash });
+      note({ b: unread.length ? 'withdrawn, except ' + unread.join(', ') : 'withdrawn' }, '. A dust of ETH stays for the network fee of that last send.');
+    }, true);
   } catch (err) { note({ b: 'withdraw stopped' }, ': ' + String((err && err.message) || err).slice(0, 200) + ' — press again to retry.'); }
   finally { st.withdrawing = false; rendre(); }
 }
@@ -264,13 +351,24 @@ function montrerCle() {
 /* ── start ── */
 (async () => {
   if (!ADDR_RE.test(BLOC)) { say('sousTitre', 'Open this page from a block\'s control panel (Autonomy): no block was given.'); rendre(); return; }
-  try { const { POOLS_ACTIONS_AERODROME } = await import('./pools-actions-aerodrome.js'); st.stocks = new Set([...POOLS_ACTIONS_AERODROME.keys()].map((x) => String(x).toLowerCase())); } catch (_) { st.stocks = new Set(); }
-  try { const l = await marche(); for (const x of l) st.syms[x.adr] = x.sym; const moi = l.find((x) => x.adr === BLOC); say('titre', (moi && moi.sym ? moi.sym : displayShort(BLOC)) + ' · agent'); } catch (_) { say('titre', displayShort(BLOC) + ' · agent'); }
+  try {
+    const { POOLS_ACTIONS_AERODROME, ALLER_RETOUR_REFUSES } = await import('./pools-actions-aerodrome.js');
+    const refuses = new Set([...ALLER_RETOUR_REFUSES.keys()].map((x) => String(x).toLowerCase()));
+    st.tous = [...POOLS_ACTIONS_AERODROME.keys()].map((x) => String(x).toLowerCase());
+    /* [H1] never the pools the app itself refuses (round trip 3.2 to 16.5 % measured): those are kept in the table for selling only */
+    st.stocks = new Set(st.tous.filter((a) => !refuses.has(a)));
+  } catch (_) { st.stocks = new Set(); st.tous = []; }
+  try { const { lignes } = await marche(); for (const x of lignes) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); say('titre', (moi && moi.sym ? moi.sym : displayShort(BLOC)) + ' · agent'); } catch (_) { say('titre', displayShort(BLOC) + ' · agent'); }
   st.s = charger();
   if (st.s && st.s.consentAt) $('risk').checked = true;
-  if (st.s && st.s.running) note('page reopened: ', { b: 'still trading alone' }, '. Stop halts it.');
+  /* [M1] the saved limits go back into the fields */
+  if (st.s && st.s.caps) { $('cap').value = String(st.s.caps.parTrade); $('day').value = String(st.s.caps.tradesParJour); $('vol').value = String(st.s.caps.volume24h); $('loss').value = String(st.s.caps.stopPertePct); }
+  if (st.s && st.s.running) note('page reopened: ', { b: 'still trading alone' }, ' with your saved limits. Stop halts it.');
   $('connect').onclick = connecter; $('create').onclick = creer; $('fund').onclick = financer;
   $('start').onclick = demarrer; $('stop').onclick = arreter; $('withdraw').onclick = retirer; $('export').onclick = montrerCle;
+  for (const id of ['cap', 'day', 'vol', 'loss']) $(id).addEventListener('change', limitesChangees);
+  /* [L6] another tab's Stop or Start shows here too */
+  window.addEventListener('storage', (ev) => { if (ev.key === KEY) { relire(); rendre(); } });
   rendre();
   setInterval(() => { void heure(); }, TICK_MS);
   void heure();

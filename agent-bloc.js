@@ -19,25 +19,35 @@ export const LIQ_MIN_USD = RULES_FANTOME.liqMinCible;
  *    valeur: value now }
  *  -> { ordre: { side, token, usdc? , qte? } | null, decision, pourquoi } */
 export function ordreAgent(etat) {
-  const { tick, lignes, bloc, stocks, tenues = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0 } = etat || {};
+  const { tick, lignes, bloc, stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0 } = etat || {};
   const b = String(bloc || '').toLowerCase();
-  /* the auto-stop comes first: a loss beyond the user's % stops everything until a human presses Start again */
+  /* the auto-stop comes first: a loss beyond the user's % stops everything until a human presses Start again
+   *   (a value that cannot be priced — `valeur` not finite — is no verdict: verdictPerte returns null, nothing stops, nothing is said) */
   const v = verdictPerte(Number(base), Number(valeur), Number(caps.stopPertePct));
   if (v && v.arret) return { ordre: null, decision: null, stop: true, pourquoi: 'stopped: down ' + v.perte.toFixed(1) + ' % since Start (your limit ' + caps.stopPertePct + ' %)' };
-  /* the brain's decision, on a ledger that mirrors the real wallet (cash = its USDC; positions = the stocks it holds) */
+  /* the brain's decision, on a ledger that mirrors the real wallet (cash = its USDC; positions = the stocks it holds, at what it PAID)
+   *   security review 2026-11-22 M3: the cost was rebuilt at TODAY's price, so its take-gain / cut-loss rule (+15 % / -10 %) could never
+   *   fire and the agent never sold. The cost is the USDC the page recorded when each buy was mined; a position without a recorded cost
+   *   is held but not judged (no invented cost). */
   const positions = {};
-  for (const [adr, q] of Object.entries(tenues)) { const l = (lignes || []).find((x) => x.adr === adr); if (l && Number(q) > 0) positions[adr] = { qte: Number(q), cout: Number(q) * l.prix }; }
+  for (const [adr, q] of Object.entries(tenues)) {
+    const c = Number(couts[adr]);
+    if (Number(q) > 0 && c > 0) positions[adr] = { qte: Number(q), cout: c };
+  }
   const miroir = { adr: b, cash: Number(usdc) || 0, positions, prete: 0, emprunte: 0, life: { dedans: true, vie: 1 } };
-  /* only what v1 may execute is offered as a target: liquid tokenized stocks (never the block itself, never a v4 block) */
+  /* only what v1 may execute is offered as a target: buyable, liquid tokenized stocks (`stocks` = the page's checked set; the decider
+   *   itself never picks its own block) */
   const cibles = (lignes || []).filter((l) => l.adr === b || (stocks && stocks.has(l.adr) && Number(l.liq) >= LIQ_MIN_USD));
   const decision = decider(miroir, { tick, lignes: cibles, prix: Object.fromEntries(cibles.map((l) => [l.adr, l.prix])) });
   if (!AGENT_V1_ACTIONS.includes(decision.action)) return { ordre: null, decision, pourquoi: 'its brain decided "' + decision.raison + '" — in ghost mode only (not a real trade in v1)' };
-  if (!stocks || !stocks.has(decision.cible)) return { ordre: null, decision, pourquoi: 'its target is not a liquid tokenized stock: not traded for real in v1' };
-  if (decision.action === 'sell') return { ordre: { side: 'sell', token: decision.cible, qte: decision.qte }, decision, pourquoi: decision.raison };
-  /* a buy: the user's caps, all of them, before anything is signed */
-  const montant = Math.min(Number(decision.montant) || 0, Number(caps.parTrade) || 0, Number(usdc) || 0);
-  if (!(montant >= 1)) return { ordre: null, decision, pourquoi: 'a buy under $1 is not worth its gas: skipped' };
+  if (!stocks || !stocks.has(decision.cible)) return { ordre: null, decision, pourquoi: 'its target is not a buyable liquid tokenized stock: not traded for real in v1' };
+  /* review L3: a sell counts in the trades-per-day limit too (the fly gates both) */
   if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision, pourquoi: 'your trades-per-day limit is reached' };
+  if (decision.action === 'sell') return { ordre: { side: 'sell', token: decision.cible, qte: decision.qte }, decision, pourquoi: decision.raison };
+  /* a buy: the user's caps, all of them, before anything is signed. Measured in the local simulation 2026-11-22: 25 % of a 10 USDC budget
+   *   fell under $1 after 4 buys and the agent slept for 68 hours — a buy is at least $1 while it holds $1 */
+  const montant = Math.min(Math.max(Number(decision.montant) || 0, 1), Number(caps.parTrade) || 0, Number(usdc) || 0);
+  if (!(montant >= 1)) return { ordre: null, decision, pourquoi: 'a buy under $1 is not worth its gas: skipped' };
   if (!mayBuyVolume(jour, maintenant, montant, Number(caps.volume24h) || 0)) return { ordre: null, decision, pourquoi: 'your 24 h volume limit is reached' };
   return { ordre: { side: 'buy', token: decision.cible, usdc: Math.floor(montant * 100) / 100 }, decision, pourquoi: decision.raison };
 }

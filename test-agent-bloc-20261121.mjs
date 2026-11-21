@@ -44,6 +44,20 @@ const stop = A.ordreAgent(base(5, { base: 100, valeur: 75 }));
 t('(3) auto-stop: down 25 % with a 20 % limit -> no order, stop', stop.stop === true && stop.ordre === null);
 const pauvre = A.ordreAgent(base(5, { usdc: 0.5 }));
 t('(4) under $1 of USDC: never a buy', !(pauvre.ordre && pauvre.ordre.side === 'buy'));
+/* review M3: with the REAL cost recorded, the take-gain / cut-loss rule fires: a position bought at $100 now worth $120 is sold */
+{
+  const tenues = { [STK]: 0.05 }, couts = { [STK]: 5 }; /* 0.05 AAA at 100 = $5 paid */
+  const lg = lignes(7).map((l) => (l.adr === STK ? { ...l, prix: 120 } : l));
+  const r = A.ordreAgent({ ...base(7), lignes: lg, tenues, couts });
+  t('[M3] a position up 20 % (cost recorded) is SOLD', r.ordre && r.ordre.side === 'sell' && r.ordre.token === STK, JSON.stringify(r.ordre || r.pourquoi));
+  const sansCout = A.ordreAgent({ ...base(7), lignes: lg, tenues, couts: {} });
+  t('[M3] a position without a recorded cost is never judged on an invented one', !(sansCout.ordre && sansCout.ordre.side === 'sell'));
+  const plein = A.ordreAgent({ ...base(7), lignes: lg, tenues, couts, jour: { day: dayOf(1e12 + 7 * 3.6e6), today: 3 } });
+  t('[L3] a sell also respects the trades-per-day limit', !(plein.ordre));
+}
+/* the simulation's defect: with 2 USDC left and a 25 % rule, a buy is still $1 (not skipped under $1) */
+{ let un = false; for (let k = 1; k <= 400 && !un; k++) { const r = A.ordreAgent(base(k, { usdc: 2 })); if (r.ordre && r.ordre.side === 'buy' && r.ordre.usdc >= 1) un = true; }
+  t('a buy is at least $1 while it holds $1 (measured: it slept 68 h at 25 % of a small budget)', un); }
 /* (1) same decision as the ghost brain, replayable */
 const r1 = A.ordreAgent(base(42)), r2 = A.ordreAgent(base(42));
 t('(1) replayable: the same inputs give the same decision and order', JSON.stringify(r1) === JSON.stringify(r2));
