@@ -3941,7 +3941,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game600" hidden>Build <code>20261109-game600</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game601" hidden>Build <code>20261109-game601</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -12564,7 +12564,7 @@ function appliquerVie(h, r) {
      *    ⛔ CE QUE CA NE FAIT PAS : pretendre que le marche est toujours la. Le block reste, et son
      *      etat affiche dira « unread » tant qu on ne le relit pas. On ne remplace pas un faux
      *      « il est parti » par un faux « tout va bien ». */
-    if (h.futVivant) {
+    if (h.futVivant || h.stockAchetable) {
       h.el.classList.add('sansPrix');
       return;
     }
@@ -38370,10 +38370,13 @@ async function soleilsSurLaMap(essai = 0) {
       const listeAc = d.actionsChaine && Array.isArray(d.actionsChaine.liste) ? d.actionsChaine.liste : [];
       for (const x of listeAc) {
         const adr = String((x && x.adr) || '').toLowerCase();
-        if (!/^0x[0-9a-f]{40}$/.test(adr) || habitantDe(adr)) continue;
+        if (!/^0x[0-9a-f]{40}$/.test(adr)) continue;
         const unites = /^\d+$/.test(String(x.unites || '')) && x.unites !== '0';
         const achetable = (x.route === 'ACHETABLE' && x.table === true) || x.meilleure === 'aero-new';
-        if (unites && achetable) creerHabitant({ jeton: adr, symbole: x.sym, vie: null });
+        if (!unites || !achetable) continue;
+        /* measured live after game600: placed, then removed by the prune below (no market row) — the mark keeps it */
+        if (!habitantDe(adr)) creerHabitant({ jeton: adr, symbole: x.sym, vie: null });
+        const h = habitantDe(adr); if (h) h.stockAchetable = true;
       }
     } catch (_) { /* the market rows below are placed anyway */ }
     for (const l of d.lignes) {
@@ -38482,6 +38485,7 @@ async function soleilsSurLaMap(essai = 0) {
           const h = habitants[i];
           if (!h || h.nous) continue;
           if (h.etatVie === 'LUE') continue;
+          if (h.stockAchetable) continue; /* 2026-11-21: a stock with a Buy (no market row) stays on the map */
           if (marcheParAdr.has(String(h.adr).toLowerCase())) continue;
           /* ⛔ MEME CHEMIN QUE L AUTRE RETRAIT. Un fondu ici et pas la-bas ferait passer la moitie
            *   des departs pour un defaut d affichage — et c est precisement la moitie qu on ne
