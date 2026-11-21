@@ -2753,6 +2753,8 @@ details[open] > summary::before{transform:rotate(90deg)}
         <span class="puce" id="bcAgent" title="Agent: not connected">Agent: not connected</span>
         <!-- 2026-11-19 (Phil: "un bouton share dans le panneau de control, pour partager leurs blocks — partage organique") -->
         <button type="button" class="bouton sec" id="bcPartager" aria-label="Share this block">Share</button>
+        <!-- 2026-11-21 (Phil: "build the agent page and the Autonomy button"): this block's real agent, in its own page (agent.html) -->
+        <button type="button" class="bouton sec" id="bcAutonomie" aria-label="Autonomy: let this block's brain trade for you" title="Let this block's brain trade for you, within your limits">Autonomy</button>
         <button type="button" class="bouton sec" id="bcLier">Agent link</button>
         <!-- 2026-10-18 : la palette (Ctrl+K, Cmd+K, « / ») — chaque commande du Chat, chaque onglet, chaque jeu du Game -->
         <button type="button" class="bouton sec" id="bcPaletteBtn" aria-haspopup="dialog" aria-label="Search commands (Ctrl+K)" title="Commands · Ctrl+K"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -31932,6 +31934,13 @@ window.addEventListener('resize', bcPoserTaille);
 /** Ouvre le pop-up (sur l onglet Brain : c est lui qui fait battre le cerveau). Sans effet s il est deja ouvert. */
 /* 2026-11-19 (Phil): Share — the block's own link (/?block=…&chain=…&ref=…, the server draws its face in the link preview), through the
  *   phone's share sheet when there is one, otherwise copied. Nothing is signed or sent by the app. */
+/* 2026-11-21: Autonomy — this block's agent page (agent.html?block=…), in its own tab: the agent trades only while that page is open */
+document.addEventListener('click', (ev) => {
+  if (!(ev.target && ev.target.closest && ev.target.closest('#bcAutonomie'))) return;
+  const a = String(brainAdr || '').toLowerCase();
+  if (!ADRESSE.test(a)) { try { bcMessage('Autonomy', 'agent', 'Pick a block first, then Autonomy.'); } catch (_) {} return; }
+  window.open('/agent.html?block=' + a, '_blank', 'noopener');
+});
 function bcPartagerBlock() {
   const a = brainAdr; const note = (t) => { try { bcMessage((bcResoudre(a).sym || court(a)), 'agent', t); } catch (_) {} };
   if (!a || !ADRESSE.test(String(a).toLowerCase())) { note('Pick a block first, then Share.'); return; }

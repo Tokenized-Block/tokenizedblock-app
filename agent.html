@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Block agent</title>
+<style>
+:root{--fond:#07121a;--carte:#0d1c26;--ligne:#1c3442;--texte:#e6f2f6;--doux:#9cb7c2;--accent:#5eead4;--danger:#fca5a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--texte);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.4rem;margin:8px 0 4px}
+.sous{color:var(--doux);margin:0 0 16px}
+.carte{background:var(--carte);border:1px solid var(--ligne);border-radius:16px;padding:16px;margin:0 0 14px}
+.carte h2{font-size:1rem;margin:0 0 8px;color:var(--accent)}
+.note{color:var(--doux);font-size:13px;margin:6px 0 0}
+.danger{color:var(--danger)}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:12px;padding:9px 14px;border:1px solid var(--ligne);background:#12303c;color:var(--texte);margin:4px 6px 4px 0}
+button.prim{background:var(--accent);color:#03201b;border-color:transparent}
+button:disabled{opacity:.45;cursor:not-allowed}
+label{display:inline-flex;align-items:center;gap:6px;margin:4px 12px 4px 0}
+input[type=number]{width:90px;background:#06141c;color:var(--texte);border:1px solid var(--ligne);border-radius:8px;padding:6px}
+#log{max-height:320px;overflow:auto;font-size:13px}
+#log div{padding:4px 0;border-bottom:1px solid var(--ligne)}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <p class="note"><a href="/">← TokenizedBlock</a></p>
+  <h1 id="titre">Block agent</h1>
+  <p class="sous" id="sousTitre">Its brain trades for you, with what you give it, within your limits. Stop it any time.</p>
+
+  <div class="carte">
+    <h2>What it does</h2>
+    <p>Each hour, this block's brain makes one decision — the same brain and the same seed as its public <b>ghost mode</b>. When the decision is to buy or sell a liquid tokenized stock, its own wallet does it for real, within the limits you set. Every other decision (TBLOCK, other blocks, paying other blocks, lending, hearts, rolls, Game of Life) is shown here and stays in ghost mode for now.</p>
+    <p class="note danger">Real money: you can lose it. The agent wallet's key is made and kept only in this browser — clear this site's data and it is gone (export it below to keep a copy). It trades only while this page is open.</p>
+  </div>
+
+  <div class="carte">
+    <h2>1 · Your wallet</h2>
+    <button type="button" id="connect">Connect my wallet</button>
+    <p class="note" id="liveState">Not connected.</p>
+  </div>
+
+  <div class="carte">
+    <h2>2 · Its wallet</h2>
+    <label><input type="checkbox" id="risk"> I understand: real money, it can be lost, the key lives only in this browser.</label>
+    <div><button type="button" id="create">Create its wallet (in this browser)</button></div>
+    <p class="note" id="wallet">No agent wallet for this block in this browser yet.</p>
+  </div>
+
+  <div class="carte">
+    <h2>3 · Fund it and set its limits</h2>
+    <label>Budget <input type="number" id="budget" min="1" max="100" step="1" value="10"> USDC</label>
+    <label>Max per trade <input type="number" id="cap" min="1" max="100" step="1" value="5"> USDC</label>
+    <label>Trades a day <input type="number" id="day" min="1" max="24" step="1" value="4"></label>
+    <label>24 h volume <input type="number" id="vol" min="1" max="1000" step="1" value="20"> USDC</label>
+    <label>Stop at a loss of <input type="number" id="loss" min="1" max="50" step="1" value="15"> %</label>
+    <div><button type="button" id="fund">Fund it (one signature: USDC + a little ETH for gas)</button></div>
+    <p class="note">Your wallet signs ONE funding transaction. After it, the agent signs its own trades, never more than these limits, checked in this page before every signature.</p>
+  </div>
+
+  <div class="carte">
+    <h2>4 · Autonomy</h2>
+    <button type="button" class="prim" id="start">Start: let it trade alone</button>
+    <button type="button" id="stop">Stop</button>
+    <button type="button" id="withdraw">Withdraw all to my wallet</button>
+    <button type="button" id="export">Show its key</button>
+    <p class="note" id="state">Stopped.</p>
+  </div>
+
+  <div class="carte">
+    <h2>Its decisions</h2>
+    <div id="log"></div>
+  </div>
+</main>
+<script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
+<script type="module" src="agent-page.js"></script>
+</body>
+</html>

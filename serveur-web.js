@@ -6813,6 +6813,8 @@ const SERVIS = [
   'pools-actions-aerodrome.js',
   /* 2026-11-07 (human-brain branch): the real fly memory circuit (hemibrain v1.2, Janelia, CC BY 4.0) wired to stock prices, read-only */
   'fly-brain.html', 'fly-brain.js', 'fly-brain-circuit.json', 'fly-core.js', 'fly-tx.js', 'fly-wallet.js', 'fly-guard.js', 'fly-seal.js', 'fly-day.js',
+  /* 2026-11-21: a block's real agent (the fly's wallet model, the block's ghost brain) */
+  'agent.html', 'agent-page.js', 'agent-bloc.js',
   /* game391: why the fly has not traded, computed from the numbers its buy rule reads (imported by fly-brain.js) */
   'fly-pourquoi.js',
   'fly-hold.js',
@@ -7132,8 +7134,9 @@ if (nobleRefuses.length) console.error('[servi] ⛔ lib/noble NOT served: ' + no
 /* 2026-11-08 (security review H2): the fly page holds a wallet key in this origin's storage. A strict CSP: scripts only from this
  *   site plus its ONE inline import map, pinned by its own sha256 (computed here from the served bytes, never typed); no frames, no
  *   plugins, network only to this site. A changed import map without a new hash is simply blocked: fail-closed. */
-{
-  const fb = cache.get('/fly-brain.html');
+/* 2026-11-21: the block agent page (agent.html) holds a key the same way: the same strict CSP */
+for (const page of ['/fly-brain.html', '/agent.html']) {
+  const fb = cache.get(page);
   const im = fb && /<script type="importmap">([\s\S]*?)<\/script>/.exec(fb.corps.toString('utf8'));
   if (fb) fb.csp = "default-src 'self'; script-src 'self'" + (im ? " 'sha256-" + createHash('sha256').update(im[1], 'utf8').digest('base64') + "'" : '')
     + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

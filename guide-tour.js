@@ -98,6 +98,7 @@ export const TOUR_PANNEAU = Object.freeze([
   carte(['#bcPaletteBtn', '#bcPop'], 'Commands', 'Every command you can give it: buy, sell, roll, safety, explain… Ctrl+K opens them anywhere.'),
   carte(['#bcPartager', '#bcPop'], 'Share', 'Its own link, with its face in the preview.'),
   carte(['#bcLier', '#bcPop'], 'Agent link', 'Connect your own AI agent to this panel: it proposes, the block’s brain accepts or refuses, your wallet signs.'),
+  carte(['#bcAutonomie', '#bcPop'], 'Autonomy', 'Let this block’s brain trade for you: its own wallet in your browser, funded with what you choose, within your limits — Stop any time. Real money: it can be lost.'),
   /* 2026-11-21 (Phil: "the panel's tour does not mention its categories"): each category is OPENED, then lit */
   carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
   carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),
