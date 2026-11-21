@@ -5412,7 +5412,11 @@ const ETAPES_ENTONNOIR = [
   /* 2026-11-21 (Phil: "newcomers are lost, they don't know what to do"): the first-visit tour and the Next step button — where people
    *   leave the tour (tour_skip_N = skipped at card N), and which next step they take. Counts only, no address (guide-tour.js). */
   'tour_start', 'tour_done', 'tour_skip_1', 'tour_skip_2', 'tour_skip_3', 'tour_skip_4', 'tour_skip_5', 'tour_replay',
+  'tour_skip_6', 'tour_skip_7', 'tour_skip_8', 'tour_skip_9', 'tour_skip_10', 'tour_skip_11', 'tour_skip_12',
   'tour_sec_start', 'tour_sec_done', 'tour_sec_skip', 'tour_sec_replay',
+  'tour_pan_start', 'tour_pan_done', 'tour_pan_skip', 'tour_pan_replay',
+  'tour_fly_start', 'tour_fly_done', 'tour_fly_skip', 'tour_fly_replay',
+  'tour_life_start', 'tour_life_done', 'tour_life_skip', 'tour_life_replay',
   'next_connect', 'next_create', 'next_play',
 ];
 /* ⛔ PERSISTANT (Phil, 2026-09-19 : « oui cree le volume ») : mesure — les compteurs repartaient de zero a CHAQUE deploiement
@@ -6671,6 +6675,8 @@ const SERVIS = [
   'hook-7030-descripteur.js', 'deploy-7030.html', 'deploy-7030.json',
   /* 2026-11-21: the first-visit tour + Next step (imported by app.html: absent here = 404 = the whole app module dead) */
   'guide-tour.js',
+  /* 2026-11-21: the page tours of fly-brain.html and life-block/ (external: their CSP blocks inline scripts) */
+  'tour-fly.js', 'tour-life.js',
   /* 2026-10-04 : le panneau de commande (telecommande MCP) — ses modules sont ceux de l app, deja servis */
   'panel.html',
   /* 2026-10-04 : le minimum du createur, lu et rendu depuis la page du block (importe par app.html : absent d ici = 404 = app morte) */

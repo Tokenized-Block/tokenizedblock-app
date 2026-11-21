@@ -2098,6 +2098,7 @@ details[open] > summary::before{transform:rotate(90deg)}
 .creaMiniArt svg,.creaMiniArt img{width:100%;height:100%}
 .creaMiniNom{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .creaMiniPrix{font-size:12px;white-space:nowrap}
+.creaMiniPrix span{margin-left:5px} /* measured in Chrome: "$5born" — the hero's chip spaces them with its own layout */
 .creaMini .bouton{width:auto;margin:0;padding:7px 12px;font-size:12px;flex:0 0 auto}
 @media (max-width:600px){.creaMiniPrix{display:none}}
 @media (prefers-reduced-motion:reduce){.creaMini{transition:none}}
@@ -2179,18 +2180,7 @@ details[open] > summary::before{transform:rotate(90deg)}
   .jeuBandeau>.jeuJeu{min-width:0}
 }
 /* 2026-11-21 (Phil: newcomers are lost): the first-visit tour (guide-tour.js) and the Next step button — on top of the app, nothing moved */
-#tbTour{position:fixed;inset:0;z-index:2000}
-#tbTour .tbTourTrou{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgb(var(--fondRgb) / .72);outline:2px solid var(--accent);transition:all .25s ease;pointer-events:none}
-#tbTour .tbTourCarte{position:fixed;background:rgb(var(--fond2Rgb));border:1px solid rgb(var(--accentRgb) / .45);border-radius:16px;padding:16px 16px 12px;box-shadow:0 12px 40px rgb(0 0 0 / .5);transition:top .25s ease,left .25s ease}
-#tbTour .tbTourTitre{margin:0 0 6px;font-weight:700;font-size:1.05rem;color:var(--accent)}
-#tbTour .tbTourTexte{margin:0 0 12px;line-height:1.45}
-#tbTour .tbTourPoints{display:flex;gap:6px;margin-bottom:10px}
-#tbTour .tbTourPoints i{width:7px;height:7px;border-radius:50%;background:rgb(var(--accentRgb) / .3)}
-#tbTour .tbTourPoints i.on{background:var(--accent);width:18px;border-radius:4px}
-#tbTour .tbTourBoutons{display:flex;gap:8px;align-items:center}
-#tbTour .tbTourPousse{flex:1}
-@media (prefers-reduced-motion:reduce){#tbTour .tbTourTrou,#tbTour .tbTourCarte{transition:none}}
-#tbTour .tbTourBoutons .bouton{width:auto;flex:0 0 auto;margin:0}
+/* the tour's own look is injected by guide-tour.js (the same on fly-brain.html and life-block/) */
 /* measured 2026-11-21: .bouton is full width (1009 px at 1024): the pill is sized by its text, never wider than the screen */
 /* 2026-11-21 (Phil: "the Connect wallet button jumps"): centred with `translate`, NOT `transform` — .bouton:active sets transform
  *   (scale / translateY), which replaced the translateX(-50%) and threw the pill half its width aside on each press */
@@ -3965,7 +3955,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game604" hidden>Build <code>20261109-game604</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game605" hidden>Build <code>20261109-game605</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5558,7 +5548,7 @@ import { montantHumain, formaterUnites } from './montants.js';
 import { selecteur } from './pool.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
 import { DESCRIPTEUR_7030 } from './hook-7030-descripteur.js'; /* 2026-11-21: the hook's currency list, to find a block's pool by createurs(poolId) */
-import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step + one tour per section */
+import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step + one tour per section + the control panel's */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
  *     PoolKey. Aerodrome CL est un fork Uniswap v3 : chaque pool EST son contrat, `slot0()`
@@ -6279,8 +6269,29 @@ document.addEventListener('click', async (ev) => {
  * A. the tour, once on a first visit (after the map has drawn), replayed from the palette ("Tour"); it starts on the map.
  * B. ONE Next step button, read from this visitor's state (wallet, blocks created: /api/blocks-de), refreshed every few seconds.
  * C. each step counted through etape() (server whitelist). Nothing here signs: Connect and Create open their own existing flows. */
+/* 2026-11-21 (Phil: "each card must GO where the thing is and SHOW it"): the gesture before a card — open the tab, open a block's
+ *   control panel, pick the wallet's sub-tab. Never signs: only tabs, panels and sub-tabs that a tap would open. */
+const tbClic = (sel) => { const el = document.querySelector(sel); if (el) el.click(); return !!el; };
+const tbPanneauOuvert = () => { const d = document.getElementById('bcPop'); return !!(d && d.open); };
+async function tbPreparer(k) {
+  const fermerPanneau = () => { if (tbPanneauOuvert()) tbClic('#bcFermer'); };
+  if (k === 'map') { allerA('map'); return; }
+  if (k === 'panneau') {
+    allerA('map');
+    if (tbPanneauOuvert()) return;
+    let h = null; try { h = typeof centreActuel !== 'undefined' && centreActuel ? centreActuel : null; } catch (_) { h = null; }
+    if (!h || !h.el) h = habitants.find((x) => x && x.el && x.visible !== false) || null;
+    if (h && h.el) h.el.click();
+    /* measured locally: the click opens the block's sheet, not always its control panel — open the panel itself, on that block */
+    if (!tbPanneauOuvert()) { try { bcOuvrirPop({ sansBasculer: true, deplier: true }); } catch (_) {} }
+    return;
+  }
+  if (k === 'missions' || k === 'tam' || k === 'wallet') { fermerPanneau(); allerA(k); return; }
+  const sous = { walletLock: 'lock', walletCoeurs: 'coeurs', walletRang: 'rang', walletHow: 'how' }[k];
+  if (sous) { fermerPanneau(); allerA('wallet'); tbClic('#wSeg [data-w="hold"]'); tbClic('#wVaultSeg [data-v="' + sous + '"]'); }
+}
 function tbTour(rejoue = false) {
-  ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, avantCarte: (i) => { if (i === 0) { try { allerA('map'); } catch (_) {} } } });
+  ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer });
 }
 setTimeout(() => { try { if (!tourDejaVu(palStock()) && !document.querySelector('dialog[open]')) tbTour(false); } catch (_) {} }, 3500);
 /* 2026-11-21 (Phil: "the guide tour for the whole app, each section on its first entry, with a Guide tour button in the ?"): a tab's own
@@ -6289,9 +6300,19 @@ function tbTourSection(volet, rejoue = false) {
   const etapes = TOURS_SECTIONS[volet]; if (!etapes) return false;
   const cle = cleTourSection(volet);
   if (!rejoue && (tourDejaVu(palStock(), cle) || !tourDejaVu(palStock()))) return false;
-  ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, etapes, cle, section: volet });
+  ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, etapes, cle, nom: 'tour_sec', preparer: tbPreparer });
   return !!document.getElementById('tbTour');
 }
+/* the control panel's own tour, on its first opening (after the app's tour), replayed from the ? sheet while it is open */
+function tbTourPanneau(rejoue = false) {
+  if (!rejoue && (tourDejaVu(palStock(), CLE_TOUR_PANNEAU) || !tourDejaVu(palStock()))) return false;
+  ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, etapes: TOUR_PANNEAU, cle: CLE_TOUR_PANNEAU, nom: 'tour_pan', preparer: tbPreparer });
+  return !!document.getElementById('tbTour');
+}
+{ const d = document.getElementById('bcPop');
+  if (d && typeof MutationObserver === 'function') new MutationObserver(() => {
+    if (d.open && !document.getElementById('tbTour')) setTimeout(() => { try { if (d.open) tbTourPanneau(); } catch (_) {} }, 700);
+  }).observe(d, { attributes: true, attributeFilter: ['open'] }); }
 { const nav = document.querySelector('.navIn');
   if (nav) nav.addEventListener('click', (ev) => {
     const b = ev.target && ev.target.closest && ev.target.closest('.navB[data-volet]'); if (!b) return;
@@ -6303,7 +6324,8 @@ document.addEventListener('click', (ev) => {
   const actif = document.querySelector('.navB[data-volet][aria-selected="true"]');
   const v = actif ? actif.getAttribute('data-volet') : 'map';
   try { if (typeof fermerLearn === 'function') fermerLearn(); } catch (_) {}
-  setTimeout(() => { try { if (!tbTourSection(v, true)) tbTour(true); } catch (_) {} }, 120);
+  /* the open control panel's tour first, then the current tab's, else the app's */
+  setTimeout(() => { try { if (!(tbPanneauOuvert() && tbTourPanneau(true)) && !tbTourSection(v, true)) tbTour(true); } catch (_) {} }, 120);
 });
 const tbNextEtat = { moi: null, blocks: null, lu: 0 };
 const tbNextBtn = (() => { const b = document.createElement('button'); b.type = 'button'; b.id = 'tbNext'; b.className = 'bouton tbNext'; b.hidden = true; document.body.appendChild(b); return b; })();

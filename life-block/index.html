@@ -1561,5 +1561,7 @@ setInterval(() => { try { finale(); } catch (_) {} }, 1000);
 addEventListener('resize', () => { try { finLayout(); } catch (_) {} });
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { try { finLayout(); } catch (_) {} }).observe($('#feed')); /* a feed line added between two ticks */
 </script>
+<!-- 2026-11-21 (Phil: "no guide tour on life-block either"): the page's own tour, once, and a Guide tour button to replay it -->
+<script type="module" src="/tour-life.js"></script>
 </body>
 </html>
