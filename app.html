@@ -3618,6 +3618,11 @@ details[open] > summary::before{transform:rotate(90deg)}
         <!-- 2026-11-20 (Phil): enter this week's draw of the hearts contest (prize B, free; the contract checks the holders-vault lock) -->
         <button type="button" class="bouton sec" id="wDrawEntrer">Enter this week’s draw</button>
         <p class="note" id="wDrawNote">Free to enter for holders with the vault lock; one wallet is drawn after the week closes. Your wallet signs; nothing else is sent.</p>
+        <!-- 2026-11-21: prize A — the creator enters ONE of their blocks (registerBlock, once ever per block); the hearts it gets from then
+             to the week's end are counted on chain. Nobody could enter a block from the app before this. -->
+        <button type="button" class="bouton sec" id="wRegEntrer">Enter my block in this week’s contest</button>
+        <select id="wRegChoix" hidden aria-label="Which of your blocks enters"></select>
+        <p class="note" id="wRegNote">Free. The hearts your block gets from now to the week’s end count; the most loved block’s creator wins the week’s prize if they hold the vault lock. Once per block. Your wallet signs; nothing else is sent.</p>
         <div class="lkPuces" id="wRangSeg" role="group" aria-label="Ranking period">
           <button type="button" class="lkPuce on" data-r="week" aria-pressed="true">This week</button>
           <button type="button" class="lkPuce" data-r="all" aria-pressed="false">All time</button>
@@ -3919,7 +3924,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game596" hidden>Build <code>20261109-game596</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game597" hidden>Build <code>20261109-game597</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5511,6 +5516,7 @@ import { encodeTransferAvecMemo, lireMemo, validerMemo, AVERTISSEMENT as AVERT_M
 import { montantHumain, formaterUnites } from './montants.js';
 import { selecteur } from './pool.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
+import { DESCRIPTEUR_7030 } from './hook-7030-descripteur.js'; /* 2026-11-21: the hook's currency list, to find a block's pool by createurs(poolId) */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
  *     PoolKey. Aerodrome CL est un fork Uniswap v3 : chaque pool EST son contrat, `slot0()`
@@ -6141,10 +6147,91 @@ document.addEventListener('click', async (ev) => {
   if (!compte) { if (note) note.textContent = 'Connect your wallet first.'; return; }
   b.disabled = true; if (note) note.textContent = 'Waiting for your wallet…';
   try {
-    const r = await envoyerAppels([{ to: HEARTS_CONTEST_DEPLOIEMENT.adresse, data: selecteur('enterDraw()'), value: '0x0' }], compte);
+    /* ⛔ 2026-11-21: pool.js's selecteur has NO 0x (game596 sent "5bfd65bd" as data: malformed) */
+    const r = await envoyerAppels([{ to: HEARTS_CONTEST_DEPLOIEMENT.adresse, data: '0x' + selecteur('enterDraw()'), value: '0x0' }], compte);
     if (note) note.textContent = r && r.etat === 'CONFIRME' ? 'You are in this week’s draw.' : 'Not entered: ' + String((r && (r.pourquoi || r.etat)) || 'no answer').slice(0, 160);
   } catch (e) { if (note) note.textContent = 'Not sent: ' + String((e && e.message) || e).slice(0, 160); }
   b.disabled = false;
+});
+/* 2026-11-21: prize A — registerBlock(block, PoolKey) on the contest. The key is the block's pool on the contest's OWN hook (its record),
+ *   read from /api/cle; each candidate is SIMULATED from the wallet (eth_call) before anything is proposed, and the contract's refusal is
+ *   said in plain words. Several blocks can enter: the wallet picks one, the next click sends it. */
+const REG_SIG = 'registerBlock(address,(address,address,uint24,int24,address))';
+const REG_REFUS = [['AlreadyRegistered()', 'already entered (once per block)'], ['NotCreator()', 'not created by this wallet'], ['Excluded()', 'this wallet cannot enter'],
+  ['NotWired()', 'the contest is not open yet'], ['NotBlockSide()', 'not the block side of its pool'], ['WrongHook()', 'not born on the current hook'], ['NotB20()', 'not a block']];
+function regDonnees(block, k) {
+  const m = (x) => BigInt.asUintN(256, BigInt(x)).toString(16).padStart(64, '0');
+  return '0x' + selecteur(REG_SIG) + m(block) + m(k.currency0) + m(k.currency1) + m(Number(k.fee)) + m(Number(k.tickSpacing)) + m(k.hooks);
+}
+/* ⛔ a node failure (429, timeout) is NOT a refusal: only a revert (its bytes in e.data, or a message saying revert) is said as one */
+function regRefus(e) {
+  const d = String((e && e.data) || '').toLowerCase(), msg = String((e && e.message) || e).toLowerCase();
+  if (!/^0x[0-9a-f]{8}/.test(d) && !/revert/.test(msg)) return 'could not be checked right now, try again';
+  const f = REG_REFUS.find(([s]) => d.startsWith('0x' + selecteur(s).toLowerCase()));
+  return f ? f[1] : 'refused by the contest';
+}
+async function regCleParHook(b, moi, hook) {
+  const tete = ['0x0000000000000000000000000000000000000000', String(USDC_BASE).toLowerCase(), String(TBLOCK_REEL).toLowerCase()];
+  const devs = [...new Set([...tete, ...DESCRIPTEUR_7030.devises.map((d) => String(d.adresse).toLowerCase())])].filter((d) => d !== b);
+  for (const d of devs) {
+    const [c0, c1] = BigInt(d) < BigInt(b) ? [d, b] : [b, d];
+    const k = { currency0: c0, currency1: c1, fee: 0, tickSpacing: 200, hooks: hook };
+    let w = '';
+    /* ⛔ a failed read is undefined ("could not be checked"), never null ("no pool"): absence is said only after every read answered */
+    try { w = String(await rpc('eth_call', [{ to: hook, data: '0x' + selecteur('createurs(bytes32)') + poolIdV4(k).slice(2) }, 'latest'])).toLowerCase(); } catch (_) { return undefined; }
+    if (w.length >= 66 && /^0*$/.test(w.slice(2, 66)) === false) return w.slice(26, 66) === moi.slice(2) ? k : null;
+  }
+  return null;
+}
+async function regCandidats(moi) {
+  let j = null;
+  try { j = await fetch('/api/blocks-de?' + new URLSearchParams({ adr: moi }), { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => r.json()); } catch (_) { j = null; }
+  if (!j || !j.ok || !Array.isArray(j.blocks)) return null;
+  const hook = String(HEARTS_CONTEST_DEPLOIEMENT.hook).toLowerCase(), ok = [], non = [];
+  for (const b of j.blocks.map((x) => String(x).toLowerCase()).filter((x) => /^0x[0-9a-f]{40}$/.test(x)).slice(0, 24)) {
+    let cles = null;
+    try { const r = await fetch('/api/cle/' + b, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json()); cles = r && r.ok && Array.isArray(r.cles) ? r.cles : null; } catch (_) { cles = null; }
+    let k = (cles || []).find((x) => String(x.hooks).toLowerCase() === hook);
+    /* /api/cle scans recent blocks only (measured 2026-11-21: TBOT, "no Initialize found in the last 39960 blocks"): the key is then
+     *   found on the hook itself — the birth key (fee 0, tickSpacing 200) for each listed currency, ETH / USDC / TBLOCK first; the one
+     *   whose createurs(poolId) names THIS wallet. Measured: TBOT's ETH key found this way, registerBlock simulated from its creator = 1. */
+    if (!k) k = await regCleParHook(b, moi, hook);
+    if (k === undefined) { non.push(b + ': could not be checked right now, try again'); continue; }
+    if (!k) { non.push(b + ': no pool of yours on the current hook'); continue; }
+    const data = regDonnees(b, k);
+    try { await rpc('eth_call', [{ from: moi, to: HEARTS_CONTEST_DEPLOIEMENT.adresse, data, value: '0x0' }, 'latest']); ok.push({ b, data }); }
+    catch (e) { non.push(b + ': ' + regRefus(e)); }
+  }
+  return { ok, non };
+}
+document.addEventListener('click', async (ev) => {
+  const b = ev.target && ev.target.closest && ev.target.closest('#wRegEntrer'); if (!b) return;
+  const note = document.getElementById('wRegNote'), choix = document.getElementById('wRegChoix');
+  const dit = (t) => { if (note) note.textContent = t; };
+  if (!compte) { dit('Connect your wallet first.'); return; }
+  const moi = String(compte).toLowerCase(), nom = (a) => { try { return bcResoudre(a).sym || court(a); } catch (_) { return court(a); } };
+  b.disabled = true;
+  try {
+    let data = null, quoi = null;
+    if (choix && !choix.hidden && choix.dataset.moi === moi && choix.value) { data = choix.selectedOptions[0].dataset.data; quoi = choix.value; }
+    else {
+      dit('Reading your blocks and checking each one with the contest…');
+      const c = await regCandidats(moi);
+      if (!c) { dit('Your blocks could not be read. Try again in a minute.'); return; }
+      if (!c.ok.length) { dit(c.non.length ? 'No block of yours can enter: ' + c.non.map((x) => nom(x.slice(0, 42)) + x.slice(42)).join('; ').slice(0, 300) : 'This wallet has created no block yet.'); return; }
+      if (c.ok.length > 1 && choix) {
+        choix.replaceChildren(...c.ok.map((x) => { const o = document.createElement('option'); o.value = x.b; o.dataset.data = x.data; o.textContent = nom(x.b); return o; }));
+        choix.dataset.moi = moi; choix.hidden = false;
+        dit('Pick the block that enters, then press the button again (once per block).'); return;
+      }
+      data = c.ok[0].data; quoi = c.ok[0].b;
+    }
+    dit('Waiting for your wallet to enter ' + nom(quoi) + '…');
+    const r = await envoyerAppels([{ to: HEARTS_CONTEST_DEPLOIEMENT.adresse, data, value: '0x0' }], compte);
+    if (r && r.etat === 'CONFIRME') { dit(nom(quoi) + ' is in this week’s contest: its hearts from now on count.'); if (choix) { choix.hidden = true; choix.replaceChildren(); } }
+    else dit('Not entered: ' + String((r && (r.pourquoi || r.etat)) || 'no answer').slice(0, 160));
+  } catch (e) { dit('Not sent: ' + String((e && e.message) || e).slice(0, 160)); }
+  finally { b.disabled = false; }
 });
 async function envoyerAppels(appels, c) {
   /* 2026-11-15 (growth): every game / economy signature goes through here (29 call sites: rolls, hearts, locks, vault, rewards, TAM,

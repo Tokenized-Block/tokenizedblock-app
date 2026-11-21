@@ -248,6 +248,18 @@ t('E admitted: feedContest() to V3, photo to both G, closeEpoch to V2/V3, the fi
 t('E refused: feedContest() to V2, feedContest with bytes, claim on V3, fund on the contest, enterDraw, a guarantee claim', !passe(V2, K.SEL_FEED) && !passe(V3, K.SEL_FEED + '00')
   && !passe(V3, sel('claim(uint256)') + u(1)) && !passe(C, sel('fund(uint256,uint256)') + u(1) + u(1)) && !passe(C, sel('enterDraw()')) && !passe(G3, sel('claim(uint256)') + u(2)));
 t('E refused: submit with a word that is not an address', !passe(C, K.SEL_CONTEST.submit + 'f'.repeat(64)));
+/* 2026-11-21: mark(address) — without it a registered block's hearts were never written and submit refused NoHearts */
+t('E admitted: mark(block) to the contest; refused: mark with a non-address word, mark to V3, markMany', passe(C, K.donneesContest('mark', '0x' + 'b2'.repeat(20)))
+  && K.SEL_CONTEST.mark === sel('mark(address)').toLowerCase() && !passe(C, K.SEL_CONTEST.mark + 'f'.repeat(64)) && !passe(V3, K.donneesContest('mark', '0x' + 'b2'.repeat(20)))
+  && !passe(C, sel('markMany(address[])') + u(32) + u(0)));
+{
+  const B1 = '0x' + 'b1'.repeat(20), B2 = '0x' + 'b2'.repeat(20), B3 = '0x' + 'b3'.repeat(20);
+  const m = K.deciderMarques({ courant: 3n, inscrits: [
+    { b: B1, week: 3n, base: 10n, hearts: 2n, likes: 15n }, /* 5 seen > 2 written: mark */
+    { b: B2, week: 3n, base: 10n, hearts: 5n, likes: 15n }, /* nothing new: no gas */
+    { b: B3, week: 2n, base: 0n, hearts: 0n, likes: 9n } ] }); /* last week: the contest refuses WeekOver */
+  t('E marks: only this week\'s blocks whose hearts grew', m.length === 1 && m[0] === B1);
+}
 /* the contest, pure */
 const rd = (x) => ({ funded: 5n, drawTarget: 0n, aDone: false, bDone: false, closed: false, ...x });
 const dc = (round, ts, extra = {}) => K.deciderContest({ w: 2n, round, fin: 1000n, maintenantS: ts, bloc: 50n, claimPeriodS: 86400n, returnAfterS: 7n * 86400n, ...extra }).map((x) => x.quoi).join(',');

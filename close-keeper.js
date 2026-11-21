@@ -15,7 +15,8 @@
  *   - WITH it: every `intervalleMs` it reads, for each target, the period that may be closed (decider*, pure), waits `margeS` after the
  *     end the contract itself requires (so a late play or count is not cut), SIMULATES the call by eth_call from the key's address
  *     and sends ONE transaction per round at most, only if the simulation passes. A refused simulation means "not yet": never a failure.
- *   - ONLY EVER: closeEpoch(uint256) to V, V3, R or an R2; photo(uint256) to a guarantee; feedContest() to V3; submit(address),
+ *   - ONLY EVER: closeEpoch(uint256) to V, V3, R or an R2; photo(uint256) to a guarantee; feedContest() to V3; mark(address) (a block
+ *     registered this week, only when its hearts since registration grew: deciderMarques), submit(address),
  *     settleA(uint256), armDraw(uint256), drawB(uint256), close(uint256) to the contest — value 0, the given chain, gas <= gasMaxParTx,
  *     fee <= maxFeeWei; verifierEnvoi() throws BEFORE the signature otherwise. Every one is a PUBLIC trigger whose effects (what is paid,
  *     to whom) the contract fixes: it never sends ETH or a token, never calls claim / fund / markPlayed / anything else.
@@ -44,14 +45,28 @@ export const SEL_PHOTO = selecteur('photo(uint256)').toLowerCase();
 export const donneesPhoto = (e) => SEL_PHOTO + u(e);
 /* 2026-11-19: V3's feedContest() (no argument) and the hearts contest's public triggers */
 export const SEL_FEED = selecteur('feedContest()').toLowerCase();
-export const SEL_CONTEST = Object.freeze({ submit: selecteur('submit(address)').toLowerCase(), settleA: selecteur('settleA(uint256)').toLowerCase(),
+/* 2026-11-21: mark(address) too — the contest counts a registered block's hearts ONLY once mark() wrote them during its week
+   (regs.hearts); without it every block had 0 hearts and submit refused NoHearts. Public, anyone, moves no token. */
+export const SEL_CONTEST = Object.freeze({ mark: selecteur('mark(address)').toLowerCase(), submit: selecteur('submit(address)').toLowerCase(), settleA: selecteur('settleA(uint256)').toLowerCase(),
   armDraw: selecteur('armDraw(uint256)').toLowerCase(), drawB: selecteur('drawB(uint256)').toLowerCase(), close: selecteur('close(uint256)').toLowerCase() });
 export const TOPIC_REGISTERED = bas(topic('Registered(uint256,address,address,uint256,uint256)'));
 export const donneesContest = (quoi, x) => {
   if (!SEL_CONTEST[quoi]) throw new Error('not a contest trigger: ' + quoi);
-  if (quoi === 'submit') { const a = adr(x); if (!a) throw new Error('submit takes a block address'); return SEL_CONTEST.submit + a.slice(2).padStart(64, '0'); }
+  if (quoi === 'submit' || quoi === 'mark') { const a = adr(x); if (!a) throw new Error(quoi + ' takes a block address'); return SEL_CONTEST[quoi] + a.slice(2).padStart(64, '0'); }
   return SEL_CONTEST[quoi] + u(x);
 };
+
+/** Pure, prize A: the blocks registered THIS week whose hearts since registration (likesOf - base, read) exceed what the contest has
+ *  written (regs.hearts). Only those get mark(block): a block with nothing new costs no gas. */
+export function deciderMarques({ courant, inscrits = [] }) {
+  const out = [];
+  for (const r of inscrits) {
+    if (BigInt(r.week) !== BigInt(courant)) continue;
+    const vus = BigInt(r.likes) - BigInt(r.base);
+    if (vus > BigInt(r.hearts)) out.push(r.b);
+  }
+  return out;
+}
 
 /** Pure, G: photograph the current week once, inside the contract's first-day window (minus a safety minute) */
 export function deciderPhoto({ courant, debut, dejaPhoto, maintenantS, fenetreS = 86400n }) {
@@ -119,8 +134,8 @@ export function verifierEnvoi(tx, { cibles, chainId, bornes = BORNES_DEFAUT, gar
     if (!d.startsWith(SEL_PHOTO) || d.length !== 10 + 64) throw new Error('close keeper: only photo(uint256) is ever sent to the guarantee');
   } else if (C && to === C) {
     const quoi = Object.keys(SEL_CONTEST).find((k) => d.startsWith(SEL_CONTEST[k]));
-    if (!quoi || d.length !== 10 + 64) throw new Error('close keeper: only submit / settleA / armDraw / drawB / close are ever sent to the contest');
-    if (quoi === 'submit' && !/^0{24}/.test(d.slice(10))) throw new Error('close keeper: submit takes an address');
+    if (!quoi || d.length !== 10 + 64) throw new Error('close keeper: only mark / submit / settleA / armDraw / drawB / close are ever sent to the contest');
+    if ((quoi === 'submit' || quoi === 'mark') && !/^0{24}/.test(d.slice(10))) throw new Error('close keeper: ' + quoi + ' takes an address');
   } else {
     if (!ok.includes(to)) throw new Error('close keeper: destination is not V, R, R2, a guarantee or the contest');
     const feed = VF && to === VF && d === SEL_FEED;
@@ -256,6 +271,19 @@ export function creerKeeperClose({ cle = null, vault = null, vaultV3 = null, hor
       let inscritsComplets = true;
       if (n > 0n) inscritsComplets = await lireInscrits();
       const notes = [];
+      /* prize A of the running week: write the new hearts of each registered block (read: regs + likesOf), one mark per block */
+      const inscrits = [];
+      for (const [b, wk] of st.regs) {
+        if (wk !== cur) continue;
+        if (!st.c.likes) st.c.likes = bas('0x' + (await lit(C, 'LIKES()')).toString(16).padStart(40, '0'));
+        const rg = await brut(C, 'regs(address)', b.slice(2).padStart(64, '0'));
+        const [rw, base, hearts] = [mot(rg, 0), mot(rg, 3), mot(rg, 4)];
+        if (rw === null || base === null || hearts === null) continue;
+        inscrits.push({ b, week: rw, base, hearts, likes: await lit(st.c.likes, 'likesOf(address)', b.slice(2).padStart(64, '0')) });
+      }
+      const aMarquer = deciderMarques({ courant: cur, inscrits });
+      for (const b of aMarquer) out.push({ cible: C, nom: 'contest mark of week', e: cur, data: donneesContest('mark', b) });
+      if (aMarquer.length) notes.push('week ' + cur + ': mark ' + aMarquer.length);
       for (let w = cur > bornes.regardContest ? cur - bornes.regardContest : 0n; w < cur; w++) {
         if (w < debutC) continue;
         const h = await brut(C, 'rounds(uint256)', u(w));
