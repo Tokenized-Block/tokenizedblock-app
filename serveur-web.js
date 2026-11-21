@@ -32,6 +32,8 @@ import { createServer } from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync, existsSync, statSync, writeFileSync, renameSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
+/* 2026-11-21: ghost mode — every block an agent with a virtual treasury fed by its real fees (mode-fantome.js, pure, replayable) */
+import { tickFantome, etatInitial as etatFantomeInitial, classement as classementFantome, RULES_FANTOME, TAUX_CREATEUR, ACTIONS_FANTOME } from './mode-fantome.js';
 import { fileURLToPath } from 'node:url';
 import { createHash, timingSafeEqual } from 'node:crypto';
 /* ⛔⛔ AJOUTE LE 2026-09-22, APRES MESURE ET PAS PAR PRINCIPE. Le serveur n envoyait AUCUNE
@@ -1270,6 +1272,57 @@ function verifierRecensement(now = Date.now()) {
 if (process.env.TB_SONDES !== '0' && !ESSAI_SRV.actif) {
   setTimeout(() => { verifierRecensement(); }, 180000).unref?.();
   setInterval(() => { verifierRecensement(); }, CENSUS_CHECK_MS).unref?.();
+}
+/* ══ GHOST MODE (Phil 2026-11-21) ══════════════════════════════════════════════════════════════════════════════════════════════════
+ * Once an hour: the market snapshot this server already serves (/api/trending: price, 24 h volume, 1 h / 24 h change of each block)
+ *   -> tickFantome (mode-fantome.js, pure): each block's virtual treasury gets its fees (real volume x 300 ppm / 24), then its brain
+ *   makes ONE public decision. Nothing is signed, held or sent: every amount is a number in a ledger.
+ * REPLAY: `depart` (the state before the oldest kept snapshot) + the kept snapshots (one week) + the engine (/mode-fantome.js) rebuild
+ *   the current state exactly; when the oldest snapshot is dropped, `depart` advances by that same tick. Served at /api/fantome/rejouer. */
+function fichierFantome() {
+  const dir = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
+  return dir ? join(dir, 'fantome.json') : null;
+}
+const FANTOME_GARDE = 168, FANTOME_MS = 60 * 60 * 1000;
+let fantome = { depart: etatFantomeInitial(), etat: etatFantomeInitial(), decisions: [], snapshots: [], lu: null };
+try {
+  const f = fichierFantome();
+  if (f && existsSync(f)) {
+    const x = JSON.parse(readFileSync(f, 'utf8'));
+    if (x && x.etat && x.depart && Array.isArray(x.snapshots) && Array.isArray(x.decisions)) fantome = { ...fantome, ...x };
+    console.log('[ghost] disk: tick ' + fantome.etat.tick + ', ' + fantome.snapshots.length + ' snapshot(s)');
+  }
+} catch (e) { console.log('[ghost] disk unread: ' + String((e && e.message) || e).slice(0, 120)); }
+let fantomeEnVol = false;
+async function tourFantome(now = Date.now()) {
+  if (fantomeEnVol) return null;
+  if (fantome.lu && now - Date.parse(fantome.lu) < FANTOME_MS - 60000) return null;
+  fantomeEnVol = true;
+  try {
+    let d = null;
+    try { d = JSON.parse(String(await trending()).replace(/^﻿/, '')); } catch (_) { d = null; }
+    /* a market not read is not a tick: no decision is ever made on a placeholder */
+    if (!d || d.ok !== true || !Array.isArray(d.lignes) || !d.lignes.length) return null;
+    const lignes = d.lignes.filter((l) => l && /^0x[0-9a-fA-F]{40}$/.test(String(l.adr || '')) && Number(l.prixUsd) > 0)
+      /* liq: its liquidity, read (a "paper" liquidity counts as none); agent: false for an issuer's tokenized stock (a target, not a
+       *   block: no brain, no creator fee) */
+      .map((l) => ({ adr: String(l.adr).toLowerCase(), sym: l.sym || null, prix: Number(l.prixUsd), vol24: Number(l.volume24hUsd) || 0, ch1: Number(l.change1h) || 0, ch24: Number(l.change24h) || 0,
+        liq: l.liquiditePapier ? 0 : (Number(l.liquiditeUsd) || 0), agent: l.emetteur !== true }));
+    if (!lignes.length) return null;
+    const snapshot = { bloc: new Date(now).toISOString(), lignes };
+    const r = tickFantome(fantome.etat, snapshot);
+    let depart = fantome.depart, snapshots = [...fantome.snapshots, { tick: r.etat.tick, ...snapshot }];
+    while (snapshots.length > FANTOME_GARDE) { depart = tickFantome(depart, snapshots[0]).etat; snapshots = snapshots.slice(1); }
+    fantome = { depart, etat: r.etat, decisions: r.decisions, snapshots, lu: new Date(now).toISOString() };
+    try { const f = fichierFantome(); if (f) { writeFileSync(f + '.tmp', JSON.stringify(fantome)); renameSync(f + '.tmp', f); } }
+    catch (e) { console.log('[ghost] not saved: ' + String((e && e.message) || e).slice(0, 120)); }
+    console.log('[ghost] tick ' + r.etat.tick + ' · ' + r.decisions.length + ' block(s) decided');
+    return r.etat.tick;
+  } finally { fantomeEnVol = false; }
+}
+if (process.env.TB_SONDES !== '0' && !ESSAI_SRV.actif) {
+  setTimeout(() => { void tourFantome(); }, 240000).unref?.();
+  setInterval(() => { void tourFantome(); }, 5 * 60 * 1000).unref?.();
 }
 /** the census record of one stock (a Map rebuilt only when the stored census changes) */
 let recensementParAdr = { de: null, m: new Map() };
@@ -6675,6 +6728,8 @@ const SERVIS = [
   'hook-7030-descripteur.js', 'deploy-7030.html', 'deploy-7030.json',
   /* 2026-11-21: the first-visit tour + Next step (imported by app.html: absent here = 404 = the whole app module dead) */
   'guide-tour.js',
+  /* 2026-11-21: the ghost mode engine, served so anyone can replay /api/fantome/rejouer */
+  'mode-fantome.js',
   /* 2026-11-21: the page tours of fly-brain.html and life-block/ (external: their CSP blocks inline scripts) */
   'tour-fly.js', 'tour-life.js',
   /* 2026-10-04 : le panneau de commande (telecommande MCP) — ses modules sont ceux de l app, deja servis */
@@ -7844,6 +7899,17 @@ function traiterRequete(req, res) {
     return;
   }
 
+  /* 2026-11-21: ghost mode, read-only — the public ranking and the last tick's decisions; the replay set (start state + snapshots) */
+  if (chemin === '/api/fantome' || chemin === '/api/fantome/rejouer') {
+    const corps = chemin === '/api/fantome'
+      ? { ok: true, mode: 'ghost', virtual: true, lu: fantome.lu, tick: fantome.etat.tick, tauxCreateur: TAUX_CREATEUR, regles: RULES_FANTOME, actions: ACTIONS_FANTOME,
+        blocs: Object.keys(fantome.etat.blocs || {}).length, classement: classementFantome(fantome.etat, { n: 50 }), decisions: fantome.decisions.slice(0, 300),
+        rejouer: { url: '/api/fantome/rejouer', moteur: '/mode-fantome.js', snapshots: fantome.snapshots.length } }
+      : { ok: true, moteur: '/mode-fantome.js', depart: fantome.depart, snapshots: fantome.snapshots, tick: fantome.etat.tick };
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(JSON.stringify(corps));
+    return;
+  }
   if (chemin === '/api/trending') {
     trending().then((corps) => {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });

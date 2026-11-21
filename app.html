@@ -2891,6 +2891,8 @@ details[open] > summary::before{transform:rotate(90deg)}
              affiche tant qu aucun n est fixe, et aucun paiement n est demande. -->
         <div class="bcPos" id="bcCerveau"></div>
         <p class="note" id="bcPensee" style="margin:8px 0 0"></p>
+        <!-- 2026-11-21: this block's last ghost-mode decision and its virtual result (/api/fantome) -->
+        <p class="note" id="bcFantome" style="margin:6px 0 0" hidden></p>
         <div class="bcSkin">
           <div class="bcSkinFace" id="bcSkinFace">◈</div>
           <div class="bcSkinTexte"><b id="bcSkinNom">Original</b><span class="note" id="bcSkinEtat">its own face</span></div>
@@ -3804,6 +3806,15 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div id="skmListe" aria-live="polite"></div>
     </div>
 
+    <!-- 2026-11-21 (Phil: "build the ghost mode: its brain decides in public, a virtual treasury fed by the real fees, a public ranking"):
+         /api/fantome, read-only. Every amount is VIRTUAL and said so; nothing here signs or moves money. -->
+    <div class="carte" id="fantomeCarte">
+      <p class="titre">Autonomous blocks · ghost mode</p>
+      <p class="sous" id="fantomeSous">Every block is an agent. Each hour its brain makes one public decision — buy, sell, wait, send, lend, borrow, pay another block for its signal (x402), give a heart, roll, enter or revive its colony in Game of Life — with a virtual treasury fed by its real trading fees (0.03% of its real volume). No real money moves; anyone can replay every decision.</p>
+      <div id="fantomeListe" aria-live="polite"><p class="note">Reading the ghost ledgers…</p></div>
+      <p class="note" id="fantomeNote" style="margin:8px 0 0"></p>
+    </div>
+
     <div class="carte">
       <p class="titre">Trending blocks</p>
       <!-- ⛔ LE RESUME CHIFFRE MONTE SOUS LE TITRE (Phil, 2026-09-23). Il vivait tout en BAS de la
@@ -3955,7 +3966,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game608" hidden>Build <code>20261109-game608</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game609" hidden>Build <code>20261109-game609</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -6376,6 +6387,46 @@ tbNextBtn.addEventListener('click', () => {
   }
   else if (k === 'play') allerA('missions');
 });
+/* ══ 2026-11-21 GHOST MODE (read-only): the ranking in Market, this block's last decision in its control panel. Every amount is
+ *   virtual (said on screen); the decisions replay from /api/fantome/rejouer with /mode-fantome.js. Nothing here signs. */
+let fantomeLu = null, fantomeT = 0, fantomeEnVolApp = null;
+function lireFantome() {
+  if (fantomeLu && Date.now() - fantomeT < 300000) return Promise.resolve(fantomeLu);
+  if (fantomeEnVolApp) return fantomeEnVolApp;
+  fantomeEnVolApp = fetch('/api/fantome', { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((r) => r.json())
+    .then((j) => { if (j && j.ok) { fantomeLu = j; fantomeT = Date.now(); } return fantomeLu; }).catch(() => fantomeLu).finally(() => { fantomeEnVolApp = null; });
+  return fantomeEnVolApp;
+}
+const fantomeUsd = (v) => { const n = Number(v) || 0; const a = Math.abs(n); return (n < 0 ? '−' : '') + '$' + (a >= 100 ? a.toFixed(0) : a >= 1 ? a.toFixed(2) : a.toFixed(4)); };
+async function peindreFantome() {
+  const ul = document.getElementById('fantomeListe'), note = document.getElementById('fantomeNote');
+  if (!ul) return;
+  const j = await lireFantome();
+  if (!j) { ul.innerHTML = '<p class="note">The ghost ledgers could not be read right now — that is us, not the chain.</p>'; return; }
+  if (!j.tick) { ul.innerHTML = '<p class="note">The first ghost hour has not run yet: it starts with the next market read.</p>'; return; }
+  const lignes = (j.classement || []).slice(0, 12).map((x, i) => {
+    const d = x.derniere || {};
+    return '<div class="filL trLigne" data-block="' + enTexte(x.adr) + '"><div class="trInfo"><p class="filT"><b>' + (i + 1) + ' · ' + enTexte(x.sym || court(x.adr)) + '</b> '
+      + '<span class="' + (x.resultat >= 0 ? 'trUp' : 'trDown') + '">' + fantomeUsd(x.resultat) + '</span></p>'
+      + '<p class="filS">' + enTexte('virtual value ' + fantomeUsd(x.valeur) + ' · fees in ' + fantomeUsd(x.frais) + ' · x402 earned ' + fantomeUsd(x.x402Recu) + (x.life ? ' · in Game of Life' : '')) + '</p>'
+      + '<p class="filS">' + enTexte('Last: ' + (d.raison || 'waits')) + '</p></div></div>';
+  });
+  ul.innerHTML = lignes.join('') || '<p class="note">No block has a ghost ledger yet.</p>';
+  if (note) note.textContent = 'Hour ' + j.tick + ' · ' + j.blocs + ' blocks · ' + (j.lu ? 'last hour ' + new Date(j.lu).toLocaleTimeString() : '') + ' · result = virtual value minus every fee, x402 and send it received.';
+}
+async function peindreFantomePanneau() {
+  const el = document.getElementById('bcFantome'); if (!el) return;
+  let a = null; try { a = brainAdr ? String(brainAdr).toLowerCase() : null; } catch (_) { a = null; }
+  if (!a) { el.hidden = true; return; }
+  const j = await lireFantome();
+  const x = j && (j.classement || []).find((y) => y.adr === a);
+  if (!x) { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = '🤖 Ghost mode (virtual): ' + ((x.derniere && x.derniere.raison) || 'waits') + ' · result ' + fantomeUsd(x.resultat) + ' · value ' + fantomeUsd(x.valeur);
+}
+{ const nav = document.querySelector('.navIn'); if (nav) nav.addEventListener('click', (ev) => { const b = ev.target && ev.target.closest && ev.target.closest('.navB[data-volet="trade"]'); if (b) void peindreFantome(); }); }
+setInterval(() => { const d = document.getElementById('bcPop'); if (d && d.open) void peindreFantomePanneau(); }, 20000);
+{ const d = document.getElementById('bcPop'); if (d && typeof MutationObserver === 'function') new MutationObserver(() => { if (d.open) void peindreFantomePanneau(); }).observe(d, { attributes: true, attributeFilter: ['open'] }); }
 async function envoyerAppels(appels, c) {
   /* 2026-11-15 (growth): every game / economy signature goes through here (29 call sites: rolls, hearts, locks, vault, rewards, TAM,
    *   skins...). Counted: proposed to the wallet, confirmed, or not confirmed (refused / failed). Counts only, no address. */
