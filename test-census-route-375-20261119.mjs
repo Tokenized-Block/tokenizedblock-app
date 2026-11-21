@@ -181,7 +181,8 @@ function marketList(app) {
     best: { venue: 'aero-new', passe: true, code: null, pool: '0x' + '2'.repeat(40), tickSpacing: 10, usdcPool: '528968000000', usdcUtilisable: '9971000000' } };
   const h3 = peindre(app, PROD, new Map([[ANT, recAnt], [WMT, { adr: WMT, supply: '0', decimals: 8, code: 'POOL_VIDE', passes: false }]]));
   const lAnt = lis(h3).find((li) => adrDe(li) === ANT);
-  assert.ok(lAnt && /ANTc — its pool passes \(Aerodrome\), its Buy is not wired here yet · 8,304 units issued on Base/.test(lAnt), 'ANTc (display-only, census passes) not said plainly: ' + (lAnt || '').slice(-200));
+  /* 2026-11-21: the phrase says the truth (the census pool passes, the app's router does not reach it), not « not wired yet » */
+  assert.ok(lAnt && /ANTc — its pool on Aerodrome passes the price test, but this app can’t route a buy to it · 8,304 units issued on Base/.test(lAnt) && !/not wired here yet/.test(lAnt), 'ANTc (display-only, census passes) not said plainly: ' + (lAnt || '').slice(-200));
   assert.ok(!/data-acheter/.test(lAnt), 'a display-only stock got a Buy from its census');
   assert.ok(lis(h3).find((li) => adrDe(li) === WMT).includes('WMTc — 0 units issued on Base'));
   /* 3. a display-only stock whose market row HAS a Buy is not listed again as « can't buy » */

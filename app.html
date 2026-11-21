@@ -2089,6 +2089,8 @@ details[open] > summary::before{transform:rotate(90deg)}
 .creaHeros.compacte .creaBoutonsHeros{margin:0;flex:0 0 auto}
 .creaHeros.compacte .creaBoutonsHeros .bouton{padding:7px 12px;font-size:12px}
 .creaScene,.creaHeros .creaArt,.creaHeros .creaNom{transition:width .18s ease,height .18s ease,font-size .18s ease}
+/* 2026-11-21: the compact switch is measured and applied without the size easing (an eased height read mid-way left the page jumping) */
+.creaHeros.sansAnim,.creaHeros.sansAnim *{transition:none!important}
 .creaBoutonsHeros{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
 .creaBoutonsHeros .bouton{width:auto;padding:10px 16px;margin:0}
 /* les styles : une rangee de vrais apercus, jamais une liste de mots */
@@ -3939,7 +3941,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game599" hidden>Build <code>20261109-game599</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game600" hidden>Build <code>20261109-game600</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -18003,7 +18005,16 @@ function peindreEchelle() {
    * ⛔ ET LE TRI RESTE SUR LA LIQUIDITE, parce que c est lui qui ordonne les colonnes voisines ;
    *   le volume est nomme dans la puce, pas impose comme ordre. Changer le tri serait une decision
    *   d affichage, pas une correction de mensonge. */
-  for (const d of r.parDex.slice(0, 3)) {
+  /* 2026-11-21 (Phil: "you put aerodrome twice, a duplicate"): two venues with the same shown name (Aerodrome's two pool kinds) were two
+   *   chips; one chip per shown name, liquidity and volume added, still sorted by liquidity */
+  const parNom = new Map();
+  for (const d of r.parDex) {
+    const k = String(d.dex || '').toLowerCase(), v = parNom.get(k);
+    if (v) { v.liquiditeUsd = (Number(v.liquiditeUsd) || 0) + (Number(d.liquiditeUsd) || 0); v.volume24hUsd = (Number(v.volume24hUsd) || 0) + (Number(d.volume24hUsd) || 0); }
+    else parNom.set(k, { dex: d.dex, liquiditeUsd: d.liquiditeUsd, volume24hUsd: d.volume24hUsd });
+  }
+  const dexUniques = [...parNom.values()].sort((a, b) => (Number(b.liquiditeUsd) || 0) - (Number(a.liquiditeUsd) || 0));
+  for (const d of dexUniques.slice(0, 3)) {
     lignes.push(['on ' + d.dex, usd(d.liquiditeUsd) + ' liq · ' + usd(d.volume24hUsd) + ' vol 24h']);
   }
   zone.innerHTML = lignes.map(([nom, v]) => '<span class="puce">' + enTexte(nom)
@@ -25731,14 +25742,16 @@ function peindreTrending() {
   const sansLigneVues = sansLigneVues0.concat(seulementAffichees);
   ul.innerHTML = lignesHtml
     + (fq && !lignes.length && !sansLigneVues.length && !sansLigneAchetables.length ? '<li class="filL"><p class="note">No market row here matches this filter — the search above covers every indexed block.</p></li>' : '')
+    /* ⛔ 2026-11-21 (Phil's capture: HIMSc / CRWVc with a Buy sat BELOW « Show more », between the folded list and the can't-buy
+     *   list — "I don't get why that's there"): a buyable stock is listed WITH the buyable rows, before the fold button. */
+    + sansLigneAchetables.map((x) => '<li class="filL trLigne trSansLigne" data-block="' + enTexte(x.adr) + '" data-sym="' + enTexte(x.sym || '') + '">'
+        + '<div class="trInfo"><p class="filT"><b>' + enTexte(x.sym || x.adr) + '</b></p><p class="filS">' + enTexte(achatSansLigne(x) === 'rail' ? 'Buys on Aerodrome with USDC' : 'Buys on Aerodrome') + '</p></div>'
+        + '<span class="trBoutons"><button type="button" class="bouton trAcheter" ' + (achatSansLigne(x) === 'rail' ? 'data-acheter-rail' : 'data-acheter') + '="' + enTexte(x.adr) + '">Buy</button></span></li>').join('')
     + (cacheesVues > 0 ?'<li class="filL"><button type="button" class="bouton sec" id="trPlus">Show more (' + cacheesVues + ')</button></li>' : '')
     /* ⛔ 2026-11-19 (owner: « rewrite that whole list in plain user words ») — a short title, ONE line per stock (« SYM — reason », the
      *   venue by its real name, the census numbers kept: stock-copy.js noBuyLine). Gone: the « · » rank (these rows have no rank), the
      *   generated face (a stock has no block face; its SVG text, e.g. « RRR » before RKLBc, landed in every copy of the list), the
      *   « Tokenized stock · no market figures » repeated on each row, and « Supply not read yet » (a supply not read is not mentioned). */
-    + sansLigneAchetables.map((x) => '<li class="filL trLigne trSansLigne" data-block="' + enTexte(x.adr) + '" data-sym="' + enTexte(x.sym || '') + '">'
-        + '<div class="trInfo"><p class="filT"><b>' + enTexte(x.sym || x.adr) + '</b></p><p class="filS">' + enTexte(achatSansLigne(x) === 'rail' ? 'Buys on Aerodrome with USDC' : 'Buys on Aerodrome') + '</p></div>'
-        + '<span class="trBoutons"><button type="button" class="bouton trAcheter" ' + (achatSansLigne(x) === 'rail' ? 'data-acheter-rail' : 'data-acheter') + '="' + enTexte(x.adr) + '">Buy</button></span></li>').join('')
     + (sansLigneVues.length ?'<li class="filL"><p class="note" style="margin:6px 0"><b>' + enTexte(typeof NO_BUY_LIST_TITLE === 'string' ? NO_BUY_LIST_TITLE : 'Stocks you can’t buy here yet') + '</b></p></li>'
       + sansLigneVues.map((x) => '<li class="filL trLigne trSansLigne" data-block="' + enTexte(x.adr) + '" data-sym="' + enTexte(x.sym || '') + '">'
         /* 2026-10-27 (owner: "all Coinbase stocks live") — MUc: route ACHETABLE read on chain + in the measured Aerodrome table, but
@@ -29940,12 +29953,31 @@ $('#cManuel').addEventListener('click', () => {
   if (d.open) d.scrollIntoView({ behavior: mouvementReduit ? 'auto' : 'smooth', block: 'center' });
 });
 /* le hero se compacte au defilement de l onglet Create : il reste visible, sans couvrir les cadrans */
+/* ⛔ 2026-11-21 (Phil: "when you scroll down the block jumps on the page as soon as it crosses the bar, you can't scroll calmly"): the
+ *   compact hero is much shorter, so toggling it pulled everything below up by the difference — and that shift moved scrollY back across
+ *   the threshold (it flickered). Now the full height is KEPT in the flow (a bottom margin = full - compact) and the threshold has two
+ *   edges (compact past 160 px, full again under 100 px). */
 function majHeroCompact() {
   const h = document.querySelector('.creaHeros');
   if (!h) return;
   const v = document.querySelector('#v-creer');
   if (!v || v.hidden) return;
-  h.classList.toggle('compacte', (window.scrollY || document.documentElement.scrollTop || 0) > 140);
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
+  const deja = h.classList.contains('compacte');
+  const veut = deja ? y > 100 : y > 160;
+  if (veut === deja) return;
+  h.classList.add('sansAnim');
+  if (veut) {
+    const pleine = h.offsetHeight, marge0 = parseFloat(getComputedStyle(h).marginBottom) || 0;
+    h.classList.add('compacte');
+    const compacte = h.offsetHeight;
+    h.style.marginBottom = (marge0 + Math.max(0, pleine - compacte)) + 'px';
+  } else {
+    h.classList.remove('compacte');
+    h.style.marginBottom = '';
+  }
+  void h.offsetHeight; /* the new sizes are laid out before the easing comes back */
+  h.classList.remove('sansAnim');
 }
 window.addEventListener('scroll', majHeroCompact, { passive: true });
 $('#cManuel').textContent = $('#cReglagesDetail') && $('#cReglagesDetail').open ? '🎛 Hide settings' : '🎛 Manual settings';
@@ -38331,6 +38363,19 @@ async function soleilsSurLaMap(essai = 0) {
     /* ⛔ `const max = Math.max(...d.lignes.map((l) => l.volume24hUsd || 0), 1);` ETAIT ICI. Il ne
      *   servait QU AU calcul de `h.eclat`, lui-meme lu par personne depuis le tip 0040. Un parcours
      *   complet des lignes a chaque rafraichissement, pour une valeur jetee. Retire avec lui. */
+    /* 2026-11-21 (Phil: "if we offer a Buy, put it on the map — only what exists"): a stock with a Buy in Market but no market row
+     *   (HIMSc, CRWVc...) was never placed (38 registry stocks off the map, measured live). Same rule as Market's Buy (its table pool, or
+     *   the newer Aerodrome judged best) AND units issued on Base (> 0): a 0-unit or no-pool stock is not placed. */
+    try {
+      const listeAc = d.actionsChaine && Array.isArray(d.actionsChaine.liste) ? d.actionsChaine.liste : [];
+      for (const x of listeAc) {
+        const adr = String((x && x.adr) || '').toLowerCase();
+        if (!/^0x[0-9a-f]{40}$/.test(adr) || habitantDe(adr)) continue;
+        const unites = /^\d+$/.test(String(x.unites || '')) && x.unites !== '0';
+        const achetable = (x.route === 'ACHETABLE' && x.table === true) || x.meilleure === 'aero-new';
+        if (unites && achetable) creerHabitant({ jeton: adr, symbole: x.sym, vie: null });
+      }
+    } catch (_) { /* the market rows below are placed anyway */ }
     for (const l of d.lignes) {
       let h = habitantDe(l.adr);
       /* tip 0038 (Phil « le max de blocks crees et vivants ») : jusqu a 450 sur la map ; l univers en expansion leur fait la place */

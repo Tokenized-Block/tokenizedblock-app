@@ -155,7 +155,9 @@ export function plainReason(rec) {
   const onV4 = b.venue === 'uniswap-v4' || b.venue === 'uniswap-v3';
   switch (b.code || rec.code) {
     case null: case undefined:
-      return rec.passes ? 'its pool passes' + at + ', its Buy is not wired here yet' : null;
+      /* 2026-11-21 (Phil: "BRK.Bc — its pool passes, its Buy is not wired here yet: there's a problem"): the census pool passes the price
+       *   test but the server's route (the router this app buys through) does not reach it — say THAT, not an unfinished promise */
+      return rec.passes ? 'its pool' + on + ' passes the price test, but this app can’t route a buy to it' : null;
     case 'POOL_VIDE': return 'no active liquidity yet' + at;
     case 'ECART': return finite(b.ecartBps) ? 'a $10 buy would cost ' + pct(Math.max(0, b.ecartBps)) + on + ' (we allow ' + RULE_WORDS.ecartMaxBps / 100 + ' %)' : null;
     case 'ECART_NEGATIF': return 'its quote is above its own pool price, so it is not trusted' + at;
