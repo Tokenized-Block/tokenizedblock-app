@@ -316,6 +316,14 @@ await cas('the census route is served, GET only, and stock-copy.js is in the sta
   assert.match(srv, /v4DiscoveryPass\(\{ rpc: rpcServeur, poolManager: POOL_MANAGER_V4_CENSUS, topicInit: T_INIT_V4_CENSUS, stocks: targets\.map\(\(t\) => t\.adr\),\s+state: decouverteV4, baselineTo: V4_DECOUVERTS_JUSQUA, backlog: V4_DECOUVERTS_NON_LUS, head: bloc, pause: 150 \}\)/);
   assert.match(srv, /v4KeysByStock\(\[\.\.\.LOGS_V4_ACTIONS_MESURES, \.\.\.LOGS_V4_DECOUVERTS, \.\.\.\(\(decouverteV4 && decouverteV4\.logs\) \|\| \[\]\)\]\)/);
 });
+/* 2026-11-21: a stock that changed list (display-only -> registry, ANTc) is re-measured at once, not at the next daily pass */
+await cas('a record whose registry / display-only status changed is re-measured (COVERAGE), an unchanged one is not', () => {
+  const now = Date.now(), A = '0x' + 'a'.repeat(40), B = '0x' + 'b'.repeat(40);
+  const c = { code: censusMod.CENSUS_CODE, t: now, records: [{ adr: A, inRegistry: false, displayOnly: true }, { adr: B, inRegistry: true, displayOnly: false }] };
+  const r = censusMod.censusRerunReason(c, [{ adr: A, symbol: 'ANTc', inRegistry: true, displayOnly: false }, { adr: B, symbol: 'X', inRegistry: true, displayOnly: false }], { now });
+  assert.ok(r && r.reason === 'COVERAGE' && r.missing.length === 1 && r.missing[0].symbol === 'ANTc', JSON.stringify(r));
+  assert.equal(censusMod.censusRerunReason(c, [{ adr: B, symbol: 'X', inRegistry: true, displayOnly: false }], { now }), null);
+});
 await cas('app.html imports stock-copy.js and reads the census read-only', () => {
   const app = read('app.html');
   assert.match(app, /import \{ stockCensusSentence, censusReadAt, v4BuyPassesCensus, v4NoBuyReason, noBuyLine, NO_BUY_LIST_TITLE \} from '\.\/stock-copy\.js';/);

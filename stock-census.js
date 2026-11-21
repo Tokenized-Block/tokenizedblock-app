@@ -227,8 +227,12 @@ export function censusRerunReason(census, targets = [], { now = Date.now(), code
   if (!census || !Array.isArray(census.records)) return { reason: 'MISSING', missing: [] };
   if (census.code !== code) return { reason: 'CODE', missing: [] };
   if (!(now - Number(census.t) < periodMs)) return { reason: 'AGE', missing: [] };
-  const have = new Set(census.records.map((r) => low(r && r.adr)));
-  const missing = (targets || []).filter((t) => t && ADR.test(low(t.adr)) && !have.has(low(t.adr)));
+  /* 2026-11-21 (ANTc moved from display-only to the registry, measured live after the deploy: its stored record still said displayOnly,
+   *   so the Market kept « no Buy » until the next daily pass): a record whose registry / display-only status no longer matches its
+   *   target is re-measured with the missing ones */
+  const parAdr = new Map(census.records.filter(Boolean).map((r) => [low(r.adr), r]));
+  const perime = (t, r) => (t.inRegistry !== undefined && !!r.inRegistry !== !!t.inRegistry) || (t.displayOnly !== undefined && !!r.displayOnly !== !!t.displayOnly);
+  const missing = (targets || []).filter((t) => t && ADR.test(low(t.adr)) && (!parAdr.has(low(t.adr)) || perime(t, parAdr.get(low(t.adr)))));
   return missing.length ? { reason: 'COVERAGE', missing } : null;
 }
 

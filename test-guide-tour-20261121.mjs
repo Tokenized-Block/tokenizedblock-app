@@ -6,7 +6,7 @@
  *   (6) the app wires it: import, once on a first visit, the palette entry, the button's three actions; (7) the map stays the first tab.
  * DOES NOT PROVE: the look in a browser, a swipe on a real phone, that newcomers understand it (tour_skip_N will say where they leave). */
 import { readFileSync } from 'node:fs';
-import { ETAPES_TOUR, prochaineEtape, positionCarte, CLE_TOUR_VU, tourDejaVu } from './guide-tour.js';
+import { ETAPES_TOUR, prochaineEtape, positionCarte, CLE_TOUR_VU, tourDejaVu, TOURS_SECTIONS, cleTourSection } from './guide-tour.js';
 import { PHRASE_JEUX } from './v3-live.js';
 
 let ok = 0, ko = 0;
@@ -18,6 +18,7 @@ const existe = (sel) => {
   let m;
   if ((m = /^#([\w-]+)$/.exec(sel))) return new RegExp('id="' + m[1] + '"').test(app);
   if ((m = /^\.navB\[data-volet="(\w+)"\]$/.exec(sel))) return new RegExp('class="navB"[^>]*data-volet="' + m[1] + '"').test(app);
+  if ((m = /^\.([\w-]+)$/.exec(sel))) return new RegExp('<[a-z]+[^>]*class="(?:[^"]* )?' + m[1] + '(?: [^"]*)?"').test(app);
   return false;
 };
 t('(1) five cards', ETAPES_TOUR.length === 5);
@@ -45,11 +46,20 @@ t('(storage) not seen at first; seen once stored; a throwing storage = not seen 
   && tourDejaVu({ getItem() { throw new Error('private'); } }) === false);
 /* (5) */
 const liste = srv.slice(srv.indexOf('const ETAPES_ENTONNOIR = ['), srv.indexOf('];', srv.indexOf('const ETAPES_ENTONNOIR = [')));
-const noms = ['tour_start', 'tour_done', 'tour_replay', ...ETAPES_TOUR.map((_, i) => 'tour_skip_' + (i + 1)), 'next_connect', 'next_create', 'next_play'];
+const noms = ['tour_start', 'tour_done', 'tour_replay', 'tour_sec_start', 'tour_sec_done', 'tour_sec_skip', 'tour_sec_replay', ...ETAPES_TOUR.map((_, i) => 'tour_skip_' + (i + 1)), 'next_connect', 'next_create', 'next_play'];
 const manquent = noms.filter((n) => !liste.includes("'" + n + "'"));
 t('(5) every counted name is whitelisted by the server', manquent.length === 0, manquent.join(', '));
 /* (6) */
-t('(6) the app imports the tour', /import \{ ouvrirTour, tourDejaVu, prochaineEtape \} from '\.\/guide-tour\.js'/.test(app));
+t('(6) the app imports the tour', /import \{ ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection \} from '\.\/guide-tour\.js'/.test(app));
+/* (9) 2026-11-21: one tour per section */
+const sections = Object.keys(TOURS_SECTIONS);
+const voletsNav = [...app.matchAll(/class="navB"[^>]*data-volet="(\w+)"/g)].map((x) => x[1]);
+t('(9) every bottom tab except the map has its own tour (' + sections.length + ')', voletsNav.filter((v) => v !== 'map').every((v) => sections.includes(v)), voletsNav.filter((v) => v !== 'map' && !sections.includes(v)).join(', '));
+for (const v of sections) for (const e of TOURS_SECTIONS[v]) t('(9) ' + v + ' card "' + e.titre + '" lights an element that exists: ' + e.cible, existe(e.cible) || new RegExp('id="' + e.cible.slice(1) + '"').test(app));
+t('(9) witness: a missing class is caught', existe('.nopeNothingHere') === false);
+t('(9) each section has its own "seen" key, distinct from the map\'s', new Set(sections.map(cleTourSection)).size === sections.length && !sections.map(cleTourSection).includes(CLE_TOUR_VU));
+t('(9) a section tour waits for the map tour and opens on the tab\'s first click', /if \(!rejoue && \(tourDejaVu\(palStock\(\), cle\) \|\| !tourDejaVu\(palStock\(\)\)\)\) return false;/.test(app) && /setTimeout\(\(\) => \{ try \{ tbTourSection\(v\); \} catch/.test(app));
+t('(9) the ? sheet has the Guide tour button, which replays the current tab\'s tour (else the map\'s)', /<section class="volet" id="v-learn"[\s\S]{0,400}id="lGuideTour">Guide tour<\/button>/.test(app) && /if \(!tbTourSection\(v, true\)\) tbTour\(true\)/.test(app));
 t('(6) shown once on a first visit, never over an open dialog', /if \(!tourDejaVu\(palStock\(\)\) && !document\.querySelector\('dialog\[open\]'\)\) tbTour\(false\)/.test(app));
 t('(6) the palette replays it', /faire: 'tour'/.test(app) && /if \(e\.faire === 'tour'\) \{ setTimeout\(\(\) => tbTour\(true\)/.test(app) && /tour\.nomN = normaliser\(tour\.nom\)/.test(app));
 t('(6) Next step: connect opens the existing Connect, create the existing Create your Block, play the Game tab',

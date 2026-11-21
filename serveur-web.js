@@ -5412,6 +5412,7 @@ const ETAPES_ENTONNOIR = [
   /* 2026-11-21 (Phil: "newcomers are lost, they don't know what to do"): the first-visit tour and the Next step button — where people
    *   leave the tour (tour_skip_N = skipped at card N), and which next step they take. Counts only, no address (guide-tour.js). */
   'tour_start', 'tour_done', 'tour_skip_1', 'tour_skip_2', 'tour_skip_3', 'tour_skip_4', 'tour_skip_5', 'tour_replay',
+  'tour_sec_start', 'tour_sec_done', 'tour_sec_skip', 'tour_sec_replay',
   'next_connect', 'next_create', 'next_play',
 ];
 /* ⛔ PERSISTANT (Phil, 2026-09-19 : « oui cree le volume ») : mesure — les compteurs repartaient de zero a CHAQUE deploiement

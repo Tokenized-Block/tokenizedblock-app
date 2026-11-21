@@ -3396,6 +3396,8 @@ details[open] > summary::before{transform:rotate(90deg)}
        never-list folded below. A bottom sheet on a phone, a centred window on a computer. -->
   <section class="volet" id="v-learn" aria-label="Learn" role="dialog" aria-modal="true" aria-labelledby="lTitre">
    <div class="feuilleCorps">
+    <!-- 2026-11-21 (Phil: "a Guide tour button in the ?"): replays the tour of the map and of every section (guide-tour.js) -->
+    <p style="margin:0 0 12px"><button type="button" class="bouton" id="lGuideTour">Guide tour</button></p>
     <!-- game424 (Phil 2026-11-16: "quand tu appuies sur le bouton ca lance la video puis s'affiche le ? avec le texte"):
          the product film plays first, alone; when it ends (or is skipped) the guide below shows. Once seen, "?" opens on the guide
          and the film stays one tap away. The file is only asked for when the film is shown (no src here). -->
@@ -3941,7 +3943,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game602" hidden>Build <code>20261109-game602</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game603" hidden>Build <code>20261109-game603</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5534,7 +5536,7 @@ import { montantHumain, formaterUnites } from './montants.js';
 import { selecteur } from './pool.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
 import { DESCRIPTEUR_7030 } from './hook-7030-descripteur.js'; /* 2026-11-21: the hook's currency list, to find a block's pool by createurs(poolId) */
-import { ouvrirTour, tourDejaVu, prochaineEtape } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step */
+import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step + one tour per section */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
  *     PoolKey. Aerodrome CL est un fork Uniswap v3 : chaque pool EST son contrat, `slot0()`
@@ -6259,6 +6261,28 @@ function tbTour(rejoue = false) {
   ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, avantCarte: (i) => { if (i === 0) { try { allerA('map'); } catch (_) {} } } });
 }
 setTimeout(() => { try { if (!tourDejaVu(palStock()) && !document.querySelector('dialog[open]')) tbTour(false); } catch (_) {} }, 3500);
+/* 2026-11-21 (Phil: "the guide tour for the whole app, each section on its first entry, with a Guide tour button in the ?"): a tab's own
+ *   cards (TOURS_SECTIONS) on its first visit — after the map's tour, never over it — and replayed from the ? sheet. */
+function tbTourSection(volet, rejoue = false) {
+  const etapes = TOURS_SECTIONS[volet]; if (!etapes) return false;
+  const cle = cleTourSection(volet);
+  if (!rejoue && (tourDejaVu(palStock(), cle) || !tourDejaVu(palStock()))) return false;
+  ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, etapes, cle, section: volet });
+  return !!document.getElementById('tbTour');
+}
+{ const nav = document.querySelector('.navIn');
+  if (nav) nav.addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest && ev.target.closest('.navB[data-volet]'); if (!b) return;
+    const v = b.getAttribute('data-volet');
+    setTimeout(() => { try { tbTourSection(v); } catch (_) {} }, 700);
+  }); }
+document.addEventListener('click', (ev) => {
+  if (!(ev.target && ev.target.closest && ev.target.closest('#lGuideTour'))) return;
+  const actif = document.querySelector('.navB[data-volet][aria-selected="true"]');
+  const v = actif ? actif.getAttribute('data-volet') : 'map';
+  try { if (typeof fermerLearn === 'function') fermerLearn(); } catch (_) {}
+  setTimeout(() => { try { if (!tbTourSection(v, true)) tbTour(true); } catch (_) {} }, 120);
+});
 const tbNextEtat = { moi: null, blocks: null, lu: 0 };
 const tbNextBtn = (() => { const b = document.createElement('button'); b.type = 'button'; b.id = 'tbNext'; b.className = 'bouton tbNext'; b.hidden = true; document.body.appendChild(b); return b; })();
 async function tbNextPeindre() {

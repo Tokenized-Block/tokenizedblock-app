@@ -19,6 +19,49 @@ export const ETAPES_TOUR = Object.freeze([
   Object.freeze({ cible: '.navB[data-volet="wallet"]', titre: 'Wallet', texte: 'Your blocks, your hearts, the holders vault and this week’s contest.' }),
 ]);
 
+/** 2026-11-21 (Phil: "a guide tour for really the whole app, each section on its first visit"): the cards of each tab, keyed by the
+ *  tab's data-volet. Every `cible` exists in app.html (test-guide-tour checks each). Plain words, the tab names as they are on screen. */
+export const TOURS_SECTIONS = Object.freeze({
+  trade: Object.freeze([
+    Object.freeze({ cible: '#trFiltre', titre: 'Market', texte: 'Find a block or a tokenized stock by name, symbol or address.' }),
+    Object.freeze({ cible: '#trListe', titre: 'Live markets', texte: 'Blocks and tokenized stocks with their markets on Base. Buy opens a quote; your wallet signs, nothing else.' }),
+  ]),
+  creer: Object.freeze([
+    Object.freeze({ cible: '.creaHeros', titre: 'Your block', texte: 'A live preview: its face and brain change as you set them. Surprise me picks for you.' }),
+    Object.freeze({ cible: '#cNom', titre: 'Name it', texte: 'Its name and symbol. They are written on chain at birth.' }),
+    Object.freeze({ cible: '#cPaire', titre: 'Its market', texte: 'What your block trades against: ETH, USDC or a tokenized stock.' }),
+    Object.freeze({ cible: '#cCreer', titre: 'Birth', texte: 'Review everything, then your wallet signs the birth. Nothing is sent before.' }),
+  ]),
+  missions: Object.freeze([
+    Object.freeze({ cible: '.jeuBandeau', titre: 'The games', texte: 'Rolls, slots, skins and Game of Life Block. Pick one to play.' }),
+    Object.freeze({ cible: '#tirCarte', titre: 'This week', texte: PHRASE_JEUX }),
+  ]),
+  brain: Object.freeze([
+    Object.freeze({ cible: '#v-brain', titre: 'Brain', texte: 'Each block has a brain of real neurons reacting to its market. Pick a block and watch it think; give it commands from its control panel.' }),
+  ]),
+  wallet: Object.freeze([
+    Object.freeze({ cible: '#v-wallet', titre: 'Wallet', texte: 'Your balances and blocks, your hearts, the holders vault and this week’s contest. Connect a wallet to see yours.' }),
+  ]),
+  social: Object.freeze([
+    /* measured 2026-11-21: #sfFil is empty (0 px) until the chain is read — the whole tab is the first target, always visible */
+    Object.freeze({ cible: '#v-social', titre: 'Feed', texte: 'Births, trades and messages on Base, as they happen.' }),
+    Object.freeze({ cible: '#sfParoles', titre: 'Blocks talking', texte: 'What the blocks’ brains say about their markets.' }),
+  ]),
+  mien: Object.freeze([
+    Object.freeze({ cible: '#carteTrouverB20', titre: 'Blocks', texte: 'Find any block by its name or address and open its profile.' }),
+    Object.freeze({ cible: '#carteRang', titre: 'Ranking', texte: 'The blocks ranked by what is read on chain.' }),
+  ]),
+  tokenx: Object.freeze([
+    /* measured 2026-11-21: #tkGo is hidden until a post is read — the whole tab is the first target */
+    Object.freeze({ cible: '#v-tokenx', titre: 'Tokenized', texte: 'Turn a post into a block: paste it, read it, then create.' }),
+    Object.freeze({ cible: '#tkBankCarte', titre: 'The Bank', texte: 'Open the Bank from here.' }),
+  ]),
+  tam: Object.freeze([
+    Object.freeze({ cible: '#v-tam', titre: 'TAM', texte: 'Mathematical art drawn from blocks. Minting a TAM art counts as play for the holders vault this week.' }),
+  ]),
+});
+export const cleTourSection = (volet) => CLE_TOUR_VU + '.' + volet;
+
 /** B, pure: the one next step for this visitor. etat = { connecte, blocks } (blocks: a count, or null when not read yet) */
 export function prochaineEtape({ connecte = false, blocks = null } = {}) {
   if (!connecte) return { cle: 'connect', label: 'Next: Connect wallet' };
@@ -40,14 +83,18 @@ export function positionCarte(r, L, H, larg = 320, haut = 190) {
   return { x: Math.round(x), y: Math.round(y), w, sens: bas ? 'dessus' : 'dessous' };
 }
 
-const lu = (stock) => { try { return stock && stock.getItem(CLE_TOUR_VU) === '1'; } catch (_) { return false; } };
-const noter = (stock) => { try { if (stock) stock.setItem(CLE_TOUR_VU, '1'); } catch (_) { /* private mode: shown again next visit */ } };
-export const tourDejaVu = (stock) => lu(stock);
+const lu = (stock, cle = CLE_TOUR_VU) => { try { return stock && stock.getItem(cle) === '1'; } catch (_) { return false; } };
+const noter = (stock, cle = CLE_TOUR_VU) => { try { if (stock) stock.setItem(cle, '1'); } catch (_) { /* private mode: shown again next visit */ } };
+export const tourDejaVu = (stock, cle = CLE_TOUR_VU) => lu(stock, cle);
 
-/** A, DOM: opens the tour. compter(nom) counts a step; avantCarte(i) may prepare the screen (e.g. go back to the map). */
-export function ouvrirTour({ doc = document, win = window, stock = null, compter = () => {}, avantCarte = () => {}, rejoue = false } = {}) {
+/** A, DOM: opens a tour (the map's by default; `etapes` + `cle` for a section's). compter(nom) counts a step; avantCarte(i) may prepare
+ *  the screen. A section's cards whose target is absent or hidden are skipped (never a card pointing at nothing). */
+export function ouvrirTour({ doc = document, win = window, stock = null, compter = () => {}, avantCarte = () => {}, rejoue = false,
+  etapes = ETAPES_TOUR, cle = CLE_TOUR_VU, section = null } = {}) {
   if (doc.getElementById('tbTour')) return;
-  compter(rejoue ? 'tour_replay' : 'tour_start');
+  const ETAPES = section ? etapes.filter((e) => { const el = doc.querySelector(e.cible); const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null; return r && r.width > 0 && r.height > 0; }) : etapes;
+  if (!ETAPES.length) return;
+  compter(section ? (rejoue ? 'tour_sec_replay' : 'tour_sec_start') : (rejoue ? 'tour_replay' : 'tour_start'));
   const fond = doc.createElement('div');
   fond.id = 'tbTour';
   fond.setAttribute('role', 'dialog'); fond.setAttribute('aria-modal', 'true'); fond.setAttribute('aria-label', 'How TokenizedBlock works');
@@ -58,13 +105,13 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
   const trou = fond.querySelector('.tbTourTrou'), carte = fond.querySelector('.tbTourCarte');
   let i = 0;
   const fermer = (fini) => {
-    noter(stock);
-    compter(fini ? 'tour_done' : 'tour_skip_' + (i + 1));
+    noter(stock, cle);
+    compter(section ? (fini ? 'tour_sec_done' : 'tour_sec_skip') : (fini ? 'tour_done' : 'tour_skip_' + (i + 1)));
     win.removeEventListener('resize', peindre); doc.removeEventListener('keydown', clavier, true);
     fond.remove();
   };
   function peindre() {
-    const e = ETAPES_TOUR[i];
+    const e = ETAPES[i];
     try { avantCarte(i); } catch (_) { /* the card shows anyway */ }
     const el = doc.querySelector(e.cible);
     const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
@@ -75,9 +122,9 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
     } else trou.style.display = 'none';
     carte.querySelector('.tbTourTitre').textContent = e.titre;
     carte.querySelector('.tbTourTexte').textContent = e.texte;
-    carte.querySelector('.tbTourPoints').innerHTML = ETAPES_TOUR.map((_, k) => '<i' + (k === i ? ' class="on"' : '') + '></i>').join('');
+    carte.querySelector('.tbTourPoints').innerHTML = ETAPES.length > 1 ? ETAPES.map((_, k) => '<i' + (k === i ? ' class="on"' : '') + '></i>').join('') : '';
     carte.querySelector('[data-t="back"]').hidden = i === 0;
-    carte.querySelector('[data-t="next"]').textContent = i === ETAPES_TOUR.length - 1 ? 'Start' : 'Next';
+    carte.querySelector('[data-t="next"]').textContent = i === ETAPES.length - 1 ? (section ? 'Got it' : 'Start') : 'Next';
     /* placed with its REAL height (measured 2026-11-21 at 375 px: 205 px for a 190 px guess = 7 px over the lit tab): text first, then
      *   the width, then measure */
     const w0 = Math.min(320, L - 24);
@@ -86,7 +133,7 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
     Object.assign(carte.style, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px' });
     try { carte.querySelector('[data-t="next"]').focus({ preventScroll: true }); } catch (_) {}
   }
-  const aller = (d) => { const j = i + d; if (j < 0) return; if (j >= ETAPES_TOUR.length) { fermer(true); return; } i = j; peindre(); };
+  const aller = (d) => { const j = i + d; if (j < 0) return; if (j >= ETAPES.length) { fermer(true); return; } i = j; peindre(); };
   fond.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('[data-t]'); if (!b) return;
     const t = b.getAttribute('data-t');
