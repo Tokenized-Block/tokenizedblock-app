@@ -89,6 +89,11 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
    * glisse VRAIMENT jusqu a l origine du cube (0,0,0) et y reste son tour ; l ancien centre reprend sa derive. */
   let centre = null;
   let rappelTout = null;
+  /* 2026-11-21 (Phil: "the centring works, but zooming does not go onto the selected block and the camera leaves, as if pulled by the
+   *   central block"): the camera orbits and zooms around the WORLD ORIGIN (where the centre block sits) and the selected block drifts.
+   *   `foyer` = the selected block: each frame keeps it at the visible middle, so zoom goes straight onto it and a rotation turns around
+   *   it. Released by a pan (the user moves the view away), the overview, or a new draw of the centre. */
+  let foyer = null;
   /* ⛔ CAPTURE DE PHIL : trois blocks agglutines au centre, tous encore allumes. L ancien centre restait a l origine.
    *    Desormais chaque centre retient sa place d avant et y RETOURNE quand un autre le remplace. */
   function fixerCentre(h) {
@@ -158,6 +163,7 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
   function vueDeDepart(doux) {
     const { L, H } = taille();
     const c = { yaw: 0.65, pitch: -0.18, dist: S * DIST_DEPART, ox: 0, oy: 0 };
+    foyer = null;
     if (doux && !mouvementReduit) cam.cible = c; else { Object.assign(cam, c); cam.cible = null; }
     cam.auto = !mouvementReduit;
   }
@@ -281,6 +287,7 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
     /* with `proche` (a searched block): aim at the VISIBLE middle — the same point vers() uses (the side sheet takes 380 px on a wide screen) */
     const ox = proch ? (L >= 700 ? (L - 380) / 2 : L / 2) - L / 2 : 0, oy = proch ? (L >= 700 ? H / 2 : H * 0.28) - H / 2 : 0;
     const c = { yaw: cam.yaw, pitch: cam.pitch, dist, ox, oy };
+    foyer = proch ? centre : null;
     if (mouvementReduit) { Object.assign(cam, c); cam.cible = null; } else cam.cible = c;
   }
   function centrerSur(h) {
@@ -288,10 +295,25 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
     const { L, H } = taille();
     if (L <= 0 || H <= 0) return;
     cam.auto = false; cam.touchee = true;
+    foyer = h;
     const c = vers(h, L, H);
     if (mouvementReduit) { Object.assign(cam, c); cam.cible = null; } else cam.cible = c;
   }
 
+  /** keep `foyer` at the visible middle: the same aim as vers(), at the CURRENT distance; never closer than the hiding plane (the map
+   *  hides a block nearer than 0.12 S), so zooming in stops on the block instead of passing through it. A block gone (not finite): released. */
+  function suivreFoyer(L, H) {
+    const h = foyer;
+    if (!Number.isFinite(h.wx) || !Number.isFinite(h.wy) || !Number.isFinite(h.wz)) { foyer = null; return; }
+    const [x1, y2, z2] = tourner(h.wx, h.wy, h.wz);
+    const plancher = S * ZC_MIN_PART * 1.3;
+    if (z2 + cam.dist < plancher) cam.dist = plancher - z2;
+    const zc = z2 + cam.dist, fo = focale(L, H);
+    if (!Number.isFinite(zc) || zc <= 0) return;
+    const cx = L >= 700 ? (L - 380) / 2 : L / 2, cy = L >= 700 ? H / 2 : H * 0.28;
+    const ox = cx - L / 2 - x1 * fo / zc, oy = cy - H / 2 - y2 * fo / zc;
+    if (Number.isFinite(ox) && Number.isFinite(oy)) { cam.ox = ox; cam.oy = oy; }
+  }
   function lien(de, a, couleur) {
     if (!de || !a || de === a) return;
     const k = de.adr + '>' + a.adr;
@@ -363,6 +385,10 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
         Object.assign(cam, c); cam.cible = null;
       }
     }
+    /* the selected block stays at the visible middle (after the flight in): zoom onto it, rotate around it, follow its drift */
+    if (foyer && !cam.cible) suivreFoyer(L, H);
+    const tf = foyer ? String(foyer.adr || '?') : '';
+    if (map.dataset.foyer !== tf) map.dataset.foyer = tf;
     const f = focale(L, H), R = Math.hypot(SX, SY, SZ);
     for (const h of habitants) {
       if (h.wx === undefined) placer(h);
@@ -673,7 +699,8 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
       const [a, b] = [...doigts.values()];
       const { L, H } = taille();
       cam.dist = Math.max(S * DIST_MIN, Math.min(S * DIST_MAX, pince.dist + Math.log(pince.d / (Math.hypot(a.x - b.x, a.y - b.y) || 1)) * S * 0.9));
-      cam.ox = pince.ox + ((a.x + b.x) / 2 - pince.mx); cam.oy = pince.oy + ((a.y + b.y) / 2 - pince.my);
+      /* a pinch on a selected block zooms ONTO it (suivreFoyer aims); without one, the two fingers also pan, as before */
+      if (!foyer) { cam.ox = pince.ox + ((a.x + b.x) / 2 - pince.mx); cam.oy = pince.oy + ((a.y + b.y) / 2 - pince.my); }
       glisse = true; cam.touchee = true; cam.auto = false; cam.cible = null; mainA = performance.now();
       return;
     }
@@ -684,7 +711,8 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
     glisse = true; cam.touchee = true; cam.auto = false; cam.cible = null; mainA = performance.now();
     map.classList.add('glisse');
     compteur.style.opacity = '0';
-    if (depart.deplacer) { cam.ox = depart.ox + dx; cam.oy = depart.oy + dy; }
+    /* a pan moves the view away from the selected block: it is released (a rotation keeps it and turns around it) */
+    if (depart.deplacer) { foyer = null; cam.ox = depart.ox + dx; cam.oy = depart.oy + dy; }
     else { cam.yaw = depart.yaw + dx * 0.006; cam.pitch = Math.max(-1.45, Math.min(1.45, depart.pitch + dy * 0.006)); }
   });
   const fin = (e) => {
@@ -711,11 +739,13 @@ export function creerMoteur3D({ map, habitants, enTexte, mouvementReduit = false
     /* le bouton ⤢ mene au centre de l univers quand il y en a un ; sinon, la vue de depart comme avant */
     /* ⛔ PHIL (2026-09-19) : « le bouton qui fait centre de la map doit a chaque fois un block different pris au hasard ».
      * L app branche ici son tirage ; sans tirage branche, le bouton mene au centre actuel ou a la vue de depart. */
-    else if (quoi === 'tout') { if (rappelTout) rappelTout(); else if (centre) montrerOrigine(); else vueDeDepart(true); }
+    else if (quoi === 'tout') { foyer = null; if (rappelTout) rappelTout(); else if (centre) montrerOrigine(); else vueDeDepart(true); }
     else if (quoi === 'auto') { cam.auto = !cam.auto; cam.cible = null; }
   });
 
   return {
+    /** the block the camera follows (null: none) — read by benches and DevTools */
+    foyerActuel: () => foyer,
     image, placer, centrerSur, impulsion, onde, signalVersWallet, vueDeDepart,
     /* game57 #4b (b): the camera heading, read-only — the brain view starts its flight from WHERE the map is looking */
     camera: () => ({ yaw: cam.yaw, pitch: cam.pitch }),
