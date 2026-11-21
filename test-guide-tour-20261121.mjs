@@ -113,8 +113,9 @@ t('(6) the app imports the tours', /import \{ ouvrirTour, tourDejaVu, prochaineE
 t('(6) Next: the lock is READ (activeLockedOf vs minHold), lock opens Wallet > Lock, skin opens the Skins tile and is remembered',
   /lit\(LK\.VIEW\.activeLockedOf\(moi\)\), lit\(EP\.VIEW\.minHold\(\)\)/.test(app) && /else if \(k === 'lock'\) void tbPreparer\('walletLock'\);/.test(app)
   && /const mien = \(tbNextEtat\.liste \|\| \[\]\)\[0\];\s+if \(mien\) \{ try \{ choisirBrain\(mien\); \} catch \(_\) \{\} \}\s+void tbPreparer\('bcSkin'\);/.test(app));
-t('(6) the first visit opens the app tour, with its gestures, never over an open dialog', /if \(!tourDejaVu\(palStock\(\)\) && !document\.querySelector\('dialog\[open\]'\)\) tbTour\(false\)/.test(app)
-  && /etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer/.test(app));
+t('(6) the first visit opens the app tour for EVERY visitor: it retries every 2 s up to 2 min while a modal dialog or the ? sheet is open (the control panel never blocks), never gives up after one try',
+  /if \(!occupe && !document\.hidden\) \{ tbTour\(false\); return; \}/.test(app) && /if \(\+\+essais < 60\) setTimeout\(tenter, 2000\);/.test(app)
+  && /dialog\[open\]:not\(#bcPop\)/.test(app) && /etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer/.test(app));
 const sections = Object.keys(G.TOURS_SECTIONS);
 const voletsNav = [...app.matchAll(/class="navB"[^>]*data-volet="(\w+)"/g)].map((x) => x[1]);
 t('(6) every bottom tab except the map has its own tour', voletsNav.filter((v) => v !== 'map').every((v) => sections.includes(v)), voletsNav.filter((v) => v !== 'map' && !sections.includes(v)).join(', '));

@@ -3966,7 +3966,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game609" hidden>Build <code>20261109-game609</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game610" hidden>Build <code>20261109-game610</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -6311,7 +6311,20 @@ async function tbPreparer(k) {
 function tbTour(rejoue = false) {
   ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer });
 }
-setTimeout(() => { try { if (!tourDejaVu(palStock()) && !document.querySelector('dialog[open]')) tbTour(false); } catch (_) {} }, 3500);
+/* 2026-11-21 (Phil: "make sure the guide tour starts by itself for EVERY user"): it used to try ONCE at 3.5 s and give up for good if a
+ *   dialog (the film, a sheet, a deep link's panel) was open then. Now it waits for the screen to be free — every 2 s, up to 2 min —
+ *   and starts on the first free moment; a visitor who already saw it is never asked again. */
+{ let essais = 0;
+  const tenter = () => {
+    try {
+      if (tourDejaVu(palStock()) || document.getElementById('tbTour')) return;
+      /* the control panel is a NON-modal dialog (a ?block= link opens it): it never blocks the tour */
+      const occupe = !!document.querySelector('dialog[open]:not(#bcPop)') || (document.getElementById('v-learn') && document.getElementById('v-learn').classList.contains('on'));
+      if (!occupe && !document.hidden) { tbTour(false); return; }
+    } catch (_) { /* tried again below */ }
+    if (++essais < 60) setTimeout(tenter, 2000);
+  };
+  setTimeout(tenter, 3500); }
 /* 2026-11-21 (Phil: "the guide tour for the whole app, each section on its first entry, with a Guide tour button in the ?"): a tab's own
  *   cards (TOURS_SECTIONS) on its first visit — after the map's tour, never over it — and replayed from the ? sheet. */
 function tbTourSection(volet, rejoue = false) {
