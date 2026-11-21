@@ -155,7 +155,8 @@ function peindre(app, d, recensementLu, nbl = noBuyLine) {
 }
 const lis = (html) => html.split('<li ').slice(1).map((x) => '<li ' + x);
 const adrDe = (li) => ((/data-block="(0x[0-9a-fA-F]{40})"/.exec(li) || [])[1] || '').toLowerCase();
-const WMT = '0xb2000000000000000000008a7508619c717a7106', ANT = '0xb20000000000000000000016e38fd364d271ba28';
+/* 2026-11-21: ANTc moved to the registry; the « display-only whose census passes » case is played by BRK.Bc (still display-only) */
+const WMT = '0xb2000000000000000000008a7508619c717a7106', ANT = '0xb20000000000000000000024170488e788cbbcb4';
 function marketList(app) {
   /* 1. no census yet: each display-only stock listed once, after the title, with a reason, no Buy */
   const h = peindre(app, PROD, undefined);
@@ -177,12 +178,12 @@ function marketList(app) {
   d2.actionsChaine.liste.push({ adr: WMT, sym: 'WMTc', unites: '0', table: false, route: null, meilleure: null, phrase: null });
   const h2 = peindre(app, d2, undefined);
   assert.ok(lis(h2).find((li) => adrDe(li) === WMT).includes('WMTc — 0 units issued on Base'), 'WMTc with 0 units read does not say so');
-  const recAnt = { adr: ANT, symbol: 'ANTc', t: NOW, displayOnly: true, supply: '830418190205', decimals: 8, passes: true, code: null, newlyEligible: true,
+  const recAnt = { adr: ANT, symbol: 'BRK.Bc', t: NOW, displayOnly: true, supply: '830418190205', decimals: 8, passes: true, code: null, newlyEligible: true,
     best: { venue: 'aero-new', passe: true, code: null, pool: '0x' + '2'.repeat(40), tickSpacing: 10, usdcPool: '528968000000', usdcUtilisable: '9971000000' } };
   const h3 = peindre(app, PROD, new Map([[ANT, recAnt], [WMT, { adr: WMT, supply: '0', decimals: 8, code: 'POOL_VIDE', passes: false }]]));
   const lAnt = lis(h3).find((li) => adrDe(li) === ANT);
   /* 2026-11-21: the phrase says the truth (the census pool passes, the app's router does not reach it), not « not wired yet » */
-  assert.ok(lAnt && /ANTc — its pool on Aerodrome passes the price test, but this app can’t route a buy to it · 8,304 units issued on Base/.test(lAnt) && !/not wired here yet/.test(lAnt), 'ANTc (display-only, census passes) not said plainly: ' + (lAnt || '').slice(-200));
+  assert.ok(lAnt && /BRK\.Bc — its pool on Aerodrome passes the price test, but this app can’t route a buy to it · 8,304 units issued on Base/.test(lAnt) && !/not wired here yet/.test(lAnt), 'BRK.Bc (display-only, census passes) not said plainly: ' + (lAnt || '').slice(-200));
   assert.ok(!/data-acheter/.test(lAnt), 'a display-only stock got a Buy from its census');
   assert.ok(lis(h3).find((li) => adrDe(li) === WMT).includes('WMTc — 0 units issued on Base'));
   /* 3. a display-only stock whose market row HAS a Buy is not listed again as « can't buy » */

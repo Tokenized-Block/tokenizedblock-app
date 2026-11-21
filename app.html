@@ -3941,7 +3941,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game601" hidden>Build <code>20261109-game601</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game602" hidden>Build <code>20261109-game602</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -18005,16 +18005,9 @@ function peindreEchelle() {
    * ⛔ ET LE TRI RESTE SUR LA LIQUIDITE, parce que c est lui qui ordonne les colonnes voisines ;
    *   le volume est nomme dans la puce, pas impose comme ordre. Changer le tri serait une decision
    *   d affichage, pas une correction de mensonge. */
-  /* 2026-11-21 (Phil: "you put aerodrome twice, a duplicate"): two venues with the same shown name (Aerodrome's two pool kinds) were two
-   *   chips; one chip per shown name, liquidity and volume added, still sorted by liquidity */
-  const parNom = new Map();
-  for (const d of r.parDex) {
-    const k = String(d.dex || '').toLowerCase(), v = parNom.get(k);
-    if (v) { v.liquiditeUsd = (Number(v.liquiditeUsd) || 0) + (Number(d.liquiditeUsd) || 0); v.volume24hUsd = (Number(v.volume24hUsd) || 0) + (Number(d.volume24hUsd) || 0); }
-    else parNom.set(k, { dex: d.dex, liquiditeUsd: d.liquiditeUsd, volume24hUsd: d.volume24hUsd });
-  }
-  const dexUniques = [...parNom.values()].sort((a, b) => (Number(b.liquiditeUsd) || 0) - (Number(a.liquiditeUsd) || 0));
-  for (const d of dexUniques.slice(0, 3)) {
+  /* 2026-11-21 (Phil: "aerodrome twice"): one venue = one chip — merged at the source (echelle-marche.js nomVenue: aero / aerodrome /
+   *   aerodrome-slipstream = Aerodrome), so parDex already has one entry per venue */
+  for (const d of r.parDex.slice(0, 3)) {
     lignes.push(['on ' + d.dex, usd(d.liquiditeUsd) + ' liq · ' + usd(d.volume24hUsd) + ' vol 24h']);
   }
   zone.innerHTML = lignes.map(([nom, v]) => '<span class="puce">' + enTexte(nom)

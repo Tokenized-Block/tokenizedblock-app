@@ -1,0 +1,26 @@
+{
+ "lu": "2026-11-21",
+ "pourquoi": "Phil 2026-11-21: ANTc / BRK.Bc showed « its pool passes » with no Buy. Re-measured with sonde-census-stocks-20261119.mjs (the server's census code), SYMS=ANTc,BRK.Bc, on two nodes; values copied from its console output.",
+ "reads": {
+  "publicnode": { "rpc": "https://base-rpc.publicnode.com", "bloc": 60498155 },
+  "baseorg": { "rpc": "https://mainnet.base.org", "bloc": 60498188 }
+ },
+ "stocks": {
+  "ANTc": {
+   "adr": "0xb20000000000000000000016e38fd364d271ba28",
+   "supply": "1493596406155",
+   "census": {
+    "publicnode": { "passes": true, "venue": "aero-new", "usdcPoolUsd": 668956, "ecartBps": 5, "perteBps": 10, "marketBuy": "rail (aero-new)" },
+    "baseorg": { "passes": true, "venue": "aero-new", "usdcPoolUsd": 668956, "ecartBps": 5, "perteBps": 10, "marketBuy": "rail (aero-new)" }
+   }
+  },
+  "BRK.Bc": {
+   "adr": "0xb20000000000000000000024170488e788cbbcb4",
+   "supply": "25016992071",
+   "census": {
+    "publicnode": { "passes": false, "code": "ECART", "venue": "aero-new", "usdcPoolUsd": 0, "ecartBps": 9972, "perteBps": 9999, "marketBuy": "none" },
+    "baseorg": { "passes": false, "code": "ECART", "venue": "aero-new", "usdcPoolUsd": 0, "ecartBps": 9972, "perteBps": 9999, "marketBuy": "none" }
+   }
+  }
+ }
+}

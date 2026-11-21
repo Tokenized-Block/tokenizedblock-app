@@ -54,7 +54,10 @@ export function echelleDesMarches(lignes) {
    *   verifiable : un lecteur peut retrouver ou vit cet argent au lieu de nous croire. */
   const parDexMap = new Map();
   for (const l of gardees) {
-    const d = String((l && l.dex) || '?').slice(0, 20);
+    /* (nomVenue is defined below, exported) */
+    /* 2026-11-21 (Phil's capture: « on aero » AND « on aerodrome », two chips for ONE venue): the index names a venue by its raw id
+     *   (aero, aerodrome, aerodrome-slipstream...); one venue = one name, the name a person reads */
+    const d = nomVenue((l && l.dex) || '?');
     const e = parDexMap.get(d) || { dex: d, blocks: 0, liquiditeUsd: 0, volume24hUsd: 0 };
     e.blocks += 1; e.liquiditeUsd += liqHonnete(l); e.volume24hUsd += nb(l.volume24hUsd);
     parDexMap.set(d, e);
@@ -92,4 +95,13 @@ export function phraseEchelle({ blocks, ecartees } = {}) {
     + 'can read. These markets are opened by anyone on Base, and the figures come from a public index'
     + (ecartees ? ', with ' + Number(ecartees).toLocaleString('en-US') + ' thinner line(s) left out' : '')
     + '. Blocks with no readable market are not counted here.';
+}
+
+/** the venue's name as a person reads it, from the index's raw id: every Aerodrome id is "Aerodrome", every Uniswap id "Uniswap";
+ *  any other id is kept as it is (cut to 20 characters). 2026-11-21: « aero » and « aerodrome » were two chips for one venue. */
+export function nomVenue(id) {
+  const s = String(id || '?');
+  if (/^aero/i.test(s)) return 'Aerodrome';
+  if (/^uniswap/i.test(s)) return 'Uniswap';
+  return s.slice(0, 20);
 }

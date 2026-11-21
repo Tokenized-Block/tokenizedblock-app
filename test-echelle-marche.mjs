@@ -116,8 +116,13 @@ cas('⛔ la repartition par dex rend le total VERIFIABLE', () => {
     ligne({ dex: 'uniswap', liquiditeUsd: 1000, volume24hUsd: 30 }),
   ]);
   assert.equal(r.parDex.length, 2);
-  assert.equal(r.parDex[0].dex, 'aerodrome', 'le plus profond en premier');
+  assert.equal(r.parDex[0].dex, 'Aerodrome', 'le plus profond en premier (nom lisible, 2026-11-21)');
   assert.equal(r.parDex[1].blocks, 2);
+  /* 2026-11-21 (capture de Phil : « on aero » ET « on aerodrome ») : un seul DEX, une seule puce, les montants additionnes */
+  const r2 = echelleDesMarches([ligne({ dex: 'aero', liquiditeUsd: 5000, volume24hUsd: 5 }), ligne({ dex: 'aerodrome', liquiditeUsd: 4000, volume24hUsd: 1 })]);
+  assert.equal(r2.parDex.length, 1, 'aero + aerodrome = un seul DEX');
+  assert.equal(r2.parDex[0].dex, 'Aerodrome');
+  assert.equal(r2.parDex[0].blocks, 2, 'les deux lignes gardees, dans la meme puce');
   /* ⛔ LA SOMME DES PARTS DOIT EGALER LE TOTAL, sinon la repartition ne verifie rien. */
   assert.equal(r.parDex.reduce((a, d) => a + d.liquiditeUsd, 0), r.liquiditeUsd);
   assert.equal(r.parDex.reduce((a, d) => a + d.blocks, 0), r.blocks);

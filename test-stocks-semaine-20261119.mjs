@@ -28,8 +28,12 @@ const INDEX = read('index.html');
 
 const NAMES = { ANTc: 'Anthropic', WDCc: 'Western Digital', 'BRK.Bc': 'Berkshire Hathaway', KOc: 'Coca-Cola', WMTc: 'Walmart', ADBEc: 'Adobe',
   NOWc: 'ServiceNow', UBERc: 'Uber', SNOWc: 'Snowflake' };
-const REGISTRY = ['WDCc', 'KOc'];
-const DISPLAY = ['ANTc', 'BRK.Bc', 'WMTc', 'NOWc', 'UBERc', 'SNOWc', 'ADBEc'];
+/* 2026-11-21: ANTc moved to the registry on a NEW two-node census (mesures/census-ant-brk-20261121.json: PASS on both, $668,956);
+ *   BRK.Bc measured the same day ($0, ECART on both) stays display-only. The judge reads ANTc's census from that newer fixture. */
+const REGISTRY = ['WDCc', 'KOc', 'ANTc'];
+const DISPLAY = ['BRK.Bc', 'WMTc', 'NOWc', 'UBERc', 'SNOWc', 'ADBEc'];
+const FIX21 = JSON.parse(read('mesures/census-ant-brk-20261121.json'));
+for (const s of Object.keys(FIX21.stocks)) if (FIX.stocks[s] && FIX.stocks[s].adr === FIX21.stocks[s].adr) FIX.stocks[s].census = FIX21.stocks[s].census;
 const NODES = ['publicnode', 'baseorg'];
 
 /** index.html STOCKS_BASE_REGISTRY rows { symbol, nom, adr } (the literal lines; asserted found) */
@@ -86,8 +90,8 @@ check(Array.isArray(indexRows(INDEX)) && indexRows(INDEX).length === P.ACTIONS_C
   'index.html STOCKS_BASE_REGISTRY found, one row per registry stock (' + (indexRows(INDEX) || []).length + ')',
   (indexRows(INDEX) || []).length + ' vs ' + P.ACTIONS_COINBASE.length);
 const fails = judge(real);
-check(fails.length === 0, 'judge: 9 stocks proven on 2 nodes, 2 registry + 7 display-only, look-alikes absent, no « real stock »', fails.join(' | '));
-check(P.ACTIONS_COINBASE.length === 82 && P.DISPLAY_ONLY_STOCKS.length === 36, 'counts: registry 82 (81 + KOc; WDCc came in c367f39b), display-only 36 (29 + 7)',
+check(fails.length === 0, 'judge: 9 stocks proven on 2 nodes, 3 registry + 6 display-only, look-alikes absent, no « real stock »', fails.join(' | '));
+check(P.ACTIONS_COINBASE.length === 83 && P.DISPLAY_ONLY_STOCKS.length === 35, 'counts: registry 83 (81 + KOc + ANTc 2026-11-21; WDCc came in c367f39b), display-only 35 (29 + 7 - ANTc)',
   P.ACTIONS_COINBASE.length + ' / ' + P.DISPLAY_ONLY_STOCKS.length);
 check(['GMEc', 'MCDc'].every((s) => P.ACTIONS_COINBASE.filter((r) => r.symbole === s).length === 1), 'GMEc and MCDc stay in the registry, once each');
 check(REGISTRY.every((s) => P.hookDeLancementPour(FIX.stocks[s].adr, 8453, { v9: true, h7030: true }) === null),
@@ -128,7 +132,10 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const MUTANTS = [
   ['WDCc address off by one digit in the registry', () => ({ ...real, registry: P.ACTIONS_COINBASE.map((r) => (r.symbole === 'WDCc' ? { ...r, adr: flip(r.adr) } : r)) })],
   ['KOc dropped from index.html', () => ({ ...real, index: INDEX.replace(/\n {2}\{ symbol: 'KOc'[^\n]*/, '') })],
-  ['ANTc display row points at a look-alike', () => ({ ...real, displayOnly: P.DISPLAY_ONLY_STOCKS.map((r) => (r.symbol === 'ANTc' ? { ...r, adr: FIX.refusedLookalikes[0].adr } : r)) })],
+  /* 2026-11-21: ANTc is in the registry now — the look-alike mutants target its REGISTRY row, and WMTc's display row */
+  ['ANTc registry row points at a look-alike', () => ({ ...real, registry: P.ACTIONS_COINBASE.map((r) => (r.symbole === 'ANTc' ? { ...r, adr: FIX.refusedLookalikes[0].adr } : r)) })],
+  ['WMTc display row points at a look-alike', () => ({ ...real, displayOnly: P.DISPLAY_ONLY_STOCKS.map((r) => (r.symbol === 'WMTc' ? { ...r, adr: FIX.refusedLookalikes[0].adr } : r)) })],
+  ['ANTc moved back to the registry with a census that did not pass', () => ({ ...real, fix: { ...FIX, stocks: { ...FIX.stocks, ANTc: { ...FIX.stocks.ANTc, census: { publicnode: { passes: true }, baseorg: { passes: false } } } } } })],
   ['BRK.Bc moved into the registry (it would get a Buy)', () => ({ ...real, registry: [...P.ACTIONS_COINBASE, { symbole: 'BRK.Bc', nom: 'Berkshire Hathaway', adr: FIX.stocks['BRK.Bc'].adr }] })],
   ['ADBEc missing from the display list', () => ({ ...real, displayOnly: P.DISPLAY_ONLY_STOCKS.filter((r) => r.symbol !== 'ADBEc') })],
   ['Coca-Cola renamed', () => ({ ...real, registry: P.ACTIONS_COINBASE.map((r) => (r.symbole === 'KOc' ? { ...r, nom: 'The Coca-Cola Company' } : r)) })],

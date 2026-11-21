@@ -398,6 +398,13 @@ export const ACTIONS_COINBASE = [
   { symbole: 'WULFc', nom: 'TeraWulf', adr: '0xb200000000000000000000432a1d2bd864acec82' },
   { symbole: 'WWc', nom: 'WW International', adr: '0xb20000000000000000000089221e238277d52515' },
   { symbole: 'XYZc', nom: 'Block', adr: '0xb20000000000000000000067c8c151f24e1c9924' },
+  /* 2026-11-21 (Phil: "our app must find the route, it exists in other apps"): ANTc out of DISPLAY_ONLY_STOCKS. The census (the
+   *   server's own code, sonde-census-stocks-20261119.mjs) run on TWO nodes, blocks 60498155 (publicnode) and 60498188 (base.org): its
+   *   USDC pool on the newer Aerodrome factory (aero-new, the rail HIMSc / CRWVc already buy through) holds $668,956, a $10 buy costs
+   *   0.05 %, the round trip 0.10 % — PASS on both, Market Buy: rail. The Buy still goes through the census gate at buy time.
+   *   Identity proven 2026-11-19 (code 0xef, factory log, tx.from = the issuer's creator; two other « ANTc » B20s are refused).
+   *   Not pairable at Create: the 7030 hook's list is fixed and does not hold it. (BRK.Bc measured the same day: $0, stays display-only.) */
+  { symbole: 'ANTc', nom: 'Anthropic', adr: '0xb20000000000000000000016e38fd364d271ba28' },
 ];
 
 /* ══ DISPLAY-ONLY COINBASE TOKENIZED STOCKS (Phil's GOs, relayed by Grok Bot: 2026-11-10 19:20 and 2026-11-16 14:12, Brussels) ═══════
@@ -447,7 +454,9 @@ export const DISPLAY_ONLY_STOCKS = Object.freeze([
    *   (ECART / ALLER_RETOUR: its liquidity is pulled and put back). Names are the company names (name() on chain is the legal name,
    *   e.g. « Anthropic, PBC »). ADBEc is not in the issuer list nor in the served list: its address comes from the
    *   factory's B20Created log (block 53301529), proven by its tx.from. Two other « ANTc » B20s exist (other creators): refused. */
-  { symbol: 'ANTc', name: 'Anthropic', adr: '0xb20000000000000000000016e38fd364d271ba28', decimals: 8, batch: '2026-11-19' },
+  /* 2026-11-21: ANTc LEFT this list for ACTIONS_COINBASE (census aero-new passes on two nodes; see there). BRK.Bc STAYS: re-measured on
+   *   two nodes (blocks 60498155 / 60498188) its aero-new pool held $0 of USDC (ECART 99.7 %) — the server's earlier census read $105k:
+   *   its liquidity is pulled and put back, as noted on 2026-11-19. */
   { symbol: 'BRK.Bc', name: 'Berkshire Hathaway', adr: '0xb20000000000000000000024170488e788cbbcb4', decimals: 8, batch: '2026-11-19' },
   { symbol: 'WMTc', name: 'Walmart', adr: '0xb2000000000000000000008a7508619c717a7106', decimals: 8, batch: '2026-11-19' },
   { symbol: 'NOWc', name: 'ServiceNow', adr: '0xb20000000000000000000082cd2c7801305808df', decimals: 8, batch: '2026-11-19' },
