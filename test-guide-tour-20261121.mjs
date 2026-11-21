@@ -56,17 +56,27 @@ const gestes = new Set([...G.TOUR_APP, ...Object.values(G.TOURS_SECTIONS).flat()
 const prep = app.slice(app.indexOf('async function tbPreparer(k)'), app.indexOf('function tbTour(rejoue'));
 const geres = (k) => new RegExp("k === '" + k + "'").test(prep) || new RegExp('\\b' + k + ": '").test(prep);
 t('(2) every card gesture is handled by tbPreparer (' + [...gestes].join(', ') + ')', prep.length > 400 && [...gestes].every(geres), [...gestes].filter((k) => !geres(k)).join(', '));
-const par = (titre) => G.TOUR_APP.find((e) => e.titre === titre) || {};
-t('(2) the cards GO where their thing is: TAM -> tam, Lock -> walletLock, contest -> walletRang, panel/heart/share -> panneau, Game -> missions',
+const par = (fin) => G.TOUR_APP.find((e) => e.titre.endsWith(' · ' + fin)) || {};
+t('(2) the cards GO where their thing is: TAM -> tam, Lock -> walletLock, contest -> walletRang, block/hearts/share -> panneau, Play/Skins -> missions',
   par('TAM').preparer === 'tam' && par('Lock TBLOCK').preparer === 'walletLock' && par('This week’s contest').preparer === 'walletRang'
-  && ['Its control panel', 'Give it a heart ♥', 'Share it'].every((x) => par(x).preparer === 'panneau') && par('Game').preparer === 'missions');
-t('(2) the Game card holds v3-live.js\'s sentence (one source of "what counts")', par('Game').texte.includes(PHRASE_JEUX));
+  && ['Meet a block', 'Hearts ♥', 'Share'].every((x) => par(x).preparer === 'panneau') && par('Play').preparer === 'missions' && par('Dress your block').preparer === 'missions');
+t('(2) the Play card holds v3-live.js\'s sentence (one source of "what counts")', (par('Play').texte || '').includes(PHRASE_JEUX));
+/* 2026-11-21 (Phil: "first create the block, then the skin, not the slots — a chronological logic") */
+const rang = (fin) => G.TOUR_APP.findIndex((e) => e.titre.endsWith(' · ' + fin));
+t('(2) the app tour is chronological: map < meet a block < create < lock < dress < play < contest, numbered 1..N',
+  [rang('The map'), rang('Meet a block'), rang('Create your Block'), rang('Lock TBLOCK'), rang('Dress your block'), rang('Play'), rang('This week’s contest')].every((v, i, a) => v >= 0 && (i === 0 || v > a[i - 1]))
+  && G.TOUR_APP.every((e, i) => e.titre.startsWith((i + 1) + ' · ')));
+const gm = G.TOURS_SECTIONS.missions.map((e) => e.titre);
+t('(2) the Game tab shows Skins before Roll and Slots', gm.indexOf('Skins') >= 0 && gm.indexOf('Skins') < gm.indexOf('Roll') && gm.indexOf('Roll') < gm.indexOf('Slots'));
 t('(2) a gesture never signs: tbPreparer only clicks tabs, a block, the panel close, sub-tabs', !/envoyerAppels|envoyerDepuisWallet|eth_sendTransaction|wallet_sendCalls/.test(prep));
 
 /* (3) */
 const p = (x) => { const r = G.prochaineEtape(x); return r ? r.cle : null; };
-t('(3) no wallet -> connect; not read -> nothing; 0 -> create; 2 -> play', p({}) === 'connect' && p({ connecte: true, blocks: null }) === null
-  && p({ connecte: true, blocks: 0 }) === 'create' && p({ connecte: true, blocks: 2 }) === 'play');
+t('(3) chronological: no wallet -> connect; 0 blocks -> create; a block without lock -> lock; lock without the skin step -> skin; then play',
+  p({}) === 'connect' && p({ connecte: true, blocks: 0 }) === 'create' && p({ connecte: true, blocks: 2, lock: false }) === 'lock'
+  && p({ connecte: true, blocks: 2, lock: true }) === 'skin' && p({ connecte: true, blocks: 2, lock: true, skinVu: true }) === 'play');
+t('(3) something not read shows nothing (never a wrong step); no lock on the network skips the lock step',
+  p({ connecte: true, blocks: null }) === null && p({ connecte: true, blocks: 2, lock: null }) === null && p({ connecte: true, blocks: 2, lock: undefined }) === 'skin');
 /* (4) */
 const dans = (q, L, H) => q.x >= 12 && q.x + q.w <= L - 12 + 0.5 && q.y >= 12 && q.y + 190 <= H - 12 + 0.5;
 const nav = { left: 300, top: 760, width: 40, height: 50 }, haut = { left: 1100, top: 20, width: 140, height: 40 }, grand = { left: 0, top: 60, width: 1280, height: 700 };
@@ -90,12 +100,15 @@ t('(storage) every tour has its own "seen" key', new Set(cles).size === cles.len
 /* (5) */
 const blanche = srv.slice(srv.indexOf('const ETAPES_ENTONNOIR = ['), srv.indexOf('];', srv.indexOf('const ETAPES_ENTONNOIR = [')));
 const noms = ['tour_start', 'tour_done', 'tour_replay', ...G.TOUR_APP.map((_, i) => 'tour_skip_' + (i + 1)),
-  ...['tour_sec', 'tour_pan', 'tour_fly', 'tour_life'].flatMap((n) => [n + '_start', n + '_done', n + '_skip', n + '_replay']), 'next_connect', 'next_create', 'next_play'];
+  ...['tour_sec', 'tour_pan', 'tour_fly', 'tour_life'].flatMap((n) => [n + '_start', n + '_done', n + '_skip', n + '_replay']), 'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin'];
 const manquent = noms.filter((n) => !blanche.includes("'" + n + "'"));
 t('(5) every counted name is whitelisted by the server (' + noms.length + ')', manquent.length === 0, manquent.join(', '));
 
 /* (6) */
-t('(6) the app imports the tours', /import \{ ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU \} from '\.\/guide-tour\.js'/.test(app));
+t('(6) the app imports the tours', /import \{ ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU, CLE_SKIN_VU \} from '\.\/guide-tour\.js'/.test(app));
+t('(6) Next: the lock is READ (activeLockedOf vs minHold), lock opens Wallet > Lock, skin opens the Skins tile and is remembered',
+  /lit\(LK\.VIEW\.activeLockedOf\(moi\)\), lit\(EP\.VIEW\.minHold\(\)\)/.test(app) && /else if \(k === 'lock'\) void tbPreparer\('walletLock'\);/.test(app)
+  && /else if \(k === 'skin'\) \{ try \{ localStorage\.setItem\(CLE_SKIN_VU, '1'\); \} catch \(_\) \{\} allerA\('missions'\); setTimeout\(\(\) => \{ tbClic\('\[data-jeu="skinCarte"\]'\); \}, 120\); \}/.test(app));
 t('(6) the first visit opens the app tour, with its gestures, never over an open dialog', /if \(!tourDejaVu\(palStock\(\)\) && !document\.querySelector\('dialog\[open\]'\)\) tbTour\(false\)/.test(app)
   && /etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer/.test(app));
 const sections = Object.keys(G.TOURS_SECTIONS);

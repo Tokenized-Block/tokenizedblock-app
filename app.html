@@ -3955,7 +3955,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game606" hidden>Build <code>20261109-game606</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game607" hidden>Build <code>20261109-game607</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5548,7 +5548,7 @@ import { montantHumain, formaterUnites } from './montants.js';
 import { selecteur } from './pool.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
 import { DESCRIPTEUR_7030 } from './hook-7030-descripteur.js'; /* 2026-11-21: the hook's currency list, to find a block's pool by createurs(poolId) */
-import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step + one tour per section + the control panel's */
+import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU, CLE_SKIN_VU } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step + one tour per section + the control panel's */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
  *     PoolKey. Aerodrome CL est un fork Uniswap v3 : chaque pool EST son contrat, `slot0()`
@@ -6338,7 +6338,7 @@ const tbNextEtat = { moi: null, blocks: null, lu: 0 };
 const tbNextBtn = (() => { const b = document.createElement('button'); b.type = 'button'; b.id = 'tbNext'; b.className = 'bouton tbNext'; b.hidden = true; document.body.appendChild(b); return b; })();
 async function tbNextPeindre() {
   const moi = compte ? String(compte).toLowerCase() : null;
-  if (moi !== tbNextEtat.moi) { tbNextEtat.moi = moi; tbNextEtat.blocks = null; tbNextEtat.lu = 0; }
+  if (moi !== tbNextEtat.moi) { tbNextEtat.moi = moi; tbNextEtat.blocks = null; tbNextEtat.lu = 0; tbNextEtat.lock = undefined; tbNextEtat.lockLu = 0; }
   /* blocks created: read once per wallet, again every minute while it is 0 (a block just created shows up) */
   if (moi && (tbNextEtat.blocks === null || (tbNextEtat.blocks === 0 && Date.now() - tbNextEtat.lu > 60000)) && Date.now() - tbNextEtat.lu > 15000) {
     tbNextEtat.lu = Date.now();
@@ -6347,7 +6347,15 @@ async function tbNextPeindre() {
       if (tbNextEtat.moi === moi && j && j.ok && Array.isArray(j.blocks)) tbNextEtat.blocks = j.blocks.length;
     } catch (_) { /* not read: the button waits (prochaineEtape shows nothing rather than a wrong step) */ }
   }
-  const p = prochaineEtape({ connecte: !!moi, blocks: tbNextEtat.blocks });
+  /* 2026-11-21 (chronological Next): the lock is read like the Game tab does (activeLockedOf >= minHold); every minute at most */
+  if (moi && tbNextEtat.blocks > 0 && LK.LOCK && (tbNextEtat.lock === undefined || tbNextEtat.lock === null || (tbNextEtat.lock === false && Date.now() - (tbNextEtat.lockLu || 0) > 60000))) {
+    tbNextEtat.lockLu = Date.now();
+    const lit = async (v) => { try { return EP.word(await rpc('eth_call', [{ to: v.to, data: v.data }, 'latest'])); } catch (_) { return null; } };
+    const [locked, need] = await Promise.all([lit(LK.VIEW.activeLockedOf(moi)), lit(EP.VIEW.minHold())]);
+    if (tbNextEtat.moi === moi) tbNextEtat.lock = locked === null ? null : (need !== null && need > 0n ? locked >= need : locked > 0n);
+  }
+  let skinVu = false; try { skinVu = localStorage.getItem(CLE_SKIN_VU) === '1'; } catch (_) { skinVu = false; }
+  const p = prochaineEtape({ connecte: !!moi, blocks: tbNextEtat.blocks, lock: LK.LOCK ? (tbNextEtat.lock === undefined ? null : tbNextEtat.lock) : undefined, skinVu });
   const cache = !p || !!document.getElementById('tbTour');
   tbNextBtn.hidden = cache;
   if (!cache) { tbNextBtn.textContent = p.label; tbNextBtn.dataset.cle = p.cle; }
@@ -6358,6 +6366,8 @@ tbNextBtn.addEventListener('click', () => {
   etape('next_' + k);
   if (k === 'connect') { const c = document.getElementById('pCompte'); if (c) c.click(); }
   else if (k === 'create') { const c = document.getElementById('mapCta'); if (c) c.click(); }
+  else if (k === 'lock') void tbPreparer('walletLock');
+  else if (k === 'skin') { try { localStorage.setItem(CLE_SKIN_VU, '1'); } catch (_) {} allerA('missions'); setTimeout(() => { tbClic('[data-jeu="skinCarte"]'); }, 120); }
   else if (k === 'play') allerA('missions');
 });
 async function envoyerAppels(appels, c) {

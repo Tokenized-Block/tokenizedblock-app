@@ -15,20 +15,22 @@ import { PHRASE_JEUX } from './v3-live.js';
 export const CLE_TOUR_VU = 'tb.tour.vu';
 const carte = (cible, titre, texte, preparer = null) => Object.freeze({ cible, titre, texte, ...(preparer ? { preparer } : {}) });
 
-/** the first visit: the whole journey, each card where its thing is */
+/** the first visit: the whole journey IN THE ORDER OF UNDERSTANDING (Phil 2026-11-21: "explain in the order you understand it") —
+ *  see the world, meet a block, create yours, lock TBLOCK, dress it, play, then the weekly contest; each card where its thing is */
 export const TOUR_APP = Object.freeze([
-  carte('#map', 'The map', 'Every living block on Base, moving in real time. Tap any block to meet it.', 'map'),
-  carte(['#bcPop', '#map'], 'Its control panel', 'Tapping a block opens its control panel: its face, its price and market, its brain, and the commands you can give it.', 'panneau'),
-  carte(['#bcLikeBtn', '#bcPop'], 'Give it a heart ♥', 'A heart supports a block. It asks for a small TBLOCK lock, and it counts as play for the holders vault this week.', 'panneau'),
-  carte(['#bcPartager', '#bcPop'], 'Share it', 'Share a block’s own link: it opens with its face.', 'panneau'),
-  carte('#mapCta', 'Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
-  carte('.jeuBandeau', 'Game', 'Rolls, slots, skins and Game of Life Block: pick one and play. ' + PHRASE_JEUX, 'missions'),
+  carte('#map', '1 · The map', 'Every living block on Base, moving in real time. Tap any block to meet it.', 'map'),
+  carte(['#bcPop', '#map'], '2 · Meet a block', 'Tapping a block opens its control panel: its face, its price and market, its brain, and the commands you can give it.', 'panneau'),
+  carte('#mapCta', '3 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
+  carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '4 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week. Hearts ask for it too.', 'walletLock'),
+  carte(['[data-jeu="skinCarte"]', '.jeuBandeau'], '5 · Dress your block', 'Skins: the looks your block wears on the map, for sale here.', 'missions'),
+  carte('.jeuBandeau', '6 · Play', 'Rolls, slots and Game of Life Block. ' + PHRASE_JEUX, 'missions'),
   /* measured locally: a[href="/life-block/"] matched an earlier hidden link first — the tile has its own id */
-  carte(['#jbLifeTuile', '.jeuBandeau'], 'Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
-  carte('#v-tam', 'TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
-  carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], 'Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week.', 'walletLock'),
-  carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], 'This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
-  carte('#pCompte', 'Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step.', 'map'),
+  carte(['#jbLifeTuile', '.jeuBandeau'], '7 · Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
+  carte('#v-tam', '8 · TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
+  carte(['#bcLikeBtn', '#bcPop'], '9 · Hearts ♥', 'Give a heart to the blocks you like: a heart counts as play, and the most loved holders’ block of the week wins.', 'panneau'),
+  carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], '10 · This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
+  carte(['#bcPartager', '#bcPop'], '11 · Share', 'Share a block’s own link: it opens with its face.', 'panneau'),
+  carte('#pCompte', '12 · Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step, in this order.', 'map'),
 ]);
 /** kept for the callers of the first version */
 export const ETAPES_TOUR = TOUR_APP;
@@ -49,9 +51,10 @@ export const TOURS_SECTIONS = Object.freeze({
   ]),
   missions: Object.freeze([
     carte('.jeuBandeau', 'The games', 'Pick a game: each tile opens its own table.'),
+    /* chronological: dress your block first, then play */
+    carte(['[data-jeu="skinCarte"]', '.jeuBandeau'], 'Skins', 'First, dress your block: looks it wears on the map, for sale.'),
     carte(['[data-focus="jourRoll"]', '.jeuBandeau'], 'Roll', 'Each roll draws a face from a coming Base block; matching traits win.'),
     carte(['#jbSlotsTuile', '.jeuBandeau'], 'Slots', 'Three Base blocks draw three faces.'),
-    carte(['[data-jeu="skinCarte"]', '.jeuBandeau'], 'Skins', 'Looks for your block, for sale.'),
     carte(['#jbLifeTuile', '.jeuBandeau'], 'Game of Life Block', 'The living grid of blocks: open it to watch, bet on the king, or add your block.'),
     carte(['#tirCarte', '.jeuBandeau'], 'This week', PHRASE_JEUX),
   ]),
@@ -139,13 +142,21 @@ export function premierVisible(cible, trouver) {
   return null;
 }
 
-/** B, pure: the one next step for this visitor. etat = { connecte, blocks } (blocks: a count, or null when not read yet) */
-export function prochaineEtape({ connecte = false, blocks = null } = {}) {
+/** B, pure: the one next step for this visitor, IN THE ORDER OF UNDERSTANDING (Phil 2026-11-21: "it said Play straight away, but first
+ *  you create the block, then the skin, not the slots — a chronological logic"): connect -> create your block -> lock TBLOCK (what makes
+ *  play count) -> dress your block (Skins) -> play.
+ *  etat = { connecte, blocks: a count | null (not read), lock: true | false | null (not read) | undefined (no lock on this network),
+ *  skinVu: the Skins step already taken }. Something not read shows nothing rather than a wrong step. */
+export function prochaineEtape({ connecte = false, blocks = null, lock = undefined, skinVu = false } = {}) {
   if (!connecte) return { cle: 'connect', label: 'Next: Connect wallet' };
-  if (blocks === null) return null; /* not read: nothing shown rather than a wrong step */
+  if (blocks === null) return null;
   if (blocks === 0) return { cle: 'create', label: 'Next: Create your Block' };
+  if (lock === null) return null;
+  if (lock === false) return { cle: 'lock', label: 'Next: Lock TBLOCK' };
+  if (!skinVu) return { cle: 'skin', label: 'Next: Dress your block' };
   return { cle: 'play', label: 'Next: Play this week' };
 }
+export const CLE_SKIN_VU = 'tb.next.skin';
 
 /** pure: where the card goes for a target rectangle r in a viewport L x H (above the target when it sits low, below otherwise),
  *  always inside the screen with a 12 px margin; a missing target: the card centred */

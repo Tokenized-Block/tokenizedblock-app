@@ -5417,7 +5417,7 @@ const ETAPES_ENTONNOIR = [
   'tour_pan_start', 'tour_pan_done', 'tour_pan_skip', 'tour_pan_replay',
   'tour_fly_start', 'tour_fly_done', 'tour_fly_skip', 'tour_fly_replay',
   'tour_life_start', 'tour_life_done', 'tour_life_skip', 'tour_life_replay',
-  'next_connect', 'next_create', 'next_play',
+  'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin',
 ];
 /* ⛔ PERSISTANT (Phil, 2026-09-19 : « oui cree le volume ») : mesure — les compteurs repartaient de zero a CHAQUE deploiement
  *    (10 deploiements ce jour-la : aucun chiffre ne survivait). Volume Railway monte sur /data : lu au demarrage, ecrit
