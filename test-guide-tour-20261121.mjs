@@ -24,6 +24,10 @@ const existeDans = (src) => (sel) => {
   if ((m = /^\.([\w-]+)$/.exec(sel))) return new RegExp('<[a-z]+[^>]*class="(?:[^"]* )?' + m[1] + '(?: [^"]*)?"').test(src);
   if ((m = /^a\[href="([^"]+)"\]$/.exec(sel))) return src.includes('href="' + m[1] + '"');
   if ((m = /^\[data-([\w-]+)="([^"]+)"\]$/.exec(sel))) return src.includes('data-' + m[1] + '="' + m[2] + '"');
+  if ((m = /^\.([\w-]+) \[data-([\w-]+)="([^"]+)"\]$/.exec(sel))) {
+    const i = src.search(new RegExp('class="(?:[^"]* )?' + m[1] + '(?: [^"]*)?"')); if (i < 0) return false;
+    return src.slice(i, src.indexOf('</div>', i)).includes('data-' + m[2] + '="' + m[3] + '"');
+  }
   if ((m = /^#([\w-]+) \[data-(\w+)="(\w+)"\]$/.exec(sel))) {
     const i = src.indexOf('id="' + m[1] + '"'); if (i < 0) return false;
     return src.slice(i, src.indexOf('</div>', i)).includes('data-' + m[2] + '="' + m[3] + '"');
@@ -116,8 +120,10 @@ t('(8) every module app.html imports (' + imports.length + ') is served by the s
 t('(9) fly-brain.html loads tour-fly.js (external, not inline), which runs TOUR_FLY', /<script type="module" src="\/tour-fly\.js"><\/script>/.test(fly)
   && /tourDePage\(\{ etapes: TOUR_FLY, cle: CLE_TOUR_FLY, nom: 'tour_fly' \}\)/.test(lire('tour-fly.js')) && !/<script type="module">import \{ tourDePage/.test(fly));
 t('(9) life-block/ loads tour-life.js (external), which runs TOUR_LIFE', /<script type="module" src="\/tour-life\.js"><\/script>/.test(life)
-  && /tourDePage\(\{ etapes: TOUR_LIFE, cle: CLE_TOUR_LIFE, nom: 'tour_life' \}\)/.test(lire('tour-life.js')) && !/<script type="module">import \{ tourDePage/.test(life));
+  && /tourDePage\(\{ etapes: TOUR_LIFE, cle: CLE_TOUR_LIFE, nom: 'tour_life'(, ancre: '#helpBox')? \}\)/.test(lire('tour-life.js')) && !/<script type="module">import \{ tourDePage/.test(life));
 t('(9) the server serves guide-tour.js, tour-fly.js and tour-life.js', ["'guide-tour.js'", "'tour-fly.js'", "'tour-life.js'"].every((f) => srv.includes(f)));
+t('(9) Life Block\'s Guide tour button lives in its ? box (#helpBox)', /ancre: '#helpBox'/.test(lire('tour-life.js')) && /id="helpBox"/.test(life));
+t('(9) the control panel tour opens each of its 5 categories', ['chat', 'market', 'trade', 'brain', 'bank'].every((v) => G.TOUR_PANNEAU.some((e) => liste(e.cible)[0] === '.bcOnglets [data-bc="' + v + '"]' && e.preparer)));
 t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle\(doc\)/.test(lire('guide-tour.js')) && !/#tbTour \.tbTourCarte\{/.test(app));
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

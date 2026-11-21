@@ -92,7 +92,13 @@ export const TOUR_PANNEAU = Object.freeze([
   carte(['#bcPaletteBtn', '#bcPop'], 'Commands', 'Every command you can give it: buy, sell, roll, safety, explain… Ctrl+K opens them anywhere.'),
   carte(['#bcPartager', '#bcPop'], 'Share', 'Its own link, with its face in the preview.'),
   carte(['#bcLier', '#bcPop'], 'Agent link', 'Connect your own AI agent to this panel: it proposes, the block’s brain accepts or refuses, your wallet signs.'),
-  carte(['#bcReduire', '#bcPop'], 'Fold or close', 'Fold it to keep the map in view, or close it.'),
+  /* 2026-11-21 (Phil: "the panel's tour does not mention its categories"): each category is OPENED, then lit */
+  carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
+  carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),
+  carte(['.bcOnglets [data-bc="trade"]', '#bcPop'], 'Trade', 'Buy or sell it: the quote is read first, your wallet signs.', 'bcTrade'),
+  carte(['.bcOnglets [data-bc="brain"]', '#bcPop'], 'Skin', 'Its looks: the skins it wears and the ones for sale.', 'bcSkin'),
+  carte(['.bcOnglets [data-bc="bank"]', '#bcPop'], 'Bank', 'The Bank from this block: your positions and what you can do with them.', 'bcBank'),
+  carte(['#bcReduire', '#bcPop'], 'Fold or close', 'Fold it to keep the map in view, or close it.', 'bcChat'),
 ]);
 export const CLE_TOUR_PANNEAU = CLE_TOUR_VU + '.panneau';
 
@@ -119,6 +125,7 @@ export const TOUR_LIFE = Object.freeze([
   carte(['#ranks', '#c'], 'The kings', 'Who reigns, and for how long.'),
   carte(['#cmCard', '#c'], 'Bet on the crown', 'Bet on who wears the crown when the round ends.'),
   carte(['#fmCard', '#c'], 'The season’s finale', 'Bet on the largest colony at the season’s last block.'),
+  carte(['#helpBtn', '#c'], 'Help', 'The ? holds the rules and this guide tour, to replay it any time.'),
 ]);
 export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
 
