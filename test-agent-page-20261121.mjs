@@ -124,7 +124,8 @@ t('no "real" in what the visitor reads (Phil 2026-11-22)', !/\breal\b/i.test(htm
 t('le choix propose d abord ce que le Market peut acheter MAINTENANT, le reste à part et dit (NFLXc : 55 $ de pool mesurés)', /const maintenant = achetables \? tri\.filter\(\(a\) => achetables\.has\(a\)\) : tri/.test(js) && /'Not buyable right now \(' \+ pasMaintenant\.length \+ '\): '/.test(js) && /if \(achetableMaintenant === false\) note\(/.test(js));
 t('the title is never "<stock> · agent" any more', !/' · agent'/.test(js));
 t('the panel shows Autonomy on a pool-table stock, hides it only on a stock with no measured pool', /b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\) && !POOLS_ACTIONS_AERODROME\.has\(k\)/.test(app));
-t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pill', 'pillTxt', 'etape1', 'etape4', 'vValeur', 'vResultat', 'vTblock', 'vTrades'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));
+/* 2026-11-22 (one panel): the numbered steps are gone; rendre() paints the pill, the stats, the ONE Start trading, the status line and the two Stop / Withdraw rows */
+t('the glow-up: status pill, stats, the one Start trading button, the status line and the Stop / Withdraw rows are painted by rendre()', ['pill', 'pillTxt', 'vValeur', 'vResultat', 'vTblock', 'vTrades', 'start', 'state', 'actionsNav', 'actionsVault', 'riskTxt'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));
 /* ══ 2026-11-22 — Phil's capture: after a reload the log showed only "Its decisions show here…", not even the buy made an hour before.
  *   Root cause: note() wrote to the DOM only. Now decisions, trades and events are KEPT (agents-local.js) and painted back on load. ══ */
 {
@@ -169,7 +170,10 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   const h2 = js.slice(js.indexOf('async function heure()'), js.indexOf('function demarrer()'));
   const init = js.slice(js.indexOf('st.s = charger();\n'));
   t('the saved log is painted on load, from readLog, right after the wallet is read (before the "page reopened" line)', /function peindreJournal\(\) \{\n\s*const log = readLog\(localStorage, BLOC\);/.test(js) && /st\.s = charger\(\);\n[^\n]*\n\s*peindreJournal\(\);/.test(js) && init.indexOf('peindreJournal();') < init.indexOf("note('page reopened: '"));
-  t('the log goes through agents-local.js (a record apart from the wallet); the page writes the wallet record in ONE place, as before', /import \{ readLog, recordDecision, recordTrade, recordEvent, writeBeat \} from '\.\/agents-local\.js';/.test(js) && (js.match(/localStorage\.setItem\(/g) || []).length === 1);
+  t('the log goes through agents-local.js (a record apart from the wallet); the page writes the wallet record in ONE place, as before', /import \{ readLog, recordDecision, recordTrade, recordEvent, writeBeat \} from '\.\/agents-local\.js';/.test(js)
+    /* 2026-11-22 (one panel): the page's only other write is the mode chosen for this stock ('browser' or 'vault': nothing secret, never the wallet record) */
+    && (js.match(/localStorage\.setItem\(KEY, /g) || []).length === 1 && (js.match(/localStorage\.setItem\(CLE_MODE, MODE\)/g) || []).length === 1 && (js.match(/localStorage\.setItem\(/g) || []).length === 2
+    && /const CLE_MODE = 'block-agent-mode-v1-' \+ BLOC;/.test(js));
   const iDec = h2.indexOf("dec = { tick: tickDec, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold')"), iHeure = h2.indexOf("if (!sauverOuArreter('the hour')) return;"), iSans = h2.indexOf('if (!r.ordre) { note(r.pourquoi');
   t('heure(): ONE decision object per hour, built once the hour is saved, with the brain\'s why and "no order" until an order exists', iDec > iHeure && iHeure > 0 && iSans > iDec && /why: r\.pourquoi, outcome: 'no order', tx: null \};/.test(h2) && (h2.match(/dec = \{/g) || []).length === 1);
   t('heure(): the no-order path keeps that decision (no early write, no drop) and no longer prints the raw hour number', !/note\('hour ' \+ tick/.test(js) && !/dec = null/.test(h2.slice(iDec, h2.indexOf('} catch (err)'))) && /if \(!r\.ordre\) \{ note\(r\.pourquoi[^\n]*return; \}/.test(h2));
@@ -347,16 +351,16 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     && /mayBuyVolume\(jour, maintenant, montant, Number\(caps\.volume24h\)/.test(bloc) && /Number\(caps\.parTrade\) \|\| 0, Number\(usdc\) \|\| 0\);/.test(bloc)
     && h.indexOf('ordreAgent({ tick') < h.indexOf('await envoyer(c)') && /function limitesChangees\(\) \{ if \(!st\.s\) return; relire\(\); st\.s\.caps = limitesChamps\(\); sauver\(\); \}/.test(js),
     'the four limits in ordreAgent, decided before any send; a change saved at once');
-  pin('hwWallet', 'Its own wallet. Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key to keep a copy.',
+  pin('hwWallet', 'Its own wallet. Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key, under More actions, to keep a copy.',
     /const W = await wallet\(\), key = W\.newKeyHex\(\);/.test(js) && /wallet_sendCalls/.test(f) && /note\('funding sent in ONE signature: '/.test(f) && lignesKey.length === 0 && /function montrerCle\(\)/.test(js), 'the key made here, one funding batch, the key never sent, Show its key');
-  pin('hwJournal', 'Its decisions, kept. Each decision and trade is kept in this browser, with why, and shown again when you come back. Once funded, it is listed on the public Autonomous dashboard, unless you untick that below.',
+  pin('hwJournal', 'Its decisions, kept. Each decision and trade is kept in this browser, with why, and shown again when you come back. Once funded, it is listed on the public Autonomous dashboard, unless you untick that under Its decisions.',
     /recordDecision\(localStorage, BLOC, st\.s\.address, dec\)/.test(js) && /recordTrade\(localStorage, BLOC, st\.s\.address/.test(js) && /st\.s = charger\(\);\n[^\n]*\n\s*peindreJournal\(\);/.test(js)
-    && /if \(!s\.owner \|\| s\.public === false \|\| hbEnVol/.test(js) && /BigInt\(a\.chain\.usdc\) >= 1000000n\) \|\| verifiedCount\(a\) >= 1\) \{ a\.listed = true;/.test(reg) && html.indexOf('id="publicToggle"') > html.indexOf('id="hwJournal"'),
+    && /if \(!s\.owner \|\| s\.public === false \|\| hbEnVol/.test(js) && /BigInt\(a\.chain\.usdc\) >= 1000000n\) \|\| verifiedCount\(a\) >= 1\) \{ a\.listed = true;/.test(reg) && html.indexOf('id="publicToggle"') > html.indexOf('<h2>Its decisions</h2>') && html.indexOf('id="publicToggle"') < html.indexOf('id="hwJournal"') /* 2026-11-22: "How it works" is at the bottom, so the tick is "under Its decisions", no longer "below" */,
     'the log kept and painted back; reported only when funded and not unticked; the server lists a wallet holding $1 or a verified trade');
   pin('hwStop', 'Yours to stop. Stop halts it. Withdraw sends everything it holds back to the wallet that funded it. It also stops by itself at your loss limit, or on an error (a network failure is tried again instead).',
     /function arreter\(\) \{ if \(!st\.s\) return; st\.stopMemoire = true;/.test(js) && /to = st\.s\.owner;/.test(w) && /if \(r\.stop\) \{ st\.s\.running = false; st\.s\.stopPerte = /.test(h)
     && /evenement\('error', 'the agent stopped: '[^\n]*relire\(\); st\.s\.running = false; sauver\(\); \}/.test(h) && /else if \(estReseau\(err\) && !parti\) \{/.test(h), 'Stop, Withdraw to the funder only, the loss stop, the error stop, the network retry');
-  pin('hwRisque', 'It trades with your money, and you can lose it. The agent\'s key is made and kept only in this browser — clearing this site\'s data erases it (Show its key to keep a copy). It trades only while this page is open.',
+  pin('hwRisque', 'It trades with your money, and you can lose it. The agent\'s key is made and kept only in this browser — clearing this site\'s data erases it (Show its key, under More actions, to keep a copy). It trades only while this page is open.',
     (js.match(/void heure\(\)/g) || []).length === 1 /* Start */ && (js.match(/const h = heure\(\)/g) || []).length === 1 /* the minute turn */ && (js.match(/[^.\w]heure\(\)(?! \{)/g) || []).filter((x) => !/^[ (]/.test(x) || true).length >= 2
     && (js.match(/void tour\(\)/g) || []).length === 2 /* the timer, the load */ && !/serviceWorker|new Worker\(|SharedWorker/.test(js) && /localStorage\.setItem\(KEY, JSON\.stringify\(st\.s\)\)/.test(js), 'heure() runs only from this page (its timer, its load, Start): no worker');
   t('(b) "How it works" holds exactly these 8 tiles and the loss warning — no sentence left unpinned', (html.slice(html.indexOf('id="faits"'), html.indexOf('id="hwRisque"')).match(/<div id="hw/g) || []).length === 8 && /<p class="note danger" id="hwRisque">It trades with your money, and you can lose it\./.test(html));
@@ -531,7 +535,141 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   /* (g) the vault mode is untouched: its keeper buys on the stock's table pool, fixed in the contract */
   const kv = srv.slice(srv.indexOf('async function marcheAgentVault()'), srv.indexOf('const AGENT_VAULT_BUDGET')).replace(/\/\*[\s\S]*?\*\//g, ''); /* its code, without the comment that says why */
   t('(g) the 24/7 vault keeper keeps the table rule (its pools are fixed in the contract): its market is not widened', /x\.route === 'ACHETABLE' && x\.table === true/.test(kv) && !/aero-new|achetablesMarche/.test(kv)
-    && /if \(!D\.AGENT_VAULT_FACTORY \|\| !D\.AGENT_VAULT_STOCKS\.includes\(BLOC\)\) return;/.test(js));
+    /* 2026-11-22 (one panel): the same two conditions, now in monterModes() — the factory recorded, then this stock admitted — before agent-vault-page.js is loaded */
+    && /if \(D\.AGENT_VAULT_FACTORY\) \{/.test(js) && /if \(MODE_ACTION && D\.AGENT_VAULT_STOCKS\.includes\(BLOC\)\) \{/.test(js)
+    && js.indexOf('if (D.AGENT_VAULT_FACTORY) {') < js.indexOf('if (MODE_ACTION && D.AGENT_VAULT_STOCKS.includes(BLOC)) {') && js.indexOf('if (MODE_ACTION && D.AGENT_VAULT_STOCKS.includes(BLOC)) {') < js.indexOf("await import('./agent-vault-page.js')"));
+}
+
+/* ══ 2026-11-22 — ONE PANEL (owner: "you propose 2 screens, the users and I are lost about what to do; make it simpler, one panel that
+ *   does all the auto trade; put 'How it works' at the bottom"). (h1) the layout: one card, one grid, one risk box, one primary button,
+ *   in the order connect -> limits -> where it runs -> risk -> Start trading -> status -> Stop / Withdraw -> More actions, "How it works"
+ *   folded after "Its decisions"; (h2) the mode: remembered per stock, never 'vault' without a mounted vault, the risk box unticked when
+ *   the sentence changes; (h3) BEHAVIOUR: the page's own lancer() on fakes — the chain create -> fund -> start stops at the first step
+ *   not done, with its reason, and calls nothing after it. The 24/7 chain and "the choice hidden when 24/7 is unavailable" are executed
+ *   in test-agent-vault-20261122.mjs (11) / (1). ══ */
+{
+  const vu = html.replace(/<!--[\s\S]*?-->/g, '');
+  const n = (re) => (vu.match(re) || []).length;
+  const pos = (s) => vu.indexOf(s);
+  const ordre = ['<div class="carte" id="panneau">', '<h2>Trade automatically</h2>', 'id="connect"', 'id="budget"', 'id="cap"', 'id="day"', 'id="vol"', 'id="loss"', 'id="pace"', 'id="cost"', 'id="vReglages"',
+    'id="modeChoix"', 'id="modeNav"', 'id="modeVault"', 'id="modeNote"', 'id="vault"', 'id="risk"', 'id="start"', 'id="state"', 'id="stop"', 'id="withdraw"', 'id="vPause"', 'id="vRetirerTout"', 'id="plus"', 'id="export"',
+    '<h2>Its decisions</h2>', 'id="commentCaMarche"', 'id="faits"', '</main>'].map(pos);
+  t('(h1) ONE card "Trade automatically", in the order: connect, the limits, where it runs, the risk box, Start trading, the status, Stop / Withdraw, More actions; then Its decisions, then How it works',
+    ordre.every((v, i) => v > 0 && (i === 0 || v > ordre[i - 1])), JSON.stringify(ordre));
+  t('(h1) ONE grid of limits: each of the seven fields exists once, and the 24/7 vault has no grid of its own (only its two settings, folded under "Advanced (24/7 vault)", hidden outside that mode)',
+    ['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'cost'].every((id) => n(new RegExp('id="' + id + '"', 'g')) === 1) && !/id="(vcTrade|vcVol|vcJour|vcPerte|vcCooldown|vcRapide|vMontant)"/.test(vu)
+    && /<details id="vReglages" hidden>\s*<summary>Advanced \(24\/7 vault\)<\/summary>/.test(vu) && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="21600"/.test(vu)
+    && n(/<input type="number"/g) === 9);
+  t('(h1) ONE risk box and ONE primary button ("Start trading"); no second screen: no step numbers, no "Create its wallet", no "Set it up", no vault risk box',
+    n(/<input type="checkbox"/g) === 2 /* the risk box, and "Show on the Autonomous dashboard" */ && /<input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser\.<\/span>/.test(vu)
+    && n(/class="prim"/g) === 1 && /<button type="button" class="prim" id="start">Start trading<\/button>/.test(vu)
+    && !/id="(create|vAuto|vRisque|vTitre)"|class="num"|Set it up|Create its wallet/.test(vu) && n(/<div class="carte"/g) === 3 /* the picker, the panel, Its decisions */);
+  t('(h1) where it runs: two radio options, hidden until agent-page.js can mount the 24/7 vault; the 24/7 area is hidden by default',
+    /<div class="modes" id="modeChoix" hidden>/.test(vu) && /<input type="radio" name="mode" id="modeNav" value="browser" checked> <span><b>While this page is open<\/b> — an agent wallet made in this browser<\/span>/.test(vu)
+    && /<input type="radio" name="mode" id="modeVault" value="vault"> <span><b>24\/7, even when this page is closed<\/b> — your own vault on Base<\/span>/.test(vu) && n(/<input type="radio"/g) === 2 && /<div id="vault" hidden>/.test(vu));
+  const plus = vu.slice(pos('<details id="plus">'), vu.indexOf('</details>', pos('<details id="plus">')));
+  t('(h1) Stop / Pause and Withdraw all are OUTSIDE "More actions" (in view when there is something to stop or withdraw); the secondary actions are folded inside it',
+    ['fund', 'export', 'vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vRetirerUsdc', 'vRetirerStock'].every((id) => plus.includes('id="' + id + '"'))
+    && ['stop', 'withdraw', 'vPause', 'vRetirerTout', 'start', 'risk'].every((id) => !plus.includes('id="' + id + '"')) && /<summary>More actions<\/summary>/.test(plus) && !/<details id="plus" open/.test(vu)
+    && /\$\('actionsNav'\)\.hidden = !s; \$\('actionsVault'\)\.hidden = !\(ve && ve\.existe\);/.test(js));
+  t('(h1) "How it works" is folded, after "Its decisions", and opened on the picker (where the guide tour lights its tiles)',
+    /<details class="carte" id="commentCaMarche">\s*<summary>How it works<\/summary>/.test(vu) && !/<h2>How it works<\/h2>/.test(vu) && pos('id="hwRisque"') > pos('id="log"') && vu.indexOf('</details>', pos('id="hwRisque"')) > 0 && vu.indexOf('</details>', pos('id="hwRisque"')) < pos('</main>')
+    && /for \(const id of \['stats', 'panneau'\]\) \$\(id\)\.hidden = true;\n\s*\$\('commentCaMarche'\)\.open = true;/.test(js));
+  t('(h1) Connect shows only while no wallet is connected; the risk sentence and the note under Start trading are the chosen mode\'s',
+    /\$\('connect'\)\.hidden = !!st\.account;/.test(js) && /say\('riskTxt', coffre \? VAULT\.textes\.risque : RISQUE_NAVIGATEUR\);/.test(js) && /say\('startNote', coffre \? VAULT\.textes\.note : NOTE_NAVIGATEUR\);/.test(js)
+    && js.includes("const RISQUE_NAVIGATEUR = 'I understand: it trades with my money, which can be lost, the key lives only in this browser.';") && vu.includes('<p class="note" id="startNote">' + (/const NOTE_NAVIGATEUR = '([^']*)';/.exec(js) || [])[1] + '</p>'));
+
+  /* (h2) the mode — the page's own choisirMode() and lireMode(), on fakes */
+  const srcMode = js.slice(js.indexOf('const lireMode = '), js.indexOf('/* 2026-11-22: the 24/7 mode is OFFERED'));
+  const mode = ({ vault = null, stocke = {}, casse = false, demande, garder = true, s = null, coche = true }) => {
+    const els = {}; const $ = (id) => (els[id] = els[id] || { checked: false });
+    $('risk').checked = coche;
+    const ls = { getItem: (k) => { if (casse) throw new Error('blocked'); return k in stocke ? stocke[k] : null; }, setItem: (k, v) => { if (casse) throw new Error('blocked'); stocke[k] = String(v); } };
+    let peints = 0, peintsVault = 0;
+    const V = vault ? { peindre: () => { peintsVault++; } } : null;
+    const f = new Function('VAULT', 'CLE_MODE', 'localStorage', '$', 'st', 'rendre', 'demande', 'garder', "let MODE = 'browser'; " + srcMode + "; const lu = lireMode(); if (demande !== undefined) choisirMode(demande, garder); else choisirMode(lu, false); return { MODE, lu };");
+    const st = { s, dit: 'an old message' };
+    const r = f(V, 'block-agent-mode-v1-0xabc', ls, $, st, () => { peints++; }, demande, garder);
+    return { ...r, stocke, els, st, peints, peintsVault };
+  };
+  const m1 = mode({ vault: true, demande: 'vault' });
+  t('(h2) choosing 24/7 with a mounted vault: the mode is vault, kept for THIS stock, the radios follow, the risk box is UNTICKED (its sentence changed) and the last message is cleared',
+    m1.MODE === 'vault' && m1.stocke['block-agent-mode-v1-0xabc'] === 'vault' && m1.els.modeVault.checked === true && m1.els.modeNav.checked === false && m1.els.risk.checked === false && m1.st.dit === null && m1.peints === 1 && m1.peintsVault === 1);
+  const m2 = mode({ vault: null, stocke: { 'block-agent-mode-v1-0xabc': 'vault' } });
+  t('(h2) a remembered "vault" WITHOUT a mounted vault (24/7 not available here) falls back to this browser: the mode is never vault without it', m2.lu === 'vault' && m2.MODE === 'browser' && m2.els.modeNav.checked === true && m2.els.modeVault.checked === false);
+  const m3 = mode({ vault: true, stocke: { 'block-agent-mode-v1-0xabc': 'vault' } });
+  t('(h2) a remembered "vault" with the vault mounted is put back on load, without writing again', m3.MODE === 'vault' && m3.els.modeVault.checked === true);
+  const m4 = mode({ vault: true, casse: true, demande: 'vault' });
+  t('(h2) a browser that keeps nothing (storage throws): the choice still works for this visit, nothing breaks', m4.MODE === 'vault' && m4.lu === 'browser');
+  const m5 = mode({ vault: true, demande: 'browser', s: { consentAt: 1 } }), m6 = mode({ vault: true, demande: 'browser', s: null });
+  t('(h2) back in this browser: the box is ticked only when an agent wallet was already made under that sentence (consentAt), never otherwise', m5.els.risk.checked === true && m6.els.risk.checked === false && m5.stocke['block-agent-mode-v1-0xabc'] === 'browser');
+  t('(h2) the 24/7 buttons read the ONE risk box only in 24/7 mode (a box ticked for this browser\'s sentence never counts for the vault\'s)', /risque: \(\) => MODE === 'vault' && \$\('risk'\)\.checked,/.test(js));
+
+  /* (h3) the page's own lancer(), on fakes: each step is a spy that does (or does not do) what the real one does to the state */
+  const srcLancer = js.slice(js.indexOf('async function lancer() {'), js.indexOf('\n/* ── one call signed'));
+  const chaine = async ({ MODE = 'browser', coche = true, s = null, soldes = null, creerOk = true, financerOk = true, vaultLancer = null, busy = {}, srcLancer: srcL = null }) => {
+    const srcLancer = srcL || js.slice(js.indexOf('async function lancer() {'), js.indexOf('\n/* ── one call signed'));
+    const appels = []; const st = { s, soldes, dit: null, chaine: false, funding: false, withdrawing: false, ...busy };
+    const $ = () => ({ checked: coche });
+    const dire = (x) => { st.dit = x; };
+    const creer = async () => { appels.push('creer'); if (creerOk) st.s = { owner: null, running: false, traded: [] }; else dire('This browser did not keep the key: no wallet was created'); };
+    const financer = async () => { appels.push('financer'); if (financerOk === 'throwless-false') return false; if (financerOk) { st.s.owner = '0xowner'; return true; } dire('Not funded: user rejected the request'); return false; };
+    const demarrer = () => { appels.push('demarrer'); st.s.running = true; };
+    const VAULT = vaultLancer ? { lancer: async () => { appels.push('vault.lancer'); } } : null;
+    await new Function('MODE', 'VAULT', 'st', '$', 'dire', 'rendre', 'creer', 'financer', 'demarrer', 'relire', srcLancer + '; return lancer();')(MODE, VAULT, st, $, dire, () => {}, creer, financer, demarrer, () => st.s);
+    return { appels: appels.join('>'), st };
+  };
+  const c1 = await chaine({});
+  t('(h3) Start trading, nothing yet: its wallet, THEN the funding, THEN the start — in that order, once each', c1.appels === 'creer>financer>demarrer' && c1.st.s.running === true && c1.st.dit === null && c1.st.chaine === false);
+  const c2 = await chaine({ coche: false });
+  t('(h3) the risk box not ticked: NOTHING runs (no wallet made, nothing asked of the wallet), and it says to tick it', c2.appels === '' && /Tick the box first/.test(c2.st.dit) && c2.st.s === null);
+  const c3 = await chaine({ creerOk: false });
+  t('(h3) the wallet not kept by this browser: the chain STOPS there — no funding asked, nothing started — and the reason stays on the status line', c3.appels === 'creer' && /did not keep the key/.test(c3.st.dit) && c3.st.chaine === false);
+  const c4 = await chaine({ financerOk: false });
+  t('(h3) the funding refused (the owner rejects the signature): the chain STOPS there — nothing started — with the funding\'s own reason', c4.appels === 'creer>financer' && /Not funded: user rejected/.test(c4.st.dit) && c4.st.s.running === false);
+  const c5 = await chaine({ financerOk: 'throwless-false' });
+  t('(h3) a funding that returns "not funded" without a reason still stops the chain, and a reason is said (never a silent stop)', c5.appels === 'creer>financer' && /Not funded: nothing was started/.test(c5.st.dit));
+  const c6 = await chaine({ s: { owner: '0xowner', running: false, traded: [] }, soldes: { usdc: '5000000' } });
+  t('(h3) a wallet already funded: no second funding is asked, it starts', c6.appels === 'demarrer');
+  const c7 = await chaine({ s: { owner: '0xowner', running: false, traded: [] }, soldes: { usdc: '0' } });
+  const c7b = await chaine({ s: { owner: '0xowner', running: false, traded: ['0x1'] }, soldes: { usdc: '0' } });
+  t('(h3) a wallet emptied by a Withdraw (no USDC read, nothing traded) is funded again before it starts; one that may hold stock is not asked for more', c7.appels === 'financer>demarrer' && c7b.appels === 'demarrer');
+  const c8 = await chaine({ s: { owner: '0xowner', running: true, traded: [] } });
+  t('(h3) already trading: nothing is asked again', c8.appels === '');
+  const c9 = await chaine({ busy: { funding: true } }), c10 = await chaine({ busy: { chaine: true } });
+  t('(h3) a funding or a chain already under way: a second press does nothing', c9.appels === '' && c10.appels === '');
+  const c11 = await chaine({ MODE: 'vault', vaultLancer: true, coche: true });
+  t('(h3) in 24/7 mode the ONE button runs the VAULT\'s own chain, and none of this browser\'s steps (no agent wallet is made, nothing is funded here)', c11.appels === 'vault.lancer');
+  const c12 = await chaine({ MODE: 'vault', vaultLancer: null });
+  t('(h3) "vault" without a mounted vault never runs this browser\'s chain under the vault\'s risk sentence: nothing runs', c12.appels === '' && /Tick the box first/.test(c12.st.dit));
+  /* MUTANTS of the page's own lancer(), in memory: each one removes ONE stop of the chain and must turn its case red */
+  {
+    const mut = (de, vers) => { const m = srcLancer.replace(de, vers); return m === srcLancer ? null : m; };
+    const mRisque = mut("if (MODE !== 'browser' || !$('risk').checked) { dire('Tick the box first.'); return; }", '');
+    const mCree = mut("if (!st.s) { if (!st.dit) dire('Its wallet was not created: nothing was sent.'); return; }", "if (!st.s) { st.s = { owner: null, running: false, traded: [] }; }");
+    const mFinance = mut("if (!ok || !st.s || !st.s.owner) { if (!st.dit) dire('Not funded: nothing was started.'); return; }", '');
+    const mMode = mut("if (MODE === 'vault' && VAULT) { st.dit = null; await VAULT.lancer(); return; }", '');
+    t('(h3) every mutant really changed lancer()\'s text', !!mRisque && !!mCree && !!mFinance && !!mMode);
+    const k1 = mRisque ? await chaine({ coche: false, srcLancer: mRisque }) : null;
+    const k2 = mCree ? await chaine({ creerOk: false, srcLancer: mCree }) : null;
+    const k3 = mFinance ? await chaine({ financerOk: false, srcLancer: mFinance }) : null;
+    const k4 = mMode ? await chaine({ MODE: 'vault', vaultLancer: true, srcLancer: mMode }) : null;
+    t('(h3) mutant "the risk box is not asked": KILLED (the chain would run unticked: ' + (k1 && k1.appels) + ')', !!k1 && k1.appels !== '');
+    t('(h3) mutant "a wallet not kept does not stop the chain": KILLED (the funding would be asked: ' + (k2 && k2.appels) + ')', !!k2 && k2.appels !== 'creer');
+    t('(h3) mutant "a funding not done does not stop the chain": KILLED (it would start unfunded: ' + (k3 && k3.appels) + ')', !!k3 && /demarrer/.test(k3.appels));
+    t('(h3) mutant "the 24/7 mode falls into this browser\'s chain": KILLED (' + (k4 && k4.appels) + ')', !!k4 && k4.appels !== 'vault.lancer');
+  }
+  const code = srcLancer.replace(/\/\*[\s\S]*?\*\//g, '');
+  t('(h3) lancer() signs and sends NOTHING itself: no wallet request, no relay, no key — only the page\'s own steps (creer, financer, demarrer), whose checks are unchanged',
+    !/eth\(\)|request\(|envoyer\(|signTx|postJson|fetch\(|\.key\b/.test(code) && /await creer\(\)/.test(code) && /const ok = await financer\(\);/.test(code) && /demarrer\(\);/.test(code)
+    && code.indexOf('await creer()') < code.indexOf('await financer()') && code.indexOf('await financer()') < code.indexOf('demarrer();')
+    && /\$\('start'\)\.onclick = lancer;/.test(js) && (js.match(/demarrer\(\);/g) || []).length === 1 /* Start is reached through the chain only */);
+  /* the real financer(): it says whether the wallet IS funded when it returns — the chain reads that, not a guess */
+  t('(h3) financer() returns true only when the funding is seen (each send\'s receipt, or the batch seen mined, or already funded); a batch not seen mined after 2 minutes returns false and says so',
+    /Nothing sent\.'\); return true; \}/.test(f) && /finance = vu;/.test(f) && /await attendreRecu\(h\); \}\n\s*finance = true;/.test(f) && /\} catch \(err\) \{ finance = false; dire\('Not funded: '/.test(f) && /finally \{ st\.funding = false; rendre\(\); \}\n\s*return finance;\n\}/.test(f)
+    && /dire\(finance \? 'Funded\.' : 'The funding was sent but is not seen mined after 2 minutes/.test(f));
+  t('(h3) what an action said stays on the status line until the next action (rendre() no longer erases the reason a step was not done)',
+    /const dire = \(t\) => \{ st\.dit = t; say\('state', t\); \};/.test(js) && /say\('state', st\.dit \|\| \(/.test(js) && (js.match(/say\('state'/g) || []).length === 2 /* dire, and rendre's own line */);
 }
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

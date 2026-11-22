@@ -1,80 +1,79 @@
-/* agent-vault-page.js -- the 24/7 vault mode of agent.html ("Keep trading when this page is closed"). Imported by agent-page.js ONLY when
+/* agent-vault-page.js -- the 24/7 mode of agent.html's ONE panel ("24/7, even when this page is closed"). Imported by agent-page.js ONLY when
  *   agent-vault-deploiement.js records the factory AND the page's stock is one of the 8 admitted; otherwise this file is never loaded.
  * What it does: reads the user's vault through the server's read route (raw answers), ACCEPTS it only under P4 (SPEC 11.3: address ==
  *   FACTORY.predict(user, stock), the CREATE2 address recomputed here, vault.FACTORY() == the factory, and every immutable as expected);
  *   rebuilds the session from the vault's own events; shows state() (next trade time, the measured flag); offers Create, Deposit, Start,
  *   Pause, Save limits, Withdraw USDC / stock / all — each one a transaction the USER's wallet signs (this page holds no key). Start is
  *   offered only after P1 (the pool's 6 h price against the outside Chainlink reference) and the start() guards (P2 AnchorMoved, LossLimit);
- *   the loss sentence of SPEC 11.1 and the restart warning (P5) are shown where the setting is.
- * ROUND 7 (SPEC 11.3 P7; REVIEW7 R7-1, R7-2, R7-3, R7-5): the pace is the owner's setting, read from the fields as typed. The fields
- *   START at one trade an hour, 6 hours between a buy and a sell (the page never proposes the contract's 60-second floors), and an
- *   existing vault's own cadence is shown and kept. Create and Save limits are REFUSED, with the reason, never clamped, when: a value is
- *   outside the contract's limits; the pace is faster than one trade an hour without the owner's explicit tick, or with a 24 h volume
- *   limit above what the loss limit is counted from; "Max per trade" is above 10 % of the pool's depth read now (or the depth was not
- *   read). Under the fields: the P7 sentence with the owner's numbers, computed with the pool fee read now or the 1 % ceiling. A flag
- *   is shown when a Running vault's pool price is more than about 5 % from its reference.
+ *   the loss sentence of SPEC 11.1 and the restart warning (P5) are shown in the 24/7 area of the panel.
+ * 2026-11-22 (owner: "you propose 2 screens, the users and I are lost; one panel that does all the auto trade"): this mode has NO grid of
+ *   its own any more. Its limits are the page's ONE grid (budget, max per trade, trades a day, 24 h volume, stop %, one decision every
+ *   N minutes) through agent-vault.js capsFromPanel, plus its two own settings under "Advanced (24/7 vault)" (slippage, seconds between
+ *   a buy and a sell). The page's ONE "Start trading" button runs lancer() here (create -> deposit -> start, each step read back and
+ *   checked before the next); the page's ONE risk box is read through deps.risque(). Pause and Withdraw all never ask for that box.
+ * ROUND 7 (SPEC 11.3 P7; REVIEW7 R7-1, R7-2, R7-3, R7-5): the pace is the owner's setting, read from the fields as typed. The page
+ *   STARTS at one trade an hour, 6 hours between a buy and a sell (it never proposes the contract's 60-second floors); a pace under one
+ *   hour is the owner's own choice in the pace field, and it is said back (COPY.fastSaid). An existing vault's own limits are SHOWN
+ *   (read on chain) and KEPT until its owner presses Save limits. Create and Save limits are REFUSED, with the reason, never clamped,
+ *   when: a value is outside the contract's limits; the pace is faster than one trade an hour with a 24 h volume limit above what the
+ *   loss limit is counted from; "Max per trade" is above 10 % of the pool's depth read now (or the depth was not read). The P7 sentence
+ *   carries the owner's numbers, computed with the pool fee read now or the 1 % ceiling. A flag is shown when a Running vault's pool
+ *   price is more than about 5 % from its reference.
  * Text from the server or a node is never written as HTML. */
 import { COPY, STATUS, MAX_U64, USDC_VAULT, CL_FACTORY_AERODROME, calldata, checkP4, checkP1, checkStart, decodeState, decodeInt, decodeUint,
-  rebuildSession, verifyTrade, usdPerStockAtTick, lossThreshold, cadenceP7, cadenceSentence, checkCadence, poolDepthUsdc, anchorAlert } from './agent-vault.js';
+  rebuildSession, verifyTrade, usdPerStockAtTick, lossThreshold, cadenceP7, cadenceSentence, checkCadence, poolDepthUsdc, anchorAlert,
+  capsFromPanel, capsSentence, sameCaps } from './agent-vault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const usd = (raw) => (Number(BigInt(raw)) / 1e6).toFixed(2);
 const parts = (raw) => (Number(BigInt(raw)) / 1e8).toLocaleString('en-US', { maximumFractionDigits: 6 });
 const quand = (sec) => (BigInt(sec) === MAX_U64 ? '—' : new Date(Number(sec) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+/* the page's ONE grid (agent.html "Its limits") and the two settings of "Advanced (24/7 vault)" */
+const CHAMPS_PANNEAU = ['budget', 'cap', 'day', 'vol', 'loss', 'pace'];
+const CHAMPS_VAULT = ['vcSlip', 'vcInverse'];
 
 /**
- * deps: { $, stock, sym, pool, tickSpacing, factory, keeperAttendu, eth, connecter, compte (() => account or null), note }
+ * deps: { $, stock, sym, pool, tickSpacing, factory, keeperAttendu, eth, connecter, compte (() => account or null), note,
+ *         risque (() => true when the page's ONE risk box is ticked for the 24/7 sentence), repeindre (called after each paint: the
+ *         page's own buttons follow) }
+ * -> { lire, lancer (the page's "Start trading" in 24/7 mode), peindre, etat (() => what the page's buttons need), textes }
  */
 export function monterVault(deps) {
   const { $, stock, sym, pool, tickSpacing, factory, keeperAttendu, eth, connecter, compte, note } = deps;
-  const st = { lu: null, s: null, p4: null, session: null, root: 0, p1: null, occupe: false, verifies: new Map(), capsVus: null };
+  const risque = typeof deps.risque === 'function' ? deps.risque : () => false;
+  const repeindre = typeof deps.repeindre === 'function' ? deps.repeindre : () => {};
+  const st = { lu: null, s: null, p4: null, session: null, root: 0, p1: null, occupe: false, verifies: new Map(), capsVus: null,
+    vue: { existe: false, enCours: false, statut: null, autoOff: true, occupe: false } };
   const say = (id, t) => { $(id).textContent = t; };
-  $('vault').hidden = false;
   say('vIntro', COPY.intro); say('vServeur', COPY.server); say('vPerte', COPY.loss); say('vLimites', COPY.limits); say('vProprio', COPY.ownerOnly); say('vRatchet', COPY.ratchet); say('vRetraitNote', COPY.withdrawNote);
-  say('vCadenceDefaut', COPY.cadenceDefault); say('vcRapideTxt', COPY.fastLabel); say('vAutoNote', COPY.autoNote);
+  say('vCadenceDefaut', COPY.cadenceDefault); say('vRapideDit', COPY.fastSaid);
   $('vNonCouvert').textContent = '';
   for (const l of COPY.notCovered) { const li = document.createElement('li'); li.textContent = l; $('vNonCouvert').append(li); }
 
-  /* the limits AS TYPED: nothing is clamped and no field is rewritten (a value the contract would refuse is refused here, with why).
-   *   The cadence comes from its own fields; an empty or non-numeric field gives NaN, which checkCadence refuses. */
-  function caps() {
-    const v = (id) => { const t = String($(id).value).trim(); return t === '' ? NaN : Number(t); };
-    const usdc = (x) => (Number.isFinite(x) && x >= 0 && x <= 1e12 ? BigInt(Math.round(x)) * 1000000n : null);
-    const per = usdc(v('vcTrade')), vol = usdc(v('vcVol'));
-    if (per === null || vol === null) return null;
-    return { perTradeUsdc: per, volume24hUsdc: vol, tradesPerDay: v('vcJour'), stopLossBps: Math.round(v('vcPerte') * 100), slippageBps: Math.round(v('vcSlip') * 100), cooldown: v('vcCooldown'), reverseDelay: v('vcInverse') };
+  /* a field AS TYPED: an empty or non-numeric field gives NaN, which checkCadence refuses (nothing is clamped, no field is rewritten) */
+  const champ = (id) => { const el = $(id); const t = el && el.value !== undefined ? String(el.value).trim() : ''; return t === '' ? NaN : Number(t); };
+  /* what the loss limit is counted from: the vault's own reference; before a first start, what it holds; before a deposit, the budget typed */
+  function baseRef() {
+    const s = st.s;
+    if (s && s.base > 0n) return s.base;
+    if (s && s.usdcBalance > 0n) return s.usdcBalance;
+    const m = champ('budget');
+    return Number.isFinite(m) && m > 0 ? BigInt(Math.round(m)) * 1000000n : 0n;
   }
-  /* an existing vault's limits are put in the fields when they are first read and when they CHANGE on chain, never on every refresh
-   *   (a refresh must not erase what the owner is typing). Its own cadence is shown as it is, with the faster-pace tick if it is fast. */
+  /* the limits this mode would sign: the page's ONE grid + the two advanced settings (agent-vault.js capsFromPanel: as typed, with the two
+   *   contract rules applied and said). -> { caps, deposit, fast, said } */
+  function panneau() {
+    return capsFromPanel({ budget: champ('budget'), perTrade: champ('cap'), tradesPerDay: champ('day'), volume24h: champ('vol'), stopLossPct: champ('loss'), paceMin: champ('pace'),
+      slippagePct: champ('vcSlip'), reverseDelay: champ('vcInverse'), refUsdc: baseRef() });
+  }
+  /* an existing vault's two OWN settings (slippage, wait between a buy and a sell) are put in the advanced fields when they are first
+   *   read and when they CHANGE on chain, never on every refresh (a refresh must not erase what the owner is typing). Its other limits
+   *   are never written into the page's grid (it is also the browser agent's): they are SAID next to it (COPY.vaultLimits). */
   function capsDansChamps(c) {
-    const cle = [c.perTradeUsdc, c.volume24hUsdc, c.tradesPerDay, c.stopLossBps, c.slippageBps, c.cooldown, c.reverseDelay].join('|');
+    const cle = [c.slippageBps, c.reverseDelay].join('|');
     if (st.capsVus === cle) return;
     st.capsVus = cle;
-    $('vcTrade').value = String(Number(c.perTradeUsdc) / 1e6); $('vcVol').value = String(Number(c.volume24hUsdc) / 1e6); $('vcJour').value = String(c.tradesPerDay);
-    $('vcPerte').value = String(c.stopLossBps / 100); $('vcSlip').value = String(c.slippageBps / 100); $('vcCooldown').value = String(c.cooldown); $('vcInverse').value = String(c.reverseDelay);
-    $('vcRapide').checked = c.cooldown < 3600;
-  }
-  /* 2026-11-22 (Phil: "no second screen to fill, it should do the job"): until a vault exists, and until the owner types in these fields,
-   *   its limits FOLLOW the ones set above (step 3 of the page: budget, per trade, trades a day, 24 h volume, stop, pace). Two contract
-   *   rules are applied and SAID (COPY.fromAbove): the stop-loss is at most 20 %, and a pace under one hour needs a 24 h volume no larger
-   *   than the deposit. The faster-pace tick follows the pace chosen above; the risk tick stays the owner's own. */
-  st.tape = false;
-  function depuisNavigateur() {
-    if (st.capsVus !== null || st.tape) return false;
-    const n = (id) => { const el = $(id); const x = el && el.value !== undefined && String(el.value).trim() !== '' ? Number(el.value) : NaN; return Number.isFinite(x) ? x : NaN; };
-    const pace = n('pace'), budget = n('budget'), cap = n('cap'), jour = n('day'), vol = n('vol'), perte = n('loss');
-    if (![pace, budget, cap, jour, vol, perte].every(Number.isFinite)) return false;
-    const cool = Math.max(60, Math.round(pace) * 60), rapide = cool < 3600, volV = rapide ? Math.min(vol, budget) : vol, perteV = Math.min(perte, 20);
-    $('vcTrade').value = String(cap); $('vcVol').value = String(volV); $('vcJour').value = String(Math.min(Math.round(jour), 1440));
-    $('vcPerte').value = String(perteV); $('vcCooldown').value = String(cool); $('vcRapide').checked = rapide;
-    /* the wait between a buy and a sell is NOT copied: the page's browser agent has no such setting, so the vault keeps its own prudent
-     *   start (6 hours, REVIEW7 R7-1) unless the owner changes it here */
-    $('vMontant').value = String(budget);
-    const dits = [];
-    if (perteV !== perte) dits.push(COPY.fromAboveStop);
-    if (volV !== vol) dits.push(COPY.fromAboveVolume.replace('{usd}', String(volV)));
-    say('vDepuis', COPY.fromAbove + (dits.length ? ' ' + dits.join(' ') : ''));
-    return true;
+    $('vcSlip').value = String(c.slippageBps / 100); $('vcInverse').value = String(c.reverseDelay);
   }
   /* the pool's fee and depth from the read route (raw words), ONLY when that route names the pool this page was mounted for */
   function poolLu() {
@@ -88,22 +87,15 @@ export function monterVault(deps) {
     } catch (_) { out.depth = null; }
     return out;
   }
-  /* what the loss limit is counted from: the vault's own reference; before a first start, what it holds; before a deposit, the amount typed */
-  function baseRef() {
-    const s = st.s;
-    if (s && s.base > 0n) return s.base;
-    if (s && s.usdcBalance > 0n) return s.usdcBalance;
-    const m = Number($('vMontant').value);
-    return Number.isFinite(m) && m > 0 ? BigInt(Math.round(m)) * 1000000n : 0n;
-  }
-  /* the cadence as typed, judged: { caps, check: { ok, why, fast }, p7 } */
+  /* the limits as typed, judged: { caps, check: { ok, why, fast }, p7, said, deposit }. A pace under one hour is allowed because the
+   *   owner typed it in the pace field (it is said back, COPY.fastSaid); the volume rule that goes with it is still checked. */
   function cadence() {
-    const c = caps(), p = poolLu();
-    if (!c) return { caps: null, check: { ok: false, why: ['enter a number in every limit'], fast: false }, p7: null };
-    const check = checkCadence({ caps: c, baseUsdc: baseRef(), depthUsdc: p.depth, fastAllowed: !!$('vcRapide').checked });
+    const x = panneau(), c = x.caps, p = poolLu();
+    if (!c) return { caps: null, check: { ok: false, why: ['enter a number in every limit'], fast: false }, p7: null, said: [], deposit: x.deposit };
+    const check = checkCadence({ caps: c, baseUsdc: baseRef(), depthUsdc: p.depth, fastAllowed: x.fast });
     let p7 = null;
     try { if (Number.isInteger(c.cooldown) && c.cooldown > 0 && Number.isFinite(c.tradesPerDay) && Number.isFinite(c.slippageBps) && Number.isFinite(c.stopLossBps)) p7 = cadenceP7({ baseUsdc: baseRef(), caps: c, feePpm: p.feePpm }); } catch (_) { p7 = null; }
-    return { caps: c, check, p7 };
+    return { caps: c, check, p7, said: x.said, deposit: x.deposit };
   }
 
   /* ── one transaction the user's wallet signs, waited for ── */
@@ -165,37 +157,48 @@ export function monterVault(deps) {
     rendre();
   }
 
-  /* ── paint (text only) ── */
-  function rendre() {
+  /* ── paint (text only). After each paint the page's own buttons follow (deps.repeindre): its ONE Start trading, its Pause / Withdraw row ── */
+  function rendre() { try { peindre(); } finally { try { repeindre(); } catch (_) { /* the page's own paint never breaks this one */ } } }
+  function peindre() {
     const a = compte(), r = st.lu, s = st.s, p4 = st.p4;
     const exist = !!(p4 && p4.ok && s), aucun = !!(p4 && p4.none);
-    for (const id of ['vAuto', 'vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vPause', 'vRetirerUsdc', 'vRetirerStock', 'vRetirerTout']) $(id).disabled = true;
-    $('vRestart').hidden = true; say('vStartPourquoi', '');
+    /* what the page's ONE Start trading button reads: off while busy or until the risk box is ticked; not connected, or not read yet,
+     *   a press connects and reads first (lancer() refuses, with why, when the vault cannot be read) */
+    st.vue = { existe: exist, enCours: false, statut: null, occupe: st.occupe, autoOff: st.occupe || !risque() };
+    for (const id of ['vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vPause', 'vRetirerUsdc', 'vRetirerStock', 'vRetirerTout']) $(id).disabled = true;
+    $('vRestart').hidden = true; say('vStartPourquoi', ''); say('vLimitesVault', '');
     /* the pace as typed: the P7 sentence with these numbers, and why Create / Save limits is refused when it is */
     const cad = cadence();
+    say('vDepuis', COPY.fromAbove + (cad.said.length ? ' ' + cad.said.join(' ') : ''));
     say('vCadence', cad.p7 ? cadenceSentence(cad.p7) : '');
-    $('vCadencePourquoi').hidden = cad.check.ok;
+    $('vRapideDit').hidden = !cad.check.fast;
+    /* before the vault and its pool are read (no wallet connected yet), "the pool's depth could not be read" would be said of a read
+     *   that was not made: the refusal still holds (nothing is offered), its sentence waits for the read */
+    $('vCadencePourquoi').hidden = cad.check.ok || !r;
     say('vCadencePourquoi', cad.check.ok ? '' : 'These limits cannot be saved: ' + cad.check.why.join('; ') + '.');
     /* R7-3: the pool price far from the reference of a vault that is trading */
     const al = anchorAlert(s);
     $('vAlerte').hidden = !al.alert;
     say('vAlerte', al.alert ? COPY.priceAlert.replace('{pct}', (Math.abs(Math.pow(1.0001, al.ticks) - 1) * 100).toFixed(1)).replace('{usd}', usdPerStockAtTick(s.anchorTick).toFixed(2)) : '');
     if (!r) { rendreSession(); return; }
-    if (!exist && !aucun) { say('vEtat', 'This vault is not accepted: ' + (p4 ? p4.why : 'not read') + '. Nothing is offered on it.'); rendreSession(); return; }
+    if (!exist && !aucun) { st.vue.autoOff = true; say('vEtat', 'This vault is not accepted: ' + (p4 ? p4.why : 'not read') + '. Nothing is offered on it.'); rendreSession(); return; }
     say('vAdresse', 'Your vault: ' + (p4.vault || '') + (exist ? '' : ' (not created yet)'));
     if (aucun) {
       say('vEtat', 'No vault yet for ' + sym + '. ' + COPY.autoHint);
-      $('vCreer').disabled = st.occupe || !$('vRisque').checked || !cad.check.ok;
-      $('vAuto').disabled = $('vCreer').disabled;
+      $('vCreer').disabled = st.occupe || !risque() || !cad.check.ok;
+      st.vue.autoOff = $('vCreer').disabled;
       say('vVal', '—'); say('vStatut', 'None'); say('vProchain', '—'); say('vJour', '—');
       rendreSession(); return;
     }
     /* the vault, accepted */
     const statut = STATUS[s.status] || '?';
+    st.vue.enCours = s.status === 1; st.vue.statut = statut === 'Running' ? 'Trading' : statut;
     say('vStatut', statut === 'Running' ? 'Trading' : statut);
     say('vVal', s.priced ? '$' + usd(s.valueAtTwap) : 'not measured');
     say('vProchain', s.status === 1 ? quand(s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt) : '—');
     say('vJour', String(s.tradesToday) + ' / ' + String(s.caps.tradesPerDay));
+    /* its OWN limits, read on chain — and, when the page's grid says something else, that it keeps its own until Save limits */
+    say('vLimitesVault', COPY.vaultLimits.replace('{now}', capsSentence(s.caps)) + (cad.caps && cad.check.ok && !sameCaps(cad.caps, s.caps) ? COPY.vaultLimitsDiffer.replace('{panel}', capsSentence(cad.caps)) : ''));
     const serveur = st.keeper && st.keeper.etat === 'ON' && !st.keeper.gasBas;
     const parQui = s.keeper === '0x0000000000000000000000000000000000000000' ? 'no server is allowed to trade it'
       : ADR.test(String(keeperAttendu || '')) && s.keeper === String(keeperAttendu).toLowerCase() ? (serveur ? 'our server trades it at the pace you set' :'our server is not trading right now' + (st.keeper && st.keeper.gasBas ? ' (it is out of gas)' : '') + ': your money stays in your vault, and you can withdraw at any time')
@@ -203,7 +206,7 @@ export function monterVault(deps) {
     say('vEtat', statut + ' · ' + usd(s.usdcBalance) + ' USDC and ' + parts(s.stockBalance) + ' ' + sym + ' in it · loss limit at $' + usd(lossThreshold(s)) + ' (your reference $' + usd(s.base) + ') · ' + parQui
       + (s.priced ? '' : ' · its value is not measured right now (the pool\'s price did not read)'));
     const proprio = !!a; /* P4 already proved OWNER() == this wallet */
-    $('vDeposer').disabled = st.occupe || !$('vRisque').checked;
+    $('vDeposer').disabled = st.occupe || !risque();
     $('vLimitesSauver').disabled = st.occupe || !cad.check.ok;
     $('vPause').disabled = st.occupe || s.status !== 1;
     /* withdraw: ALWAYS offered on an accepted vault (any status, with or without our server) */
@@ -219,9 +222,9 @@ export function monterVault(deps) {
     if (!g.ok) say('vStartPourquoi', g.why);
     else if (!st.p1 || !st.p1.ok) say('vStartPourquoi', (st.p1 && st.p1.why) || 'checking the price against the outside reference…');
     else say('vStartPourquoi', 'The pool\'s price ($' + st.p1.poolUsd.toFixed(2) + ') is within ' + (Math.abs(st.p1.ecartBps) / 100).toFixed(2) + ' % of the outside reference ($' + st.p1.refUsd.toFixed(2) + ').');
-    $('vStart').disabled = st.occupe || !proprio || !g.ok || !(st.p1 && st.p1.ok) || !$('vRisque').checked;
+    $('vStart').disabled = st.occupe || !proprio || !g.ok || !(st.p1 && st.p1.ok) || !risque();
     /* the one-button path: still offered on a vault that exists and is not trading (it deposits if empty, then starts) */
-    $('vAuto').disabled = st.occupe || !proprio || s.status === 1 || !$('vRisque').checked || (s.usdcBalance === 0n && s.stockBalance === 0n ? false : !(g.ok && st.p1 && st.p1.ok));
+    st.vue.autoOff = st.occupe || !proprio || s.status === 1 || !risque() || (s.usdcBalance === 0n && s.stockBalance === 0n ? false : !(g.ok && st.p1 && st.p1.ok));
     rendreSession();
   }
   function rendreSession() {
@@ -248,14 +251,9 @@ export function monterVault(deps) {
   }
 
   /* ── the user's actions: every one a transaction their wallet signs ── */
-  $('vRisque').addEventListener('change', rendre);
-  /* typing a limit, ticking the faster pace or changing the deposit amount re-judges the pace at once; a REAL keystroke here (isTrusted)
-   *   means the owner sets this vault apart: the fields stop following the limits above */
-  const tape = (e) => { if (e && e.isTrusted) { st.tape = true; say('vDepuis', COPY.fromAboveStopped); } rendre(); };
-  for (const id of ['vcTrade', 'vcVol', 'vcJour', 'vcPerte', 'vcSlip', 'vcCooldown', 'vcInverse', 'vMontant']) $(id).addEventListener('input', tape);
-  $('vcRapide').addEventListener('change', tape);
-  for (const id of ['budget', 'cap', 'day', 'vol', 'loss', 'pace']) { const el = $(id); if (el && typeof el.addEventListener === 'function') el.addEventListener('input', () => { if (depuisNavigateur()) rendre(); }); }
-  depuisNavigateur();
+  /* typing a limit in the page's grid, or one of the two advanced settings, re-judges the pace at once (the risk box and the mode are the
+   *   page's: it calls peindre() when they change) */
+  for (const id of [...CHAMPS_PANNEAU, ...CHAMPS_VAULT]) { const el = $(id); if (el && typeof el.addEventListener === 'function') el.addEventListener('input', rendre); }
   /* the limits to sign: judged again at the press (never the fields of a moment ago); refused = nothing is offered to the wallet */
   const capsASigner = () => { const cad = cadence(); if (!cad.check.ok || !cad.caps) throw new Error(cad.check.why[0] || 'these limits cannot be saved'); return cad.caps; };
   $('vCreer').onclick = () => action(async () => {
@@ -263,19 +261,24 @@ export function monterVault(deps) {
     await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault');
   });
   /* a deposit only into a vault ACCEPTED by P4 (its code read at the predicted address): never USDC sent to an address with no code yet
-   *   (fork simulation 2026-11-22: a deposit to the predicted address before create() was mined did not revert) */
+   *   (fork simulation 2026-11-22: a deposit to the predicted address before create() was mined did not revert). The amount is the
+   *   page's Budget field. */
   async function deposer() {
     if (!(st.p4 && st.p4.ok && st.s)) throw new Error('your vault is not read yet: nothing sent');
-    const montant = BigInt(Math.round(Number($('vMontant').value) || 0)) * 1000000n;
+    const montant = BigInt(Math.round(Number($('budget').value) || 0)) * 1000000n;
     if (montant <= 0n) throw new Error('enter an amount');
     if (BigInt(st.lu.ownerUsdc) < montant) throw new Error('your wallet holds less USDC than that');
     if (BigInt(st.lu.allowance) < montant) await signer(USDC_VAULT, calldata.approve(st.p4.vault, montant), 'USDC approval (exactly ' + usd(montant) + ')');
     await signer(st.p4.vault, calldata.deposit(montant), 'Deposit $' + usd(montant));
   }
   $('vDeposer').onclick = () => action(async () => { if (st.p4 && st.p4.ok) await deposer(); });
-  /* 2026-11-22 (Phil): ONE button — create (if none), deposit (if empty), start. Each step is still a transaction the owner's wallet signs,
-   *   each one only after the vault was read again and accepted; any check that fails stops the chain with its reason, nothing further sent */
-  $('vAuto').onclick = () => action(async () => {
+  /* 2026-11-22 (Phil): ONE button — the page's "Start trading" in 24/7 mode: create (if none), deposit (if empty), start. Each step is
+   *   still a transaction the owner's wallet signs, each one only after the vault was read again and accepted; any check that fails stops
+   *   the chain with its reason, nothing further sent. The risk box is asked again here (never only by a disabled button). */
+  const lancer = () => action(async () => {
+    if (!risque()) throw new Error('tick the box first (nothing was sent)');
+    if (!st.lu) await lire();
+    if (!st.lu) throw new Error('your vault could not be read: nothing sent');
     if (st.p4 && st.p4.none) { await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault'); await lire(); }
     if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation: press again in a minute (nothing more was sent)');
     if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }
@@ -302,5 +305,5 @@ export function monterVault(deps) {
   });
   void lire();
   setInterval(() => { if (!st.occupe && document.visibilityState !== 'hidden') void lire(); }, 60000);
-  return { lire };
+  return { lire, lancer, peindre: rendre, etat: () => st.vue, textes: { risque: COPY.risk, note: COPY.autoNote } };
 }

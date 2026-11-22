@@ -41,6 +41,14 @@ const PERTE_MAX_PCT = 5; /* [M6] the minimum received must be worth at least 95 
 /* [M2] a Stop pressed here is kept in memory too: a failed save can never bring the agent back to "running" */
 const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stopMemoire: false, stocks: new Set(), syms: {}, symsTable: {}, tous: [], registre: new Set() };
 let MODE_ACTION = false; /* true: a stock agent (it trades the stock in the URL); false: a block's agent */
+/* 2026-11-22 (owner: "you propose 2 screens, the users and I are lost; one panel that does all the auto trade"): ONE panel, and WHERE it
+ *   runs is a choice — 'browser' (an agent wallet made in this browser, trading while this page is open) or 'vault' (the owner's own
+ *   vault on Base, 24/7; offered only when monterModes() could mount it: VAULT is then agent-vault-page.js's handle). The choice is
+ *   remembered per stock. The ONE grid of limits, the ONE risk box and the ONE Start trading button serve the chosen mode. */
+let MODE = 'browser', VAULT = null, nomAgent = '';
+const CLE_MODE = 'block-agent-mode-v1-' + BLOC;
+const RISQUE_NAVIGATEUR = 'I understand: it trades with my money, which can be lost, the key lives only in this browser.';
+const NOTE_NAVIGATEUR = 'Start trading makes its wallet in this browser if there is none, asks your wallet for ONE funding transaction (your budget in USDC + a little ETH for gas), then lets it trade alone, never beyond these limits. Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.';
 
 /* ── text only ── */
 const clock = () => new Date().toISOString().slice(11, 19) + ' UTC';
@@ -102,6 +110,9 @@ async function battre() {
   } catch (_) { /* silent */ } finally { hbEnVol = false; }
 }
 const say = (id, t) => { $(id).textContent = t; };
+/* the panel's status line: what an action last SAID (why a step was not done) stays until the next action — rendre() repaints the
+ *   line on every change and would otherwise erase the reason at once (seen on the vault side, 2026-11-22 bench) */
+const dire = (t) => { st.dit = t; say('state', t); };
 const usd6 = (x) => (Number(BigInt(x)) / 1e6).toFixed(2);
 function champ(id, min, max) { const el = $(id); let v = Number(el.value); if (!Number.isFinite(v)) v = min; v = Math.min(max, Math.max(min, Math.round(v))); el.value = String(v); return v; }
 /* 2026-11-22 (owner: "'One decision an hour' is not good, it's just a fixed hour"): two more settings of the owner, saved with the others —
@@ -182,21 +193,30 @@ function rendre() {
     $('wallet').append(Object.assign(document.createElement('a'), { href: 'https://basescan.org/address/' + s.address, target: '_blank', rel: 'noopener', textContent: 'Basescan' }));
     $('wallet').append(') · funded by ' + (s.owner ? displayShort(s.owner) : 'nobody yet') + ' · ' + countedToday(s, dayOf()) + ' trade(s) today');
   }
-  const bouge = st.funding || st.withdrawing;
-  $('create').disabled = !!s || !ADDR_RE.test(BLOC) || !$('picker').hidden;
+  const bouge = st.funding || st.withdrawing || st.chaine;
+  /* ── the ONE panel: what shows follows WHERE it runs (MODE). `ve`: what the 24/7 vault says of itself, when it is mounted ── */
+  const coffre = MODE === 'vault' && !!VAULT, ve = VAULT ? VAULT.etat() : null;
+  $('connect').hidden = !!st.account; /* one button, only while no wallet is connected */
+  $('vault').hidden = !coffre; $('vReglages').hidden = !coffre; $('vEtatLigne').hidden = !coffre; $('plusVault').hidden = !coffre;
+  $('wallet').hidden = coffre; $('plusNav').hidden = coffre; $('stats').hidden = coffre || !$('picker').hidden;
+  say('riskTxt', coffre ? VAULT.textes.risque : RISQUE_NAVIGATEUR);
+  say('startNote', coffre ? VAULT.textes.note : NOTE_NAVIGATEUR);
+  /* ONE Start trading: in this browser it runs create -> fund -> start (lancer()); 24/7, the vault's own chain says when it is offered */
+  $('start').disabled = coffre ? !!ve.autoOff : (bouge || !!(s && s.running) || !ADDR_RE.test(BLOC) || !$('picker').hidden);
   $('fund').disabled = !s || bouge;
-  $('start').disabled = !s || !s.owner || s.running || bouge;
-  $('stop').disabled = !s || !s.running;
-  $('withdraw').disabled = !s || !s.owner || bouge;
   $('export').disabled = !s;
-  /* the glow-up (Phil 2026-11-22): the status pill, the steps done, the stats — text only */
-  const on = !!(s && s.running);
+  /* Stop and Withdraw all: in view whenever there is something to stop or to withdraw, in EITHER mode (an agent wallet in this browser,
+   *   a vault on Base); when both exist, each row is named */
+  $('actionsNav').hidden = !s; $('actionsVault').hidden = !(ve && ve.existe);
+  const deux = !!s && !!(ve && ve.existe);
+  $('actionsNavNom').hidden = !deux; $('actionsVaultNom').hidden = !deux;
+  $('stop').disabled = !s || !s.running;
+  $('withdraw').disabled = !s || !s.owner || st.funding || st.withdrawing;
+  /* the glow-up (Phil 2026-11-22): the status pill and the stats — text only */
+  const on = coffre ? !!ve.enCours : !!(s && s.running);
   $('pill').classList.toggle('on', on);
-  say('pillTxt', !s ? 'No wallet yet' : on ? 'Trading alone' : s.stopPerte ? 'Stopped by your loss limit' : !s.owner ? 'Not funded' : 'Stopped');
-  $('etape1').classList.toggle('fait', !!st.account || !!(s && s.owner));
-  $('etape2').classList.toggle('fait', !!s);
-  $('etape3').classList.toggle('fait', !!(s && s.owner));
-  $('etape4').classList.toggle('fait', on);
+  say('pillTxt', coffre ? (ve.existe ? (ve.enCours ? 'Trading 24/7' : ve.statut || 'Stopped') : 'No vault yet')
+    : !s ? 'No wallet yet' : on ? 'Trading alone' : s.stopPerte ? 'Stopped by your loss limit' : !s.owner ? 'Not funded' : 'Stopped');
   say('vTrades', s ? String(countedToday(s, dayOf())) + ' / ' + String(limites().tradesParJour) : '—');
   /* its wallet, always in view (Phil 2026-11-22): the full address, Copy, Basescan, and its USDC / ETH read on chain */
   $('adrAgent').hidden = !s;
@@ -211,7 +231,9 @@ function rendre() {
     say('vResultat', b && Number.isFinite(st.vue.valeur) ? (st.vue.valeur >= b ? '+' : '') + ((st.vue.valeur / b - 1) * 100).toFixed(1) + ' %' : '—');
     say('vTblock', st.vue.tblock > 0 ? st.vue.tblock.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0');
   }
-  say('state',!s ? 'No agent wallet yet.' : s.running ? 'TRADING ALONE — ' + texteCadence(pasCourant()) + '; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start to resume.' : 'Stopped.');
+  /* the status line: what the last action said (st.dit), or the agent's state; 24/7, the vault's own line (vEtat) is the status */
+  $('state').hidden = coffre && !st.dit;
+  say('state', st.dit || (!s ? 'No agent wallet yet: Start trading makes one.' : s.running ? 'TRADING ALONE — ' + texteCadence(pasCourant()) + '; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start trading to resume.' : !s.owner ? 'Not funded yet: Start trading funds it, then starts it.' : 'Stopped.'));
   peindreCadence();
 }
 /* the pace the page SAYS is the pace that runs (the saved one): "How it works", the subtitle and the empty log — never "an hour" unless
@@ -291,20 +313,22 @@ async function connecter() {
     if (chain !== '0x2105') { sayConnexion('Your wallet is not on Base (chain ' + chain + '). Switch to Base and connect again.'); return; }
     st.account = String(accs[0] || '').toLowerCase();
     sayConnexion('Connected: ' + displayShort(st.account) + ' on Base.');
+    /* the Connect button leaves the panel, and the 24/7 vault of this wallet is read at once */
+    if ($('picker').hidden) { rendre(); if (VAULT) void VAULT.lire(); }
   } catch (e) { sayConnexion('Connection refused: ' + String((e && e.message) || e).slice(0, 120)); }
 }
 
 /* ── 2 · create ── */
 async function creer() {
-  if (!$('risk').checked) { say('state', 'Tick the box first.'); return; }
+  if (!$('risk').checked) { dire('Tick the box first.'); return; }
   if (st.s || !ADDR_RE.test(BLOC)) return;
   try {
     const W = await wallet(), key = W.newKeyHex();
     st.s = { v: 1, block: BLOC, key, address: W.addressOf(key), owner: null, running: false, day: '', today: 0, traded: [], couts: {}, caps: limitesChamps(), created: Date.now(), consentAt: Date.now(), ...($('publicToggle').checked ? {} : { public: false }) };
-    if (!sauver()) { st.s = null; say('state', 'This browser did not keep the key' + (st.dernierRefus ? ' (' + st.dernierRefus + ')' : '') + ': no wallet was created (a key not kept would lose the money sent to it). A private window, or this site\'s data blocked, keeps nothing.'); return; }
+    if (!sauver()) { st.s = null; dire('This browser did not keep the key' + (st.dernierRefus ? ' (' + st.dernierRefus + ')' : '') + ': no wallet was created (a key not kept would lose the money sent to it). A private window, or this site\'s data blocked, keeps nothing.'); return; }
     note('agent wallet created in this browser: ' + displayShort(st.s.address) + '. Nothing is in it yet.');
     evenement('created', 'agent wallet created in this browser. Nothing is in it yet.');
-  } catch (e) { say('state', 'Not created: ' + String((e && e.message) || e).slice(0, 120)); }
+  } catch (e) { dire('Not created: ' + String((e && e.message) || e).slice(0, 120)); }
   rendre();
 }
 
@@ -317,20 +341,23 @@ async function attendreRecu(h) {
   }
   throw new Error('no receipt after 2 minutes (' + h.slice(0, 10) + '…): check it on Basescan before pressing Fund again');
 }
+/* -> true when the agent wallet IS funded when it returns (this funding mined, or it already held the budget and gas); false or nothing
+ *   otherwise, with why on the status line (lancer() stops its chain there: nothing is started on a wallet that was not funded) */
 async function financer() {
   if (st.funding || st.withdrawing || !st.s) return;
   /* [L2] the consent box, as the fly asks it */
-  if (!$('risk').checked) { say('state', 'Tick the box first.'); return; }
+  if (!$('risk').checked) { dire('Tick the box first.'); return; }
   st.funding = true; rendre();
+  let finance = false;
   try {
     if (!st.account) await connecter();
-    if (!st.account) return;
+    if (!st.account) { dire('Not funded: no wallet is connected (see the message under Connect). Nothing was sent.'); return; }
     const chain = String(await eth().request({ method: 'eth_chainId' }).catch(() => '')).toLowerCase();
-    if (chain !== '0x2105') { say('state', 'Your wallet is not on Base right now: nothing sent.'); return; }
+    if (chain !== '0x2105') { dire('Your wallet is not on Base right now: nothing sent.'); return; }
     const usdc = BigInt(champ('budget', 1, 100)) * 1000000n;
-    let held; try { held = await compte(); } catch (e) { say('state', 'The agent wallet could not be read, so nothing is sent (a retry could send twice): ' + e.message); return; }
+    let held; try { held = await compte(); } catch (e) { dire('The agent wallet could not be read, so nothing is sent (a retry could send twice): ' + e.message); return; }
     const needUsdc = usdc > BigInt(held.usdc) ? usdc - BigInt(held.usdc) : 0n, needEth = BigInt(held.eth) < GAS_ETH / 2n ? GAS_ETH : 0n;
-    if (!needUsdc && !needEth) { relire(); if (!st.s.owner) { st.s.owner = st.account; sauver(); evenement('funded', 'already funded: ' + usd6(held.usdc) + ' USDC and gas'); void battre(); } say('state', 'Already funded: ' + usd6(held.usdc) + ' USDC and gas. Nothing sent.'); return; }
+    if (!needUsdc && !needEth) { relire(); if (!st.s.owner) { st.s.owner = st.account; sauver(); evenement('funded', 'already funded: ' + usd6(held.usdc) + ' USDC and gas'); void battre(); } dire('Already funded: ' + usd6(held.usdc) + ' USDC and gas. Nothing sent.'); return true; }
     const word = (a) => a.slice(2).toLowerCase().padStart(64, '0');
     const calls = [...(needUsdc ? [{ to: USDC_BASE, data: selecteur('transfer(address,uint256)') + word(st.s.address) + needUsdc.toString(16).padStart(64, '0'), value: '0x0' }] : []),
       ...(needEth ? [{ to: st.s.address, data: '0x', value: '0x' + needEth.toString(16) }] : [])];
@@ -344,21 +371,54 @@ async function financer() {
       }
     }
     if (batched) {
-      say('state', 'Funding sent: waiting until it is mined (Fund stays off meanwhile)…');
+      dire('Funding sent: waiting until it is mined (nothing else can be pressed meanwhile)…');
       let vu = false;
       for (let k = 0; k < 60 && !vu; k++) { await new Promise((o) => setTimeout(o, 2000)); try { const a = await compte(); vu = BigInt(a.usdc) >= BigInt(held.usdc) + needUsdc && (!needEth || BigInt(a.eth) >= GAS_ETH / 2n); } catch (_) { /* again */ } }
       if (!vu) note('the funding is not seen mined after 2 minutes: check your wallet before pressing Fund again');
+      finance = vu;
     } else {
       /* [L2] each send waits for its receipt before Fund can be pressed again (the fly does the same) */
       for (const c of calls) { const h = await eth().request({ method: 'eth_sendTransaction', params: [{ from: st.account, ...c }] }); note('sent ', { tx: h }); await attendreRecu(h); }
+      finance = true; /* every send has its receipt, status 1 (attendreRecu throws otherwise) */
     }
     relire(); st.s.owner = st.account; sauver();
     evenement('funded', 'funded by your wallet: ' + usd6(needUsdc) + ' USDC' + (needEth ? ' and a little ETH for gas' : ''));
     void battre();
-    say('state', 'Funded. Press Start to let it trade alone.');
+    dire(finance ? 'Funded.' : 'The funding was sent but is not seen mined after 2 minutes: check your wallet, then press Start trading again. Nothing was started.');
     void lireSoldes();
-  } catch (err) { say('state', 'Not funded: ' + String((err && err.message) || err).slice(0, 140)); }
+  } catch (err) { finance = false; dire('Not funded: ' + String((err && err.message) || err).slice(0, 140)); }
   finally { st.funding = false; rendre(); }
+  return finance;
+}
+
+/* ── ONE button: Start trading (2026-11-22, owner: "one panel that does all the auto trade") ──
+ * In this browser: its wallet if there is none (creer) -> funded by ONE transaction the owner's wallet signs (financer) -> started
+ *   (demarrer). Each step is the page's own function, with its own checks unchanged; the next one runs only when the state was READ
+ *   BACK as done (the wallet kept in this browser, the funding seen mined); a step not done stops the chain with its reason on the
+ *   status line, and nothing more is sent. 24/7: the vault's own chain (agent-vault-page.js lancer: create -> deposit -> start).
+ * It signs nothing itself: every signature is asked of the owner's wallet, one by one. */
+async function lancer() {
+  if (MODE === 'vault' && VAULT) { st.dit = null; await VAULT.lancer(); return; }
+  if (st.chaine || st.funding || st.withdrawing) return;
+  st.chaine = true; st.dit = null; rendre();
+  try {
+    /* the ONE risk box, asked for this mode's sentence, before anything */
+    if (MODE !== 'browser' || !$('risk').checked) { dire('Tick the box first.'); return; }
+    /* 1 · its wallet, made and KEPT in this browser */
+    if (!st.s) { await creer(); if (!st.s) { if (!st.dit) dire('Its wallet was not created: nothing was sent.'); return; } }
+    relire();
+    if (st.s.running) return;
+    /* 2 · funded: never funded yet, or emptied by a Withdraw (no USDC read, nothing traded left) */
+    const vide = !!st.soldes && BigInt(st.soldes.usdc) === 0n && !st.s.traded.length;
+    if (!st.s.owner || vide) {
+      const ok = await financer();
+      relire();
+      if (!ok || !st.s || !st.s.owner) { if (!st.dit) dire('Not funded: nothing was started.'); return; }
+    }
+    /* 3 · started, with the limits of the grid */
+    st.dit = null;
+    demarrer();
+  } finally { st.chaine = false; rendre(); }
 }
 
 /* ── one call signed by the agent's key, relayed by the guarded relay, waited for ── */
@@ -610,14 +670,14 @@ function demarrer() {
   relire(); st.stopMemoire = false;
   /* [M1] the limits that will run are saved with the Start; [L7] the hour already decided stays decided */
   st.s.caps = limitesChamps(); st.s.running = true; st.s.stopPerte = null; st.s.baseUsd = null;
-  if (!sauver()) { st.s.running = false; st.stopMemoire = true; say('state', 'This browser could not save the agent\'s state: not started.'); return; }
+  if (!sauver()) { st.s.running = false; st.stopMemoire = true; dire('This browser could not save the agent\'s state: not started.'); return; }
   note({ b: 'started' }, ': ' + texteCadence(pasCourant()) + ', within your limits (' + st.s.caps.parTrade + ' USDC a trade, ' + st.s.caps.tradesParJour + ' trades a day, ' + st.s.caps.volume24h + ' USDC in 24 h, no buy above a ' + pct(coutMaxCourant()) + ' round trip, stop at -' + st.s.caps.stopPertePct + ' %)');
   evenement('started', 'started: ' + texteCadence(pasCourant()) + ', ' + st.s.caps.parTrade + ' USDC a trade, ' + st.s.caps.tradesParJour + ' trades a day, ' + st.s.caps.volume24h + ' USDC in 24 h, stop at -' + st.s.caps.stopPertePct + ' %');
   hbArretDit = false; void battre();
   rendre(); void heure();
 }
 /* [M2] a Stop holds in memory even if the save fails */
-function arreter() { if (!st.s) return; st.stopMemoire = true; relire(); const tournait = st.s.running; st.s.running = false; if (!sauver()) note('this browser could not save the Stop: it holds in this tab; close the other tabs of this agent'); else st.stopMemoire = false; note({ b: 'stopped' }); if (tournait) evenement('stopped', 'stopped'); hbArretDit = false; void battre(); rendre(); }
+function arreter() { if (!st.s) return; st.stopMemoire = true; st.dit = null; relire(); const tournait = st.s.running; st.s.running = false; if (!sauver()) note('this browser could not save the Stop: it holds in this tab; close the other tabs of this agent'); else st.stopMemoire = false; note({ b: 'stopped' }); if (tournait) evenement('stopped', 'stopped'); hbArretDit = false; void battre(); rendre(); }
 /* [M1] a limit changed while it runs is saved at once */
 function limitesChangees() { if (!st.s) return; relire(); st.s.caps = limitesChamps(); sauver(); }
 /* the pace or the cost cap changed: saved like every limit, and the page's sentences follow at once */
@@ -656,8 +716,49 @@ async function retirer() {
 }
 function montrerCle() {
   if (!st.s || !confirm('Show the agent wallet key? Anyone who sees it can take the money in it.')) return;
-  say('state', 'Key (keep it secret, hidden again in 60 s): ' + st.s.key);
-  setTimeout(() => { if ($('state').textContent.includes(st.s.key)) rendre(); }, 60000);
+  dire('Key (keep it secret, hidden again in 60 s): ' + st.s.key);
+  setTimeout(() => { if ($('state').textContent.includes(st.s.key)) { st.dit = null; rendre(); } }, 60000);
+}
+
+/* ── where it runs: this browser, or the owner's 24/7 vault ── */
+const lireMode = () => { try { return localStorage.getItem(CLE_MODE) === 'vault' ? 'vault' : 'browser'; } catch (_) { return 'browser'; } };
+/* the mode shown is 'vault' only when the vault is mounted; the choice is kept per stock (a browser that keeps nothing: this visit only).
+ *   The ONE risk box is unticked when the mode changes — its sentence changes with it, and a consent is given to a sentence — except
+ *   back in this browser, where an agent wallet already made under that sentence keeps it ticked. */
+function choisirMode(m, garder) {
+  MODE = m === 'vault' && VAULT ? 'vault' : 'browser';
+  if (garder) { try { localStorage.setItem(CLE_MODE, MODE); } catch (_) { /* this visit only */ } }
+  $('modeNav').checked = MODE === 'browser'; $('modeVault').checked = MODE === 'vault';
+  $('risk').checked = MODE === 'browser' && !!(st.s && st.s.consentAt);
+  st.dit = null;
+  rendre();
+  if (VAULT) VAULT.peindre();
+}
+/* 2026-11-22: the 24/7 mode is OFFERED only when agent-vault-deploiement.js records the factory AND this stock is one of its admitted
+ *   AND its pool is in the table: agent-vault-page.js is then loaded and mounted, and its handle returned. Otherwise — factory null
+ *   (only the record is read, agent-vault-page.js is never loaded), a block's agent, another stock — the choice stays hidden, with one
+ *   sentence: where it runs, and the stocks 24/7 is available for. */
+async function monterModes() {
+  let v = null, admis = [];
+  try {
+    const D = await import('./agent-vault-deploiement.js');
+    if (D.AGENT_VAULT_FACTORY) {
+      admis = D.AGENT_VAULT_STOCKS.map((a) => st.symsTable[a] || displayShort(a));
+      if (MODE_ACTION && D.AGENT_VAULT_STOCKS.includes(BLOC)) {
+        const { POOLS_ACTIONS_AERODROME } = await import('./pools-actions-aerodrome.js');
+        const p = POOLS_ACTIONS_AERODROME.get(BLOC);
+        if (p && ADDR_RE.test(String(p.pool).toLowerCase())) {
+          const { monterVault } = await import('./agent-vault-page.js');
+          v = monterVault({ $, stock: BLOC, sym: nomAgent, pool: String(p.pool).toLowerCase(), tickSpacing: p.tickSpacing, factory: String(D.AGENT_VAULT_FACTORY).toLowerCase(),
+            keeperAttendu: D.AGENT_VAULT_KEEPER, eth, connecter, compte: () => st.account, note,
+            risque: () => MODE === 'vault' && $('risk').checked, repeindre: () => rendre() });
+        }
+      }
+    }
+  } catch (_) { v = null; /* 24/7 stays off; this browser's mode is unchanged */ }
+  $('modeChoix').hidden = !v;
+  say('modeNote', v ? '' : 'It runs while this page is open, from an agent wallet made in this browser.' + (admis.length ? ' 24/7 is available for: ' + admis.join(', ') + '.' : ''));
+  return v;
 }
 
 /* ── start ── */
@@ -665,7 +766,9 @@ function montrerCle() {
 function ouvrir(adr) { location.href = '/agent.html?block=' + adr; }
 async function montrerChoix(pourquoi) {
   $('picker').hidden = false; say('pillTxt', 'Pick what it trades');
-  for (const id of ['stats', 'etape1', 'etape2', 'etape3', 'etape4']) $(id).hidden = true;
+  /* nothing to trade chosen yet: the panel is not shown, and "How it works" (folded at the bottom) is opened */
+  for (const id of ['stats', 'panneau']) $(id).hidden = true;
+  $('commentCaMarche').open = true;
   if (pourquoi) say('pickerNote', pourquoi);
   $('choisir').onclick = () => { const v = String($('autreBloc').value || '').trim().toLowerCase(); if (ADDR_RE.test(v)) ouvrir(v); else say('pickerNote', 'That is not an address (0x + 40 hex characters).'); };
   /* 2026-11-22 (Phil: "every user chooses the stock to trade, the agent trades it, the user takes it back — the fly's idea, 100x better"):
@@ -764,6 +867,7 @@ async function montrerChoix(pourquoi) {
   let achetableMaintenant = null, raisonAchat = null;
   try { const { lignes, achetables, actionsLues, raisons, jugees } = await marche(); achetableMaintenant = actionsLues && (achetables.has(BLOC) || jugees.has(BLOC)) ? achetables.has(BLOC) : null; raisonAchat = raisons.get(BLOC) || null; for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
   const nom = sym || displayShort(BLOC);
+  nomAgent = nom;
   if (MODE_ACTION) {
     say('titre', nom + ' agent — it trades ' + nom + ' for you');
     sousTitreDe = (cadence) => 'Its own brain buys and sells ' + nom + ' for you: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.';
@@ -787,8 +891,14 @@ async function montrerChoix(pourquoi) {
     /* the pace and the cost cap: the saved ones, or — for limits saved before they existed — one hour and the default */
     $('pace').value = String(pasCourant()); $('cost').value = String(coutMaxCourant() / 100); }
   if (st.s && st.s.running) note('page reopened: ', { b: 'still trading alone' }, ' with your saved limits. Stop halts it.');
-  $('connect').onclick = connecter; $('create').onclick = creer; $('fund').onclick = financer;
-  $('start').onclick = demarrer; $('stop').onclick = arreter; $('withdraw').onclick = retirer; $('export').onclick = montrerCle;
+  /* ONE primary button: Start trading runs the whole chain of the chosen mode (lancer). Fund (a top-up to the budget) and Show its key
+   *   are under More actions. */
+  $('connect').onclick = connecter; $('fund').onclick = () => { st.dit = null; return financer(); };
+  $('start').onclick = lancer; $('stop').onclick = arreter; $('withdraw').onclick = retirer; $('export').onclick = montrerCle;
+  /* the ONE risk box: ticking it clears what the last action said ("Tick the box first.") and the 24/7 buttons follow it */
+  $('risk').addEventListener('change', () => { st.dit = null; rendre(); if (VAULT) VAULT.peindre(); });
+  $('modeNav').addEventListener('change', () => { if ($('modeNav').checked) choisirMode('browser', true); });
+  $('modeVault').addEventListener('change', () => { if ($('modeVault').checked) choisirMode('vault', true); });
   for (const id of ['cap', 'day', 'vol', 'loss']) $(id).addEventListener('change', limitesChangees);
   for (const id of ['pace', 'cost']) $(id).addEventListener('change', cadenceChangee);
   /* [L6] another tab's Stop or Start shows here too */
@@ -802,22 +912,9 @@ async function montrerChoix(pourquoi) {
   /* each minute: the decision when its slot has come (the owner's pace), then the signed text — tour() */
   setInterval(() => { void tour(); }, TICK_MS);
   void tour();
-  /* 2026-11-22: the 24/7 vault mode ("Keep trading when this page is closed"), ONLY when agent-vault-deploiement.js records the factory AND
-   *   this stock is one of its 8 admitted; AGENT_VAULT_FACTORY null = this block returns at once (agent-vault-page.js is never loaded) and
-   *   the browser mode above is unchanged */
-  if (MODE_ACTION) void (async () => {
-    try {
-      const D = await import('./agent-vault-deploiement.js');
-      if (!D.AGENT_VAULT_FACTORY || !D.AGENT_VAULT_STOCKS.includes(BLOC)) return;
-      const { POOLS_ACTIONS_AERODROME } = await import('./pools-actions-aerodrome.js');
-      const p = POOLS_ACTIONS_AERODROME.get(BLOC);
-      if (!p || !ADDR_RE.test(String(p.pool).toLowerCase())) return;
-      const { monterVault } = await import('./agent-vault-page.js');
-      const v = monterVault({ $, stock: BLOC, sym: nom, pool: String(p.pool).toLowerCase(), tickSpacing: p.tickSpacing, factory: String(D.AGENT_VAULT_FACTORY).toLowerCase(),
-        keeperAttendu: D.AGENT_VAULT_KEEPER, eth, connecter, compte: () => st.account, note });
-      $('connect').addEventListener('click', () => setTimeout(() => { void v.lire(); }, 1500));
-    } catch (_) { /* vault mode stays off; the browser mode is unchanged */ }
-  })();
+  /* 2026-11-22: where it runs. The 24/7 mode joins the panel ONLY when monterModes() could mount it (factory recorded AND this stock
+   *   admitted); the mode last chosen for this stock is then put back. Until then, and otherwise, the panel is this browser's agent. */
+  void monterModes().then((v) => { VAULT = v; choisirMode(lireMode(), false); }).catch(() => { /* this browser's mode, unchanged */ });
 })();
 /* 2026-11-22 (owner: "add the guide tour for the autonomous agent, so newcomers learn it"): this page's own cards (guide-tour.js
  *   TOUR_AGENT), once on a first visit and replayed by the Guide tour button. Loaded apart and never awaited: a tour that fails to

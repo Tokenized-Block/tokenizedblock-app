@@ -54,27 +54,42 @@ t('(1) server: /sante shows the keeper only when it exists', /\.\.\.\(keeperAgen
 t('(1) server: the page\'s new files are served (a 404 would only keep the vault mode off)', ["'agent-vault.js', 'agent-vault-deploiement.js', 'agent-vault-page.js'"].every((x) => srv.includes(x)));
 t('(1) the key is read from process.env BY NAME only, and only in the keeper\'s creation', (srv.match(/process\.env\.AGENT_KEEPER_KEY/g) || []).length === 2 && !/console\.log\([^)]*AGENT_KEEPER_KEY\b(?!')/.test(srv.replace(/'[^']*'/g, "''")));
 const html = lire('agent.html'), js = lire('agent-page.js'), pg = lire('agent-vault-page.js');
-t('(1) agent.html: the vault card is hidden by default', /<div class="carte" id="vault" hidden>/.test(html));
+/* 2026-11-22 — ONE PANEL (owner: "one panel that does all the auto trade"): the 24/7 mode is no longer a second card; it is an area of
+ *   the panel, and a CHOICE ("Where it runs") that shows only when the vault can be mounted */
+t('(1) agent.html: the 24/7 area and the choice of where it runs are hidden by default', /<div id="vault" hidden>/.test(html) && /<div class="modes" id="modeChoix" hidden>/.test(html) && !/id="vault"(?![^>]*hidden)/.test(html));
 {
-  /* BEHAVIOUR: the page's own vault block, run with a fake import() */
-  const a = js.indexOf('  if (MODE_ACTION) void (async () => {'), b = js.indexOf('  })();\n})();', a);
-  const src = js.slice(a, b + '  })();'.length).replace(/await import\(/g, 'await imp(').replace(/^  if \(MODE_ACTION\) void /, 'return ');
-  const lancer = async (deploiement, stock) => {
-    const charges = []; let monte = 0;
-    const imp = async (m) => { charges.push(m); if (m === './agent-vault-deploiement.js') return deploiement; if (m === './pools-actions-aerodrome.js') return { POOLS_ACTIONS_AERODROME }; if (m === './agent-vault-page.js') return { monterVault: () => { monte++; return { lire: () => {} }; } }; throw new Error('unexpected import ' + m); };
-    const $ = () => ({ addEventListener: () => {} });
-    const f = new Function('imp', 'MODE_ACTION', 'BLOC', 'ADDR_RE', '$', 'nom', 'eth', 'connecter', 'st', 'note', src);
-    await f(imp, true, stock, /^0x[0-9a-f]{40}$/, $, 'AAPLc', () => null, () => {}, { account: null }, () => {});
-    return { charges, monte };
+  /* BEHAVIOUR: the page's own monterModes(), run with a fake import() and a fake DOM */
+  const a = js.indexOf('async function monterModes() {'), b = js.indexOf('\n}\n', a);
+  const src = js.slice(a, b + 2).replace(/await import\(/g, 'await imp(');
+  t('(1) witness: monterModes() was found in agent-page.js and is the only place that loads the record and agent-vault-page.js', a > 0 && b > a && (js.match(/import\('\.\/agent-vault-deploiement\.js'\)/g) || []).length === 1 && (js.match(/import\('\.\/agent-vault-page\.js'\)/g) || []).length === 1
+    && js.indexOf("import('./agent-vault-page.js')") > a && js.indexOf("import('./agent-vault-page.js')") < b);
+  const lancer = async (deploiement, stock, { action = true } = {}) => {
+    const charges = []; let monte = 0, deps = null;
+    const imp = async (m) => { charges.push(m); if (m === './agent-vault-deploiement.js') return deploiement; if (m === './pools-actions-aerodrome.js') return { POOLS_ACTIONS_AERODROME }; if (m === './agent-vault-page.js') return { monterVault: (d) => { monte++; deps = d; return { lire: () => {} }; } }; throw new Error('unexpected import ' + m); };
+    const els = {}; const $ = (id) => (els[id] = els[id] || { hidden: null, textContent: null, checked: false, addEventListener: () => {} });
+    const symsTable = Object.fromEntries([...POOLS_ACTIONS_AERODROME.entries()].map(([k, v]) => [k, v.symbole]));
+    const f = new Function('imp', 'MODE_ACTION', 'BLOC', 'ADDR_RE', '$', 'nomAgent', 'eth', 'connecter', 'st', 'note', 'say', 'displayShort', 'MODE', 'rendre', src + '; return monterModes();');
+    const v = await f(imp, action, stock, /^0x[0-9a-f]{40}$/, $, 'AAPLc', () => null, () => {}, { account: null, symsTable }, () => {}, (id, x) => { $(id).textContent = x; }, (x) => x.slice(0, 6), 'browser', () => {});
+    return { charges, monte, v, els, deps };
   };
   const aapl = D.AGENT_VAULT_STOCKS[0];
+  const admisNoms = D.AGENT_VAULT_STOCKS.map((s) => POOLS_ACTIONS_AERODROME.get(s).symbole).join(', ');
   const r0 = await lancer({ ...D, AGENT_VAULT_FACTORY: null }, aapl); /* the inert path stays proven on a null copy of the record */
-  t('(1) page, factory null: only the record is read; agent-vault-page.js is NEVER loaded', r0.charges.length === 1 && r0.charges[0] === './agent-vault-deploiement.js' && r0.monte === 0, JSON.stringify(r0));
+  t('(1) page, factory null: only the record is read; agent-vault-page.js is NEVER loaded', r0.charges.length === 1 && r0.charges[0] === './agent-vault-deploiement.js' && r0.monte === 0 && r0.v === null, JSON.stringify(r0.charges));
+  t('(1) page, factory null: the choice of where it runs stays HIDDEN, with one sentence (it runs while this page is open) and no list of stocks',
+    r0.els.modeChoix.hidden === true && r0.els.modeNote.textContent === 'It runs while this page is open, from an agent wallet made in this browser.', String(r0.els.modeNote.textContent));
   const r1 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, aapl);
-  t('(1) page, factory set + admitted stock: the vault card is mounted', r1.monte === 1 && r1.charges.includes('./agent-vault-page.js'));
+  t('(1) page, factory set + admitted stock: the 24/7 mode is mounted and the choice is SHOWN (no "not available" sentence)', r1.monte === 1 && r1.charges.includes('./agent-vault-page.js') && r1.v !== null && r1.els.modeChoix.hidden === false && r1.els.modeNote.textContent === '');
+  t('(1) the mounted vault reads the page\'s ONE risk box only in 24/7 mode, and repaints the page\'s own buttons after each of its paints', r1.deps && typeof r1.deps.risque === 'function' && r1.deps.risque() === false /* the mode is "browser" here */ && typeof r1.deps.repeindre === 'function');
   const nvda = [...POOLS_ACTIONS_AERODROME.entries()].find(([, v]) => v.symbole === 'NVDAc')[0];
   const r2 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, nvda);
-  t('(1) page, factory set + a stock NOT admitted (NVDAc): browser mode only, no vault card', r2.monte === 0 && !r2.charges.includes('./agent-vault-page.js'));
+  t('(1) page, factory set + a stock NOT admitted (NVDAc): this browser only — agent-vault-page.js is not loaded', r2.monte === 0 && !r2.charges.includes('./agent-vault-page.js') && r2.v === null);
+  t('(1) …and the choice is HIDDEN, with one short sentence that says why: the stocks 24/7 is available for (the record\'s 8, by name)',
+    r2.els.modeChoix.hidden === true && r2.els.modeNote.textContent === 'It runs while this page is open, from an agent wallet made in this browser. 24/7 is available for: ' + admisNoms + '.' && D.AGENT_VAULT_STOCKS.length === 8 && !/0x/.test(r2.els.modeNote.textContent), String(r2.els.modeNote.textContent));
+  const r3 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, aapl, { action: false });
+  t('(1) a block\'s agent (not a stock agent): never the vault, the choice hidden, the same sentence', r3.monte === 0 && r3.v === null && r3.els.modeChoix.hidden === true && /24\/7 is available for: /.test(r3.els.modeNote.textContent));
+  const r4 = await lancer(null, aapl);
+  t('(1) the record unreadable: this browser only, the choice hidden, nothing thrown', r4.monte === 0 && r4.v === null && r4.els.modeChoix.hidden === true && /^It runs while this page is open/.test(r4.els.modeNote.textContent));
 }
 
 /* ═════ (7a) the 8 admitted stocks, their pools, the copied constants ═════ */
@@ -357,7 +372,9 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     && /calldata\.deposit\(/.test(pg) && !/calldata\.transfer\b|\.transfer\(|a9059cbb|sendTransaction\(\s*\{\s*to:\s*st\.p4\.vault[^}]*value/.test(pg));
   t('(7) R6-1 next to the withdraw buttons too: the note sits right after them and says a transfer-funded withdraw weakens the stop-loss',
     /withdrawing it weakens your stop-loss/.test(V.COPY.withdrawNote || '') && /say\('vRetraitNote', COPY\.withdrawNote\)/.test(pg)
-    && html.indexOf('id="vRetraitNote"') > html.indexOf('id="vRetirerTout"') && html.indexOf('id="vRetraitNote"') - html.indexOf('id="vRetirerTout"') < 200);
+    /* 2026-11-22 (one panel): the two withdrawals the note is about (USDC only, stock only) are under "More actions"; the note is right after THEM. Withdraw all stays in view, outside the fold */
+    && html.indexOf('id="vRetraitNote"') > html.indexOf('id="vRetirerStock"') && html.indexOf('id="vRetirerStock"') > html.indexOf('id="vRetirerUsdc"') && html.indexOf('id="vRetraitNote"') - html.indexOf('id="vRetirerStock"') < 200
+    && html.indexOf('id="vRetirerTout"') > 0 && html.indexOf('id="vRetirerTout"') < html.indexOf('<details id="plus">') && html.indexOf('id="vRetirerUsdc"') > html.indexOf('<details id="plus">'));
   t('(7) P3 (round 7 text): the limit "stop <= 20 %" and the three "does not cover" lines; the 6-hour reversal is no longer stated as a limit of the vault (its floor is 60 s), and nothing says "hourly"',
     /at most 20 %/.test(V.COPY.limits) && !/6 hours|always at least/.test(V.COPY.limits) && V.COPY.notCovered.length === 3 && /does not sell/.test(V.COPY.notCovered[0]) && !/hourly|each hour/.test(JSON.stringify(V.COPY) + pg.split('\n').filter((l) => !/^\s*(\/\*|\*)/.test(l)).join('\n')));
   t('(7) only the owner can withdraw, even paused or with the server down; R5-2 said next to deposit', /Only you can withdraw/.test(V.COPY.ownerOnly) && /paused/.test(V.COPY.ownerOnly) && /down/.test(V.COPY.ownerOnly) && /counts toward your loss limit/.test(V.COPY.ratchet) && /say\('vRatchet', COPY\.ratchet\)/.test(pg) && html.indexOf('id="vRatchet"') > html.indexOf('id="vDeposer"'));
@@ -365,12 +382,45 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   { const m = textes.replace(/\/\*[\s\S]*?\*\//g, '').match(/.{0,40}\breal\b.{0,20}/gi); if (m) console.log('      "real" found: ' + JSON.stringify(m)); }
   const carte = html.slice(html.indexOf('id="vault"'), html.indexOf('Its decisions')).replace(/<[^>]*>/g, ' ');
   t('(7) never "real" (nor "real money") in the copy, the card or the page\'s strings; never "keeper" in the copy or the card', !/\breal\b/i.test(textes.replace(/\/\*[\s\S]*?\*\//g, '')) && !/keeper/i.test(JSON.stringify(V.COPY) + carte));
-  const iPerte = html.indexOf('id="vcPerte"'), iPhrase = html.indexOf('id="vPerte"'), iNon = html.indexOf('id="vNonCouvert"');
-  t('(7) the loss sentence sits right after the stop-loss field, with the limits and the three lines', iPerte > 0 && iPhrase > iPerte && iPhrase - iPerte < 500 && iNon > iPhrase && /say\('vPerte', COPY\.loss\)/.test(pg));
-  t('(7) stop-loss field capped at 20 %; the cadence fields carry the contract\'s limits (60 s to 7 days, 1 to 1440 a day) and START at the conservative pace: 3600 s, 21600 s, at most 24 a day, faster pace unticked',
-    /id="vcPerte" min="1" max="20"/.test(html) && /id="vcCooldown" min="60" max="604800" step="1" value="3600"/.test(html) && /id="vcInverse" min="60" max="604800" step="1" value="21600"/.test(html)
-    && /id="vcJour" min="1" max="1440"/.test(html) && Number((/id="vcJour"[^>]*value="(\d+)"/.exec(html) || [])[1]) <= V.CADENCE_DEFAULT.tradesPerDay && /<input type="checkbox" id="vcRapide">/.test(html)
-    && V.CADENCE_DEFAULT.cooldown === 3600 && V.CADENCE_DEFAULT.reverseDelay === 21600 && V.CADENCE_DEFAULT.tradesPerDay === 24);
+  /* 2026-11-22 — ONE PANEL: the vault has no grid of its own. Its texts live in the 24/7 area of the panel (#vault, shown in that mode):
+   *   IN VIEW there — the loss sentence, the P7 pace sentence, why a limit is refused, the price alert and the restart warning (each
+   *   shown when it applies), the owner-only sentence; FOLDED there (#vNotes) — the limits line, the pace rule, the three "does not
+   *   cover" lines; under "More actions", next to the buttons they are about — the Deposit sentence (ratchet) and the withdraw note. */
+  const zone = html.slice(html.indexOf('<div id="vault" hidden>'), html.indexOf('<div class="zone" id="etape4">')), iNotes = zone.indexOf('<details id="vNotes">');
+  const enVue = zone.slice(0, iNotes), plie = zone.slice(iNotes, zone.indexOf('</details>', iNotes));
+  t('(7) one panel: the loss sentence, the pace sentence, the refusal, the price alert, the restart warning and the owner-only sentence are IN VIEW in the 24/7 area (not inside a fold)',
+    iNotes > 0 && !/<details/.test(enVue) && ['vPerte', 'vCadence', 'vRapideDit', 'vDepuis', 'vCadencePourquoi', 'vAlerte', 'vRestart', 'vProprio', 'vLimitesVault', 'vStartPourquoi'].every((id) => enVue.includes('id="' + id + '"'))
+    && /<p class="note danger"><b id="vPerte"><\/b><\/p>/.test(enVue) && enVue.indexOf('id="vPerte"') < enVue.indexOf('id="vCadence"') && /say\('vPerte', COPY\.loss\)/.test(pg));
+  t('(7) one panel: the limits line, the pace rule and the three "does not cover" lines are folded IN the 24/7 area, still filled from COPY (nothing a review required is gone from the page)',
+    ['vLimites', 'vCadenceDefaut', 'vNonCouvert'].every((id) => plie.includes('id="' + id + '"')) && /say\('vLimites', COPY\.limits\)/.test(pg) && /say\('vCadenceDefaut', COPY\.cadenceDefault\)/.test(pg) && /for \(const l of COPY\.notCovered\)/.test(pg)
+    && /say\('vProprio', COPY\.ownerOnly\)/.test(pg) && /say\('vRestart', COPY\.restart \+/.test(pg) && /COPY\.priceAlert\.replace/.test(pg) && /say\('vCadence', cad\.p7 \? cadenceSentence\(cad\.p7\) : ''\)/.test(pg)
+    && ['vIntro', 'vServeur', 'vPerte', 'vLimites', 'vProprio', 'vRatchet', 'vRetraitNote', 'vCadenceDefaut', 'vNonCouvert', 'vCadence', 'vCadencePourquoi', 'vAlerte', 'vRestart', 'vStartPourquoi', 'vDepuis', 'vEtat', 'vSession'].every((id) => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length === 1));
+  /* the stop-loss and the pace come from the page's ONE grid (agent-vault.js capsFromPanel, pure) */
+  const champ = (id) => Number((new RegExp('<input type="number" id="' + id + '"[^>]*value="([^"]*)"').exec(html) || [])[1]);
+  const defaut = V.capsFromPanel({ budget: champ('budget'), perTrade: champ('cap'), tradesPerDay: champ('day'), volume24h: champ('vol'), stopLossPct: champ('loss'), paceMin: champ('pace'), slippagePct: champ('vcSlip'), reverseDelay: champ('vcInverse'), refUsdc: BigInt(champ('budget')) * 1000000n });
+  t('(7) the page\'s own default fields give a vault that STARTS at the conservative pace: 3600 s between trades, 21600 s between a buy and a sell, at most 24 trades a day, not a fast pace, a stop-loss within 20 %',
+    defaut.caps.cooldown === 3600 && defaut.caps.reverseDelay === 21600 && defaut.caps.tradesPerDay <= V.CADENCE_DEFAULT.tradesPerDay && defaut.fast === false && defaut.caps.stopLossBps <= V.LIMITS.MAX_STOP_LOSS_BPS && defaut.said.length === 0
+    && /id="pace" min="1" max="60" step="1" value="60"/.test(html) && /id="vcInverse" min="60" max="604800" step="1" value="21600"/.test(html)
+    && V.CADENCE_DEFAULT.cooldown === 3600 && V.CADENCE_DEFAULT.reverseDelay === 21600 && V.CADENCE_DEFAULT.tradesPerDay === 24, JSON.stringify(defaut.caps, (k, v) => (typeof v === 'bigint' ? String(v) : v)));
+  {
+    const P = (x = {}) => V.capsFromPanel({ budget: 10, perTrade: 3, tradesPerDay: 200, volume24h: 20, stopLossPct: 30, paceMin: 5, slippagePct: 1, reverseDelay: 21600, refUsdc: 10000000n, ...x });
+    const a = P();
+    t('(7) ONE grid feeds the vault: per trade 3, 200 a day, 5 minutes -> 300 s, slippage 1 % -> 100, 21600 s kept; the deposit is the budget (10 USDC)',
+      a.caps.perTradeUsdc === 3000000n && a.caps.tradesPerDay === 200 && a.caps.cooldown === 300 && a.caps.slippageBps === 100 && a.caps.reverseDelay === 21600 && a.deposit === 10000000n && a.fast === true);
+    t('(7) the two contract rules are applied AND said: a stop of 30 % becomes 20 % (the most a vault allows); at a pace under one hour the 24 h volume (20) becomes the deposit (10)',
+      a.caps.stopLossBps === 2000 && a.caps.volume24hUsdc === 10000000n && a.said.length === 2 && a.said[0] === V.COPY.fromAboveStop && a.said[1] === 'Its 24 h volume is $10, your deposit: a pace under one hour needs it.');
+    const b = P({ paceMin: 60, stopLossPct: 15 });
+    t('(7) at one trade an hour and a stop within 20 %, nothing is changed and nothing is said: the vault gets the grid\'s numbers as they are', b.caps.cooldown === 3600 && b.caps.volume24hUsdc === 20000000n && b.caps.stopLossBps === 1500 && b.said.length === 0 && b.fast === false);
+    const c = P({ refUsdc: 99370000n, volume24h: 500, budget: 10 });
+    t('(7) on a vault that already has a reference ($99.37), the fast-pace volume is held to THAT reference, to the cent (never rounded above it)', c.caps.volume24hUsdc === 99370000n && /\$99\.37/.test(c.said.join(' ')));
+    const d = P({ paceMin: NaN }), e = P({ perTrade: NaN }), g = P({ paceMin: 0 }), h = P({ budget: NaN });
+    t('(7) nothing is clamped to a contract floor: an empty pace gives no pace (NaN, refused by checkCadence), 0 minutes gives 0 s (refused), an empty amount gives no limits at all; an empty budget gives no deposit',
+      Number.isNaN(d.caps.cooldown) && d.fast === false && e.caps === null && g.caps.cooldown === 0 && h.deposit === null
+      && V.checkCadence({ caps: d.caps, baseUsdc: 10000000n, depthUsdc: 1000000000n, fastAllowed: d.fast }).ok === false && V.checkCadence({ caps: g.caps, baseUsdc: 10000000n, depthUsdc: 1000000000n, fastAllowed: g.fast }).ok === false);
+    t('(7) the limits in plain words (what a vault holds, what the page would sign), and the comparison of two sets of limits',
+      V.capsSentence(b.caps) === '$3 a trade, $20 in 24 hours, 200 trades a day, stop at a loss of 15 %, at least 60 minutes between two trades and 6 hours between a buy and a sell, 1 % price slippage'
+      && V.sameCaps(b.caps, { ...b.caps }) === true && V.sameCaps(b.caps, { ...b.caps, cooldown: 300 }) === false && V.sameCaps(b.caps, { ...b.caps, perTradeUsdc: 4000000n }) === false && V.sameCaps(b.caps, null) === false, V.capsSentence(b.caps));
+  }
   t('(7) withdraw / withdraw all are offered in any status of an accepted vault (no status, server or price check)', /\$\('vRetirerTout'\)\.disabled = st\.occupe \|\| \(s\.usdcBalance === 0n && s\.stockBalance === 0n\);/.test(pg) && /\$\('vRetirerUsdc'\)\.disabled = st\.occupe \|\| s\.usdcBalance === 0n;/.test(pg));
   t('(7) nothing from the server is written as HTML in the vault page', !/innerHTML|insertAdjacentHTML|outerHTML/.test(pg));
   /* P1 */
@@ -387,7 +437,9 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   t('(9) P2: within 1000 ticks, startable; without stock the anchor is free', V.checkStart(s0, -12481 + 1000).ok === true && V.checkStart(V.decodeState(etatMot({ status: 3, stock: 0 })), 5000).ok === true);
   t('(9) start refused while the value is at or under the loss threshold (LossLimit)', V.checkStart(V.decodeState(etatMot({ status: 3, value: 90e6 })), -12481).lossLimit === true);
   t('(9) the page offers Start only after the start guards AND P1, and shows P5 when holding stock', /\$\('vStart'\)\.disabled = st\.occupe \|\| !proprio \|\| !g\.ok \|\| !\(st\.p1 && st\.p1\.ok\)/.test(pg) && /if \(g\.holdsStock && s\.status !== 1\) \{\n\s*\$\('vRestart'\)\.hidden = false;\n\s*say\('vRestart', COPY\.restart/.test(pg));
-  t('(9) the vault mode is only for the 8 admitted stocks (the page checks the record\'s list before loading)', /if \(!D\.AGENT_VAULT_FACTORY \|\| !D\.AGENT_VAULT_STOCKS\.includes\(BLOC\)\) return;/.test(js));
+  /* 2026-11-22 (one panel): the same condition, in monterModes() — executed above, (1): NVDAc is not mounted */
+  t('(9) the vault mode is only for the 8 admitted stocks (the page checks the record\'s list before loading)', /if \(MODE_ACTION && D\.AGENT_VAULT_STOCKS\.includes\(BLOC\)\) \{/.test(js)
+    && js.indexOf('if (MODE_ACTION && D.AGENT_VAULT_STOCKS.includes(BLOC)) {') < js.indexOf("await import('./agent-vault-page.js')") && js.indexOf('if (D.AGENT_VAULT_FACTORY) {') < js.indexOf('if (MODE_ACTION && D.AGENT_VAULT_STOCKS.includes(BLOC)) {'));
   t('(9) the server read route refuses a stock outside the admitted list', /!AGENT_VAULT_STOCKS\.includes\(stock\)/.test(srv));
 }
 
@@ -462,34 +514,40 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   const { monterVault } = await import('./agent-vault-page.js');
   const TS = POOLS_ACTIONS_AERODROME.get(STOCK).tickSpacing;
   const poolBrut = { pool: POOL, poolFee: '0x' + w(500), poolLiquidity: '0x' + w(31677226538n), poolSlot0: '0x' + w(1) + w(-12533) + w(0) + w(2400) };
-  /* 2026-11-22: the vault's fields FOLLOW step 3 of the page (budget, per trade, trades a day, 24 h volume, stop, pace) until the owner
-   *   types in them. The cases below were written for a stop of 10 %: they now say so in step 3 (loss = 10), as an owner would */
-  async function page(lu, { champs = { loss: 10 }, coche = [] } = {}) {
+  /* 2026-11-22 — ONE PANEL: the vault has no fields of its own but its two advanced settings; its limits are the page's ONE grid
+   *   (budget, cap, day, vol, loss, pace), read as typed. The cases below were written for a stop of 10 %: they say so in the grid
+   *   (loss = 10), as an owner would. `risque`: the page's ONE risk box, ticked for the 24/7 sentence. `surEnvoi`: what the chain
+   *   becomes after a transaction is mined (the next read of the vault answers `etat.lu`). */
+  async function page(lu, { champs = { loss: 10 }, risque = false, surEnvoi = null } = {}) {
+    const etat = { lu, risque }; let peintsPage = 0;
     const els = new Map();
     const $ = (id) => { if (!els.has(id)) els.set(id, { id, value: '', textContent: '', hidden: false, disabled: false, checked: false, l: {}, onclick: null, addEventListener(ty, f) { (this.l[ty] = this.l[ty] || []).push(f); }, append() {} }); return els.get(id); };
     for (const m of html.matchAll(/<input type="number" id="(\w+)"[^>]*value="([^"]*)"/g)) $(m[1]).value = m[2];
     for (const m of html.matchAll(/<(?:p|div)[^>]*id="(\w+)"[^>]*\shidden>/g)) $(m[1]).hidden = true;
     for (const [k, v] of Object.entries(champs)) $(k).value = String(v);
-    for (const k of coche) $(k).checked = true;
     const envois = [];
-    const eth = { request: async ({ method, params }) => { if (method === 'eth_chainId') return '0x2105'; if (method === 'eth_sendTransaction') { envois.push(params[0]); return '0x' + 'ab'.repeat(32); } if (method === 'eth_getTransactionReceipt') return { status: '0x1' }; throw new Error('unexpected ' + method); } };
+    const eth = { request: async ({ method, params }) => { if (method === 'eth_chainId') return '0x2105'; if (method === 'eth_sendTransaction') { envois.push(params[0]); if (surEnvoi) surEnvoi(params[0], etat, envois.length); return '0x' + 'ab'.repeat(32); } if (method === 'eth_getTransactionReceipt') return { status: '0x1' }; throw new Error('unexpected ' + method); } };
     const avant = { doc: globalThis.document, fetch: globalThis.fetch, si: globalThis.setInterval };
     globalThis.document = { createElement: () => ({ textContent: '', className: '', append() {} }), visibilityState: 'visible' };
     globalThis.setInterval = () => 0;
-    globalThis.fetch = async (u) => ({ json: async () => (String(u).startsWith('/api/agent-vault/read') ? lu : String(u).startsWith('/api/agent-vault/status') ? { ok: true, keeper: { etat: 'ON', gasBas: false } }
+    globalThis.fetch = async (u) => ({ json: async () => (String(u).startsWith('/api/agent-vault/read') ? etat.lu : String(u).startsWith('/api/agent-vault/status') ? { ok: true, keeper: { etat: 'ON', gasBas: false } }
       : String(u).startsWith('/api/actions/reference/') ? { reference: { etat: 'LU', prixUsd: 345.30, fraicheur: 'A_JOUR' } } : { ok: false }) });
-    const v = monterVault({ $, stock: STOCK, sym: 'AAPLc', pool: POOL, tickSpacing: TS, factory: F, keeperAttendu: MOI, eth: () => eth, connecter: async () => {}, compte: () => USER, note: () => {} });
+    const v = monterVault({ $, stock: STOCK, sym: 'AAPLc', pool: POOL, tickSpacing: TS, factory: F, keeperAttendu: MOI, eth: () => eth, connecter: async () => {}, compte: () => USER, note: () => {},
+      risque: () => etat.risque, repeindre: () => { peintsPage++; } });
     await v.lire();
     const saisir = (id, val) => { $(id).value = String(val); for (const f of $(id).l.input || []) f(); };
-    const cocher = (id, on) => { $(id).checked = on; for (const f of $(id).l.change || []) f(); };
+    /* the page's ONE risk box: agent-page.js calls peindre() when it changes */
+    const cocher = (on) => { etat.risque = on; v.peindre(); };
     const clic = async (id) => { if ($(id).disabled) return false; await $(id).onclick(); return true; };
+    /* the page's ONE "Start trading" in 24/7 mode: off when the vault says so (etat().autoOff), else the vault's own chain */
+    const demarrer = async () => { if (v.etat().autoOff) return false; await v.lancer(); return true; };
     const fin = () => { globalThis.document = avant.doc; globalThis.fetch = avant.fetch; globalThis.setInterval = avant.si; };
-    return { $, envois, saisir, cocher, clic, fin, lu, relire: () => v.lire() };
+    return { $, envois, saisir, cocher, clic, demarrer, fin, etat, v, peints: () => peintsPage, relire: () => v.lire() };
   }
   const capsDe = (data, depuis) => { const x = data.slice(depuis); return [0, 1, 2, 3, 4, 5, 6].map((k) => BigInt('0x' + x.slice(64 * k, 64 * (k + 1)))); };
   const aucun = { ok: true, ...brut({ code: '0x' }), ownerUsdc: '0x' + w(1000e6), allowance: '0x' + w(0), logs: [], indexAjour: true, ...poolBrut };
   {
-    const P = await page(aucun, { coche: ['vRisque'] });
+    const P = await page(aucun, { risque: true });
     t('(10) page, no vault yet, fields untouched: Create is offered, the P7 sentence shows the fields\' own pace (4 trades a day), nothing is refused',
       P.$('vCreer').disabled === false && P.$('vCadencePourquoi').hidden === true && /^Up to 4 trades a day\. Your loss limit does not change/.test(P.$('vCadence').textContent) && /Computed with the pool fee read now \(0\.05 %\)\.$/.test(P.$('vCadence').textContent), P.$('vCadence').textContent + ' | ' + P.$('vCadencePourquoi').textContent);
     await P.clic('vCreer');
@@ -500,34 +558,42 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     P.fin();
   }
   {
-    const P = await page(aucun, { coche: ['vRisque'] });
-    P.saisir('vcCooldown', 60);
-    const r1 = P.$('vCreer').disabled === true && /explicit choice/.test(P.$('vCadencePourquoi').textContent) && P.$('vCadencePourquoi').hidden === false;
-    const n0 = P.envois.length; await P.clic('vCreer'); await P.$('vCreer').onclick();
-    t('(10) P7 page: 60 s typed without the faster-pace tick: Create is off, the reason is shown, and even the handler called directly offers nothing to the wallet', r1 && P.envois.length === n0, P.$('vCadencePourquoi').textContent);
-    P.cocher('vcRapide', true);
-    t('(10) P7 page: ticked, but the 24 h volume (20) is above the deposit typed (10): still refused, the reason names the volume limit', P.$('vCreer').disabled === true && /24 h volume limit must be at most .*\$10\.00/.test(P.$('vCadencePourquoi').textContent), P.$('vCadencePourquoi').textContent);
-    P.saisir('vcVol', 10); P.saisir('vcJour', 1440);
+    const P = await page(aucun, { risque: true });
+    /* 2026-11-22 — ONE PANEL: a pace under one hour is typed in the page's own pace field (minutes): that IS the owner's explicit choice,
+     *   and the page says it back (COPY.fastSaid). The volume rule that goes with it is no longer left to a refusal alone: the vault's
+     *   24 h volume is HELD to the deposit and that is said; with no deposit to hold it to, it is refused. */
+    const lent = P.$('vRapideDit').hidden === true;
+    P.saisir('budget', ''); P.saisir('pace', 1);
+    const r1 = P.$('vCreer').disabled === true && /enter your deposit first/.test(P.$('vCadencePourquoi').textContent) && P.$('vCadencePourquoi').hidden === false && P.v.etat().autoOff === true;
+    const n0 = P.envois.length; await P.clic('vCreer'); await P.$('vCreer').onclick(); await P.demarrer(); await P.v.lancer();
+    t('(10) P7 page: one trade a minute with NO deposit typed (nothing to hold the 24 h volume to): Create and Start trading are off, the reason is shown, and even the handlers called directly offer nothing to the wallet', r1 && P.envois.length === n0, P.$('vCadencePourquoi').textContent);
+    P.saisir('budget', 10);
+    t('(10) P7 page: one trade a minute with a deposit of 10 and a 24 h volume of 20: the vault\'s volume is HELD to the deposit ($10), said in plain words, and the fast pace is said back as the owner\'s choice',
+      lent && P.$('vCreer').disabled === false && /24 h volume is \$10, your deposit: a pace under one hour needs it\./.test(P.$('vDepuis').textContent) && P.$('vRapideDit').hidden === false && P.$('vRapideDit').textContent === V.COPY.fastSaid && P.$('vol').value === '20' /* the grid is not rewritten */, P.$('vDepuis').textContent + ' | ' + P.$('vCadencePourquoi').textContent);
+    P.saisir('day', 1440);
     /* by hand: base 10, stop 10 % = 1; one trade 5 x 11.5766 % = 0.5788; ceil(1 / 0.5788) = 2 trades -> 60 s x 1; L = min(1.5788, 10 x 0.115766) = 1.16 */
     t('(10) P7 page: with the 24 h volume at the deposit (10): offered, and the sentence carries the owner\'s numbers: 1440 a day, no sooner than 60 seconds, $1.16 in any 24 hours',
       P.$('vCreer').disabled === false && P.$('vCadencePourquoi').hidden === true && /^Up to 1440 trades a day\..* no sooner than 60 seconds, and no more than \$1\.16 in any 24 hours\./.test(P.$('vCadence').textContent), P.$('vCadence').textContent);
     await P.clic('vCreer');
     const c = P.envois.length === 1 ? capsDe(P.envois[0].data, 10 + 128) : [];
-    t('(10) P7 page: that explicit fast choice is what is signed (cooldown 60, 1440 a day, volume 10 USDC)', c[5] === 60n && c[2] === 1440n && c[1] === 10000000n && c[6] === 21600n, c.join(','));
-    P.saisir('vcTrade', 30); P.saisir('vcVol', 30); P.saisir('vMontant', 100);
+    t('(10) P7 page: that explicit fast choice is what is signed (cooldown 60, 1440 a day, volume 10 USDC — the deposit, not the 20 typed)', c[5] === 60n && c[2] === 1440n && c[1] === 10000000n && c[6] === 21600n, c.join(','));
+    P.saisir('cap', 30); P.saisir('vol', 30); P.saisir('budget', 100);
     t('(10) R7-5 page: Max per trade 30 on a pool of depth 297.11 USDC: refused, "lower it to $29.71 or less"; 29: offered', P.$('vCreer').disabled === true && /lower it to \$29\.71 or less/.test(P.$('vCadencePourquoi').textContent)
-      && (P.saisir('vcTrade', 29), P.$('vCreer').disabled === false), P.$('vCadencePourquoi').textContent);
-    P.saisir('vcCooldown', ''); const vide = P.$('vCreer').disabled === true;
-    P.saisir('vcCooldown', 59); const bas59 = P.$('vCreer').disabled === true && P.$('vcCooldown').value === '59';
-    t('(10) page: an empty cadence field or 59 s is refused and the field is left as typed (never clamped to 60, never defaulted to the floor)', vide && bas59);
+      && (P.saisir('cap', 29), P.$('vCreer').disabled === false), P.$('vCadencePourquoi').textContent);
+    P.saisir('pace', ''); const vide = P.$('vCreer').disabled === true && P.$('pace').value === '';
+    P.saisir('pace', 0); const zero = P.$('vCreer').disabled === true && P.$('pace').value === '0' && /wait between trades must be between 60 seconds and 7 days/.test(P.$('vCadencePourquoi').textContent);
+    P.saisir('pace', 1); P.saisir('vcInverse', 59); const bas59 = P.$('vCreer').disabled === true && P.$('vcInverse').value === '59';
+    P.saisir('vcInverse', ''); const inverseVide = P.$('vCreer').disabled === true;
+    const n1 = P.envois.length; await P.$('vCreer').onclick();
+    t('(10) page: an empty pace, a pace of 0, 59 s between a buy and a sell or that field empty are refused, the fields are left as typed (never clamped to 60, never defaulted to the floor), and nothing is offered to the wallet', vide && zero && bas59 && inverseVide && P.envois.length === n1);
     P.fin();
   }
   {
-    const P = await page({ ...aucun, poolFee: null }, { coche: ['vRisque'] });
+    const P = await page({ ...aucun, poolFee: null }, { risque: true });
     t('(10) R7-2 page: the pool fee not read: the sentence is computed with, and says, the 1 % ceiling', /The pool fee was not read: computed with the highest fee the vault accepts \(1 %\)\.$/.test(P.$('vCadence').textContent), P.$('vCadence').textContent);
     P.fin();
-    const P2 = await page({ ...aucun, poolLiquidity: null }, { coche: ['vRisque'] });
-    const P3 = await page({ ...aucun, pool: adr(0xbad) }, { coche: ['vRisque'] });
+    const P2 = await page({ ...aucun, poolLiquidity: null }, { risque: true });
+    const P3 = await page({ ...aucun, pool: adr(0xbad) }, { risque: true });
     t('(10) R7-5 page: the depth not read, or read for another pool than this stock\'s: Create is off and says why; the fee of another pool is not used either',
       P2.$('vCreer').disabled === true && /depth could not be read/.test(P2.$('vCadencePourquoi').textContent) && P3.$('vCreer').disabled === true && /highest fee the vault accepts/.test(P3.$('vCadence').textContent));
     P2.fin(); P3.fin();
@@ -537,63 +603,132 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     const VU = V.create2Address(F, V.saltOf(USER, STOCK), ICH);
     const existant = (x = {}) => ({ ok: true, ...brut(), ownerUsdc: '0x' + w(0), allowance: '0x' + w(0), logs: [], indexAjour: true, ...poolBrut, rootAnchor: '0x' + w(-12481),
       state: etatMot({ keeper: MOI, cd: 120, rev: 300, perDay: 720, vol: 20e6, ...x }) });
-    const P = await page(existant(), { coche: ['vRisque'] });
-    t('(10) page, existing vault at 120 s / 300 s / 720 a day: its own cadence is in the fields, the faster-pace tick is on, Save limits is offered',
-      P.$('vcCooldown').value === '120' && P.$('vcInverse').value === '300' && P.$('vcJour').value === '720' && P.$('vcRapide').checked === true && P.$('vLimitesSauver').disabled === false, P.$('vCadencePourquoi').textContent);
-    P.saisir('vcPerte', 5);
+    /* 2026-11-22 — ONE PANEL: the page's grid is also the browser agent's, so an existing vault's limits are no longer WRITTEN into
+     *   fields: they are SAID, read on chain, next to the grid — and the vault KEEPS them until its owner presses Save limits, which
+     *   signs the grid's numbers (said beside, before the press). Its two own settings (slippage, buy-sell wait) do go in their fields. */
+    const P = await page(existant(), { risque: true });
+    const dit = P.$('vLimitesVault').textContent;
+    t('(10) page, existing vault at 120 s / 300 s / 720 a day: its OWN limits are said as read on chain (720 a day, 2 minutes between two trades, 5 minutes between a buy and a sell); the grid is not rewritten; its buy-sell wait is in its field',
+      dit.startsWith('Your vault’s limits now: $5 a trade, $20 in 24 hours, 720 trades a day, stop at a loss of 10 %, at least 2 minutes between two trades and 5 minutes between a buy and a sell, 1 % price slippage.')
+      && P.$('vcInverse').value === '300' && P.$('vcSlip').value === '1' && P.$('pace').value === '60' && P.$('day').value === '4' && P.$('cap').value === '5', dit);
+    t('(10) …and since the grid says something else (4 a day, one trade an hour), the page says the vault KEEPS ITS OWN until Save limits, and what Save limits would write; Start trading on a vault that is trading is off (nothing is re-signed)',
+      /The limits above are different \(\$5 a trade, \$20 in 24 hours, 4 trades a day, stop at a loss of 10 %, at least 60 minutes between two trades and 5 minutes between a buy and a sell, 1 % price slippage\): your vault keeps its own until you press Save limits, under More actions\.$/.test(dit)
+      && P.$('vLimitesSauver').disabled === false && P.v.etat().autoOff === true && P.v.etat().existe === true && P.v.etat().enCours === true && (await P.demarrer()) === false && P.envois.length === 0, dit);
+    P.saisir('loss', 5);
     await P.clic('vLimitesSauver');
     const d = P.envois.length === 1 ? P.envois[0].data : '', c = d ? capsDe(d, 10) : [];
-    t('(10) R7-1 page: Save limits signs setCaps() of round 7 on the vault with the cadence KEPT (120 / 300 / 720), only the stop-loss changed (500)',
-      P.envois.length === 1 && P.envois[0].to === VU && d.startsWith('0x0f27515a') && d.length === 10 + 64 * 7 && c[5] === 120n && c[6] === 300n && c[2] === 720n && c[3] === 500n, d.slice(0, 10) + ' ' + c.join(','));
-    P.saisir('vcTrade', 7);
+    t('(10) R7-1 page: Save limits signs setCaps() of round 7 on the vault with the numbers the page SAID (the grid: one trade an hour — never a floor —, 4 a day, stop 5 %), and the vault\'s own buy-sell wait KEPT (300 s)',
+      P.envois.length === 1 && P.envois[0].to === VU && d.startsWith('0x0f27515a') && d.length === 10 + 64 * 7 && c[5] === 3600n && c[6] === 300n && c[2] === 4n && c[3] === 500n && c[0] === 5000000n && c[1] === 20000000n && c[4] === 100n, d.slice(0, 10) + ' ' + c.join(','));
+    P.saisir('vcInverse', 7200);
     await P.relire();
-    const garde = P.$('vcTrade').value === '7';
-    P.lu.state = etatMot({ keeper: MOI, cd: 900, rev: 900, perDay: 96, vol: 20e6 });
+    const garde = P.$('vcInverse').value === '7200';
+    P.etat.lu = { ...P.etat.lu, state: etatMot({ keeper: MOI, cd: 900, rev: 900, perDay: 96, vol: 20e6 }) };
     await P.relire();
-    t('(10) page: a refresh does not erase what the owner is typing; when the limits CHANGE on chain the fields follow (900 s, 96 a day, Max per trade back to the vault\'s 5)',
-      garde && P.$('vcCooldown').value === '900' && P.$('vcJour').value === '96' && P.$('vcTrade').value === '5', P.$('vcTrade').value + ' ' + P.$('vcCooldown').value);
+    t('(10) page: a refresh does not erase what the owner is typing; when the vault\'s limits CHANGE on chain, what the page says of them follows (15 minutes, 96 a day) and its buy-sell wait field follows (900 s); the grid is never rewritten',
+      garde && P.$('vcInverse').value === '900' && /96 trades a day, stop at a loss of 10 %, at least 15 minutes between two trades and 15 minutes between a buy and a sell/.test(P.$('vLimitesVault').textContent) && P.$('pace').value === '60' && P.$('day').value === '4' && P.$('loss').value === '5', P.$('vLimitesVault').textContent);
+    const meme = await page(existant({ cd: 3600, rev: 21600, perDay: 4 }), { risque: true });
+    t('(10) page: a vault whose limits ARE the grid\'s: its limits are said, and no "different" sentence', /^Your vault’s limits now: .* 1 % price slippage\.$/.test(meme.$('vLimitesVault').textContent) && !/different/.test(meme.$('vLimitesVault').textContent), meme.$('vLimitesVault').textContent);
+    meme.fin();
     P.fin();
-    const P0 = await page(existant(), { coche: ['vRisque'] });
+    const P0 = await page(existant(), { risque: true });
     t('(10) R7-3 page: no flag while the pool price is at the reference', P0.$('vAlerte').hidden === true && P0.$('vAlerte').textContent === '');
     P0.fin();
-    const PA = await page(existant({ twap: -12481 + 600 }), { coche: ['vRisque'] });
+    const PA = await page(existant({ twap: -12481 + 600 }), { risque: true });
     t('(10) R7-3 page: a trading vault whose pool price is 600 ticks from its reference shows the flag in plain words (about 6.2 %, the reference in dollars, Pause, withdrawing always works)',
       PA.$('vAlerte').hidden === false && /about 6\.2 % away from your reference price \(\$348\.3\d\)/.test(PA.$('vAlerte').textContent) && /press Pause: withdrawing always works/.test(PA.$('vAlerte').textContent), PA.$('vAlerte').textContent);
     PA.fin();
-    const PV = await page(existant({ vol: 200e6 }), { coche: ['vRisque'] });
-    t('(10) P7 page: an existing fast vault whose 24 h volume (200) is above its base (100): Save limits is off until the owner lowers it; lowered to 100: offered',
-      PV.$('vLimitesSauver').disabled === true && /24 h volume limit must be at most/.test(PV.$('vCadencePourquoi').textContent) && (PV.saisir('vcVol', 100), PV.$('vLimitesSauver').disabled === false));
+    const PV = await page(existant({ vol: 200e6 }), { risque: true });
+    PV.saisir('pace', 2); PV.saisir('vol', 200);
+    const ditV = PV.$('vDepuis').textContent;
+    await PV.clic('vLimitesSauver');
+    const cV = PV.envois.length === 1 ? capsDe(PV.envois[0].data, 10) : [];
+    t('(10) P7 page: on an existing vault (reference $100), a fast pace typed with a 24 h volume of 200: what Save limits signs holds the volume to the vault\'s reference (100 USDC, never 200), and the page said so before the press',
+      /24 h volume is \$100, your deposit: a pace under one hour needs it\./.test(ditV) && PV.envois.length === 1 && cV[1] === 100000000n && cV[5] === 120n, ditV + ' | ' + cV.join(','));
     PV.fin();
   }
   const pgCode = pg.replace(/\/\*[\s\S]*?\*\//g, '');
-  /* 2026-11-22 (Phil: no second form): the vault follows step 3, says the two contract rules it applied, stops following at a real keystroke;
-   *   "Set it up" chains create -> deposit -> start and stops, nothing more sent, at the first step whose result is not read back */
+  /* 2026-11-22 — ONE PANEL (owner: "one panel that does all the auto trade"): (11a) the page's ONE grid is what the vault signs, with the
+   *   two contract rules applied and said; (11b) the page's ONE "Start trading" runs the vault's chain create -> deposit -> start: each
+   *   step only after the vault was READ BACK and accepted, the chain STOPS at the first step not done, with its reason, nothing more sent */
   {
-    const P = await page(aucun, { champs: { pace: 5, budget: 10, cap: 3, day: 200, vol: 20, loss: 30 }, coche: ['vRisque'] });
+    const P = await page(aucun, { champs: { pace: 5, budget: 10, cap: 3, day: 200, vol: 20, loss: 30 }, risque: true });
     const f = (id) => P.$(id).value;
-    t('(11) the vault fields follow step 3: per trade 3, 200 a day, 5 min -> 300 s with the faster-pace tick, the deposit = the budget (10)',
-      f('vcTrade') === '3' && f('vcJour') === '200' && f('vcCooldown') === '300' && P.$('vcRapide').checked === true && f('vMontant') === '10' && f('vcInverse') === '21600', JSON.stringify(['vcTrade', 'vcJour', 'vcCooldown', 'vMontant', 'vcInverse'].map(f)));
-    t('(11) the two contract rules are applied AND said: stop 30 % -> 20 %, a 5-minute pace -> 24 h volume 10 (the deposit), not 20',
-      f('vcPerte') === '20' && f('vcVol') === '10' && /20 %, the most a vault allows/.test(P.$('vDepuis').textContent) && /24 h volume is \$10, your deposit/.test(P.$('vDepuis').textContent) && P.$('vCreer').disabled === false, P.$('vDepuis').textContent + ' | ' + P.$('vCadencePourquoi').textContent);
+    t('(11a) the grid is read, never rewritten: the page\'s fields stay as the owner typed them (30 %, 20 USDC, 5 minutes)', f('loss') === '30' && f('vol') === '20' && f('pace') === '5' && f('cap') === '3' && f('day') === '200' && f('budget') === '10' && f('vcInverse') === '21600');
+    t('(11a) the two contract rules are applied AND said: stop 30 % -> 20 %, a 5-minute pace -> 24 h volume 10 (the deposit), not 20',
+      /20 %, the most a vault allows/.test(P.$('vDepuis').textContent) && /24 h volume is \$10, your deposit/.test(P.$('vDepuis').textContent) && P.$('vDepuis').textContent.startsWith(V.COPY.fromAbove) && P.$('vCreer').disabled === false && P.$('vRapideDit').hidden === false, P.$('vDepuis').textContent + ' | ' + P.$('vCadencePourquoi').textContent);
     P.saisir('pace', 30);
-    t('(11) a change in step 3 is followed at once (30 min -> 1800 s)', f('vcCooldown') === '1800');
-    for (const g of P.$('vcTrade').l.input || []) g({ isTrusted: true });
-    P.saisir('pace', 10);
-    t('(11) after a REAL keystroke in the vault fields, step 3 is no longer copied, and the page says so', f('vcCooldown') === '1800' && /keeps its own limits/.test(P.$('vDepuis').textContent));
-    const n0 = P.envois.length; await P.clic('vAuto');
-    t('(11) Set it up on no vault: ONE transaction (create, to the factory); the vault is not read back as created here, so it stops with why and sends nothing more',
-      P.envois.length === n0 + 1 && P.envois[n0].to === F && P.envois[n0].data.startsWith('0xe689b05c') && /not read after its creation/.test(P.$('vEtat').textContent), P.$('vEtat').textContent);
+    const n0 = P.envois.length; const lance = await P.demarrer();
+    const c = P.envois.length === n0 + 1 ? capsDe(P.envois[n0].data, 10 + 128) : [];
+    t('(11a) ONE grid feeds the vault: what Start trading offers to the wallet is create() with the GRID\'s numbers — 3 USDC a trade, 200 a day, the pace just typed (30 min -> 1800 s), stop 20 %, volume 10 — and 21600 s between a buy and a sell',
+      lance === true && c[0] === 3000000n && c[1] === 10000000n && c[2] === 200n && c[3] === 2000n && c[4] === 100n && c[5] === 1800n && c[6] === 21600n
+      && P.envois[n0].data === V.calldata.create(STOCK, TS, V.capsFromPanel({ budget: 10, perTrade: 3, tradesPerDay: 200, volume24h: 20, stopLossPct: 30, paceMin: 30, slippagePct: 1, reverseDelay: 21600, refUsdc: 10000000n }).caps), c.join(','));
+    t('(11b) Start trading on no vault: ONE transaction (create, to the factory); the vault is not read back as created here, so the chain STOPS with why and sends nothing more (no deposit, no start)',
+      P.envois.length === n0 + 1 && P.envois[n0].to === F && P.envois[n0].data.startsWith('0xe689b05c') && /^Not done: the vault was not read after its creation/.test(P.$('vEtat').textContent), P.$('vEtat').textContent);
     P.fin();
   }
   {
-    const P = await page(aucun, { coche: [] });
-    t('(11) Set it up is off until the risk box is ticked', P.$('vAuto').disabled === true);
+    const P = await page(aucun, { risque: false });
+    const off = P.v.etat().autoOff === true && P.$('vCreer').disabled === true;
+    const n0 = P.envois.length; await P.v.lancer();
+    t('(11b) Start trading is off until the ONE risk box is ticked — and the chain called directly without it sends nothing and says to tick it', off && P.envois.length === n0 && /^Not done: tick the box first/.test(P.$('vEtat').textContent), P.$('vEtat').textContent);
+    P.cocher(true);
+    t('(11b) ticking the box (the page repaints the vault) offers Start trading and Create; the page\'s own buttons are repainted after each paint of the vault', P.v.etat().autoOff === false && P.$('vCreer').disabled === false && P.peints() >= 2);
     P.fin();
+  }
+  {
+    /* the whole chain, on a chain that answers: after create the vault exists, empty and idle; after the deposit it holds the budget */
+    const VU = V.create2Address(F, V.saltOf(USER, STOCK), ICH);
+    const vide = (x = {}) => ({ ok: true, ...brut(), ownerUsdc: '0x' + w(1000e6), allowance: '0x' + w(0), logs: [], indexAjour: true, ...poolBrut, rootAnchor: '0x' + w(0),
+      state: etatMot({ status: 0, base: 0, usdc: 0, stock: 0, value: 0, anchored: 0, anchor: 0, ...x }) });
+    const selDe = (e) => e.data.slice(0, 10);
+    const suite = (apresCreation, apresDepot) => (tx, etat) => { if (tx.to === F) etat.lu = apresCreation; else if (selDe(tx) === V.SEL.deposit) etat.lu = apresDepot; };
+    const P = await page(aucun, { risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, base: 0 })) });
+    const fait = await P.demarrer();
+    const e = P.envois;
+    t('(11b) Start trading, whole chain: FOUR transactions in order — create (factory), USDC approval of exactly the budget (to USDC, for the vault), deposit of the budget (vault), start (vault) — each one a separate request to the owner\'s wallet',
+      fait === true && e.length === 4 && e[0].to === F && selDe(e[0]) === V.SEL.create && e[1].to === V.USDC_VAULT && e[1].data === V.calldata.approve(VU, 10000000n) && e[2].to === VU && e[2].data === V.calldata.deposit(10000000n)
+      && e[3].to === VU && e[3].data === V.calldata.start() && e.every((x) => x.from === USER && x.value === '0x0'), e.map((x) => x.to.slice(0, 8) + ':' + selDe(x)).join(' '));
+    P.fin();
+    /* stops at the deposit: the owner's wallet holds less USDC than the budget */
+    const P2 = await page(aucun, { risque: true, surEnvoi: suite({ ...vide(), ownerUsdc: '0x' + w(3e6) }, vide()) });
+    await P2.demarrer();
+    t('(11b) the chain STOPS at the deposit when the owner holds less USDC than the budget: one transaction (create), no approval, no deposit, no start, and the reason stays on the status line',
+      P2.envois.length === 1 && P2.envois[0].to === F && /^Not done: your wallet holds less USDC than that/.test(P2.$('vEtat').textContent), P2.$('vEtat').textContent);
+    P2.fin();
+    /* stops at the start: the pool's 6-hour price is not read after the deposit (the start() guard), then: the outside reference too far (P1) */
+    const P3 = await page(aucun, { risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, longPriced: 0 })) });
+    await P3.demarrer();
+    t('(11b) the chain STOPS before start when the vault\'s own start check fails (the pool\'s 6-hour price not read): create, approval, deposit — and NO start; the reason is said',
+      P3.envois.length === 3 && !P3.envois.some((x) => x.data === V.calldata.start()) && /^Not done: the pool's 6-hour price cannot be read right now/.test(P3.$('vEtat').textContent), P3.$('vEtat').textContent);
+    P3.fin();
+    const P4 = await page(aucun, { risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, long: -12481 + 600 })) });
+    await P4.demarrer();
+    t('(11b) the chain STOPS before start when the pool\'s price is too far from the outside reference (P1): NO start is offered to the wallet; the reason is said',
+      P4.envois.length === 3 && !P4.envois.some((x) => x.data === V.calldata.start()) && /^Not done: the pool's price .* away from the outside reference/.test(P4.$('vEtat').textContent), P4.$('vEtat').textContent);
+    P4.fin();
+    /* stops at the creation: after create(), the address answers a vault that is NOT the factory's (P4) */
+    const P5 = await page(aucun, { risque: true, surEnvoi: suite({ ...vide(), ...brut({ FACTORY: '0x' + wa(adr(0xbad)) }) }, vide()) });
+    await P5.demarrer();
+    t('(11b) the chain STOPS after the creation when the vault read back is not accepted (P4: not made by the app\'s factory): no USDC approval, no deposit — nothing more is sent',
+      P5.envois.length === 1 && /^Not done: the vault was not read after its creation/.test(P5.$('vEtat').textContent) && P5.v.etat().autoOff === true, P5.$('vEtat').textContent);
+    P5.fin();
+    /* a vault that exists, funded and idle: Start trading signs the start alone — with ITS OWN limits (nothing is re-created, nothing deposited) */
+    const P6 = await page(vide({ usdc: 10e6 }), { risque: true });
+    await P6.demarrer();
+    t('(11b) on a vault that exists, is funded and is not trading, Start trading signs ONE transaction: start (no second create, no second deposit)', P6.envois.length === 1 && P6.envois[0].to === VU && P6.envois[0].data === V.calldata.start());
+    P6.fin();
   }
   t('(11) the deposit runs only on a vault accepted by P4 and read (never USDC to the predicted address before its code exists)', /if \(!\(st\.p4 && st\.p4\.ok && st\.s\)\) throw new Error\('your vault is not read yet: nothing sent'\);/.test(pgCode));
-  t('(10) R7-1 page source: no caps are ever built from LIMITS.MIN_COOLDOWN / MIN_REVERSE_DELAY, and the cadence is read from its own fields', !/LIMITS\.MIN_(COOLDOWN|REVERSE_DELAY)/.test(pgCode) && /cooldown: v\('vcCooldown'\), reverseDelay: v\('vcInverse'\)/.test(pgCode)
+  t('(11) the chain is the SAME checks as before the one panel, in the same order: P4 read back after create, P4 before the deposit, checkStart then P1 before start', (() => {
+    const a = pgCode.indexOf('const lancer = () => action(async () => {'), b = pgCode.indexOf("$('vLimitesSauver').onclick"), c = pgCode.slice(a, b);
+    const ordre = ["if (!risque()) throw", "if (st.p4 && st.p4.none) { await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault'); await lire(); }", "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation",
+      'if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }', "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after the deposit", 'if (st.s.status === 1) return;',
+      'const g = checkStart(st.s, st.root);', 'if (!g.ok) throw new Error(g.why);', 'if (!(st.p1 && st.p1.ok)) throw new Error(', "await signer(st.p4.vault, calldata.start(), 'Start');"].map((x) => c.indexOf(x));
+    return a > 0 && b > a && ordre.every((v, i) => v >= 0 && (i === 0 || v > ordre[i - 1])); })());
+  t('(10) R7-1 page source: no caps are ever built from LIMITS.MIN_COOLDOWN / MIN_REVERSE_DELAY (page and capsFromPanel), and the pace is read from the fields as typed', !/LIMITS\.MIN_(COOLDOWN|REVERSE_DELAY)/.test(pgCode)
+    && /paceMin: champ\('pace'\),\s*slippagePct: champ\('vcSlip'\), reverseDelay: champ\('vcInverse'\)/.test(pgCode) && (() => { const s = lire('agent-vault.js'); const x = s.slice(s.indexOf('export function capsFromPanel('), s.indexOf('/** the seven limits in plain words')); return x.length > 200 && !/LIMITS\.MIN_|Math\.max\(/.test(x) && /const cooldown = Number\.isFinite\(p\) \? Math\.round\(p\) \* 60 : NaN;/.test(x); })()
     && /calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/.test(pgCode) && /calldata\.setCaps\(capsASigner\(\)\)/.test(pgCode) && (pgCode.match(/calldata\.(create|setCaps)\(/g) || []).length === 3
-    && (pgCode.match(/calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/g) || []).length === 2 /* Create, and the one-button Set it up */);
+    && (pgCode.match(/calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/g) || []).length === 2 /* Create, and the page's one Start trading */);
   { const vis = html.slice(html.indexOf('id="vault"'), html.indexOf('Its decisions')).replace(/<[^>]*>/g, ' ') + JSON.stringify(V.COPY) + V.cadenceSentence(p25) + V.cadenceSentence(p23) + ck(rapide).why.join(' ') + ck({ ...lent, cooldown: 59, perTradeUsdc: 30000000n }, { depthUsdc: 1n }).why.join(' ');
     t('(10) no "keeper", "cooldown", "V7", "R7-", "TWAP", "anchor" or "real" in what the visitor reads (the card, the copy, the cadence sentences and refusals)', !/keeper|cooldown|\bV7\b|R7-|twap|anchor|\breal\b/i.test(vis), (vis.match(/.{0,30}(keeper|cooldown|\bV7\b|R7-|twap|anchor|\breal\b).{0,20}/i) || [''])[0]); }
 

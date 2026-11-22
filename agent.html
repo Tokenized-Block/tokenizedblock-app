@@ -67,7 +67,19 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
 .faits{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:6px 0 0}
 .faits div{background:var(--carte2);border:1px solid var(--ligne);border-radius:12px;padding:10px 12px;font-size:13px}
 .faits b{color:var(--accent)}
-@media (max-width:620px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{align-items:flex-start}.face{width:66px;height:72px}}
+/* 2026-11-22: ONE panel ("Trade automatically"): its zones, the two places it can run, the folded parts */
+.zone{padding:12px 0 4px;border-top:1px solid var(--ligne)}
+.zone:first-of-type{border-top:0;padding-top:0}
+.zone h3{font-size:.8rem;margin:0 0 8px;color:var(--doux);text-transform:uppercase;letter-spacing:.06em}
+.modes label.case{padding:10px 12px;border:1px solid var(--ligne);border-radius:12px;background:var(--carte2);cursor:pointer}
+.qui{display:block;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin:8px 0 0}
+details>summary{cursor:pointer;color:var(--doux);font-size:13px;margin:8px 0 4px}
+/* what is folded has no box at all (the guide tour lights only what has one: it never points at a folded button) */
+details:not([open])>:not(summary){display:none}
+details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0}
+details.carte[open]>summary{margin-bottom:10px}
+#start{font-size:1.05rem;padding:13px 22px}
+@media (max-width:620px){.limites{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{align-items:flex-start}.face{width:66px;height:72px}}
 </style>
 </head>
 <body>
@@ -116,38 +128,20 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
     <div class="stat"><small>Trades today</small><b id="vTrades">—</b></div>
   </div>
 
-  <div class="carte">
-    <h2>How it works</h2>
-    <!-- 2026-11-22 (owner: "the text is no longer right after the updates"): every sentence below is pinned to its code fact by
-         test-agent-page-20261121.mjs ("How it works" block) — change the code, the test names the sentence to change. -->
-    <div class="faits" id="faits">
-      <div id="hwDecision"><b>Your pace.</b> While it runs and this page is open, its brain decides once per interval you set, from 1 minute to 1 hour: buy, sell or wait. Now: <span id="paceNow">one decision an hour</span>. A block's agent decides with its block's brain; a stock agent has a brain of its own.</div>
-      <div id="hwPerimetre"><b>What it trades.</b> A stock agent trades only its stock. A block's agent trades the tokenized stocks the Market can buy at that moment, and the blocks the Market has a Buy for. Some stocks are buyable only while the US stock market is open.</div>
-      <div id="hwSortie"><b>When it sells.</b> A position goes back to USDC when it is up 3 %, down 3 %, or held 24 hours. Its brain can also decide to sell.</div>
-      <div id="hwTblock"><b>Gains to TBLOCK.</b> Half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.</div>
-      <div id="hwLimites"><b>Your limits first.</b> Max per trade, trades a day, 24 h volume, a maximum round-trip cost for a buy, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.</div>
-      <div id="hwWallet"><b>Its own wallet.</b> Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key to keep a copy.</div>
-      <div id="hwJournal"><b>Its decisions, kept.</b> Each decision and trade is kept in this browser, with why, and shown again when you come back. Once funded, it is listed on the public Autonomous dashboard, unless you untick that below.</div>
-      <div id="hwStop"><b>Yours to stop.</b> Stop halts it. Withdraw sends everything it holds back to the wallet that funded it. It also stops by itself at your loss limit, or on an error (a network failure is tried again instead).</div>
+  <!-- 2026-11-22 (owner: "you propose 2 screens, the users and I are lost about what to do; make it simpler, one panel that does all the
+       auto trade; put 'How it works' at the bottom"). ONE card: connect, ONE grid of limits, where it runs (this browser, or 24/7 in the
+       owner's own vault — offered only where agent-page.js monterModes can mount it), ONE risk box, ONE Start trading button that runs
+       the whole chain of the chosen mode (each wallet signature still asked one by one, each step checked before the next), then
+       Stop / Pause and Withdraw. The rest is folded under "More actions". -->
+  <div class="carte" id="panneau">
+    <h2>Trade automatically</h2>
+    <div class="zone" id="etape1">
+      <button type="button" id="connect">Connect my wallet</button>
+      <p class="note" id="liveState">Not connected.</p>
     </div>
-    <p class="note danger" id="hwRisque">It trades with your money, and you can lose it. The agent's key is made and kept only in this browser — clearing this site's data erases it (Show its key to keep a copy). It trades only while this page is open.</p>
-  </div>
 
-  <div class="carte" id="etape1">
-    <h2><span class="num"><span>1</span></span>Your wallet</h2>
-    <button type="button" id="connect">Connect my wallet</button>
-    <p class="note" id="liveState">Not connected.</p>
-  </div>
-
-  <div class="carte" id="etape2">
-    <h2><span class="num"><span>2</span></span>Its wallet</h2>
-    <label class="case"><input type="checkbox" id="risk"> <span>I understand: it trades with my money, which can be lost, the key lives only in this browser.</span></label>
-    <button type="button" id="create">Create its wallet (in this browser)</button>
-    <p class="note" id="wallet">No agent wallet for this in this browser yet.</p>
-  </div>
-
-  <div class="carte" id="etape3">
-    <h2><span class="num"><span>3</span></span>Fund it and set its limits</h2>
+    <div class="zone" id="etape3">
+      <h3>Its limits</h3>
     <div class="limites">
       <label>Budget (USDC)<input type="number" id="budget" min="1" max="100" step="1" value="10"></label>
       <label>Max per trade (USDC)<input type="number" id="cap" min="1" max="100" step="1" value="5"></label>
@@ -159,26 +153,40 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
       <label>Max round-trip cost to buy (%)<input type="number" id="cost" min="0.01" max="5" step="0.01" value="1"></label>
     </div>
     <p class="note" id="paceNote">Pace: from 1 minute to 60 minutes between two decisions; a decision is often “wait”. A faster pace can mean more trades, and each trade pays the pool’s cost. The agent does not buy a stock when buying then selling $10 of it on its pool costs more than your maximum (the Market measures it); 1 % is a starting proposal, not a tested optimum.</p>
-    <button type="button" id="fund">Fund it — one signature</button>
-    <p class="note">Your wallet signs ONE funding transaction (USDC + a little ETH for gas). After it, the agent signs its own trades, never beyond these limits.</p>
-  </div>
+      <!-- the two settings only the 24/7 vault has (shown in that mode only); every other limit of the vault is the grid above -->
+      <details id="vReglages" hidden>
+        <summary>Advanced (24/7 vault)</summary>
+        <div class="limites" id="vCaps">
+          <label>Price slippage allowed (%)<input type="number" id="vcSlip" min="0.1" max="3" step="0.1" value="1"></label>
+          <label>Seconds between a buy and a sell<input type="number" id="vcInverse" min="60" max="604800" step="1" value="21600"></label>
+        </div>
+      </details>
+    </div>
 
-  <div class="carte" id="etape4">
-    <h2><span class="num"><span>4</span></span>Autonomy</h2>
-    <button type="button" class="prim" id="start">Start — let it trade alone</button>
-    <button type="button" class="stop" id="stop">Stop</button>
-    <button type="button" id="withdraw">Withdraw all to my wallet</button>
-    <button type="button" id="export">Show its key</button>
-    <p class="note" id="state">Stopped.</p>
-  </div>
+    <div class="zone" id="etape2">
+      <h3>Where it runs</h3>
+      <!-- the choice shows only when the 24/7 vault can be mounted for this stock (agent-page.js monterModes); remembered per stock -->
+      <div class="modes" id="modeChoix" hidden>
+        <label class="case"><input type="radio" name="mode" id="modeNav" value="browser" checked> <span><b>While this page is open</b> — an agent wallet made in this browser</span></label>
+        <label class="case"><input type="radio" name="mode" id="modeVault" value="vault"> <span><b>24/7, even when this page is closed</b> — your own vault on Base</span></label>
+      </div>
+      <p class="note" id="modeNote">It runs while this page is open, from an agent wallet made in this browser.</p>
+      <p class="note" id="wallet">No agent wallet for this in this browser yet.</p>
 
-  <!-- 2026-11-22: the 24/7 vault mode. Stays hidden unless agent-vault-deploiement.js records the factory AND this stock is admitted
-       (agent-vault-page.js fills it; every text comes from agent-vault.js COPY). -->
-  <div class="carte" id="vault" hidden>
-    <h2 id="vTitre">Keep trading when this page is closed</h2>
+      <!-- 2026-11-22: the 24/7 mode's own area. Hidden unless that mode is chosen (agent-vault-page.js fills it; every text comes from
+           agent-vault.js COPY). The loss sentence and the pace sentence are in view; the price alert and the restart warning show when
+           they apply; the rest is folded. -->
+      <div id="vault" hidden>
     <p class="note" id="vIntro" style="margin-top:0"></p>
     <p class="note" id="vServeur"></p>
-    <p class="note"><b id="vEtat">Reading your vault…</b></p>
+    <p class="note danger"><b id="vPerte"></b></p>
+    <p class="note" id="vCadence"></p>
+    <p class="note" id="vRapideDit" hidden></p>
+    <p class="note" id="vDepuis"></p>
+    <p class="note danger" id="vCadencePourquoi" hidden></p>
+    <p class="note danger" id="vAlerte" hidden></p>
+    <p class="note danger" id="vRestart" hidden></p>
+    <p class="note" id="vProprio"></p>
     <div class="stats" id="vStats">
       <div class="stat"><small>Vault value</small><b id="vVal">—</b></div>
       <div class="stat"><small>Status</small><b id="vStatut">—</b></div>
@@ -186,51 +194,58 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
       <div class="stat"><small>Trades today</small><b id="vJour">—</b></div>
     </div>
     <p class="note" id="vAdresse"></p>
-    <p class="note" id="vDepuis"></p>
-    <details id="vReglages">
-    <summary>Its limits (the same as above unless you change them here)</summary>
-    <div class="limites" id="vCaps">
-      <label>Max per trade (USDC)<input type="number" id="vcTrade" min="1" max="1000" step="1" value="5"></label>
-      <label>24 h volume (USDC)<input type="number" id="vcVol" min="1" max="10000" step="1" value="20"></label>
-      <label>Trades a day<input type="number" id="vcJour" min="1" max="1440" step="1" value="4"></label>
-      <label>Stop at a loss of (%)<input type="number" id="vcPerte" min="1" max="20" step="1" value="10"></label>
-      <label>Price slippage allowed (%)<input type="number" id="vcSlip" min="0.1" max="3" step="0.1" value="1"></label>
-      <label>Seconds between trades<input type="number" id="vcCooldown" min="60" max="604800" step="1" value="3600"></label>
-      <label>Seconds between a buy and a sell<input type="number" id="vcInverse" min="60" max="604800" step="1" value="21600"></label>
-    </div>
-    <p class="note danger"><b id="vPerte"></b></p>
-    <p class="note" id="vLimites"></p>
-    <p class="note" id="vCadenceDefaut"></p>
-    <label class="case"><input type="checkbox" id="vcRapide"> <span id="vcRapideTxt">Allow a faster pace (less than one hour between trades)</span></label>
-    <p class="note" id="vCadence"></p>
-    </details>
-    <p class="note danger" id="vCadencePourquoi" hidden></p>
-    <p class="note danger" id="vAlerte" hidden></p>
-    <ul class="note" id="vNonCouvert"></ul>
-    <p class="note" id="vProprio"></p>
-    <label class="case"><input type="checkbox" id="vRisque"> <span id="vRisqueTxt">I understand: I can lose up to my stop-loss plus about one trade; only I can withdraw.</span></label>
-    <button type="button" class="prim" id="vAuto">Set it up: create, deposit, start</button>
-    <p class="note" id="vAutoNote"></p>
-    <div>
-      <button type="button" id="vCreer">Create my vault</button>
-      <label class="case" style="display:inline-flex">Deposit (USDC) <input type="number" id="vMontant" min="1" max="10000" step="1" value="10" style="width:90px"></label>
-      <button type="button" id="vDeposer">Deposit</button>
-      <button type="button" id="vLimitesSauver">Save limits</button>
-    </div>
-    <p class="note" id="vRatchet"></p>
-    <div>
-      <button type="button" class="prim" id="vStart">Start</button>
-      <button type="button" class="stop" id="vPause">Pause</button>
-    </div>
+    <p class="note" id="vLimitesVault"></p>
     <p class="note" id="vStartPourquoi"></p>
-    <p class="note danger" id="vRestart" hidden></p>
-    <div>
-      <button type="button" id="vRetirerUsdc">Withdraw USDC</button>
-      <button type="button" id="vRetirerStock">Withdraw stock</button>
-      <button type="button" class="stop" id="vRetirerTout">Withdraw all</button>
-    </div>
-    <p class="note" id="vRetraitNote"></p>
+    <details id="vNotes">
+      <summary>What your limits cover, and what they do not</summary>
+      <p class="note" id="vLimites"></p>
+      <p class="note" id="vCadenceDefaut"></p>
+      <ul class="note" id="vNonCouvert"></ul>
+    </details>
     <div id="vSession"></div>
+      </div>
+    </div>
+
+    <div class="zone" id="etape4">
+      <!-- ONE risk box: its sentence is the chosen mode's (agent-page.js rendre); changing the mode unticks it -->
+      <label class="case"><input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser.</span></label>
+      <button type="button" class="prim" id="start">Start trading</button>
+      <p class="note" id="startNote">Start trading makes its wallet in this browser if there is none, asks your wallet for ONE funding transaction (your budget in USDC + a little ETH for gas), then lets it trade alone, never beyond these limits. Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.</p>
+      <p class="note" id="state">Stopped.</p>
+      <p class="note" id="vEtatLigne" hidden><b id="vEtat">Reading your vault…</b></p>
+      <!-- Stop / Pause and Withdraw all: in view whenever there is something to stop or to withdraw, in either mode -->
+      <div id="actionsNav" hidden>
+        <small class="qui" id="actionsNavNom" hidden>The agent wallet in this browser</small>
+        <button type="button" class="stop" id="stop">Stop</button>
+        <button type="button" id="withdraw">Withdraw all to my wallet</button>
+      </div>
+      <div id="actionsVault" hidden>
+        <small class="qui" id="actionsVaultNom" hidden>Your 24/7 vault</small>
+        <button type="button" class="stop" id="vPause">Pause</button>
+        <button type="button" id="vRetirerTout">Withdraw all to my wallet</button>
+      </div>
+      <details id="plus">
+        <summary>More actions</summary>
+        <div id="plusNav">
+          <button type="button" id="fund">Fund it up to my budget — one signature</button>
+          <button type="button" id="export">Show its key</button>
+        </div>
+        <div id="plusVault" hidden>
+          <div>
+            <button type="button" id="vCreer">Create my vault</button>
+            <button type="button" id="vDeposer">Deposit my budget</button>
+            <button type="button" id="vLimitesSauver">Save limits</button>
+            <button type="button" id="vStart">Start</button>
+          </div>
+          <p class="note" id="vRatchet"></p>
+          <div>
+            <button type="button" id="vRetirerUsdc">Withdraw USDC only</button>
+            <button type="button" id="vRetirerStock">Withdraw stock only</button>
+          </div>
+          <p class="note" id="vRetraitNote"></p>
+        </div>
+      </details>
+    </div>
   </div>
 
   <div class="carte">
@@ -239,6 +254,25 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
     <label class="case" style="margin-top:12px"><input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard</span></label>
     <p class="note" style="margin-top:0">Once funded, this agent is listed on the public <a href="/autonomous-dashboard.html">Autonomous dashboard</a>: its wallet address, what it trades, its decisions and its trades. It shows there as trading while this page is open, and as away once it is closed. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.</p>
   </div>
+
+  <!-- 2026-11-22 (owner: "put 'How it works' at the bottom"): folded, after "Its decisions"; agent-page.js opens it on the picker (no
+       stock or block chosen yet), where it is what the guide tour lights. It describes the agent that runs in this browser. -->
+  <details class="carte" id="commentCaMarche">
+    <summary>How it works</summary>
+    <!-- 2026-11-22 (owner: "the text is no longer right after the updates"): every sentence below is pinned to its code fact by
+         test-agent-page-20261121.mjs ("How it works" block) — change the code, the test names the sentence to change. -->
+    <div class="faits" id="faits">
+      <div id="hwDecision"><b>Your pace.</b> While it runs and this page is open, its brain decides once per interval you set, from 1 minute to 1 hour: buy, sell or wait. Now: <span id="paceNow">one decision an hour</span>. A block's agent decides with its block's brain; a stock agent has a brain of its own.</div>
+      <div id="hwPerimetre"><b>What it trades.</b> A stock agent trades only its stock. A block's agent trades the tokenized stocks the Market can buy at that moment, and the blocks the Market has a Buy for. Some stocks are buyable only while the US stock market is open.</div>
+      <div id="hwSortie"><b>When it sells.</b> A position goes back to USDC when it is up 3 %, down 3 %, or held 24 hours. Its brain can also decide to sell.</div>
+      <div id="hwTblock"><b>Gains to TBLOCK.</b> Half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.</div>
+      <div id="hwLimites"><b>Your limits first.</b> Max per trade, trades a day, 24 h volume, a maximum round-trip cost for a buy, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.</div>
+      <div id="hwWallet"><b>Its own wallet.</b> Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key, under More actions, to keep a copy.</div>
+      <div id="hwJournal"><b>Its decisions, kept.</b> Each decision and trade is kept in this browser, with why, and shown again when you come back. Once funded, it is listed on the public Autonomous dashboard, unless you untick that under Its decisions.</div>
+      <div id="hwStop"><b>Yours to stop.</b> Stop halts it. Withdraw sends everything it holds back to the wallet that funded it. It also stops by itself at your loss limit, or on an error (a network failure is tried again instead).</div>
+    </div>
+    <p class="note danger" id="hwRisque">It trades with your money, and you can lose it. The agent's key is made and kept only in this browser — clearing this site's data erases it (Show its key, under More actions, to keep a copy). It trades only while this page is open.</p>
+  </details>
 </main>
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module" src="agent-page.js"></script>

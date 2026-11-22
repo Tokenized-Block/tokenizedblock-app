@@ -376,6 +376,50 @@ export function checkCadence({ caps, baseUsdc = 0n, depthUsdc = null, fastAllowe
   return { ok: why.length === 0, why, fast };
 }
 /**
+ * 2026-11-22 (owner: "one panel that does all the auto trade"): the vault's limits come from THE PAGE'S ONE GRID (budget, max per trade,
+ *   trades a day, 24 h volume, stop %, one decision every N minutes) plus its two own settings (slippage %, seconds between a buy and a
+ *   sell). Pure. Every value is taken AS TYPED (an empty or non-numeric field gives NaN, which checkCadence refuses: nothing is clamped
+ *   to a contract floor), except the two contract rules, which are applied AND SAID (`said`, COPY.fromAboveStop / fromAboveVolume):
+ *   - the stop-loss is at most 20 % (LIMITS.MAX_STOP_LOSS_BPS);
+ *   - at a pace under one trade an hour, the 24 h volume is at most what the loss limit is counted from (`refUsdc`, raw USDC: the
+ *     vault's own reference, or the budget about to be deposited). That pace is the owner's explicit choice: the pace field itself.
+ * -> { caps (null when an amount is not a number), deposit (raw USDC, null when the budget is not a positive number), fast, said }
+ */
+export function capsFromPanel({ budget, perTrade, tradesPerDay, volume24h, stopLossPct, paceMin, slippagePct, reverseDelay, refUsdc = 0n } = {}) {
+  const usdc = (x) => (Number.isFinite(x) && x >= 0 && x <= 1e12 ? BigInt(Math.round(x)) * 1000000n : null);
+  const per = usdc(Number(perTrade)), b = Number(budget);
+  let vol = usdc(Number(volume24h));
+  const deposit = Number.isFinite(b) && b > 0 ? usdc(b) : null;
+  if (per === null || vol === null) return { caps: null, deposit, fast: false, said: [] };
+  const said = [], p = Number(paceMin);
+  const cooldown = Number.isFinite(p) ? Math.round(p) * 60 : NaN;
+  const fast = Number.isFinite(cooldown) && cooldown < CADENCE_DEFAULT.cooldown;
+  let stop = Number(stopLossPct);
+  if (Number.isFinite(stop) && stop * 100 > LIMITS.MAX_STOP_LOSS_BPS) { stop = LIMITS.MAX_STOP_LOSS_BPS / 100; said.push(COPY.fromAboveStop); }
+  let ref = 0n; try { ref = BigInt(refUsdc || 0); } catch (_) { ref = 0n; }
+  if (fast && ref > 0n && vol > ref) {
+    vol = ref;
+    const d = Number(ref) / 1e6;
+    said.push(COPY.fromAboveVolume.replace('{usd}', Number.isInteger(d) ? String(d) : d.toFixed(2)));
+  }
+  return { caps: { perTradeUsdc: per, volume24hUsdc: vol, tradesPerDay: Number(tradesPerDay), stopLossBps: Math.round(stop * 100), slippageBps: Math.round(Number(slippagePct) * 100), cooldown, reverseDelay: Number(reverseDelay) },
+    deposit, fast, said };
+}
+/** the seven limits in plain words (a vault's own, read on chain, or the ones the page would sign) */
+export function capsSentence(c) {
+  const d = (raw) => { const x = Number(BigInt(raw)) / 1e6; return '$' + (Number.isInteger(x) ? String(x) : x.toFixed(2)); };
+  const n = Number(c.tradesPerDay);
+  return d(c.perTradeUsdc) + ' a trade, ' + d(c.volume24hUsdc) + ' in 24 hours, ' + n + ' trade' + (n === 1 ? '' : 's') + ' a day, stop at a loss of ' + Number(c.stopLossBps) / 100
+    + ' %, at least ' + duree(c.cooldown) + ' between two trades and ' + duree(c.reverseDelay) + ' between a buy and a sell, ' + Number(c.slippageBps) / 100 + ' % price slippage';
+}
+/** are two sets of limits the same seven numbers? */
+export function sameCaps(a, b) {
+  try {
+    return BigInt(a.perTradeUsdc) === BigInt(b.perTradeUsdc) && BigInt(a.volume24hUsdc) === BigInt(b.volume24hUsdc)
+      && ['tradesPerDay', 'stopLossBps', 'slippageBps', 'cooldown', 'reverseDelay'].every((k) => Number(a[k]) === Number(b[k]));
+  } catch (_) { return false; }
+}
+/**
  * R7-3: a Running vault whose pool price sits far from its anchor. REVIEW7's edge attack needs the pool held about 10 % off the anchor
  *   for about 6 h before it can trade at the worst edge; this flags it half way. -> { alert, ticks (the larger measured distance, or null) }
  */
@@ -478,14 +522,20 @@ export const COPY = Object.freeze({
   ]),
   /* ROUND 7 (SPEC P7; REVIEW7 R7-1, R7-3) */
   cadenceDefault: 'Its pace is the one you chose above. A pace faster than one trade an hour is allowed only with a 24 h volume limit no larger than your deposit.',
-  /* 2026-11-22 (Phil: no second form to fill): the vault takes the limits of step 3 until the owner changes one here */
+  /* 2026-11-22 (Phil: "one panel that does all the auto trade"): ONE grid of limits on the page; the vault takes its limits from it
+   *   (capsFromPanel), and the two contract rules it applies are said */
   fromAbove: 'It uses the limits and the pace you set above, and your budget as its deposit.',
   fromAboveStop: 'Its stop-loss is 20 %, the most a vault allows.',
   fromAboveVolume: 'Its 24 h volume is ${usd}, your deposit: a pace under one hour needs it.',
-  fromAboveStopped: 'You changed a limit here: this vault keeps its own limits from now on.',
-  autoHint: 'Set it up creates it, deposits your budget and starts it: your wallet signs each step.',
-  autoNote: 'Set it up: your wallet signs the creation, the USDC approval, the deposit and the start, one after the other. Each step is checked before the next; if one is refused, nothing more is sent.',
-  fastLabel: 'Allow a faster pace (less than one hour between trades)',
+  /* an existing vault keeps ITS limits (read on chain) until its owner saves others: both are said, never one for the other */
+  vaultLimits: 'Your vault’s limits now: {now}.',
+  vaultLimitsDiffer: ' The limits above are different ({panel}): your vault keeps its own until you press Save limits, under More actions.',
+  autoHint: 'Start trading creates it, deposits your budget and starts it: your wallet signs each step.',
+  autoNote: 'Start trading: your wallet signs the creation, the USDC approval, the deposit and the start, one after the other. Each step is checked before the next; if one is refused, nothing more is sent.',
+  /* SPEC P7 / REVIEW7 R7-1: a pace under one trade an hour is the owner's explicit choice — the pace field itself — and it is said back */
+  fastSaid: 'You chose a pace faster than one trade an hour (“One decision every”, above). Set 60 minutes there for one trade an hour at most.',
+  /* the ONE risk box of the page, in 24/7 mode (SPEC 11.1) */
+  risk: 'I understand: I can lose up to my stop-loss plus about one trade; only I can withdraw.',
   priceAlert: 'The pool\'s price is about {pct} % away from your reference price (${usd}). Your loss limit still holds. If you did not expect this move, press Pause: withdrawing always works.',
   ownerOnly: 'Only you can withdraw, at any time: even when it is paused or stopped, and even if our server is down.',
   /* SPEC 11.3 P5 (text replaced in ROUND 5) and P6 (ROUND 5, R5-2; corrected in ROUND 6, R6-1: a plain transfer is not in base), verbatim */
