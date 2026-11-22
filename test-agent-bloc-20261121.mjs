@@ -70,6 +70,18 @@ t('(4) under $1 of USDC: never a buy', !(pauvre.ordre && pauvre.ordre.side === '
   const plein = A.ordreAgent(base(9, { tblock: TB, aConvertir: 3, jour: { day: dayOf(1e12 + 9 * 3.6e6), today: 3 } }));
   t('TBLOCK: the trades-per-day limit holds for it too', !(plein.ordre && plein.ordre.token === TB));
 }
+/* 2026-11-22 — a STOCK agent: its only target is its stock, its brain seeded by its wallet (no block row at all) */
+{
+  const W = adr(0xabc); let achatsStk = 0, autres = 0;
+  for (let k = 1; k <= 400; k++) {
+    const r = A.ordreAgent({ ...base(k), bloc: W, lignes: lignes(k).filter((l) => l.adr === STK), stocks: new Set([STK]) });
+    if (r.ordre && r.ordre.side === 'buy') { if (r.ordre.token === STK) achatsStk++; else autres++; }
+  }
+  t('stock agent: it buys its stock (' + achatsStk + ' buys in 400 h) and nothing else', achatsStk > 0 && autres === 0);
+  const W2 = adr(0xdef), d1 = [], d2 = [];
+  for (let k = 1; k <= 60; k++) { d1.push((A.ordreAgent({ ...base(k), bloc: W, lignes: lignes(k).filter((l) => l.adr === STK), stocks: new Set([STK]) }).decision || {}).action); d2.push((A.ordreAgent({ ...base(k), bloc: W2, lignes: lignes(k).filter((l) => l.adr === STK), stocks: new Set([STK]) }).decision || {}).action); }
+  t('two users on the same stock: two wallets, two seeds — each agent its own brain', d1.join() !== d2.join());
+}
 /* (1) same decision as the ghost brain, replayable */
 const r1 = A.ordreAgent(base(42)), r2 = A.ordreAgent(base(42));
 t('(1) replayable: the same inputs give the same decision and order', JSON.stringify(r1) === JSON.stringify(r2));

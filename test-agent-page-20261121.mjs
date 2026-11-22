@@ -39,11 +39,13 @@ t('(5) Withdraw sends only to the owner (every transfer and the ETH sweep)', /to
 const f = js.slice(js.indexOf('async function financer()'), js.indexOf('/* ── one call signed'));
 t('(5) the owner is set only after the user\'s funding went out (the payer)', /relire\(\); st\.s\.owner = st\.account; sauver\(\);/.test(f) && f.lastIndexOf('st.s.owner = st.account') > f.indexOf('eth_sendTransaction'));
 /* (6) */
-t('(6) the decision is agent-bloc.js ordreAgent, fed with the SAVED limits and the recorded costs', /import \{ ordreAgent, PART_GAIN_TBLOCK \} from '\.\/agent-bloc\.js';/.test(js) && /ordreAgent\(\{ tick, lignes, bloc: BLOC, stocks, tenues, couts: st\.s\.couts,[\s\S]{0,200}?caps: limites\(\)/.test(js));
+t('(6) the decision is agent-bloc.js ordreAgent, fed with the SAVED limits and the recorded costs', /import \{ ordreAgent, PART_GAIN_TBLOCK \} from '\.\/agent-bloc\.js';/.test(js) && /ordreAgent\(\{ tick, lignes, bloc: MODE_ACTION \? st\.s\.address : BLOC, stocks, tenues, couts: st\.s\.couts,[\s\S]{0,200}?caps: limites\(\)/.test(js));
 t('(6) its tradable stocks are the measured pool table (the relay\'s own perimeter)', /POOLS_ACTIONS_AERODROME\.keys\(\)/.test(js));
 /* ── the security review of 2026-11-22, one assertion per finding ── */
 t('[H1] never the pools the app refuses (ALLER_RETOUR_REFUSES), and only what the Market can buy now (ACHETABLE on its table pool)',
-  /st\.stocks = new Set\(st\.tous\.filter\(\(a\) => !refuses\.has\(a\)\)\)/.test(js) && /x\.route === 'ACHETABLE' && x\.table === true/.test(js) && /const stocks = new Set\(\[\.\.\.\[\.\.\.st\.stocks\]\.filter\(\(a\) => achetables\.has\(a\)\), \.\.\.blocsAchetables\]\)/.test(js));
+  /st\.stocks = new Set\(st\.tous\.filter\(\(a\) => !refuses\.has\(a\)\)\)/.test(js) && /x\.route === 'ACHETABLE' && x\.table === true/.test(js) && /: new Set\(\[\.\.\.\[\.\.\.st\.stocks\]\.filter\(\(a\) => achetables\.has\(a\)\), \.\.\.blocsAchetables\]\)/.test(js)
+  /* a stock agent: only ITS stock, and only when buyable on its table pool and not refused */
+  && /const stocks = MODE_ACTION \? new Set\(st\.stocks\.has\(BLOC\) && achetables\.has\(BLOC\) \? \[BLOC\] : \[\]\)/.test(js));
 t('[M1] the limits that run are saved at Start and on change, restored on reload', /st\.s\.caps = limitesChamps\(\); st\.s\.running = true;/.test(js) && /const limites = \(\) => \(st\.s && st\.s\.caps \? st\.s\.caps : limitesChamps\(\)\);/.test(js) && /addEventListener\('change', limitesChangees\)/.test(js) && /\$\('cap'\)\.value = String\(st\.s\.caps\.parTrade\)/.test(js));
 t('[M2] fail closed: a slot not saved sends nothing; a Stop kept in memory wins over storage', /if \(!sauverOuArreter\('the trade slot'\)\) return;/.test(js) && /if \(st\.s && st\.stopMemoire\) st\.s\.running = false;/.test(js) && /\|\| st\.stopMemoire\) \{ note\('stopped before sending/.test(js));
 t('[M3] the cost is the USDC paid, recorded when the buy is mined, cleared on a sell', /else if \(r\.ordre\.side === 'buy'\) st\.s\.couts\[r\.ordre\.token\] = \(Number\(st\.s\.couts\[r\.ordre\.token\]\) \|\| 0\) \+ r\.ordre\.usdc;/.test(js) && /delete st\.s\.couts\[r\.ordre\.token\];/.test(js));
@@ -98,11 +100,14 @@ t('(8) the panel\'s Autonomy button opens agent.html?block=<this block> in its o
 }
 /* 2026-11-22 — Phil: "you put NVDA agent, it must be general": the agent is a BLOCK's */
 t('no block given: the page offers a picker (the wallet\'s blocks, or a pasted address), not a dead page', /if \(!ADDR_RE\.test\(BLOC\)\) \{ await montrerChoix\(null\); return; \}/.test(js) && /\/api\/blocks-de\?adr=' \+ st\.account/.test(js) && /id="picker"/.test(html) && /id="autreBloc"/.test(html));
-t('a tokenized stock (pool table, or a Market issuer row) or TBLOCK: no agent, the picker says why', /if \(st\.tous\.includes\(BLOC\)\) \{ await montrerChoix\(PAS_UN_BLOC\); return; \}/.test(js) && /if \(estAction\) \{ await montrerChoix\(PAS_UN_BLOC\); return; \}/.test(js) && /if \(BLOC === TBLOCK\)/.test(js));
+/* Phil 2026-11-22, later: "every user picks the stock to trade, the agent trades it" — a STOCK agent */
+t('a stock of the pool table HAS an agent (stock mode); a refused pool, a stock with no measured pool, or TBLOCK: the picker says why',
+  /MODE_ACTION = st\.tous\.includes\(BLOC\);/.test(js) && /if \(MODE_ACTION && !st\.stocks\.has\(BLOC\)\) \{ await montrerChoix\(/.test(js)
+  && /if \(estAction && !MODE_ACTION\) \{ await montrerChoix\(/.test(js) && /if \(BLOC === TBLOCK\)/.test(js) && /id="mesActions"/.test(html));
 t('its wallet always in view: full address, Copy, Basescan, its USDC and ETH read on chain', ['adrAgent', 'adrTxt', 'adrCopier', 'adrScan', 'adrSoldes'].every((id) => html.includes('id="' + id + '"')) && /say\('adrTxt', s\.address\)/.test(js) && /async function lireSoldes\(\)/.test(js));
 t('no "real" in what the visitor reads (Phil 2026-11-22)', !/\breal\b/i.test(html) && !/'[^']*\breal\b[^']*'/i.test(lire('agent-bloc.js').split('\n').filter((l) => !/^\s*(\/\*|\*)/.test(l)).join('\n')));
 t('the title is never "<stock> · agent" any more', !/' · agent'/.test(js));
-t('the panel hides Autonomy on a tokenized stock: the registry, the pool table AND a stock-issuer Market row', /b\.hidden = ACTIONS_PAR_ADR\.has\(k\) \|\| POOLS_ACTIONS_AERODROME\.has\(k\) \|\| emet/.test(app));
+t('the panel shows Autonomy on a pool-table stock, hides it only on a stock with no measured pool', /b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\) && !POOLS_ACTIONS_AERODROME\.has\(k\)/.test(app));
 t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pill', 'pillTxt', 'etape1', 'etape4', 'vValeur', 'vResultat', 'vTblock', 'vTrades'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

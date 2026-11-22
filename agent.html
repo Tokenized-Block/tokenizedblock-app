@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Block agent</title>
+<title>Trading agent</title>
 <style>
 :root{--fond:#050d13;--carte:#0b1820;--carte2:#0f2230;--ligne:#18323f;--texte:#e8f4f7;--doux:#93b1bd;--accent:#5eead4;--accent2:#a78bfa;--ok:#4ade80;--danger:#fca5a5;--ombre:0 18px 50px rgb(0 0 0 / .45)}
 *{box-sizing:border-box}
@@ -71,8 +71,8 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
   <div class="hero">
     <div class="face" id="face"><span>◈</span></div>
     <div class="heroTexte">
-      <h1 id="titre">Block agent</h1>
-      <p class="sous" id="sousTitre">Your block's brain trades for you, with what you give it, within your limits. Stop it any time.</p>
+      <h1 id="titre">Trading agent</h1>
+      <p class="sous" id="sousTitre">An agent trades for you, with what you give it, within your limits. Stop it any time; Withdraw brings everything back.</p>
       <span class="pill" id="pill"><i></i><span id="pillTxt">Stopped</span></span>
       <!-- 2026-11-22 (Phil: "you forgot to show the agent's wallet"): its address and balances, always in view -->
       <div class="adrAgent" id="adrAgent" hidden>
@@ -87,8 +87,11 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
 
   <!-- the block this agent belongs to: shown when none was given, or when the address is a tokenized stock (it has no brain) -->
   <div class="carte" id="picker" hidden>
-    <h2>Pick your block</h2>
-    <p class="note" id="pickerNote" style="margin-top:0">An agent is a block's own brain. Pick one of your blocks, or paste any block's address.</p>
+    <h2>What should it trade?</h2>
+    <p class="note" id="pickerNote" style="margin-top:0">Pick a tokenized stock: its agent buys and sells it for you. Or pick one of your blocks: its own brain trades for you.</p>
+    <p class="note"><b>Tokenized stocks</b></p>
+    <div class="choix" id="mesActions"></div>
+    <p class="note"><b>Your blocks</b></p>
     <div class="choix" id="mesBlocs"></div>
     <div class="choix"><input id="autreBloc" placeholder="0x… a block's address" autocomplete="off" spellcheck="false"><button type="button" id="choisir">Open its agent</button></div>
   </div>
@@ -103,8 +106,8 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
   <div class="carte">
     <h2>How it works</h2>
     <div class="faits">
-      <div><b>One decision an hour.</b> The block's brain, the same as its public ghost mode, decides: buy, sell or wait.</div>
-      <div><b>Trades in a perimeter.</b> Buyable, liquid tokenized stocks, and TBLOCK: half of every gain is turned into TBLOCK.</div>
+      <div><b>One decision an hour.</b> Its brain decides: buy, sell or wait. A block's agent is its block's brain, the same as its public ghost mode.</div>
+      <div><b>Trades in a perimeter.</b> A stock agent trades its stock; a block's agent, the buyable liquid tokenized stocks. Half of every gain becomes TBLOCK.</div>
       <div><b>Your limits first.</b> Per trade, per day, 24 h volume, and an automatic stop at a loss — checked before every signature.</div>
       <div><b>Yours to stop.</b> Stop halts it; Withdraw sends everything back to the wallet that funded it.</div>
     </div>
@@ -121,7 +124,7 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
     <h2><span class="num"><span>2</span></span>Its wallet</h2>
     <label class="case"><input type="checkbox" id="risk"> <span>I understand: it trades with my money, which can be lost, the key lives only in this browser.</span></label>
     <button type="button" id="create">Create its wallet (in this browser)</button>
-    <p class="note" id="wallet">No agent wallet for this block in this browser yet.</p>
+    <p class="note" id="wallet">No agent wallet for this in this browser yet.</p>
   </div>
 
   <div class="carte" id="etape3">

@@ -33,7 +33,8 @@ const decimalesDe = (tok) => (st.stocks.has(tok) || st.tous.includes(tok) ? DEC_
 let EXTRAS = [TBLOCK_HOOK_BASESTONK, WTCOIN];
 const PERTE_MAX_PCT = 5; /* [M6] the minimum received must be worth at least 95 % of what is paid, at the market price */
 /* [M2] a Stop pressed here is kept in memory too: a failed save can never bring the agent back to "running" */
-const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stopMemoire: false, stocks: new Set(), syms: {}, tous: [] };
+const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stopMemoire: false, stocks: new Set(), syms: {}, symsTable: {}, tous: [] };
+let MODE_ACTION = false; /* true: a stock agent (it trades the stock in the URL); false: a block's agent */
 
 /* ── text only ── */
 const clock = () => new Date().toISOString().slice(11, 19) + ' UTC';
@@ -106,7 +107,7 @@ async function wallet() { if (!st.W) st.W = await import('./fly-wallet.js'); ret
 function rendre() {
   const s = st.s;
   $('wallet').textContent = '';
-  if (!s) $('wallet').textContent = 'No agent wallet for this block in this browser yet.';
+  if (!s) $('wallet').textContent = 'No agent wallet for this in this browser yet.';
   else {
     $('wallet').append('Agent wallet ', Object.assign(document.createElement('b'), { textContent: displayShort(s.address) }), ' (');
     $('wallet').append(Object.assign(document.createElement('a'), { href: 'https://basescan.org/address/' + s.address, target: '_blank', rel: 'noopener', textContent: 'Basescan' }));
@@ -329,7 +330,9 @@ async function heure() {
       /* [H1] what it may buy this hour: the table, minus the pools the app refuses, and only what the Market itself can buy now; + the
        *   blocks the Market itself has a Buy for (2026-11-22: none passes today — measured, 1 buyable market row of 166 — they come as
        *   they do) */
-      const stocks = new Set([...[...st.stocks].filter((a) => achetables.has(a)), ...blocsAchetables]);
+      /* a stock agent: ONLY its stock, when the Market can buy it this hour (it can always sell what it holds) */
+      const stocks = MODE_ACTION ? new Set(st.stocks.has(BLOC) && achetables.has(BLOC) ? [BLOC] : [])
+        : new Set([...[...st.stocks].filter((a) => achetables.has(a)), ...blocsAchetables]);
       const prix = Object.fromEntries(lignes.map((l) => [l.adr, l.prix]));
       const pTb = await prixTblock(); if (pTb) prix[TBLOCK] = pTb.usd;
       /* what it holds, read on chain: USDC, and each token it traded (TBLOCK included: valued, never sold in v1) */
@@ -347,7 +350,8 @@ async function heure() {
       relire();
       if (!(st.s.baseUsd > 0) && Number.isFinite(valeur)) { st.s.baseUsd = valeur; if (!sauverOuArreter('base value')) return; }
       const today = dayOf(), maintenant = Date.now();
-      const r = ordreAgent({ tick, lignes, bloc: BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
+      /* the brain: a block's own (seeded by the block); a stock agent's is seeded by its wallet — each agent its own, replayable */
+      const r = ordreAgent({ tick, lignes, bloc: MODE_ACTION ? st.s.address : BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
         tblock: pTb ? TBLOCK : null /* no TBLOCK price read: no TBLOCK buy this hour (its minimum received could not be checked) */,
         /* review (liveness): a TBLOCK attempt that did not go through pauses TBLOCK for 6 hours — the brain decides meanwhile */
         aConvertir: Number(st.s.tblockPause) > tick ? 0 : Number(st.s.aConvertir) || 0 });
@@ -469,10 +473,16 @@ function montrerCle() {
 /* the block picker (Phil 2026-11-22: "NVDA was the example, it must be general"): the connected wallet's blocks, or any pasted address */
 function ouvrir(adr) { location.href = '/agent.html?block=' + adr; }
 async function montrerChoix(pourquoi) {
-  $('picker').hidden = false; say('pillTxt', 'Pick a block');
+  $('picker').hidden = false; say('pillTxt', 'Pick what it trades');
   for (const id of ['stats', 'etape1', 'etape2', 'etape3', 'etape4']) $(id).hidden = true;
   if (pourquoi) say('pickerNote', pourquoi);
   $('choisir').onclick = () => { const v = String($('autreBloc').value || '').trim().toLowerCase(); if (ADDR_RE.test(v)) ouvrir(v); else say('pickerNote', 'That is not an address (0x + 40 hex characters).'); };
+  /* 2026-11-22 (Phil: "every user chooses the stock to trade, the agent trades it, the user takes it back — the fly's idea, 100x better"):
+   *   the tradable stocks — the measured pool table minus the pools the app refuses — one tap each */
+  const actions = $('mesActions'); actions.textContent = '';
+  for (const a of [...st.stocks].sort((x, y) => String(st.symsTable[x] || '').localeCompare(String(st.symsTable[y] || '')))) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = st.symsTable[a] || displayShort(a); b.onclick = () => ouvrir(a); actions.append(b);
+  }
   const liste = $('mesBlocs');
   const remplir = async () => {
     liste.textContent = '';
@@ -490,25 +500,35 @@ async function montrerChoix(pourquoi) {
 }
 
 (async () => {
-  if (!ADDR_RE.test(BLOC)) { await montrerChoix(null); return; }
-  /* a tokenized stock has no brain: its own agent does not exist (the Autonomy button is a block's, not a stock's) */
-  const PAS_UN_BLOC = 'This is a tokenized stock, not a block: a stock has no brain of its own. Your block\'s agent can BUY it — pick your block.';
-  { const f = document.createElement('img'); f.src = '/face/' + BLOC + '.png'; f.alt = ''; f.onload = () => { $('face').textContent = ''; $('face').append(f); }; }
   try {
     const { POOLS_ACTIONS_AERODROME, ALLER_RETOUR_REFUSES } = await import('./pools-actions-aerodrome.js');
     const refuses = new Set([...ALLER_RETOUR_REFUSES.keys()].map((x) => String(x).toLowerCase()));
     st.tous = [...POOLS_ACTIONS_AERODROME.keys()].map((x) => String(x).toLowerCase());
+    for (const [k, v] of POOLS_ACTIONS_AERODROME) st.symsTable[String(k).toLowerCase()] = v && v.symbole;
     /* [H1] never the pools the app itself refuses (round trip 3.2 to 16.5 % measured): those are kept in the table for selling only */
     st.stocks = new Set(st.tous.filter((a) => !refuses.has(a)));
   } catch (_) { st.stocks = new Set(); st.tous = []; }
-  if (st.tous.includes(BLOC)) { await montrerChoix(PAS_UN_BLOC); return; }
+  Object.assign(st.syms, st.symsTable);
+  if (!ADDR_RE.test(BLOC)) { await montrerChoix(null); return; }
+  /* 2026-11-22 (Phil): a STOCK agent — the user picks a tokenized stock, the agent buys and sells THAT stock (its own brain, seeded by
+   *   its wallet), and turns half of its gains into TBLOCK; a block agent is its block's brain. Same wallet, limits, guard, Withdraw. */
+  MODE_ACTION = st.tous.includes(BLOC);
+  if (MODE_ACTION && !st.stocks.has(BLOC)) { await montrerChoix((st.symsTable[BLOC] || 'This stock') + '’s pool here costs too much for a round trip (measured): an agent does not trade it. Pick another stock or a block.'); return; }
+  if (!MODE_ACTION) { const f = document.createElement('img'); f.src = '/face/' + BLOC + '.png'; f.alt = ''; f.onload = () => { $('face').textContent = ''; $('face').append(f); }; }
   /* our 7030 hook joins the agent's closed list (the blocks' pools), read from its descriptor; unread: blocks stay out (fail-closed) */
   try { const { DESCRIPTEUR_7030 } = await import('./hook-7030-descripteur.js'); if (/^0x[0-9a-fA-F]{40}$/.test(DESCRIPTEUR_7030.adresse)) EXTRAS = [...EXTRAS, DESCRIPTEUR_7030.adresse.toLowerCase()]; } catch (_) { /* blocks: refused by the guard */ }
   st.syms[TBLOCK] = 'TBLOCK';
-  let estAction = false;
-  try { const { lignes } = await marche(); for (const x of lignes) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); say('titre', (moi && moi.sym ? moi.sym : displayShort(BLOC)) + '’s brain, trading for you'); } catch (_) { say('titre', displayShort(BLOC) + '’s brain, trading for you'); }
-  if (estAction) { await montrerChoix(PAS_UN_BLOC); return; }
-  if (BLOC === TBLOCK) { await montrerChoix('TBLOCK is what every block\'s agent buys with half of its gains, not a block with a brain: pick your block.'); return; }
+  let estAction = false, sym = st.symsTable[BLOC] || null;
+  try { const { lignes } = await marche(); for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
+  const nom = sym || displayShort(BLOC);
+  if (MODE_ACTION) {
+    say('titre', nom + ' agent — it trades ' + nom + ' for you');
+    say('sousTitre', 'Its own brain buys and sells ' + nom + ' each hour, with what you give it, within your limits; half of its gains become TBLOCK. Withdraw brings everything back to your wallet.');
+    $('face').textContent = ''; $('face').append(Object.assign(document.createElement('span'), { textContent: '📈' }));
+  } else say('titre', nom + '’s brain, trading for you');
+  /* a stock outside the measured pool table (a Market issuer row): no route the agent's guard knows */
+  if (estAction && !MODE_ACTION) { await montrerChoix(nom + ' has no measured pool here yet: an agent cannot trade it. Pick a stock below, or a block.'); return; }
+  if (BLOC === TBLOCK) { await montrerChoix('TBLOCK is what every agent buys with half of its gains: it has no agent of its own. Pick a stock or a block.'); return; }
   st.s = charger();
   if (st.s && st.s.consentAt) $('risk').checked = true;
   /* [M1] the saved limits go back into the fields */
