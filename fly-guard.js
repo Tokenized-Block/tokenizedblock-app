@@ -16,6 +16,9 @@ export const KNOWN = Object.freeze({
     '0x6ff5693b99212da76ad316178a184ab56d299b43' /* Uniswap Universal Router */]),
   feeWallet: '0xa6cf99d35949c6cb911adb910078f4ca46f0f5d4',
 });
+/** the router of Aerodrome's newer pool factory (the first of KNOWN.routers; test-agent-page checks it EQUALS liquidite-actions.js
+ *  ROUTEUR_AERO_NOUVEAU) — named so the agent page can single out the calls that go to it */
+export const ROUTEUR_AERO_NEUF = KNOWN.routers[0];
 const SEL = { approve: '0x095ea7b3', permit2Approve: '0x87517c45', transfer: '0xa9059cbb' };
 const MAX_FEE_BPS = 100n, MAX_PERMIT_S = 7200n;
 const word = (d, k) => BigInt('0x' + d.slice(10 + 64 * k, 10 + 64 * (k + 1)));
@@ -76,6 +79,21 @@ export function v4PaieLAppelant(data) {
     }
     return true;
   } catch (_) { return false; }
+}
+/** 2026-11-22 (the agents' trades on the newer Aerodrome factory): the fields of a BARE Aerodrome CL
+ *  exactInputSingle((address tokenIn, address tokenOut, int24 tickSpacing, address recipient, uint256 deadline, uint256 amountIn,
+ *  uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) — selector 0xa026383e, computed by keccak.js and checked by test-fly-guard —
+ *  or null when the data is anything else (another selector, a multicall, a wrong length, a dirty address word). Pure. The agent page
+ *  uses it to prove that the swap it signs pays ITSELF, spends exactly the amount, and carries the minimum the plan's summary states. */
+export const SEL_EXACT_INPUT_SINGLE_CL = '0xa026383e';
+export function exactInputSingleDe(data) {
+  const d = String(data || '').toLowerCase();
+  if (!/^0x[0-9a-f]+$/.test(d) || d.length !== 10 + 64 * 8 || d.slice(0, 10) !== SEL_EXACT_INPUT_SINGLE_CL) return null;
+  const mot = (k) => d.slice(10 + 64 * k, 10 + 64 * (k + 1)), adr = (k) => (mot(k).startsWith('000000000000000000000000') ? '0x' + mot(k).slice(24) : null);
+  const tokenIn = adr(0), tokenOut = adr(1), recipient = adr(3);
+  if (!tokenIn || !tokenOut || !recipient) return null;
+  return { tokenIn, tokenOut, tickSpacing: BigInt('0x' + mot(2)), recipient, deadline: BigInt('0x' + mot(4)), amountIn: BigInt('0x' + mot(5)),
+    amountOutMinimum: BigInt('0x' + mot(6)), sqrtPriceLimitX96: BigInt('0x' + mot(7)) };
 }
 /** null if every call may be signed, else { index, why }. `pay` and `receive`: the two tokens of the trade; `amount`: raw units paid. */
 export function checkPlanCalls({ calls, fly, pay, receive, amount, nowSec, known = KNOWN }) {

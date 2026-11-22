@@ -79,6 +79,25 @@ async function banc(dir) {
     const i = v4.data.indexOf('060c0f');
     ok(i > 0 && G.v4PaieLAppelant(v4.data.slice(0, i) + '060c0e' + v4.data.slice(i + 6)) === false, 'TAKE (which names a recipient) instead of TAKE_ALL: not read as paying the signer');
   }
+  /* 2026-11-22 — the agents' trade on the newer Aerodrome factory WITHOUT the interface fee: a BARE exactInputSingle built by the
+   *   repo's own planner (calldataEchangeNouvelle at 0 bps). The guard accepts it for the signer only, and exactInputSingleDe reads
+   *   back every field the agent page then checks (recipient, amount, minimum, tokens, deadline, no price limit). */
+  {
+    const nu = calldataEchangeNouvelle({ tokenIn: USDC_BASE, tokenOut: NV, tickSpacing: 100, recipient: fly, amountIn: A, amountOutMinimum: 500000n, deadline: now + 600, maintenant: now, beneficiaireFrais: FEE_WALLET, fraisBps: 0n });
+    ok(nu.etat === 'PRET' && lc(nu.to) === lc(ROUTEUR_AERO_NOUVEAU) && G.ROUTEUR_AERO_NEUF === lc(ROUTEUR_AERO_NOUVEAU) && nu.data.slice(0, 10) === selecteur('exactInputSingle((address,address,int24,address,uint256,uint256,uint256,uint160))')
+      && G.SEL_EXACT_INPUT_SINGLE_CL === nu.data.slice(0, 10) && !nu.data.includes(lc(FEE_WALLET).slice(2)), 'at 0 bps the planner builds a bare exactInputSingle on the newer router (selector computed), with no fee wallet in it');
+    ok(chk([{ to: ap.to, data: ap.data, value: '0x0' }, { to: nu.to, data: nu.data, value: '0x0' }]) === null, 'the guard allows it: exact approve + bare swap paid to the signer');
+    const x = G.exactInputSingleDe(nu.data);
+    ok(x && x.tokenIn === lc(USDC_BASE) && x.tokenOut === lc(NV) && x.tickSpacing === 100n && x.recipient === fly && x.deadline === BigInt(now + 600) && x.amountIn === A && x.amountOutMinimum === 500000n && x.sqrtPriceLimitX96 === 0n, 'exactInputSingleDe reads back the 8 fields the planner wrote');
+    const nuVoleur = calldataEchangeNouvelle({ tokenIn: USDC_BASE, tokenOut: NV, tickSpacing: 100, recipient: thief, amountIn: A, amountOutMinimum: 500000n, deadline: now + 600, maintenant: now, beneficiaireFrais: FEE_WALLET, fraisBps: 0n });
+    ok(/unknown address/.test((chk([{ to: nuVoleur.to, data: nuVoleur.data, value: '0x0' }]) || {}).why || '') && G.exactInputSingleDe(nuVoleur.data).recipient === thief, 'the same bare swap paying a stranger: refused by the guard, and the decoder NAMES that stranger');
+    /* the SAME 8 words under another selector (here exactOutputSingle-like bytes): not a bare exact-input swap */
+    ok(G.exactInputSingleDe('0xdeadbeef' + nu.data.slice(10)) === null && G.exactInputSingleDe(selecteur('transfer(address,uint256)') + nu.data.slice(10)) === null, 'the same 8 words under another selector: null');
+    ok(G.exactInputSingleDe(sw.data) === null && G.exactInputSingleDe(ap.data) === null && G.exactInputSingleDe(nu.data + '00') === null && G.exactInputSingleDe(nu.data.slice(0, -64)) === null && G.exactInputSingleDe('0x') === null && G.exactInputSingleDe(null) === null,
+      'a multicall, an approve, a longer or shorter payload, nothing: not read as a bare swap (null)');
+    /* a dirty address word (bits above the 20 bytes) is not an address */
+    ok(G.exactInputSingleDe(nu.data.slice(0, 10 + 64 * 3) + 'f'.repeat(24) + fly.slice(2) + nu.data.slice(10 + 64 * 4)) === null, 'a recipient word with dirty high bytes is refused (null), not truncated to an address');
+  }
   return n;
 }
 
@@ -102,6 +121,12 @@ const MUTANTS = [
   ['tout contrat', (s) => s.replace("if (!routers.has(to)) return no('a call to an unknown contract ' + to);", '')],
   ['plan vide signe', (s) => s.replace("if (!Array.isArray(calls) || !calls.length) return { index: -1, why: 'no call to sign' };", "if (!Array.isArray(calls)) return { index: -1, why: 'no call to sign' };")],
   ['approve sur un autre jeton', (s) => s.replace("if (borne(to) === null || d.length !== 138) return no('an approve that is not on the token paid');", "if (d.length !== 138) return no('an approve that is not on the token paid');")],
+  /* 2026-11-22: the bare-swap decoder the agent page relies on */
+  ['decodeur : tout selecteur accepte', (s) => s.replace(" || d.slice(0, 10) !== SEL_EXACT_INPUT_SINGLE_CL) return null;", ") return null;")],
+  ['decodeur : longueur non exigee', (s) => s.replace("|| d.length !== 10 + 64 * 8 || d.slice(0, 10) !== SEL_EXACT_INPUT_SINGLE_CL", "|| d.slice(0, 10) !== SEL_EXACT_INPUT_SINGLE_CL")],
+  ['decodeur : mot d adresse sale tronque', (s) => s.replace("adr = (k) => (mot(k).startsWith('000000000000000000000000') ? '0x' + mot(k).slice(24) : null);", "adr = (k) => '0x' + mot(k).slice(24);")],
+  ['decodeur : le minimum lu au mauvais mot', (s) => s.replace("amountOutMinimum: BigInt('0x' + mot(6))", "amountOutMinimum: BigInt('0x' + mot(5))")],
+  ['decodeur : le destinataire lu au mauvais mot', (s) => s.replace('const tokenIn = adr(0), tokenOut = adr(1), recipient = adr(3);', 'const tokenIn = adr(0), tokenOut = adr(1), recipient = adr(0);')],
 ];
 let tues = 0;
 const source = readFileSync(join(ICI, 'fly-guard.js'), 'utf8');

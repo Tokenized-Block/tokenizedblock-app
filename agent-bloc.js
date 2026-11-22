@@ -31,8 +31,79 @@ export const PART_GAIN_TBLOCK = 0.5;
  *   whether they earn money was not measured. */
 export const AGENT_EXIT = Object.freeze({ takeGainPct: 3, cutLossPct: -3, maxHoldHours: 24 });
 const signe = (pct) => { const f = pct.toFixed(1); return (Number(f) < 0 ? '' : '+') + (Number(f) === 0 ? '0.0' : f) + ' %'; };
+
+/* ══ 2026-11-22 — THE OWNER'S PACE AND COST CAP (owner: "'One decision an hour' is not good, it's just a fixed hour") ══════════════
+ *   The page's agent decides once per SLOT of `pasMin` minutes, 1 to 60, set by its owner (default 60: one decision an hour, as before).
+ *   Trades a day go up to 1000. Pure helpers: the page saves and shows what they return; nothing here reads a clock.
+ *   COUT_MAX_DEFAUT_BPS (1 %) is a PROPOSAL the owner tunes, not a measured optimum: at a fast pace the round-trip cost is paid often,
+ *   so the agent does not OPEN a position on a stock whose measured round trip (the Market's own $10 buy-then-sell figure for the pool
+ *   it would trade on) is above the owner's cap — or was not measured. A sale is never blocked by it. */
+export const CADENCE = Object.freeze({ minMin: 1, maxMin: 60, defautMin: 60, tradesJourMax: 1000 });
+export const COUT_MAX_DEFAUT_BPS = 100;
+export const COUT_MAX_BORNES_BPS = Object.freeze({ min: 1, max: 500 });
+/** the pace in whole minutes, inside [1, 60]; anything unreadable is the default (one hour) */
+export function cadenceMin(x) {
+  const n = Number(x);
+  return Number.isFinite(n) && Math.round(n) >= CADENCE.minMin && Math.round(n) <= CADENCE.maxMin ? Math.round(n) : CADENCE.defautMin;
+}
+/** the slot of a moment at a pace: `slot` (its number at THIS pace: the brain's seed, and "already decided in this slot"), `tick` (the
+ *  MINUTE the slot began, since 1970: the key of the saved decision — it keeps growing when the pace changes), `heure` (the hour number:
+ *  the exit rule's "held N hours" and the 6 h TBLOCK pause stay in hours at every pace). At 60 minutes, slot === heure. */
+export function creneau(maintenantMs, pasMin) {
+  const pas = cadenceMin(pasMin), slot = Math.floor(Number(maintenantMs) / (pas * 60000));
+  return { pas, slot, tick: slot * pas, heure: Math.floor(Number(maintenantMs) / 3600000) };
+}
+/** the pace in the page's words: "one decision an hour", "one decision a minute", "one decision every 5 minutes" */
+export function texteCadence(pasMin) {
+  const pas = cadenceMin(pasMin);
+  return pas === 60 ? 'one decision an hour' : pas === 1 ? 'one decision a minute' : 'one decision every ' + pas + ' minutes';
+}
+/** the stocks the Market itself can buy now, from /api/trending's `actionsChaine.liste` — THE MARKET'S OWN BUY RULE (app.html
+ *  achatSansLigne): its table pool judged ACHETABLE (bought on the app's own router), or the newer Aerodrome factory judged its venue
+ *  (`meilleure === 'aero-new'`, bought through the rail). Fail-closed on top, for the agent:
+ *    - `table`: the pool table minus the pools the app itself refuses (ALLER_RETOUR_REFUSES) — only those are bought on the table pool;
+ *    - `registre`: the app's stock list (paires.js) — only a listed stock is bought through the newer factory;
+ *    - a stock that passes both ways is bought on its table pool (what the server's plan does: rails-api.js agentNeuf).
+ *  -> Map adr -> { via: 'table' | 'aero-new', coutBps: the measured round trip of THAT pool, or null when not measured } */
+export function achetablesMarche(liste, { table, registre } = {}) {
+  const out = new Map();
+  for (const x of Array.isArray(liste) ? liste : []) {
+    if (!x || typeof x.adr !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(x.adr)) continue;
+    const a = x.adr.toLowerCase(), bps = (v) => (v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null);
+    if (x.route === 'ACHETABLE' && x.table === true) { if (table && table.has(a)) out.set(a, { via: 'table', coutBps: bps(x.perteBps) }); continue; }
+    if (x.meilleure === 'aero-new' && registre && registre.has(a)) out.set(a, { via: 'aero-new', coutBps: bps(x.perteNeuveBps) });
+  }
+  return out;
+}
+/** the market rows the brain reads, with the depth the Market's verdict has MEASURED. A row's `liq` is the price feed's figure for
+ *  one pair, not always the pool the trade goes through: measured on the Market's snapshot of 2026-11-22 14:58 UTC, 5 stocks the Market
+ *  could buy through the newer factory (its rule: selling $10,000 worth on THAT pool returns at least $9,800) had a row under the
+ *  brain's $10,000 floor (NFLXc 9,702, PLTRc 9,566, LITEc 8,185, AAOIc 1,642, WDCc 503) and would never have been picked. For a stock
+ *  bought through the newer factory the row's liquidity is therefore at least that floor. Nothing else changes: a table stock keeps the
+ *  feed's figure (the table route's own rule asks for less), a stock without a priced row stays out, and the plan re-judges the pool's
+ *  depth when it is built. Pure: new rows, the input untouched. */
+export function lignesProfondes(lignes, achetables) {
+  const a = achetables instanceof Map ? achetables : new Map();
+  return (Array.isArray(lignes) ? lignes : []).map((l) => {
+    const v = l && a.get(String(l.adr).toLowerCase());
+    return v && v.via === 'aero-new' && !(Number(l.liq) >= LIQ_MIN_USD) ? { ...l, liq: LIQ_MIN_USD } : l;
+  });
+}
+/** the cost check: of the buyable stocks, those whose measured round trip is at most `capBps` (ok), and the others with their figure
+ *  (trop: adr -> bps, or null when the Market measured none — not measured is never "cheap") */
+export function filtreCout(achetables, capBps) {
+  const cap = Number(capBps), ok = new Set(), trop = new Map();
+  for (const [a, v] of achetables instanceof Map ? achetables : []) {
+    const c = v && v.coutBps;
+    if (cap > 0 && c !== null && c !== undefined && Number.isFinite(Number(c)) && Number(c) <= cap) ok.add(a); else trop.set(a, c === undefined ? null : c);
+  }
+  return { ok, trop };
+}
+
 export function ordreAgent(etat) {
   const { tick, lignes, bloc, stocks, tenues = {}, couts = {}, depuis = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, tblock = null, aConvertir = 0 } = etat || {};
+  /* 2026-11-22: `heure` — the hour number, when the caller's tick is no longer the hour (a pace under 60 minutes); absent: the tick */
+  const heure = Number.isInteger(etat && etat.heure) ? etat.heure : tick;
   const b = String(bloc || '').toLowerCase();
   /* the auto-stop comes first: a loss beyond the user's % stops everything until a human presses Start again
    *   (a value that cannot be priced — `valeur` not finite — is no verdict: verdictPerte returns null, nothing stops, nothing is said) */
@@ -53,7 +124,7 @@ export function ordreAgent(etat) {
   for (const a of Object.keys(tenues || {}).sort()) {
     const q = Number(tenues[a]), c = Number((couts || {})[a]), px = prixTous[a];
     if (!(q > 0) || !(c > 0) || !(px > 0)) continue;
-    const pct = (px * q / c - 1) * 100, tenu = Number.isInteger((depuis || {})[a]) ? tick - depuis[a] : null;
+    const pct = (px * q / c - 1) * 100, tenu = Number.isInteger((depuis || {})[a]) ? heure - depuis[a] : null;
     const raison = pct >= AGENT_EXIT.takeGainPct ? 'takes its gain (' + signe(pct) + ')'
       : pct <= AGENT_EXIT.cutLossPct ? 'cuts its loss (' + signe(pct) + ')'
       : tenu !== null && tenu >= AGENT_EXIT.maxHoldHours ? 'held ' + tenu + ' hours: back to USDC (' + signe(pct) + ')' : null;

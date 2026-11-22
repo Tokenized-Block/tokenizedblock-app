@@ -124,6 +124,58 @@ const poser = (s, i, x) => s.m.set(L.KEY_PREFIX + B[i], JSON.stringify(fiche(i, 
   const surFiche = s.appels.filter(([, k]) => /^block-agent-v1-/.test(k));
   t('(7) the module never calls setItem / removeItem on a wallet record (block-agent-v1-…)', surFiche.length === 0 && s.appels.length > 0, JSON.stringify(surFiche));
 }
+/* (9) 2026-11-22 — THE OWNER'S PACE (one decision every 1 to 60 minutes): the decision's key is the MINUTE its slot began (agent-bloc.js
+ *   creneau, the function the agent page uses), so the log keeps one decision per slot at every pace, in time order, and the newest
+ *   stays the last one when the owner slows the pace down. Then a MUTANT of agents-local.js (the upsert dropped), shown red. */
+{
+  const { creneau } = await import(pathToFileURL(join(ICI, 'agent-bloc.js')).href);
+  const T0 = Date.UTC(2026, 10, 22, 16, 0, 0);
+  const pace = (M) => {
+    const s = fauxStockage(), b = B[0], a = W[0]; poser(s, 0, { running: true });
+    const dec = (ms, pas, x = {}) => ({ tick: creneau(ms, pas).tick, at: ms, action: 'hold', token: null, sym: null, why: 'waits', outcome: 'no order', tx: null, ...x });
+    /* yesterday's page: two decisions keyed by the HOUR number */
+    M.recordDecision(s, b, a, { ...dec(T0 - 7200000, 60), tick: Math.floor((T0 - 7200000) / 3600000), why: 'old hour key 1' });
+    M.recordDecision(s, b, a, { ...dec(T0 - 3600000, 60), tick: Math.floor((T0 - 3600000) / 3600000), why: 'old hour key 2' });
+    /* a 1-minute pace: 10 decisions, one a minute; the 4th is written twice (its outcome comes later) */
+    for (let k = 0; k < 10; k++) M.recordDecision(s, b, a, dec(T0 + k * 60000 + 5000, 1, { why: 'minute ' + k }));
+    M.recordDecision(s, b, a, dec(T0 + 3 * 60000 + 40000, 1, { why: 'minute 3 done', outcome: 'traded', tx: h64(0x33) }));
+    const d1 = M.readLog(s, b).decisions;
+    /* the owner slows down to 15 minutes, then to an hour */
+    M.recordDecision(s, b, a, dec(T0 + 16 * 60000, 15, { why: 'quarter' }));
+    M.recordDecision(s, b, a, dec(T0 + 61 * 60000, 60, { why: 'hour' }));
+    const d2 = M.readLog(s, b).decisions, liste = M.listLocalAgents(s, T0 + 62 * 60000)[0];
+    /* 60 more minutes at a 1-minute pace: the cap holds, the newest are the ones kept */
+    for (let k = 0; k < 60; k++) M.recordDecision(s, b, a, dec(T0 + (120 + k) * 60000, 1, { why: 'late ' + k }));
+    const d3 = M.readLog(s, b).decisions;
+    return {
+      uneParMinute: d1.length === 12 && d1.filter((x) => /^minute/.test(x.why)).length === 10 && new Set(d1.map((x) => x.tick)).size === 12,
+      memeCreneauRemplace: d1.filter((x) => x.tick === creneau(T0 + 3 * 60000, 1).tick).length === 1 && d1.find((x) => x.tick === creneau(T0 + 3 * 60000, 1).tick).why === 'minute 3 done' && d1.find((x) => x.tick === creneau(T0 + 3 * 60000, 1).tick).outcome === 'traded',
+      ordreDuTemps: d2.every((x, i) => i === 0 || (x.at > d2[i - 1].at && x.tick > d2[i - 1].tick)) && d2[0].why === 'old hour key 1' && d2[d2.length - 1].why === 'hour' && d2[d2.length - 2].why === 'quarter',
+      laPlusRecenteResteLaDerniere: liste.lastDecision.why === 'hour' && liste.decisions.length === 14,
+      plafondGardeLesNeuves: d3.length === M.LOG_MAX.decisions && d3[d3.length - 1].why === 'late 59' && d3[0].why === 'late 12' && !d3.some((x) => /old hour|minute|quarter|^hour$/.test(x.why)),
+    };
+  };
+  const v0 = pace(L);
+  for (const [k, v] of Object.entries(v0)) t('(9) ' + k, v === true, JSON.stringify(v0));
+  if (!process.argv[2]) {
+    const { writeFileSync, mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const src = readFileSync(cible, 'utf8'), dir = mkdtempSync(join(tmpdir(), 'agents-local-mut-'));
+    const mutants = [
+      ['the upsert is dropped (a slot written twice is kept twice)', 'const autres = o.log.decisions.filter((x) => x.tick !== d.tick);', 'const autres = o.log.decisions;', ['uneParMinute', 'memeCreneauRemplace']],
+      ['the decisions are not kept in key order', '[...autres, d].sort((p, q) => p.tick - q.tick)', '[d, ...autres]', ['ordreDuTemps', 'laPlusRecenteResteLaDerniere', 'plafondGardeLesNeuves']],
+      ['the cap keeps the OLDEST decisions', 'const last = (list, max) => (list.length > max ? list.slice(list.length - max) : list);', 'const last = (list, max) => (list.length > max ? list.slice(0, max) : list);', ['plafondGardeLesNeuves']],
+    ];
+    let n = 0;
+    for (const [nom, de, vers, attendus] of mutants) {
+      const mute = src.replace(de, vers), f = join(dir, 'm' + (n++) + '.mjs');
+      let rouges = [], charge = true;
+      if (mute !== src) { writeFileSync(f, mute); try { rouges = Object.entries(pace(await import(pathToFileURL(f).href))).filter(([, v]) => v !== true).map(([k]) => k); } catch (e) { charge = false; rouges = ['(did not run: ' + String(e.message).slice(0, 80) + ')']; } }
+      console.log('      mutant "' + nom + '": ' + (mute === src ? 'NOT APPLIED' : !charge ? rouges[0] : rouges.length ? 'RED on ' + rouges.join(', ') : 'SURVIVED'));
+      t('(9) mutant killed by its own checks — ' + nom, mute !== src && charge && attendus.every((k) => rouges.includes(k)), 'red on: ' + rouges.join(', '));
+    }
+  }
+}
 /* (8) */
 {
   const src = readFileSync(cible, 'utf8');

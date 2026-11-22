@@ -91,7 +91,8 @@ check(Array.isArray(indexRows(INDEX)) && indexRows(INDEX).length === P.ACTIONS_C
   (indexRows(INDEX) || []).length + ' vs ' + P.ACTIONS_COINBASE.length);
 const fails = judge(real);
 check(fails.length === 0, 'judge: 9 stocks proven on 2 nodes, 3 registry + 6 display-only, look-alikes absent, no « real stock »', fails.join(' | '));
-check(P.ACTIONS_COINBASE.length === 83 && P.DISPLAY_ONLY_STOCKS.length === 35, 'counts: registry 83 (81 + KOc + ANTc 2026-11-21; WDCc came in c367f39b), display-only 35 (29 + 7 - ANTc)',
+/* 2026-11-22: + INTCc (supply remeasured above zero, its newer-factory pool passes the app's rule; the reason sits in paires.js and test-paires.mjs) */
+check(P.ACTIONS_COINBASE.length === 84 && P.DISPLAY_ONLY_STOCKS.length === 35, 'counts: registry 84 (81 + KOc + ANTc 2026-11-21 + INTCc 2026-11-22; WDCc came in c367f39b), display-only 35 (29 + 7 - ANTc)',
   P.ACTIONS_COINBASE.length + ' / ' + P.DISPLAY_ONLY_STOCKS.length);
 check(['GMEc', 'MCDc'].every((s) => P.ACTIONS_COINBASE.filter((r) => r.symbole === s).length === 1), 'GMEc and MCDc stay in the registry, once each');
 check(REGISTRY.every((s) => P.hookDeLancementPour(FIX.stocks[s].adr, 8453, { v9: true, h7030: true }) === null),

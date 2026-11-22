@@ -141,7 +141,9 @@ vu(S.SKIN_ACTIONS_CANDIDATES.every((c) => ACTIONS_COINBASE.some((x) => x.symbole
  *   were not in that measure, and so are not candidates (blockskins.js lists the 61 measured with units). The equality below counted
  *   the registry of the day of the measure and was hidden behind the red assertion above. Exact: the registry stocks that are not
  *   candidates are the 15 read at supply 0 and these 7, no other. Whether the 7 become skin currencies needs their own supply read. */
-const APRES_MESURE = ['MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc', 'KOc', 'ANTc'];
+/* 2026-11-22, later the same day: + INTCc (back in paires.js once its supply was read above zero, for the Market's Buy). It was not in the
+ *   skins measure either: not a skin currency candidate — the skins list (blockskins.js) is untouched. */
+const APRES_MESURE = ['MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc', 'KOc', 'ANTc', 'INTCc'];
 const horsCandidats = ACTIONS_COINBASE.filter((x) => !S.SKIN_ACTIONS_CANDIDATES.some((c) => c.sym === x.symbole)).map((x) => x.symbole).sort();
 vu(S.SKIN_ACTIONS_CANDIDATES.length === 61 && S.SKIN_ACTIONS_CANDIDATES.length === ACTIONS_COINBASE.length - ZERO_UNITS.length - APRES_MESURE.length
   && JSON.stringify(horsCandidats) === JSON.stringify([...ZERO_UNITS, ...APRES_MESURE].sort())

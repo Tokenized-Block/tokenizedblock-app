@@ -193,7 +193,9 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
   t('(10) agent tour: NO card has a gesture (nothing is pressed: not Start, not Fund, not Withdraw), and each card falls back to a How-it-works tile that is always shown',
     G.TOUR_AGENT.every((e) => !e.preparer) && G.TOUR_AGENT.slice(1).every((e) => /^#hw[A-Z]\w+$/.test(liste(e.cible)[liste(e.cible).length - 1])));
   const toutAgent = G.TOUR_AGENT.map((e) => e.titre + ' ' + e.texte).join(' ');
-  t('(10) agent tour: it says the loss, the limits, the open page, the key copy and the dashboard', /The money can be lost\./.test(toutAgent) && /never beyond your limits/.test(toutAgent) && /once an hour while this page is open/.test(toutAgent)
+  t('(10) agent tour: it says the loss, the limits, the open page, the key copy and the dashboard', /The money can be lost\./.test(toutAgent) && /never beyond your limits/.test(toutAgent) && /at the pace you set while this page is open/.test(toutAgent)
+    /* 2026-11-22: the pace is the owner's (a minute to an hour): no card says a fixed hour any more, and the limits card names the cost cap and the pace */
+    && /at the pace you set, from one decision a minute to one an hour, while this page is open/.test(toutAgent) && !/once an hour|one decision an hour while/.test(toutAgent) && /a maximum round-trip cost/.test(toutAgent) && /You also set its pace here\./.test(toutAgent)
     && /clearing this site’s data erases it/.test(toutAgent) && /Autonomous dashboard/.test(toutAgent) && /Autonomy button/.test(toutAgent));
   const nouveaux = [G.TOUR_APP[iAuto], G.TOUR_APP[iAgents], cA, cD, cP, ...G.TOUR_AGENT].map((e) => e.titre + ' ' + e.texte).join(' ');
   t('(10) no internal word and no "real" in the new cards', !/\breal\b|keeper|heartbeat|registry|\bV3\b|\bv1\b|ghost/i.test(nouveaux));

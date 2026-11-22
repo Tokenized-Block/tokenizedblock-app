@@ -3456,7 +3456,10 @@ const GARDE_MOUCHE = createRelayGuard({ usdc: USDC_BASE, isStock: jetonAgent, tr
  *   reads the chain itself for the trades and balances it shows. Stored: the agent's address, its block, what it reports, what was read.
  *   NEVER stored: the wallet that funded it (not even sent), the visitor's IP (rate maps in memory only). Kept on the volume like the
  *   shared fly's memory (.tmp then rename); without a volume, or in test mode, the API says persisted:false. */
-const REGISTRE_AGENTS = createAgentRegistry({ isStock: (a) => !!POOLS_ACTIONS_AERODROME.get(a), isBlock: (a) => RE_B20_AGENT.test(a), tblock: TBLOCK_AGENT, tokenOk: jetonAgent });
+/* 2026-11-22: a stock = a stock of the pool table OR of the app's stock list (paires.js ACTIONS_COINBASE, the stocks the Market's rail can
+ *   buy through the newer factory): the agent page opens a stock agent on both, and a stock is valued at 8 decimals (a block at 18). */
+const ACTIONS_AGENT = new Set(ACTIONS_COINBASE.filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a.adr)).map((a) => a.adr.toLowerCase()));
+const REGISTRE_AGENTS = createAgentRegistry({ isStock: (a) => !!POOLS_ACTIONS_AERODROME.get(a) || ACTIONS_AGENT.has(a), isBlock: (a) => RE_B20_AGENT.test(a), tblock: TBLOCK_AGENT, tokenOk: jetonAgent });
 const FICHIER_AGENTS_REGISTRE = !ESSAI_SRV.actif && (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
   ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'agents-registry.json') : null;
 const AGENTS_ETAT = { saveError: null, restored: false, saved: 0, enVol: false, workErrors: 0, memo: { a: 0, corps: null }, marche: { sur: null, prix: new Map(), noms: new Map() } };
@@ -5160,6 +5163,10 @@ async function lireTrending() {
         meilleure: rc && rc.meilleure === 'aero-new' ? 'aero-new' : null,
         /* 'census' when that venue comes from the daily census record (routeWithCensus), 'route' from the route pass */
         meilleureSource: rc && rc.meilleure === 'aero-new' ? (rc.meilleureSource || 'route') : null,
+        /* 2026-11-22: the measured round trip ($10 bought then sold, bps) of THAT venue's pool — the agent page's cost check reads it
+         *   for a stock it buys through the newer factory (null when the verdict carries none: the agent then does not buy) */
+        perteNeuveBps: rc && rc.meilleure === 'aero-new' && rc.venues && rc.venues['aero-new'] && Number.isFinite(Number(rc.venues['aero-new'].perteBps)) && rc.venues['aero-new'].perteBps !== null
+          ? Number(rc.venues['aero-new'].perteBps) : null,
         perteBps: r && r.r.perteBps !== undefined ? r.r.perteBps : null, bloc: r && r.r.bloc ? r.r.bloc : null,
         /* 2026-10-25 : la raison MESUREE d un refus — le Market la dit sous le nom d une action a unites que DexScreener ne rend pas */
         phrase: r && r.r && r.r.achetable === false && typeof r.r.phrase === 'string' ? r.r.phrase.slice(0, 220) : null };
@@ -6390,6 +6397,10 @@ async function marcheAgentVault() {
   const lignes = d.lignes.filter((l) => l && /^0x[0-9a-fA-F]{40}$/.test(String(l.adr || '')) && Number(l.prixUsd) > 0)
     .map((l) => ({ adr: String(l.adr).toLowerCase(), sym: l.sym || null, prix: Number(l.prixUsd), vol24: Number(l.volume24hUsd) || 0, ch1: Number(l.change1h) || 0, ch24: Number(l.change24h) || 0,
       liq: l.liquiditePapier ? 0 : (Number(l.liquiditeUsd) || 0), agent: l.emetteur !== true }));
+  /* 2026-11-22 — KEPT ON THE TABLE RULE, ON PURPOSE. The browser agents now follow the Market's own verdict, the newer Aerodrome factory
+   *   included (agent-page.js marche() -> agent-bloc.js achetablesMarche). A VAULT cannot: the pool it trades on is the stock's TABLE
+   *   pool, fixed in its contract. Its keeper therefore buys only when THAT pool is judged buyable — a verdict on another pool says
+   *   nothing about the one it would trade on. */
   const achetables = new Set(((d.actionsChaine && d.actionsChaine.liste) || []).filter((x) => x && x.route === 'ACHETABLE' && x.table === true).map((x) => String(x.adr).toLowerCase()));
   return { lignes, achetables };
 }
@@ -9158,7 +9169,10 @@ function traiterRequete(req, res) {
     /* game323: mouche=1 -> the fly's USDC <-> stock trade without the interface fee (rails-api.js); part of the cache key, so a plan with
      *   a fee is never served to the fly and a fee-free plan never to anyone who did not ask */
     demande.mouche = q.get('mouche') === '1';
-    const cleR = [demande.de, demande.vers, demande.montant, demande.compte, demande.mouche ? 'mouche' : ''].join('|').toLowerCase();
+    /* 2026-11-22: agent=1 (with mouche=1) -> the agent page's trade follows the Market's own venue, the newer factory included, still
+     *   without the interface fee (rails-api.js agentNeuf). Part of the cache key too: the fly (mouche=1 alone) never gets such a plan. */
+    demande.agent = demande.mouche && q.get('agent') === '1';
+    const cleR = [demande.de, demande.vers, demande.montant, demande.compte, demande.mouche ? 'mouche' : '', demande.agent ? 'agent' : ''].join('|').toLowerCase();
     const enCache = railsCache.get(cleR);
     if (enCache && Date.now() - enCache.t < RAILS_CACHE_MS) { GARDE_MOUCHE.remember(enCache.corps); rendreR(200, { ...enCache.corps, depuisCache: true }); return; }
     const ipR = ipClient(req);

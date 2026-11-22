@@ -155,11 +155,11 @@ export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
  *  wallet, its limits, Start, Stop / Withdraw, its key, its decisions — in the page's own order. No card has a gesture: nothing is
  *  pressed. On the picker (no stock or block chosen yet) the steps are not shown: each card falls back to its "How it works" tile. */
 export const TOUR_AGENT = Object.freeze([
-  carte(['#titre', '.hero'], 'A trading agent', 'An agent trades for you from its own wallet: one decision an hour while this page is open, with what you give it, within your limits. The money can be lost.'),
+  carte(['#titre', '.hero'], 'A trading agent', 'An agent trades for you from its own wallet: at the pace you set, from one decision a minute to one an hour, while this page is open, with what you give it, within your limits. The money can be lost.'),
   carte(['#picker', '#hwPerimetre'], 'Pick a stock or a block', 'A stock agent trades only that stock. A block’s agent trades with the block’s brain: the stocks and blocks the Market can buy. A block’s control panel opens its agent here with its Autonomy button.'),
   carte(['#etape2', '#hwWallet'], 'Its own wallet', 'The agent gets a wallet of its own, made in this browser. Nothing is in it until you fund it.'),
-  carte(['#etape3', '#hwLimites'], 'Fund it, set its limits', 'Your wallet signs one funding transaction. After it the agent signs its own trades, never beyond your limits: per trade, per day, 24 h volume, and a stop at the loss you set.'),
-  carte(['#start', '#hwDecision'], 'Start', 'Start lets it trade alone: its brain decides once an hour while this page is open. How it works says what it trades and when it sells.'),
+  carte(['#etape3', '#hwLimites'], 'Fund it, set its limits', 'Your wallet signs one funding transaction. After it the agent signs its own trades, never beyond your limits: per trade, per day, 24 h volume, a maximum round-trip cost, and a stop at the loss you set. You also set its pace here.'),
+  carte(['#start', '#hwDecision'], 'Start', 'Start lets it trade alone: its brain decides at the pace you set while this page is open. How it works says what it trades and when it sells.'),
   carte(['#etape4', '#hwStop'], 'Stop and Withdraw', 'Stop halts it at once. Withdraw sends everything it holds back to the wallet that funded it.'),
   carte(['#export', '#hwRisque'], 'Keep a copy of its key', 'Its key lives only in this browser: clearing this site’s data erases it. Show its key lets you keep a copy. Keep it secret: anyone who sees it can take what the wallet holds.'),
   carte(['#log', '#hwJournal'], 'Its decisions', 'Each decision is kept here with why, and shown again when you come back. Once funded, the agent is listed on the public Autonomous dashboard, unless you untick it.'),

@@ -196,6 +196,85 @@ for (const [de, vers] of [[U, A], [A, U]]) {
   });
 }
 
+/* ══ 2026-11-22 — THE AGENT'S PLAN FOLLOWS THE MARKET'S VENUE (owner: "export the agents' liquidity to many more tokenized stocks").
+ *   planVenueNeuve takes the plan's interface fee (0n = a bare exactInputSingle paid to the account); planRail routes a request that
+ *   carries mouche AND agent through the newer factory when the usual route does not pass — and ONLY then. The fly's request (mouche
+ *   alone) is compared, plan and reads, to what it got before. Then MUTANTS of rails-api.js, each shown red by these same checks. ══ */
+const { POOLS_ACTIONS_AERODROME } = await import('./pools-actions-aerodrome.js');
+const TABLE = bas([...POOLS_ACTIONS_AERODROME.keys()][0]); /* a stock of the pool table (A, AVGOc, is not one) */
+const NEUVE_SEULE = () => ({ achetable: false, meilleure: 'aero-new', venues: { 'aero-new': VERDICT } });
+const LES_DEUX = () => ({ achetable: true, meilleure: 'aero-new', achat: '1', venues: { 'aero-new': VERDICT } });
+const verifsAgent = async (planRailX) => {
+  const c = () => chaine({ allowance: 10n ** 12n });
+  const q = (vers, x = {}) => ({ de: U, vers, montant: '10000000', compte: COMPTE, ...x });
+  const nu = (p) => !!(p && p.etat === 'PRET' && p.via === 'planVenueNeuve' && p.aSigner.length === 1 && bas(p.aSigner[0].to) === ROUTEUR_AERO_NOUVEAU && p.aSigner[0].data.startsWith(SELECTEURS.exactInputSingle)
+    && !p.aSigner[0].data.includes(bas(FEE_WALLET).slice(2)) && String(p.resume.fraisBps) === '0' && p.sansFraisInterface === true && p.resume.recoitAuMoins === String((9_990_000n * 9900n) / 10000n));
+  const avecFrais = (p) => !!(p && p.etat === 'PRET' && p.via === 'planVenueNeuve' && p.aSigner[0].data.startsWith(SELECTEUR_MULTICALL) && p.aSigner[0].data.includes(bas(FEE_WALLET).slice(2)) && String(p.resume.fraisBps) === '10');
+  /* outside the table */
+  const agentHors = await planRailX(q(A, { mouche: true, agent: true }), { rpc: c().rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  const x1 = c(), x2 = c();
+  const moucheHors = await planRailX(q(A, { mouche: true }), { rpc: x1.rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  const nuHors = await planRailX(q(A), { rpc: x2.rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  const agentSansMouche = await planRailX(q(A, { agent: true }), { rpc: c().rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  /* a stock of the table */
+  const agentTable = await planRailX(q(TABLE, { mouche: true, agent: true }), { rpc: c().rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  const y1 = c(), y2 = c(), y3 = c();
+  const moucheTable = await planRailX(q(TABLE, { mouche: true }), { rpc: y1.rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  const moucheTableSansVerdict = await planRailX(q(TABLE, { mouche: true }), { rpc: y2.rpc, chaine: 8453 });
+  const agentTableLesDeux = await planRailX(q(TABLE, { mouche: true, agent: true }), { rpc: y3.rpc, chaine: 8453, venueAction: LES_DEUX });
+  /* a sale: the newer factory when it is the chosen sale venue, without the fee */
+  const venteAgent = await planRailX({ de: TABLE, vers: U, montant: '2000000', compte: COMPTE, mouche: true, agent: true }, { rpc: c().rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  const venteMouche = await planRailX({ de: TABLE, vers: U, montant: '2000000', compte: COMPTE, mouche: true }, { rpc: c().rpc, chaine: 8453, venueAction: NEUVE_SEULE });
+  return {
+    agentHorsTableSansFrais: nu(agentHors),
+    agentTableQuiEchoueSansFrais: nu(agentTable),
+    /* the fly, outside the table: exactly the plan and the reads of a request with no flag (the 0.10 % rail, as before) */
+    moucheHorsTableInchangee: avecFrais(moucheHors) && JSON.stringify(moucheHors) === JSON.stringify(nuHors) && JSON.stringify(x1.log) === JSON.stringify(x2.log),
+    /* the fly, on a table stock: the table pool, the same plan and the same reads with or without a newer-factory verdict */
+    moucheTableInchangee: moucheTable.via === 'planAerodromeSegment' && JSON.stringify(moucheTable) === JSON.stringify(moucheTableSansVerdict) && JSON.stringify(y1.log) === JSON.stringify(y2.log),
+    /* the usual route passes: the agent keeps the table pool too (the fly's plan, the fly's reads) */
+    agentTableQuiPasseResteSurLaTable: agentTableLesDeux.via === 'planAerodromeSegment' && JSON.stringify(agentTableLesDeux) === JSON.stringify(moucheTable) && JSON.stringify(y3.log) === JSON.stringify(y1.log),
+    agentSansMoucheNObtientRien: avecFrais(agentSansMouche),
+    venteAgentSansFrais: venteAgent.via === 'planVenueNeuve' && venteAgent.etat === 'PRET' && String(venteAgent.resume.fraisBps) === '0' && venteAgent.aSigner[0].data.startsWith(SELECTEURS.exactInputSingle) && !venteAgent.aSigner[0].data.includes(bas(FEE_WALLET).slice(2)),
+    venteMoucheSurLaTable: venteMouche.via === 'planAerodromeSegment',
+  };
+};
+await cas('planVenueNeuve : le frais du plan (0 = un exactInputSingle nu vers le compte ; defaut 10 bps inchange)', async () => {
+  const p0 = await plan(chaine({ allowance: 10_000_000n }), { fraisBps: 0n }), p10 = await plan(chaine({ allowance: 10_000_000n }));
+  assert.equal(p0.etat, 'PRET'); assert.equal(p0.resume.fraisBps, '0'); assert.ok(p0.tx.data.startsWith(SELECTEURS.exactInputSingle)); assert.ok(!p0.tx.data.includes(bas(FEE_WALLET).slice(2)));
+  assert.equal(p0.resume.recoitAuMoins, String((9_990_000n * 9900n) / 10000n), 'no fee cut in the minimum');
+  assert.ok(p0.tx.data.includes(COMPTE.slice(2).padStart(64, '0')), 'paid to the account itself');
+  assert.equal(p10.resume.fraisBps, '10'); assert.ok(p10.tx.data.startsWith(SELECTEUR_MULTICALL)); assert.ok(p10.tx.data.includes(bas(FEE_WALLET).slice(2)));
+  assert.equal((await plan(chaine(), { fraisBps: 0n })).resume.fraisBps, '0', 'the approval round says the same fee');
+  assert.equal((await plan(chaine(), { fraisBps: -1n })).etat, 'REFUSE'); assert.equal((await plan(chaine(), { fraisBps: 'x' })).etat, 'REFUSE');
+});
+await cas('planRail : l agent (mouche + agent) suit le lieu du Market ; la mouche (mouche seule) est inchangee', async () => {
+  const v = await verifsAgent(planRail);
+  for (const [k, ok] of Object.entries(v)) assert.equal(ok, true, 'agent plan — ' + k + ' : ' + JSON.stringify(v));
+  /* mutants of rails-api.js: a temp copy with its imports made absolute (never "killed" by a missing module), run through the same checks */
+  const { writeFileSync, mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path'); const { pathToFileURL } = await import('node:url');
+  const ici = new URL('./', import.meta.url);
+  const src = readFileSync(new URL('./rails-api.js', ici), 'utf8').replace(/\r\n/g, '\n').replace(/(from\s+|import\()'\.\/([^']+)'/g, (_, a, f) => a + "'" + new URL('./' + f, ici).href + "'");
+  const dir = mkdtempSync(join(tmpdir(), 'rails-mut-'));
+  const mutants = [
+    ['the agent leaves the table pool even when the usual route passes', 'return !!v && v.usuellePasse !== true;', 'return !!v;', ['agentTableQuiPasseResteSurLaTable']],
+    ['agent=1 works without mouche=1', 'const agentNeuf = !!(q && q.mouche === true && q.agent === true);', 'const agentNeuf = !!(q && q.agent === true);', ['agentSansMoucheNObtientRien']],
+    ['the table shortcut wins over the newer factory (the old 11-stock behaviour)', 'if (actionAero && !neuveAgent && ((q && q.mouche === true) || holderAero)) {', 'if (actionAero && ((q && q.mouche === true) || holderAero)) {', ['agentTableQuiEchoueSansFrais', 'venteAgentSansFrais']],
+    ['the agent\'s buy keeps the 0.10 % fee', "verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant, ...(agentNeuf ? { fraisBps: 0n } : {}) }),", 'verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant }),', ['agentHorsTableSansFrais', 'agentTableQuiEchoueSansFrais']],
+    ['the agent\'s sale keeps the 0.10 % fee', "verdict: vc.verdict, beneficiaireFrais: FEE_WALLET, maintenant, ...(agentNeuf ? { fraisBps: 0n } : {}) }),", 'verdict: vc.verdict, beneficiaireFrais: FEE_WALLET, maintenant }),', ['venteAgentSansFrais']],
+    ['the fly (mouche alone) is routed through the newer factory too', 'const agentNeuf = !!(q && q.mouche === true && q.agent === true);', 'const agentNeuf = !!(q && q.mouche === true);', ['moucheHorsTableInchangee', 'moucheTableInchangee']],
+  ];
+  let k = 0;
+  for (const [nom, de, vers, attendus] of mutants) {
+    const mute = src.replace(de, vers); assert.notEqual(mute, src, 'mutant not applied: ' + nom);
+    const f = join(dir, 'm' + (k++) + '.mjs'); writeFileSync(f, mute);
+    const M = await import(pathToFileURL(f).href); /* a mutant that does not load throws here: the case fails, it is not counted as killed */
+    const r = await verifsAgent(M.planRail), rouges = Object.entries(r).filter(([, x]) => x !== true).map(([x]) => x);
+    console.log('   mutant "' + nom + '": ' + (rouges.length ? 'RED on ' + rouges.join(', ') : 'SURVIVED'));
+    assert.ok(attendus.every((x) => rouges.includes(x)), 'mutant not killed by its own checks — ' + nom + ' (red on: ' + rouges.join(', ') + ')');
+  }
+});
+
 await cas('coterVenueCL : la cle de cache est celle de routeAction, une pool trouvee n est plus relue', async () => {
   const cache = new Map(); const appels = [];
   const appel = async (to, data) => { appels.push(bas(to) + data.slice(0, 10)); if (bas(to) === FACTORY_AERO_NOUVELLE) return /0{63}a$/.test(data) ? w(BigInt(POOL)) : w(0n); throw new Error('execution reverted'); };

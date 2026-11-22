@@ -378,7 +378,20 @@ export function calldataApproveNouvelle({ token, montant }) {
 export function calldataEchangeNouvelle({ tokenIn, tokenOut, tickSpacing, recipient, amountIn, amountOutMinimum, deadline, maintenant = null,
   fraisBps = FRAIS_INTERFACE_BPS_CL, beneficiaireFrais }) {
   const b = (() => { try { return BigInt(fraisBps); } catch (_) { return -1n; } })();
-  if (b <= 0n || b > FRAIS_BPS_MAX_PRUDENT) return { etat: 'REFUSE', pourquoi: 'the interface fee must be between 1 and ' + FRAIS_BPS_MAX_PRUDENT + ' bps' };
+  /* 2026-11-22 — 0 bps, ONLY when the caller passes fraisBps 0 on purpose (the fly's and the agents' no-interface-fee trades, the rule
+   *   of rails-api.js `mouche`): a BARE exactInputSingle on the newer router, paid straight to the recipient. No multicall, no sweep, no
+   *   fee recipient anywhere in the calldata — the same shape as calldataExactInputAvecFrais at 0 bps on the app's own router (measured
+   *   there on a fork: sweepTokenWithFee reverts at 0 bps). The minimum is the pools' own. */
+  if (b === 0n) {
+    if (!ADR.test(String(recipient || '')) || /^0x0{40}$/i.test(String(recipient)) || bas(recipient) === ROUTEUR_AERO_NOUVEAU) {
+      return { etat: 'REFUSE', pourquoi: 'the recipient must be a whole address, not zero and not the router' };
+    }
+    const nu = calldataExactInputSingleCL({ tokenIn, tokenOut, tickSpacing, recipient, deadline, amountIn, amountOutMinimum, maintenant });
+    if (nu.etat !== 'PRET') return { etat: 'REFUSE', pourquoi: 'inner swap refused: ' + nu.pourquoi };
+    const minNu = BigInt(amountOutMinimum);
+    return { etat: 'PRET', to: ROUTEUR_AERO_NOUVEAU, value: '0x0', data: nu.data, minPools: String(minNu), minUtilisateur: String(minNu), fraisBps: 0, beneficiaireFrais: null };
+  }
+  if (b < 0n || b > FRAIS_BPS_MAX_PRUDENT) return { etat: 'REFUSE', pourquoi: 'the interface fee must be between 1 and ' + FRAIS_BPS_MAX_PRUDENT + ' bps' };
   if (!ADR.test(String(beneficiaireFrais || ''))) return { etat: 'REFUSE', pourquoi: 'a whole fee-recipient address is required, with no default' };
   if (!ADR.test(String(recipient || '')) || /^0x0{40}$/i.test(String(recipient)) || bas(recipient) === ROUTEUR_AERO_NOUVEAU) {
     return { etat: 'REFUSE', pourquoi: 'the recipient must be a whole address, not zero and not the router' };
@@ -520,8 +533,12 @@ const estRevert = (e) => /revert|execution/i.test(court(e)) && !/rate|limit|time
  * @param {(m:string,p:any[])=>Promise<any>} p.rpc  ⛔ doit accepter un stateOverride en 3e parametre d eth_call
  * @param {{pool:string,tickSpacing:number}} p.verdict  le verdict servi du lieu (sa pool, son espacement)
  */
-export async function planVenueNeuve({ rpc, sens, action, montant, compte, verdict, beneficiaireFrais, maintenant = Date.now(), toleranceBps = 100n, usdc = USDC_BASE }) {
+export async function planVenueNeuve({ rpc, sens, action, montant, compte, verdict, beneficiaireFrais, maintenant = Date.now(), toleranceBps = 100n, usdc = USDC_BASE, fraisBps = FRAIS_INTERFACE_BPS_CL }) {
   const a = bas(action), u = bas(usdc), m = BigInt(montant);
+  /* 2026-11-22: `fraisBps` — the interface fee of THIS plan (default: the app's 0.10 %). 0n = the no-interface-fee trade of the fly and
+   *   the agents (rails-api.js `mouche`): the swap is then a bare exactInputSingle paid to the account, and the summary says "0". */
+  let fb; try { fb = BigInt(fraisBps); } catch (_) { return { etat: 'REFUSE', pourquoi: 'the interface fee must be a number of basis points' }; }
+  if (fb < 0n || fb > FRAIS_BPS_MAX_PRUDENT) return { etat: 'REFUSE', pourquoi: 'the interface fee must be between 0 and ' + FRAIS_BPS_MAX_PRUDENT + ' bps' };
   if (!verdict || !ADR.test(String(verdict.pool || '')) || !Number.isInteger(Number(verdict.tickSpacing))) return { etat: 'NON_MESURE', pourquoi: 'the newer-factory pool of this stock is not known yet' };
   if (sens !== 'ACHAT' && sens !== 'VENTE') return { etat: 'REFUSE', pourquoi: 'sens must be ACHAT or VENTE' };
   const tin = sens === 'ACHAT' ? u : a, tout = sens === 'ACHAT' ? a : u, ts = Number(verdict.tickSpacing);
@@ -548,8 +565,8 @@ export async function planVenueNeuve({ rpc, sens, action, montant, compte, verdi
   impactBps = Math.max(0, impactBps);
   const min = (q * (10000n - BigInt(toleranceBps))) / 10000n;
   const resumeDe = (minU) => ({ paye: String(m), payeDevise: tin, quote: String(q), recoitAuMoins: String(minU), recoitDevise: tout,
-    fraisBps: String(FRAIS_INTERFACE_BPS_CL), impactBps: impactBps === null ? null : String(impactBps), venue: 'aero-new', pool: bas(verdict.pool), routeur: ROUTEUR_AERO_NOUVEAU });
-  const minUtilisateurDe = (x) => (x * (10000n - FRAIS_INTERFACE_BPS_CL)) / 10000n;
+    fraisBps: String(fb), impactBps: impactBps === null ? null : String(impactBps), venue: 'aero-new', pool: bas(verdict.pool), routeur: ROUTEUR_AERO_NOUVEAU });
+  const minUtilisateurDe = (x) => (x * (10000n - fb)) / 10000n;
   try {
     const s = premierMot(await rpc('eth_call', [{ to: tin, data: SEL.balanceOf + motA(compte) }, 'latest']));
     if (s < m) return { etat: 'REFUSE', pourquoi: 'this wallet holds less than the amount to pay', resume: resumeDe(minUtilisateurDe(min)) };
@@ -564,7 +581,7 @@ export async function planVenueNeuve({ rpc, sens, action, montant, compte, verdi
   }
   const t = Math.floor(Number(maintenant) / 1000);
   const c = calldataEchangeNouvelle({ tokenIn: tin, tokenOut: tout, tickSpacing: ts, recipient: compte, amountIn: m, amountOutMinimum: min,
-    deadline: t + 600, maintenant: t, beneficiaireFrais });
+    deadline: t + 600, maintenant: t, beneficiaireFrais, fraisBps: fb });
   if (c.etat !== 'PRET') return { etat: 'REFUSE', pourquoi: c.pourquoi };
   try { await rpc('eth_call', [{ from: bas(compte), to: c.to, data: c.data, value: '0x0' }, 'latest']); }
   catch (e) { return estRevert(e) ? { etat: 'REFUSE', pourquoi: 'the chain refuses this exact swap right now (simulation reverted)' } : { etat: 'NON_MESURE', pourquoi: 'simulation not read: ' + court(e) }; }

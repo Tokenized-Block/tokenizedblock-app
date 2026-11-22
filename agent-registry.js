@@ -214,9 +214,11 @@ export function createAgentRegistry(deps = {}) {
     a.block = p.block; a.mode = isStock(p.block) ? 'stock' : 'block'; /* derived here, never read from the payload */
     a.status = p.status; a.lastSeen = now; a.lastAt = p.at;
     a.reported = { baseUsd: p.baseUsd, tradesToday: p.tradesToday };
-    const tickMax = Math.floor(now / 3600000) + 1;
+    /* 2026-11-22: a decision's tick is the MINUTE its slot began (the owner sets the pace, one decision every 1 to 60 minutes; an
+     *   older page sends the hour number, which is far below this bound and still accepted) */
+    const tickMax = Math.floor(now / 60000) + 1;
     for (const d of decisions) {
-      if (d.tick > tickMax) continue; /* an hour that has not come yet would stay on top for ever */
+      if (d.tick > tickMax) continue; /* a minute that has not come yet would stay on top for ever */
       d.at = Math.min(d.at, now);
       const i = a.decisions.findIndex((x) => x.tick === d.tick);
       if (i >= 0) a.decisions[i] = d; else a.decisions.push(d);

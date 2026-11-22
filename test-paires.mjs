@@ -121,8 +121,18 @@ v('⛔ toutes les adresses sont bien formees', () => {
  *   (« Oui, les 21 en Soon ») — les 21 actions de l emetteur sans supply entrent pour l AFFICHAGE seulement (le hook 7030 a
  *   62 devises les admet ; le V8 vivant admet deja CRCLc, mesure deviseAdmise == true). Sans unite ni prix, aucun achat et
  *   aucun pairage ne passe les gardes. COINc et INTCc ne sont PAS dans la liste de l emetteur du 2026-10-03 : hors. */
-v('⛔⛔ COINc et INTCc restent HORS de la liste ; CRCLc revient en « Soon » (supply nulle remesuree, decision du 2026-10-03)', () => {
-  const dehors = ['COINc', 'INTCc'];
+/* ⛔ 2026-11-22 : INTCc REVIENT, et c est DIT ici comme exige ci-dessus. Sa SEULE raison de retrait (supply EXACTEMENT nulle, mesure du
+ *   2026-09-26) ne tient plus : remesure sur Base (mainnet.base.org, lecture seule, bloc 60 906 460) — code 0xef, symbol() « INTCc »,
+ *   name() « Intel Corporation », 8 decimales, totalSupply() = 299036000780 (2 990,36 unites) ; sa pool USDC de la factory Aerodrome
+ *   recente (0x3d384288fa79b51de882b06b617ab7989ccad4f3, getPool relu sur la factory) tenait 111 277 USDC. L etude du jour
+ *   (STUDY-routes-uniswap-20261122.md, deux releves) : cette pool passe la regle de l app aux deux, et seule l absence de cette liste
+ *   privait INTCc du Buy. COINc, lui, reste HORS : rien de remesure. */
+v('⛔⛔ COINc reste HORS de la liste ; INTCc revient (supply remesuree > 0 le 2026-11-22) ; CRCLc revenu en « Soon » le 2026-10-03', () => {
+  const dehors = ['COINc'];
+  const intc = ACTIONS_COINBASE.filter((a) => a.symbole === 'INTCc');
+  assert.equal(intc.length, 1, 'INTCc doit etre dans la liste UNE fois (remesure du 2026-11-22)');
+  assert.equal(intc[0].adr, '0xb2000000000000000000004aff16039ba04bdfbc', 'INTCc : l adresse n est plus celle mesuree le 2026-11-22');
+  assert.ok(html.includes("{ symbol: 'INTCc', nom: 'Intel', adr: '0xb2000000000000000000004aff16039ba04bdfbc' }"), 'INTCc manque dans le jumeau index.html');
   assert.ok(new Set(ACTIONS_COINBASE.map((a) => a.symbole)).has('CRCLc'), 'CRCLc doit etre dans la liste (Soon, 2026-10-03)');
   const dedans = new Set(ACTIONS_COINBASE.map((a) => a.symbole));
   for (const s of dehors) {

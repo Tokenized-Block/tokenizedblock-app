@@ -32,20 +32,24 @@ t('(3) a call the guard refuses stops the agent (throw, not skip)', /if \(refus\
 t('(3) the plan is asked with mouche=1 (no interface fee) and for the agent\'s own address', /compte: st\.s\.address, mouche: '1'/.test(h));
 /* (4) */
 t('(4) a Stop is re-read before each send (and a Stop kept in memory); one tab at a time; an error stops the agent', /if \(!relire\(\)\.running \|\| st\.stopMemoire\) \{ note\('stopped before sending/.test(h) && /navigator\.locks\.request\('block-agent-' \+ BLOC/.test(js) && /st\.s\.running = false; sauver\(\); \}\s*\} finally/.test(h));
-t('(4) one decision per hour, kept across reloads (dernierTick saved before acting, or it stops)', /if \(st\.s\.dernierTick === tick\) return;/.test(h) && /st\.s\.dernierTick = tick;\n[\s\S]{0,200}if \(!sauverOuArreter\('the hour'\)\) return;/.test(h));
+t('(4) one decision per slot of the owner\'s pace, kept across reloads (dernierTick + its pace saved before acting, or it stops)', /if \(st\.s\.dernierTick === tick && cadenceMin\(st\.s\.dernierPas\) === pas\) return;/.test(h) && /st\.s\.dernierTick = tick; st\.s\.dernierPas = pas;\n[\s\S]{0,200}if \(!sauverOuArreter\('the hour'\)\) return;/.test(h));
 /* (5) */
 const w = js.slice(js.indexOf('async function retirer()'), js.indexOf('function montrerCle()'));
 t('(5) Withdraw sends only to the owner (every transfer and the ETH sweep)', /to = st\.s\.owner;/.test(w) && (w.match(/word\(to\)/g) || []).length === 2 && /envoyer\(\{ to, data: '0x' \}, \{ sweep: true \}\)/.test(w) && !/word\(st\.account\)/.test(w));
 const f = js.slice(js.indexOf('async function financer()'), js.indexOf('/* ── one call signed'));
 t('(5) the owner is set only after the user\'s funding went out (the payer)', /relire\(\); st\.s\.owner = st\.account; sauver\(\);/.test(f) && f.lastIndexOf('st.s.owner = st.account') > f.indexOf('eth_sendTransaction'));
 /* (6) */
-t('(6) the decision is agent-bloc.js ordreAgent, fed with the SAVED limits and the recorded costs', /import \{ ordreAgent, PART_GAIN_TBLOCK \} from '\.\/agent-bloc\.js';/.test(js) && /ordreAgent\(\{ tick, lignes, bloc: MODE_ACTION \? st\.s\.address : BLOC, stocks, tenues, couts: st\.s\.couts,[\s\S]{0,200}?caps: limites\(\)/.test(js));
+t('(6) the decision is agent-bloc.js ordreAgent, fed with the SAVED limits and the recorded costs', /import \{ ordreAgent, PART_GAIN_TBLOCK, achetablesMarche, lignesProfondes, filtreCout, cadenceMin, creneau, texteCadence, CADENCE, COUT_MAX_DEFAUT_BPS, COUT_MAX_BORNES_BPS \} from '\.\/agent-bloc\.js';/.test(js) && /ordreAgent\(\{ tick, lignes, bloc: MODE_ACTION \? st\.s\.address : BLOC, stocks, tenues, couts: st\.s\.couts,[\s\S]{0,200}?caps: limites\(\)/.test(js));
 t('(6) its tradable stocks are the measured pool table (the relay\'s own perimeter)', /POOLS_ACTIONS_AERODROME\.keys\(\)/.test(js));
 /* ── the security review of 2026-11-22, one assertion per finding ── */
-t('[H1] never the pools the app refuses (ALLER_RETOUR_REFUSES), and only what the Market can buy now (ACHETABLE on its table pool)',
-  /st\.stocks = new Set\(st\.tous\.filter\(\(a\) => !refuses\.has\(a\)\)\)/.test(js) && /x\.route === 'ACHETABLE' && x\.table === true/.test(js) && /: new Set\(\[\.\.\.\[\.\.\.st\.stocks\]\.filter\(\(a\) => achetables\.has\(a\)\), \.\.\.blocsAchetables\]\)/.test(js)
-  /* a stock agent: only ITS stock, and only when buyable on its table pool and not refused */
-  && /const stocks = MODE_ACTION \? new Set\(st\.stocks\.has\(BLOC\) && achetables\.has\(BLOC\) \? \[BLOC\] : \[\]\)/.test(js));
+/* 2026-11-22 (owner: "the agent doesn't trade the stock I pick — limited choice"): the perimeter is THE MARKET'S OWN BUY RULE
+ *   (agent-bloc.js achetablesMarche, run below and in test-agent-bloc), never a second rule written in the page */
+t('[H1] never the table pools the app refuses (ALLER_RETOUR_REFUSES), only what the Market itself can buy now (its rule lives in agent-bloc.js, not in the page), within the owner\'s cost cap',
+  /st\.stocks = new Set\(st\.tous\.filter\(\(a\) => !refuses\.has\(a\)\)\)/.test(js) && /const achats = achetablesMarche\(liste, \{ table: st\.stocks, registre: st\.registre \}\);/.test(js)
+  && !/x\.route === 'ACHETABLE'/.test(js) && !/meilleure === 'aero-new'/.test(js)
+  && /const coutMax = coutMaxCourant\(\), \{ ok: abordables, trop \} = filtreCout\(achats, coutMax\);/.test(js) && /: new Set\(\[\.\.\.abordables, \.\.\.blocsAchetables\]\);/.test(js)
+  /* a stock agent: only ITS stock, and only when the Market can buy it within the cost cap */
+  && /const stocks = MODE_ACTION \? new Set\(abordables\.has\(BLOC\) \? \[BLOC\] : \[\]\)/.test(js));
 t('[M1] the limits that run are saved at Start and on change, restored on reload', /st\.s\.caps = limitesChamps\(\); st\.s\.running = true;/.test(js) && /const limites = \(\) => \(st\.s && st\.s\.caps \? st\.s\.caps : limitesChamps\(\)\);/.test(js) && /addEventListener\('change', limitesChangees\)/.test(js) && /\$\('cap'\)\.value = String\(st\.s\.caps\.parTrade\)/.test(js));
 t('[M2] fail closed: a slot not saved sends nothing; a Stop kept in memory wins over storage', /if \(!sauverOuArreter\('the trade slot'\)\) return;/.test(js) && /if \(st\.s && st\.stopMemoire\) st\.s\.running = false;/.test(js) && /\|\| st\.stopMemoire\) \{ note\('stopped before sending/.test(js));
 t('[M3] the cost is the USDC paid, recorded when the buy is mined, cleared on a sell', /else if \(r\.ordre\.side === 'buy'\) st\.s\.couts\[r\.ordre\.token\] = \(Number\(st\.s\.couts\[r\.ordre\.token\]\) \|\| 0\) \+ r\.ordre\.usdc;/.test(js) && /delete st\.s\.couts\[r\.ordre\.token\];/.test(js));
@@ -60,7 +64,7 @@ t('[M4] the token is listed before the swap; withdraw walks traded + TBLOCK + ev
   /* review 2026-11-22: the TBLOCK route is signable — pivot bounded by the market, v4 TAKE_ALL only, its one 0.1 % app fee exactly */
   t('TBLOCK route: the pivot wtCOIN bounded at paid / wtCOIN price + 5 %, v4TakeAll only on a TBLOCK order', /pivots: \{ \[WTCOIN\]: BigInt\(Math\.ceil\(Number\(montant\) \/ 1e6 \/ pTb\.wtcoinUsd \* 1\.05 \* 1e18\)\)\.toString\(\) \}, v4TakeAll: true/.test(js) && /const garde = \(ordre, montant, pTb\) => \(ordre\.tblock && pTb/.test(js));
   t('TBLOCK route: one fee transfer, on USDC, to the fee wallet, <= 10 bps; any other transfer refused', /const FRAIS_TBLOCK_BPS = 10;/.test(js) && /\+\+frais === 1/.test(js) && /<= BigInt\(montant\) \* BigInt\(FRAIS_TBLOCK_BPS\)/.test(js));
-  t('liveness: a TBLOCK attempt that does not go through pauses TBLOCK 6 h and never stops the agent before a send', /st\.s\.tblockPause = tick \+ 6/.test(js) && /Number\(st\.s\.tblockPause\) > tick \? 0/.test(js) && /if \(essaiTb && !parti\) note\(/.test(js) && /st\.s\.tblockPause = 0;/.test(js));
+  t('liveness: a TBLOCK attempt that does not go through pauses TBLOCK 6 h and never stops the agent before a send', /st\.s\.tblockPause = hr \+ 6/.test(js) && /Number\(st\.s\.tblockPause\) > hr \? 0/.test(js) && /hr = cr\.heure;/.test(js) && /if \(essaiTb && !parti\) note\(/.test(js) && /st\.s\.tblockPause = 0;/.test(js));
   t('a block sold counts its 24 h volume at its own decimals', /Number\(montant\) \/ 10 \*\* decimalesDe\(r\.ordre\.token\) \* \(prix\[r\.ordre\.token\] \|\| 0\)/.test(js));
   t('TBLOCK: no TBLOCK buy without a TBLOCK price read (its minimum received could not be checked)', /tblock: pTb \? TBLOCK : null/.test(js));
   t('TBLOCK: half of a REALISED gain (USDC read on chain minus cost) is set aside; a TBLOCK buy spends from it; TBLOCK is never sold (out of the decider\'s positions)',
@@ -71,7 +75,7 @@ t('[M4] the token is listed before the swap; withdraw walks traded + TBLOCK + ev
   t('the server reads and returns (withdraw) TBLOCK and blocks: account route and relay transfer', /const jetonAgent = \(a\) => !!POOLS_ACTIONS_AERODROME\.get\(a\) \|\| a === TBLOCK_AGENT \|\| RE_B20_AGENT\.test\(String\(a\)\);/.test(srv) && /isStock: jetonAgent/.test(srv) && /if \(tok && !jetonAgent\(tok\)\)/.test(srv));
 }
 t('[M5] a held stock without a price: no loss verdict, no base from a partial value', /if \(sansPrix\) valeur = NaN;/.test(js) && /Number\.isFinite\(valeur\)\) \{ st\.s\.baseUsd = valeur;/.test(js));
-t('[M6][L4] its own plan checks: no transfer, no fee wallet, minimum received >= 95 % at market price, price within 1 %', /function refusPlan\(p, \{ side, montant, prix, jeton, tblock = false \}\)/.test(js) && /startsWith\('0xa9059cbb'\)/.test(js) && /PERTE_MAX_PCT = 5/.test(js) && /ecart > 100/.test(js) && /const no = refusPlan\(/.test(js));
+t('[M6][L4] its own plan checks: no transfer, no fee wallet, minimum received >= 95 % at market price, price within 1 %', /function refusPlan\(p, \{ side, montant, prix, jeton, tblock = false, agent = null, nowSec = 0 \}\)/.test(js) && /startsWith\('0xa9059cbb'\)/.test(js) && /PERTE_MAX_PCT = 5/.test(js) && /ecart > 100/.test(js) && /const no = refusPlan\(/.test(js));
 t('[L1] withdraw waits for the trade in flight or does not start, and runs under the blocking lock', /if \(st\.busy\) \{ note\('a trade is still in flight after 3 minutes: withdraw not started/.test(js) && /\}, true\);/.test(js));
 t('[L2] fund asks the consent box and waits for each receipt on the non-batched path', /async function financer\(\) \{[\s\S]{0,200}if \(!\$\('risk'\)\.checked\)/.test(js) && /note\('sent ', \{ tx: h \}\); await attendreRecu\(h\);/.test(js));
 t('[L3] a sell counts in the trades-per-day limit and in the 24 h volume', /\[L3\] sells count too/.test(js));
@@ -101,8 +105,9 @@ t('(8) the panel\'s Autonomy button opens agent.html?block=<this block> in its o
 /* 2026-11-22 — Phil: "you put NVDA agent, it must be general": the agent is a BLOCK's */
 t('no block given: the page offers a picker (the wallet\'s blocks, or a pasted address), not a dead page', /if \(!ADDR_RE\.test\(BLOC\)\) \{ await montrerChoix\(null\); return; \}/.test(js) && /\/api\/blocks-de\?adr=' \+ st\.account/.test(js) && /id="picker"/.test(html) && /id="autreBloc"/.test(html));
 /* Phil 2026-11-22, later: "every user picks the stock to trade, the agent trades it" — a STOCK agent */
-t('a stock of the pool table HAS an agent (stock mode); a refused pool, a stock with no measured pool, or TBLOCK: the picker says why',
-  /MODE_ACTION = st\.tous\.includes\(BLOC\);/.test(js) && /if \(MODE_ACTION && !st\.stocks\.has\(BLOC\)\) \{ await montrerChoix\(/.test(js)
+t('a stock of the pool table or of the app\'s stock list HAS an agent (stock mode); a refused pool outside the list, a stock the app does not list, or TBLOCK: the picker says why',
+  /MODE_ACTION = st\.tous\.includes\(BLOC\) \|\| st\.registre\.has\(BLOC\);/.test(js) && /if \(MODE_ACTION && !st\.stocks\.has\(BLOC\) && !st\.registre\.has\(BLOC\)\) \{ await montrerChoix\(/.test(js)
+  && /const \{ ACTIONS_COINBASE \} = await import\('\.\/paires\.js'\);/.test(js) && /\} catch \(_\) \{ st\.registre = new Set\(\); \}/.test(js) && srv.includes("'paires.js'")
   && /if \(estAction && !MODE_ACTION\) \{ await montrerChoix\(/.test(js) && /if \(BLOC === TBLOCK\)/.test(js) && /id="mesActions"/.test(html));
 t('its wallet always in view: full address, Copy, Basescan, its USDC and ETH read on chain', ['adrAgent', 'adrTxt', 'adrCopier', 'adrScan', 'adrSoldes'].every((id) => html.includes('id="' + id + '"')) && /say\('adrTxt', s\.address\)/.test(js) && /async function lireSoldes\(\)/.test(js));
 t('no "real" in what the visitor reads (Phil 2026-11-22)', !/\breal\b/i.test(html) && !/'[^']*\breal\b[^']*'/i.test(lire('agent-bloc.js').split('\n').filter((l) => !/^\s*(\/\*|\*)/.test(l)).join('\n')));
@@ -134,7 +139,7 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     const m = new Map(); const ls = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
     const BLOC = '0x' + '11'.repeat(20), A = '0x' + 'a1'.repeat(20);
     journal(ls, BLOC, A);
-    const log = el('div'), vide = el('div'); vide.textContent = 'Its decisions show here, one an hour, with why. They are kept in this browser.'; log.append(vide);
+    const log = el('div'), vide = el('div'); vide.textContent = 'Its decisions show here, at the pace you set, with why. They are kept in this browser.'; log.append(vide);
     const ids = { log, logVide: vide };
     const $ = (id) => (id === 'logVide' ? (log.kids.includes(vide) ? vide : null) : ids[id]);
     const src = js.slice(js.indexOf('function ligne(quand, parts)'), js.indexOf('const evenement = '));
@@ -165,7 +170,7 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   const init = js.slice(js.indexOf('st.s = charger();\n'));
   t('the saved log is painted on load, from readLog, right after the wallet is read (before the "page reopened" line)', /function peindreJournal\(\) \{\n\s*const log = readLog\(localStorage, BLOC\);/.test(js) && /st\.s = charger\(\);\n[^\n]*\n\s*peindreJournal\(\);/.test(js) && init.indexOf('peindreJournal();') < init.indexOf("note('page reopened: '"));
   t('the log goes through agents-local.js (a record apart from the wallet); the page writes the wallet record in ONE place, as before', /import \{ readLog, recordDecision, recordTrade, recordEvent, writeBeat \} from '\.\/agents-local\.js';/.test(js) && (js.match(/localStorage\.setItem\(/g) || []).length === 1);
-  const iDec = h2.indexOf("dec = { tick, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold')"), iHeure = h2.indexOf("if (!sauverOuArreter('the hour')) return;"), iSans = h2.indexOf('if (!r.ordre) { note(r.pourquoi');
+  const iDec = h2.indexOf("dec = { tick: tickDec, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold')"), iHeure = h2.indexOf("if (!sauverOuArreter('the hour')) return;"), iSans = h2.indexOf('if (!r.ordre) { note(r.pourquoi');
   t('heure(): ONE decision object per hour, built once the hour is saved, with the brain\'s why and "no order" until an order exists', iDec > iHeure && iHeure > 0 && iSans > iDec && /why: r\.pourquoi, outcome: 'no order', tx: null \};/.test(h2) && (h2.match(/dec = \{/g) || []).length === 1);
   t('heure(): the no-order path keeps that decision (no early write, no drop) and no longer prints the raw hour number', !/note\('hour ' \+ tick/.test(js) && !/dec = null/.test(h2.slice(iDec, h2.indexOf('} catch (err)'))) && /if \(!r\.ordre\) \{ note\(r\.pourquoi[^\n]*return; \}/.test(h2));
   t('heure(): every way out sets its outcome — auto-stop "stopped", an order not signed "not signed", a Stop "stopped", mined "traded" with its hash, a throw "failed"',
@@ -176,7 +181,7 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     && /it tries again in a minute'\);\n\s*dec = null;/.test(h2));
   const iTrade = h2.indexOf('recordTrade('), iSwap = h2.indexOf("if (p.etat !== 'APPROBATIONS') txSwap = e.hash;");
   t('heure(): a trade is kept only AFTER its swap is mined — never for an approval round — with the USDC paid or read back', (js.match(/recordTrade\(/g) || []).length === 1 && iSwap > h2.indexOf('const e = await envoyer(c);') && iTrade > h2.indexOf('{ fini = true;') && iTrade > h2.indexOf("if (!fini) { note(")
-    && /if \(txSwap\) recordTrade\(localStorage, BLOC, st\.s\.address, \{ tx: txSwap\.toLowerCase\(\), at: Date\.now\(\), tick, side: r\.ordre\.side, token: r\.ordre\.token,[^\n]*usdc: r\.ordre\.side === 'buy' \? r\.ordre\.usdc : recuVente \}\);/.test(h2));
+    && /if \(txSwap\) recordTrade\(localStorage, BLOC, st\.s\.address, \{ tx: txSwap\.toLowerCase\(\), at: Date\.now\(\), tick: tickDec, side: r\.ordre\.side, token: r\.ordre\.token,[^\n]*usdc: r\.ordre\.side === 'buy' \? r\.ordre\.usdc : recuVente \}\);/.test(h2));
   t('events are kept for: created, funded, started, stopped, auto-stop, each Withdraw send and "withdrawn", an error stop', ['created', 'funded', 'started', 'stopped', 'auto-stop', 'withdrawn', 'error'].every((k) => js.includes("evenement('" + k + "',")) && (js.match(/evenement\('withdrawn',/g) || []).length === 4);
   /* the wallet record: the new optional fields survive a reload, the key and the address are never touched */
   const ch = js.slice(js.indexOf('function charger()'), js.indexOf('/* 2026-11-22 (Phil\'s capture: "This browser did not keep the key"'));
@@ -185,7 +190,7 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   const c1 = charger({ key: K, address: AD, owner: AD, running: true, traded: [TK], couts: { [TK]: 1 }, depuis: { [TK]: 498708, bad: 3, ['0x' + '33'.repeat(20)]: 'x' }, public: false });
   const c2 = charger({ key: K, address: AD, public: 'no' });
   t('charger(): `depuis` (token -> hour) and `public` survive a reload, sanitised; key and address come back unchanged', c1.key === K && c1.address === AD && JSON.stringify(c1.depuis) === JSON.stringify({ [TK]: 498708 }) && c1.public === false && !('public' in c2) && JSON.stringify(c2.depuis) === '{}');
-  t('the first buy\'s hour is kept until the token is sold, and given to the brain with every market row', /if \(r\.ordre\.side === 'buy'\) st\.s\.depuis\[r\.ordre\.token\] \?\?= tick; else delete st\.s\.depuis\[r\.ordre\.token\];/.test(h2) && /depuis: st\.s\.depuis \|\| \{\}/.test(h2) && /ordreAgent\(\{ tick, lignes, bloc:/.test(h2));
+  t('the first buy\'s HOUR (not its slot) is kept until the token is sold, and given to the brain with the hour number and every market row', /if \(r\.ordre\.side === 'buy'\) st\.s\.depuis\[r\.ordre\.token\] \?\?= hr; else delete st\.s\.depuis\[r\.ordre\.token\];/.test(h2) && /depuis: st\.s\.depuis \|\| \{\}/.test(h2) && /heure: hr /.test(h2) && /ordreAgent\(\{ tick, lignes, bloc:/.test(h2));
 
   /* the signed "its page is open" text */
   const hb = js.slice(js.indexOf('async function battre()'), js.indexOf('const say = '));
@@ -194,8 +199,14 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     && js.split('\n').filter((x) => /sendHeartbeat\(|fetch\(|postJson\(|sendBeacon/.test(x) && /\bkey\b/i.test(x.replace(/cache: 'no-store'/g, ''))).length === 0 && !/api\/agents/.test(js));
   t('what is signed: agent, block, status, time, base, trades today, the saved log — never the owner; nothing when not funded or not listed', /HB\.buildPayload\(\{ agent: s\.address, block: BLOC, status, at: Date\.now\(\), baseUsd: s\.baseUsd > 0 \? s\.baseUsd : null, tradesToday: countedToday\(s, dayOf\(\)\), log: readLog\(localStorage, BLOC\) \}\)/.test(hb)
     && !/owner[^|]*buildPayload|buildPayload[^\n]*owner/.test(hb) && /if \(!s\.owner \|\| s\.public === false \|\| hbEnVol \|\| \(!s\.running && hbArretDit\)\) return;/.test(hb));
-  t('one at a time, silent on failure, never awaited by the agent (every call is `void battre()`)', /hbEnVol = true;\n\s*try \{/.test(hb) && /\} catch \(_\) \{ \/\* silent \*\/ \} finally \{ hbEnVol = false; \}/.test(hb) && !/note\(/.test(hb) && !/await battre\(/.test(js) && (js.match(/void battre\(\)/g) || []).length >= 7);
-  t('the page mark and the text go out each minute, and right after Start, Stop, a decision, Withdraw and funding', /setInterval\(\(\) => \{ void battre\(\); void heure\(\); \}, TICK_MS\);/.test(js) && /writeBeat\(localStorage, BLOC, Date\.now\(\)\);/.test(hb)
+  t('one at a time, silent on failure, never awaited by the agent (every call is `void battre()`)', /hbEnVol = true;\n\s*try \{/.test(hb) && /\} catch \(_\) \{ \/\* silent \*\/ \} finally \{ hbEnVol = false; \}/.test(hb) && !/note\(/.test(hb) && !/await battre\(/.test(js) && (js.match(/void battre\(\)/g) || []).length >= 6);
+  /* 2026-11-22 (the owner's pace, down to a decision a minute): ONE signed text per minute turn, never one per decision */
+  const hFin = js.slice(js.indexOf('async function heure()'), js.indexOf('const TOUR_ATTENTE_MS'));
+  t('the signed text goes out ONCE per minute turn — heure() itself sends none (not one per decision) — and never twice within 20 s unless the status changed',
+    !/battre\(/.test(hFin) && /async function tour\(\) \{\n\s*const h = heure\(\)\.catch\([^\n]*\n\s*await Promise\.race\(\[h, new Promise\(\(o\) => setTimeout\(o, TOUR_ATTENTE_MS\)\)\]\);\n\s*void battre\(\);\n\}/.test(js)
+    && /const HB_MIN_MS = 20000;/.test(js) && /if \(\(s\.running \? 'running' : 'stopped'\) === hbDernierStatut && Date\.now\(\) - hbDernier < HB_MIN_MS\) return;/.test(hb)
+    && (await import('./agent-registry.js')).REGISTRY_LIMITS.minIntervalMs <= 20000 && /const TOUR_ATTENTE_MS = 10000;/.test(js));
+  t('the page mark and the text go out each minute, and right after Start, Stop, Withdraw and funding', /setInterval\(\(\) => \{ void tour\(\); \}, TICK_MS\);/.test(js) && /TICK_MS = 60000/.test(js) && /writeBeat\(localStorage, BLOC, Date\.now\(\)\);/.test(hb)
     && /void battre\(\);/.test(js.slice(js.indexOf('function demarrer()'), js.indexOf('function arreter()'))) && /void battre\(\);/.test(js.slice(js.indexOf('function arreter()'), js.indexOf('function limitesChangees()'))) && /void battre\(\);/.test(js.slice(js.indexOf('async function retirer()'), js.indexOf('function montrerCle()'))));
   /* #withdraw: scroll and focus, nothing pressed */
   const lW = js.split('\n').filter((x) => /#withdraw/.test(x) && !/^\s*\/\*/.test(x));
@@ -204,7 +215,7 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   t('agent.html: the link "Autonomous dashboard", the listing switch (on by default) and its sentence; the placeholder says the log is kept',
     /<a class="retour" href="\/autonomous-dashboard\.html">Autonomous dashboard<\/a>/.test(html) && /<input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard<\/span>/.test(html)
     && html.replace(/<[^>]+>/g, '').includes('Once funded, this agent is listed on the public Autonomous dashboard: its wallet address, what it trades, its decisions and its trades. It shows there as trading while this page is open, and as away once it is closed. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.')
-    && /<div id="log"><div id="logVide">Its decisions show here, one an hour, with why\. They are kept in this browser\.<\/div><\/div>/.test(html));
+    && /<div id="log"><div id="logVide">Its decisions show here, at the pace you set, with why\. They are kept in this browser\.<\/div><\/div>/.test(html));
   t('the listing switch is saved with the wallet record (relire / sauver) and read back on load', /\$\('publicToggle'\)\.checked = !\(st\.s && st\.s\.public === false\);/.test(js) && /relire\(\); st\.s\.public = \$\('publicToggle'\)\.checked; sauver\(\);/.test(js));
   t('no internal word on the page: no "heartbeat", "registry", "keeper", "V3" in what the visitor reads', !/heartbeat|registry|keeper|\bV3\b/i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<style>[\s\S]*?<\/style>/, '')) && !/'[^'\n]*(heartbeat|registry)[^'\n]*'/i.test(js.split('\n').filter((x) => !/import\(|^\s*(\/\*|\*)/.test(x)).join('\n')));
   t('the two new modules the page loads are served (agents-local.js, agent-heartbeat.js)', ["'agents-local.js'", "'agent-heartbeat.js'"].every((x) => srv.includes(x)));
@@ -232,7 +243,11 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     { adr: A('9'), table: false, route: 'ECART', phrase: 'not a table stock' },
   ] } };
   const srcMarche = js.slice(js.indexOf('async function marche()'), js.indexOf('/* the stablecoins the app knows'));
-  const marche = (bloc, rep = marcheFaux) => new Function('fetch', 'BLOC', srcMarche + '; return marche();')(async () => ({ json: async () => rep }), bloc);
+  /* the page's own marche(), with the page's own rule (agent-bloc.js achetablesMarche) and a fake agent universe: A('7'), A('8') and A('4')
+   *   are table stocks (none refused), A('6') is a stock of the app's list outside the table, A('3') is a table stock the app REFUSES */
+  const Bm = await import('./agent-bloc.js');
+  const stFaux = () => ({ stocks: new Set([A('7'), A('8'), A('4')]), tous: [A('7'), A('8'), A('4'), A('3')], registre: new Set([A('7'), A('8'), A('4'), A('3'), A('6')]) });
+  const marche = (bloc, rep = marcheFaux, st = stFaux()) => new Function('fetch', 'BLOC', 'st', 'achetablesMarche', 'lignesProfondes', srcMarche + '; return marche();')(async () => ({ json: async () => rep }), bloc, st, Bm.achetablesMarche, Bm.lignesProfondes);
   const m = await marche('');
   t('(a) marche(): the blocks offered are EXACTLY the agent\'s own hourly buyable blocks (same rule, same rows), each with its name and the currency of its Market row',
     JSON.stringify(m.blocsOfferts) === JSON.stringify([{ adr: A('a'), sym: 'AAA', paireAdr: '0x' + '0'.repeat(40), paireSym: 'ETH' }, { adr: A('b'), sym: 'BBB', paireAdr: U, paireSym: 'USDC' }])
@@ -303,11 +318,16 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   const tuile = (id) => { const x = new RegExp('<(?:div|p)[^>]*id="' + id + '"[^>]*>([\\s\\S]*?)</(?:div|p)>').exec(html); return x ? x[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : null; };
   const X = B.AGENT_EXIT;
   const pin = (id, texte, fait, quoi) => t('(b) ' + id + ' — "' + texte.slice(0, 60) + '…" is the page\'s sentence AND ' + quoi, tuile(id) === texte && fait === true, tuile(id) === texte ? 'code fact not found' : 'page says: ' + tuile(id));
-  pin('hwDecision', 'One decision an hour. While it runs and this page is open, its brain decides once an hour: buy, sell or wait. A block\'s agent decides with its block\'s brain; a stock agent has a brain of its own.',
-    /const tick = Math\.floor\(Date\.now\(\) \/ 3600000\);\n\s*if \(st\.s\.dernierTick === tick\) return;/.test(js) && /if \(!st\.s \|\| !st\.s\.running \|\| st\.busy \|\| st\.stopMemoire\) return;/.test(js)
-    && /setInterval\(\(\) => \{ void battre\(\); void heure\(\); \}, TICK_MS\);/.test(js) && /bloc: MODE_ACTION \? st\.s\.address : BLOC/.test(js), 'the hour tick, the running check, the page\'s own timer, the brain\'s seed by mode');
-  pin('hwPerimetre', 'What it trades. A stock agent trades only its stock. A block\'s agent trades the tokenized stocks the Market can buy that hour, and the blocks the Market has a Buy for.',
-    /const stocks = MODE_ACTION \? new Set\(st\.stocks\.has\(BLOC\) && achetables\.has\(BLOC\) \? \[BLOC\] : \[\]\)\n\s*: new Set\(\[\.\.\.\[\.\.\.st\.stocks\]\.filter\(\(a\) => achetables\.has\(a\)\), \.\.\.blocsAchetables\]\);/.test(js), 'the perimeter line of heure()');
+  /* 2026-11-22 (owner: "'One decision an hour' is not good, it's just a fixed hour"): the pace is the owner's, 1 to 60 minutes; the
+   *   tile's default "Now:" is the default pace, and the page repaints it from the SAVED pace (peindreCadence) */
+  pin('hwDecision', 'Your pace. While it runs and this page is open, its brain decides once per interval you set, from ' + B.CADENCE.minMin + ' minute to 1 hour: buy, sell or wait. Now: ' + B.texteCadence(B.CADENCE.defautMin) + '. A block\'s agent decides with its block\'s brain; a stock agent has a brain of its own.',
+    B.CADENCE.minMin === 1 && B.CADENCE.maxMin === 60 && B.CADENCE.defautMin === 60
+    && /const pas = pasCourant\(\), cr = creneau\(Date\.now\(\), pas\), tick = cr\.slot, tickDec = cr\.tick, hr = cr\.heure;\n\s*if \(st\.s\.dernierTick === tick && cadenceMin\(st\.s\.dernierPas\) === pas\) return;/.test(js) && /if \(!st\.s \|\| !st\.s\.running \|\| st\.busy \|\| st\.stopMemoire\) return;/.test(js)
+    && /const pasCourant = \(\) => cadenceMin\(limites\(\)\.pasMin\);/.test(js) && /pasMin: champ\('pace', CADENCE\.minMin, CADENCE\.maxMin\)/.test(js) && /<input type="number" id="pace" min="1" max="60" step="1" value="60">/.test(html)
+    && /<span id="paceNow">one decision an hour<\/span>/.test(html) && /if \(\$\('paceNow'\)\) say\('paceNow', t\);/.test(js)
+    && /setInterval\(\(\) => \{ void tour\(\); \}, TICK_MS\);/.test(js) && /bloc: MODE_ACTION \? st\.s\.address : BLOC/.test(js), 'the slot of the saved pace (1 to 60 minutes, default 60), the running check, the page\'s own timer, the brain\'s seed by mode');
+  pin('hwPerimetre', 'What it trades. A stock agent trades only its stock. A block\'s agent trades the tokenized stocks the Market can buy at that moment, and the blocks the Market has a Buy for. Some stocks are buyable only while the US stock market is open.',
+    /const stocks = MODE_ACTION \? new Set\(abordables\.has\(BLOC\) \? \[BLOC\] : \[\]\)\n\s*: new Set\(\[\.\.\.abordables, \.\.\.blocsAchetables\]\);/.test(js) && /const \{ lignes, achats, blocsAchetables \} = await marche\(\);/.test(js), 'the perimeter line of heure(), fed by marche() at each decision');
   /* the exit rule is RUN: a position up / down / held exactly at the page's numbers is sold, one just inside is not */
   const TK = A('5'), sortie = (prix, tenu) => B.ordreAgent({ tick: 1000, lignes: [{ adr: TK, prix, liq: 0 }], bloc: A('6'), stocks: new Set(), tenues: { [TK]: 1 }, couts: { [TK]: 100 }, depuis: { [TK]: 1000 - tenu },
     usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22', caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15 }, base: 100, valeur: 100 });
@@ -318,8 +338,12 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   pin('hwTblock', 'Gains to TBLOCK. Half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.',
     B.PART_GAIN_TBLOCK === 0.5 && /Number\(aConvertir\) >= 1\) \{/.test(bloc) && /\(recuVente - cout\) \* PART_GAIN_TBLOCK/.test(js) && /if \(tok !== TBLOCK\) tenues\[tok\] = q;/.test(js) && /\[\.\.\.new Set\(\[\.\.\.st\.s\.traded, TBLOCK, \.\.\.st\.tous\]\)\]/.test(w),
     'PART_GAIN_TBLOCK = 0.5, the $1 floor, TBLOCK out of what it may sell, TBLOCK in Withdraw');
-  pin('hwLimites', 'Your limits first. Max per trade, trades a day, 24 h volume, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.',
-    ['cap', 'day', 'vol', 'loss'].every((id) => html.includes('id="' + id + '"')) && /verdictPerte\(Number\(base\), Number\(valeur\), Number\(caps\.stopPertePct\)\)/.test(bloc) && /mayTrade\(jour, today, Number\(caps\.tradesParJour\)/.test(bloc)
+  pin('hwLimites', 'Your limits first. Max per trade, trades a day, 24 h volume, a maximum round-trip cost for a buy, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.',
+    ['cap', 'day', 'vol', 'loss', 'pace', 'cost'].every((id) => html.includes('id="' + id + '"'))
+    /* trades a day: up to 1000 (the field stopped at 24); the cost cap: typed in %, kept in bps, inside its bounds, default = the module's proposal */
+    && B.CADENCE.tradesJourMax === 1000 && /tradesParJour: champ\('day', 1, CADENCE\.tradesJourMax\)/.test(js) && /<input type="number" id="day" min="1" max="1000" step="1" value="4">/.test(html)
+    && B.COUT_MAX_DEFAUT_BPS === 100 && /<input type="number" id="cost" min="0\.01" max="5" step="0\.01" value="1">/.test(html) && B.COUT_MAX_BORNES_BPS.max === 500 && B.COUT_MAX_BORNES_BPS.min === 1
+    && /for \(const id of \['pace', 'cost'\]\) \$\(id\)\.addEventListener\('change', cadenceChangee\);/.test(js) && /function cadenceChangee\(\) \{ if \(st\.s\) limitesChangees\(\); else limitesChamps\(\); rendre\(\); \}/.test(js) && /verdictPerte\(Number\(base\), Number\(valeur\), Number\(caps\.stopPertePct\)\)/.test(bloc) && /mayTrade\(jour, today, Number\(caps\.tradesParJour\)/.test(bloc)
     && /mayBuyVolume\(jour, maintenant, montant, Number\(caps\.volume24h\)/.test(bloc) && /Number\(caps\.parTrade\) \|\| 0, Number\(usdc\) \|\| 0\);/.test(bloc)
     && h.indexOf('ordreAgent({ tick') < h.indexOf('await envoyer(c)') && /function limitesChangees\(\) \{ if \(!st\.s\) return; relire\(\); st\.s\.caps = limitesChamps\(\); sauver\(\); \}/.test(js),
     'the four limits in ordreAgent, decided before any send; a change saved at once');
@@ -333,16 +357,34 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     /function arreter\(\) \{ if \(!st\.s\) return; st\.stopMemoire = true;/.test(js) && /to = st\.s\.owner;/.test(w) && /if \(r\.stop\) \{ st\.s\.running = false; st\.s\.stopPerte = /.test(h)
     && /evenement\('error', 'the agent stopped: '[^\n]*relire\(\); st\.s\.running = false; sauver\(\); \}/.test(h) && /else if \(estReseau\(err\) && !parti\) \{/.test(h), 'Stop, Withdraw to the funder only, the loss stop, the error stop, the network retry');
   pin('hwRisque', 'It trades with your money, and you can lose it. The agent\'s key is made and kept only in this browser — clearing this site\'s data erases it (Show its key to keep a copy). It trades only while this page is open.',
-    (js.match(/void heure\(\)/g) || []).length === 3 && !/serviceWorker|new Worker\(|SharedWorker/.test(js) && /localStorage\.setItem\(KEY, JSON\.stringify\(st\.s\)\)/.test(js), 'heure() runs only from this page (its timer, its load, Start): no worker');
+    (js.match(/void heure\(\)/g) || []).length === 1 /* Start */ && (js.match(/const h = heure\(\)/g) || []).length === 1 /* the minute turn */ && (js.match(/[^.\w]heure\(\)(?! \{)/g) || []).filter((x) => !/^[ (]/.test(x) || true).length >= 2
+    && (js.match(/void tour\(\)/g) || []).length === 2 /* the timer, the load */ && !/serviceWorker|new Worker\(|SharedWorker/.test(js) && /localStorage\.setItem\(KEY, JSON\.stringify\(st\.s\)\)/.test(js), 'heure() runs only from this page (its timer, its load, Start): no worker');
   t('(b) "How it works" holds exactly these 8 tiles and the loss warning — no sentence left unpinned', (html.slice(html.indexOf('id="faits"'), html.indexOf('id="hwRisque"')).match(/<div id="hw/g) || []).length === 8 && /<p class="note danger" id="hwRisque">It trades with your money, and you can lose it\./.test(html));
   t('(b) the old sentences are gone ("Trades in a perimeter", "the buyable liquid tokenized stocks", "Half of every gain becomes TBLOCK", "the same as its public ghost mode")', !/Trades in a perimeter|the buyable liquid tokenized stocks|Half of every gain becomes TBLOCK|the same as its public ghost mode/.test(html));
   /* the subtitles: the page's default and the two the module writes */
   const sous = (/<p class="sous" id="sousTitre">([^<]*)<\/p>/.exec(html) || [])[1];
-  t('(b) the subtitle (no stock or block yet) says: its own wallet, one decision an hour while the page is open, your limits, Stop, Withdraw', sous === 'An agent trades for you from its own wallet: one decision an hour while this page is open, with what you give it, within your limits. Stop it any time; Withdraw brings everything back to your wallet.', sous);
-  const dits = [...js.matchAll(/say\('sousTitre', ([^\n]*)\);/g)].map((x) => x[1]);
-  t('(b) the stock agent\'s and the block agent\'s subtitles say the same cadence and the realised-gain rule; neither says "each hour" without the open page',
-    dits.length === 2 && dits.every((x) => /one decision an hour while this page is open, with what you give it, within your limits\. Half of each gain it realises buys TBLOCK\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x))
-    && /^'Its own brain buys and sells ' \+ nom \+ ' for you: /.test(dits[0]) && /^nom \+ '’s brain trades the stocks and blocks the Market can buy: /.test(dits[1]), dits.join(' || '));
+  t('(b) the subtitle (no stock or block yet) says: its own wallet, the pace the owner sets (a minute to an hour) while the page is open, your limits, Stop, Withdraw', sous === 'An agent trades for you from its own wallet: at the pace you set, from one decision a minute to one an hour, while this page is open, with what you give it, within your limits. Stop it any time; Withdraw brings everything back to your wallet.', sous);
+  const dits = [...js.matchAll(/sousTitreDe = \(cadence\) => ([^\n]*);/g)].map((x) => x[1]);
+  t('(b) the stock agent\'s and the block agent\'s subtitles say the CHOSEN pace (painted from the saved one) and the realised-gain rule; neither names a pace without the open page',
+    dits.length === 2 && dits.every((x) => /' \+ cadence \+ ' while this page is open, with what you give it, within your limits\. Half of each gain it realises buys TBLOCK\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x))
+    && /^'Its own brain buys and sells ' \+ nom \+ ' for you: /.test(dits[0]) && /^nom \+ '’s brain trades the stocks and blocks the Market can buy: /.test(dits[1])
+    && /if \(sousTitreDe\) say\('sousTitre', sousTitreDe\(t\)\);/.test(js) && /const t = texteCadence\(pasCourant\(\)\);/.test(js), dits.join(' || '));
+  /* 2026-11-22: NO sentence says "an hour" unless the pace is one hour — the page's words for a pace come from ONE function */
+  t('(b) the pace in words: an hour at 60, a minute at 1, "every N minutes" between; nothing unreadable becomes a fast pace (it is the default hour)',
+    B.texteCadence(60) === 'one decision an hour' && B.texteCadence(1) === 'one decision a minute' && B.texteCadence(5) === 'one decision every 5 minutes' && B.texteCadence(undefined) === 'one decision an hour'
+    && B.cadenceMin(0) === 60 && B.cadenceMin(61) === 60 && B.cadenceMin('x') === 60 && B.cadenceMin(NaN) === 60 && B.cadenceMin(1) === 1 && B.cadenceMin('15') === 15 && B.cadenceMin(0.4) === 60);
+  const visibles = js.split('\n').filter((l) => !/^\s*(\/\*|\*)/.test(l)).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  t('(b) no fixed "an hour" / "each hour" / "this hour" left in what the page writes (How it works, subtitles, state, log); the only hours named are the exit rule\'s and TBLOCK\'s pause',
+    !/one decision an hour|each hour|once an hour|this hour|one an hour/.test(visibles) && !/one decision an hour while|each hour|once an hour|one an hour, with why/.test(html.replace(/<span id="paceNow">one decision an hour<\/span>/, ''))
+    /* the Wallet's agents panel (app.html) names no fixed hour either */
+    && !/it decides once an hour while its page is open/.test(app) && /'No decision yet: it decides at the pace you set \(a minute to an hour\) while its page is open\.'/.test(app)
+    && /'TRADING ALONE — ' \+ texteCadence\(pasCourant\(\)\) \+ '; Stop halts it\.'/.test(js) && /note\(\{ b: 'started' \}, ': ' \+ texteCadence\(pasCourant\(\)\) \+ ', within your limits \(/.test(js));
+  /* the picker says the measured fact about market hours, and keeps the Market's per-stock reason (asserted on the picker above) */
+  t('(3) the picker says some stocks are buyable only while the US stock market is open, with the measured count and its two dates; the study holds that count',
+    /'Some stocks are buyable only while the US stock market is open: measured, 17 stocks the Market could buy on Friday 20 November at 16:00 UTC had no Buy on Sunday 22 November at 16:00 UTC\. An agent on one of them waits, and buys when the Market can again\.'/.test(js)
+    && (() => { let etude = null; try { etude = lire('STUDY-routes-uniswap-20261122.md'); } catch (_) { console.log('      (the study file is not in this tree: its count is not re-read here)'); return true; }
+      const rows = etude.split('\n').filter((l) => /^\| [A-Z.]+c? \| (yes|no) \|/.test(l)).map((l) => l.split('|').map((x) => x.trim()));
+      return rows.length === 80 && rows.filter((c) => c[6].startsWith('no') && c[7].startsWith('yes')).length === 17; })());
   t('(b) the dashboard sentence under the switch matches the dashboard: listed stays, "Trading now" needs the open page, "Away" once closed',
     /away: 'Away · its page is closed'/.test(dash) && /const isRunning = \(a, now\) => a\.status === 'running' && now - a\.lastSeen < L\.runningMs;/.test(reg));
   t('(b) the picker\'s first sentence says what each choice does', (/<p class="note" id="pickerNote"[^>]*>([^<]*)<\/p>/.exec(html) || [])[1] === 'Pick a tokenized stock: its agent buys and sells that stock for you. Or pick a block: its brain trades the buyable stocks and blocks for you.');
@@ -354,6 +396,112 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     /^import \{ tourDePage, TOUR_AGENT, CLE_TOUR_AGENT \} from '\.\/guide-tour\.js';\ntourDePage\(\{ etapes: TOUR_AGENT, cle: CLE_TOUR_AGENT, nom: 'tour_agent', ancre: '#guideAncre' \}\);\s*$/m.test(tourAgent.replace(/\/\*[\s\S]*?\*\/\s*/, ''))
     && /<span id="guideAncre"><\/span>/.test(html) && !/click\(|block-agent|ethereum|signTx/.test(tourAgent));
   t('(c) tour-agent.js is served', srv.includes("'tour-agent.js'"));
+
+  /* ══ 2026-11-22 — the owner: "when I pick a stock like NIOc the agent doesn't trade it — limited choice, export the agents' liquidity
+   *   to many more tokenized stocks". Measured (STUDY-routes-uniswap-20261122.md): the agents saw 11 buyable stocks, the Market 30.
+   *   (d) the agent's perimeter is the Market's own verdict, the newer Aerodrome factory included; (e) the page DECODES the swap it signs
+   *   on that router; (f) the plan is asked with agent=1 and the fly is untouched; (g) the 24/7 vault's keeper keeps its table rule. ══ */
+  const marcheNeuf = { ok: true, lignes: [ligne(A('a'), 'AAA'),
+    ligne(A('6'), 'NEWc', { emetteur: true, liquiditeUsd: 9702, prixUsd: 57 }),   /* bought through the newer factory: the feed's row is under $10,000 */
+    ligne(A('7'), 'GOODc', { emetteur: true, liquiditeUsd: 9000, prixUsd: 3 }),   /* a table stock: its row keeps the feed's figure */
+    ligne(A('9'), 'XXc', { emetteur: true, liquiditeUsd: 4000, prixUsd: 2 }),     /* not buyable: untouched */
+  ], actionsChaine: { liste: [
+    { adr: A('7'), table: true, route: 'ACHETABLE', meilleure: null, perteBps: 12, perteNeuveBps: null, phrase: null },
+    { adr: A('6'), table: false, route: 'SANS_POOL_ROUTEUR', meilleure: 'aero-new', perteBps: null, perteNeuveBps: 10, phrase: 'No buy: no pool this app\'s router can reach.' },
+    { adr: A('3'), table: true, route: 'ACHETABLE', meilleure: null, perteBps: 900, perteNeuveBps: null, phrase: null },                 /* a table pool the app REFUSES */
+    { adr: A('8'), table: true, route: 'ECART', meilleure: 'aero-new', perteBps: 700, perteNeuveBps: 250, phrase: 'No buy: 9.93% less.' }, /* table fails, newer factory passes */
+    { adr: A('9'), table: false, route: null, meilleure: 'aero-new', perteBps: null, perteNeuveBps: 5, phrase: null },                     /* not a stock the app lists */
+    { adr: A('4'), table: true, route: 'ACHETABLE', meilleure: 'aero-new', perteBps: 30, perteNeuveBps: 5, phrase: null },                 /* both pass: its table pool */
+  ] } };
+  const mn = await marche('', marcheNeuf);
+  const vu = (k) => mn.achats.get(A(k)) || null;
+  t('(d) marche(): the Market\'s own verdict — a stock outside the table is buyable through the newer factory; a table stock whose table pool fails too; each with the round trip of the pool it would trade on',
+    JSON.stringify(vu('6')) === JSON.stringify({ via: 'aero-new', coutBps: 10 }) && JSON.stringify(vu('8')) === JSON.stringify({ via: 'aero-new', coutBps: 250 })
+    && JSON.stringify(vu('7')) === JSON.stringify({ via: 'table', coutBps: 12 }) && JSON.stringify(vu('4')) === JSON.stringify({ via: 'table', coutBps: 30 }) && mn.achetables.size === 4, JSON.stringify([...mn.achats]));
+  t('(d) marche(): fail-closed — a table pool the app refuses is not bought on it, a stock the app does not list is not bought through the newer factory', vu('3') === null && vu('9') === null && !mn.achetables.has(A('3')) && !mn.achetables.has(A('9')));
+  const liqDe = (k) => (mn.lignes.find((l) => l.adr === A(k)) || {}).liq;
+  t('(d) marche(): the row of a stock bought through the newer factory carries at least the depth its verdict measured ($10,000); a table stock\'s row and a row that is not buyable keep the feed\'s figure',
+    liqDe('6') === Bm.LIQ_MIN_USD && Bm.LIQ_MIN_USD === 10000 && liqDe('7') === 9000 && liqDe('9') === 4000 && liqDe('a') === 50000 && /const lignes = lignesProfondes\(brutes, achats\);/.test(js), [liqDe('6'), liqDe('7'), liqDe('9')].join(' / '));
+  t('(d) marche(): a buyable stock carries no "not buyable" reason; the reason of one that is not is still the Market\'s own', !mn.raisons.has(A('6')) && !mn.raisons.has(A('8')) && m.raisons.size === 1 && mn.jugees.has(A('6')) && !mn.jugees.has(A('9')));
+  /* the picker offers them: the page's own picker code on that market */
+  {
+    const ids = {}; const $ = (id) => (ids[id] = ids[id] || el('div')); const u = stFaux();
+    const stP = { account: null, ...u, symsTable: { [A('7')]: 'GOODc', [A('8')]: 'GAPc', [A('4')]: 'BOTHc', [A('3')]: 'BADc', [A('6')]: 'NEWc' } };
+    await new Function('$', 'document', 'say', 'ADDR_RE', 'st', 'displayShort', 'marche', 'stablesConnus', 'connecter', 'ouvrir', 'fetch', srcChoix + '; return montrerChoix(null);')(
+      $, { createElement: el }, (id, x) => { $(id).textContent = x; }, /^0x[0-9a-f]{40}$/, stP, (a) => a.slice(0, 6), async () => marche('', marcheNeuf, u), async () => new Set([U]), async () => {}, () => {}, async () => ({ json: async () => null }));
+    const noms = ids.mesActions.boutons.map((b) => b.textContent).join(), det = ids.mesActions.kids.find((k) => k && k.tag === 'details'), heures = ids.mesActions.kids.find((k) => k && k.className === 'note heuresMarche');
+    t('(d) the picker: 4 stocks offered (2 of them only through the newer factory), the refused pool listed apart; (3) the market-hours sentence sits under the list',
+      noms === 'BOTHc,GAPc,GOODc,NEWc' && !!det && det.textContent.startsWith('Not buyable right now (1): BADc — see why') && !!heures && /^Some stocks are buyable only while the US stock market is open: measured, 17 stocks/.test(heures.textContent), noms + ' | ' + (det && det.textContent));
+  }
+
+  /* (e) the page's own refusPlan, RUN on the calldata the app's own builder makes for the newer router */
+  const LA = await import('./liquidite-actions.js'), G = await import('./fly-guard.js');
+  t('(e) the router the page singles out IS liquidite-actions.js\'s newer-factory router, and the selector it decodes is computed', G.ROUTEUR_AERO_NEUF === LA.ROUTEUR_AERO_NOUVEAU && G.KNOWN.routers.includes(LA.ROUTEUR_AERO_NOUVEAU)
+    && G.SEL_EXACT_INPUT_SINGLE_CL === (await import('./keccak.js')).selecteur('exactInputSingle((address,address,int24,address,uint256,uint256,uint256,uint160))'));
+  const AG = A('c'), STK = '0xb2' + '0'.repeat(30) + 'abcdef12', NOW = 1_800_000_000, FEEW = G.KNOWN.feeWallet;
+  const swap = (o = {}) => LA.calldataEchangeNouvelle({ tokenIn: U, tokenOut: STK, tickSpacing: 10, recipient: AG, amountIn: 5_000_000n, amountOutMinimum: 2_000_000n, deadline: NOW + 600, maintenant: NOW, fraisBps: 0n, beneficiaireFrais: FEEW, ...o });
+  const nu = swap();
+  t('(e) at 0 bps the builder makes ONE bare exactInputSingle on the newer router, paid to the account — no multicall, no sweep, no fee wallet in it; at 10 bps (everyone else) the multicall with the fee is unchanged',
+    nu.etat === 'PRET' && nu.to === LA.ROUTEUR_AERO_NOUVEAU && nu.data.startsWith('0xa026383e') && !nu.data.includes(FEEW.slice(2)) && nu.fraisBps === 0 && nu.minUtilisateur === '2000000'
+    && (() => { const f = swap({ fraisBps: 10n }); return f.etat === 'PRET' && f.data.startsWith(LA.SELECTEUR_MULTICALL) && f.data.includes(FEEW.slice(2)) && f.fraisBps === 10 && f.minUtilisateur === '1998000'; })()
+    && swap({ fraisBps: -1n }).etat === 'REFUSE' && swap({ recipient: LA.ROUTEUR_AERO_NOUVEAU }).etat === 'REFUSE');
+  const srcRefus = js.slice(js.indexOf('function refusPlan('), js.indexOf('/* TBLOCK\'s USD price'));
+  const faire = (src) => new Function('KNOWN', 'USDC_BASE', 'FRAIS_TBLOCK_BPS', 'PERTE_MAX_PCT', 'decimalesDe', 'exactInputSingleDe', 'ROUTEUR_AERO_NEUF', src + '; return refusPlan;')(G.KNOWN, U, 10, 5, () => 8, G.exactInputSingleDe, G.ROUTEUR_AERO_NEUF);
+  /* a $5 buy at $250 a share: 0.02 share = 2 000 000 raw (8 decimals) */
+  const plan = (c, min = '2000000') => ({ etat: 'PRET', aSigner: [{ to: c.to, data: c.data, value: '0x0' }], resume: { paye: '5000000', recoitAuMoins: min, fraisBps: '0' } });
+  const ctx = { side: 'buy', montant: '5000000', prix: 250, jeton: STK, agent: AG, nowSec: NOW };
+  const vendre = LA.calldataEchangeNouvelle({ tokenIn: STK, tokenOut: U, tickSpacing: 10, recipient: AG, amountIn: 2_000_000n, amountOutMinimum: 4_950_000n, deadline: NOW + 600, maintenant: NOW, fraisBps: 0n, beneficiaireFrais: FEEW });
+  const cas = (refusPlan) => ({
+    achat: refusPlan(plan(nu), ctx) === null,
+    vente: refusPlan({ etat: 'PRET', aSigner: [{ to: vendre.to, data: vendre.data, value: '0x0' }], resume: { paye: '2000000', recoitAuMoins: '4950000', fraisBps: '0' } }, { side: 'sell', montant: '2000000', prix: 250, jeton: STK, agent: AG, nowSec: NOW }) === null,
+    autreDestinataire: /does not pay the agent wallet itself/.test(refusPlan(plan(swap({ recipient: A('d') })), ctx) || ''),
+    autreMontant: /does not spend exactly the amount asked/.test(refusPlan(plan(swap({ amountIn: 4_000_000n })), ctx) || ''),
+    minimumDifferent: /minimum received is not the one the plan states/.test(refusPlan(plan(swap({ amountOutMinimum: 1n })), ctx) || ''),
+    autreJeton: /not from the token paid to the token bought/.test(refusPlan(plan(swap({ tokenOut: A('e') })), ctx) || ''),
+    multicallAvecFrais: /not one plain swap/.test(refusPlan(plan(swap({ fraisBps: 10n }), '1998000'), ctx) || ''),
+    /* the app's own builder refuses a deadline past 30 minutes when it is given the clock: built here without it, as a planner that would not judge it */
+    echeanceLointaine: /deadline is more than an hour away/.test(refusPlan(plan(swap({ deadline: NOW + 7200, maintenant: null })), ctx) || ''),
+    sansAgent: /does not pay the agent wallet itself/.test(refusPlan(plan(nu), { ...ctx, agent: null }) || ''),
+    minimumSousLeMarche: /is worth less than 95 %/.test(refusPlan(plan(swap({ amountOutMinimum: 1_800_000n }), '1800000'), ctx) || ''),
+  });
+  const base = cas(faire(srcRefus));
+  t('(e) refusPlan RUN: a buy and a sale built for the agent on the newer router pass; another recipient, another amount, a minimum that is not the summary\'s, another token, the fee multicall, a far deadline, no agent, a minimum under 95 % of the market — each refused, for its own reason',
+    Object.values(base).every((x) => x === true), JSON.stringify(base));
+  /* MUTATIONS, each shown red: the check is removed from the page's own source, and the case that needs it must fail */
+  const mutants = [
+    ['the recipient is not checked', "if (!agent || x.recipient !== String(agent).toLowerCase()) return 'the swap does not pay the agent wallet itself';", '', ['autreDestinataire', 'sansAgent']],
+    ['the amount spent is not checked', "if (x.amountIn !== BigInt(montant)) return 'the swap does not spend exactly the amount asked';", '', ['autreMontant']],
+    ['the minimum is not compared to the summary', "if (String(x.amountOutMinimum) !== String((p.resume && p.resume.recoitAuMoins) || '') || !(x.amountOutMinimum > 0n)) return 'the swap\\'s minimum received is not the one the plan states';", '', ['minimumDifferent']],
+    ['an undecodable call to the newer router is let through', "if (!x) return 'the call to the newer Aerodrome router is not one plain swap';", 'if (!x) continue;', ['multicallAvecFrais']],
+    ['the tokens are not checked', "if (x.tokenIn !== paie || x.tokenOut !== recoit) return 'the swap is not from the token paid to the token bought';", '', ['autreJeton']],
+    ['the deadline is not bounded', "if (!(nowSec > 0) || x.deadline > BigInt(nowSec) + 3600n) return 'the swap\\'s deadline is more than an hour away';", '', ['echeanceLointaine']],
+    ['the newer router is skipped altogether', 'if (String(c.to).toLowerCase() !== ROUTEUR_AERO_NEUF) continue;', 'continue;', ['autreDestinataire', 'autreMontant', 'minimumDifferent', 'autreJeton', 'echeanceLointaine']],
+    ['the minimum is not valued at the market', "if (!(recu >= paye * (1 - PERTE_MAX_PCT / 100))) return", 'if (false) return', ['minimumSousLeMarche']],
+  ];
+  for (const [nom, de, vers, attendus] of mutants) {
+    const mute = srcRefus.replace(de, vers);
+    let r = null; try { r = cas(faire(mute)); } catch (e) { r = { erreur: String(e.message) }; }
+    const rouges = Object.entries(r).filter(([, v]) => v !== true).map(([k]) => k);
+    console.log('      mutant "' + nom + '": ' + (mute === srcRefus ? 'NOT APPLIED' : rouges.length ? 'RED on ' + rouges.join(', ') : 'SURVIVED'));
+    t('(e) mutant killed — ' + nom, mute !== srcRefus && attendus.every((k) => rouges.includes(k)) && !rouges.includes('achat') && !rouges.includes('vente'), 'red on: ' + rouges.join(', '));
+  }
+  t('(e) heure() gives refusPlan the agent\'s own address and the clock, on the swap round, after fly-guard', /const no = refusPlan\(p, \{ side: r\.ordre\.side, montant, prix: prix\[r\.ordre\.token\], jeton: r\.ordre\.token, tblock: !!r\.ordre\.tblock, agent: st\.s\.address, nowSec: Math\.floor\(Date\.now\(\) \/ 1000\) \}\);/.test(h)
+    && h.indexOf('const no = refusPlan(') > h.indexOf('checkPlanCalls({ calls: p.aSigner') && h.indexOf('const no = refusPlan(') < h.indexOf('await envoyer(c)'));
+
+  /* (f) the plan request and the server */
+  const rails = lire('rails-api.js'), flyJs = lire('fly-brain.js');
+  t('(f) the agent asks its plan with mouche=1 AND agent=1; the fly does not send agent=1 (its plans are unchanged)', /compte: st\.s\.address, mouche: '1', agent: '1' \}\);/.test(h) && !/agent: '1'|agent=1/.test(flyJs) && !/agent: '1'|agent=1/.test(fly));
+  t('(f) the server reads agent=1 only with mouche=1 and keys its plan cache on it', /demande\.agent = demande\.mouche && q\.get\('agent'\) === '1';/.test(srv) && /demande\.mouche \? 'mouche' : '', demande\.agent \? 'agent' : ''\]\.join\('\|'\)/.test(srv));
+  t('(f) rails-api: with agent, a buy goes to the newer factory only when it is the served venue AND the usual route does not pass; a sale when it is the chosen sale venue; both without the interface fee, through the plan-time depth gate',
+    /const agentNeuf = !!\(q && q\.mouche === true && q\.agent === true\);/.test(rails) && /const v = venueNeuveDe\(deps, vers\); return !!v && v\.usuellePasse !== true;/.test(rails)
+    && /deps\.venteChoisie\.venue === 'aero-new' && deps\.venteChoisie\.verdict\)\)\);/.test(rails) && /if \(actionAero && !neuveAgent && \(\(q && q\.mouche === true\) \|\| holderAero\)\) \{/.test(rails)
+    && (rails.match(/\.\.\.\(agentNeuf \? \{ fraisBps: 0n \} : \{\}\)/g) || []).length === 2 && rails.indexOf('const porte = await porteAchatNeuve(') < rails.indexOf("sens: 'ACHAT', action: vers, montant: m, compte, verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant, ...(agentNeuf"));
+  t('(f) the server serves the newer venue\'s measured round trip (the cost check reads it) and counts a listed stock as a stock on the public list',
+    /perteNeuveBps: rc && rc\.meilleure === 'aero-new' && rc\.venues && rc\.venues\['aero-new'\]/.test(srv) && /isStock: \(a\) => !!POOLS_ACTIONS_AERODROME\.get\(a\) \|\| ACTIONS_AGENT\.has\(a\)/.test(srv));
+  /* (g) the vault mode is untouched: its keeper buys on the stock's table pool, fixed in the contract */
+  const kv = srv.slice(srv.indexOf('async function marcheAgentVault()'), srv.indexOf('const AGENT_VAULT_BUDGET')).replace(/\/\*[\s\S]*?\*\//g, ''); /* its code, without the comment that says why */
+  t('(g) the 24/7 vault keeper keeps the table rule (its pools are fixed in the contract): its market is not widened', /x\.route === 'ACHETABLE' && x\.table === true/.test(kv) && !/aero-new|achetablesMarche/.test(kv)
+    && /if \(!D\.AGENT_VAULT_FACTORY \|\| !D\.AGENT_VAULT_STOCKS\.includes\(BLOC\)\) return;/.test(js));
 }
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

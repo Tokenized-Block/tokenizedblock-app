@@ -469,11 +469,13 @@ async function banc({ E, T, P, F, S, PS, PF, PA, PE, MP, PO }) {
    * 2026-11-19 : registry 77 = + MCDc (entry proof, $10 and $100 buys executed on fork) — outside 7030.
    * 2026-11-19 : registry 81 = + AAOIc LITEc WDCc HOODc (aero-new passes, entry proof PROUVE) — outside 7030.
    * 2026-11-19 : registry 82 = + KOc (proven on two nodes, census passes; test-stocks-semaine-20261119.mjs) — outside 7030.
-   * 2026-11-21 : registry 83 = + ANTc (two-node census PASS, mesures/census-ant-brk-20261121.json) — outside 7030. */
+   * 2026-11-21 : registry 83 = + ANTc (two-node census PASS, mesures/census-ant-brk-20261121.json) — outside 7030.
+   * 2026-11-22 : registry 84 = + INTCc (supply remeasured above zero at Base block 60,906,460, its newer-factory pool passes in both
+   *   snapshots of STUDY-routes-uniswap-20261122.md; a $5 buy then sale executed on a fork, banc-agent-neuve-fork-20261122.mjs) — outside 7030. */
   const HORS_7030 = ['ARMc', 'SKHYc', 'WRDc', 'BIDUc', 'BILIc', 'HSAIc', 'INFYc', 'NIOc', 'NVOc', 'PDDc', 'SAPc', 'VALEc', 'SONYc',
-    'SANc', 'SEc', 'ULc', 'NOKc', 'LIc', 'MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc', 'KOc', 'ANTc']
+    'SANc', 'SEc', 'ULc', 'NOKc', 'LIc', 'MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc', 'KOc', 'ANTc', 'INTCc']
     .map((s) => P.ACTIONS_COINBASE.find((a) => a.symbole === s));
-  verifier('F6 compte : 83 actions au registre, 62 devises 7030 toutes connues ; les 25 des 2026-10-09/10/25/11-19/11-21 hors 7030 et non lancables', P.ACTIONS_COINBASE.length === 83 && P.DEVISES_ADMISES_7030.length === 62
+  verifier('F6 compte : 84 actions au registre, 62 devises 7030 toutes connues ; les 26 des 2026-10-09/10/25/11-19/11-21/11-22 hors 7030 et non lancables', P.ACTIONS_COINBASE.length === 84 && P.DEVISES_ADMISES_7030.length === 62
     && P.DEVISES_ADMISES_7030.every((d) => PS.estDeviseConnue(d.adr || d))
     && HORS_7030.every((a) => !!a && !P.DEVISES_ADMISES_7030.some((d) => String(d.adr || d).toLowerCase() === a.adr.toLowerCase())
       && P.hookDeLancementPour(a.adr, 8453, { v9: true, h7030: true }) === null),

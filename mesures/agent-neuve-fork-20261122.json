@@ -1,0 +1,178 @@
+{
+ "lu": "2026-11-22T18:42:27.907Z",
+ "cas": [
+  {
+   "sorte": "horsTable",
+   "run": true,
+   "sym": "INTCc",
+   "adr": "0xb2000000000000000000004aff16039ba04bdfbc",
+   "table": false,
+   "ligne": {
+    "adr": "0xb2000000000000000000004aff16039ba04bdfbc",
+    "table": false,
+    "route": "SANS_POOL_ROUTEUR",
+    "meilleure": "aero-new",
+    "perteBps": null,
+    "perteNeuveBps": 11
+   },
+   "pool": "0x3d384288fa79b51de882b06b617ab7989ccad4f3",
+   "coutBps": 11,
+   "achat": {
+    "via": "planVenueNeuve",
+    "etapes": "APPROBATIONS>PRET",
+    "paye": "5000000",
+    "recu": "9270537",
+    "recoitAuMoins": "9177831",
+    "fraisBps": "0",
+    "txs": [
+     {
+      "nom": "approve the exact amount for the newer-factory router",
+      "to": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "hash": "0xde4bd09f119942f03b13c50547f9318dbb42aa9a384a6ee7bea7994aa59c3596",
+      "status": "0x1",
+      "gas": 55437,
+      "swap": false
+     },
+     {
+      "nom": "call",
+      "to": "0x9ee35bf1bd69a03c6f0393582030fce8bb93d418",
+      "hash": "0xc856d2349e79a6203e4c38cd5d6948b012272917b85d4b5273a188ba3afcb781",
+      "status": "0x1",
+      "gas": 375551,
+      "swap": true
+     }
+    ]
+   },
+   "vente": {
+    "via": "planVenueNeuve",
+    "etapes": "APPROBATIONS>PRET",
+    "vendu": "9270537",
+    "recu": "4994750",
+    "recoitAuMoins": "4944802",
+    "fraisBps": "0",
+    "txs": [
+     {
+      "nom": "approve the exact amount for the newer-factory router",
+      "to": "0xb2000000000000000000004aff16039ba04bdfbc",
+      "hash": "0x7abdc86f9f7e6d12e4a7c1d156a9c22a576a859a8eb5c5d199b85fa56ffc7d82",
+      "status": "0x1",
+      "gas": 45570,
+      "swap": false
+     },
+     {
+      "nom": "call",
+      "to": "0x9ee35bf1bd69a03c6f0393582030fce8bb93d418",
+      "hash": "0xc23476906b29f28d25f82a795df664682cd981cec6f9efa08e25df301ddc0de6",
+      "status": "0x1",
+      "gas": 299413,
+      "swap": true
+     }
+    ]
+   },
+   "allerRetourBps": 10,
+   "controles": {
+    "sain": "passes",
+    "autreDestinataire": "the agent refused to sign: call 1 refused: the swap names an unknown address 0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a (only the fly, the two tokens, known rou",
+    "minimumAbaisse": "not signed — the swap's minimum received is not the one the plan states",
+    "minimumAbaisseEtResume": "not signed — its minimum received ($0.00) is worth less than 95 % of what it pays ($5.00)",
+    "fraisAnnonce": "this route states an interface fee above what the agent accepts",
+    "autreRouteur": "the agent refused to sign: call 1 refused: a call to an unknown contract 0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "transfertAjoute": "the agent refused to sign: call 2 refused: a transfer that is not the app fee on the token paid"
+   },
+   "sansAgent": {
+    "via": "planVenueNeuve",
+    "etat": "APPROBATIONS",
+    "fraisBps": "10"
+   }
+  },
+  {
+   "sorte": "tableQuiEchoue",
+   "run": true,
+   "sym": "NFLXc",
+   "adr": "0xb20000000000000000000058b8c947e44011dfe6",
+   "table": true,
+   "ligne": {
+    "adr": "0xb20000000000000000000058b8c947e44011dfe6",
+    "table": true,
+    "route": "LIQUIDITE_SOUS_SEUIL",
+    "meilleure": "aero-new",
+    "perteBps": null,
+    "perteNeuveBps": 10
+   },
+   "pool": "0x67ba8dbedc6d7f93f0f5967aa2420715f1edc756",
+   "coutBps": 10,
+   "achat": {
+    "via": "planVenueNeuve",
+    "etapes": "APPROBATIONS>PRET",
+    "paye": "5000000",
+    "recu": "8723135",
+    "recoitAuMoins": "8635903",
+    "fraisBps": "0",
+    "txs": [
+     {
+      "nom": "approve the exact amount for the newer-factory router",
+      "to": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "hash": "0x735048fb5eb402b8bf5f4ecc7ac7ed65fe349377381445f679d24eb408cc9cba",
+      "status": "0x1",
+      "gas": 55437,
+      "swap": false
+     },
+     {
+      "nom": "call",
+      "to": "0x9ee35bf1bd69a03c6f0393582030fce8bb93d418",
+      "hash": "0x4d30b3d6af3660e3ad59b44bd7658a260dab6ba13ecd4401985b12a2ce4f12d9",
+      "status": "0x1",
+      "gas": 372803,
+      "swap": true
+     }
+    ]
+   },
+   "vente": {
+    "via": "planVenueNeuve",
+    "etapes": "APPROBATIONS>PRET",
+    "vendu": "8723135",
+    "recu": "4994750",
+    "recoitAuMoins": "4944802",
+    "fraisBps": "0",
+    "txs": [
+     {
+      "nom": "approve the exact amount for the newer-factory router",
+      "to": "0xb20000000000000000000058b8c947e44011dfe6",
+      "hash": "0x686f48a9d76e9be99775ce3470498b510768a505b2f2d8d7eb217c93fd4e3680",
+      "status": "0x1",
+      "gas": 45570,
+      "swap": false
+     },
+     {
+      "nom": "call",
+      "to": "0x9ee35bf1bd69a03c6f0393582030fce8bb93d418",
+      "hash": "0x595aba67407e1ecde218f948f60998c68a6a8464473dc6e34c150938083ed260",
+      "status": "0x1",
+      "gas": 299453,
+      "swap": true
+     }
+    ]
+   },
+   "allerRetourBps": 10,
+   "controles": {
+    "sain": "passes",
+    "autreDestinataire": "the agent refused to sign: call 1 refused: the swap names an unknown address 0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a (only the fly, the two tokens, known rou",
+    "minimumAbaisse": "not signed — the swap's minimum received is not the one the plan states",
+    "minimumAbaisseEtResume": "not signed — its minimum received ($0.00) is worth less than 95 % of what it pays ($5.00)",
+    "fraisAnnonce": "this route states an interface fee above what the agent accepts",
+    "autreRouteur": "the agent refused to sign: call 1 refused: a call to an unknown contract 0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "transfertAjoute": "the agent refused to sign: call 2 refused: a transfer that is not the app fee on the token paid"
+   },
+   "sansAgent": {
+    "via": "planAerodromeSegment",
+    "etat": "REFUSE",
+    "fraisBps": null
+   }
+  }
+ ],
+ "fork": {
+  "url": "http://127.0.0.1:9887",
+  "forkBlock": 60910065
+ },
+ "revert": true
+}

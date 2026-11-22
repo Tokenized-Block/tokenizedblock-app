@@ -405,6 +405,16 @@ export const ACTIONS_COINBASE = [
    *   Identity proven 2026-11-19 (code 0xef, factory log, tx.from = the issuer's creator; two other « ANTc » B20s are refused).
    *   Not pairable at Create: the 7030 hook's list is fixed and does not hold it. (BRK.Bc measured the same day: $0, stays display-only.) */
   { symbole: 'ANTc', nom: 'Anthropic', adr: '0xb20000000000000000000016e38fd364d271ba28' },
+  /* 2026-11-22: INTCc BACK IN. It was removed on 2026-09-27 for ONE measured reason: its supply was exactly zero. Remeasured on Base
+   *   (mainnet.base.org, read-only, block 60,906,460): eth_getCode == 0xef, symbol() == « INTCc », name() == « Intel Corporation »,
+   *   decimals() == 8, totalSupply() == 299036000780 (2,990.36 units). Its USDC pool on the newer Aerodrome factory —
+   *   getPool(INTCc, USDC, 10) on 0x9cb220581b91b0c83223012fe69688b92ad07a76 == 0x3d384288fa79b51de882b06b617ab7989ccad4f3, whose
+   *   factory() reads that factory — held 111,277 USDC at that block. STUDY-routes-uniswap-20261122.md (two snapshots, Friday
+   *   2026-11-20 and Sunday 2026-11-22, 16:00 UTC): that pool passes this app's rule in both ($10 costs 5.3 bps over its mid, $10,000
+   *   usable) and the only thing keeping INTCc out of the Market's Buy was this list. Address copied from the study's raw results
+   *   (results.json, the /api/trending row) and equal to actions-chaine-graine.js (creation log, block 49,145,261).
+   *   Not pairable at Create (no launch hook of this module lists it). The Buy still goes through the depth gate at plan time. */
+  { symbole: 'INTCc', nom: 'Intel', adr: '0xb2000000000000000000004aff16039ba04bdfbc' },
 ];
 
 /* ══ DISPLAY-ONLY COINBASE TOKENIZED STOCKS (Phil's GOs, relayed by Grok Bot: 2026-11-10 19:20 and 2026-11-16 14:12, Brussels) ═══════

@@ -6058,6 +6058,9 @@ const STOCKS_BASE_REGISTRY = [
   { symbol: 'WWc', nom: 'WW International', adr: '0xb20000000000000000000089221e238277d52515' },
   { symbol: 'XYZc', nom: 'Block', adr: '0xb20000000000000000000067c8c151f24e1c9924' },
   { symbol: 'ANTc', nom: 'Anthropic', adr: '0xb20000000000000000000016e38fd364d271ba28' },
+  /* 2026-11-22: INTCc back in (twin of paires.js, which holds the measurement: supply 2,990.36 units at Base block 60,906,460 — it
+   *   was removed on 2026-09-27 because its supply was exactly zero) */
+  { symbol: 'INTCc', nom: 'Intel', adr: '0xb2000000000000000000004aff16039ba04bdfbc' },
 ];
 const STOCKS_BASE_BY_ADR = new Map(STOCKS_BASE_REGISTRY.map((s) => [s.adr.toLowerCase(), s]));
 /** True when quote address is a Coinbase B20 stock from the issuer registry — refuse on this page. */

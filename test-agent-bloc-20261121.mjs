@@ -122,6 +122,94 @@ t('(4) under $1 of USDC: never a buy', !(pauvre.ordre && pauvre.ordre.side === '
   const stopD = tenu(7, STK, 110, { base: 100, valeur: 75 });
   t('exit: the loss auto-stop still comes first', stopD.stop === true && stopD.ordre === null);
 }
+/* ══ 2026-11-22 — (6) THE MARKET'S OWN VERDICT, THE OWNER'S PACE AND THE COST CAP (owner: "when I pick a stock like NIOc the agent doesn't
+ *   trade it — limited choice"; "'One decision an hour' is not good, it's just a fixed hour"). Pure helpers, each RUN; then MUTANTS of
+ *   agent-bloc.js itself, each loaded from a temp copy (its imports made absolute, so a mutant is never "killed" by a missing module)
+ *   and shown red on the checks that need the line it lost. ══ */
+const verifs = (M) => {
+  const T7 = adr(0x70), T8 = adr(0x80), T3 = adr(0x30), R6 = adr(0x60), X9 = adr(0x90), T4 = adr(0x40);
+  const table = new Set([T7, T8, T4]) /* the pool table minus the refused pools (T3 is refused) */, registre = new Set([T7, T8, T3, T4, R6]);
+  const liste = [
+    { adr: T7, table: true, route: 'ACHETABLE', meilleure: null, perteBps: 12, perteNeuveBps: null },
+    { adr: R6.toUpperCase().replace('0X', '0x'), table: false, route: 'SANS_POOL_ROUTEUR', meilleure: 'aero-new', perteBps: null, perteNeuveBps: 10 },
+    { adr: T3, table: true, route: 'ACHETABLE', meilleure: 'aero-new', perteBps: 900, perteNeuveBps: 8 },
+    { adr: T8, table: true, route: 'ECART', meilleure: 'aero-new', perteBps: 700, perteNeuveBps: 250 },
+    { adr: X9, table: false, route: null, meilleure: 'aero-new', perteBps: null, perteNeuveBps: 5 },
+    { adr: T4, table: true, route: 'ACHETABLE', meilleure: 'aero-new', perteBps: 30, perteNeuveBps: null },
+    { adr: adr(0x55), table: true, route: 'ECART', meilleure: null, perteBps: 5, perteNeuveBps: 5 }, null, { adr: 'nope', route: 'ACHETABLE', table: true },
+  ];
+  const a = M.achetablesMarche(liste, { table, registre }), j = (x) => JSON.stringify(x === undefined ? null : x);
+  const f = M.filtreCout(a, 100), f0 = M.filtreCout(new Map([[T7, { via: 'table', coutBps: null }], [T8, { via: 'aero-new', coutBps: 100 }], [T4, { via: 'table', coutBps: 101 }], [R6, { via: 'aero-new' }]]), 100);
+  const c60 = M.creneau(Date.UTC(2026, 10, 22, 16, 30, 0), 60), c5 = M.creneau(Date.UTC(2026, 10, 22, 16, 33, 20), 5), c1 = M.creneau(Date.UTC(2026, 10, 22, 16, 33, 59), 1), c1b = M.creneau(Date.UTC(2026, 10, 22, 16, 34, 0), 1);
+  /* held since hour 100, now hour 124: sold at EVERY pace (the slot number is in the tens of millions at a 1-minute pace) */
+  const tenuA = (tick, heure) => M.ordreAgent({ tick, heure, lignes: [{ adr: STK, prix: 100, liq: 0 }], bloc: BLOC, stocks: new Set(), tenues: { [STK]: 1 }, couts: { [STK]: 100 }, depuis: { [STK]: 100 },
+    usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22', caps, base: 100, valeur: 100 });
+  const vendu = (r) => !!(r.ordre && r.ordre.side === 'sell' && r.ordre.token === STK);
+  return {
+    viaTable: j(a.get(T7)) === j({ via: 'table', coutBps: 12 }) && j(a.get(T4)) === j({ via: 'table', coutBps: 30 }),
+    viaNeuve: j(a.get(R6)) === j({ via: 'aero-new', coutBps: 10 }) && j(a.get(T8)) === j({ via: 'aero-new', coutBps: 250 }),
+    tableRefuseeJamais: !a.has(T3),
+    horsListeJamais: !a.has(X9),
+    quatreSeulement: a.size === 4 && !a.has(adr(0x55)),
+    listeAbsente: M.achetablesMarche(null, { table, registre }).size === 0 && M.achetablesMarche(liste, {}).size === 0,
+    coutSousLePlafond: f.ok.has(T7) && f.ok.has(R6) && f.ok.has(T4) && f.ok.size === 3 && f.trop.get(T8) === 250 && f.trop.size === 1,
+    coutAuPlafondPasse: f0.ok.has(T8) && !f0.ok.has(T4) && f0.trop.get(T4) === 101,
+    coutNonMesureJamais: !f0.ok.has(T7) && f0.trop.get(T7) === null && !f0.ok.has(R6) && f0.trop.get(R6) === null,
+    plafondIllisibleRienNAchete: M.filtreCout(a, 0).ok.size === 0 && M.filtreCout(a, NaN).ok.size === 0 && M.filtreCout(a, undefined).ok.size === 0 && M.filtreCout(null, 100).ok.size === 0,
+    cadenceBornes: M.cadenceMin(1) === 1 && M.cadenceMin(60) === 60 && M.cadenceMin(0) === 60 && M.cadenceMin(61) === 60 && M.cadenceMin(-5) === 60 && M.cadenceMin('abc') === 60 && M.cadenceMin(undefined) === 60 && M.cadenceMin(2.4) === 2,
+    creneauHeure: c60.slot === c60.heure && c60.slot === Math.floor(Date.UTC(2026, 10, 22, 16, 30, 0) / 3600000) && c60.tick === c60.heure * 60 && c60.pas === 60,
+    creneauCinqMinutes: c5.pas === 5 && c5.slot === Math.floor(Date.UTC(2026, 10, 22, 16, 30, 0) / 300000) && c5.tick === Date.UTC(2026, 10, 22, 16, 30, 0) / 60000 && c5.heure === c60.heure,
+    creneauMinute: c1.tick === Date.UTC(2026, 10, 22, 16, 33, 0) / 60000 && c1b.slot === c1.slot + 1 && c1b.tick === c1.tick + 1,
+    /* the saved decision's key keeps growing when the pace changes: hour -> 5 minutes -> 1 minute, each later one above the earlier */
+    cleCroissante: c60.tick <= c5.tick && c5.tick < c1.tick && M.creneau(Date.UTC(2026, 10, 22, 17, 30, 0), 60).tick > c1.tick && M.creneau(Date.UTC(2026, 10, 22, 16, 40, 0), 5).tick > c1.tick,
+    texte: M.texteCadence(60) === 'one decision an hour' && M.texteCadence(1) === 'one decision a minute' && M.texteCadence(15) === 'one decision every 15 minutes' && M.texteCadence(0) === 'one decision an hour',
+    tenuEnHeuresAToutePace: vendu(tenuA(29_800_000, 124)) && /^held 24 hours: back to USDC/.test(tenuA(29_800_000, 124).pourquoi) && !vendu(tenuA(29_800_000, 123)) && vendu(tenuA(124, undefined)) && !vendu(tenuA(123, undefined)),
+    /* the rows the brain reads: a stock bought through the newer factory has at least the depth its verdict measured; nothing else moves */
+    lignesNeuveAuPlancher: (() => { const L0 = [{ adr: R6, liq: 9702, prix: 5 }, { adr: T7, liq: 9000, prix: 5 }, { adr: T8, liq: 250000, prix: 5 }, { adr: X9, liq: 10, prix: 5 }, { adr: T3, liq: 1, prix: 5 }];
+      const gel = JSON.stringify(L0), L1 = M.lignesProfondes(L0, a), q = (x) => L1.find((l) => l.adr === x).liq;
+      return q(R6) === M.LIQ_MIN_USD && q(T7) === 9000 && q(T8) === 250000 && q(X9) === 10 && q(T3) === 1 && JSON.stringify(L0) === gel && L1.length === 5 && M.lignesProfondes(null, a).length === 0 && M.lignesProfondes(L0, null)[0].liq === 9702; })(),
+    /* …and that is what lets the brain pick it: with the feed's 9,702 it is never a target, with its measured depth it is bought */
+    brainPickNeuve: (() => { const rows = (liq) => [{ adr: BLOC, sym: 'ME', prix: 1, liq: 50000, ch1: 0, ch24: 0, vol24: 1e5, agent: true }, { adr: R6, sym: 'NEWc', prix: 57, liq, ch1: 4, ch24: 3, vol24: 1e7, agent: false }];
+      const achats = (L) => { let k = 0; for (let i = 1; i <= 400; i++) { const r = M.ordreAgent({ ...base(i), lignes: L, stocks: new Set([R6]) }); if (r.ordre && r.ordre.side === 'buy' && r.ordre.token === R6) k++; } return k; };
+      const brut = rows(9702); return achats(brut) === 0 && achats(M.lignesProfondes(brut, a)) > 0; })(),
+    defauts: M.CADENCE.minMin === 1 && M.CADENCE.maxMin === 60 && M.CADENCE.defautMin === 60 && M.CADENCE.tradesJourMax === 1000 && M.COUT_MAX_DEFAUT_BPS === 100,
+  };
+};
+{
+  const v0 = verifs(A);
+  for (const [k, v] of Object.entries(v0)) t('(6) ' + k, v === true);
+  if (!process.argv[2]) {
+    const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const ici = new URL('./', import.meta.url);
+    const src = readFileSync(new URL('./agent-bloc.js', ici), 'utf8').replace(/from '\.\/([^']+)'/g, (_, f) => "from '" + new URL('./' + f, ici).href + "'");
+    const dir = mkdtempSync(join(tmpdir(), 'agent-bloc-mut-'));
+    const mutants = [
+      ['a refused table pool is bought on', "if (table && table.has(a)) out.set(a, { via: 'table'", "out.set(a, { via: 'table'", ['tableRefuseeJamais']],
+      ['a stock the app does not list is bought through the newer factory', "if (x.meilleure === 'aero-new' && registre && registre.has(a))", "if (x.meilleure === 'aero-new')", ['horsListeJamais']],
+      ['the newer factory is not accepted (the old 11-stock list)', "if (x.meilleure === 'aero-new' && registre && registre.has(a)) out.set(", 'if (false) out.set(', ['viaNeuve']],
+      ['the cost cap is not applied', '&& Number(c) <= cap) ok.add(a)', ') ok.add(a)', ['coutSousLePlafond', 'coutAuPlafondPasse']],
+      ['a cost not measured counts as cheap', 'if (cap > 0 && c !== null && c !== undefined && Number.isFinite(Number(c))', 'if (cap > 0 && Number.isFinite(Number(c))', ['coutNonMesureJamais']],
+      ['the cost at the cap is refused (< for <=)', '&& Number(c) <= cap) ok.add(a)', '&& Number(c) < cap) ok.add(a)', ['coutAuPlafondPasse']],
+      ['a pace of 0 minutes is accepted', 'Math.round(n) >= CADENCE.minMin &&', 'Math.round(n) >= 0 &&', ['cadenceBornes']],
+      ['a pace above 60 minutes is accepted', '&& Math.round(n) <= CADENCE.maxMin ?', '?', ['cadenceBornes']],
+      ['the saved key is the slot number (it would shrink when the pace slows)', 'return { pas, slot, tick: slot * pas,', 'return { pas, slot, tick: slot,', ['creneauHeure', 'creneauCinqMinutes', 'cleCroissante']],
+      ['"held N hours" counted in slots, not hours', '? heure - depuis[a] : null', '? tick - depuis[a] : null', ['tenuEnHeuresAToutePace']],
+      ['the measured depth is not given to the rows (the brain never picks a stock whose feed row is thin)', "return v && v.via === 'aero-new' && !(Number(l.liq) >= LIQ_MIN_USD) ? { ...l, liq: LIQ_MIN_USD } : l;", 'return l;', ['lignesNeuveAuPlancher', 'brainPickNeuve']],
+      ['EVERY buyable row is given the floor (a table stock too)', "return v && v.via === 'aero-new' && !(Number(l.liq) >= LIQ_MIN_USD)", 'return v && !(Number(l.liq) >= LIQ_MIN_USD)', ['lignesNeuveAuPlancher']],
+      ['every pace is said "an hour"', "return pas === 60 ? 'one decision an hour'", "return pas >= 1 ? 'one decision an hour'", ['texte']],
+    ].filter((m) => m[3].length);
+    let n = 0;
+    for (const [nom, de, vers, attendus] of mutants) {
+      const mute = src.replace(de, vers), f = join(dir, 'm' + (n++) + '.mjs');
+      let rouges = null, charge = true;
+      if (mute !== src) { writeFileSync(f, mute); try { const M = await import(pathToFileURL(f).href); rouges = Object.entries(verifs(M)).filter(([, v]) => v !== true).map(([k]) => k); } catch (e) { charge = false; rouges = ['(the mutant did not load: ' + String(e.message).slice(0, 80) + ')']; } }
+      console.log('      mutant "' + nom + '": ' + (mute === src ? 'NOT APPLIED' : !charge ? rouges[0] : rouges.length ? 'RED on ' + rouges.join(', ') : 'SURVIVED'));
+      t('(6) mutant killed by its own checks — ' + nom, mute !== src && charge && attendus.every((k) => rouges.includes(k)), 'red on: ' + (rouges || []).join(', '));
+    }
+  }
+}
 /* (1) same decision as the ghost brain, replayable */
 const r1 = A.ordreAgent(base(42)), r2 = A.ordreAgent(base(42));
 t('(1) replayable: the same inputs give the same decision and order', JSON.stringify(r1) === JSON.stringify(r2));

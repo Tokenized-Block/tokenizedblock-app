@@ -424,8 +424,21 @@ async function planRailBrut(q, deps) {
    *   changes: every other route, and every request without the flag, keeps its fee. ⛔ BORNE: anyone can pass mouche=1; the
    *   interface fee was never enforced on chain (Uniswap/Aerodrome can be used directly without it), so this opens nothing new. */
   const actionAero = (nd === 'USDC' && nv === 'ACTION' && POOLS_ACTIONS_AERODROME.has(vers)) || (nd === 'ACTION' && nv === 'USDC' && POOLS_ACTIONS_AERODROME.has(de));
+  /* 2026-11-22 (owner: "export the agents' liquidity to many more tokenized stocks") — THE AGENT'S TRADE FOLLOWS THE MARKET'S OWN VENUE.
+   *   Measured that day (STUDY-routes-uniswap-20261122.md): the agents saw 11 buyable stocks, the Market 30, because a `mouche` request
+   *   on a table stock was always built on the table pool, and a stock outside the table got the 0.10 % rail the agent refuses.
+   *   With `agent: true` (the agent page asks mouche=1&agent=1; the fly sends mouche=1 alone and is UNCHANGED, byte for byte):
+   *     - a BUY goes to the newer factory when the served verdict says it is the venue AND the usual route does not pass
+   *       (venueNeuveDe + porteAchatNeuve at plan time, below — the Market's own rail), with no interface fee;
+   *     - a SALE goes to the newer factory when it is the best passing sale venue at this amount (choisirVenteVenue), no interface fee.
+   *   Nothing else moves: a table stock whose usual route passes keeps the table pool. Same bound as `mouche`: the interface fee was
+   *   never enforced on chain. */
+  const agentNeuf = !!(q && q.mouche === true && q.agent === true);
+  const neuveAgent = agentNeuf && (
+    (nd === 'USDC' && nv === 'ACTION' && (() => { const v = venueNeuveDe(deps, vers); return !!v && v.usuellePasse !== true; })())
+    || (nd === 'ACTION' && nv === 'USDC' && !!(deps && deps.venteChoisie && deps.venteChoisie.venue === 'aero-new' && deps.venteChoisie.verdict)));
   const holderAero = actionAero && !(q && q.mouche === true) ? await holderTblock() : false;
-  if (actionAero && ((q && q.mouche === true) || holderAero)) {
+  if (actionAero && !neuveAgent && ((q && q.mouche === true) || holderAero)) {
     return normaliser(route, await planAerodromeSegment({ rpc, chemin: [{ de, vers, famille: 'aerodrome' }], devise: de, block: vers,
       montant: m, compte, beneficiaireFrais: FEE_WALLET, maintenant, fraisBps: 0n }), { via: 'planAerodromeSegment', pool: 'aerodrome', sansFraisInterface: true, ...(holderAero ? { holderTblock: true } : {}) });
   }
@@ -694,8 +707,8 @@ async function planRailBrut(q, deps) {
          *   the pool in the meantime (MCDc: ≈ 105k -> ≈ 200 USDC within a few hundred blocks). A pool that fails now is refused, named. */
         const porte = await porteAchatNeuve({ rpc, action: vers, verdict: vNeuve.v });
         if (porte.etat !== 'OK') return normaliser(route, { etat: porte.etat, pourquoi: porte.pourquoi }, { via: 'porteAchatNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', codePorte: porte.code || null });
-        return normaliser(route, await planVenueNeuve({ rpc, sens: 'ACHAT', action: vers, montant: m, compte, verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant }),
-          { via: 'planVenueNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', choix: vNeuve.usuellePasse ? CHOIX_NEUVE_ACHAT_MIEUX : CHOIX_NEUVE_ACHAT_SEULE });
+        return normaliser(route, await planVenueNeuve({ rpc, sens: 'ACHAT', action: vers, montant: m, compte, verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant, ...(agentNeuf ? { fraisBps: 0n } : {}) }),
+          { via: 'planVenueNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', choix: vNeuve.usuellePasse ? CHOIX_NEUVE_ACHAT_MIEUX : CHOIX_NEUVE_ACHAT_SEULE, ...(agentNeuf ? { sansFraisInterface: true } : {}) });
       }
       const t = POOLS_ACTIONS_AERODROME.get(vers);
       if (!t && (nd === 'ETH' || nd === 'USDC')) {
@@ -763,8 +776,8 @@ async function planRailBrut(q, deps) {
        *   (planRail -> preparerVente -> choisirVenteVenue, `deps.venteChoisie`) — plus `meilleure`, le verdict d ACHAT a 10 USDC */
       const vc = deps && deps.venteChoisie && deps.venteChoisie.venue === 'aero-new' && deps.venteChoisie.verdict ? deps.venteChoisie : null;
       if (vc) {
-        return normaliser(route, await planVenueNeuve({ rpc, sens: 'VENTE', action: de, montant: m, compte, verdict: vc.verdict, beneficiaireFrais: FEE_WALLET, maintenant }),
-          { via: 'planVenueNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', choix: vc.raison === 'PAIE_PLUS' ? CHOIX_NEUVE_VENTE_MIEUX : CHOIX_NEUVE_VENTE_SEULE });
+        return normaliser(route, await planVenueNeuve({ rpc, sens: 'VENTE', action: de, montant: m, compte, verdict: vc.verdict, beneficiaireFrais: FEE_WALLET, maintenant, ...(agentNeuf ? { fraisBps: 0n } : {}) }),
+          { via: 'planVenueNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', choix: vc.raison === 'PAIE_PLUS' ? CHOIX_NEUVE_VENTE_MIEUX : CHOIX_NEUVE_VENTE_SEULE, ...(agentNeuf ? { sansFraisInterface: true } : {}) });
       }
       /* ⛔⛔ 2026-10-04 — LES DEUX MARCHES SONT ACCEPTES A LA VENTE (Phil : « pool Aerodrome et Uniswap acceptees, oublie pas »).
        *   Mesure du jour sur ce planificateur : vendre NVDAc rendait REFUSE « no initialized pool among the 16 keys read » — l achat

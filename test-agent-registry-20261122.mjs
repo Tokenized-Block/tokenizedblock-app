@@ -115,7 +115,14 @@ t('(A) a malformed signature throws', (() => { try { recoverHeartbeat(G.payload,
   post(X, 1, { decisions: [dec({ tick: TICK, why: 'see https://evil.example now' }), dec({ tick: TICK - 1, why: 'go to www.evil.example' }), dec({ tick: TICK - 2, why: 'bell \u0007 char' }), dec({ tick: TICK - 3, why: PLAIN })] });
   const ds = X.agent(adr(1), { now: NOW }).decisions;
   t('(B) a why with a link or a control character is stored empty ; a plain one is kept', ds.length === 4 && ds[0].why === '' && ds[1].why === '' && ds[2].why === '' && ds[3].why === PLAIN, ds.map((d) => d.why));
-  t('(B) a decision of an hour that has not come is not kept', (() => { const Y = fresh(); post(Y, 1, { decisions: [dec({ tick: TICK + 5 }), dec({ tick: TICK })] }); return Y.agent(adr(1), { now: NOW }).decisions.length === 1; })());
+  /* 2026-11-22: the owner sets the agent's pace (one decision every 1 to 60 minutes): a decision's tick is the MINUTE its slot began.
+   *   An older page's hour number is far below that bound and is still kept. */
+  const MIN = Math.floor(NOW / 60000);
+  t('(B) a decision of a minute that has not come is not kept; the current minute and an older page\'s hour number are', (() => { const Y = fresh(); post(Y, 1, { decisions: [dec({ tick: MIN + 5 }), dec({ tick: MIN }), dec({ tick: TICK })] });
+    const d = Y.agent(adr(1), { now: NOW }).decisions.map((x) => x.tick); return d.length === 2 && d.includes(MIN) && d.includes(TICK) && !d.includes(MIN + 5); })());
+  t('(B) a fast pace: 12 decisions one minute apart are 12 decisions (not one per hour), newest first', (() => { const Y = fresh();
+    post(Y, 1, { decisions: Array.from({ length: 12 }, (_, i) => dec({ tick: MIN - 11 + i })) });
+    const d = Y.agent(adr(1), { now: NOW }).decisions.map((x) => x.tick); return d.length >= 5 && d[0] === MIN && d[1] === MIN - 1 && new Set(d).size === d.length; })());
 }
 
 /* ── (C) replay and rate limits ── */
@@ -318,7 +325,9 @@ t('(A) a malformed signature throws', (() => { try { recoverHeartbeat(G.payload,
 {
   const srv = lire('serveur-web.js'), mod = lire('agent-registry.js');
   t('(G) the module is imported and instantiated with the pool table, the block prefix, TBLOCK and the agent token rule', /import \{ createAgentRegistry \} from '\.\/agent-registry\.js';/.test(srv)
-    && /createAgentRegistry\(\{ isStock: \(a\) => !!POOLS_ACTIONS_AERODROME\.get\(a\), isBlock: \(a\) => RE_B20_AGENT\.test\(a\), tblock: TBLOCK_AGENT, tokenOk: jetonAgent \}\)/.test(srv));
+    /* 2026-11-22: a stock = the pool table OR the app's stock list (the agent page opens a stock agent on both; a stock is valued at 8 decimals) */
+    && /createAgentRegistry\(\{ isStock: \(a\) => !!POOLS_ACTIONS_AERODROME\.get\(a\) \|\| ACTIONS_AGENT\.has\(a\), isBlock: \(a\) => RE_B20_AGENT\.test\(a\), tblock: TBLOCK_AGENT, tokenOk: jetonAgent \}\)/.test(srv)
+    && /const ACTIONS_AGENT = new Set\(ACTIONS_COINBASE\.filter\(\(a\) => \/\^0x\[0-9a-fA-F\]\{40\}\$\/\.test\(a\.adr\)\)\.map\(\(a\) => a\.adr\.toLowerCase\(\)\)\);/.test(srv));
   t('(G) the three routes exist', srv.includes("chemin === '/api/agents/heartbeat'") && srv.includes("chemin === '/api/agents'") && srv.includes("chemin.startsWith('/api/agents/agent/')"));
   const r = srv.slice(srv.indexOf("if (chemin === '/api/agents/heartbeat' || chemin === '/api/agents'"), srv.indexOf("if (chemin.startsWith('/api/fly/account/')"));
   t('(G) heartbeat: POST only (405), body capped at 16 KB (413), the IP comes from ipClient and goes only to accept()', r.length > 500 && /req\.method !== 'POST'\) \{ send\(405/.test(r) && /lireCorpsMouche\(req, 16 \* 1024\)/.test(r) && /send\(trop \? 413 : 400/.test(r) && /Number\(req\.headers\['content-length'\]\) > 16 \* 1024\) \{ res\.once\('finish', \(\) => req\.destroy\(\)\); send\(413/.test(r)
