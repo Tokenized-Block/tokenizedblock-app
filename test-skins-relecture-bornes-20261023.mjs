@@ -249,7 +249,8 @@ const libelles = (j) => j.boutons.flat().filter(Array.isArray).map((x) => String
 }
 /* B10 le formulaire Sell : SEULEMENT les devises lues admises ; rien de lu = rien de propose */
 const form = fonction('function bcFormVendreSkin(');
-vu(/const offertes = bcDevisesOffertes\(\);/.test(form) && /Object\.entries\(offertes\)/.test(form) && !/bcDevisesSkin\(\)/.test(form), 'B10a Sell / Start an auction : les options viennent de bcDevisesOffertes (lues admises), jamais de la liste d affichage');
+/* 2026-11-22: a skin of the TBLOCK skins (skins-tblock.js) offers TBLOCK only; every other skin keeps bcDevisesOffertes() */
+vu(/const offertes = enTb \? bcDeviseTb\(\) : bcDevisesOffertes\(\);/.test(form) && /Object\.entries\(offertes\)/.test(form) && !/bcDevisesSkin\(\)/.test(form), 'B10a Sell / Start an auction : les options viennent de bcDevisesOffertes (lues admises), jamais de la liste d affichage');
 vu(/const bcDevisesOffertes = \(\) => bc\.devisesSkinAdmises \|\| \{\};/.test(html), 'B10b rien de lu = aucune devise proposee (jamais ETH/USDC par defaut)');
 /* 2026-11-19 (Grok: a failed re-read emptied the list and stuck Sell): the admitted set = what this read says true (d.admises) PLUS a
    currency already read true before whose read just FAILED (in d.nonLues); a read that says false drops it; never one never read true. */
@@ -273,7 +274,7 @@ if (!process.env.TB_RB_SANS_MUTANTS) {
     ['app', 'le brain ne passe plus son montant', "montant: p.genre === 'ENCHERIR' ? p.montant : null,", 'montant: null,'],
     ['app', 'relance offerte au brain', "&& qui === 'Skins') bcBoutons(m, [[(genre === 'ACHETER'", ") bcBoutons(m, [[(genre === 'ACHETER'"],
     ['app', 'devise d une annonce neuve non relue', '(await deviseAdmise({ rpc, devise: x.devise, contrat: K })) !== true', 'false'],
-    ['app', 'Sell propose la liste d affichage', 'const offertes = bcDevisesOffertes();', 'const offertes = bcDevisesSkin();'],
+    ['app', 'Sell propose la liste d affichage', 'const offertes = enTb ? bcDeviseTb() : bcDevisesOffertes();', 'const offertes = enTb ? bcDeviseTb() : bcDevisesSkin();'],
     ['app', 'rien de lu = ETH/USDC proposes', 'bc.devisesSkinAdmises || {}', 'bc.devisesSkinAdmises || DEVISES_SKIN'],
     ['app', 'approbation pas exacte', "appels.push(appelApprouver(s.devise, montant, 'Allow", "appels.push(appelApprouver(s.devise, montant * 2n, 'Allow"],
     ['skm', 'offre changee : dite puis demandee', "if (BigInt(frais.offre || 0) !== BigInt(montre.offre || 0)) return { ok: false, code: 'OFFRE', nouveau: min, raison: 'The highest bid changed since it was shown. Nothing was asked.' };", ''],

@@ -6734,6 +6734,8 @@ const SERVIS = [
   'hook-7030-descripteur.js', 'deploy-7030.html', 'deploy-7030.json',
   /* 2026-11-21: the first-visit tour + Next step (imported by app.html: absent here = 404 = the whole app module dead) */
   'guide-tour.js',
+  /* 2026-11-22: skins paid in TBLOCK (pure, no import), imported by guide-tour.js, blockskins-actif.js and app.html: absent here = 404 = app dead */
+  'skins-tblock.js',
   /* 2026-11-21: the ghost mode engine, served so anyone can replay /api/fantome/rejouer */
   'mode-fantome.js',
   /* 2026-11-21: the page tours of fly-brain.html and life-block/ (external: their CSP blocks inline scripts) */

@@ -47,7 +47,7 @@ const ligne = entre('function skmLigne(', '\n}\n');
 ok(/else if \(g\.genre === 'METTRE_EN_VENTE'\) gestes\.append\(bcFormVendreSkin\(s, g\.libelle\)\);/.test(ligne) && /else if \(g\.genre === 'RETIRER'\) bouton\(g\.libelle, 'RETIRER'\);/.test(ligne)
   && /else if \(g\.genre === 'REGLER'\) bouton\(g\.libelle, 'REGLER'\);/.test(ligne), 'B3 a row: Sell / Start an auction (the form), Cancel listing, Settle');
 const form = entre('function bcFormVendreSkin(', '\n}\n');
-ok(/const offertes = bcDevisesOffertes\(\);/.test(form) && /bv\.addEventListener\('click', \(\) => vendre\('VENDRE'\)\); be\.addEventListener\('click', \(\) => vendre\('ENCHERE'\)\);/.test(form)
+ok(/const offertes = enTb \? bcDeviseTb\(\) : bcDevisesOffertes\(\);/.test(form) /* 2026-11-22: TBLOCK only for a TBLOCK skin */ && /bv\.addEventListener\('click', \(\) => vendre\('VENDRE'\)\); be\.addEventListener\('click', \(\) => vendre\('ENCHERE'\)\);/.test(form)
   && /void bcActionMarche\(genre, s, x\)/.test(form), 'B4 the form offers only the currencies read admitted, and goes to bcActionMarche');
 
 /* ── C. each gesture -> its existing builder ── */

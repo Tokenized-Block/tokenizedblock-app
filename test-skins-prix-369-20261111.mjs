@@ -103,7 +103,8 @@ if (srcAc.includes(ancre)) {
   const abs = (f) => pathToFileURL(join(ICI, f)).href;
   writeFileSync(p, srcAc.split(ancre).join("contract: '" + AC.BLOCKSKINS + "',").replace("from './blockskins-deploiement.js'", "from '" + urlDep + "'").replace("from './economie-pack.js'", "from '" + abs('economie-pack.js') + "'").replace("from './frais-contrats.js'", "from '" + abs('frais-contrats.js') + "'")
     /* 2026-11-12: and the 1 USDC Skins record + its module */
-    .replace("from './skins-spin-deploiement.js'", "from '" + abs('skins-spin-deploiement.js') + "'").replace("from './skins-spin.js'", "from '" + abs('skins-spin.js') + "'").replace("from './economie-v3.js'", "from '" + abs('economie-v3.js') + "'")); /* 2026-11-19: + Skins V3 */
+    .replace("from './skins-spin-deploiement.js'", "from '" + abs('skins-spin-deploiement.js') + "'").replace("from './skins-spin.js'", "from '" + abs('skins-spin.js') + "'").replace("from './economie-v3.js'", "from '" + abs('economie-v3.js') + "'") /* 2026-11-19: + Skins V3 */
+    .replace("from './skins-tblock.js'", "from '" + abs('skins-tblock.js') + "'")); /* 2026-11-22: + the TBLOCK skins switch */
   try {
     const M = await import(pathToFileURL(p).href);
     mutCharge = typeof M.skinsPrixCorps === 'function' && corpsOk(M.skinsPrixCorps(), actif); /* the mutant loads and passes A: it is alive */

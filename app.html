@@ -3799,7 +3799,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="titre">Skins</p>
       <!-- 2026-10-26 (Phil : « show the skin market on the Market tab ») : la phrase de la carte du Game (texteMarcheSkins, LA MEME) et son
            geste Mint (ouvrirMintSkin, LE MEME : la vue Skin du panneau, MINT_PRICE relu avant de signer) -->
-      <p class="titre jeuTitre" style="font-size:15px;margin-top:2px">Mint a skin for <span class="skinPrix"></span> — it buys TBLOCK for the holders — dress your block, resell it at a fixed price or in an auction.</p>
+      <p class="titre jeuTitre" style="font-size:15px;margin-top:2px">Mint a skin for <span class="skinPrix"></span> <span class="skinAchete">— it buys TBLOCK for the holders —</span> dress your block, resell it at a fixed price or in an auction.</p>
       <p class="note" id="skmEtat" style="margin:2px 0 0">Reading the market on chain…</p>
       <div class="jourEtapes"><button type="button" class="bouton" id="skmMint">Mint a skin · <span class="skinPrix"></span></button></div>
       <p class="note" id="skmNote" style="margin:2px 0 0">Reading the skins on chain…</p>
@@ -3968,7 +3968,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game619" hidden>Build <code>20261109-game619</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game620" hidden>Build <code>20261109-game620</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4866,7 +4866,7 @@ details[open] > summary::before{transform:rotate(90deg)}
          Earn et Swap UNIT, le visiteur qui touchait « Skins » voyait d abord deux cartes qui ne sont pas la sienne. -->
     <div class="carte" id="skinCarte">
       <span class="jeuKick">Game · Skin market</span>
-      <p class="titre jeuTitre" style="font-size:16px">Mint a skin for <span class="skinPrix"></span> — it buys TBLOCK for the holders — dress your block, resell it at a fixed price or in an auction.</p>
+      <p class="titre jeuTitre" style="font-size:16px">Mint a skin for <span class="skinPrix"></span> <span class="skinAchete">— it buys TBLOCK for the holders —</span> dress your block, resell it at a fixed price or in an auction.</p>
       <p class="note" id="skinEtat" style="margin:4px 0 0">Reading the market on chain…</p>
       <!-- la derniere proposition du brain sur le marche (Let the brain play) : la carte a signer est dans le panneau -->
       <div id="skinBrain" class="bcLigneSkin" hidden></div>
@@ -5714,6 +5714,8 @@ import { recordPropose, recordPay, recordJournalHook, feeAlreadyRecognized, phra
 import { repartitionFrappe, TBLOCK_TEST_ANCIEN as TBLOCK, TBLOCK as TBLOCK_REEL, estJetonMasque, TBGAS, SUPPLY_FIXE, DECIMALES_FIXES, HOOK_PREVU, HOOK_V2, HOOK_V3, HOOK_V4, HOOK_V5, HOOK_V6, HOOK_V7, HOOK_V8, HOOK_V9, HOOK_7030_ACTIF, estHook7030, fraisHookBps, OPTIONS_LANCEMENT, estHookDeNaissance, estNotreHook, hookCourant, hookDeploye, hookV3Deploye, hookV8Deploye, blockPorteLeLabel, HOOKS_PAIENT_DEJA_A6CF } from './tokenomics.js'; /* game354: in this file TBLOCK = the OLD test token, only to read its LEGACY pools (never shown as "TBLOCK"); the real TBLOCK is tokenomics.TBLOCK */
 import * as ECO from './economie.js'; /* holders economy, FIRST contracts: their hearts stay counted, their past vault weeks stay claimable */
 import { PHRASE_JEUX, JEU_UN, JEU_HEBDO, JEU_V2 } from './v3-live.js'; /* 2026-11-19: what counts as play, one source (flips with the V3 switch) */
+import * as STB from './skins-tblock.js'; /* 2026-11-22: skins paid in TBLOCK — inert while STB.SKINS_TBLOCK_ADDRESS is null */
+import { VAULT_V3 as STB_VAULT_V3 } from './economie-v3.js'; /* to name the holders vault when it is the TBLOCK skins' destination */
 import * as EP from './economie-pack.js'; /* 2026-11-12: the live economy pack — Hearts, the payment router, TAM art, Skins, the vault, the lock rewards */
 /* 2026-11-19: the Week pass window (passWindow, seconds) of the BlockRolls sheet — said on the pass tile and before a pass is bought */
 import { BLOCKROLLS_DEPLOIEMENT as BR_FICHE } from './blockrolls-deploiement.js';
@@ -8029,6 +8031,26 @@ async function peindreSkinsJeu() {
  *   actif, « 10 USDC » des que l adresse de v3 est notee dans l enregistrement. Avant tout achat, bcAcheterSkin relit MINT_PRICE() sur la chaine. */
 /* Phil 2026-11-19: "$1" like TAM's "$5" (the wallet still pays it in USDC; the sentences around say it buys TBLOCK) */
 for (const e of document.querySelectorAll('.skinPrix')) e.textContent = '$' + EP.usdcTexte(SKIN_MINT_USDC);
+/* 2026-11-22 (owner: "skins must be bought with TBLOCK"; skins-tblock.js). While STB.SKINS_TBLOCK_ADDRESS is null SKIN_TB is null and
+ *   nothing below changes the page. Once set, every mint price reads "$1 in TBLOCK (≈ N TBLOCK)": the dollars = MINT_USD_E18() and N =
+ *   mintPrice() (the hearts' stored TBLOCK price), both read on chain; a part not read is left out, never guessed. */
+const SKIN_TB = STB.skinsTblockActif() ? { adr: String(STB.SKINS_TBLOCK_ADDRESS).toLowerCase(), usdE18: null, quote: null, lu: 0 } : null;
+const skinPrixTexte = () => (SKIN_TB ? STB.prixMintTexte(SKIN_TB) : SKIN_MINT_TEXTE);
+function skinTbPoserPrix() {
+  if (!SKIN_TB) return;
+  const t = skinPrixTexte();
+  for (const e of document.querySelectorAll('.skinPrix')) e.textContent = t;
+  for (const e of document.querySelectorAll('.skinAchete')) e.textContent = '— paid in TBLOCK —';
+}
+async function skinTbLirePrix() {
+  if (!SKIN_TB) return;
+  const lit = async (sel) => { const b = String(await rpc('eth_call', [{ to: SKIN_TB.adr, data: '0x' + sel }, 'latest'])); if (!/^0x[0-9a-f]{64}$/i.test(b)) throw new Error('not one word'); return BigInt(b); };
+  try { SKIN_TB.usdE18 = await lit(STB.SEL_TB.MINT_USD_E18); } catch (_) { /* the last read stays */ }
+  /* a stale or missing stored price reverts mintPrice(): no TBLOCK figure is shown then (the mint card says mints are paused) */
+  try { SKIN_TB.quote = await lit(STB.SEL_TB.mintPrice); SKIN_TB.lu = Date.now(); } catch (_) { SKIN_TB.quote = null; }
+  skinTbPoserPrix();
+}
+if (SKIN_TB) { skinTbPoserPrix(); setTimeout(() => void skinTbLirePrix(), 1500); setInterval(() => { if (!document.hidden) void skinTbLirePrix(); }, 600000); }
 /* Mint : LE MEME geste depuis le Game et depuis la section Skins de l onglet Market (2026-10-26) — il ouvre la vue Skin du panneau, ou
  *   bcAcheterSkin relit MINT_PRICE() et fait signer le wallet ; aucun autre chemin de signature */
 /* 2026-11-19 (Phil: "le bouton skin redirige vers SPXC au lieu de UNIT"): bcOuvrirPop only sets the view when the panel was CLOSED; an
@@ -29940,7 +29962,8 @@ const ETAPES = [
   { t: 'TAM — math art drawn by the brain', ic: 9,
     d: 'The brain combines known mathematical systems (strange attractors, fractals, the golden angle) into a drawing you can explore for free, and mint on Base for 5 USDC. A TAM art bought in the app counts as play for the holders vault.' },
   { t: 'Skins — dress your block', ic: 7,
-    d: 'In the control panel, tap + to try skins on. Mint one for ' + SKIN_MINT_TEXTE + ' and it is yours on chain, bound to that block. Resell it at a fixed price or in an auction, in ETH, USDC or a tokenized stock.' },
+    d: SKIN_TB ? 'In the control panel, tap + to try skins on. Mint one for ' + skinPrixTexte() + ' and it is yours on chain, bound to that block. Resell it at a fixed price or in an auction, in TBLOCK.'
+      : 'In the control panel, tap + to try skins on. Mint one for ' + SKIN_MINT_TEXTE + ' and it is yours on chain, bound to that block. Resell it at a fixed price or in an auction, in ETH, USDC or a tokenized stock.' },
 ];
 
 /* the line under the Game strip (Phil 2026-11-19): what counts as play, from the one source */
@@ -33162,7 +33185,7 @@ function bcPeindreSkinEtat() {
   const recette = JSON.stringify(s.id === 'random' ? s.recette : { id: s.id });
   const surChaine = !!(s.payant && moi && mesSkins.compte === moi && mesSkins.parBlock.has(a) && JSON.stringify(mesSkins.parBlock.get(a)) === recette);
   const mienne = surChaine || !!(s.payant && moi && achats.some((x) => x && x.payeur === moi && JSON.stringify(x.recette) === recette));
-  $('#bcSkinEtat').textContent = !s.payant ? 'its own face' : mienne ? 'yours — on chain' : 'trying it on · ' + SKIN_MINT_TEXTE;
+  $('#bcSkinEtat').textContent = !s.payant ? 'its own face' : mienne ? 'yours — on chain' : (typeof SKIN_TB !== 'undefined' && SKIN_TB) ? 'trying it on · ' + skinPrixTexte() : 'trying it on · ' + SKIN_MINT_TEXTE;
   const ba = $('#bcSkinAcheter'); if (ba) ba.hidden = !s.payant || mienne;
 }
 /** Le cube du panneau, avec les teintes de la skin portee (appele a chaque peinture, et des qu on change de skin). */
@@ -33256,6 +33279,9 @@ const BC_DUREES_ENCHERE = [['1 hour', 3600n], ['1 day', 86400n], ['3 days', 2592
 /* les devises du marche : ETH et USDC toujours, plus chaque action que le contrat dit ADMISE (currencyAllowed lu a vrai, choix de Phil :
  *   les 9 plus profondes, admises par sa signature setCurrency). Relues toutes les 10 min ; une lecture ratee n ajoute rien. */
 const bcDevisesSkin = () => bc.devisesSkin || DEVISES_SKIN;
+/* 2026-11-22: the one currency of the TBLOCK skins (the app's TBLOCK; the mint re-reads TBLOCK() on chain before anything is asked).
+ *   Only bcMontantSkin (to write an amount) and the sell form of a TBLOCK skin use it, and only once SKIN_TB is set. */
+const bcDeviseTb = () => ({ [String(EP.TBLOCK).toLowerCase()]: { sym: 'TBLOCK', dec: STB.TBLOCK_DEC } });
 /* 2026-10-23 (Phil : « skins can be paid in tokenized stocks » ; « never offer a currency the contract does not admit ») : ce que l app
  *   PROPOSE pour une nouvelle annonce (Sell / Start an auction) = SEULEMENT les devises dont currencyAllowed a ete LU a vrai (ETH et USDC
  *   compris) ; rien de lu = rien de propose (jamais DEVISES_SKIN par defaut ici). bcDevisesSkin, lui, sert a AFFICHER un montant. */
@@ -33283,7 +33309,8 @@ function bcTexteDevisesOffertes() {
 /* 2026-10-26 (regle d ecran : ce que l ecran montre = ce que le wallet signe) : un montant de skin s ecrit EXACT (brutVersTexteSkin) —
  *   bcUnites coupait a 8 decimales sans le dire : un prix de 0.123456789 ETH s affichait 0.12345678 ETH pendant que le wallet en payait plus */
 function bcMontantSkin(brut, devise) {
-  const d = bcDevisesSkin()[String(devise).toLowerCase()];
+  /* typeof: some benches run this function alone */
+  const d = bcDevisesSkin()[String(devise).toLowerCase()] || (typeof SKIN_TB !== 'undefined' && SKIN_TB ? bcDeviseTb()[String(devise).toLowerCase()] : undefined);
   if (!d) return String(brut) + ' units of ' + court(devise);
   /* 2026-11-19: a stock amount carries its USD estimate (bcUsdSkin); guarded: some benches run this function alone */
   const usd = typeof bcUsdSkin === 'function' ? bcUsdSkin(brut, devise) : '';
@@ -33304,6 +33331,7 @@ function bcTexteUsd(v) {
 function bcUsdSkin(brut, devise) {
   const k = String(devise).toLowerCase();
   if (DEVISES_SKIN[k]) return '';
+  if (typeof SKIN_TB !== 'undefined' && SKIN_TB && bcDeviseTb()[k]) return ''; /* TBLOCK: an amount in TBLOCK, no stock estimate */
   const d = bcDevisesSkin()[k], p = bcPrixUsdStock(k);
   if (!d || p === null) return 'USD not read';
   let t = null;
@@ -33418,9 +33446,11 @@ function bcFormVendreSkin(s, texteVente, relance = false) {
   const prix = bcEl('input', { type: 'text', inputmode: 'decimal', placeholder: 'price', 'aria-label': 'Price', 'data-input-key': 'skin-price:' + id });
   const dev = bcEl('select', { 'aria-label': 'Currency', 'data-input-key': 'skin-currency:' + id }), duree = bcEl('select', { 'aria-label': 'Auction length', 'data-input-key': 'skin-duration:' + id });
   /* SEULEMENT les devises LUES admises (bcDevisesOffertes) : une action tokenisee y entre quand currencyAllowed la dit vraie, jamais avant */
-  const offertes = bcDevisesOffertes();
+  /* 2026-11-22: a skin of the TBLOCK skins is listed in TBLOCK only (its contract takes no other currency) */
+  const enTb = typeof SKIN_TB !== 'undefined' && !!SKIN_TB && STB.estSkinsTblock(s.contrat); /* typeof: some benches run this form alone */
+  const offertes = enTb ? bcDeviseTb() : bcDevisesOffertes();
   if (!Object.keys(offertes).length) return bcEl('p', { cls: 'note', text: bcTexteDevisesOffertes() });
-  for (const [adr, d] of Object.entries(offertes)) dev.append(bcEl('option', { value: adr, text: d.sym + (DEVISES_SKIN[adr] ? '' : ' (stock)') }));
+  for (const [adr, d] of Object.entries(offertes)) dev.append(bcEl('option', { value: adr, text: d.sym + (DEVISES_SKIN[adr] || enTb ? '' : ' (stock)') }));
   for (const [lib, sec] of BC_DUREES_ENCHERE) duree.append(bcEl('option', { value: String(sec), text: lib }));
   duree.value = '86400';
   const lire = () => { const d = offertes[dev.value]; if (!d) throw new Error('choose a currency this market accepts'); return { devise: dev.value, brut: montantVersBrut(prix.value, d.dec), duree: BigInt(duree.value), relance: relance === true }; };
@@ -33681,7 +33711,16 @@ async function bcActionMarche(genre, s, x = {}, qui = 'Skins') {
           if (solde < montant) { bcEtape(m, 'This wallet holds ' + bcMontantSkin(solde, s.devise) + ' — this needs ' + bcMontantSkin(montant, s.devise) + '. Nothing was asked.', 'non'); return; }
           if (autorise < montant) appels.push(appelApprouver(s.devise, montant, 'Allow the skins market to take exactly ' + bcMontantSkin(montant, s.devise), K));
         }
-        appels.push(genre === 'ACHETER' ? appelAcheter(s.tokenId, s.devise, montant, K) : appelEncherir(s.tokenId, s.devise, montant, K));
+        if (typeof STB !== 'undefined' && STB.estSkinsTblock(K)) { /* typeof: some benches run bcActionMarche alone */
+          /* 2026-11-22 (skins paid in TBLOCK, APP-CHANGES.md 2): ONE listingOf read gives the listing id AND its price; maxPrice = the
+           *   price shown (exact; a brain proposal is already within its own limit, relectureAvantSigner). A listing changed since = said,
+           *   nothing asked, never retried with the new id. */
+          let lst = null;
+          try { lst = STB.decoderListingTb(await rpc('eth_call', [{ to: K, data: STB.appelListingTb(s.tokenId) }, 'latest'])); } catch (_) { lst = null; }
+          const pin = genre === 'ACHETER' ? STB.pinsAchatTb(lst, { prixMontre: montant }) : STB.pinsEnchereTb(lst, { montant, maintenant: Math.floor(Date.now() / 1000) });
+          if (!pin.ok) { bcEtape(m, pin.raison, 'non'); if (pin.code === 'NON_LU') bcBoutons(m, [['Try again', go, true], ['Dismiss', refuser, true]]); else void peindreSkinsMarche(true); return; }
+          appels.push(genre === 'ACHETER' ? STB.appelAcheterTb(K, s.tokenId, pin.listingId, pin.maxPrice) : STB.appelEncherirTb(K, s.tokenId, pin.listingId, pin.montant));
+        } else appels.push(genre === 'ACHETER' ? appelAcheter(s.tokenId, s.devise, montant, K) : appelEncherir(s.tokenId, s.devise, montant, K));
         const p = partage(montant);
         bcEtape(m, genre === 'ACHETER'
           ? 'You pay ' + bcMontantSkin(montant, s.devise) + ': the seller receives ' + bcMontantSkin(p.vendeur, s.devise) + ', TokenizedBlock ' + bcMontantSkin(p.frais, s.devise) + ' (10 %). The skin comes to your wallet and dresses its block for you.'
@@ -37857,9 +37896,71 @@ async function bcEnregistrerSkin(m) {
   bcEtape(m, 'Paid, not recorded yet — the chain has your payment; the registry will take it when it can read it.', 'non');
   bcBoutons(m, [['Record it now', () => bcEnregistrerSkin(m), true]]);
 }
+/* ── 2026-11-22: MINT A SKIN IN TBLOCK (skins-tblock.js; only when SKIN_TB is set — null = this function is never called) ──
+ *   APP-CHANGES.md 2 (Mint): read on chain TBLOCK() (= the app's TBLOCK, else nothing is asked), FEE_BPS(), DEST(), MINT_USD_E18() and
+ *   mintPrice() (a revert = the stored price is stale: mints are paused); maxTblock = the quote shown, never more. One batch: an exact
+ *   approve only when the allowance is short, then mint(block, packed skin, maxTblock). If the TBLOCK price moved before it lands,
+ *   the mint pays less (price up) or reverts with nothing paid (price down). */
+async function bcMintSkinTblock(s) {
+  const a = String(brainAdr).toLowerCase(), recette = s.id === 'random' ? s.recette : { id: s.id }, nomB = bcResoudre('this').sym || court(a);
+  const K = SKIN_TB.adr, tb = String(EP.TBLOCK).toLowerCase();
+  const m = bcMessage('Skins', '', s.nom + ' for ' + nomB + ' — ' + skinPrixTexte());
+  bcVue('chat');
+  if (CHAINE !== 8453) { bcEtape(m, 'Skins are bought on Base mainnet only.', 'non'); return; }
+  const refuser = () => bcEtape(m, 'Dismissed — nothing was sent.');
+  const payerTb = async () => {
+    if (!(await bcAvecWallet(m, payerTb))) return;
+    const un = async (sel) => { const b = String(await rpc('eth_call', [{ to: K, data: '0x' + sel }, 'latest'])); if (!/^0x[0-9a-f]{64}$/i.test(b)) throw new Error('not one word'); return b; };
+    let tbC = null, feeBps = null, dest = null, usdE18 = null;
+    try {
+      tbC = '0x' + (await un(STB.SEL_TB.TBLOCK)).slice(-40).toLowerCase();
+      feeBps = BigInt(await un(STB.SEL_TB.FEE_BPS)); dest = '0x' + (await un(STB.SEL_TB.DEST)).slice(-40).toLowerCase(); usdE18 = BigInt(await un(STB.SEL_TB.MINT_USD_E18));
+    } catch (_) { tbC = null; }
+    if (tbC !== tb || feeBps === null || feeBps > 2000n || dest === null || usdE18 === null) {
+      bcEtape(m, 'The skin price could not be confirmed on chain — nothing was asked.', 'non'); bcBoutons(m, [['Try again', payerTb, true], ['Dismiss', refuser, true]]); return;
+    }
+    let quote = null, raison = null;
+    try { quote = BigInt(await un(STB.SEL_TB.mintPrice)); } catch (e) { quote = null; raison = STB.messageErreurTb(String((e && e.message) || e) + ' ' + JSON.stringify((e && e.data) || ''), 'MINT'); }
+    if (quote === null || quote <= 0n) {
+      bcEtape(m, raison || 'Mints are paused: the TBLOCK price has not been refreshed, or it could not be read. Nothing was asked.', 'non'); bcBoutons(m, [['Try again', payerTb, true], ['Dismiss', refuser, true]]); return;
+    }
+    SKIN_TB.usdE18 = usdE18; SKIN_TB.quote = quote; SKIN_TB.lu = Date.now(); skinTbPoserPrix();
+    let solde = null, autorise = null;
+    try { solde = await bcSolde(tb, compte); } catch (_) { solde = null; }
+    try { autorise = BigInt(await rpc('eth_call', [{ to: tb, data: '0x' + STB.SEL_TB.allowance + String(compte).slice(2).toLowerCase().padStart(64, '0') + K.slice(2).padStart(64, '0') }, 'latest'])); } catch (_) { autorise = null; }
+    if (solde === null || autorise === null) { bcEtape(m, 'Your TBLOCK balance or approval could not be read — nothing was asked.', 'non'); bcBoutons(m, [['Try again', payerTb, true], ['Dismiss', refuser, true]]); return; }
+    if (solde < quote) { bcEtape(m, 'This wallet holds ' + STB.tblockTexte(solde) + ' TBLOCK — a skin is ' + STB.prixMintTexte({ usdE18, quote }) + '. Nothing was asked.', 'non'); return; }
+    let plan;
+    try { plan = STB.appelsMintTb({ contrat: K, tblock: tb, block: a, recette: packRecette(recette), quote, autorise }); }
+    catch (e) { bcEtape(m, 'This skin could not be prepared: ' + String((e && e.message) || e).slice(0, 120), 'non'); return; }
+    const fee = (quote * feeBps) / 10000n, reste = quote - fee;
+    const ou = dest === String(STB_VAULT_V3 || '').toLowerCase() ? 'the holders vault' : 'the address ' + displayShort(dest) + ' engraved in the skins contract';
+    bcEtape(m, STB.prixMintTexte({ usdE18, quote }) + ' at the TBLOCK price stored on chain: ' + STB.tblockTexte(fee) + ' TBLOCK (' + (Number(feeBps) / 100) + ' %) to TokenizedBlock, '
+      + STB.tblockTexte(reste) + ' TBLOCK to ' + ou + '. You never pay more than ' + STB.tblockTexte(plan.maxTblock) + ' TBLOCK: if the price moves first, the mint pays less or stops with nothing paid. '
+      + 'The skin is minted to your wallet, bound to this block on chain: you wear it, and you can sell it or auction it in TBLOCK. A skin mint does not count as play for the holders vault.');
+    bcBoutons(m, [['Sign ' + plan.appels.length + ' step' + (plan.appels.length > 1 ? 's' : '') + ' in my wallet', async () => {
+      const r = await bcSigner(m, plan.appels, 'skin_mint');
+      if (!r.ok) {
+        if (r.diffusee) { bcEtape(m, 'The mint was sent and is not confirmed yet — check your wallet before signing anything again.', 'non'); bcBoutons(m, []); }
+        else bcBoutons(m, [['Start again', payerTb, true], ['Dismiss', refuser, true]]);
+        return;
+      }
+      bcBoutons(m, []);
+      m.append(bcEl('a', { href: RESEAUX[CHAINE].explorateur + '/tx/' + r.hash, target: '_blank', rel: 'noopener', text: 'See the skin on the explorer' }));
+      bcEtape(m, 'Minted. Reading it back on chain…');
+      mesSkins.lu = 0; bc.skinsLues = 0;
+      await lireMesSkins(); poserMesSkins();
+      const portee = mesSkins.compte === String(compte).toLowerCase() && mesSkins.parBlock.has(a);
+      bcEtape(m, portee ? 'This skin is yours on this block — read back on chain.' : 'Minted; the chain has not shown it to this page yet — it will appear on the next read.', portee ? 'oui' : 'non');
+      bcPeindreSkinEtat();
+    }], ['Dismiss', refuser, true]]);
+  };
+  bcBoutons(m, [['Pay ' + skinPrixTexte(), payerTb], ['Dismiss', refuser, true]]);
+}
 async function bcAcheterSkin() {
   const s = bc.skinPortee;
   if (!s || !s.payant || !brainAdr) return;
+  if (typeof SKIN_TB !== 'undefined' && SKIN_TB) return bcMintSkinTblock(s); /* 2026-11-22: skins paid in TBLOCK (null = today's path below, unchanged) */
   const a = String(brainAdr).toLowerCase(), recette = s.id === 'random' ? s.recette : { id: s.id }, nomB = bcResoudre('this').sym || court(a);
   const usdc = USDC_BASE.toLowerCase(), beneficiaire = FEE_WALLET.toLowerCase();
   const m = bcMessage('Skins', '', s.nom + ' for ' + nomB + ' — ' + SKIN_MINT_TEXTE);

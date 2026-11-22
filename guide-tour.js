@@ -10,7 +10,14 @@
  *   panel, on its first opening), TOUR_FLY (fly-brain.html), TOUR_LIFE (life-block/). Each has its own "seen" key; the ? sheet / a
  *   Guide tour button replays them. Counted through the caller's compter (counts only, no address).
  * The pure parts (cards, prochaineEtape, positionCarte, premierVisible) are tested by test-guide-tour-20261121.mjs. Nothing here signs. */
-import { PHRASE_JEUX } from './v3-live.js';
+import { PHRASE_JEUX as PHRASE_JEUX_V3 } from './v3-live.js';
+/* 2026-11-22: skins paid in TBLOCK (skins-tblock.js). While SKINS_TBLOCK_ADDRESS is null every sentence below is today's, unchanged;
+ *   once it is set, the skin cards say skins are paid in TBLOCK and "a skin" leaves what counts as play (that contract is no game of
+ *   the holders vault). */
+import { skinsTblockActif, phrasePaiementSkin, phraseJeuxAvecSkins } from './skins-tblock.js';
+const SKINS_TB = skinsTblockActif();
+const PHRASE_JEUX = phraseJeuxAvecSkins(PHRASE_JEUX_V3, SKINS_TB);
+const avecPaiement = (t) => (SKINS_TB ? t + ' ' + phrasePaiementSkin(true) : t);
 
 export const CLE_TOUR_VU = 'tb.tour.vu';
 const carte = (cible, titre, texte, preparer = null) => Object.freeze({ cible, titre, texte, ...(preparer ? { preparer } : {}) });
@@ -24,7 +31,7 @@ export const TOUR_APP = Object.freeze([
   carte(['#bcPop', '#map'], '2 · Meet a block', 'Tapping a block opens its control panel: its face, its price and market, its brain, and the commands you can give it.', 'panneau'),
   carte(['.bcOnglets', '#bcPop'], '3 · Its five parts', 'Chat to talk to it and give it commands · Market for its live market · Trade to buy or sell it · Skin for its looks · Bank for your positions.', 'bcChat'),
   carte(['#bcLikeBtn', '#bcPop'], '4 · Hearts ♥', 'Give a heart to the blocks you like: it asks for a small TBLOCK lock, counts as play, and the most loved holders’ block of the week wins.', 'bcChat'),
-  carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], '5 · Dress your block', 'In Skin, the + opens the skins: the look your block wears on the map. Mint one, wear it, resell it.', 'bcSkin'),
+  carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], '5 · Dress your block', avecPaiement('In Skin, the + opens the skins: the look your block wears on the map. Mint one, wear it, resell it.'), 'bcSkin'),
   carte(['#bcPartager', '#bcPop'], '6 · Share', 'Share a block’s own link: it opens with its face.', 'bcChat'),
   carte('#mapCta', '7 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
   carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '8 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week.', 'walletLock'),
@@ -55,7 +62,7 @@ export const TOURS_SECTIONS = Object.freeze({
   missions: Object.freeze([
     carte('.jeuBandeau', 'The games', 'Pick a game: each tile opens its own table.'),
     /* chronological: dress your block first, then play */
-    carte(['[data-jeu="skinCarte"]', '.jeuBandeau'], 'Skins', 'First, dress your block: looks it wears on the map, for sale.'),
+    carte(['[data-jeu="skinCarte"]', '.jeuBandeau'], 'Skins', avecPaiement('First, dress your block: looks it wears on the map, for sale.')),
     carte(['[data-focus="jourRoll"]', '.jeuBandeau'], 'Roll', 'Each roll draws a face from a coming Base block; matching traits win.'),
     carte(['#jbSlotsTuile', '.jeuBandeau'], 'Slots', 'Three Base blocks draw three faces.'),
     carte(['#jbLifeTuile', '.jeuBandeau'], 'Game of Life Block', 'The living grid of blocks: open it to watch, bet on the king, or add your block.'),
@@ -103,7 +110,7 @@ export const TOUR_PANNEAU = Object.freeze([
   carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
   carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),
   carte(['.bcOnglets [data-bc="trade"]', '#bcPop'], 'Trade', 'Buy or sell it: the quote is read first, your wallet signs.', 'bcTrade'),
-  carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], 'Skin', 'Its looks: the + opens the skins — dress your block, wear one, resell it.', 'bcSkin'),
+  carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], 'Skin', avecPaiement('Its looks: the + opens the skins — dress your block, wear one, resell it.'), 'bcSkin'),
   carte(['.bcOnglets [data-bc="bank"]', '#bcPop'], 'Bank', 'The Bank from this block: your positions and what you can do with them.', 'bcBank'),
   carte(['#bcReduire', '#bcPop'], 'Fold or close', 'Fold it to keep the map in view, or close it.', 'bcChat'),
 ]);

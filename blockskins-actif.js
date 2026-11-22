@@ -16,6 +16,7 @@ import { SKINS_SPIN_DEPLOIEMENT } from './skins-spin-deploiement.js';
 import { deployes as deployesSkinsSpin } from './skins-spin.js';
 /* 2026-11-19 (the holders vault V3 pack is live): Skins V3 (K), 1 USDC through the same router, listed by the vault V3 */
 import * as E3 from './economie-v3.js';
+import { listesAvecSkinsTblock } from './skins-tblock.js';
 
 const ADR = /^0x[0-9a-fA-F]{40}$/;
 
@@ -75,12 +76,17 @@ const RACINE = SKINS_V3 || SKINS_UN || SKINS_PACK || BLOCKSKINS_DEPLOIEMENT;
 export const BLOCKSKINS_ACTIF = contratActif(RACINE);
 export const BLOCKSKINS = String(BLOCKSKINS_ACTIF.adresse).toLowerCase();
 /** every deployed skins contract, OLDEST FIRST (the active one last): the skins of each stay readable, each with its own market */
-export const BLOCKSKINS_LUS = Object.freeze(chaineDeploiements(RACINE).filter((x) => ADR.test(String(x.adresse || '')))
-  .map((x) => String(x.adresse).toLowerCase()).reverse());
+const LUS_AVANT_TB = chaineDeploiements(RACINE).filter((x) => ADR.test(String(x.adresse || '')))
+  .map((x) => String(x.adresse).toLowerCase()).reverse();
 /** game390: the same contracts, OLDEST FIRST, each with the block of its creation receipt as its record carries it (never typed here):
  *  the app-wide skin number counts every contract's skins in this order (blockskins.js nomPublicSkin) */
-export const BLOCKSKINS_SUITE = Object.freeze(chaineDeploiements(RACINE).filter((x) => ADR.test(String(x.adresse || '')))
-  .map((x) => Object.freeze({ contrat: String(x.adresse).toLowerCase(), bloc: Number.isSafeInteger(x.blocDeploiement) && x.blocDeploiement > 0 ? x.blocDeploiement : null })).reverse());
+const SUITE_AVANT_TB = chaineDeploiements(RACINE).filter((x) => ADR.test(String(x.adresse || '')))
+  .map((x) => Object.freeze({ contrat: String(x.adresse).toLowerCase(), bloc: Number.isSafeInteger(x.blocDeploiement) && x.blocDeploiement > 0 ? x.blocDeploiement : null })).reverse();
+/* 2026-11-22: the TBLOCK skins (skins-tblock.js) come LAST once SKINS_TBLOCK_ADDRESS is set; while it is null both lists are exactly
+ *   the ones above. BLOCKSKINS (the active contract of the USDC path) is not changed: the TBLOCK mint names its own contract. */
+const AVEC_TB = listesAvecSkinsTblock(LUS_AVANT_TB, SUITE_AVANT_TB);
+export const BLOCKSKINS_LUS = Object.freeze(AVEC_TB.lus);
+export const BLOCKSKINS_SUITE = Object.freeze(AVEC_TB.suite);
 /** the XP sources of the server, one per skins contract the app minted on, each with its OWN key and creation block (never another
  *  contract's cursor). Kept as before the 1 USDC Skins: 'skins' = the last contract before the pack (its cursor is the one already saved),
  *  'skinsPack' = the pack's Skins; then 'skinsUn' = the 1 USDC Skins once recorded. */
