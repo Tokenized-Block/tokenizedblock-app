@@ -116,6 +116,7 @@ t('no "real" in what the visitor reads (Phil 2026-11-22)', !/\breal\b/i.test(htm
   t('un bug de code ou un refus n est PAS une panne réseau : l agent s arrête', !estReseau(err('TypeError', 'Cannot read properties of undefined')) && !estReseau(new Error('the agent refused to sign: call 3')) && !estReseau(new Error('the plan does not pay the amount asked')));
   t('la panne avant tout envoi ne consomme pas l heure (dernierTick remis), et ne stoppe pas', /else if \(estReseau\(err\) && !parti\) \{\n\s*relire\(\); if \(st\.s && st\.s\.dernierTick === tick\) \{ st\.s\.dernierTick = tickAvant; sauver\(\); \}/.test(js));
 }
+t('le choix propose d abord ce que le Market peut acheter MAINTENANT, le reste à part et dit (NFLXc : 55 $ de pool mesurés)', /const maintenant = achetables \? tri\.filter\(\(a\) => achetables\.has\(a\)\) : tri/.test(js) && /Not buyable right now \(pool too thin or idle\)/.test(js) && /if \(achetableMaintenant === false\) note\(/.test(js));
 t('the title is never "<stock> · agent" any more', !/' · agent'/.test(js));
 t('the panel shows Autonomy on a pool-table stock, hides it only on a stock with no measured pool', /b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\) && !POOLS_ACTIONS_AERODROME\.has\(k\)/.test(app));
 t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pill', 'pillTxt', 'etape1', 'etape4', 'vValeur', 'vResultat', 'vTblock', 'vTrades'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));

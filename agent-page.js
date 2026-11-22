@@ -490,9 +490,14 @@ async function montrerChoix(pourquoi) {
   /* 2026-11-22 (Phil: "every user chooses the stock to trade, the agent trades it, the user takes it back — the fly's idea, 100x better"):
    *   the tradable stocks — the measured pool table minus the pools the app refuses — one tap each */
   const actions = $('mesActions'); actions.textContent = '';
-  for (const a of [...st.stocks].sort((x, y) => String(st.symsTable[x] || '').localeCompare(String(st.symsTable[y] || '')))) {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = st.symsTable[a] || displayShort(a); b.onclick = () => ouvrir(a); actions.append(b);
-  }
+  /* 2026-11-22 (vault threat model, measured: NFLXc's pool held $55 of USDC, 51 h without a trade): only what the Market can buy RIGHT
+   *   NOW on its table pool is offered first; the others are listed apart, said not buyable now (an agent on them would only wait) */
+  let achetables = null; try { achetables = (await marche()).achetables; } catch (_) { /* unread: every table stock, as before */ }
+  const tri = [...st.stocks].sort((x, y) => String(st.symsTable[x] || '').localeCompare(String(st.symsTable[y] || '')));
+  const maintenant = achetables ? tri.filter((a) => achetables.has(a)) : tri, pasMaintenant = achetables ? tri.filter((a) => !achetables.has(a)) : [];
+  for (const a of maintenant) { const b = document.createElement('button'); b.type = 'button'; b.textContent = st.symsTable[a] || displayShort(a); b.onclick = () => ouvrir(a); actions.append(b); }
+  if (!maintenant.length) actions.append('No tokenized stock is buyable here right now (the Market reads the pools every few minutes).');
+  if (pasMaintenant.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'Not buyable right now (pool too thin or idle): ' + pasMaintenant.map((a) => st.symsTable[a] || displayShort(a)).join(', ') + '.'; actions.append(p); }
   const liste = $('mesBlocs');
   const remplir = async () => {
     liste.textContent = '';
@@ -529,12 +534,14 @@ async function montrerChoix(pourquoi) {
   try { const { DESCRIPTEUR_7030 } = await import('./hook-7030-descripteur.js'); if (/^0x[0-9a-fA-F]{40}$/.test(DESCRIPTEUR_7030.adresse)) EXTRAS = [...EXTRAS, DESCRIPTEUR_7030.adresse.toLowerCase()]; } catch (_) { /* blocks: refused by the guard */ }
   st.syms[TBLOCK] = 'TBLOCK';
   let estAction = false, sym = st.symsTable[BLOC] || null;
-  try { const { lignes } = await marche(); for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
+  let achetableMaintenant = null;
+  try { const { lignes, achetables } = await marche(); achetableMaintenant = achetables.has(BLOC); for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
   const nom = sym || displayShort(BLOC);
   if (MODE_ACTION) {
     say('titre', nom + ' agent — it trades ' + nom + ' for you');
     say('sousTitre', 'Its own brain buys and sells ' + nom + ' each hour, with what you give it, within your limits; half of its gains become TBLOCK. Withdraw brings everything back to your wallet.');
     $('face').textContent = ''; $('face').append(Object.assign(document.createElement('span'), { textContent: '📈' }));
+    if (achetableMaintenant === false) note({ b: nom + ' is not buyable right now' }, ': its pool is too thin or idle this hour (read by the Market). The agent waits; it buys when the Market can again, and can always sell what it holds.');
   } else say('titre', nom + '’s brain, trading for you');
   /* a stock outside the measured pool table (a Market issuer row): no route the agent's guard knows */
   if (estAction && !MODE_ACTION) { await montrerChoix(nom + ' has no measured pool here yet: an agent cannot trade it. Pick a stock below, or a block.'); return; }
