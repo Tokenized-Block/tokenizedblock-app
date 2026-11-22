@@ -141,10 +141,10 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
   const F = adr(factory);
   if (!F) return off('the AgentVault factory is not deployed (AGENT_VAULT_FACTORY is null): nothing is called');
   if (!index || !index.actif) return off('the vault index is not active (no factory creation block): nothing is read or called');
-  if (!cle) return off('AGENT_KEEPER_KEY is not set: the server trades for no vault');
+  if (!cle) return off('no keeper key (AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY) is set: the server trades for no vault');
   if (typeof rpc !== 'function' || typeof marche !== 'function') return off('no chain reader or market reader');
   let moi;
-  try { moi = bas(adresseDe(cle)); } catch (_) { return off('AGENT_KEEPER_KEY is malformed (its value is never shown)'); }
+  try { moi = bas(adresseDe(cle)); } catch (_) { return off('the keeper key (AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY) is malformed (its value is never shown)'); }
   const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
   const st = { etat: 'ON', adresse: moi, verifie: false, gasBas: false, ethWei: null, rr: 0, enVol: null, echecsSuite: 0, reculGlobalJusqua: 0, arret: null,
     parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0 },
@@ -175,7 +175,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         const id = await lire('eth_chainId', []);
         if (BigInt(id) !== BigInt(chainId)) { arreter('the node serves chain ' + BigInt(id) + ', expected ' + chainId + ': stopped'); return { fait: false, pourquoi: st.arret.pourquoi }; }
         const k = decodeAddress(await lire('eth_call', [{ to: F, data: SEL.KEEPER }, 'latest']));
-        if (k !== moi) { arreter('AGENT_KEEPER_KEY signs as ' + moi + ', the factory\'s KEEPER() is ' + k + ': nothing is called'); return { fait: false, pourquoi: st.arret.pourquoi }; }
+        if (k !== moi) { arreter('the keeper key signs as ' + moi + ', the factory\'s KEEPER() is ' + k + ': nothing is called'); return { fait: false, pourquoi: st.arret.pourquoi }; }
         st.verifie = true;
         log('on: keeper ' + moi + ', factory ' + F);
       }

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Deploy the agent vault factory — TokenizedBlock</title>
+<style>
+:root{color-scheme:dark;--fond:#050d24;--carte:#0f1d3d;--bord:#1e2f57;--texte:#e9f0ff;--doux:#8ba0c9;--or:#f7a318;--vert:#3ecf8e;--rouge:#ff6b6b}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--fond);color:var(--texte);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:24px 16px 72px}
+h1{font-size:26px;line-height:1.15;margin:8px 0 6px}h2{font-size:15px;margin:26px 0 8px;color:#bcd0f5}
+p{margin:8px 0}.note{color:var(--doux);font-size:14px}
+.carte{border:1px solid var(--bord);border-radius:12px;padding:14px;margin:10px 0;background:var(--carte)}
+dl{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:6px 14px;margin:6px 0 0;font-size:13px}
+dt{color:var(--doux)}dd{margin:0;overflow-wrap:anywhere;min-width:0}
+dd code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+dd code{display:block}dd small{display:block;color:var(--doux);font-size:12px}
+blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--or);background:#0b1733;border-radius:6px}
+pre{margin:10px 0 0;padding:12px;border:1px solid var(--bord);border-radius:10px;background:#071330;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+label{display:block;font-size:14px;margin:10px 0 4px}
+input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #2f4677;background:#071330;color:var(--texte);font:13px ui-monospace,Consolas,monospace}
+input:disabled{opacity:.6}
+button{appearance:none;border:0;border-radius:10px;padding:13px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--or);color:#20160a;margin:6px 6px 0 0}
+button.sec{background:transparent;color:var(--texte);border:1px solid #2f4677}
+button:disabled{opacity:.45;cursor:not-allowed}
+.ok{color:var(--vert)}.ko{color:var(--rouge)}.alerte{color:var(--or)}
+.ln{font-size:13px;padding:3px 0;border-bottom:1px solid var(--bord);overflow-wrap:anywhere}.ln:last-child{border:0}
+ul{padding-left:20px;margin:6px 0}li{margin:4px 0}
+[hidden]{display:none!important}
+@media (max-width:520px){dl{grid-template-columns:1fr}dt{margin-top:6px}button{width:100%;margin-right:0}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy the agent vault factory (Base)</h1>
+  <p class="note">The factory lets each user open their own agent vault for one of 8 tokenized stocks: their funds stay in that vault, and an hourly keeper may trade inside the limits they set. The factory has no owner and no admin: no setting, no pause, no upgrade. Every value below, the keeper included, is fixed forever when you sign. One signature from your own wallet deploys it; this page sends nothing by itself.</p>
+
+  <h2>The security review</h2>
+  <div class="carte" id="dRevue"></div>
+
+  <h2>What you sign</h2>
+  <div class="carte">
+    <dl id="dParams"></dl>
+    <p class="note" id="dVerif">Checking the fingerprint…</p>
+  </div>
+
+  <h2>The keeper</h2>
+  <div class="carte">
+    <p>The keeper is the one address allowed to make the hourly trades. It is fixed forever at deploy: it cannot be changed afterwards.</p>
+    <ul>
+      <li>It can only call <code>trade()</code> and <code>checkStop()</code>, inside the limits each vault owner sets. It can never withdraw: only a vault's owner can take funds out.</li>
+      <li>It can still make losing trades, up to each vault's stop-loss bound shown above.</li>
+      <li>It must be a gas-only key, separate from your own wallet. By default this page uses the keeper already running for the LP lock and the buyback, read on Base below; you can type another one.</li>
+      <li>It needs a little ETH on Base for gas; the deploy itself does not use it.</li>
+      <li>Its secret stays in the server's environment: <code>AGENT_KEEPER_KEY</code>, or the existing <code>BUYBACK_KEEPER_KEY</code> when it is the keeper already running. Never type it in this page or in any message: only its address goes here.</li>
+    </ul>
+    <label for="iKeeper">Keeper address (the gas-only key's address)</label>
+    <input id="iKeeper" type="text" autocomplete="off" spellcheck="false" placeholder="0x…">
+    <button type="button" id="bKeeper" class="sec">Use this keeper</button>
+    <p id="dPrefill" class="note" hidden></p>
+    <p id="dKeeper" class="note">No keeper entered yet.</p>
+    <div id="dEncode" hidden>
+      <p class="note">The constructor arguments, encoded (7 head words, then the 3 lists):</p>
+      <pre id="rArgs"></pre>
+      <dl>
+        <dt>Data you sign</dt><dd id="rInput" class="mono">—</dd>
+      </dl>
+    </div>
+  </div>
+
+  <h2>Checks before the button</h2>
+  <div class="carte">
+    <p id="dCompte" class="note">No wallet connected.</p>
+    <div id="dAvant"><p class="note">Connect your wallet: the checks are read live from Base through it.</p></div>
+    <p id="dGaz" class="note alerte" hidden></p>
+    <button type="button" id="bConnecter" class="sec">Connect wallet</button>
+    <button type="button" id="bControles" class="sec" hidden>Run the checks again</button>
+  </div>
+
+  <h2>Deploy</h2>
+  <div class="carte">
+    <button type="button" id="bDeployer" disabled>Deploy the agent vault factory</button>
+    <button type="button" id="bRevoir" class="sec" hidden>Check again</button>
+    <button type="button" id="bLiberer" class="sec" hidden>Nothing was sent</button>
+    <p id="dEtat" class="note"></p>
+    <dl id="dResultat" hidden>
+      <dt>Transaction</dt><dd id="rTx" class="mono">—</dd>
+      <dt>Factory (from the receipt)</dt><dd id="rAdr" class="mono">—</dd>
+      <dt>Receipt block</dt><dd id="rBloc" class="mono">—</dd>
+    </dl>
+    <div id="rLu"></div>
+    <div id="dApp" hidden>
+      <p class="note ok">The three lines for agent-vault-deploiement.js (copied from the receipt and the signed data):</p>
+      <pre id="rApp"></pre>
+      <p class="note">Before you put them in, run the second, independent check in D:\tmp\forge-agentvault. It must end with “All checks equal.”:</p>
+      <pre id="rCmd"></pre>
+    </div>
+  </div>
+
+  <h2>What comes next</h2>
+  <div class="carte">
+    <ul>
+      <li>Run the command above in D:\tmp\forge-agentvault. Only if it ends with “All checks equal.”, put the three lines in agent-vault-deploiement.js, in a release of its own, then run its tests. Until then the app shows no vault mode and the keeper stays off.</li>
+      <li>If the keeper is the one already running, its key is already in the server's environment (BUYBACK_KEEPER_KEY). Another keeper's secret goes there as AGENT_KEEPER_KEY. Keep a little ETH on the keeper for gas.</li>
+      <li>Send the transaction hash to the team, so the deployment is recorded.</li>
+    </ul>
+  </div>
+</main>
+<script type="module">
+/* deployer-agent-vault.html -- offers the CONNECTED wallet (the owner's own) the creation of AgentVaultFactory: the code FROZEN in
+ *   agent-vault-factory-deploiement.js (generated by contracts/preparer-deploiement-agent-vault.mjs from the reviewed forge artifact) ++
+ *   abi.encode(usdc, clFactory, keeper, keccak(0xef), the 8 admitted stocks / pools / spacings), agent-vault-deployer.js creationAvec.
+ *   The keeper is typed here and checked (format, checksum, not the connected wallet, not a listed contract, no code on Base).
+ * Same rule as deployer-skins-tblock.html: nothing is sent without a press AND the wallet's signature; no key; ONE creation at most
+ *   (envoi-creation.js: eth_chainId re-read, the hash kept, "Check again", "Nothing was sent"); the keeper is locked once a send started.
+ * Before the button: the fingerprint recomputed here, then the live checks (controlesAvant), and again right before the wallet opens.
+ * After the receipt: the transaction, the code with its six fixed values, the getters, the 8 pairs and the vault code (verifierRelecture);
+ *   the three lines for agent-vault-deploiement.js and the check-deploy command only when every line holds. This page never edits
+ *   agent-vault-deploiement.js. */
+import { AGENT_VAULT_FACTORY_DEPLOIEMENT as D } from './agent-vault-factory-deploiement.js';
+import { creationAvec, motsArguments, verifierFiche, controleKeeper, controlesAvant, verifierRelecture, lignesDeploiement, commandeVerification,
+  keeperDeLInput, createAddress, enEth, lireKeeperExistant, LECTURES, lecturePaire } from './agent-vault-deployer.js';
+import { keccak256Hex } from './keccak.js';
+import { maskFeeAddresses } from './frais-creation.js';
+import { creerEnvoiCreation, phraseEnvoi } from './envoi-creation.js';
+const $ = (s) => document.querySelector(s);
+const eth = () => window.ethereum;
+const rpc = (method, params) => eth().request({ method, params });
+const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const vis = (x) => esc(maskFeeAddresses(x));
+const CHAINE_HEX = '0x' + D.chaine.toString(16);
+const CLE = 'tb.deploy.' + D.contrat + '.' + D.sha256Code;
+const stockage = (() => { try { return window.localStorage; } catch (_) { return null; } })();
+const octetsHex = (h) => new Uint8Array(String(h).slice(2).match(/../g).map((x) => parseInt(x, 16)));
+/* E is rebuilt only when the keeper changes, and the keeper cannot change once a send started (E.peutEnvoyer() false) */
+let creation = null, keeper = null, envoiPour = null;
+let E = creerEnvoiCreation({ eth, chaineHex: CHAINE_HEX, creation, cle: CLE, stockage });
+let compte = null, intacte = false, envoi = false, avantOk = false, enControle = false, adresse = D.adresse || null;
+const dire = (t, cls = 'note') => { const e = $('#dEtat'); e.className = cls; e.textContent = t; };
+const lignesHtml = (L) => L.map((l) => '<div class="ln ' + (l.ok ? 'ok' : 'ko') + '">' + (l.ok ? 'OK · ' : 'KO · ') + vis(l.quoi) + ' <span class="note">— ' + vis(l.vu) + '</span></div>').join('');
+const verrouille = () => { const st = E.etat(); return envoi || !!adresse || !!st.tx || st.attente || st.incertain || st.enVol; };
+
+$('#dRevue').innerHTML = '<p class="ok">Independent security review of these exact source files: ready for the owner\'s deploy decision, with one condition.</p>'
+  + '<p>The condition is handled by documentation, not by a code change: a vault is topped up only with Deposit. The app says, next to every deposit:</p>'
+  + '<blockquote>' + esc(D.phrases.depot.texte) + '</blockquote>'
+  + '<p>The loss bound every vault owner is shown:</p>'
+  + '<blockquote>' + esc(D.phrases.perte.texte) + '</blockquote>'
+  + '<blockquote>' + esc(D.phrases.redemarrage.texte) + '</blockquote>'
+  + '<p class="note">A stop halts trading; it does not sell. Stock still held moves with the market.</p>';
+
+$('#dParams').innerHTML = '<dt>Network</dt><dd>Base (8453)</dd>'
+  + '<dt>USDC</dt><dd><code>' + vis(D.usdc.valeur) + '</code><small>Copied from ' + esc(D.usdc.source) + '.</small></dd>'
+  + '<dt>Aerodrome CL factory</dt><dd><code>' + vis(D.clFactory.valeur) + '</code><small>Copied from ' + esc(D.clFactory.source) + '. Every vault pool must be its own pool.</small></dd>'
+  + '<dt>Stock marker</dt><dd><code>' + esc(D.stockCodehash) + '</code><small>keccak of 0xef: every admitted stock is a tokenized stock whose code is that marker.</small></dd>'
+  + '<dt>Keeper</dt><dd>typed below</dd>'
+  + D.paires.map((p) => '<dt>' + esc(p.symbole) + '</dt><dd><code>stock ' + vis(p.stock) + '</code><code>pool ' + vis(p.pool) + '</code><small>tick spacing ' + esc(p.tickSpacing) + ' · copied from ' + esc(p.source) + '</small></dd>').join('')
+  + '<dt>Compiler</dt><dd>solc ' + esc(D.compilateur) + ' · optimizer ' + (D.optimiseur && D.optimiseur.enabled ? esc(D.optimiseur.runs) + ' runs' : 'off') + ' · ' + esc(D.evm) + '</dd>'
+  + '<dt>Reviewed sources</dt><dd>' + Object.entries(D.sha256Sources).map(([f, h]) => '<code>' + esc(f) + ' sha256 ' + esc(h) + '</code>').join('') + '</dd>'
+  + '<dt>Factory code</dt><dd><code>sha256 ' + esc(D.sha256Code) + '</code><code>keccak ' + esc(D.keccakCode) + '</code><small>' + esc(D.octetsCode) + ' bytes, then the encoded arguments</small></dd>'
+  + '<dt>Vault code it carries</dt><dd><code>keccak ' + esc(D.vaultInitKeccak) + '</code><small>' + esc(D.vaultInitOctets) + ' bytes</small></dd>'
+  + '<dt>Gas measured in a dry run</dt><dd>' + esc(D.gazDryRun.gaz.toLocaleString('en-US')) + ' gas<small>A simulation, nothing sent (' + esc(D.gazDryRun.source) + ').</small></dd>';
+
+(async () => {
+  try {
+    const octets = octetsHex(D.code);
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', octets))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const v = verifierFiche(D, h, keccak256Hex(octets));
+    intacte = v.intacte;
+    $('#dVerif').className = intacte ? 'note ok' : 'note ko';
+    $('#dVerif').textContent = intacte ? 'Fingerprint recomputed in this browser (sha256 and keccak): it matches.' : 'Nothing can be deployed from this page: ' + v.pourquoi.join('; ') + '.';
+  } catch (_) { intacte = false; $('#dVerif').className = 'note ko'; $('#dVerif').textContent = 'The fingerprint could not be computed here. Nothing can be deployed from this page.'; }
+  peindre();
+})();
+
+function peindre() {
+  $('#dCompte').textContent = compte ? 'Connected: ' + maskFeeAddresses(compte) + ' — this wallet signs and pays the gas. It gets no power over the factory.' : (eth() ? 'No wallet connected.' : 'No wallet found in this browser.');
+  $('#bConnecter').hidden = !!compte;
+  $('#bControles').hidden = !compte || !!adresse; $('#bControles').disabled = envoi || enControle;
+  const st = E.etat(), tx = st.tx, bloque = !tx && (st.attente || st.incertain);
+  $('#iKeeper').disabled = verrouille(); $('#bKeeper').disabled = verrouille() || enControle;
+  $('#bDeployer').disabled = !compte || !intacte || !avantOk || envoi || !!adresse || !keeper || envoiPour !== keeper || !creation || !E.peutEnvoyer();
+  $('#bRevoir').hidden = !(tx || bloque) || !!adresse; $('#bRevoir').disabled = envoi;
+  $('#bLiberer').hidden = !bloque || !!adresse; $('#bLiberer').disabled = envoi;
+  if (tx) { $('#dResultat').hidden = false; $('#rTx').textContent = tx; }
+  if (D.adresse) dire('Already deployed at ' + D.adresse + '. Deploying again would create a second factory.', 'note ok');
+}
+
+async function controles() {
+  if (!compte || adresse || enControle) return null;
+  enControle = true; avantOk = false; peindre();
+  const k = keeper;
+  let c = null;
+  try { c = await controlesAvant(D, rpc, { from: compte, keeper: k }); }
+  catch (e) { c = { ok: false, lignes: [{ ok: false, quoi: 'The checks', vu: 'could not run: ' + String((e && e.message) || e).slice(0, 120) }], gaz: null }; }
+  finally { enControle = false; }
+  avantOk = !!c.ok && k === keeper;
+  $('#dAvant').innerHTML = lignesHtml(c.lignes) + '<p class="' + (c.ok ? 'note ok' : 'note ko') + '">' + (c.ok ? 'Every check holds: the button is on.' : 'A check does not hold: the button stays off.') + '</p>';
+  montrerGaz(c);
+  peindre();
+  return c;
+}
+function montrerGaz(c) {
+  const g = c && c.gaz, e = $('#dGaz');
+  let t = '';
+  if (g) t = 'Gas is high for this deploy: about ' + g.estime.toLocaleString('en-US') + ' gas (the dry run measured ' + D.gazDryRun.gaz.toLocaleString('en-US') + ').'
+    + (g.coutWei !== null ? ' At the current gas price that is about ' + enEth(g.coutWei) + ' ETH' : ' The gas price was not read')
+    + ', plus Base\'s L1 data fee for about ' + Math.round((creation ? (creation.length - 2) / 2 : D.octetsCode) / 1000) + ' KB of data, which this figure does not include. Your wallet shows the final fee before you sign.';
+  if (c && c.keeperSolde != null) t += (t ? ' ' : '') + 'Keeper balance: ' + enEth(c.keeperSolde) + ' ETH' + (c.keeperSolde === 0n ? ' (send it a little ETH on Base before the agent can trade).' : '.');
+  e.textContent = t; e.hidden = !t;
+}
+
+/* owner decision 2026-11-22: prefill with the keeper already running, READ on Base (never typed in this page's code); still editable,
+ *   and checked exactly like a typed one. Only into an empty, unlocked input. */
+async function preremplir() {
+  if (verrouille() || keeper || String($('#iKeeper').value || '').trim() || !eth()) return;
+  const k = await lireKeeperExistant(D, rpc).catch(() => null);
+  if (!k || verrouille() || keeper || String($('#iKeeper').value || '').trim()) return;
+  $('#iKeeper').value = k;
+  $('#dPrefill').textContent = 'Prefilled from the LP lock keeper (already running): ' + k + ', read on Base as ' + D.keeperExistant.getter + ' of ' + D.keeperExistant.contrat + '. You can type another address.';
+  $('#dPrefill').hidden = false;
+  await utiliserKeeper();
+}
+$('#bKeeper').addEventListener('click', () => utiliserKeeper());
+async function utiliserKeeper() {
+  if (verrouille()) { $('#dKeeper').className = 'note ko'; $('#dKeeper').textContent = 'The keeper cannot change: a deployment was started from this browser.'; peindre(); return; }
+  const r = controleKeeper(D, $('#iKeeper').value, { compte });
+  keeper = null; creation = null; envoiPour = null; avantOk = false; $('#dEncode').hidden = true;
+  if (!r.ok) {
+    $('#dKeeper').className = 'note ko'; $('#dKeeper').textContent = 'Not accepted: ' + r.pourquoi.join('; ') + '.';
+    E = creerEnvoiCreation({ eth, chaineHex: CHAINE_HEX, creation, cle: CLE, stockage });
+    peindre(); return;
+  }
+  keeper = r.keeper; creation = creationAvec(D, keeper); envoiPour = keeper;
+  E = creerEnvoiCreation({ eth, chaineHex: CHAINE_HEX, creation, cle: CLE, stockage });
+  $('#dKeeper').className = 'note ok'; $('#dKeeper').textContent = 'Keeper ' + keeper + '. Its code and balance are read on Base with the checks below.';
+  const mots = motsArguments(D, keeper).match(/.{64}/g);
+  $('#rArgs').textContent = mots.map((w, i) => String(i).padStart(2, '0') + '  ' + w).join('\n');
+  $('#rInput').innerHTML = '<code>keccak ' + esc(keccak256Hex(octetsHex(creation))) + '</code><small>' + esc((creation.length - 2) / 2) + ' bytes: the factory code (' + esc(D.octetsCode) + ' bytes) followed by the ' + mots.length + ' words above</small>';
+  $('#dEncode').hidden = false;
+  peindre();
+  await controles();
+}
+
+$('#bConnecter').addEventListener('click', async () => {
+  if (!eth()) { dire('No wallet found in this browser.', 'note ko'); return; }
+  try { const a = await eth().request({ method: 'eth_requestAccounts' }); compte = a && a[0] ? String(a[0]).toLowerCase() : null; dire(''); annoncer(); }
+  catch (e) { dire('The wallet did not connect: ' + String((e && e.message) || e).slice(0, 120), 'note ko'); }
+  if (keeper && compte === keeper) { keeper = null; creation = null; envoiPour = null; $('#dEncode').hidden = true; $('#dKeeper').className = 'note ko'; $('#dKeeper').textContent = 'Not accepted: this is the connected wallet: the keeper must be a separate gas-only key, never your own wallet.'; }
+  peindre();
+  if (!keeper && compte) await preremplir();
+  if (!keeper || !avantOk) await controles();
+});
+$('#bControles').addEventListener('click', () => { if (!envoi) controles(); });
+
+async function suite(r) {
+  if (r.etat === 'PAS_BASE') { dire('Your wallet is not on Base. Switch it to Base, then try again. Nothing was sent.', 'note ko'); return; }
+  if (r.etat === 'DECLINE') { dire('You declined in your wallet. Nothing was sent.', 'note ko'); return; }
+  if (['INCERTAIN', 'ATTENTE', 'HORS_BASE', 'DEJA_ENVOYE'].includes(r.etat)) { dire(phraseEnvoi(r), 'note ko'); return; }
+  if (r.etat === 'NON_CONFIRME') { dire('Not confirmed yet. Deploy stays off so nothing is sent twice: press Check again, or look up the transaction hash above on a block explorer.', 'note ko'); return; }
+  if (r.etat === 'ECHOUE') { dire('The transaction was confirmed but failed: no factory was created. You can deploy again.', 'note ko'); avantOk = false; return; }
+  if (r.etat !== 'CONFIRME') return;
+  const a = String(r.recu.contractAddress).toLowerCase();
+  $('#dResultat').hidden = false;
+  $('#rAdr').textContent = a;
+  $('#rBloc').textContent = String(parseInt(r.recu.blockNumber, 16));
+  const tx = await rpc('eth_getTransactionByHash', [r.tx]).catch(() => null);
+  const signe = tx ? keeperDeLInput(D, tx.input || tx.data) : null;
+  const code = await rpc('eth_getCode', [a, 'latest']).catch(() => null);
+  const lu = {};
+  for (const [s, data] of LECTURES) lu[s] = await rpc('eth_call', [{ to: a, data }, 'latest']).then(String).catch(() => null);
+  const paires = [];
+  for (let i = 0; i < D.paires.length; i++) paires.push(await rpc('eth_call', [{ to: a, data: lecturePaire(i) }, 'latest']).then(String).catch(() => null));
+  const codeVault = await rpc('eth_getCode', [createAddress(a, 1), 'latest']).catch(() => null);
+  const v = verifierRelecture(D, { recu: r.recu, tx, code, lu, paires, codeVault, keeper: signe, compte });
+  if (keeper && signe !== keeper) v.lignes.push({ ok: false, quoi: 'The keeper in the signed data is the keeper entered on this page', vu: (signe || 'not read') + ' / ' + keeper });
+  const bon = v.bon && v.lignes.every((l) => l.ok);
+  $('#rLu').innerHTML = lignesHtml(v.lignes);
+  if (bon) {
+    adresse = a;
+    $('#rApp').textContent = lignesDeploiement(a, r.recu.blockNumber, signe).join('\n');
+    $('#rCmd').textContent = commandeVerification(a, signe, r.tx);
+    $('#dApp').hidden = false;
+  }
+  dire(bon ? 'Deployed: the code is the reviewed factory and every value reads back as signed. The three lines and the second check are below.'
+    : 'Deployed, but what the factory reads back differs from what was signed (the KO lines above). Do not switch the app to it.', bon ? 'note ok' : 'note ko');
+}
+
+$('#bDeployer').addEventListener('click', async () => {
+  const pret = compte && intacte && avantOk && !envoi && !adresse && keeper && envoiPour === keeper && creation;
+  if (pret && !E.peutEnvoyer()) { peindre(); annoncer(); return; }
+  if (!pret || !E.peutEnvoyer()) return;
+  envoi = true; peindre();
+  try {
+    dire('Reading the checks again right before your wallet opens…');
+    const c = await controlesAvant(D, rpc, { from: compte, keeper });
+    avantOk = !!c.ok;
+    $('#dAvant').innerHTML = lignesHtml(c.lignes);
+    montrerGaz(c);
+    if (!c.ok) { dire('A check does not hold any more (see above). Nothing was sent.', 'note ko'); return; }
+    await suite(await E.envoyer(compte, { avant: () => dire('Confirm in your wallet…'), envoye: (tx) => { $('#dResultat').hidden = false; $('#rTx').textContent = tx; dire('Sent. Waiting for Base to confirm…'); } }));
+  } catch (e) {
+    dire('The factory could not be read back: ' + String((e && e.message) || e).slice(0, 160) + '. Press Check again.', 'note ko');
+  } finally { envoi = false; peindre(); }
+});
+$('#bRevoir').addEventListener('click', async () => {
+  if (envoi || adresse) return;
+  { const st = E.etat(); if (!st.tx && !st.attente && !st.incertain) return; }
+  envoi = true; peindre();
+  try { dire('Checking the transaction again…'); await suite(await E.verifier()); }
+  catch (e) { dire('The factory could not be read back: ' + String((e && e.message) || e).slice(0, 160) + '. Press Check again.', 'note ko'); }
+  finally { envoi = false; peindre(); }
+});
+$('#bLiberer').addEventListener('click', () => {
+  if (envoi || adresse) return;
+  if (E.liberer()) dire('Deploy is on again. Press it only if your wallet history shows that no deployment was sent from this page.');
+  peindre();
+});
+function annoncer() { if (adresse || D.adresse) return; const st = E.etat(); const etat = st.tx ? 'DEJA_ENVOYE' : st.incertain ? 'INCERTAIN' : st.attente ? 'ATTENTE' : null; if (etat) dire(phraseEnvoi({ etat }), 'note ko'); }
+try { window.addEventListener('storage', () => { if (!envoi) { peindre(); annoncer(); } }); } catch (_) {}
+try {
+  if (eth() && eth().on) {
+    eth().on('accountsChanged', (a) => { compte = a && a[0] ? String(a[0]).toLowerCase() : null; avantOk = false; peindre(); controles(); });
+    eth().on('chainChanged', () => { avantOk = false; peindre(); controles(); });
+  }
+} catch (_) {}
+peindre();
+annoncer();
+</script>
+</body>
+</html>

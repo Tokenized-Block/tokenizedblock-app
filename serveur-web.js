@@ -6301,8 +6301,10 @@ const keeperLpLock = ESSAI_SRV.actif
 if (keeperLpLock.demarrer()) console.log('[lp-lock-keeper] on, keeper ' + keeperLpLock.etat().adresse);
 else console.log('[lp-lock-keeper] off: ' + keeperLpLock.etat().pourquoi);
 /* 2026-11-22: the 24/7 agent (AgentVault, keeper-agentvault.js). Created ONLY when the factory is recorded (agent-vault-deploiement.js):
- *   the index (read only) for the page; the keeper ONLY when AGENT_KEEPER_KEY is set too. Its key is read from process.env by name, passed
- *   once, never logged or returned. The keeper's market is the page's own mapping of /api/trending (agent-page.js marche()). */
+ *   the index (read only) for the page; the keeper ONLY when a key is set too: AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY (owner decision
+ *   2026-11-22: the factory's KEEPER is the gas-only keeper already running for the buyback / LP lock). Its key is read from process.env by
+ *   name, passed once, never logged or returned; it sends only under the shared verrouCleKeeper lock, so the keepers on that one key never
+ *   take the same nonce. The keeper's market is the page's own mapping of /api/trending (agent-page.js marche()). */
 const indexAgentVault = AGENT_VAULT_FACTORY && !ESSAI_SRV.actif
   ? creerIndexAgentVault({ factory: AGENT_VAULT_FACTORY, factoryBlock: AGENT_VAULT_FACTORY_BLOCK, pas: 999 /* the general reader's log window */, journal: (t) => console.log(t) }) : null;
 const FICHIER_AGENT_VAULT_INDEX = indexAgentVault && indexAgentVault.actif && (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
@@ -6324,8 +6326,8 @@ async function marcheAgentVault() {
   return { lignes, achetables };
 }
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
-const keeperAgentVault = indexAgentVault && process.env.AGENT_KEEPER_KEY
-  ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
+const keeperAgentVault = indexAgentVault && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
+  ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
     marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper }) : null;
 if (keeperAgentVault) {
   if (keeperAgentVault.demarrer()) console.log('[agentvault-keeper] started');
@@ -6981,6 +6983,8 @@ const SERVIS = [
   'deployer-pack-v3.html', 'pack-v3.js', 'economie-v3-pack-deploiement.js', 'hearts-contest-deploiement.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
   'deployer-skins-tblock.html', 'skins-tblock-deploiement.js', 'skins-tblock-deployer.js',
+  /* 2026-11-22: the agent vault factory (AgentVaultFactory) deploy page: its frozen creation code + admitted arguments (generated), its pure checks */
+  'deployer-agent-vault.html', 'agent-vault-factory-deploiement.js', 'agent-vault-deployer.js',
   /* 2026-11-18: the one rule for "the signed data is the offered call" (claim-vue.js, move-first-vault.js, payee-slot.js import it) */
   'appel-signe.js',
   /* 2026-11-15: the LP lock card of the app (pure: reads + unsigned calls; imports keccak.js, lp-lock-deploiement.js, etat-naissance.js,
@@ -7457,6 +7461,7 @@ function traiterRequete(req, res) {
       'Disallow: /deployer-lp-lock.html', /* 2026-11-15: a deploy page, served, not indexed */
       'Disallow: /deployer-guarantee.html', 'Disallow: /deployer-pack-v3.html', /* 2026-11-18: a deploy page, served, not indexed */
       'Disallow: /deployer-skins-tblock.html', /* 2026-11-22: a deploy page, served, not indexed */
+      'Disallow: /deployer-agent-vault.html', /* 2026-11-22: a deploy page, served, not indexed */
       'Disallow: /api/', '', 'Sitemap: https://tokenizedblock.space/sitemap.xml', ''].join('\n'));
     return;
   }

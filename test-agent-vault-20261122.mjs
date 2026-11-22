@@ -35,11 +35,12 @@ t('(1) the record says not deployed: AGENT_VAULT_FACTORY, its block and its keep
   const ix = K.creerIndexAgentVault({ factory: null, factoryBlock: null });
   t('(1) index with factory null: not active, advancing reads nothing', ix.actif === false && (await ix.avancer(100, rpc)) === false && appels === 0);
   const k2 = K.creerKeeperAgentVault({ cle: null, factory: adr(0xf1), index: K.creerIndexAgentVault({ factory: adr(0xf1), factoryBlock: 5 }), rpc, marche: async () => ({}) });
-  t('(1) keeper without AGENT_KEEPER_KEY: OFF and says why (no key value)', k2.etat().etat === 'OFF' && /AGENT_KEEPER_KEY is not set/.test(k2.etat().pourquoi));
+  t('(1) keeper without AGENT_KEEPER_KEY: OFF and says why (no key value)', k2.etat().etat === 'OFF' && /no keeper key \(AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY\) is set/.test(k2.etat().pourquoi));
 }
 const srv = lire('serveur-web.js');
-t('(1) server: the index exists only with the factory; the keeper only with the index AND AGENT_KEEPER_KEY',
-  /const indexAgentVault = AGENT_VAULT_FACTORY && !ESSAI_SRV\.actif\n\s*\? creerIndexAgentVault\(/.test(srv) && /const keeperAgentVault = indexAgentVault && process\.env\.AGENT_KEEPER_KEY\n\s*\? creerKeeperAgentVault\(/.test(srv));
+t('(1) server: the index exists only with the factory; the keeper only with the index AND a key (AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY: owner decision 2026-11-22), under the shared lock',
+  /const indexAgentVault = AGENT_VAULT_FACTORY && !ESSAI_SRV\.actif\n\s*\? creerIndexAgentVault\(/.test(srv)
+  && /const keeperAgentVault = indexAgentVault && \(process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY\)\n\s*\? creerKeeperAgentVault\(\{ cle: process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY, [^\n]*\n[^\n]*exclusif: verrouCleKeeper \}\) : null;/.test(srv));
 t('(1) server: the /api/agent-vault/ routes exist only with the factory (otherwise the request falls through as before)', /if \(AGENT_VAULT_FACTORY && chemin\.startsWith\('\/api\/agent-vault\/'\)\) \{/.test(srv));
 t('(1) server: /sante shows the keeper only when it exists', /\.\.\.\(keeperAgentVault \? \{ agentVaultKeeper: keeperAgentVault\.etat\(\) \} : \{\}\)/.test(srv));
 t('(1) server: the page\'s new files are served (a 404 would only keep the vault mode off)', ["'agent-vault.js', 'agent-vault-deploiement.js', 'agent-vault-page.js'"].every((x) => srv.includes(x)));
