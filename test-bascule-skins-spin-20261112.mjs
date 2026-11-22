@@ -34,6 +34,12 @@ function copie(record, mutants = {}) {
   if (record) writeFileSync(join(dir, 'skins-spin-deploiement.js'), record);
   /* 2026-11-19: this bench replays the skins-spin switch (A, B, E on a copy) as it was BEFORE the V3 switch: the copy runs with V3_LIVE false */
   writeFileSync(join(dir, 'v3-live.js'), readFileSync(join(ICI, 'v3-live.js'), 'utf8').replace('export const V3_LIVE = true;', 'export const V3_LIVE = false;'));
+  /* 2026-11-22: ... and before the TBLOCK skins (skins-tblock.js): the copy's switch is null, whatever the tree's holds (the stimulus is
+   *   checked: a replace that matched nothing would silently keep BlockSkinsTB in the lists this bench counts) */
+  const stb = readFileSync(join(ICI, 'skins-tblock.js'), 'utf8');
+  const stbNul = stb.replace(/^export const SKINS_TBLOCK_ADDRESS = [^;\n]*;$/m, () => 'export const SKINS_TBLOCK_ADDRESS = null;').replace(/^export const SKINS_TBLOCK_BLOCK = [^;\n]*;$/m, () => 'export const SKINS_TBLOCK_BLOCK = null;');
+  if (!/^export const SKINS_TBLOCK_ADDRESS = null;$/m.test(stbNul) || !/^export const SKINS_TBLOCK_BLOCK = null;$/m.test(stbNul)) throw new Error('the skins-tblock.js switch was not set to null in the copy');
+  writeFileSync(join(dir, 'skins-tblock.js'), stbNul);
   for (const [nom, chemin] of Object.entries(mutants)) if (chemin) copyFileSync(chemin, join(dir, nom));
   return dir;
 }

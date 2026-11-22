@@ -158,7 +158,8 @@ async function scenariosB(src) {
     q(L[0] === "export const SKINS_TBLOCK_ADDRESS = '" + NEUF + "';" && L[1] === 'export const SKINS_TBLOCK_BLOCK = 60671400;', 'B20 lignesApp: lowercase address, decimal block');
     const sk = lire('skins-tblock.js');
     const f = path.join(DOSSIER, 'skins-tblock-' + nCopies + '.mjs');
-    fs.writeFileSync(f, sk.replace('export const SKINS_TBLOCK_ADDRESS = null;', L[0]).replace('export const SKINS_TBLOCK_BLOCK = null;', L[1]));
+    /* the two lines replace whatever the switch holds today (null before the deploy, the receipt's values after it) */
+    fs.writeFileSync(f, sk.replace(/^export const SKINS_TBLOCK_ADDRESS = [^;\n]*;$/m, () => L[0]).replace(/^export const SKINS_TBLOCK_BLOCK = [^;\n]*;$/m, () => L[1]));
     const SK = await import(pathToFileURL(f).href);
     q(SK.SKINS_TBLOCK_ADDRESS === NEUF && SK.SKINS_TBLOCK_BLOCK === 60671400 && SK.skinsTblockActif() === true, 'B21 the two lines, put in a COPY of skins-tblock.js: the module answers active');
     if (art) {

@@ -1,12 +1,14 @@
 /* test-skins-tblock-20261122.mjs — skins paid in TBLOCK (skins-tblock.js, the BlockSkinsTB contract of D:\tmp\forge-skins-tblock).
- * CHECKS: (A) with SKINS_TBLOCK_ADDRESS = null (this release): every helper is inert, the guide tour, the skins contract lists and the
- *   app's static sentences are exactly today's; (B) the same modules loaded from a temporary copy with a FAKE address: the guide cards
- *   say skins are paid in TBLOCK and "a skin" leaves what counts as play; the contract lists get it last; (C) the pins and the calldata
+ * CHECKS: (A) with SKINS_TBLOCK_ADDRESS = the deployed BlockSkinsTB (this release, address and block from its creation receipt): the
+ *   helpers are active for it and only it, the guide cards say skins are paid in TBLOCK and "a skin" leaves what counts as play, the
+ *   skins contract lists get it last with its block, the app's static sentences read as before; the helpers' `adr` parameter still gives
+ *   the inert state; (B) the same modules loaded from temporary copies whose two switch lines are replaced whatever they hold: with null,
+ *   every helper is inert and the guide cards are the earlier text; with a FAKE address, it alone is active; (C) the pins and the calldata
  *   (mint maxTblock, buy listingId + maxPrice, bid listingId) as APP-CHANGES.md section 2 computes them, byte for byte; (D) the copy
  *   ("$1 in TBLOCK (≈ N TBLOCK)", no "real money", no internal words); (E) every selector against the compiled ABI
  *   (out/BlockSkinsTB.sol/BlockSkinsTB.json) and the app's own keccak (encodeur.js); (F) app.html and serveur-web.js wire it, behind
  *   the switch.
- * DOES NOT PROVE: any call against the real contract (not deployed), the page's async flows in a browser (bcMintSkinTblock and the
+ * DOES NOT PROVE: any call against the real contract (this file reads no chain), the page's async flows in a browser (bcMintSkinTblock and the
  *   bcActionMarche branch are only read as source here), what a node's error message looks like (messageErreurTb scans text). */
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,16 +28,34 @@ const FAKE = '0x00000000000000000000000000000000000057b1';
 const mot = (n) => BigInt(n).toString(16).padStart(64, '0');
 const adrMot = (a) => a.slice(2).toLowerCase().padStart(64, '0');
 
-/* ── (A) null: nothing changes ── */
-console.log('(A) SKINS_TBLOCK_ADDRESS = null');
-t('the switch is null in this release', STB.SKINS_TBLOCK_ADDRESS === null && STB.SKINS_TBLOCK_BLOCK === null);
-t('inactive', STB.skinsTblockActif() === false && STB.estSkinsTblock(BLOCKSKINS) === false && STB.estSkinsTblock(FAKE) === false);
-t('the play sentence is today\'s', STB.phraseJeuxAvecSkins(PHRASE_JEUX) === PHRASE_JEUX && STB.phrasePaiementSkin() === '');
+/* ── (A) live: the switch set from the creation receipt ── */
+console.log('(A) SKINS_TBLOCK_ADDRESS = the deployed BlockSkinsTB');
+/* copied from the creation receipt of tx 0xd8c652196cb29c28d252897a34d88ceea0647cdc226cf9c0664098cf1728d214 (status 1) */
+const LIVE = '0xf98df878edadd5eaeb44fe1ac335fed75ed7bb20', LIVE_BLOC = 60754899;
+const PAYE = 'Skins are paid in TBLOCK; a resale or an auction is in TBLOCK too.';
+t('the switch is the receipt address and block', STB.SKINS_TBLOCK_ADDRESS === LIVE && STB.SKINS_TBLOCK_BLOCK === LIVE_BLOC,
+  JSON.stringify([STB.SKINS_TBLOCK_ADDRESS, STB.SKINS_TBLOCK_BLOCK]));
+t('active: the deployed contract (any case) is the TBLOCK skins, no other contract is', STB.skinsTblockActif() === true && STB.estSkinsTblock(LIVE) === true
+  && STB.estSkinsTblock(LIVE.toUpperCase().replace('0X', '0x')) === true && STB.estSkinsTblock(BLOCKSKINS) === false && STB.estSkinsTblock(FAKE) === false);
+t('with adr = null every helper is inert (the earlier state, still reachable)', STB.skinsTblockActif(null) === false && STB.estSkinsTblock(LIVE, null) === false
+  && STB.phraseJeuxAvecSkins(PHRASE_JEUX, false) === PHRASE_JEUX && STB.phrasePaiementSkin(false) === '');
+const jeuLive = STB.phraseJeuxAvecSkins(PHRASE_JEUX);
+t('the play sentence: "a skin" leaves the list, the TBLOCK sentence is added', jeuLive === STB.phraseJeuxAvecSkins(PHRASE_JEUX, true) && jeuLive !== PHRASE_JEUX
+  && !/\ba skin\b/.test(jeuLive) && jeuLive.endsWith(' Skins are paid in TBLOCK and do not count as play.') && STB.phrasePaiementSkin() === PAYE, jeuLive);
 const avant = { lus: ['0xa', '0xb'], suite: [{ contrat: '0xa', bloc: 1 }, { contrat: '0xb', bloc: 2 }] };
-const nul = STB.listesAvecSkinsTblock(avant.lus, avant.suite);
-t('the contract lists are unchanged', JSON.stringify(nul) === JSON.stringify(avant));
-t('blockskins-actif reads no TBLOCK skins contract', !BLOCKSKINS_LUS.includes(FAKE) && BLOCKSKINS_LUS.length === BLOCKSKINS_SUITE.length && BLOCKSKINS_LUS[BLOCKSKINS_LUS.length - 1] === BLOCKSKINS,
-  JSON.stringify(BLOCKSKINS_LUS));
+const vif = STB.listesAvecSkinsTblock(avant.lus, avant.suite);
+t('the TBLOCK skins come last in both lists, with their receipt block', vif.lus.join() === '0xa,0xb,' + LIVE && vif.suite.length === 3
+  && JSON.stringify(vif.suite.slice(0, 2)) === JSON.stringify(avant.suite) && vif.suite[2].contrat === LIVE && vif.suite[2].bloc === LIVE_BLOC, JSON.stringify(vif));
+t('with adr = null the contract lists are unchanged', JSON.stringify(STB.listesAvecSkinsTblock(avant.lus, avant.suite, null, null)) === JSON.stringify(avant));
+const nLive = BLOCKSKINS_LUS.filter((x) => x === LIVE).length;
+t('blockskins-actif reads the TBLOCK skins LAST, once, with its block; the USDC active contract just before it, unchanged',
+  nLive === 1 && BLOCKSKINS_LUS.length === BLOCKSKINS_SUITE.length && BLOCKSKINS_LUS[BLOCKSKINS_LUS.length - 1] === LIVE
+  && BLOCKSKINS_SUITE[BLOCKSKINS_SUITE.length - 1].contrat === LIVE && BLOCKSKINS_SUITE[BLOCKSKINS_SUITE.length - 1].bloc === LIVE_BLOC
+  && BLOCKSKINS_LUS[BLOCKSKINS_LUS.length - 2] === BLOCKSKINS && BLOCKSKINS !== LIVE, JSON.stringify(BLOCKSKINS_LUS));
+const avantTb = { lus: BLOCKSKINS_LUS.slice(0, -1), suite: BLOCKSKINS_SUITE.slice(0, -1) };
+t('blockskins-actif = the earlier lists + listesAvecSkinsTblock (no other change), and never twice', avantTb.lus.every((x, i) => BLOCKSKINS_SUITE[i].contrat === x)
+  && JSON.stringify(STB.listesAvecSkinsTblock(avantTb.lus, avantTb.suite)) === JSON.stringify({ lus: BLOCKSKINS_LUS, suite: BLOCKSKINS_SUITE })
+  && JSON.stringify(STB.listesAvecSkinsTblock(BLOCKSKINS_LUS, BLOCKSKINS_SUITE).lus) === JSON.stringify(BLOCKSKINS_LUS));
 const ORIG = {
   app5: 'In Skin, the + opens the skins: the look your block wears on the map. Mint one, wear it, resell it.',
   app9: 'Rolls, slots, skins and Game of Life Block. ' + PHRASE_JEUX,
@@ -45,9 +65,15 @@ const ORIG = {
 };
 const textes = (M) => ({ app5: M.TOUR_APP[4].texte, app9: M.TOUR_APP[8].texte, misSkins: M.TOURS_SECTIONS.missions[1].texte,
   misSemaine: M.TOURS_SECTIONS.missions[5].texte, panSkin: M.TOUR_PANNEAU.find((c) => c.titre === 'Skin').texte });
-const g0 = textes(G);
-for (const k of Object.keys(ORIG)) t('guide card ' + k + ' is today\'s text', g0[k] === ORIG[k], JSON.stringify(g0[k]));
-t('no guide card says TBLOCK pays a skin', ![...G.TOUR_APP, ...G.TOUR_PANNEAU, ...Object.values(G.TOURS_SECTIONS).flat()].some((c) => /paid in TBLOCK/.test(c.texte)));
+const cartes = (M) => [...M.TOUR_APP, ...M.TOUR_PANNEAU, ...Object.values(M.TOURS_SECTIONS).flat()];
+const g1 = textes(G);
+t('card 5 says skins are paid in TBLOCK', g1.app5 === ORIG.app5 + ' ' + PAYE, g1.app5);
+t('the Skins card says it', g1.misSkins === ORIG.misSkins + ' ' + PAYE, g1.misSkins);
+t('the panel Skin card says it', g1.panSkin === ORIG.panSkin + ' ' + PAYE, g1.panSkin);
+t('card 9: a skin is no longer listed as play', g1.app9 === 'Rolls, slots, skins and Game of Life Block. ' + jeuLive && !/a skin[,. ]/.test(g1.app9.replace('Rolls, slots, skins and', '')), g1.app9);
+t('card 9 keeps every other game', ['a heart', 'a TAM art', 'a Game of Life Block entry'].every((x) => g1.app9.includes(x)), g1.app9);
+t('This week card: same sentence', g1.misSemaine === jeuLive, g1.misSemaine);
+t('only the three skin cards carry the payment sentence', cartes(G).filter((c) => c.texte.includes(PAYE)).length === 3);
 /* the static sentences render the same text as before (the span only wraps the same words) */
 const strip = (h) => h.replace(/<[^>]+>/g, '');
 const phr = app.match(/<p class="titre jeuTitre" style="font-size:15px;margin-top:2px">Mint a skin for .*?<\/p>/);
@@ -55,37 +81,46 @@ t('the Market sentence reads as before', phr && strip(phr[0]) === 'Mint a skin f
 const phr2 = app.match(/<p class="titre jeuTitre" style="font-size:16px">Mint a skin for .*?<\/p>/);
 t('the Game sentence reads as before', phr2 && strip(phr2[0]) === 'Mint a skin for  — it buys TBLOCK for the holders — dress your block, resell it at a fixed price or in an auction.');
 
-/* ── (B) a fake address: the same modules from a temporary copy ── */
-console.log('(B) a fake SKINS_TBLOCK_ADDRESS');
-const dir = mkdtempSync(join(tmpdir(), 'skins-tb-'));
-let G1 = null, S1 = null;
-try {
-  const s1 = src.replace('export const SKINS_TBLOCK_ADDRESS = null;', "export const SKINS_TBLOCK_ADDRESS = '" + FAKE + "';").replace('export const SKINS_TBLOCK_BLOCK = null;', 'export const SKINS_TBLOCK_BLOCK = 60700000;');
-  t('the copy really carries the fake address (the stimulus)', s1 !== src && s1.includes(FAKE) && s1.includes('= 60700000;'));
-  writeFileSync(join(dir, 'skins-tblock.js'), s1);
-  writeFileSync(join(dir, 'v3-live.js'), lire('v3-live.js'));
-  writeFileSync(join(dir, 'guide-tour.js'), lire('guide-tour.js'));
-  S1 = await import(pathToFileURL(join(dir, 'skins-tblock.js')).href);
-  G1 = await import(pathToFileURL(join(dir, 'guide-tour.js')).href);
-} finally { rmSync(dir, { recursive: true, force: true }); }
-t('active with the fake address', S1.skinsTblockActif() === true && S1.estSkinsTblock(FAKE.toUpperCase().replace('0X', '0x')) === true && S1.estSkinsTblock(BLOCKSKINS) === false);
-const g1 = textes(G1);
-t('card 5 says skins are paid in TBLOCK', g1.app5 === ORIG.app5 + ' Skins are paid in TBLOCK; a resale or an auction is in TBLOCK too.', g1.app5);
-t('the Skins card says it', g1.misSkins.endsWith('Skins are paid in TBLOCK; a resale or an auction is in TBLOCK too.'));
-t('the panel Skin card says it', g1.panSkin.endsWith('Skins are paid in TBLOCK; a resale or an auction is in TBLOCK too.'));
-t('card 9: a skin is no longer listed as play', !/a skin[,. ]/.test(g1.app9.replace('Rolls, slots, skins and', '')) && g1.app9.includes('Skins are paid in TBLOCK and do not count as play.'), g1.app9);
-t('card 9 keeps every other game', ['a heart', 'a TAM art', 'a Game of Life Block entry'].every((x) => g1.app9.includes(x)), g1.app9);
-t('This week card: same sentence', g1.misSemaine === S1.phraseJeuxAvecSkins(PHRASE_JEUX, true));
+/* ── (B) the same modules from temporary copies: the switch back at null (the earlier release), then a fake address ── */
+console.log('(B) copies: SKINS_TBLOCK_ADDRESS = null, then a fake address');
+/* the two lines are replaced whatever they hold today (never a match on one exact value that would silently stop matching) */
+const RE_ADR = /^export const SKINS_TBLOCK_ADDRESS = [^;\n]*;$/m, RE_BLOC = /^export const SKINS_TBLOCK_BLOCK = [^;\n]*;$/m;
+const copie = (adrLigne, blocLigne) => src.replace(RE_ADR, () => adrLigne).replace(RE_BLOC, () => blocLigne);
+const charger = async (s) => {
+  const dir = mkdtempSync(join(tmpdir(), 'skins-tb-'));
+  try {
+    writeFileSync(join(dir, 'skins-tblock.js'), s);
+    writeFileSync(join(dir, 'v3-live.js'), lire('v3-live.js'));
+    writeFileSync(join(dir, 'guide-tour.js'), lire('guide-tour.js'));
+    return { S: await import(pathToFileURL(join(dir, 'skins-tblock.js')).href), G: await import(pathToFileURL(join(dir, 'guide-tour.js')).href) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+};
+t('both switch lines are found once in the source', (src.match(new RegExp(RE_ADR.source, 'gm')) || []).length === 1 && (src.match(new RegExp(RE_BLOC.source, 'gm')) || []).length === 1);
+const s0 = copie('export const SKINS_TBLOCK_ADDRESS = null;', 'export const SKINS_TBLOCK_BLOCK = null;');
+t('the null copy really carries null (the stimulus)', s0 !== src && s0.includes('export const SKINS_TBLOCK_ADDRESS = null;') && s0.includes('export const SKINS_TBLOCK_BLOCK = null;')
+  && !s0.includes("SKINS_TBLOCK_ADDRESS = '" + LIVE + "'"));
+const { S: S0, G: G0 } = await charger(s0);
+t('null copy: inactive', S0.SKINS_TBLOCK_ADDRESS === null && S0.SKINS_TBLOCK_BLOCK === null && S0.skinsTblockActif() === false && S0.estSkinsTblock(LIVE) === false && S0.estSkinsTblock(FAKE) === false);
+t('null copy: the play sentence is today\'s', S0.phraseJeuxAvecSkins(PHRASE_JEUX) === PHRASE_JEUX && S0.phrasePaiementSkin() === '');
+t('null copy: the contract lists are unchanged', JSON.stringify(S0.listesAvecSkinsTblock(avant.lus, avant.suite)) === JSON.stringify(avant)
+  && JSON.stringify(S0.listesAvecSkinsTblock(avantTb.lus, avantTb.suite)) === JSON.stringify(avantTb));
+const g0 = textes(G0);
+for (const k of Object.keys(ORIG)) t('null copy: guide card ' + k + ' is the earlier text', g0[k] === ORIG[k], JSON.stringify(g0[k]));
+t('null copy: no guide card says TBLOCK pays a skin', !cartes(G0).some((c) => /paid in TBLOCK/.test(c.texte)));
+const s1 = copie("export const SKINS_TBLOCK_ADDRESS = '" + FAKE + "';", 'export const SKINS_TBLOCK_BLOCK = 60700000;');
+t('the fake copy really carries the fake address (the stimulus)', s1 !== src && s1.includes(FAKE) && s1.includes('= 60700000;') && !s1.includes("SKINS_TBLOCK_ADDRESS = '" + LIVE + "'"));
+const { S: S1 } = await charger(s1);
+t('active with the fake address, and only it', S1.skinsTblockActif() === true && S1.estSkinsTblock(FAKE.toUpperCase().replace('0X', '0x')) === true && S1.estSkinsTblock(BLOCKSKINS) === false && S1.estSkinsTblock(LIVE) === false);
 for (const p of ['Every game counts as play for the holders vault this week: a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin.',
   'Every game counts as play for the holders vault this week: a heart, a TAM art, a skin or a Game of Life Block entry.']) {
   const q = S1.phraseJeuxAvecSkins(p, true);
   t('play sentence without "a skin": ' + q, !/\ba skin\b/.test(q) && q.includes('a Game of Life Block entry'));
 }
 const l1 = S1.listesAvecSkinsTblock(avant.lus, avant.suite);
-t('the TBLOCK skins come last in both lists, with their block', l1.lus.join() === '0xa,0xb,' + FAKE && l1.suite[2].contrat === FAKE && l1.suite[2].bloc === 60700000);
+t('fake copy: the TBLOCK skins come last in both lists, with their block', l1.lus.join() === '0xa,0xb,' + FAKE && l1.suite[2].contrat === FAKE && l1.suite[2].bloc === 60700000);
 t('never twice', S1.listesAvecSkinsTblock(l1.lus, l1.suite).lus.length === 3);
-const lReel = S1.listesAvecSkinsTblock(BLOCKSKINS_LUS, BLOCKSKINS_SUITE);
-t('on the real lists: earlier contracts kept in order, then the new one', lReel.lus.slice(0, -1).join() === BLOCKSKINS_LUS.join() && lReel.lus[lReel.lus.length - 1] === FAKE);
+const lReel = S1.listesAvecSkinsTblock(avantTb.lus, avantTb.suite);
+t('on the real earlier lists: earlier contracts kept in order, then the new one', lReel.lus.slice(0, -1).join() === avantTb.lus.join() && lReel.lus[lReel.lus.length - 1] === FAKE);
 
 /* ── (C) pins and calldata ── */
 console.log('(C) pins and calldata');

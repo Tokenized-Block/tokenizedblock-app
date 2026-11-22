@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import * as G from './guide-tour.js';
 import { PHRASE_JEUX } from './v3-live.js';
+import { phraseJeuxAvecSkins, skinsTblockActif } from './skins-tblock.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d ? '\n      ' + d : '')); } };
@@ -64,7 +65,10 @@ t('(2) the cards GO where their thing is: TAM -> tam, Lock -> walletLock, contes
 /* 2026-11-21 (Phil: "no back and forth into the control panel"): every card that needs the panel comes in ONE run */
 const panneau = G.TOUR_APP.map((e, i) => (/^(panneau|bc)/.test(e.preparer || '') ? i : -1)).filter((i) => i >= 0);
 t('(2) the panel\'s cards come in one run (no going back to it later): ' + panneau.map((i) => i + 1).join(','), panneau.length >= 4 && panneau.every((v, k) => k === 0 || v === panneau[k - 1] + 1));
-t('(2) the Play card holds v3-live.js\'s sentence (one source of "what counts")', (par('Play').texte || '').includes(PHRASE_JEUX));
+/* 2026-11-22: the TBLOCK skins are live (skins-tblock.js): the sentence of v3-live.js, through the ONE helper that drops "a skin" */
+const jeuAttendu = phraseJeuxAvecSkins(PHRASE_JEUX, skinsTblockActif());
+t('(2) the Play card holds v3-live.js\'s sentence, as skins-tblock.js adjusts it (one source of "what counts")', (par('Play').texte || '').includes(jeuAttendu)
+  && (!skinsTblockActif() || (jeuAttendu !== PHRASE_JEUX && !/\ba skin\b/.test(par('Play').texte || ''))), par('Play').texte);
 /* 2026-11-21 (Phil: "first create the block, then the skin, not the slots — a chronological logic") */
 const rang = (fin) => G.TOUR_APP.findIndex((e) => e.titre.endsWith(' · ' + fin));
 t('(2) the app tour is in order: map < meet a block < dress (in its panel) < create < lock < play < contest, numbered 1..N',

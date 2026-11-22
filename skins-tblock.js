@@ -8,9 +8,11 @@
  *   compiled ABI by test-skins-tblock-20261122.mjs. */
 
 /** the deployed BlockSkinsTB, lowercase, or null (not deployed: the app keeps its earlier skins contracts unchanged) */
-export const SKINS_TBLOCK_ADDRESS = null;
+/*   2026-11-22: deployed by the owner (tx 0xd8c652196cb29c28d252897a34d88ceea0647cdc226cf9c0664098cf1728d214, status 1), address and block
+ *   copied from its receipt; every line of the deploy page's read-back (skins-tblock-deployer.js verifierRelecture) read OK on chain. */
+export const SKINS_TBLOCK_ADDRESS = '0xf98df878edadd5eaeb44fe1ac335fed75ed7bb20';
 /** the block of its creation receipt (the app-wide skin numbering counts the previous contract's skins up to it), or null */
-export const SKINS_TBLOCK_BLOCK = null;
+export const SKINS_TBLOCK_BLOCK = 60754899;
 /** TBLOCK has 18 decimals (the contract only takes TBLOCK) */
 export const TBLOCK_DEC = 18;
 
