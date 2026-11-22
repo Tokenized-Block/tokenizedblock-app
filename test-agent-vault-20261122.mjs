@@ -307,6 +307,9 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   t('(7) R6-1: next to Deposit, a plain transfer is said not to count, and the page tops up only through deposit() (no transfer call built)',
     V.COPY.ratchet.includes('Top up only with Deposit here. Funds sent straight to the vault address are not counted in your stop-loss, and withdrawing them weakens it.')
     && /calldata\.deposit\(/.test(pg) && !/calldata\.transfer\b|\.transfer\(|a9059cbb|sendTransaction\(\s*\{\s*to:\s*st\.p4\.vault[^}]*value/.test(pg));
+  t('(7) R6-1 next to the withdraw buttons too: the note sits right after them and says a transfer-funded withdraw weakens the stop-loss',
+    /withdrawing it weakens your stop-loss/.test(V.COPY.withdrawNote || '') && /say\('vRetraitNote', COPY\.withdrawNote\)/.test(pg)
+    && html.indexOf('id="vRetraitNote"') > html.indexOf('id="vRetirerTout"') && html.indexOf('id="vRetraitNote"') - html.indexOf('id="vRetirerTout"') < 200);
   t('(7) P3: the two limits (stop <= 20 %, 6 h between a buy and a sell) and the three "does not cover" lines', /at most 20 %/.test(V.COPY.limits) && /6 hours/.test(V.COPY.limits) && V.COPY.notCovered.length === 3 && /does not sell/.test(V.COPY.notCovered[0]));
   t('(7) only the owner can withdraw, even paused or with the server down; R5-2 said next to deposit', /Only you can withdraw/.test(V.COPY.ownerOnly) && /paused/.test(V.COPY.ownerOnly) && /down/.test(V.COPY.ownerOnly) && /counts toward your loss limit/.test(V.COPY.ratchet) && /say\('vRatchet', COPY\.ratchet\)/.test(pg) && html.indexOf('id="vRatchet"') > html.indexOf('id="vDeposer"'));
   const textes = JSON.stringify(V.COPY) + pg.split('\n').filter((l) => !/^\s*(\/\*|\*)/.test(l)).join('\n') + html.slice(html.indexOf('id="vault"'), html.indexOf('Its decisions'));
