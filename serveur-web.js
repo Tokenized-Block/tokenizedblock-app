@@ -6979,6 +6979,8 @@ const SERVIS = [
   'deployer-guarantee.html', 'guarantee-deploiement.js', 'guarantee.js',
   /* 2026-11-19: the V3 pack signing page (owner signs from 0x31e0 at nonce 358; record frozen and reviewed) */
   'deployer-pack-v3.html', 'pack-v3.js', 'economie-v3-pack-deploiement.js', 'hearts-contest-deploiement.js',
+  /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
+  'deployer-skins-tblock.html', 'skins-tblock-deploiement.js', 'skins-tblock-deployer.js',
   /* 2026-11-18: the one rule for "the signed data is the offered call" (claim-vue.js, move-first-vault.js, payee-slot.js import it) */
   'appel-signe.js',
   /* 2026-11-15: the LP lock card of the app (pure: reads + unsigned calls; imports keccak.js, lp-lock-deploiement.js, etat-naissance.js,
@@ -7454,6 +7456,7 @@ function traiterRequete(req, res) {
       'Disallow: /deployer-lock-weekly.html', /* game401: a deploy page, served, not indexed */
       'Disallow: /deployer-lp-lock.html', /* 2026-11-15: a deploy page, served, not indexed */
       'Disallow: /deployer-guarantee.html', 'Disallow: /deployer-pack-v3.html', /* 2026-11-18: a deploy page, served, not indexed */
+      'Disallow: /deployer-skins-tblock.html', /* 2026-11-22: a deploy page, served, not indexed */
       'Disallow: /api/', '', 'Sitemap: https://tokenizedblock.space/sitemap.xml', ''].join('\n'));
     return;
   }
