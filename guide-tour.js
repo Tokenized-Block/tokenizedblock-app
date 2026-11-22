@@ -73,7 +73,7 @@ export const TOURS_SECTIONS = Object.freeze({
     carte(['#bcPop', '#v-brain'], 'Its control panel', 'Its commands, its heart, its share link and its agent link live in its control panel.', 'panneau'),
   ]),
   wallet: Object.freeze([
-    carte(['#wSeg', '#v-wallet'], 'Wallet', 'Your balances and blocks. Holders, Cash in and Bank are the parts of your wallet.'),
+    carte(['#wSeg', '#v-wallet'], 'Wallet', 'Your balances and blocks. Holders, Cash in and Bank are the parts of your wallet; Autonomous lists your trading agents, one per block, each with its own wallet.'),
     carte(['#wVaultSeg [data-v="lock"]', '#wSeg'], 'Lock', 'Lock TBLOCK so your play counts for the holders vault.', 'walletLock'),
     carte(['#wVaultSeg [data-v="coeurs"]', '#wSeg'], 'Hearts ♥', 'The hearts you gave and received.', 'walletCoeurs'),
     carte(['#wVaultSeg [data-v="rang"]', '#wSeg'], 'Ranking', 'The most loved holders’ blocks, this week’s contest and its free draw.', 'walletRang'),

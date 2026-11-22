@@ -22,6 +22,12 @@ import { BLOCKROLLS_DEPLOIEMENT } from './blockrolls-deploiement.js';
 import { TAILLES, FENETRE } from './blockrolls-plan.js';
 import { usdc6 } from './blockrolls-config.js';
 import { BLOCKSKINS_ACTIF } from './blockskins-actif.js';
+/* 2026-11-22: skins paid in TBLOCK (skins-tblock.js names the deployed contract; null = the Skin row below is exactly the one of before).
+ *   Its figures are the constructor arguments of its frozen record (skins-tblock-deploiement.js: mint price in dollars, fee share,
+ *   destination, price age), the ones the deploy page read back on the deployed contract; the sentences are skins-tblock.js's. */
+import { SKINS_TBLOCK_ADDRESS, skinsTblockActif, prixSkinFrais, texteSkinFrais } from './skins-tblock.js';
+import { SKINS_TBLOCK_DEPLOIEMENT } from './skins-tblock-deploiement.js';
+import { VAULT_V3 as VAULT_V3_ADR } from './economie-v3.js';
 /* 2026-11-12 (the economy pack is live): its rules come from the frozen pack record (configs) and from the generated constants of the very
  *   sources that record hashes (frais-contrats.js); the addresses from the deployment record (economie-pack.js). Never typed. */
 import { PACK_ECONOMIE_V2 } from './economie-v2-pack-deploiement.js';
@@ -79,6 +85,14 @@ const skinsActif = BLOCKSKINS_ACTIF; /* 2026-11-12: the contract the app mints a
 /* 2026-11-12: the 1 USDC Skins (version 'un', skins-spin-deploiement.js) states ITS source's rules (BlockSkins1.sol); else the pack's Skins */
 const SKUN = skinsActif.version === 'un';
 const MI = FRAIS_CONTRATS.BlockMissionsV3, SK = SKUN ? FRAIS_CONTRATS.BlockSkinsUn : FRAIS_CONTRATS.BlockSkins;
+/** the figures of the TBLOCK skins for this page: null while `adr` is no address; else the record's constructor arguments (a missing
+ *  one throws: never a default). versVault = the 90 % destination IS the holders vault of the app (else the page does not name it so). */
+export function skinsTblockDepuis(adr = SKINS_TBLOCK_ADDRESS, rec = SKINS_TBLOCK_DEPLOIEMENT, vault = VAULT_V3_ADR) {
+  if (!skinsTblockActif(adr)) return null;
+  const p = (nom) => { const x = rec.parametres.find((y) => y.nom === nom); if (!x) throw new Error('the TBLOCK skins record carries no ' + nom); return String(x.valeur); };
+  return Object.freeze({ adresse: String(adr).toLowerCase(), usdE18: BigInt(p('mintUsdE18')), feeBps: BigInt(p('feeBps')), maxPriceAgeS: Number(p('maxPriceAge')),
+    versVault: ADR.test(String(vault || '')) && p('dest').toLowerCase() === String(vault).toLowerCase() });
+}
 const missionsTb = BigInt(MI.FEE_BPS) * BigInt(MI.TB_SHARE_BPS) / 10000n;
 
 /* ⛔ MESURE, PAS UNE CONSTANTE DE CONTRAT : hooks de launchpads TIERS. game374 : la mesure la plus RECENTE, celle de pool-lanceur-taxe.js
@@ -168,6 +182,8 @@ export const CHIFFRES = Object.freeze({
     /* 2026-11-12: no `prochain` any more. The standalone v3 record (blockskins-deploiement.js, adresse null) is retired: Skins ships as
      *   step S of the economy pack. The page shows only the ACTIVE contract and its read-back price, never a contract that is not live. */
     venteBps: BigInt(SK.SALE_FEE_BPS), encherePlusBps: BigInt(SK.MIN_RAISE_BPS), enchereMaxS: BigInt(SK.MAX_AUCTION) },
+  /* 2026-11-22: the TBLOCK skins, or null while skins-tblock.js names no contract (then the Skin row is the one above, unchanged) */
+  skinsTb: skinsTblockDepuis(),
   missions: { deploye: deploye(MISSIONS_DEPLOIEMENT.adresse), feeBps: BigInt(MI.FEE_BPS), faiseurBps: 10000n - BigInt(MI.FEE_BPS),
     reserveBps: missionsTb * BigInt(MI.RESERVE_SHARE_BPS) / 10000n, devBps: missionsTb * (10000n - BigInt(MI.RESERVE_SHARE_BPS)) / 10000n,
     createurBps: BigInt(MI.FEE_BPS) - missionsTb },
@@ -283,6 +299,7 @@ export function risqueSlotsV3(v) {
 }
 export function rendre(C, live) {
   const h = C.hook, nb = C.naissance, sk = C.skins, mi = C.missions, ti = C.tirage, bq = C.banque || null, pk = C.pack || null;
+  const tb = C.skinsTb || null; /* the TBLOCK skins (null = the skins of before) */
   const usdE18 = (x) => EPK.usd(x);
   /* 2026-10-24 (audit rolls-duels) : les gains et le score minimum sont ceux LUS sur le contrat (currentRules, servis par /api/tirage) quand
    *   ils le sont — setRules les change ; sinon ceux de la fiche, DITS comme ceux du deploiement. Qui peut les changer : unitCreator() LU. */
@@ -386,7 +403,9 @@ export function rendre(C, live) {
     ligne('Week pass', usdc(ro.passPrice),
       'From the BlockRolls contract: ' + ro.passRolls + ' rolls to use within ' + heures(ro.passWindow) + ' and one entry per wallet in that UTC day\'s pass pot (a second pass the same day adds to the pot but not a second entry); ' + pctBps(partPot) + ' of the price goes to that pot, ' + pctBps(partDev) + ' to TokenizedBlock. '
       + 'Today it is not play for the holders vault.')]), /* the classic BlockRolls pass: never vault play (only the router rolls are) */
-    ligne('Skin', usdc(sk.mintUsdc),
+    /* 2026-11-22: skins paid in TBLOCK: the price in dollars of TBLOCK, the fee share and where the rest goes; no other currency */
+    tb ? ligne('Skin', prixSkinFrais(tb.usdE18), texteSkinFrais({ usdE18: tb.usdE18, feeBps: tb.feeBps, vault: tb.versVault, maxPriceAgeS: tb.maxPriceAgeS }))
+    : ligne('Skin', usdc(sk.mintUsdc),
       (pk ? 'Paid through the TBLOCK payment router, like TAM art: ' + pctBps(pk.skinDevBps) + ' (' + usdc(sk.mintUsdc * pk.skinDevBps / 10000n) + ') stays USDC for TokenizedBlock, the rest buys TBLOCK, all of it for the holders vault. ' : 'All of it to TokenizedBlock. ')
       + 'On a resale (fixed price or auction), the contract takes ' + pctBps(sk.venteBps) + ' of each sale; the seller gets the rest.' + (pk ? ' Skins bought earlier stay yours, each on its own contract and market.' : '')
       + (pk && pk.skinJoue === false ? (V3_LIVE ? ' A skin mint counts as play for the holders vault this week.' : ' A skin mint does not count as play for the holders vault today.') : '')),
@@ -414,7 +433,7 @@ export function rendre(C, live) {
       + 'After paying, your wallet must still hold the larger of ' + fmtTb(C.coeur.garde) + ' TBLOCK (the contract\'s rule) and $' + C.coeur.seuilUsd + ' of TBLOCK (the app\'s rule).'),
     ...(pk ? [ligne('Holders vault (every week)', 'no fee', 'After each week the vault keeps a budget for that week\'s players: at most ' + pctBps(pk.vault.rewardBps) + ' of its free TBLOCK. '
       /* TBlockVaultV2.owed: the share and the top bonus are each capped at play x REBATE_BPS, THEN scaled by lockFactor / MAX_FACTOR */
-      + 'Each player gets at most ' + pctBps(pk.vault.rabaisBps) + ' of what they put in that week (hearts burned + the TBLOCK their ' + (pk.skinJoue === false ? 'TAM art mints' : 'TAM art and skin mints') + ' bought), plus, for the week\'s top player, a bonus capped at another '
+      + 'Each player gets at most ' + pctBps(pk.vault.rabaisBps) + ' of what they put in that week (hearts burned + the TBLOCK their ' + (pk.skinJoue === false || tb ? 'TAM art mints' : 'TAM art and skin mints') + ' bought), plus, for the week\'s top player, a bonus capped at another '
       + pctBps(pk.vault.rabaisBps) + '; each is then scaled by the lock factor out of its maximum ×' + decimal(pk.vault.maxFactor, 10000n, 2) + ': ' + pctFrac(10000n, pk.vault.maxFactor) + ' of it at ×1 ($' + pk.vault.accessUsd + ' locked), '
       + pk.vault.tiers.map((t) => '+' + pctBps(t.bonus) + ' from $' + t.usd.toLocaleString('en-US') + ' locked').join(', ') + ', and up to +' + pctBps(pk.vault.timeBonus) + ' more for ' + jours(pk.vault.timeFullS) + ' left on the lock. '
       + 'Claimed within ' + jours(pk.vault.fenetreClaimS) + ' of the week\'s close by a wallet with $' + pk.vault.accessUsd + ' of TBLOCK locked and a lock date at least ' + jours(pk.vault.minCommitS) + ' ahead. '
@@ -502,7 +521,7 @@ export function rendre(C, live) {
       + 'Anyone can also call feedContest(): at most ' + (pk.vault.feedPauseS === 86400 ? 'once a day' : 'once every ' + jours(pk.vault.feedPauseS)) + ', it moves up to ' + fmtTb(pk.vault.feedMax) + ' free TBLOCK (and no more than the contest round has room for) to the current contest round\'s pot, only after every ended week with players has been closed, and never in the last '
       + (pk.vault.feedQuietS === 86400 ? 'day' : jours(pk.vault.feedQuietS)) + ' of a week that has players. The first holders vault keeps the same kind of rule for what it still holds.</li>'
       + '<li><b>The hearts\' dollar price is kept by a key.</b> A keeper key writes the TBLOCK price the hearts contract uses for its dollar rules, within fixed bounds and steps; if it lags the pool, a heart and the $' + pk.vault.accessUsd + ' minimum are worth more or less than their dollar amount at the pool price.</li>'
-      + '<li><b>A router payment can be refused.</b> TAM art and skin payments buy TBLOCK in the same transaction; if the pools moved past your minimum, or past the router\'s own bounds, the whole payment reverts and only gas is spent.</li>'
+      + '<li><b>A router payment can be refused.</b> ' + (tb ? 'TAM art payments buy TBLOCK' : 'TAM art and skin payments buy TBLOCK') + ' in the same transaction; if the pools moved past your minimum, or past the router\'s own bounds, the whole payment reverts and only gas is spent.</li>'
       : '<li><b>Holders vault.</b> ' + (cf.devs === 2 ? 'Two' : String(cf.devs)) + ' fixed dev wallets can take TBLOCK out of the vault\'s free part: one announces the amount on chain, and after ' + jours(cf.annonceS)
       + ' only that dev can execute it, within ' + jours(cf.fenetreS) + ' after that. A budget already reserved for an ended week (by closeEpoch) is never touched; TBLOCK not yet reserved can be taken, and until an ended week is closed, none of it is reserved. This power has not been given up. '
       + 'Anyone can also call feedContest(): at most ' + (cf.feedPauseS === 86400 ? 'once a day' : 'once every ' + jours(cf.feedPauseS)) + ', it moves up to ' + fmtTb(cf.feedMax) + ' free TBLOCK (and no more than the contest round has room for) to the current contest round\'s pot, only after every ended week with players has been closed, and never in the last '
@@ -522,5 +541,5 @@ export function rendre(C, live) {
   return frais + jeux + risques
     + '<p class="note source">Fees, prices and contract limits on this page come from the deployed contracts\' records, the app\'s fee modules and live reads by our server, not typed into the page. '
     + 'Two figures are dated measurements, given with their date: the launchpad test and the buyback contracts\' state. Hook: '
-    + lienBase(h.adresse) + ' · Skins: ' + lienBase(sk.adresse) + '.</p>';
+    + lienBase(h.adresse) + ' · Skins: ' + lienBase(tb ? tb.adresse : sk.adresse) + '.</p>';
 }

@@ -26,6 +26,17 @@ const t = (label, cond) => { n += 1; if (cond === true) console.log('  ok   ' + 
 const lire = (f) => readFileSync(join(ICI, f), 'utf8');
 const texte = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const JARGON = /not deployed|under review|fork test|\bv2\b|\bv3\b|\bV8\b/i;
+/* 2026-11-22: the fees page sentences this bench pinned were rewritten on 2026-11-19 by the owner's decisions, and the six assertions
+ *   that still quoted the old ones were red since then (the page was right, the bench was stale):
+ *   - the Slots row is the router slots' row (slots-v3-deploiement.js) in EVERY state of the skins-spin record: the "paid out in batches"
+ *     sentence and "the rest to TokenizedBlock. Prizes from" left the page; the row below is asserted whole, equal in A, B and E;
+ *   - the monthly lock rewards are no longer shown: "…or the monthly lock rewards." and "(a heart, a TAM art mint or a skin mint)" are gone;
+ *     a skin that is not a play reads "A skin mint does not count as play for the holders vault today."
+ *   The copies run with the TBLOCK skins switch at null: CHIFFRES.skinsTb must be null there and the Skin row the USDC one. */
+const LIGNE_SPIN = 'Slots spin 0.50 USDC Paid through the TBLOCK payment router: 10% (0.05 USDC) stays USDC for TokenizedBlock, the rest buys TBLOCK; 50% of that TBLOCK stays in the slots pot '
+  + 'and the rest goes to the holders vault. A win is a share of the pot, paid in TBLOCK by the contract: from 0.5% to 50% of the pot, by points. A spin gets a share 21.06% of the time.';
+const ligneSpin = (page) => (page.match(/Slots spin 0\.50 USDC[^]*?of the time\./) || [''])[0];
+const SKIN_PAS_JEU = 'A skin mint does not count as play for the holders vault today.';
 
 /* a copy of the app modules (root .js/.json), optionally with a noted record and mutated modules */
 function copie(record, mutants = {}) {
@@ -68,8 +79,9 @@ console.log('— A. before the note (a null copy of the record): nothing changes
     t('A the XP sources are the two of before (skins = ' + anc.adresse.slice(0, 6) + '…, skinsPack = S)', JSON.stringify(AC.sourcesSkins()) === JSON.stringify([{ cle: 'skins', contrat: anc.adresse, bloc: anc.blocDeploiement }, { cle: 'skinsPack', contrat: AP.S, bloc: AC.SKINS_PACK.blocDeploiement }]));
     const page = texte(FR.rendre(FR.CHIFFRES, null));
     t('A fees page: the skin row as before (10 USDC, no "does not count as play")', /Skin 10 USDC/.test(page) && !/A skin mint does not count as play/.test(page));
-    t('A fees page: the spin row as before (no router batches)', /the rest to TokenizedBlock\. Prizes from/.test(page) && !/paid out in batches/.test(page));
-    t('A fees page: the vault and lock rewards still name skin mints', /TAM art and skin mints bought/.test(page) && /a heart, a TAM art mint or a skin mint/.test(page));
+    t('A fees page: the spin row is the router slots\' row, whole, with no router batches', ligneSpin(page) === LIGNE_SPIN && !/paid out in batches/.test(page));
+    t('A fees page: the holders vault row still names skin mints; the monthly lock rewards are not on the page', page.includes('(hearts burned + the TBLOCK their TAM art and skin mints bought)') && !/TAM art mints bought/.test(page) && !/monthly lock rewards/.test(page));
+    t('A fees page: no TBLOCK skins in this copy (its switch is null)', FR.CHIFFRES.skinsTb === null && !/of TBLOCK Paid in TBLOCK/.test(page));
     t('A holders vault rule text names skins', /\(hearts, TAM art, skins\)/.test(EP.texteRegleVault(Object.fromEntries(EP.REGLES_VAULT.map((k) => [k, 1n])))));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -107,11 +119,11 @@ const SK1 = adresseCreate(W, N).toLowerCase(), SP1 = adresseCreate(W, N + 1).toL
     t('B the earlier Spin is kept for the keeper (its address, block and table)', S.avant && S.avant.contrat === SL.adresse && S.avant.bloc === SL.bloc && S.avant.table.join() === SL.constructeur.prizes.map(String).join());
     t('B the price, pot share and prizes served are the live Spin\'s', S.config.spinPrice === String(SL.constructeur.spinPrice) && S.config.potShareBps === SL.constructeur.potShareBps && S.config.prizes.join() === SL.constructeur.prizes.map(String).join());
     const page = texte(FR.rendre(FR.CHIFFRES, null));
-    t('B fees page: Skin 1 USDC, through the router, and not a play', /Skin 1 USDC Paid through the TBLOCK payment router/.test(page) && /A skin mint does not count as play for the holders vault or the monthly lock rewards\./.test(page));
-    const ligne = (page.match(/Slots spin 0\.50 USDC[^]*?of the time\./) || [''])[0];
-    t('B fees page: the spin\'s dev part paid in batches of 1 to 10 USDC through the router, 10 % USDC, the rest TBLOCK for the vault', /\(0\.25 USDC a spin\), paid out in batches of 1 USDC to 10 USDC through the TBLOCK payment router: 10% of each batch stays USDC for TokenizedBlock, the rest buys TBLOCK for the holders vault\. A spin does not count as play\./.test(ligne));
-    t('B fees page: the vault and lock rewards no longer name skin mints', /the TBLOCK their TAM art mints bought/.test(page) && /\(a heart or a TAM art mint\)/.test(page) && !/a TAM art mint or a skin mint/.test(page));
-    const neuves = ['A skin mint does not count as play for the holders vault or the monthly lock rewards.', ligne, 'That part is paid out in batches through the TBLOCK payment router: 10% of each batch stays USDC, the rest buys TBLOCK for the holders vault.'];
+    t('B fees page: Skin 1 USDC, through the router, and not a play', /Skin 1 USDC Paid through the TBLOCK payment router, like TAM art: 10% \(0\.10 USDC\) stays USDC for TokenizedBlock/.test(page) && page.includes(' ' + SKIN_PAS_JEU) && FR.CHIFFRES.skinsTb === null);
+    const ligne = ligneSpin(page);
+    t('B fees page: the spin row is the router slots\' row, the same as before the note (no router batches)', ligne === LIGNE_SPIN && !/paid out in batches/.test(page));
+    t('B fees page: the holders vault row no longer names skin mints', page.includes('(hearts burned + the TBLOCK their TAM art mints bought)') && !/TAM art and skin mints bought/.test(page) && !/a TAM art mint or a skin mint/.test(page));
+    const neuves = [SKIN_PAS_JEU, ligne, 'That part is paid out in batches through the TBLOCK payment router: 10% of each batch stays USDC, the rest buys TBLOCK for the holders vault.'];
     t('B the new sentences carry no internal jargon', neuves.every((s) => s && !JARGON.test(s)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -147,8 +159,8 @@ console.log('— E. the REAL record (noted 2026-11-13): the app as it is in the 
       && S.avant.table.join() === SL.constructeur.prizes.map(String).join() && S.avant.contrat !== SPR);
     t('E the price, pot share and prizes served are the earlier Spin\'s', S.config.spinPrice === String(SL.constructeur.spinPrice) && S.config.potShareBps === SL.constructeur.potShareBps && S.config.prizes.join() === SL.constructeur.prizes.map(String).join());
     const page = texte(FR.rendre(FR.CHIFFRES, null));
-    t('E fees page: Skin 1 USDC through the router, not a play; the spin dev part in router batches', /Skin 1 USDC Paid through the TBLOCK payment router/.test(page) && /A skin mint does not count as play for the holders vault or the monthly lock rewards\./.test(page)
-      && /paid out in batches of 1 USDC to 10 USDC through the TBLOCK payment router/.test(page) && !/Skin 10 USDC/.test(page));
+    t('E fees page: Skin 1 USDC through the router, not a play; the spin row is the router slots\' row', /Skin 1 USDC Paid through the TBLOCK payment router, like TAM art: 10% \(0\.10 USDC\) stays USDC for TokenizedBlock/.test(page) && page.includes(' ' + SKIN_PAS_JEU)
+      && ligneSpin(page) === LIGNE_SPIN && !/paid out in batches/.test(page) && !/Skin 10 USDC/.test(page) && FR.CHIFFRES.skinsTb === null && !/of TBLOCK Paid in TBLOCK/.test(page));
   } finally { rmSync(dir, { recursive: true, force: true }); }
   /* and the tree itself (not a copy): the same modules, imported where the server imports them */
   const AC0 = await imp(ICI, 'blockskins-actif.js'), EP0 = await imp(ICI, 'economie-pack.js'), SA0 = await imp(ICI, 'spin-actif.js');

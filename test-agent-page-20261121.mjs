@@ -120,6 +120,95 @@ t('le choix propose d abord ce que le Market peut acheter MAINTENANT, le reste �
 t('the title is never "<stock> · agent" any more', !/' · agent'/.test(js));
 t('the panel shows Autonomy on a pool-table stock, hides it only on a stock with no measured pool', /b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\) && !POOLS_ACTIONS_AERODROME\.has\(k\)/.test(app));
 t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pill', 'pillTxt', 'etape1', 'etape4', 'vValeur', 'vResultat', 'vTblock', 'vTrades'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));
+/* ══ 2026-11-22 — Phil's capture: after a reload the log showed only "Its decisions show here…", not even the buy made an hour before.
+ *   Root cause: note() wrote to the DOM only. Now decisions, trades and events are KEPT (agents-local.js) and painted back on load. ══ */
+{
+  const L = await import('./agents-local.js');
+  /* BEHAVIOUR: the page's own painting code, run on a fake DOM and a fake storage holding yesterday's buy */
+  const el = (tag) => { const e = { tag, kids: [], parent: null, href: null,
+    append(...x) { for (const k of x) { if (k && typeof k === 'object') k.parent = e; e.kids.push(k); } }, prepend(k) { k.parent = e; e.kids.unshift(k); },
+    get children() { return e.kids.filter((k) => k && typeof k === 'object'); }, get lastChild() { return e.kids[e.kids.length - 1]; },
+    remove() { if (e.parent) e.parent.kids = e.parent.kids.filter((k) => k !== e); },
+    set textContent(v) { e.kids = [String(v)]; }, get textContent() { return e.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); } }; return e; };
+  const monter = (journal, agent) => {
+    const m = new Map(); const ls = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+    const BLOC = '0x' + '11'.repeat(20), A = '0x' + 'a1'.repeat(20);
+    journal(ls, BLOC, A);
+    const log = el('div'), vide = el('div'); vide.textContent = 'Its decisions show here, one an hour, with why. They are kept in this browser.'; log.append(vide);
+    const ids = { log, logVide: vide };
+    const $ = (id) => (id === 'logVide' ? (log.kids.includes(vide) ? vide : null) : ids[id]);
+    const src = js.slice(js.indexOf('function ligne(quand, parts)'), js.indexOf('const evenement = '));
+    const f = new Function('$', 'document', 'HASH_RE', 'LOG_MAX', 'clock', 'readLog', 'localStorage', 'BLOC', 'st', 'displayShort', src + '; return { peindreJournal, note };');
+    const api = f($, { createElement: el }, /^0x[0-9a-f]{64}$/, 200, () => '12:00:00 UTC', L.readLog, ls, BLOC, { s: agent === null ? null : { address: agent || A }, syms: {} }, (a) => 'short');
+    return { n: api.peindreJournal(), log, vide, api, lignes: () => log.children.map((c) => c.textContent) };
+  };
+  const TX = '0x' + 'ab'.repeat(32), T0 = Date.UTC(2026, 10, 22, 8, 59, 30);
+  const hier = (ls, b, a) => {
+    L.recordEvent(ls, b, a, { at: T0 - 600000, kind: 'started', text: 'started: 5 USDC a trade', tx: null });
+    L.recordDecision(ls, b, a, { tick: Math.floor(T0 / 3600000), at: T0, action: 'buy', token: '0x' + '22'.repeat(20), sym: 'NVDAc', why: 'buys NVDAc (up 1.2 % this hour)', outcome: 'traded', tx: TX });
+    L.recordTrade(ls, b, a, { tx: TX, at: T0 + 5000, tick: Math.floor(T0 / 3600000), side: 'buy', token: '0x' + '22'.repeat(20), sym: 'NVDAc', usdc: 1 });
+    L.recordDecision(ls, b, a, { tick: Math.floor(T0 / 3600000) + 1, at: T0 + 3600000, action: 'lend', token: null, sym: null, why: 'its brain decided "lends its idle cash"', outcome: 'no order', tx: null });
+  };
+  const r = monter(hier), l = r.lignes();
+  t('reload: the saved decisions are painted back — the 08:59 buy shows with its why, its outcome and its Basescan link',
+    r.n === 3 && l.some((x) => x === '2026-11-22 08:59 UTC · buys NVDAc (up 1.2 % this hour) · traded · tx ' + TX.slice(0, 10) + '…') && r.log.children.some((c) => c.children.some((a) => a.tag === 'a' && a.href === 'https://basescan.org/tx/' + TX)), JSON.stringify(l));
+  t('reload: newest on top, each line with its OWN saved time (not the reload\'s), and no raw hour number', l[0].startsWith('2026-11-22 09:59 UTC · its brain decided "lends its idle cash" · no order') && l[2].startsWith('2026-11-22 08:49 UTC · started') && !l.some((x) => /hour \d{5,}/.test(x) || /12:00:00/.test(x)), JSON.stringify(l));
+  t('reload: the "Its decisions show here" placeholder is removed once an entry exists; a trade already told by its decision is not told twice', !r.log.kids.includes(r.vide) && l.filter((x) => x.includes(TX.slice(0, 10))).length === 1);
+  const v = monter(() => {});
+  t('reload: nothing saved -> nothing painted, the placeholder stays', v.n === 0 && v.log.kids.includes(v.vide) && v.lignes().length === 1);
+  t('reload: a log written by another wallet on this block is not painted under this agent; no wallet -> nothing', monter(hier, '0x' + 'ee'.repeat(20)).n === 0 && monter(hier, null).n === 0);
+  r.api.note('page reopened');
+  t('a live line still goes on top, with the clock', r.lignes()[0] === '12:00:00 UTC · page reopened');
+
+  /* STRUCTURE: where the page records */
+  const h2 = js.slice(js.indexOf('async function heure()'), js.indexOf('function demarrer()'));
+  const init = js.slice(js.indexOf('st.s = charger();\n'));
+  t('the saved log is painted on load, from readLog, right after the wallet is read (before the "page reopened" line)', /function peindreJournal\(\) \{\n\s*const log = readLog\(localStorage, BLOC\);/.test(js) && /st\.s = charger\(\);\n[^\n]*\n\s*peindreJournal\(\);/.test(js) && init.indexOf('peindreJournal();') < init.indexOf("note('page reopened: '"));
+  t('the log goes through agents-local.js (a record apart from the wallet); the page writes the wallet record in ONE place, as before', /import \{ readLog, recordDecision, recordTrade, recordEvent, writeBeat \} from '\.\/agents-local\.js';/.test(js) && (js.match(/localStorage\.setItem\(/g) || []).length === 1);
+  const iDec = h2.indexOf("dec = { tick, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold')"), iHeure = h2.indexOf("if (!sauverOuArreter('the hour')) return;"), iSans = h2.indexOf('if (!r.ordre) { note(r.pourquoi');
+  t('heure(): ONE decision object per hour, built once the hour is saved, with the brain\'s why and "no order" until an order exists', iDec > iHeure && iHeure > 0 && iSans > iDec && /why: r\.pourquoi, outcome: 'no order', tx: null \};/.test(h2) && (h2.match(/dec = \{/g) || []).length === 1);
+  t('heure(): the no-order path keeps that decision (no early write, no drop) and no longer prints the raw hour number', !/note\('hour ' \+ tick/.test(js) && !/dec = null/.test(h2.slice(iDec, h2.indexOf('} catch (err)'))) && /if \(!r\.ordre\) \{ note\(r\.pourquoi[^\n]*return; \}/.test(h2));
+  t('heure(): every way out sets its outcome — auto-stop "stopped", an order not signed "not signed", a Stop "stopped", mined "traded" with its hash, a throw "failed"',
+    /dec\.outcome = 'stopped'; evenement\('auto-stop', r\.pourquoi\); return; \}/.test(h2) && h2.indexOf("dec.outcome = 'not signed';") > h2.indexOf('nothing to \' + r.ordre.side') && h2.indexOf("dec.outcome = 'not signed';") < h2.indexOf("let p = await fetch('/api/rails/plan?'")
+    && /note\('stopped before sending: nothing more goes out'\); dec\.outcome = 'stopped'; return; \}/.test(h2) && /if \(txSwap\) \{ dec\.outcome = 'traded'; dec\.tx = txSwap\.toLowerCase\(\); \}/.test(h2)
+    && /if \(dec && dec\.outcome !== 'traded'\) dec\.outcome = essaiTb && !parti \? 'not signed' : 'failed';/.test(h2));
+  t('heure(): the decision is written ONCE, in finally (upsert by hour); the hour given back to a network failure keeps no decision', (js.match(/recordDecision\(/g) || []).length === 1 && /\} finally \{\n\s*st\.busy = false;\n[^\n]*\n\s*if \(dec && st\.s\) \{ try \{ recordDecision\(localStorage, BLOC, st\.s\.address, dec\);/.test(h2)
+    && /it tries again in a minute'\);\n\s*dec = null;/.test(h2));
+  const iTrade = h2.indexOf('recordTrade('), iSwap = h2.indexOf("if (p.etat !== 'APPROBATIONS') txSwap = e.hash;");
+  t('heure(): a trade is kept only AFTER its swap is mined — never for an approval round — with the USDC paid or read back', (js.match(/recordTrade\(/g) || []).length === 1 && iSwap > h2.indexOf('const e = await envoyer(c);') && iTrade > h2.indexOf('{ fini = true;') && iTrade > h2.indexOf("if (!fini) { note(")
+    && /if \(txSwap\) recordTrade\(localStorage, BLOC, st\.s\.address, \{ tx: txSwap\.toLowerCase\(\), at: Date\.now\(\), tick, side: r\.ordre\.side, token: r\.ordre\.token,[^\n]*usdc: r\.ordre\.side === 'buy' \? r\.ordre\.usdc : recuVente \}\);/.test(h2));
+  t('events are kept for: created, funded, started, stopped, auto-stop, each Withdraw send and "withdrawn", an error stop', ['created', 'funded', 'started', 'stopped', 'auto-stop', 'withdrawn', 'error'].every((k) => js.includes("evenement('" + k + "',")) && (js.match(/evenement\('withdrawn',/g) || []).length === 4);
+  /* the wallet record: the new optional fields survive a reload, the key and the address are never touched */
+  const ch = js.slice(js.indexOf('function charger()'), js.indexOf('/* 2026-11-22 (Phil\'s capture: "This browser did not keep the key"'));
+  const charger = (rec) => new Function('localStorage', 'KEY', 'ADDR_RE', ch + '; return charger();')({ getItem: () => JSON.stringify(rec) }, 'k', /^0x[0-9a-f]{40}$/);
+  const K = '0x' + '7c'.repeat(32), AD = '0x' + 'a1'.repeat(20), TK = '0x' + '22'.repeat(20);
+  const c1 = charger({ key: K, address: AD, owner: AD, running: true, traded: [TK], couts: { [TK]: 1 }, depuis: { [TK]: 498708, bad: 3, ['0x' + '33'.repeat(20)]: 'x' }, public: false });
+  const c2 = charger({ key: K, address: AD, public: 'no' });
+  t('charger(): `depuis` (token -> hour) and `public` survive a reload, sanitised; key and address come back unchanged', c1.key === K && c1.address === AD && JSON.stringify(c1.depuis) === JSON.stringify({ [TK]: 498708 }) && c1.public === false && !('public' in c2) && JSON.stringify(c2.depuis) === '{}');
+  t('the first buy\'s hour is kept until the token is sold, and given to the brain with every market row', /if \(r\.ordre\.side === 'buy'\) st\.s\.depuis\[r\.ordre\.token\] \?\?= tick; else delete st\.s\.depuis\[r\.ordre\.token\];/.test(h2) && /depuis: st\.s\.depuis \|\| \{\}/.test(h2) && /ordreAgent\(\{ tick, lignes, bloc:/.test(h2));
+
+  /* the signed "its page is open" text */
+  const hb = js.slice(js.indexOf('async function battre()'), js.indexOf('const say = '));
+  const lSig = js.split('\n').filter((x) => /signHeartbeat\(/.test(x));
+  t('the line that signs sends nothing; the request lives in agent-heartbeat.js; no line that sends mentions a key', lSig.length === 1 && /^\s*const signature = HB\.signHeartbeat\(payload, s\.key\);\s*$/.test(lSig[0]) && !/fetch\(|postJson\(|sendBeacon|sendHeartbeat/.test(lSig[0])
+    && js.split('\n').filter((x) => /sendHeartbeat\(|fetch\(|postJson\(|sendBeacon/.test(x) && /\bkey\b/i.test(x.replace(/cache: 'no-store'/g, ''))).length === 0 && !/api\/agents/.test(js));
+  t('what is signed: agent, block, status, time, base, trades today, the saved log — never the owner; nothing when not funded or not listed', /HB\.buildPayload\(\{ agent: s\.address, block: BLOC, status, at: Date\.now\(\), baseUsd: s\.baseUsd > 0 \? s\.baseUsd : null, tradesToday: countedToday\(s, dayOf\(\)\), log: readLog\(localStorage, BLOC\) \}\)/.test(hb)
+    && !/owner[^|]*buildPayload|buildPayload[^\n]*owner/.test(hb) && /if \(!s\.owner \|\| s\.public === false \|\| hbEnVol \|\| \(!s\.running && hbArretDit\)\) return;/.test(hb));
+  t('one at a time, silent on failure, never awaited by the agent (every call is `void battre()`)', /hbEnVol = true;\n\s*try \{/.test(hb) && /\} catch \(_\) \{ \/\* silent \*\/ \} finally \{ hbEnVol = false; \}/.test(hb) && !/note\(/.test(hb) && !/await battre\(/.test(js) && (js.match(/void battre\(\)/g) || []).length >= 7);
+  t('the page mark and the text go out each minute, and right after Start, Stop, a decision, Withdraw and funding', /setInterval\(\(\) => \{ void battre\(\); void heure\(\); \}, TICK_MS\);/.test(js) && /writeBeat\(localStorage, BLOC, Date\.now\(\)\);/.test(hb)
+    && /void battre\(\);/.test(js.slice(js.indexOf('function demarrer()'), js.indexOf('function arreter()'))) && /void battre\(\);/.test(js.slice(js.indexOf('function arreter()'), js.indexOf('function limitesChangees()'))) && /void battre\(\);/.test(js.slice(js.indexOf('async function retirer()'), js.indexOf('function montrerCle()'))));
+  /* #withdraw: scroll and focus, nothing pressed */
+  const lW = js.split('\n').filter((x) => /#withdraw/.test(x) && !/^\s*\/\*/.test(x));
+  t('#withdraw: the Stop / Withdraw buttons come into view and take the focus — nothing is clicked for the user', lW.length === 1 && /scrollIntoView/.test(lW[0]) && /\.focus\(\)/.test(lW[0]) && !/\.click\(|retirer\(|arreter\(|dispatchEvent/.test(lW[0]) && !/\.click\(\)/.test(js));
+  /* the page */
+  t('agent.html: the link "Autonomous dashboard", the listing switch (on by default) and its sentence; the placeholder says the log is kept',
+    /<a class="retour" href="\/autonomous-dashboard\.html">Autonomous dashboard<\/a>/.test(html) && /<input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard<\/span>/.test(html)
+    && html.replace(/<[^>]+>/g, '').includes('While this page is open, this agent is listed on the public Autonomous dashboard: its wallet address, what it trades, its decisions and its trades. Your own wallet is not listed.')
+    && /<div id="log"><div id="logVide">Its decisions show here, one an hour, with why\. They are kept in this browser\.<\/div><\/div>/.test(html));
+  t('the listing switch is saved with the wallet record (relire / sauver) and read back on load', /\$\('publicToggle'\)\.checked = !\(st\.s && st\.s\.public === false\);/.test(js) && /relire\(\); st\.s\.public = \$\('publicToggle'\)\.checked; sauver\(\);/.test(js));
+  t('no internal word on the page: no "heartbeat", "registry", "keeper", "V3" in what the visitor reads', !/heartbeat|registry|keeper|\bV3\b/i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<style>[\s\S]*?<\/style>/, '')) && !/'[^'\n]*(heartbeat|registry)[^'\n]*'/i.test(js.split('\n').filter((x) => !/import\(|^\s*(\/\*|\*)/.test(x)).join('\n')));
+  t('the two new modules the page loads are served (agents-local.js, agent-heartbeat.js)', ["'agents-local.js'", "'agent-heartbeat.js'"].every((x) => srv.includes(x)));
+}
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

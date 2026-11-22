@@ -7,7 +7,9 @@
  *   (mint maxTblock, buy listingId + maxPrice, bid listingId) as APP-CHANGES.md section 2 computes them, byte for byte; (D) the copy
  *   ("$1 in TBLOCK (≈ N TBLOCK)", no "real money", no internal words); (E) every selector against the compiled ABI
  *   (out/BlockSkinsTB.sol/BlockSkinsTB.json) and the app's own keccak (encodeur.js); (F) app.html and serveur-web.js wire it, behind
- *   the switch.
+ *   the switch; (G) the fees page Skin row ("$1 of TBLOCK", 10% / 90%, no USDC, the TBLOCK skins contract link; false figures are said;
+ *   skinsTb null = the row of before), what counts as play (v3-live.js: no skin once live, a skin again in a null copy), the holders
+ *   page line, the help sheet sentences of app.html.
  * DOES NOT PROVE: any call against the real contract (this file reads no chain), the page's async flows in a browser (bcMintSkinTblock and the
  *   bcActionMarche branch are only read as source here), what a node's error message looks like (messageErreurTb scans text). */
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -16,7 +18,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as STB from './skins-tblock.js';
 import * as G from './guide-tour.js';
-import { PHRASE_JEUX } from './v3-live.js';
+/* PHRASE_JEUX here = the holders vault's own sentence, BEFORE the TBLOCK skins adjustment (v3-live.js now exports the adjusted one as
+ *   PHRASE_JEUX: section G checks that one) */
+import { PHRASE_JEUX_VAULT as PHRASE_JEUX } from './v3-live.js';
+import * as V3L from './v3-live.js';
+import * as FR from './frais-risques.js';
+import { SKINS_TBLOCK_DEPLOIEMENT } from './skins-tblock-deploiement.js';
+import { readdirSync, copyFileSync } from 'node:fs';
 import { BLOCKSKINS_LUS, BLOCKSKINS_SUITE, BLOCKSKINS } from './blockskins-actif.js';
 import { selecteur } from './encodeur.js';
 
@@ -240,6 +248,105 @@ t('the guarded uses in functions benches run alone', app.includes("const enTb = 
 t('SKIN_TB is declared before its top-level uses (no TDZ)', iDecl > 0 && iUse.every((i) => i > iDecl), JSON.stringify([iDecl, ...iUse]));
 t('the actif module adds the TBLOCK skins to the read lists', lire('blockskins-actif.js').includes('listesAvecSkinsTblock(LUS_AVANT_TB, SUITE_AVANT_TB)'));
 t('skins-tblock.js imports nothing (it loads on fly-brain.html and life-block/ through guide-tour.js)', !/^\s*import\s/m.test(src));
+
+/* ── (G) 2026-11-22: every other screen that described a skin as paid in USDC, or as play for the holders vault ── */
+console.log('(G) the fees page, what counts as play, the holders page, the help sheet');
+const texte = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const param = (nom) => SKINS_TBLOCK_DEPLOIEMENT.parametres.find((p) => p.nom === nom).valeur;
+const C = FR.CHIFFRES, tbC = C.skinsTb;
+t('fees page figures: the live contract, $1, 10 %, 6 h, the 90 % destination is the holders vault (all from the record\'s arguments)',
+  !!tbC && tbC.adresse === LIVE && tbC.usdE18 === BigInt(param('mintUsdE18')) && tbC.usdE18 === 10n ** 18n && tbC.feeBps === BigInt(param('feeBps')) && tbC.feeBps === 1000n
+  && tbC.maxPriceAgeS === 21600 && tbC.versVault === true, JSON.stringify(tbC, (k, v) => (typeof v === 'bigint' ? String(v) : v)));
+const html = FR.rendre(C, null), page = texte(html);
+const rang = (h) => (h.match(/<tr><th scope="row">Skin<\/th>[^]*?<\/tr>/) || [''])[0];
+const row = texte(rang(html)).trim();
+t('the Skin row was found (the probe reads something)', row.length > 200, row);
+t('Skin row: "$1 of TBLOCK", paid in TBLOCK at the hearts\' price', row.startsWith('Skin $1 of TBLOCK Paid in TBLOCK from your wallet: $1 at the price the hearts contract keeps.'), row);
+t('Skin row: 10% to TokenizedBlock, 90% to the holders vault', row.includes(' 10% of the TBLOCK goes to TokenizedBlock, 90% to the holders vault. '), row);
+t('Skin row: resale and auction in TBLOCK, 10% of each sale', row.includes('A resale (fixed price or auction) is in TBLOCK too: the contract takes 10% of each sale for TokenizedBlock; the seller gets the rest.'), row);
+t('Skin row: no USDC, no router, nothing bought on a pool', !/USDC/i.test(row) && !/router/i.test(row) && !/buys TBLOCK/.test(row), row);
+t('Skin row: nothing is burned, earlier skins stay owned, not a play', row.includes('Nothing is burned.') && row.includes('Skins minted earlier stay yours, each on its own contract and market.')
+  && row.endsWith('A skin mint does not count as play for the holders vault.'), row);
+t('Skin row: the cap and the price age', row.includes('the contract never takes more than that amount; a mint is refused while that price is more than 6 hours old.'), row);
+t('the page has no USDC skin row left', !/Skin 1 USDC/.test(page) && !/Skin 10 USDC/.test(page) && (html.match(/<th scope="row">Skin<\/th>/g) || []).length === 1);
+const note = (h) => (h.match(/<p class="note source">[^]*?<\/p>/) || [''])[0];
+t('the Skins link is the TBLOCK skins contract, not the earlier one', note(html).includes('Skins: <a href="https://basescan.org/address/' + LIVE + '"') && !note(html).includes(BLOCKSKINS), note(html));
+t('the vault row and the router risk no longer name skins', page.includes('the TBLOCK their TAM art mints bought') && !page.includes('TAM art and skin mints bought')
+  && page.includes('A router payment can be refused. TAM art payments buy TBLOCK in the same transaction; if the pools moved') && !page.includes('TAM art and skin payments'));
+t('the fee wallet of the record is not on the page', !html.toLowerCase().includes(String(param('feeWallet')).toLowerCase()));
+/* the fees page now imports the record and the vault address: both must be served (absent = 404 = the whole fees page dead) */
+const SERVIS = new Set([...(srv.match(/const SERVIS\s*=\s*\[([\s\S]*?)\];/) || ['', ''])[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+const fraisSrc = lire('frais-risques.js');
+t('what frais-risques.js imports for the TBLOCK skins is served', SERVIS.size > 100 && fraisSrc.includes("from './skins-tblock-deploiement.js';") && fraisSrc.includes("from './economie-v3.js';")
+  && ['frais-risques.js', 'skins-tblock.js', 'skins-tblock-deploiement.js', 'economie-v3.js', 'v3-live.js'].every((f) => SERVIS.has(f)), String(SERVIS.size));
+/* the figures follow their source: false ones must be said */
+const faux = FR.rendre({ ...C, skinsTb: { adresse: FAKE, usdE18: 25n * 10n ** 17n, feeBps: 700n, maxPriceAgeS: 7200, versVault: false } }, null), rowF = texte(rang(faux)).trim();
+t('false figures are said: $2.5, 7% / 93%, 2 hours, the destination not named a vault, the fake link', rowF.startsWith('Skin $2.5 of TBLOCK Paid in TBLOCK from your wallet: $2.5 at')
+  && rowF.includes(' 7% of the TBLOCK goes to TokenizedBlock, 93% to the address fixed in the skins contract. ') && rowF.includes('the contract takes 7% of each sale')
+  && rowF.includes('more than 2 hours old') && !rowF.includes('holders vault. Nothing') && note(faux).includes('/address/' + FAKE + '"'), rowF);
+/* the inert path: the same module with no TBLOCK skins says what it said before */
+const sans = FR.rendre({ ...C, skinsTb: null }, null), rowS = texte(rang(sans)).trim(), pageS = texte(sans);
+t('skinsTb null: the Skin row of before (USDC through the router), its contract link, the sentences of before',
+  rowS.startsWith('Skin 1 USDC Paid through the TBLOCK payment router, like TAM art: 10% (0.10 USDC) stays USDC for TokenizedBlock') && !/paid in TBLOCK/i.test(rowS)
+  && note(sans).includes('/address/' + BLOCKSKINS + '"') && !note(sans).includes(LIVE) && pageS.includes('TAM art and skin payments buy TBLOCK in the same transaction') && pageS.includes('TAM art and skin mints bought'), rowS);
+t('skinsTblockDepuis: null without an address; the record\'s own arguments with one; a record without an argument throws',
+  FR.skinsTblockDepuis(null) === null && FR.skinsTblockDepuis(FAKE).adresse === FAKE && FR.skinsTblockDepuis(FAKE).feeBps === 1000n
+  && FR.skinsTblockDepuis(LIVE, undefined, FAKE).versVault === false && FR.skinsTblockDepuis(LIVE, undefined, param('dest')).versVault === true
+  && (() => { try { FR.skinsTblockDepuis(LIVE, { parametres: SKINS_TBLOCK_DEPLOIEMENT.parametres.filter((p) => p.nom !== 'feeBps') }); return false; } catch (e) { return /feeBps/.test(e.message); } })());
+t('texteSkinFrais refuses a share above 100 % and a price age that is not whole seconds', [{ usdE18: 1n, feeBps: 10001n }, { usdE18: 10n ** 18n, feeBps: 1000n, maxPriceAgeS: 0 }, { usdE18: 0n, feeBps: 1000n }]
+  .every((a) => { try { STB.texteSkinFrais(a); return false; } catch (_) { return true; } }));
+/* what counts as play: v3-live.js is the one source of app.html, holders.html, the claim and lock cards */
+const SUF = 'Skins are paid in TBLOCK and do not count as play.';
+t('PHRASE_JEUX (the one every screen shows) = the vault\'s sentence without "a skin" + the TBLOCK sentence, said once', V3L.PHRASE_JEUX === jeuLive && V3L.PHRASE_JEUX.endsWith(' ' + SUF)
+  && V3L.PHRASE_JEUX.split(SUF).length === 2 && STB.phraseJeuxAvecSkins(V3L.PHRASE_JEUX, true) === V3L.PHRASE_JEUX && STB.SKINS_PAS_UN_JEU === SUF, V3L.PHRASE_JEUX);
+t('the vault\'s own sentence still lists a skin (the probe of the line above)', /\ba skin\b/.test(V3L.PHRASE_JEUX_VAULT));
+t('JEU_UN, JEU_HEBDO, JEUX_COURT: no skin, every other game kept', [V3L.JEU_UN, V3L.JEU_HEBDO, V3L.JEUX_COURT].every((x) => !/skin/i.test(x))
+  && V3L.JEU_UN === 'a heart, a TAM art, a Game of Life Block entry, a roll or a spin' && V3L.JEU_HEBDO === 'a TAM art, a Game of Life Block entry, a roll or a spin'
+  && V3L.JEUX_COURT === 'hearts, TAM art, Game of Life Block, rolls and spins', JSON.stringify([V3L.JEU_UN, V3L.JEU_HEBDO, V3L.JEUX_COURT]));
+t('jeuxSansSkins: only the skin entry leaves, and only when active', STB.jeuxSansSkins(['a heart', 'a skin', 'a roll'], true).join() === 'a heart,a roll'
+  && STB.jeuxSansSkins(['hearts', 'skins'], true).join() === 'hearts' && STB.jeuxSansSkins(['a heart', 'a skin'], false).join() === 'a heart,a skin');
+t('card 9 of the guide still says it once (guide-tour.js adjusts an already adjusted sentence)', g1.app9.split(SUF).length === 2 && g1.misSemaine === V3L.PHRASE_JEUX);
+/* a whole copy of the modules with the switch at null: every list names a skin again, the fees page is the one of before */
+{
+  const dir = mkdtempSync(join(tmpdir(), 'skins-tb-tout-'));
+  try {
+    const ICI = new URL('.', import.meta.url);
+    for (const f of readdirSync(ICI)) if (/\.(js|json)$/.test(f) && !/\.mut/.test(f)) copyFileSync(new URL(f, ICI), join(dir, f));
+    writeFileSync(join(dir, 'skins-tblock.js'), s0);
+    const V0 = await import(pathToFileURL(join(dir, 'v3-live.js')).href), F0 = await import(pathToFileURL(join(dir, 'frais-risques.js')).href);
+    t('null copy: PHRASE_JEUX is the vault\'s sentence, the lists name a skin', V0.PHRASE_JEUX === PHRASE_JEUX && V0.PHRASE_JEUX === V0.PHRASE_JEUX_VAULT
+      && V0.JEU_UN === 'a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin' && V0.JEU_HEBDO === 'a TAM art, a skin, a Game of Life Block entry, a roll or a spin'
+      && V0.JEUX_COURT === 'hearts, TAM art, skins, Game of Life Block, rolls and spins', JSON.stringify([V0.PHRASE_JEUX, V0.JEU_UN, V0.JEU_HEBDO, V0.JEUX_COURT]));
+    const h0 = F0.rendre(F0.CHIFFRES, null);
+    t('null copy: the fees page has no TBLOCK skins figures and is exactly the page with skinsTb null', F0.CHIFFRES.skinsTb === null && h0 === sans && texte(rang(h0)).trim() === rowS);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+/* the holders page line */
+const HL = STB.ligneSkinHolders({ usdE18: 10n ** 18n, feeBps: 1000n, vault: true });
+t('holders line: $1, 10% / 90% to the holders vault, not a play', HL === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps, 10% for TokenizedBlock and 90% for the holders vault; a skin mint does not count as play', HL);
+t('holders line: figures not read are left out; a destination that is not the vault is not named one', STB.ligneSkinHolders() === 'a skin is paid in TBLOCK; a skin mint does not count as play'
+  && STB.ligneSkinHolders({ usdE18: 10n ** 18n }) === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps; a skin mint does not count as play'
+  && STB.ligneSkinHolders({ feeBps: 1000n, vault: false }) === 'a skin is paid in TBLOCK, 10% for TokenizedBlock and 90% for the address fixed in the skins contract; a skin mint does not count as play'
+  && STB.ligneSkinHolders({ usdE18: 0n, feeBps: 20000n }) === 'a skin is paid in TBLOCK; a skin mint does not count as play');
+const hol = lire('holders.html');
+t('holders.html: the line follows the switch, its figures are read on the skins contract, the line of before is kept', hol.includes("import * as STB from './skins-tblock.js';")
+  && hol.includes('R && STB.skinsTblockActif() ?') && hol.includes('STB.ligneSkinHolders(R.skinTb || {})') && hol.includes('tbLit(STB.SEL_TB.MINT_USD_E18), tbLit(STB.SEL_TB.FEE_BPS), tbLit(STB.SEL_TB.DEST)')
+  && hol.includes(": R ? ['🎨', 'TAM art and skins', 'a TAM art mint is ' + usdc(R.prixTam) + ', a skin ' + usdc(R.prixSkin) + ', paid through the TBLOCK payment router: '"));
+/* the help sheet and the holders vault card of app.html: the words of before stay in the page, the TBLOCK ones are set only when SKIN_TB */
+const poser = app.slice(app.indexOf('function skinTbPoserPrix() {'), app.indexOf('async function skinTbLirePrix() {'));
+t('app.html: the sentences of before are still the static text', app.includes('<span class="skinPaieAide">When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders\' vault. Hearts are paid in TBLOCK.</span>')
+  && app.includes('<li>Give it a skin ($1<span class="skinEnTb"></span>), or put it in the Game of Life Block ($2 in TBLOCK).</li>')
+  && app.includes('<span class="skinVaultAide">Every TAM art and skin mint, and the Spin\'s dev share, send the TBLOCK they buy here.</span>'));
+t('app.html: with the switch set they say a skin is paid in TBLOCK (set in skinTbPoserPrix, which returns at once when SKIN_TB is null)', poser.includes('if (!SKIN_TB) return;')
+  && poser.indexOf('if (!SKIN_TB) return;') < poser.indexOf('.skinPaieAide')
+  && poser.includes("'When you pay for TAM art in USDC, most of it buys TBLOCK for the holders\\' vault. Hearts and skins are paid in TBLOCK.'")
+  && poser.includes("querySelectorAll('.skinEnTb')) e.textContent = ' in TBLOCK';")
+  && poser.includes("'Every TAM art mint, and the Spin\\'s dev share, send the TBLOCK they buy here. Skins are paid in TBLOCK: the mint card shows the part that comes here.'"), poser);
+t('app.html: the play sentence of the Game strip and the help list come from v3-live.js (adjusted there)', app.includes("for (const je of document.querySelectorAll('#jeuEligible, .phraseJeux')) je.textContent = PHRASE_JEUX;")
+  && app.includes("for (const je of document.querySelectorAll('.jeuUn')) je.textContent = JEU_UN;"));
+const neufs = [row, HL, STB.ligneSkinHolders(), V3L.PHRASE_JEUX, V3L.JEU_UN, V3L.JEU_HEBDO, V3L.JEUX_COURT, ...quoted(poser)];
+t('the new copy: no "real", no internal words, no fee address', neufs.length > 10 && neufs.every((x) => !INTERDITS.test(String(x)) && !/\breal\b|keeper|R6-1/i.test(String(x)) && !/0x[0-9a-f]{40}/i.test(String(x))),
+  JSON.stringify(neufs.filter((x) => INTERDITS.test(String(x)) || /\breal\b|keeper|R6-1/i.test(String(x)))));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

@@ -195,9 +195,48 @@ export function phrasePaiementSkin(actif = skinsTblockActif()) {
 export function phraseJeuxAvecSkins(phrase, actif = skinsTblockActif()) {
   const p = String(phrase || '');
   if (!actif) return p;
+  /* already adjusted (v3-live.js adjusts its sentence, guide-tour.js adjusts what it imports): said once, never twice */
+  if (p.endsWith(SKINS_PAS_UN_JEU)) return p;
   let sans = p;
   if (sans.includes('a skin, ')) sans = sans.replace('a skin, ', '');
   else if (sans.includes(', a skin or ')) sans = sans.replace(', a skin or ', ' or ');
   else if (sans.includes(' or a skin.')) sans = sans.replace(' or a skin.', '.');
-  return (sans + ' Skins are paid in TBLOCK and do not count as play.').trim();
+  return (sans + ' ' + SKINS_PAS_UN_JEU).trim();
+}
+/** the sentence added to "what counts as play" once the TBLOCK skins are live */
+export const SKINS_PAS_UN_JEU = 'Skins are paid in TBLOCK and do not count as play.';
+/** a list of plays ('a TAM art', 'a skin', … or 'TAM art', 'skins', …) without its skin entry once the TBLOCK skins are live (the
+ *  holders vault does not count a skin minted there: SPEC.md 6). Inactive: the same list. */
+export function jeuxSansSkins(liste, actif = skinsTblockActif()) {
+  const l = Array.from(liste || []);
+  return actif ? l.filter((x) => x !== 'a skin' && x !== 'skins') : l;
+}
+
+/* ── copy (the fees page, the help sheet, holders.html) — the rules of BlockSkinsTB (SPEC.md 1, 3, 4), figures passed by the caller ── */
+const pctBpsTb = (bps) => { const b = BigInt(bps); if (b < 0n || b > 10000n) throw new Error('a share is 0 to 100 %'); return (b % 100n === 0n ? (b / 100n).toString() : (Number(b) / 100).toString()) + '%'; };
+/** the price cell of a skin mint: "$1 of TBLOCK" (usdE18 = MINT_USD_E18 of the contract) */
+export function prixSkinFrais(usdE18) { return '$' + usdTexteE18(usdE18) + ' of TBLOCK'; }
+/** the skin half of the "TAM art and skins" line of holders.html. usdE18 = MINT_USD_E18() and feeBps = FEE_BPS() READ on the skins
+ *  contract by the page (null = not read: that figure is left out, never guessed); vault = its DEST() read is the holders vault. */
+export function ligneSkinHolders({ usdE18 = null, feeBps = null, vault = false } = {}) {
+  let usd = null, f = null;
+  try { if (usdE18 !== null && usdE18 !== undefined) usd = usdTexteE18(usdE18); } catch (_) { usd = null; }
+  try { if (feeBps !== null && feeBps !== undefined) { f = BigInt(feeBps); pctBpsTb(f); } } catch (_) { f = null; }
+  return 'a skin is paid in TBLOCK' + (usd ? ': $' + usd + ' at the price the hearts contract keeps' : '')
+    + (f !== null ? ', ' + pctBpsTb(f) + ' for TokenizedBlock and ' + pctBpsTb(10000n - f) + ' for ' + (vault ? 'the holders vault' : 'the address fixed in the skins contract') : '')
+    + '; a skin mint does not count as play';
+}
+/** how a skin mint and a skin sale are paid on the TBLOCK skins, for the fees page. feeBps = FEE_BPS of the contract (the same share
+ *  of a mint and of a sale); `vault` = true when the contract's destination is the holders vault (else it is not named as such);
+ *  maxPriceAgeS = MAX_PRICE_AGE. No other currency, nothing is burned, nothing is bought on a pool. */
+export function texteSkinFrais({ usdE18, feeBps, vault = true, maxPriceAgeS = null }) {
+  const f = BigInt(feeBps), usd = '$' + usdTexteE18(usdE18);
+  const age = maxPriceAgeS === null || maxPriceAgeS === undefined ? null : Number(maxPriceAgeS);
+  if (age !== null && !(Number.isSafeInteger(age) && age > 0)) throw new Error('the price age is whole seconds above zero');
+  const ageTxt = age === null ? '' : age % 3600 === 0 ? (age / 3600) + ' hour' + (age === 3600 ? '' : 's') : age + ' seconds';
+  return 'Paid in TBLOCK from your wallet: ' + usd + ' at the price the hearts contract keeps. The app shows the TBLOCK amount before you sign, and the contract never takes more than that amount'
+    + (ageTxt ? '; a mint is refused while that price is more than ' + ageTxt + ' old' : '') + '. '
+    + pctBpsTb(f) + ' of the TBLOCK goes to TokenizedBlock, ' + pctBpsTb(10000n - f) + ' to ' + (vault ? 'the holders vault' : 'the address fixed in the skins contract') + '. Nothing is burned. '
+    + 'A resale (fixed price or auction) is in TBLOCK too: the contract takes ' + pctBpsTb(f) + ' of each sale for TokenizedBlock; the seller gets the rest. '
+    + 'Skins minted earlier stay yours, each on its own contract and market. A skin mint does not count as play for the holders vault.';
 }

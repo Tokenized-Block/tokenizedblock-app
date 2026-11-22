@@ -22,8 +22,17 @@ export const LIQ_MIN_USD = RULES_FANTOME.liqMinCible;
  *   aside (`aConvertir`, kept by the page) and converted to TBLOCK first, within the same limits; TBLOCK is held, never sold in v1, and
  *   goes back to the owner on Withdraw. */
 export const PART_GAIN_TBLOCK = 0.5;
+/* 2026-11-22 — the agent's own EXIT rule (Phil: "still no sale"). Measured that day on this module (400 hours each): a held stock up
+ *   20 % was sold 400/400 hours while it was buyable and 0/400 when the Market could not buy it that hour (prices came only from the
+ *   buy targets, and a sell outside `stocks` was refused); up 5 % or down 8 %: 0/400 (the ghost rule is +15 % / -10 %); live, the 11
+ *   buyable stocks had moved at most 4.07 % in 24 h. So: a held token WITH a recorded cost goes back to USDC when it is up
+ *   takeGainPct, down cutLossPct, or held maxHoldHours — priced from ALL the market rows, whether or not it is buyable this hour.
+ *   Pure and replayable (no randomness, no clock: `tick` and `depuis` are inputs). These three numbers are a PROPOSAL the owner tunes:
+ *   whether they earn money was not measured. */
+export const AGENT_EXIT = Object.freeze({ takeGainPct: 3, cutLossPct: -3, maxHoldHours: 24 });
+const signe = (pct) => { const f = pct.toFixed(1); return (Number(f) < 0 ? '' : '+') + (Number(f) === 0 ? '0.0' : f) + ' %'; };
 export function ordreAgent(etat) {
-  const { tick, lignes, bloc, stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, tblock = null, aConvertir = 0 } = etat || {};
+  const { tick, lignes, bloc, stocks, tenues = {}, couts = {}, depuis = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, tblock = null, aConvertir = 0 } = etat || {};
   const b = String(bloc || '').toLowerCase();
   /* the auto-stop comes first: a loss beyond the user's % stops everything until a human presses Start again
    *   (a value that cannot be priced — `valeur` not finite — is no verdict: verdictPerte returns null, nothing stops, nothing is said) */
@@ -35,6 +44,22 @@ export function ordreAgent(etat) {
     if (m >= 1 && mayTrade(jour, today, Number(caps.tradesParJour) || 0) && mayBuyVolume(jour, maintenant, m, Number(caps.volume24h) || 0)) {
       return { ordre: { side: 'buy', token: String(tblock).toLowerCase(), usdc: Math.floor(m * 100) / 100, tblock: true }, decision: { action: 'buy', raison: 'turns half of its gains into TBLOCK' }, pourquoi: 'turns half of its gains into TBLOCK ($' + m.toFixed(2) + ')' };
     }
+  }
+  /* the exit rule, before the brain: the lowest address first (a fixed order: replayable). No recorded cost: never judged (M3). No
+   *   price in the market rows: skipped (no invented price). The page still routes the sell through the plan, fly-guard and its own
+   *   checks: a pool that pays too little is not signed. */
+  const prixTous = {};
+  for (const l of lignes || []) if (l && Number(l.prix) > 0) prixTous[String(l.adr).toLowerCase()] = Number(l.prix);
+  for (const a of Object.keys(tenues || {}).sort()) {
+    const q = Number(tenues[a]), c = Number((couts || {})[a]), px = prixTous[a];
+    if (!(q > 0) || !(c > 0) || !(px > 0)) continue;
+    const pct = (px * q / c - 1) * 100, tenu = Number.isInteger((depuis || {})[a]) ? tick - depuis[a] : null;
+    const raison = pct >= AGENT_EXIT.takeGainPct ? 'takes its gain (' + signe(pct) + ')'
+      : pct <= AGENT_EXIT.cutLossPct ? 'cuts its loss (' + signe(pct) + ')'
+      : tenu !== null && tenu >= AGENT_EXIT.maxHoldHours ? 'held ' + tenu + ' hours: back to USDC (' + signe(pct) + ')' : null;
+    if (!raison) continue;
+    if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision: { action: 'sell', cible: a, raison }, pourquoi: 'your trades-per-day limit is reached' };
+    return { ordre: { side: 'sell', token: a, qte: q }, decision: { action: 'sell', cible: a, qte: q, raison }, pourquoi: raison };
   }
   /* the brain's decision, on a ledger that mirrors the real wallet (cash = its USDC; positions = the stocks it holds, at what it PAID)
    *   security review 2026-11-22 M3: the cost was rebuilt at TODAY's price, so its take-gain / cut-loss rule (+15 % / -10 %) could never

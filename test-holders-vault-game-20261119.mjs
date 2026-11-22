@@ -40,7 +40,12 @@ ok(ligneM.length === 2 && ligneM[1] === '' && /for \(const je of document\.query
   'the skin line is empty in the HTML and filled from PHRASE_JEUX (one source)');
 const V3L = await import(pathToFileURL(path.join(ICI, 'v3-live.js')).href);
 const ligne = V3L.PHRASE_JEUX;
-ok(V3L.V3_LIVE ? /Game of Life Block/.test(ligne) && /skin/.test(ligne) : /a heart or a TAM art counts/.test(ligne), 'the sentence matches the switch (before: hearts + TAM art; after: every game, Game of Life Block included)');
+/* 2026-11-22: skins are paid in TBLOCK on a contract the holders vault does not list (skins-tblock.js). While that switch is null the
+ *   sentence is the vault's own (PHRASE_JEUX_VAULT, "a skin" in the list); once set, "a skin" leaves the list and the sentence says why. */
+const STBm = await import(pathToFileURL(path.join(ICI, 'skins-tblock.js')).href);
+ok(V3L.V3_LIVE ? /Game of Life Block/.test(ligne) && /\ba skin\b/.test(V3L.PHRASE_JEUX_VAULT)
+  && (STBm.skinsTblockActif() ? !/\ba skin\b/.test(ligne) && ligne === STBm.phraseJeuxAvecSkins(V3L.PHRASE_JEUX_VAULT, true) && ligne.endsWith(' Skins are paid in TBLOCK and do not count as play.') : ligne === V3L.PHRASE_JEUX_VAULT)
+  : /a heart or a TAM art counts/.test(ligne), 'the sentence matches the switches (before: hearts + TAM art; after: every game, Game of Life Block included; a skin only while skins are not paid in TBLOCK)');
 ok(!/December|\b20\d\d\b/.test(ligne), 'no date in the sentence (Phil 2026-11-19)');
 ok(!/deployed|today's ticket|entr(y|ies)|\bV\d/i.test(ligne.replace('Game of Life Block entry', '')), 'no version tag, no tickets, no "deployed"');
 const iSkin = app.indexOf('id="jourSkin"'), iLigne = app.indexOf('id="jourSkinVault"'), iCarteFin = app.indexOf('<div class="carte" id="brainJeuCarte">');

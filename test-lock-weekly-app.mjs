@@ -56,8 +56,11 @@ t('tam: minHold unread as 0 -> nothing', A.marquageApresMintTam({ ...tam, minHol
 t('tam: the week rules still apply (already marked)', A.marquageApresMintTam({ ...tam, marque: true }) === null);
 t('tam: the week rules still apply (last 10 minutes)', A.marquageApresMintTam({ ...tam, maintenantS: 10_000n - 599n }) === null);
 /* 2026-11-19 (V3 live): Wk reads V3's play: a TAM art, a skin, a Game of Life Block entry count; a heart does not (V2's) */
-t('the copy says what counts for Wk (V3: TAM art, skin, Life entry), never a heart', A.COEUR_COMPTE_HEBDO === false && /TAM art, a skin or a Game of Life Block entry/.test(A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte)
-  && !/heart/.test(A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte));
+/* 2026-11-22: the sentence is v3-live.js JEU_HEBDO. Rolls and spins joined it on 2026-11-20 (this assertion still quoted the three-game
+ *   list of the day before); a skin left it today: skins are paid in TBLOCK on a contract the vault does not list (skins-tblock.js). */
+t('the copy says what counts for Wk (TAM art, Life entry, roll, spin), never a heart, no skin once skins are paid in TBLOCK', A.COEUR_COMPTE_HEBDO === false
+  && A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte === 'not played yet: a TAM art, a Game of Life Block entry, a roll or a spin'
+  && !/heart|skin/.test(A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte), A.etatSemaine({ poids: 1n, joue: false, marque: false }).texte);
 /* closeWeeklyCall + semainesAFermer: closeEpoch(e) once epochEnd(e) + 1 day passed, weeks in order */
 t('closeEpoch(7)', A.closeWeeklyCall(7).data === '0x' + A.SEL.closeEpoch + '7'.padStart(64, '0') && A.closeWeeklyCall(7).to === A.WEEKLY);
 const fins = [1000n, 1000n + 604800n, 1000n + 2n * 604800n];

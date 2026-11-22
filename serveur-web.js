@@ -221,6 +221,9 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 /* 2026-11-22: the 24/7 agent (AgentVault). AGENT_VAULT_FACTORY null = nothing below is created: no index, no keeper, no route. */
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
 import { creerIndexAgentVault, creerKeeperAgentVault, lirePourPage as lireAgentVaultPourPage } from './keeper-agentvault.js';
+/* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
+ *   what this server reads on chain for it. Pure module; the wiring (file, timer, routes) is below, beside the fly's. */
+import { createAgentRegistry } from './agent-registry.js';
 /* 2026-10-18 : TicketPot LIVE (0xf986…1df1, bloc 52 776 705) — la fiche notee, et la lecture PURE du jour (lireJour : aucune cle requise) */
 import { TICKETPOT_DEPLOIEMENT } from './ticketpot-deploiement.js';
 /* 2026-10-27 : le SECOND TicketPot, qui paie en UNIT (18 decimales ; meme contrat, son propre verifyingContract), note par noter-deploiement */
@@ -3448,6 +3451,68 @@ async function fenetreMouche() {
 const TBLOCK_AGENT = String(TB_POOL.currency1).toLowerCase();
 const jetonAgent = (a) => !!POOLS_ACTIONS_AERODROME.get(a) || a === TBLOCK_AGENT || RE_B20_AGENT.test(String(a));
 const GARDE_MOUCHE = createRelayGuard({ usdc: USDC_BASE, isStock: jetonAgent, transferSelector: selecteurSrv('transfer(address,uint256)') });
+/* 2026-11-22 (Phil: "Autonomous dashboard ... all the agents that run, each on its block"): the public list of agents (agent-registry.js).
+ *   An agent's browser posts a text signed by the AGENT key (a personal message: it moves nothing); this server checks the signature, then
+ *   reads the chain itself for the trades and balances it shows. Stored: the agent's address, its block, what it reports, what was read.
+ *   NEVER stored: the wallet that funded it (not even sent), the visitor's IP (rate maps in memory only). Kept on the volume like the
+ *   shared fly's memory (.tmp then rename); without a volume, or in test mode, the API says persisted:false. */
+const REGISTRE_AGENTS = createAgentRegistry({ isStock: (a) => !!POOLS_ACTIONS_AERODROME.get(a), isBlock: (a) => RE_B20_AGENT.test(a), tblock: TBLOCK_AGENT, tokenOk: jetonAgent });
+const FICHIER_AGENTS_REGISTRE = !ESSAI_SRV.actif && (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'agents-registry.json') : null;
+const AGENTS_ETAT = { saveError: null, restored: false, saved: 0, enVol: false, workErrors: 0, memo: { a: 0, corps: null }, marche: { sur: null, prix: new Map(), noms: new Map() } };
+if (FICHIER_AGENTS_REGISTRE) { try { if (existsSync(FICHIER_AGENTS_REGISTRE)) AGENTS_ETAT.restored = REGISTRE_AGENTS.restaurer(JSON.parse(readFileSync(FICHIER_AGENTS_REGISTRE, 'utf8'))); } catch { /* unreadable: starts empty, agents come back with their next signed message */ } }
+AGENTS_ETAT.saved = REGISTRE_AGENTS.version();
+function sauverRegistreAgents() {
+  if (!FICHIER_AGENTS_REGISTRE || REGISTRE_AGENTS.version() === AGENTS_ETAT.saved) return;
+  try {
+    const v = REGISTRE_AGENTS.version();
+    writeFileSync(FICHIER_AGENTS_REGISTRE + '.tmp', JSON.stringify(REGISTRE_AGENTS.exporter())); renameSync(FICHIER_AGENTS_REGISTRE + '.tmp', FICHIER_AGENTS_REGISTRE);
+    AGENTS_ETAT.saved = v; AGENTS_ETAT.saveError = null;
+  } catch (e) { AGENTS_ETAT.saveError = String((e && e.message) || e).slice(0, 120); }
+}
+/* prices and names from the Market this server already cached (no read here): address -> USD, address -> { sym, name }. Parsed once per
+ *   Market body. TBLOCK: the Market's row when it has one, else the cached holder-access price when it is fresh; else unpriced (null). */
+function marcheAgents() {
+  const m = AGENTS_ETAT.marche;
+  if (m.sur !== trCache.corps) {
+    const prix = new Map(), noms = new Map();
+    for (const [adr, t] of POOLS_ACTIONS_AERODROME.entries()) if (t && typeof t.symbole === 'string') noms.set(String(adr).toLowerCase(), { sym: t.symbole, name: null });
+    try {
+      const t = trCache.corps ? JSON.parse(trCache.corps) : null;
+      for (const l of (t && Array.isArray(t.lignes) ? t.lignes : [])) {
+        const adr = String((l && l.adr) || '').toLowerCase();
+        if (!/^0x[0-9a-f]{40}$/.test(adr)) continue;
+        if (Number.isFinite(l.prixUsd) && l.prixUsd > 0) prix.set(adr, l.prixUsd);
+        if (typeof l.sym === 'string' && l.sym) noms.set(adr, { sym: l.sym.slice(0, 24), name: typeof l.nom === 'string' ? l.nom.slice(0, 80) : null });
+      }
+    } catch { /* no Market read: nothing is priced, and every value says so (null) */ }
+    m.sur = trCache.corps; m.prix = prix; m.noms = noms;
+  }
+  const tb = TB_HOLD.prices && TB_HOLD.prices.now && Number.isFinite(TB_HOLD.prices.now.usd) && Date.now() - TB_HOLD.at < 3600000 ? TB_HOLD.prices.now.usd : null;
+  return { prices: (a) => (m.prix.has(a) ? m.prix.get(a) : a === TBLOCK_AGENT ? tb : null), names: (a) => m.noms.get(a) || null };
+}
+/* every 30 s, one run at a time, bounded inside the module (4 trades checked, 3 wallets read per run). eth_call goes to the rails reader,
+ *   the rest (transaction, receipt, ETH balance) to the general one, as compteMouche does. Off in test mode. */
+async function travaillerRegistreAgents() {
+  if (AGENTS_ETAT.enVol) return;
+  AGENTS_ETAT.enVol = true;
+  try { await REGISTRE_AGENTS.work({ rpc: (methode, params) => (methode === 'eth_call' ? rpcRails(methode, params) : rpcServeur(methode, params)), prices: marcheAgents().prices, now: Date.now() }); }
+  catch { AGENTS_ETAT.workErrors += 1; }
+  finally { AGENTS_ETAT.enVol = false; }
+}
+if (!ESSAI_SRV.actif) {
+  setInterval(() => { void travaillerRegistreAgents(); }, 30000).unref?.();
+  setInterval(sauverRegistreAgents, 60000).unref?.();
+}
+/* its own per-IP, per-minute budget (the fly's is not touched) */
+const AGENTS_BUDGET = { minute: -1, parIp: new Map() }, AGENTS_LIMITES = { list: 60, one: 60 };
+function budgetAgents(req, route) {
+  const m = Math.floor(Date.now() / 60000);
+  if (AGENTS_BUDGET.minute !== m) { AGENTS_BUDGET.minute = m; AGENTS_BUDGET.parIp.clear(); }
+  const k = ipClient(req) + '|' + route, n = (AGENTS_BUDGET.parIp.get(k) || 0) + 1;
+  if (n > AGENTS_LIMITES[route]) return false;
+  AGENTS_BUDGET.parIp.set(k, n); return true;
+}
 /* per IP and per minute, for each fly route */
 const FLY_BUDGET = { minute: -1, parIp: new Map() }, FLY_LIMITES = { account: 60, estimate: 30, relay: 12, receipt: 60, gas: 20, hold: 20 };
 function budgetMouche(req, route) {
@@ -6865,6 +6930,8 @@ const SERVIS = [
   'agent.html', 'agent-page.js', 'agent-bloc.js',
   /* 2026-11-22: the 24/7 agent's page half (imported by agent-page.js only when AGENT_VAULT_FACTORY is set; the record says null) */
   'agent-vault.js', 'agent-vault-deploiement.js', 'agent-vault-page.js',
+  /* 2026-11-22: the agents of this browser (read without their key), the signed message an agent posts, and the public Autonomous dashboard */
+  'agents-local.js', 'agent-heartbeat.js', 'autonomous-dashboard.html', 'autonomous-dashboard.js',
   /* game391: why the fly has not traded, computed from the numbers its buy rule reads (imported by fly-brain.js) */
   'fly-pourquoi.js',
   'fly-hold.js',
@@ -7194,6 +7261,12 @@ for (const page of ['/fly-brain.html', '/agent.html']) {
   const im = fb && /<script type="importmap">([\s\S]*?)<\/script>/.exec(fb.corps.toString('utf8'));
   if (fb) fb.csp = "default-src 'self'; script-src 'self'" + (im ? " 'sha256-" + createHash('sha256').update(im[1], 'utf8').digest('base64') + "'" : '')
     + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+}
+/* 2026-11-22: the Autonomous dashboard shares the origin whose storage holds agent keys: scripts only from this site, NO inline script
+ *   at all (no import map hash), no frames, network only to this site */
+{
+  const ad = cache.get('/autonomous-dashboard.html');
+  if (ad) ad.csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 }
 
 /** Le build du fichier SERVI, lu dans son `data-build` — jamais une constante tapee a cote. */
@@ -8444,6 +8517,41 @@ function traiterRequete(req, res) {
   }
   /* 2026-11-08 (human-brain branch): THE AUTONOMOUS FLY (CLAUDE.md exception, Phil 2026-11-08). Its key is in the user's browser; these
    *   routes read for it and relay what it signed, through the guard of fly-relay.js. The server holds no key and signs nothing. */
+  /* 2026-11-22: the public list of block agents (agent-registry.js). POST = a text signed by the agent key (verified there); the two GETs
+   *   are public reads. Nothing here signs or sends anything; the caller's IP is used for the budgets only and is never stored. */
+  if (chemin === '/api/agents/heartbeat' || chemin === '/api/agents' || chemin.startsWith('/api/agents/agent/')) {
+    const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
+    const persisted = !!FICHIER_AGENTS_REGISTRE && !AGENTS_ETAT.saveError;
+    if (chemin === '/api/agents/heartbeat') {
+      if (req.method !== 'POST') { send(405, { ok: false, why: 'POST only' }); return; }
+      /* lireCorpsMouche cuts the connection on a body over the cap, so its "too large" never reaches the sender: a body announced over
+       *   the cap is answered 413 here, before anything is read (an unannounced one is still cut at the cap by lireCorpsMouche) */
+      if (Number(req.headers['content-length']) > 16 * 1024) { res.once('finish', () => req.destroy()); send(413, { ok: false, why: 'request too large' }); return; }
+      lireCorpsMouche(req, 16 * 1024).then((b) => {
+        if (!b || typeof b !== 'object' || Array.isArray(b)) { send(400, { ok: false, why: 'body: { payload, signature } expected' }); return; }
+        const r = REGISTRE_AGENTS.accept({ payload: b.payload, signature: b.signature, ip: ipClient(req), now: Date.now() });
+        if (r.status === 200) AGENTS_ETAT.memo.a = 0; /* the next list shows it */
+        send(r.status, r.body);
+      }).catch((e) => { const trop = /request too large/.test(String(e && e.message)); send(trop ? 413 : 400, { ok: false, why: trop ? 'request too large' : 'JSON body expected' }); });
+      return;
+    }
+    if (req.method !== 'GET') { send(405, { ok: false, why: 'GET only' }); return; }
+    if (chemin === '/api/agents') {
+      if (!budgetAgents(req, 'list')) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute', retryAfter: 60 }); return; }
+      const now = Date.now(), memo = AGENTS_ETAT.memo;
+      if (!memo.corps || now - memo.a >= 5000) { const m = marcheAgents(); memo.corps = REGISTRE_AGENTS.snapshot({ names: m.names, prices: m.prices, now }); memo.a = now; }
+      const { ok, at, ...reste } = memo.corps;
+      send(200, { ok, at, persisted, ...reste });
+      return;
+    }
+    const adr = chemin.slice('/api/agents/agent/'.length).toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(adr)) { send(400, { ok: false, why: 'usage: /api/agents/agent/<address>' }); return; }
+    if (!budgetAgents(req, 'one')) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute', retryAfter: 60 }); return; }
+    const m = marcheAgents(), a = REGISTRE_AGENTS.agent(adr, { names: m.names, prices: m.prices, now: Date.now() });
+    if (!a) { send(404, { ok: false, why: 'not registered' }); return; }
+    send(200, { ok: true, agent: a });
+    return;
+  }
   if (chemin.startsWith('/api/fly/account/') || chemin === '/api/fly/estimate' || chemin === '/api/fly/relay' || chemin.startsWith('/api/fly/receipt/')) {
     const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
     const route = chemin.startsWith('/api/fly/account/') ? 'account' : chemin.startsWith('/api/fly/receipt/') ? 'receipt' : chemin === '/api/fly/estimate' ? 'estimate' : 'relay';

@@ -1740,6 +1740,26 @@ button.mienTuile:hover{border-color:var(--accent)}
 .rgChiffres{flex:none;display:flex;flex-direction:column;align-items:flex-end}.rgCoeurs{font-size:1.15em;font-weight:800}.rgBrule{font-size:.72em;opacity:.7}
 .rgOuvrir{flex:none;min-height:44px}
 .lkPuce.on{border-color:var(--accent);background:rgba(var(--accentRgb,90,140,255),.18);font-weight:700}
+/* 2026-11-22: Wallet > Autonomous — the fifth Wallet section, hidden unless chosen (its own rule, placed here: two tests read the
+ *   game357 rules above inside a fixed window of characters), then one row per agent of this browser (painted by peindreAutoWallet) */
+#v-wallet:not([data-w="auto"]) #wAutoCarte{display:none!important}
+.waAgent{border:1px solid var(--ligne);border-radius:var(--rs);padding:12px 14px;margin:10px 0 0;min-width:0}
+.waTete{display:flex;align-items:center;gap:10px;min-width:0}
+.waFace{flex:none;width:40px;height:44px;border-radius:10px;border:1px solid var(--ligne);display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
+.waFace img{width:100%;height:100%;object-fit:contain}
+.waNom{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
+.waPill{flex:none;max-width:60%;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid var(--ligne);color:var(--doux)}
+.waPill.on{border-color:var(--accent);color:var(--accent)}
+.waAdr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0 0;font-size:12.5px}
+.waAdr code{user-select:all;-webkit-user-select:all;word-break:break-all;font-size:12px}
+.waAdr button{min-height:32px;padding:4px 12px}
+.waGrille{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;margin:10px 0 0}
+.waGrille>div{min-width:0}
+.waGrille small{display:block;color:var(--doux);font-size:11.5px}
+.waGrille b{display:block;overflow-wrap:anywhere}
+.waAgent .note{margin:8px 0 0}
+.waBtns,.waPied{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.waBtns .bouton,.waPied .bouton{flex:1 1 200px;display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center;text-decoration:none}
 /* lot 378 task 6 (Phil 2026-11-12): the Holders cards drawn (holders-vue.js) — the page's tokens only, flat fills, two radii */
 .hvBloc{margin:10px 0;padding:12px 14px;border:1px solid var(--ligne);border-radius:var(--rs);background:rgb(var(--accentRgb) / .04)}
 .hvK{color:var(--doux);font-size:12.5px;font-weight:600}
@@ -3453,13 +3473,13 @@ details[open] > summary::before{transform:rotate(90deg)}
     </details>
 
     <details class="carte lPli" id="lNouveau"><summary class="titre">After your first block</summary>
-      <p class="sous"><b>1. TBLOCK in one minute.</b> TBLOCK is this app's token on Base. When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders' vault. Hearts are paid in TBLOCK. If you lock at least $15 of TBLOCK and play during the week (<span class="jeuUn"></span>), you can claim a share of the holders' vault after the week closes. You hold the risk of the TBLOCK price.</p>
+      <p class="sous"><b>1. TBLOCK in one minute.</b> TBLOCK is this app's token on Base. <span class="skinPaieAide">When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders' vault. Hearts are paid in TBLOCK.</span> If you lock at least $15 of TBLOCK and play during the week (<span class="jeuUn"></span>), you can claim a share of the holders' vault after the week closes. You hold the risk of the TBLOCK price.</p>
       <p class="sous"><b>2. You just created a block — now what?</b></p>
       <ul class="pmLignes">
         <li>It is live: find it on the Map, and its page shows its price and trades.</li>
         <li>Share its link so people can find it and trade it.</li>
         <li>Open its control panel: its brain proposes moves, and nothing happens until your wallet signs.</li>
-        <li>Give it a skin ($1), or put it in the Game of Life Block ($2 in TBLOCK).</li>
+        <li>Give it a skin ($1<span class="skinEnTb"></span>), or put it in the Game of Life Block ($2 in TBLOCK).</li>
         <li>Hearts from other players push it up the ranking.</li>
       </ul>
       <p class="sous"><b>3. Game of Life Block.</b> A live game played on Base blocks: every block is a colony, and buys of its token make it grow. A season lasts 108,000 Base blocks (about 6 hours).</p>
@@ -3610,6 +3630,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <button type="button" class="lkPuce" data-w="actifs" aria-pressed="false" hidden>Assets</button>
       <button type="button" class="lkPuce" data-w="fiat" aria-pressed="false">Cash in</button>
       <button type="button" class="lkPuce" data-w="bank" aria-pressed="false">Bank</button>
+      <button type="button" class="lkPuce" data-w="auto" aria-pressed="false">Autonomous</button>
     </div>
 
     <!-- COMMUNITY VAULT (Phil 2026-11-10): what the holders economy holds and what this wallet can claim. 2026-11-12: the live vault
@@ -3667,7 +3688,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <p class="note" id="wRangRegle"></p>
       </div>
       <!-- game356 (Grok's Wallet card plan): how the vault works, folded; the hold amounts are READ from the frozen deploy data -->
-      <div class="wCoeurs" id="wVaultHow"><p class="sous">TBLOCK set aside for the players. Each week it pays them back part of what they put in — hearts ♥ and TAM art — never more than they put in. Every TAM art and skin mint, and the Spin's dev share, send the TBLOCK they buy here.</p><div class="note" id="wVaultComment"></div></div>
+      <div class="wCoeurs" id="wVaultHow"><p class="sous">TBLOCK set aside for the players. Each week it pays them back part of what they put in — hearts ♥ and TAM art — never more than they put in. <span class="skinVaultAide">Every TAM art and skin mint, and the Spin's dev share, send the TBLOCK they buy here.</span></p><div class="note" id="wVaultComment"></div></div>
       <!-- game386 (Phil 2026-11-12: "a page that sticks to claim and details"): the claims of this wallet, week by week and month by month, and
            the rules in words, on claim.html; the block contest keeps its own link (Create, fees and why TBLOCK) -->
       <a class="bouton sec" href="/claim.html" style="display:inline-block;margin-top:8px">Claim and details</a>
@@ -3775,6 +3796,20 @@ details[open] > summary::before{transform:rotate(90deg)}
       <button type="button" class="bouton" id="tbOuvrirBank">Open the Bank</button>
     </div>
 
+    <!-- 2026-11-22 (owner: one agent per block, all of them in one place): Wallet > Autonomous. One row per trading agent kept in THIS
+         browser, painted by peindreAutoWallet from agents-local.js listLocalAgents (it never returns an agent's key). Nothing is signed or
+         sent from this card: Stop and Withdraw stay on the agent's own page, where its key lives. -->
+    <div class="carte" id="wAutoCarte" style="margin-top:14px">
+      <p class="titre">Autonomous</p>
+      <p class="note" style="margin:0">Your trading agents in this browser, one per block. Each has its own wallet and trades within your limits while its page is open.</p>
+      <div id="wAutoListe"></div>
+      <p class="note" id="wAutoNote" style="margin:8px 0 0"></p>
+      <div class="waPied">
+        <a class="bouton sec" href="/agent.html" target="_blank" rel="noopener">Start an agent on another block</a>
+        <a class="bouton sec" href="/autonomous-dashboard.html" target="_blank" rel="noopener">Autonomous dashboard</a>
+      </div>
+    </div>
+
     <!-- ⛔⛔ DECISION GARDEE ICI, RETIREE DE L ECRAN (Phil, 2026-09-11 : « le user ne doit pas voir
          ca »). C etait une note de conception, pas une information pour l utilisateur.
          La decision elle-meme TIENT : un wallet par block, detenant des fonds, pilote par un agent
@@ -3837,9 +3872,10 @@ details[open] > summary::before{transform:rotate(90deg)}
          trending list; copy says "coming soon" for trading with money (the vault contract is not signed yet), and never "real money". -->
     <div class="carte" id="fantomeCarte">
       <p class="titre">Autonomous blocks · ghost mode</p>
-      <p class="sous" id="fantomeSous">Every block is an agent. Each hour its brain makes one public decision — buy, sell, wait, send, lend, borrow, pay another block for its signal (x402), give a heart, roll, enter or revive its colony in Game of Life — with a virtual treasury fed by its trading fees (0.03% of its volume). Anyone can replay every decision. Blocks trading with money: coming soon.</p>
+      <p class="sous" id="fantomeSous">Every block is an agent. Each hour its brain makes one public decision — buy, sell, wait, send, lend, borrow, pay another block for its signal (x402), give a heart, roll, enter or revive its colony in Game of Life — with a virtual treasury fed by its trading fees (0.03% of its volume). Anyone can replay every decision. The ledgers below are virtual; an agent you fund trades from its own wallet, on its own page.</p>
       <div id="fantomeListe" aria-live="polite"><p class="note">Reading the ghost ledgers…</p></div>
       <p class="note" id="fantomeNote" style="margin:8px 0 0"></p>
+      <p class="note" style="margin:8px 0 0"><a href="/autonomous-dashboard.html" target="_blank" rel="noopener">Autonomous dashboard</a>: the agents that trade from their own wallet, block by block.</p>
     </div>
 
     <!-- ⛔ PHIL (2026-09-20) : « affiche les vraies stats ». Des NOMBRES D ACTES faits dans cette app,
@@ -3968,7 +4004,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game625" hidden>Build <code>20261109-game625</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game626" hidden>Build <code>20261109-game626</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -8041,6 +8077,10 @@ function skinTbPoserPrix() {
   const t = skinPrixTexte();
   for (const e of document.querySelectorAll('.skinPrix')) e.textContent = t;
   for (const e of document.querySelectorAll('.skinAchete')) e.textContent = '— paid in TBLOCK —';
+  /* 2026-11-22: the help sheet and the holders vault card said a skin is paid in USDC and buys TBLOCK; a skin is now paid in TBLOCK */
+  for (const e of document.querySelectorAll('.skinPaieAide')) e.textContent = 'When you pay for TAM art in USDC, most of it buys TBLOCK for the holders\' vault. Hearts and skins are paid in TBLOCK.';
+  for (const e of document.querySelectorAll('.skinEnTb')) e.textContent = ' in TBLOCK';
+  for (const e of document.querySelectorAll('.skinVaultAide')) e.textContent = 'Every TAM art mint, and the Spin\'s dev share, send the TBLOCK they buy here. Skins are paid in TBLOCK: the mint card shows the part that comes here.';
 }
 async function skinTbLirePrix() {
   if (!SKIN_TB) return;
@@ -29952,7 +29992,7 @@ const ETAPES = [
   { t: 'Brain — what a block feels', ic: 9,
     d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders. Open its control panel to talk to it and trade; switch S.I on and it proposes trades inside your limits — it never signs: you do.' },
   { t: 'Wallet — the holders vault, cash in, the bank', ic: 2,
-    d: 'Holders: lock TBLOCK, see your play this week and claim from the holders vault when a week closes. Cash in: fund your wallet with a card through Coinbase. Bank: lend or borrow on Morpho. Every action opens your own wallet: you check it, you sign.' },
+    d: 'Holders: lock TBLOCK, see your play this week and claim from the holders vault when a week closes. Cash in: fund your wallet with a card through Coinbase. Bank: lend or borrow on Morpho. Every action opens your own wallet: you check it, you sign. Autonomous: the trading agents you started in this browser; each trades from its own wallet, within your limits.' },
   { t: 'Feed — what just happened', ic: 4,
     d: 'Everything happening to blocks on Base, read live from the chain: births, buys, sales, sends and messages — and what each brain notices.' },
   { t: 'Blocks — the biggest, by stage', ic: 8,
@@ -35029,6 +35069,157 @@ function brancherSeg(seg, hote, cle) {
 brancherSeg($('#wSeg'), $('#v-wallet'), 'w');
 brancherSeg($('#wVaultSeg'), $('#wVault'), 'v');
 brancherSeg($('#wRangSeg'), $('#wRang'), 'r'); /* ranking v2: This week / All time */
+
+/* ── Wallet > Autonomous: begin ──────────────────────────────────────────────────────────────────────────────────────────────────────
+ * 2026-11-22 (owner: one agent per block, several per user, all listed in the Wallet). One row per trading agent kept in THIS browser.
+ *   - The list comes from agents-local.js listLocalAgents(localStorage): that module strips each agent's key, and this card never reads
+ *     an agent's saved record itself, never writes one, never signs, never sends. Stop and Withdraw stay on the agent's own page.
+ *   - Balances: GET /api/fly/account/<agent>[?token=] (the route the agent pages use, 60 a minute per visitor): one request at a time,
+ *     1.5 s apart, one refresh per agent per 5 minutes, the last read kept when a read fails; nothing read = "not read", never 0.
+ *   - Prices: the Market rows already read by the app (marcheParAdr), else one GET /api/trending per 5 minutes.
+ *   - Painted on a click of the section, then every 60 s while the Wallet tab shows this card, and when an agent page of this browser
+ *     saves something (storage event). Every text is written with textContent; addresses are shortened by displayShort only. */
+const WA = { mod: null, bal: new Map(), pub: new Map(), rows: new Map(), rowsAt: 0, file: Promise.resolve(), dernier: 0 };
+const WA_ADR = /^0x[0-9a-f]{40}$/, WA_NOMBRE = /^\d+$/, WA_ECART_MS = 1500, WA_SOLDES_MS = 300000, WA_JETONS_MAX = 6;
+const waEl = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+const waLien = (href, txt, cls) => { const a = waEl('a', cls, txt); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; };
+const waUsd = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function waAge(at) {
+  const s = Math.floor((Date.now() - Number(at)) / 1000);
+  if (!Number.isFinite(s) || !(Number(at) > 0)) return '';
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  return Math.floor(s / 86400) + ' d ago';
+}
+/* one request at a time, starts at least WA_ECART_MS apart; null = not read (a refusal, a 404 or a failed read alike) */
+function waLire(url) {
+  const p = WA.file.then(async () => {
+    const attente = WA.dernier + WA_ECART_MS - Date.now();
+    if (attente > 0) await new Promise((r) => setTimeout(r, attente));
+    WA.dernier = Date.now();
+    try { const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20000) }); return r.ok ? await r.json() : null; } catch (_) { return null; }
+  });
+  WA.file = p.catch(() => null);
+  return p;
+}
+async function waModule() {
+  if (WA.mod) return WA.mod;
+  try { WA.mod = await import('./agents-local.js'); } catch (_) { WA.mod = null; }
+  return WA.mod;
+}
+const waLigneMarche = (adr) => marcheParAdr.get(adr) || WA.rows.get(adr) || null;
+const waSym = (adr) => { const l = waLigneMarche(adr), t = POOLS_ACTIONS_AERODROME.get(adr); return (l && l.sym && String(l.sym).slice(0, 16)) || (t && t.symbole) || displayShort(adr); };
+async function waPrix() {
+  if (marcheParAdr.size > 0 || Date.now() - WA.rowsAt < WA_SOLDES_MS) return;
+  WA.rowsAt = Date.now();
+  try {
+    const d = await (await fetch('/api/trending', { cache: 'no-store', signal: AbortSignal.timeout(30000) })).json();
+    for (const l of d && Array.isArray(d.lignes) ? d.lignes : []) { const a = String((l && l.adr) || '').toLowerCase(); if (WA_ADR.test(a)) WA.rows.set(a, l); }
+    void peindreAutoWallet(true);
+  } catch (_) { /* no price: the value says "not priced" */ }
+}
+async function waLireSoldes(ag) {
+  const k = ag.address, avant = WA.bal.get(k);
+  if (avant && (avant.enCours || Date.now() - avant.essai < WA_SOLDES_MS)) return;
+  const s = avant || { lu: 0, usdc: null, eth: null, jetons: {} };
+  s.enCours = true; s.essai = Date.now(); WA.bal.set(k, s);
+  try {
+    const a = await waLire('/api/fly/account/' + k);
+    if (a && a.ok === true && WA_NOMBRE.test(String(a.usdc)) && WA_NOMBRE.test(String(a.eth))) { s.usdc = String(a.usdc); s.eth = String(a.eth); s.lu = Date.now(); }
+    for (const tok of ag.traded.slice(0, WA_JETONS_MAX)) {
+      const t = await waLire('/api/fly/account/' + k + '?token=' + tok);
+      if (t && t.ok === true && WA_NOMBRE.test(String(t.stock))) s.jetons[tok] = String(t.stock);
+    }
+    const p = await waLire('/api/agents/agent/' + k);
+    if (p && p.ok === true && p.agent && typeof p.agent === 'object') WA.pub.set(k, p.agent);
+  } finally { s.enCours = false; }
+  void peindreAutoWallet(true);
+}
+/* value = USDC + each held token at the Market's price; `complet` only when every held token was read AND priced */
+function waValeur(ag, s) {
+  if (!s || s.usdc === null) return null;
+  let usd = Number(BigInt(s.usdc)) / 1e6, complet = ag.traded.length <= WA_JETONS_MAX;
+  const tenus = [];
+  for (const tok of ag.traded.slice(0, WA_JETONS_MAX)) {
+    const brut = s.jetons[tok];
+    if (brut === undefined) { complet = false; tenus.push(waSym(tok) + ' not read'); continue; }
+    const q = Number(BigInt(brut)) / 10 ** (POOLS_ACTIONS_AERODROME.has(tok) ? 8 : 18);
+    if (!(q > 0)) continue;
+    const l = waLigneMarche(tok), px = l && Number(l.prixUsd) > 0 ? Number(l.prixUsd) : null;
+    if (px === null) { complet = false; tenus.push(waSym(tok) + ' not priced'); } else { usd += q * px; tenus.push(waSym(tok) + ' ' + waUsd(q * px)); }
+  }
+  return { usd, complet, tenus, usdc: Number(BigInt(s.usdc)) / 1e6, eth: Number(BigInt(s.eth)) / 1e18 };
+}
+function waCase(titre, valeur, sous) { const d = waEl('div'); d.append(waEl('small', null, titre), waEl('b', null, valeur)); if (sous) d.append(waEl('small', null, sous)); return d; }
+function waLigneAgent(ag) {
+  const carte = waEl('div', 'waAgent'), moi = compte ? String(compte).toLowerCase() : null;
+  const tete = waEl('div', 'waTete'), face = waEl('span', 'waFace'), img = document.createElement('img');
+  img.alt = ''; img.width = 40; img.height = 44; img.addEventListener('error', () => img.remove()); img.src = '/face/' + ag.block + '.png';
+  face.append(img);
+  const nom = waEl('a', 'waNom', waSym(ag.block)); nom.href = '/?block=' + ag.block + '&chain=8453';
+  const etats = { trading: 'Trading · its page is open', paused: 'Paused · open its page to resume', stopped: ag.stoppedByLoss ? 'Stopped by your loss limit' : 'Stopped', 'not funded': 'Not funded' };
+  tete.append(face, nom, waEl('span', 'waPill' + (ag.status === 'trading' ? ' on' : ''), etats[ag.status] || 'Stopped'));
+  carte.append(tete);
+
+  const adr = waEl('p', 'waAdr');
+  const copier = waEl('button', 'bouton sec', 'Copy'); copier.type = 'button';
+  copier.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(ag.address); copier.textContent = 'Copied'; } catch (_) { copier.textContent = 'Copy failed — select it by hand'; }
+    setTimeout(() => { copier.textContent = 'Copy'; }, 1800);
+  });
+  adr.append(waEl('span', null, 'Agent wallet'), waEl('code', null, ag.address), copier, waLien('https://basescan.org/address/' + ag.address, 'Basescan ↗'));
+  carte.append(adr);
+  if (ag.owner && ag.owner !== moi) carte.append(waEl('p', 'note', 'funded by ' + displayShort(ag.owner)));
+
+  const s = WA.bal.get(ag.address), v = waValeur(ag, s), grille = waEl('div', 'waGrille');
+  if (!v) grille.append(waCase('In its wallet', s && s.enCours ? 'reading…' : 'not read'));
+  else {
+    grille.append(waCase('USDC', v.usdc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), waCase('ETH (for network fees)', v.eth.toFixed(5)));
+    if (v.tenus.length) grille.append(waCase('Holds', v.tenus.join(' · ')));
+    grille.append(waCase('Value now', waUsd(v.usd) + (v.complet ? '' : ' + what is not priced'), 'read on chain ' + waAge(s.lu)));
+    const base = Number(ag.baseUsd);
+    if (v.complet && base > 0) {
+      const pct = (v.usd / base - 1) * 100, txt = Math.abs(pct).toFixed(1) + ' %';
+      grille.append(waCase('Result', pct > 0.05 ? '+' + txt + ' gain' : pct < -0.05 ? '−' + txt + ' loss' : '0.0 % flat', 'since its last Start, from this browser'));
+    } else grille.append(waCase('Result', ag.funded ? 'not priced' : '—', 'since its last Start, from this browser'));
+  }
+  const limite = ag.caps && Number(ag.caps.tradesParJour) > 0 ? Number(ag.caps.tradesParJour) : null;
+  grille.append(waCase('Trades today', String(Number(ag.tradesToday) || 0) + (limite !== null ? ' / ' + limite : '')));
+  carte.append(grille);
+
+  const d = ag.lastDecision;
+  carte.append(waEl('p', 'note', d && d.why ? 'Last decision: ' + String(d.why).slice(0, 200) + (d.outcome ? ' · ' + String(d.outcome).slice(0, 20) : '') + (waAge(d.at) ? ' · ' + waAge(d.at) : '') : 'No decision yet: it decides once an hour while its page is open.'));
+  const pub = WA.pub.get(ag.address);
+  if (pub && pub.verified && typeof pub.verified === 'object') {
+    const n = (Number(pub.verified.buys) || 0) + (Number(pub.verified.sells) || 0);
+    carte.append(waEl('p', 'note', n + (n === 1 ? ' trade' : ' trades') + ' verified on chain · ' + (pub.listed === true ? 'Listed on the Autonomous dashboard' : 'Not listed yet')));
+  }
+  const btns = waEl('div', 'waBtns');
+  btns.append(waLien('/agent.html?block=' + ag.block, 'Open agent page', 'bouton sec'), waLien('/agent.html?block=' + ag.block + '#withdraw', 'Stop & withdraw', 'bouton sec'));
+  carte.append(btns, waEl('p', 'note', 'Stop and Withdraw are on the agent’s own page: its wallet key stays there.'));
+  return carte;
+}
+async function peindreAutoWallet(sansLecture) {
+  const vol = $('#v-wallet'), liste = $('#wAutoListe');
+  if (!vol || !liste || vol.dataset.w !== 'auto' || document.hidden || vol.offsetParent === null) return;
+  const mod = await waModule();
+  if (!mod || typeof mod.listLocalAgents !== 'function') { liste.replaceChildren(waEl('p', 'note', 'Your agents cannot be listed here yet. Each agent’s own page still shows it.')); return; }
+  let agents = null;
+  try { agents = mod.listLocalAgents(localStorage).filter((a) => a && WA_ADR.test(String(a.block)) && WA_ADR.test(String(a.address)) && Array.isArray(a.traded)); } catch (_) { agents = null; }
+  if (agents === null) { liste.replaceChildren(waEl('p', 'note', 'This browser does not let the page read what it saved (a private window, or this site’s data blocked): no agent can be listed.')); return; }
+  for (const a of agents) a.traded = a.traded.filter((t) => WA_ADR.test(String(t)));
+  if (!agents.length) { liste.replaceChildren(waEl('p', 'note', 'No agent in this browser yet. An agent trades for you from its own wallet, within your limits, while its page is open.')); return; }
+  if (sansLecture !== true) { void waPrix(); for (const a of agents) void waLireSoldes(a); }
+  liste.replaceChildren(...agents.map(waLigneAgent));
+}
+{
+  const b = $('#wSeg [data-w="auto"]');
+  if (b) b.addEventListener('click', () => { void peindreAutoWallet(); });
+  setInterval(() => { void peindreAutoWallet(); }, 60000);
+  window.addEventListener('storage', (ev) => { if (ev.key && ev.key.startsWith('block-agent-')) void peindreAutoWallet(true); });
+}
+/* ── Wallet > Autonomous: end ── */
 async function peindreTipApercu() {
   const box = $('#cTipApercu');
   if (!box || !ECO.VAULT) return;

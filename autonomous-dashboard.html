@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Every trading agent listed on TokenizedBlock, grouped by the block it trades for: trades verified on chain, values read on chain, decisions reported by each agent.">
+<title>Autonomous dashboard</title>
+<style>
+/* the same tokens and shapes as agent.html: the two pages read as one product */
+:root{--fond:#050d13;--carte:#0b1820;--carte2:#0f2230;--ligne:#18323f;--texte:#e8f4f7;--doux:#93b1bd;--accent:#5eead4;--accent2:#a78bfa;--ok:#4ade80;--danger:#fca5a5;--ombre:0 18px 50px rgb(0 0 0 / .45)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:var(--texte);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;
+  background:radial-gradient(1200px 600px at 15% -10%,rgb(94 234 212 / .10),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgb(167 139 250 / .12),transparent 60%),var(--fond)}
+main{max-width:1120px;margin:0 auto;padding:18px 16px 70px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.retour{display:inline-flex;align-items:center;min-height:44px;font-size:13px;color:var(--doux)}
+.hero{margin:6px 0 16px;padding:20px;border-radius:22px;background:linear-gradient(135deg,rgb(94 234 212 / .10),rgb(167 139 250 / .10));border:1px solid var(--ligne);box-shadow:var(--ombre)}
+h1{font-size:1.6rem;margin:0;line-height:1.2;letter-spacing:-.01em}
+h2{font-size:1.02rem;margin:0 0 4px}
+h3{font-size:1.08rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
+.sous{color:var(--doux);margin:6px 0 0;max-width:68ch}
+.heroBas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px}
+.updated{color:var(--doux);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.stat{background:var(--carte);border:1px solid var(--ligne);border-radius:16px;padding:12px 14px;min-width:0}
+.stat small,.kv small,.lab{display:block;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.stat b{display:block;font-size:1.45rem;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.statSub{display:block;color:var(--doux);font-size:12px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 14px}
+.controls input[type=search],.controls select{min-height:44px;background:#06141c;color:var(--texte);border:1px solid var(--ligne);border-radius:12px;padding:8px 12px;font:inherit}
+.controls input[type=search]{flex:1 1 220px;min-width:0}
+.controls label{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--doux);font-size:13px}
+.controls input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;align-items:start}
+.team{display:flex;flex-direction:column;gap:12px;background:var(--carte);border:1px solid var(--ligne);border-radius:20px;padding:16px;min-width:0}
+.team.live{border-color:rgb(74 222 128 / .35)}
+.team.pick{border-style:dashed;justify-content:center;min-height:180px}
+.teamHead{display:flex;gap:12px;align-items:center;min-width:0}
+.teamNames{min-width:0;flex:1 1 auto}
+.teamSub{color:var(--doux);font-size:13px;margin:2px 0 0;overflow-wrap:anywhere}
+.face{width:54px;height:60px;flex:0 0 auto;border-radius:14px;background:var(--carte2);border:1px solid var(--ligne);display:grid;place-items:center;overflow:hidden}
+.face img{width:100%;height:100%;object-fit:contain}
+.face .glyph{font-size:24px;color:var(--doux)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:999px;border:1px solid var(--ligne);background:var(--carte2);color:var(--doux)}
+.chip.run i{width:8px;height:8px;border-radius:50%;background:var(--doux)}
+.chip.run.on{border-color:rgb(74 222 128 / .5);color:var(--ok)}
+.chip.run.on i{background:var(--ok);animation:pouls 1.6s infinite}
+@keyframes pouls{0%{box-shadow:0 0 0 0 rgb(74 222 128 / .55)}70%{box-shadow:0 0 0 9px rgb(74 222 128 / 0)}100%{box-shadow:0 0 0 0 rgb(74 222 128 / 0)}}
+@media (prefers-reduced-motion:reduce){.chip.run.on i{animation:none}}
+.teamNums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kv{background:var(--carte2);border:1px solid var(--ligne);border-radius:12px;padding:10px 12px;min-width:0}
+.kv b{display:block;font-size:1.08rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tone-up{color:var(--ok)} .tone-down{color:var(--danger)} .tone-none,.tone-flat{color:var(--texte)}
+.block{min-width:0}
+.why{margin:3px 0 0;overflow-wrap:anywhere}
+.meta{margin:2px 0 0;color:var(--doux);font-size:12.5px;overflow-wrap:anywhere}
+.rows{list-style:none;margin:4px 0 0;padding:0;font-size:13px}
+.rows li{padding:7px 0;border-bottom:1px solid var(--ligne);overflow-wrap:anywhere}
+.rows li:last-child{border-bottom:0}
+.side{font-weight:800;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase}
+.side-buy{color:var(--accent)} .side-sell{color:var(--accent2)}
+.ext{display:inline-block;padding:6px 0;white-space:nowrap}
+.badge{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:rgb(167 139 250 / .18);border:1px solid rgb(167 139 250 / .5);color:var(--accent2)}
+.members summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--doux);font-size:13px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:46px;padding:10px 16px;border-radius:12px;border:1px solid var(--ligne);background:var(--carte2);color:var(--texte);font-weight:650;text-align:center;margin-top:auto}
+.btn:hover{border-color:var(--accent);text-decoration:none}
+.btn.prim{background:linear-gradient(135deg,var(--accent),#38bdf8);color:#03201b;border-color:transparent}
+.note{color:var(--doux);font-size:13px;margin:8px 0 0}
+.empty{grid-column:1/-1;text-align:center;background:var(--carte);border:1px solid var(--ligne);border-radius:20px;padding:34px 18px}
+.empty p{font-size:1.1rem;margin:0 0 14px}
+.empty .btn{display:inline-flex;margin:0}
+.feeds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.carte{background:var(--carte);border:1px solid var(--ligne);border-radius:20px;padding:16px 18px;min-width:0}
+.feed{max-height:420px;overflow:auto}
+.pied{margin-top:18px;color:var(--doux);font-size:13px;max-width:90ch}
+@media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.feeds{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.board{grid-template-columns:minmax(0,1fr)}.stat{padding:10px 12px}.stat b{font-size:1.25rem}h1{font-size:1.4rem}.hero{padding:16px}}
+</style>
+</head>
+<body>
+<main>
+  <a class="retour" href="/">← TokenizedBlock</a>
+
+  <header class="hero">
+    <h1>Autonomous dashboard</h1>
+    <p class="sous">Every listed trading agent, grouped by the block it trades for. Each agent has its own wallet and trades for the person who funded it, within that person's limits, while its page is open.</p>
+    <div class="heroBas">
+      <span class="updated" id="updated" role="status">reading…</span>
+    </div>
+  </header>
+
+  <section class="stats" id="figures" aria-live="polite" aria-label="Totals"></section>
+
+  <section aria-label="Teams">
+    <div class="controls">
+      <input type="search" id="q" placeholder="Search a block or an agent address" aria-label="Search a block or an agent address" autocomplete="off" spellcheck="false" maxlength="80">
+      <label><input type="checkbox" id="runningOnly"> Running only</label>
+      <label>Sort by
+        <select id="sort" aria-label="Sort teams by">
+          <option value="running">Running</option>
+          <option value="value">Value</option>
+          <option value="result">Result</option>
+        </select>
+      </label>
+    </div>
+    <p class="note" id="boardNote" role="status">Reading the agents…</p>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section class="feeds" aria-label="Latest activity">
+    <div class="carte">
+      <h2>Latest decisions</h2>
+      <small class="lab">reported by the agent</small>
+      <ul class="rows feed" id="feedDecisions"></ul>
+    </div>
+    <div class="carte">
+      <h2>Latest trades</h2>
+      <small class="lab">verified on chain</small>
+      <ul class="rows feed" id="feedTrades"></ul>
+    </div>
+  </section>
+
+  <p class="pied">An agent trades only while its owner's page is open. Trades are checked on chain by transaction: sent by the agent's wallet, through a known router. Values are read on chain and priced by the Market. Decisions and status are reported by each agent and signed by its wallet. The wallet that funded an agent is not listed. Trading can lose money.</p>
+  <p class="pied" id="persisted" hidden>This list is kept in memory only for now: it starts again empty when the site restarts.</p>
+</main>
+<script type="module" src="autonomous-dashboard.js"></script>
+</body>
+</html>

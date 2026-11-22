@@ -9,7 +9,9 @@
  * DOES NOT PROVE: the look in a browser, a swipe on a real phone, that newcomers understand it (tour_skip_N will say where they leave). */
 import { readFileSync } from 'node:fs';
 import * as G from './guide-tour.js';
-import { PHRASE_JEUX } from './v3-live.js';
+/* 2026-11-22: PHRASE_JEUX here = the holders vault's own sentence (v3-live.js PHRASE_JEUX_VAULT), before the TBLOCK skins adjustment;
+ *   v3-live.js now exports the adjusted one as PHRASE_JEUX (the one every screen shows), and the card must hold exactly that one */
+import { PHRASE_JEUX_VAULT as PHRASE_JEUX, PHRASE_JEUX as PHRASE_JEUX_ECRAN } from './v3-live.js';
 import { phraseJeuxAvecSkins, skinsTblockActif } from './skins-tblock.js';
 
 let ok = 0, ko = 0;
@@ -68,6 +70,7 @@ t('(2) the panel\'s cards come in one run (no going back to it later): ' + panne
 /* 2026-11-22: the TBLOCK skins are live (skins-tblock.js): the sentence of v3-live.js, through the ONE helper that drops "a skin" */
 const jeuAttendu = phraseJeuxAvecSkins(PHRASE_JEUX, skinsTblockActif());
 t('(2) the Play card holds v3-live.js\'s sentence, as skins-tblock.js adjusts it (one source of "what counts")', (par('Play').texte || '').includes(jeuAttendu)
+  && jeuAttendu === PHRASE_JEUX_ECRAN && (par('Play').texte || '').split('do not count as play.').length === (skinsTblockActif() ? 2 : 1)
   && (!skinsTblockActif() || (jeuAttendu !== PHRASE_JEUX && !/\ba skin\b/.test(par('Play').texte || ''))), par('Play').texte);
 /* 2026-11-21 (Phil: "first create the block, then the skin, not the slots — a chronological logic") */
 const rang = (fin) => G.TOUR_APP.findIndex((e) => e.titre.endsWith(' · ' + fin));

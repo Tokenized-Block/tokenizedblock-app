@@ -143,6 +143,11 @@ faux.naissance.totalWei = 2000000000000000n; faux.naissance.creationWei = 150000
 faux.rolls.rollPrice = 700000n; faux.rolls.passPrice = 12000000n; faux.rolls.passRolls = 25; faux.rolls.potShareBps = 6000; faux.rolls.passWindow = 172800;
 faux.rolls.prize2 = 600000n; faux.rolls.fenetreBlocs = 128;
 faux.skins.venteBps = 1200n; faux.skins.mintUsdc = 2000000n;
+/* 2026-11-22: skins paid in TBLOCK (CHIFFRES.skinsTb, null while skins-tblock.js names no contract). The two false figures above are the
+ *   USDC skins': they are said by the Skin row of before, so this render runs with skinsTb null (the inert path); the TBLOCK row's own
+ *   false figures are checked just below, in a second render. */
+const skinsTbVrai = faux.skinsTb || null;
+faux.skinsTb = null;
 faux.missions.faiseurBps = 8800n; faux.missions.reserveBps = 800n; faux.missions.devBps = 400n;
 faux.tirage.seuilUsd = 12; faux.slots.spinPrice = 900000n; faux.tam.prix = 6000000n; /* game360: the new rows read CHIFFRES too */ faux.routeur.marcheBps = 60n; faux.missions.deploye = true;
 const r = FR.rendre(faux, null);
@@ -151,6 +156,18 @@ for (const attendu of ['>0.15%<', '0.11% to TokenizedBlock', '0.04% to the block
   'within 128 blocks', '0.60 USDC', '>0.90 USDC<', '>6 USDC<'])
   ok(r.includes(attendu), 'rendu FAUX contient « ' + attendu + ' » (sinon : chiffre tape a la main)');
 ok(!/verified volume/.test(r) && !r.includes('Doer 88%'), 'rendu FAUX : ni seuil de taches, ni ligne de mission (retirees le 2026-11-19)');
+{
+  /* the TBLOCK skins row says ITS figures (false ones here), and none of the USDC skins' */
+  const ligneSkin = (h) => (h.match(/<tr><th scope="row">Skin<\/th>[^]*?<\/tr>/) || [''])[0];
+  ok(/>2 USDC</.test(ligneSkin(r)) && /takes 12% of each sale/.test(ligneSkin(r)) && !/of TBLOCK/.test(ligneSkin(r)), 'rendu FAUX sans skins TBLOCK : la ligne Skin est celle d avant (2 USDC, 12 %)');
+  const fauxTb = { ...faux, skinsTb: { adresse: '0x00000000000000000000000000000000000057b1', usdE18: 3n * 10n ** 18n, feeBps: 1500n, maxPriceAgeS: 10800, versVault: true } };
+  const lt = ligneSkin(FR.rendre(fauxTb, null));
+  for (const attendu of ['>$3 of TBLOCK<', '15% of the TBLOCK goes to TokenizedBlock, 85% to the holders vault', 'the contract takes 15% of each sale', 'more than 3 hours old'])
+    ok(lt.includes(attendu), 'rendu FAUX (skins TBLOCK) contient « ' + attendu + ' » (sinon : chiffre tape a la main)');
+  ok(!/USDC/.test(lt) && !/12%/.test(lt) && !/router/i.test(lt), 'rendu FAUX (skins TBLOCK) : ni USDC, ni routeur, ni le 12 % des skins USDC');
+  ok(FR.rendre(fauxTb, null).includes('Skins: <a href="https://basescan.org/address/0x00000000000000000000000000000000000057b1"'), 'rendu FAUX (skins TBLOCK) : le lien Skins est celui du contrat TBLOCK donne');
+  ok(skinsTbVrai === null || (skinsTbVrai.usdE18 === 10n ** 18n && skinsTbVrai.feeBps === 1000n), 'CHIFFRES.skinsTb : null, ou les chiffres de la fiche (1 $, 10 %)');
+}
 for (const ancien of ['0.50 USDC', '>10 USDC<', '0.07%', '0.03%', '0.0007', '24 hours', 'Doer 90%', 'takes 10%', '>1 USDC<', 'at 10 USDC', 'within 256'])
   ok(!r.includes(ancien), 'rendu FAUX ne garde pas « ' + ancien + ' »');
 eq((r.match(/not deployed/gi) || []).length, 0, 'rendu FAUX : aucune mention « not deployed » non plus');

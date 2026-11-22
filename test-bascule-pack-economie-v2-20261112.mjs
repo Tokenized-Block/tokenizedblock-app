@@ -153,7 +153,12 @@ t('E the active price is MINT_PRICE of the 1 USDC Skins source (frais-contrats.j
   && BA.SKIN_MINT_USDC === 1000000n && FC.BlockSkinsUn.sha256Source === SSR.etapes[0].sha256Source);
 t('E both sources carry the image in tokenURI (imageDansLeWallet)', /"image":"data:image\/svg\+xml;base64,/.test(lire('contracts/src/BlockSkins.sol')) && /"image":"data:image\/svg\+xml;base64,/.test(lire(SSR.etapes[0].source)) && BA.SKIN_MINT_OUVERT === true);
 const anciens = []; for (let x = BD; x; x = x.precedent) if (x.adresse) anciens.push(String(x.adresse).toLowerCase());
-t('E every earlier deployed skins contract stays read, oldest first, the active one last', Array.isArray(BA.BLOCKSKINS_LUS) && BA.BLOCKSKINS_LUS[BA.BLOCKSKINS_LUS.length - 1] === BA.BLOCKSKINS && anciens.every((a) => BA.BLOCKSKINS_LUS.includes(a)));
+/* 2026-11-22: the TBLOCK skins (skins-tblock.js) are read LAST once that switch is set, after the active contract of the USDC path
+ *   (this assertion expected the active one last and was red since the switch) */
+const STBP = await imp('skins-tblock.js');
+const lusUsdc = STBP.skinsTblockActif() ? BA.BLOCKSKINS_LUS.slice(0, -1) : BA.BLOCKSKINS_LUS;
+t('E every earlier deployed skins contract stays read, oldest first, the active one last of them; then the TBLOCK skins, once', Array.isArray(BA.BLOCKSKINS_LUS) && lusUsdc[lusUsdc.length - 1] === BA.BLOCKSKINS && anciens.every((a) => lusUsdc.includes(a))
+  && (!STBP.skinsTblockActif() || (BA.BLOCKSKINS_LUS[BA.BLOCKSKINS_LUS.length - 1] === STBP.SKINS_TBLOCK_ADDRESS && !lusUsdc.includes(STBP.SKINS_TBLOCK_ADDRESS))));
 t('E a market call goes to the skin\'s own contract; a foreign contract is refused', anciens.length > 0 && BS.appelRetirer(1n, anciens[0]).to === anciens[0] && BS.appelRegler(1n).to === BA.BLOCKSKINS
   && essai(() => BS.appelAcheter(1n, BS.ETH, 1n, '0x' + '66'.repeat(20))) instanceof Error);
 t('E no direct mint on a router contract', essai(() => BS.appelMint('0xb2000000000000000000007afa7ed748b0874f27', { id: 'random', angle: 1, h: [1, 2, 3], cube: 4, noyau: 5, fond: 6 })) instanceof Error);
@@ -219,7 +224,10 @@ const FR = await imp('frais-risques.js');
 const page = FR.rendre(FR.CHIFFRES, null).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 t('G the skins shown are the active contract (the 1 USDC Skins, EP.SKINS_MINT)', !!EP && FR.CHIFFRES.skins.adresse === EP.SKINS_MINT && FR.CHIFFRES.skins.adresse === BA.BLOCKSKINS);
 t('G TAM art and skins: paid through the router, the dev part and the router floor from their sources', page.includes('TAM art mint 5 USDC Paid through the TBLOCK payment router: 10% (0.50 USDC) stays USDC for TokenizedBlock')
-  && page.includes('the router refuses any minimum under 75% of the pools\' spot value') && page.includes('Skin 1 USDC Paid through the TBLOCK payment router, like TAM art: 10% (0.10 USDC)') && !page.includes('Skin 10 USDC'));
+  && page.includes('the router refuses any minimum under 75% of the pools\' spot value') && !page.includes('Skin 10 USDC')
+  /* 2026-11-22: with the TBLOCK skins live the Skin row is theirs (no USDC, no router); the row of before is the one rendered with skinsTb null */
+  && (STBP.skinsTblockActif() ? !!FR.CHIFFRES.skinsTb && page.includes('Skin $1 of TBLOCK Paid in TBLOCK from your wallet') && !page.includes('Skin 1 USDC') : FR.CHIFFRES.skinsTb === null && page.includes('Skin 1 USDC Paid through'))
+  && FR.rendre({ ...FR.CHIFFRES, skinsTb: null }, null).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').includes('Skin 1 USDC Paid through the TBLOCK payment router, like TAM art: 10% (0.10 USDC)'));
 t('G the optional buy after a USDC payment is gone', !page.includes('Optional TBLOCK buy after a USDC payment'));
 t('G hearts in dollars at the kept price, needing a lock', page.includes('Heart (+1) $0.50 of TBLOCK') && page.includes('A heart needs $15 of TBLOCK locked'));
 /* 2026-11-19 (Phil): "remove the Monthly lock rewards section" — the fees page keeps only the weekly holders vault */

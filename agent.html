@@ -14,6 +14,7 @@ body{margin:0;min-height:100vh;color:var(--texte);font:15px/1.55 system-ui,-appl
 main{max-width:860px;margin:0 auto;padding:18px 16px 70px}
 a{color:var(--accent);text-decoration:none}
 .retour{font-size:13px;color:var(--doux)}
+.retour + .retour{margin-left:14px;color:var(--accent)}
 .hero{display:flex;gap:18px;align-items:center;margin:14px 0 16px;padding:18px;border-radius:22px;background:linear-gradient(135deg,rgb(94 234 212 / .10),rgb(167 139 250 / .10));border:1px solid var(--ligne);box-shadow:var(--ombre)}
 .face{width:84px;height:92px;flex:0 0 auto;border-radius:20px;background:var(--carte2);border:1px solid var(--ligne);display:grid;place-items:center;overflow:hidden}
 .face img{width:100%;height:100%;object-fit:contain}
@@ -67,6 +68,7 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
 <body>
 <main>
   <a class="retour" href="/">← TokenizedBlock</a>
+  <a class="retour" href="/autonomous-dashboard.html">Autonomous dashboard</a>
 
   <div class="hero">
     <div class="face" id="face"><span>◈</span></div>
@@ -200,7 +202,9 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
 
   <div class="carte">
     <h2>Its decisions</h2>
-    <div id="log"><div>Its decisions show here, one an hour, with why.</div></div>
+    <div id="log"><div id="logVide">Its decisions show here, one an hour, with why. They are kept in this browser.</div></div>
+    <label class="case" style="margin-top:12px"><input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard</span></label>
+    <p class="note" style="margin-top:0">While this page is open, this agent is listed on the public <a href="/autonomous-dashboard.html">Autonomous dashboard</a>: its wallet address, what it trades, its decisions and its trades. Your own wallet is not listed.</p>
   </div>
 </main>
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>

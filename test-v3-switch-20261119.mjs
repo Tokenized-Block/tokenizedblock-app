@@ -56,8 +56,13 @@ t('B Skins mint on V3\'s K and a skin counts as play', EP.SKINS_MINT === ADRESSE
 const pb = (g) => { try { return EP.payBatch({ game: g, usdcIn: 5000000n, minOut: 1n, deadline: 9n, data: '' }); } catch (_) { return null; } };
 t('B payBatch pays T and K of V3 through the router, and refuses V3\'s vault or Life entry', pb(EP.TAM)[1].to === EP.ROUTER && pb(EP.SKINS_MINT)[1].to === EP.ROUTER && pb(ADRESSES_PACK_V3.V) === null && pb(ADRESSES_PACK_V3.E) === null
   && pb(EP.TAM)[1].data.slice(10, 74).endsWith(ADRESSES_PACK_V3.T.slice(2)));
-t('B the app\'s active skins are K, at 1 USDC, every earlier contract still read, an XP source skinsV3 from K\'s block', AC.BLOCKSKINS === ADRESSES_PACK_V3.K && AC.SKIN_MINT_TEXTE === '1 USDC'
-  && AC.BLOCKSKINS_LUS.length === 5 && AC.BLOCKSKINS_LUS[4] === ADRESSES_PACK_V3.K && AC.sourcesSkins().some((s) => s.cle === 'skinsV3' && s.contrat === ADRESSES_PACK_V3.K && s.bloc === E3.BLOC_V3.K));
+/* 2026-11-22: the TBLOCK skins (skins-tblock.js) are read too, LAST, after K: 6 contracts once that switch is set (this assertion counted
+ *   5 and was red since the switch); K stays the active contract of the USDC path, the XP sources are unchanged */
+const STB = await import('./skins-tblock.js');
+const NB_LUS = STB.skinsTblockActif() ? 6 : 5;
+t('B the app\'s active skins are K, at 1 USDC, every earlier contract still read, the TBLOCK skins read last, an XP source skinsV3 from K\'s block', AC.BLOCKSKINS === ADRESSES_PACK_V3.K && AC.SKIN_MINT_TEXTE === '1 USDC'
+  && AC.BLOCKSKINS_LUS.length === NB_LUS && AC.BLOCKSKINS_LUS[4] === ADRESSES_PACK_V3.K && (!STB.skinsTblockActif() || (AC.BLOCKSKINS_LUS[5] === STB.SKINS_TBLOCK_ADDRESS && STB.SKINS_TBLOCK_ADDRESS !== ADRESSES_PACK_V3.K))
+  && AC.sourcesSkins().length === 4 && AC.sourcesSkins().some((s) => s.cle === 'skinsV3' && s.contrat === ADRESSES_PACK_V3.K && s.bloc === E3.BLOC_V3.K));
 const SRC_SKINS_V3 = 'D:/tmp/wt-v3-pack-1119/contracts/src/BlockSkinsV3.sol';
 if (existsSync(SRC_SKINS_V3)) t('B the V3 skin price is BlockSkinsV3.MINT_PRICE (source)', /uint256 public constant MINT_PRICE = 1_000_000;/.test(readFileSync(SRC_SKINS_V3, 'utf8')) && AC.SKIN_MINT_USDC === 1000000n);
 t('B the vaults a claim/close may name are V2 and V3 only', EP.VAULTS.length === 2 && EP.VAULTS.includes(ADRESSES_PACK_V3.V) && EP.claimCall(3n, ADRESSES_PACK_V3.V).to === ADRESSES_PACK_V3.V
@@ -80,8 +85,11 @@ t('B claim page: V2 + V3, Wk + the earlier weekly, G + the earlier guarantee', C
   && CV.G === ADRESSES_PACK_V3.G && CV.G_V2 === GUARANTEE_DEPLOIEMENT.adresse);
 /* 2026-11-20 (rewritten): the rolls V3 and the slots V3 are deployed, armed and recorded: the switch is ON and the sentences name them */
 t('B rolls and spins are ON: the records exist and the sentence lists the six games', V3L.ROLLS_SPINS_V3_LIVE === true && SLOTS_V3_DEPLOIEMENT !== null && ROLLS_V3_DEPLOIEMENT !== null
-  && V3L.PHRASE_JEUX === 'Every game counts as play for the holders vault this week: a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin.'
-  && V3L.JEUX_COURT === 'hearts, TAM art, skins, Game of Life Block, rolls and spins');
+  && V3L.PHRASE_JEUX_VAULT === 'Every game counts as play for the holders vault this week: a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin.'
+  /* 2026-11-22: skins are paid in TBLOCK on a contract the vault does not list: once skins-tblock.js names it, "a skin" leaves the
+   *   sentence every screen shows and the short list (five games + the reason); with that switch null, both are the vault's own */
+  && V3L.PHRASE_JEUX === (STB.skinsTblockActif() ? 'Every game counts as play for the holders vault this week: a heart, a TAM art, a Game of Life Block entry, a roll or a spin. Skins are paid in TBLOCK and do not count as play.' : V3L.PHRASE_JEUX_VAULT)
+  && V3L.JEUX_COURT === (STB.skinsTblockActif() ? 'hearts, TAM art, Game of Life Block, rolls and spins' : 'hearts, TAM art, skins, Game of Life Block, rolls and spins'));
 t('B the classic week pass is never said to count (it is not a vault game; the router pass is never offered)', HV.PASS_VAULT === 'Today it is not play for the holders vault.'
   && /'Today it is not play for the holders vault\.'\)\]\), \/\* the classic BlockRolls pass/.test(lire('frais-risques.js')));
 
@@ -102,8 +110,8 @@ t('F the served list was read (' + SERVIS.size + ' files) and includes the pages
 const f0 = fautifs(lire);
 t('F no served file but v3-live.js writes "a heart or a TAM art"', f0.length === 0, f0.join(', '));
 t('F witness: the same literal put back in a served module is caught', fautifs((f) => (f === 'holders-vue.js' ? lire(f) + "\nconst x = 'a heart or a TAM art mint';" : lire(f))).join() === 'holders-vue.js');
-t('F the sentences follow v3-live.js: JEU_UN (vaults), JEU_HEBDO (weekly, no heart once V3 is live), JEU_V2 (monthly, LP lock: a heart)', V3L.JEU_UN === 'a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin'
-  && V3L.JEU_HEBDO === 'a TAM art, a skin, a Game of Life Block entry, a roll or a spin' && V3L.JEU_V2 === 'a heart' && LW.etatSemaine({ poids: 1n, joue: false, marque: false }).texte === 'not played yet: ' + V3L.JEU_HEBDO
+t('F the sentences follow v3-live.js: JEU_UN (vaults), JEU_HEBDO (weekly, no heart once V3 is live), JEU_V2 (monthly, LP lock: a heart)', V3L.JEU_UN === (STB.skinsTblockActif() ? 'a heart, a TAM art, a Game of Life Block entry, a roll or a spin' : 'a heart, a TAM art, a skin, a Game of Life Block entry, a roll or a spin')
+  && V3L.JEU_HEBDO === (STB.skinsTblockActif() ? 'a TAM art, a Game of Life Block entry, a roll or a spin' : 'a TAM art, a skin, a Game of Life Block entry, a roll or a spin') && V3L.JEU_V2 === 'a heart' && LW.etatSemaine({ poids: 1n, joue: false, marque: false }).texte === 'not played yet: ' + V3L.JEU_HEBDO
   && HV.jeuVaultLignes({ wallet: null, fmt: String }).jeu.includes(V3L.JEU_UN));
 
 /* ── G. Grok's live test of game586 (2026-11-19) ── */

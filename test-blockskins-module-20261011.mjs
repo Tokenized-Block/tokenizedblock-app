@@ -22,9 +22,23 @@ const chaine = []; for (let x = (contient(S.BLOCKSKINS_ACTIF) ? S.BLOCKSKINS_ACT
 const actif = chaine.find((x) => /^0x[0-9a-f]{40}$/i.test(String(x.adresse || '')));
 vu(!!actif && S.BLOCKSKINS === String(actif.adresse).toLowerCase() && S.BLOCKSKINS_ACTIF === actif, 'l adresse lue n est pas celle du premier enregistrement deploye');
 {
+  /* 2026-11-22: this assertion still expected the 1 USDC Skins ('un') as the active record and was red since 2026-11-19, when the holders
+   *   vault pack went live (v3-live.js V3_LIVE true): the chain now starts at that pack's Skins ('v3', economie-v3.js SKINS_V3), then the
+   *   1 USDC Skins, then the pack's Skins, then this record. The module was right, the test was stale.
+   *   The TBLOCK skins (skins-tblock.js) do NOT enter this chain: BLOCKSKINS stays the active contract of the USDC path and the TBLOCK
+   *   skins contract only comes last in the lists the app reads (BLOCKSKINS_LUS / BLOCKSKINS_SUITE). */
   const { SKINS_SPIN_DEPLOIEMENT: SSR } = await import('./skins-spin-deploiement.js');
-  vu(contient(S.BLOCKSKINS_ACTIF) && S.BLOCKSKINS === SSR.etapes[0].adresse && S.BLOCKSKINS_ACTIF.version === 'un' && S.BLOCKSKINS_ACTIF.precedent && S.BLOCKSKINS_ACTIF.precedent.version === 'pack'
-    && chaine.length >= 4, 'l actif n est pas le Skins a 1 USDC note (skins-spin-deploiement.js), suivi de Skins du pack puis de cet enregistrement');
+  const E3 = await import('./economie-v3.js');
+  const STB = await import('./skins-tblock.js');
+  const A = S.BLOCKSKINS_ACTIF, p1 = A.precedent, p2 = p1 && p1.precedent;
+  vu(E3.V3_LIVE === true && /^0x[0-9a-f]{40}$/.test(String(E3.SKINS_V3)) && contient(A) && S.BLOCKSKINS === E3.SKINS_V3 && A.version === 'v3' && S.BLOCKSKINS_VERSION === 'v3'
+    && !!p1 && p1.version === 'un' && p1.adresse === SSR.etapes[0].adresse && !!p2 && p2.version === 'pack' && p2.precedent === D && chaine.length >= 5,
+  'l actif n est pas le Skins du pack du vault (economie-v3.js SKINS_V3), suivi du Skins a 1 USDC note (skins-spin-deploiement.js), de Skins du pack puis de cet enregistrement');
+  const lus = S.BLOCKSKINS_LUS, suite = S.BLOCKSKINS_SUITE;
+  vu(STB.skinsTblockActif() === true && S.BLOCKSKINS !== STB.SKINS_TBLOCK_ADDRESS && !chaine.some((x) => String(x.adresse || '').toLowerCase() === STB.SKINS_TBLOCK_ADDRESS)
+    && lus[lus.length - 1] === STB.SKINS_TBLOCK_ADDRESS && lus[lus.length - 2] === S.BLOCKSKINS && lus.filter((x) => x === STB.SKINS_TBLOCK_ADDRESS).length === 1
+    && suite.length === lus.length && suite[suite.length - 1].contrat === STB.SKINS_TBLOCK_ADDRESS && suite[suite.length - 1].bloc === STB.SKINS_TBLOCK_BLOCK,
+  'les skins TBLOCK ne sont pas lues en DERNIER (une fois, avec leur bloc), ou sont entrees dans la chaine du contrat actif USDC');
 }
 vu(S.SKIN_MINT_USDC === BigInt(actif.mintPriceUsdc) && S.SKIN_MINT_TEXTE === (S.SKIN_MINT_USDC / 1000000n).toString() + ' USDC', 'le prix de mint ne vient pas de l enregistrement du contrat actif');
 /* Phil, 2026-10-11 : « v2 avant tout mint ». La porte suit l ENREGISTREMENT de deploiement (genere), jamais un drapeau a la main :
@@ -123,8 +137,15 @@ const NEUF = ['NVDAc', 'AMZNc', 'AAPLc', 'GOOGLc', 'TSLAc', 'METAc', 'MSFTc', 'M
 const ZERO_UNITS = ['AEOc', 'BYNDc', 'CIFRc', 'CLSKc', 'HUTc', 'KSSc', 'LCIDc', 'MARAc', 'OPENc', 'RIOTc', 'USDEc', 'VVVc', 'WULFc', 'WWc', 'XYZc'];
 vu(S.SKIN_ACTIONS_CANDIDATES.every((c) => ACTIONS_COINBASE.some((x) => x.symbole === c.sym && x.adr.toLowerCase() === c.adr))
   && new Set(S.SKIN_ACTIONS_CANDIDATES.map((c) => c.adr)).size === S.SKIN_ACTIONS_CANDIDATES.length, 'every candidate = a paires.js stock, its address from there, no duplicate');
-vu(S.SKIN_ACTIONS_CANDIDATES.length === ACTIONS_COINBASE.length - ZERO_UNITS.length && ZERO_UNITS.every((s) => !S.SKIN_ACTIONS_CANDIDATES.some((c) => c.sym === s))
-  && ZERO_UNITS.every((s) => ACTIONS_COINBASE.some((x) => x.symbole === s)), 'candidates = the registry minus the ' + ZERO_UNITS.length + ' stocks read at supply 0 (' + S.SKIN_ACTIONS_CANDIDATES.length + ')');
+/* 2026-11-22: the registry grew AFTER the supply measure of 2026-11-19 (76 stocks read then, 83 today): these 7 entered paires.js later,
+ *   were not in that measure, and so are not candidates (blockskins.js lists the 61 measured with units). The equality below counted
+ *   the registry of the day of the measure and was hidden behind the red assertion above. Exact: the registry stocks that are not
+ *   candidates are the 15 read at supply 0 and these 7, no other. Whether the 7 become skin currencies needs their own supply read. */
+const APRES_MESURE = ['MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc', 'KOc', 'ANTc'];
+const horsCandidats = ACTIONS_COINBASE.filter((x) => !S.SKIN_ACTIONS_CANDIDATES.some((c) => c.sym === x.symbole)).map((x) => x.symbole).sort();
+vu(S.SKIN_ACTIONS_CANDIDATES.length === 61 && S.SKIN_ACTIONS_CANDIDATES.length === ACTIONS_COINBASE.length - ZERO_UNITS.length - APRES_MESURE.length
+  && JSON.stringify(horsCandidats) === JSON.stringify([...ZERO_UNITS, ...APRES_MESURE].sort())
+  && ZERO_UNITS.every((s) => ACTIONS_COINBASE.some((x) => x.symbole === s)), 'candidates = the registry minus the ' + ZERO_UNITS.length + ' stocks read at supply 0 and the ' + APRES_MESURE.length + ' added after the measure (' + S.SKIN_ACTIONS_CANDIDATES.length + ') ; hors candidats : ' + horsCandidats.join());
 vu(S.SKIN_ACTIONS_CANDIDATES.every((c) => !DISPLAY_ONLY_STOCKS.some((d) => d.adr.toLowerCase() === c.adr)), 'no display-only stock (supply 0) is a candidate');
 vu(JSON.stringify(S.SKIN_ACTIONS_CANDIDATES.slice(0, 9).map((c) => c.sym)) === JSON.stringify(NEUF) && JSON.stringify(S.SKIN_ACTIONS_PREMIERES.map((c) => c.sym)) === JSON.stringify(NEUF),
   'the first 9 = Phil\'s choice of 2026-10-11, in his order (SKIN_ACTIONS_PREMIERES)');

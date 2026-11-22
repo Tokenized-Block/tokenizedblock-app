@@ -135,6 +135,8 @@ input{width:100%;background:var(--bg2);color:var(--fg);border:1px solid var(--li
  *   lock rewards) on Base, straight from this page; nothing here is typed */
 import * as EP from './economie-pack.js';
 import { PHRASE_JEUX } from './v3-live.js'; /* 2026-11-19: what counts, one source */
+import * as STB from './skins-tblock.js'; /* 2026-11-22: skins paid in TBLOCK — inert while STB.SKINS_TBLOCK_ADDRESS is null */
+import { VAULT_V3 as STB_VAULT_V3 } from './economie-v3.js'; /* to name the holders vault when it is the TBLOCK skins' destination */
 import { displayShort } from './frais-creation.js'; /* the one shortener: a fee wallet address is never displayed */
 import { lignesBoard, lignesCompte } from './coeurs-vue.js'; /* game346: the hearts board and this wallet's hearts */
 import * as LK from './lock.js';
@@ -188,6 +190,14 @@ async function lireRegles() {
     [r.prixTam, r.prixSkin] = await Promise.all([lit(EP.VIEW.prixJeu(EP.TAM)), lit(EP.VIEW.mintPriceSkin())]);
     const [st, ss] = await Promise.all([noeud('eth_call', [EP.VIEW.partJeu(EP.TAM), 'latest']), noeud('eth_call', [EP.VIEW.partJeu(EP.SKINS_MINT), 'latest'])]);
     r.devTam = EP.word(st, 1); r.devSkin = EP.word(ss, 1);
+    /* 2026-11-22: the TBLOCK skins' own price in dollars, fee share and destination, read on that contract (not read: left out of the line) */
+    if (STB.skinsTblockActif()) {
+      const tbLit = async (sel) => { const b = String(await noeud('eth_call', [{ to: STB.SKINS_TBLOCK_ADDRESS, data: '0x' + sel }, 'latest'])); if (!/^0x[0-9a-f]{64}$/i.test(b)) throw new Error('not one word'); return b; };
+      try {
+        const [u, f, d] = await Promise.all([tbLit(STB.SEL_TB.MINT_USD_E18), tbLit(STB.SEL_TB.FEE_BPS), tbLit(STB.SEL_TB.DEST)]);
+        r.skinTb = { usdE18: BigInt(u), feeBps: BigInt(f), vault: '0x' + d.slice(-40).toLowerCase() === String(STB_VAULT_V3 || '').toLowerCase() };
+      } catch (_) { r.skinTb = null; }
+    }
     const v = {}; for (const k of EP.REGLES_VAULT) v[k] = await lit(EP.VIEW.regleVault(k));
     r.vault = EP.texteRegleVault(v);
     r.mois = await lit(EP.VIEW.rCurrentEpoch()); r.finMois = await lit(EP.VIEW.rEpochEnd(r.mois)); r.closMois = await lit(EP.VIEW.nextEpochToClose());
@@ -236,7 +246,11 @@ function peindrePerks() {
     R ? ['♥', 'Heart a block', 'burns ' + EP.usd(R.likeUsd) + ' of TBLOCK from your wallet (' + tok(R.likePrice) + ' TBLOCK at the contract price) and needs ' + EP.usd(R.holdUsd) + ' of TBLOCK locked; counts as play for the holders vault',
       besoin(R), l != null && b != null && l >= R.minHold && b >= R.likePrice, l != null && b != null, null]
       : ['♥', 'Heart a block', 'its price and its minimum are read from the hearts contract', '—', null, false, NONLU],
-    R ? ['🎨', 'TAM art and skins', 'a TAM art mint is ' + usdc(R.prixTam) + ', a skin ' + usdc(R.prixSkin) + ', paid through the TBLOCK payment router: ' + (R.devTam === R.devSkin ? pc(R.devTam) : pc(R.devTam) + ' (TAM art) or ' + pc(R.devSkin) + ' (skins)') + ' stays USDC for the dev wallet, the rest buys TBLOCK for the holders vault; ' + (EP.SKINS_JOUE ? 'each mint counts as play' : 'a TAM art mint counts as play, a skin mint does not'), 'open to all', null, false, '<span class="st ok">OPEN</span>']
+    /* 2026-11-22: once skins are paid in TBLOCK, the line says so (their figures read on their own contract); else the line of before */
+    R && STB.skinsTblockActif() ? ['🎨', 'TAM art and skins', 'a TAM art mint is ' + usdc(R.prixTam) + ', paid through the TBLOCK payment router: ' + pc(R.devTam) + ' stays USDC for the dev wallet, the rest buys TBLOCK for the holders vault, and it counts as play; '
+      + STB.ligneSkinHolders(R.skinTb || {}), 'open to all', null, false, '<span class="st ok">OPEN</span>']
+    : !R && STB.skinsTblockActif() ? ['🎨', 'TAM art and skins', 'TAM art is paid through the TBLOCK payment router, a skin in TBLOCK; prices read from their contracts', 'open to all', null, false, NONLU]
+    : R ? ['🎨', 'TAM art and skins', 'a TAM art mint is ' + usdc(R.prixTam) + ', a skin ' + usdc(R.prixSkin) + ', paid through the TBLOCK payment router: ' + (R.devTam === R.devSkin ? pc(R.devTam) : pc(R.devTam) + ' (TAM art) or ' + pc(R.devSkin) + ' (skins)') + ' stays USDC for the dev wallet, the rest buys TBLOCK for the holders vault; ' + (EP.SKINS_JOUE ? 'each mint counts as play' : 'a TAM art mint counts as play, a skin mint does not'), 'open to all', null, false, '<span class="st ok">OPEN</span>']
       : ['🎨', 'TAM art and skins', 'paid through the TBLOCK payment router; prices read from their contracts', 'open to all', null, false, NONLU],
     /* Phil 2026-11-19: Roll, Slots, Skins, Game of Life Block; what counts comes from v3-live.js (flips with the V3 switch) */
     ['🎰', 'Games (Roll, Slots, Skins, Game of Life Block)', 'open to everyone. ' + PHRASE_JEUX, 'open to all', null, false, '<span class="st ok">OPEN</span>'],
