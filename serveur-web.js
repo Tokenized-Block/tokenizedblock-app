@@ -218,6 +218,9 @@ import { creerIndexLpLock, creerKeeperLpLock } from './lp-lock-keeper.js';
 import { LP_LOCK_DEPLOIEMENT } from './lp-lock-deploiement.js';
 import { LOCK_WEEKLY_DEPLOIEMENT as LOCK_WEEKLY_REC } from './lock-weekly-deploiement.js';
 import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js';
+/* 2026-11-22: the 24/7 agent (AgentVault). AGENT_VAULT_FACTORY null = nothing below is created: no index, no keeper, no route. */
+import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
+import { creerIndexAgentVault, creerKeeperAgentVault, lirePourPage as lireAgentVaultPourPage } from './keeper-agentvault.js';
 /* 2026-10-18 : TicketPot LIVE (0xf986…1df1, bloc 52 776 705) — la fiche notee, et la lecture PURE du jour (lireJour : aucune cle requise) */
 import { TICKETPOT_DEPLOIEMENT } from './ticketpot-deploiement.js';
 /* 2026-10-27 : le SECOND TicketPot, qui paie en UNIT (18 decimales ; meme contrat, son propre verifyingContract), note par noter-deploiement */
@@ -6297,6 +6300,41 @@ const keeperLpLock = ESSAI_SRV.actif
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 if (keeperLpLock.demarrer()) console.log('[lp-lock-keeper] on, keeper ' + keeperLpLock.etat().adresse);
 else console.log('[lp-lock-keeper] off: ' + keeperLpLock.etat().pourquoi);
+/* 2026-11-22: the 24/7 agent (AgentVault, keeper-agentvault.js). Created ONLY when the factory is recorded (agent-vault-deploiement.js):
+ *   the index (read only) for the page; the keeper ONLY when AGENT_KEEPER_KEY is set too. Its key is read from process.env by name, passed
+ *   once, never logged or returned. The keeper's market is the page's own mapping of /api/trending (agent-page.js marche()). */
+const indexAgentVault = AGENT_VAULT_FACTORY && !ESSAI_SRV.actif
+  ? creerIndexAgentVault({ factory: AGENT_VAULT_FACTORY, factoryBlock: AGENT_VAULT_FACTORY_BLOCK, pas: 999 /* the general reader's log window */, journal: (t) => console.log(t) }) : null;
+const FICHIER_AGENT_VAULT_INDEX = indexAgentVault && indexAgentVault.actif && (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'agent-vault-index.json') : null;
+if (FICHIER_AGENT_VAULT_INDEX) { try { if (existsSync(FICHIER_AGENT_VAULT_INDEX)) indexAgentVault.restaurer(JSON.parse(readFileSync(FICHIER_AGENT_VAULT_INDEX, 'utf8'))); } catch { /* unreadable: read again from the factory block */ } }
+let agentVaultIndexSauve = indexAgentVault ? indexAgentVault.version() : 0;
+function sauverIndexAgentVault() {
+  if (!FICHIER_AGENT_VAULT_INDEX || indexAgentVault.version() === agentVaultIndexSauve) return;
+  try { writeFileSync(FICHIER_AGENT_VAULT_INDEX + '.tmp', JSON.stringify(indexAgentVault.exporter())); renameSync(FICHIER_AGENT_VAULT_INDEX + '.tmp', FICHIER_AGENT_VAULT_INDEX); agentVaultIndexSauve = indexAgentVault.version(); }
+  catch { /* the volume refused: read again later */ }
+}
+async function marcheAgentVault() {
+  const d = JSON.parse(String(await trending()).replace(/^﻿/, ''));
+  if (!d || d.ok !== true || !Array.isArray(d.lignes)) throw new Error('market not read');
+  const lignes = d.lignes.filter((l) => l && /^0x[0-9a-fA-F]{40}$/.test(String(l.adr || '')) && Number(l.prixUsd) > 0)
+    .map((l) => ({ adr: String(l.adr).toLowerCase(), sym: l.sym || null, prix: Number(l.prixUsd), vol24: Number(l.volume24hUsd) || 0, ch1: Number(l.change1h) || 0, ch24: Number(l.change24h) || 0,
+      liq: l.liquiditePapier ? 0 : (Number(l.liquiditeUsd) || 0), agent: l.emetteur !== true }));
+  const achetables = new Set(((d.actionsChaine && d.actionsChaine.liste) || []).filter((x) => x && x.route === 'ACHETABLE' && x.table === true).map((x) => String(x.adr).toLowerCase()));
+  return { lignes, achetables };
+}
+const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
+const keeperAgentVault = indexAgentVault && process.env.AGENT_KEEPER_KEY
+  ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
+    marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper }) : null;
+if (keeperAgentVault) {
+  if (keeperAgentVault.demarrer()) console.log('[agentvault-keeper] started');
+  else console.log('[agentvault-keeper] off: ' + keeperAgentVault.etat().pourquoi);
+  setInterval(() => { sauverIndexAgentVault(); }, 5 * 60000).unref?.();
+} else if (indexAgentVault && indexAgentVault.actif) {
+  /* no keeper key: the index still advances (read only) so the page can rebuild sessions */
+  setInterval(() => { void (async () => { try { const t = parseInt(await rpcServeur('eth_blockNumber', []), 16); await indexAgentVault.avancer(t, rpcServeur); } catch { /* next minute */ } sauverIndexAgentVault(); })(); }, 60000).unref?.();
+}
 
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.
  * ⛔ LU SUR UN MINUTEUR, JAMAIS PAR REQUETE : un tour toutes les JOURNAL_TOUR_MS, au plus JOURNAL_FENETRES_PAR_TOUR fenetres de
@@ -6823,6 +6861,8 @@ const SERVIS = [
   'fly-brain.html', 'fly-brain.js', 'fly-brain-circuit.json', 'fly-core.js', 'fly-tx.js', 'fly-wallet.js', 'fly-guard.js', 'fly-seal.js', 'fly-day.js',
   /* 2026-11-21: a block's real agent (the fly's wallet model, the block's ghost brain) */
   'agent.html', 'agent-page.js', 'agent-bloc.js',
+  /* 2026-11-22: the 24/7 agent's page half (imported by agent-page.js only when AGENT_VAULT_FACTORY is set; the record says null) */
+  'agent-vault.js', 'agent-vault-deploiement.js', 'agent-vault-page.js',
   /* game391: why the fly has not traded, computed from the numbers its buy rule reads (imported by fly-brain.js) */
   'fly-pourquoi.js',
   'fly-hold.js',
@@ -8353,6 +8393,45 @@ function traiterRequete(req, res) {
       const eu = Number.isFinite(ethUsd) && ethUsd > 0 ? ethUsd : null;
       send(200, { ok: bf != null && eu != null, baseFeePerGas: bf, block: bn, ethUsd: eu, why: bf == null ? 'the node did not answer the latest block' : eu == null ? 'the ETH price was not read' : null });
     });
+    return;
+  }
+  /* 2026-11-22: the 24/7 agent's READ routes (AgentVault). Absent while AGENT_VAULT_FACTORY is null (the request falls through as before).
+   *   read: the raw eth_call answers + the vault's events from the index — the PAGE checks P4 itself; decision/<hash>: the brain's input the
+   *   keeper hashed (for replay); status: the keeper's flags (never its key). Nothing is signed or sent here. */
+  if (AGENT_VAULT_FACTORY && chemin.startsWith('/api/agent-vault/')) {
+    const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
+    if (req.method !== 'GET') { send(405, { ok: false, why: 'GET only' }); return; }
+    const m = Math.floor(Date.now() / 60000), k = ipClient(req);
+    if (AGENT_VAULT_BUDGET.minute !== m) { AGENT_VAULT_BUDGET.minute = m; AGENT_VAULT_BUDGET.parIp.clear(); }
+    const n = (AGENT_VAULT_BUDGET.parIp.get(k) || 0) + 1;
+    if (n > 30) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute' }); return; }
+    AGENT_VAULT_BUDGET.parIp.set(k, n);
+    if (chemin === '/api/agent-vault/status') {
+      send(200, { ok: true, factory: AGENT_VAULT_FACTORY, keeper: keeperAgentVault ? (({ etat, adresse, gasBas, arret, echecsSuite }) => ({ etat, adresse, gasBas, arret, echecsSuite }))(keeperAgentVault.etat()) : { etat: 'OFF', pourquoi: 'no keeper key on this server' },
+        index: indexAgentVault ? indexAgentVault.etat() : null });
+      return;
+    }
+    if (chemin.startsWith('/api/agent-vault/decision/')) {
+      const h = chemin.slice('/api/agent-vault/decision/'.length).toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(h)) { send(400, { ok: false, why: 'usage: /api/agent-vault/decision/<decision hash>' }); return; }
+      const d = keeperAgentVault ? keeperAgentVault.decision(h) : null;
+      send(200, d ? { ok: true, ...d } : { ok: false, why: 'not kept by this server (restarted, or older than its memory)' });
+      return;
+    }
+    if (chemin === '/api/agent-vault/read') {
+      const q = new URL(req.url, 'http://x').searchParams, owner = String(q.get('owner') || '').toLowerCase(), stock = String(q.get('stock') || '').toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(owner) || !AGENT_VAULT_STOCKS.includes(stock)) { send(400, { ok: false, why: 'usage: /api/agent-vault/read?owner=<address>&stock=<an admitted stock>' }); return; }
+      const cle = owner + '|' + stock, c = AGENT_VAULT_CACHE.get(cle);
+      if (c && Date.now() - c.a < 15000) { send(200, c.r); return; }
+      if (AGENT_VAULT_BUDGET.enVol >= 4) { send(429, { ok: false, why: 'busy: retry in a few seconds' }); return; }
+      AGENT_VAULT_BUDGET.enVol += 1;
+      lireAgentVaultPourPage({ rpc: rpcServeur, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, owner, stock, usdc: USDC_BASE.toLowerCase() })
+        .then((r) => { AGENT_VAULT_CACHE.set(cle, { a: Date.now(), r }); while (AGENT_VAULT_CACHE.size > 500) AGENT_VAULT_CACHE.delete(AGENT_VAULT_CACHE.keys().next().value); send(200, r); })
+        .catch((e) => send(200, { ok: false, why: String((e && e.message) || e).slice(0, 160) }))
+        .finally(() => { AGENT_VAULT_BUDGET.enVol -= 1; });
+      return;
+    }
+    send(404, { ok: false, why: 'unknown agent-vault route' });
     return;
   }
   /* 2026-11-08 (human-brain branch): THE AUTONOMOUS FLY (CLAUDE.md exception, Phil 2026-11-08). Its key is in the user's browser; these
@@ -10054,6 +10133,8 @@ function traiterRequete(req, res) {
       finaleResolver: keeperFinale.etat(),
       /* 2026-11-15 : le keeper du LP lock (OFF et pourquoi / ON / ARRETE, compteurs, attente) et son index (curseur, a jour, positions) ; jamais la cle */
       lpLockKeeper: keeperLpLock.etat(),
+      /* 2026-11-22: the 24/7 agent's keeper (absent while AGENT_VAULT_FACTORY is null); never the key */
+      ...(keeperAgentVault ? { agentVaultKeeper: keeperAgentVault.etat() } : {}),
       mcpWidget: widgetHtml !== null, trousCreations: trousCreations.slice(-10), trousRelus: trousRelus.slice(-10), noeuds: etatNoeuds, ...(ok ? {} : { modulesManquants }),
       /* 2026-10-16 : le revenu VERIFIE par recu, par ligne et par devise (unites brutes), externe et interne separes — jamais les hashes.
        *   ⛔ BORNES dites : seules les transactions que le client poste sont vues ; l ETH natif (sans log) n est pas compte. */

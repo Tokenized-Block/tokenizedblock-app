@@ -562,4 +562,20 @@ async function montrerChoix(pourquoi) {
   rendre();
   setInterval(() => { void heure(); }, TICK_MS);
   void heure();
+  /* 2026-11-22: the 24/7 vault mode ("Keep trading when this page is closed"), ONLY when agent-vault-deploiement.js records the factory AND
+   *   this stock is one of its 8 admitted; AGENT_VAULT_FACTORY null = this block returns at once (agent-vault-page.js is never loaded) and
+   *   the browser mode above is unchanged */
+  if (MODE_ACTION) void (async () => {
+    try {
+      const D = await import('./agent-vault-deploiement.js');
+      if (!D.AGENT_VAULT_FACTORY || !D.AGENT_VAULT_STOCKS.includes(BLOC)) return;
+      const { POOLS_ACTIONS_AERODROME } = await import('./pools-actions-aerodrome.js');
+      const p = POOLS_ACTIONS_AERODROME.get(BLOC);
+      if (!p || !ADDR_RE.test(String(p.pool).toLowerCase())) return;
+      const { monterVault } = await import('./agent-vault-page.js');
+      const v = monterVault({ $, stock: BLOC, sym: nom, pool: String(p.pool).toLowerCase(), tickSpacing: p.tickSpacing, factory: String(D.AGENT_VAULT_FACTORY).toLowerCase(),
+        keeperAttendu: D.AGENT_VAULT_KEEPER, eth, connecter, compte: () => st.account, note });
+      $('connect').addEventListener('click', () => setTimeout(() => { void v.lire(); }, 1500));
+    } catch (_) { /* vault mode stays off; the browser mode is unchanged */ }
+  })();
 })();

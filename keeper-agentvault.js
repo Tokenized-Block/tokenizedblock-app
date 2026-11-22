@@ -1,0 +1,336 @@
+/* keeper-agentvault.js -- the server half of the 24/7 agent (AgentVault, SPEC D:\tmp\forge-agentvault\SPEC.md sections 4.2, 4.3, 7).
+ * TWO PIECES, both inert while agent-vault-deploiement.js AGENT_VAULT_FACTORY is null (serveur-web.js then creates neither):
+ *
+ * 1. creerIndexAgentVault: READ ONLY. The vaults, from the factory's own VaultCreated events (from the factory's creation block, never 0),
+ *    and every event of those vaults (the page rebuilds its session from them, the keeper its costs). One cursor, windows of `pas` blocks,
+ *    at most `fenetresParTour` windows per call, each read counted in the caller's budget. Exported / restored as JSON (the server keeps
+ *    it on its volume, like the LP lock index), so a restart does not read the history again.
+ *
+ * 2. creerKeeperAgentVault: the keeper. WHAT IT DOES, AND NOTHING ELSE:
+ *   - WITHOUT AGENT_KEEPER_KEY: nothing (OFF, and why). serveur-web.js does not even create it.
+ *   - First round: checks the chain id and that the key's address IS the factory's KEEPER(); otherwise it stops and says so. The key value
+ *     is never shown, logged or returned: only the address it signs as.
+ *   - Every `intervalleMs` (one minute): reads the key's ETH (below `ethMinWei`: nothing is sent and `gasBas` is raised until it is
+ *     refilled); advances the index; then, for at most `vaultsParTour` vaults (round-robin), reads state(). For a vault that is Running,
+ *     whose keeper is this key, and whose next allowed trade time has passed, ONCE PER HOUR it runs the SAME brain the page uses
+ *     (agent-vault.js brainFromInput -> agent-bloc.js ordreAgent, seeded by the vault OWNER) on the server's own market read, builds
+ *     trade(buy, amountIn, keeperMinOut, deadline, decisionHash), SIMULATES it from the key's address and sends it only if the simulation
+ *     passes. A vault whose loss rule is met gets checkStop() (it can only stop).
+ *   - ONLY EVER trade(...) or checkStop() to a vault listed from the factory's own events, value 0, gas <= gasMaxParTx, fee <= maxFeeWei:
+ *     verifierEnvoi() throws BEFORE any signature otherwise. Never any other method, never ETH, never a token, never another address.
+ *   - A revert is never retried within the same hour. A FINAL revert (agent-vault.js ERREURS_FINALES) is not retried until that vault's
+ *     state changes; an unknown failure backs that vault off (1 h, 2 h, 4 h … 24 h); a send refused / a mined revert / a tx never included
+ *     backs everything off (1, 2, 4 … 60 min), and `echecsMax` of them in a row stop the keeper until a restart.
+ *   - Every RPC read of a round comes out of `budgetParTour`; a spent budget ends the round before anything is sent.
+ *   - The brain's inputs (hashed into decisionHash) are kept in memory, bounded, so the page can replay a trade. */
+import { adresseDe } from './signeur-secp256k1.js';
+import { signerEip1559 } from './tx-eip1559.js';
+import { SEL, TOPIC, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
+  decisionInput, decisionHash, brainFromInput, tradeArgs, MAX_U64 } from './agent-vault.js';
+
+export const BORNES_DEFAUT = Object.freeze({
+  intervalleMs: 60000, budgetParTour: 60, vaultsParTour: 20, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
+  ethMinWei: 300000000000000n /* 0.0003 ETH */, echecsMax: 5, inclusionMaxMs: 180000, retardIndexMax: 50,
+  reculVaultMs: 3600000, reculVaultMaxMs: 86400000, reculGlobalMs: 60000, reculGlobalMaxMs: 3600000, decisionsGardees: 500,
+});
+
+const ADR = /^0x[0-9a-f]{40}$/;
+const bas = (x) => String(x == null ? '' : x).toLowerCase();
+const adr = (x) => (ADR.test(bas(x)) ? bas(x) : null);
+const msg = (e) => String((e && e.message) || e).slice(0, 200);
+const hex = (n) => '0x' + BigInt(n).toString(16);
+const VAULT_TOPICS = [TOPIC.Deposited, TOPIC.Started, TOPIC.Paused, TOPIC.Stopped, TOPIC.CapsSet, TOPIC.KeeperSet, TOPIC.Traded, TOPIC.Withdrawn];
+
+/* ════════ 1. the index (read only) ════════ */
+export function creerIndexAgentVault({ factory = null, factoryBlock = null, pas = 2000, fenetresParTour = 5, logsMaxParVault = 5000, adressesParLecture = 50, journal = () => {} } = {}) {
+  const F = adr(factory), B = Number(factoryBlock);
+  const actif = !!F && Number.isSafeInteger(B) && B > 0;
+  const st = { curseur: actif ? B : null, tete: null, vaults: new Map(), logs: new Map(), version: 0, fenetres: 0, erreur: null };
+  let enCours = false;
+  const ajouterLogs = (ls) => {
+    for (const l of ls || []) {
+      const a = bas(l && l.address);
+      if (!st.vaults.has(a) || l.removed === true) continue;
+      const liste = st.logs.get(a) || [];
+      const cle = bas(l.transactionHash) + ':' + Number(BigInt(l.logIndex || 0));
+      if (liste.some((x) => bas(x.transactionHash) + ':' + Number(BigInt(x.logIndex || 0)) === cle)) continue;
+      liste.push({ address: a, topics: l.topics, data: l.data, blockNumber: l.blockNumber, logIndex: l.logIndex, transactionHash: l.transactionHash, ...(l.blockTimestamp != null ? { blockTimestamp: l.blockTimestamp } : {}) });
+      if (liste.length > logsMaxParVault) liste.shift();
+      st.logs.set(a, liste); st.version += 1;
+    }
+  };
+  /** advances up to `fenetresParTour` windows toward `tete`; `lire(method, params)` is the caller's budgeted reader */
+  async function avancer(tete, lire) {
+    if (!actif || enCours) return false;
+    enCours = true;
+    try {
+      st.tete = Number(tete);
+      for (let k = 0; k < fenetresParTour && st.curseur <= st.tete; k++) {
+        const de = st.curseur, a = Math.min(st.tete, de + pas - 1);
+        const crees = await lire('eth_getLogs', [{ address: F, topics: [TOPIC.VaultCreated], fromBlock: hex(de), toBlock: hex(a) }]);
+        if (!Array.isArray(crees)) throw new Error('eth_getLogs answered no list');
+        for (const l of crees) {
+          if (bas(l.address) !== F || l.removed === true) continue;
+          let e = null; try { e = decodeLog(l); } catch (_) { e = null; }
+          if (!e || e.name !== 'VaultCreated' || st.vaults.has(e.vault)) continue;
+          st.vaults.set(e.vault, { vault: e.vault, owner: e.owner, stock: e.stock, pool: e.pool, bloc: e.blockNumber });
+          st.version += 1;
+        }
+        const liste = [...st.vaults.keys()];
+        for (let i = 0; i < liste.length; i += adressesParLecture) {
+          const ls = await lire('eth_getLogs', [{ address: liste.slice(i, i + adressesParLecture), topics: [VAULT_TOPICS], fromBlock: hex(de), toBlock: hex(a) }]);
+          if (!Array.isArray(ls)) throw new Error('eth_getLogs answered no list');
+          ajouterLogs(ls);
+        }
+        st.curseur = a + 1; st.fenetres += 1; st.version += 1;
+      }
+      st.erreur = null;
+      return true;
+    } catch (e) { st.erreur = msg(e); if (!(e && e.budget)) journal('[agentvault-index] ' + st.erreur); return false; }
+    finally { enCours = false; }
+  }
+  return {
+    actif,
+    avancer,
+    /** caught up: read up to `retard` blocks of the last head seen */
+    ajour: (retard = 0) => actif && st.tete !== null && st.curseur > st.tete - Number(retard),
+    vaults: () => [...st.vaults.values()],
+    vault: (a) => st.vaults.get(bas(a)) || null,
+    /** the vault of (owner, stock) seen in the factory's events, or null */
+    vaultDe: (owner, stock) => [...st.vaults.values()].find((v) => v.owner === bas(owner) && v.stock === bas(stock)) || null,
+    logsDe: (a) => (st.logs.get(bas(a)) || []).slice(),
+    version: () => st.version,
+    etat: () => ({ actif, factory: F, curseur: st.curseur, tete: st.tete, vaults: st.vaults.size, fenetres: st.fenetres, erreur: st.erreur }),
+    exporter: () => ({ v: 1, factory: F, curseur: st.curseur, vaults: [...st.vaults.values()], logs: Object.fromEntries(st.logs) }),
+    restaurer(x) {
+      if (!actif || !x || x.v !== 1 || x.factory !== F || !Number.isSafeInteger(x.curseur) || x.curseur < B) return false;
+      for (const v of Array.isArray(x.vaults) ? x.vaults : []) if (adr(v.vault) && adr(v.owner) && adr(v.stock)) st.vaults.set(v.vault, v);
+      for (const [a, ls] of Object.entries(x.logs || {})) if (st.vaults.has(a) && Array.isArray(ls)) st.logs.set(a, ls.slice(-logsMaxParVault));
+      st.curseur = x.curseur; st.version += 1;
+      return true;
+    },
+  };
+}
+
+/* ════════ 2. the keeper ════════ */
+/** throws BEFORE any signature unless tx is exactly an admitted keeper call */
+export function verifierEnvoi(tx, { vaults, chainId, bornes = BORNES_DEFAUT }) {
+  if (!vaults.has(bas(tx.to))) throw new Error('keeper: destination is not a vault listed from the factory');
+  if (BigInt(tx.value || 0) !== 0n) throw new Error('keeper: value must be 0');
+  if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('keeper: wrong chain');
+  assertKeeperCalldata(tx.data);
+  if (BigInt(tx.gas) > BigInt(bornes.gasMaxParTx)) throw new Error('keeper: gas above the cap');
+  if (BigInt(tx.maxFeePerGas) > BigInt(bornes.maxFeeWei)) throw new Error('keeper: fee above the cap');
+  return true;
+}
+/** the vault's state, as a fingerprint: a FINAL revert is not retried until this changes */
+export const empreinte = (s) => [s.status, s.keeper, s.usdcBalance, s.stockBalance, s.base, s.tradeCount, s.caps.perTradeUsdc, s.caps.volume24hUsdc, s.caps.tradesPerDay, s.caps.slippageBps].join('|');
+/** exponential backoff, capped */
+export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1));
+
+/**
+ * cle: the key (process.env.AGENT_KEEPER_KEY only, never logged); factory: agent-vault-deploiement.js; index: creerIndexAgentVault();
+ *   rpc(method, params) reads (and sends unless rpcEnvoi is given); marche(): { lignes, achetables } — the server's own market read, the
+ *   same mapping as the page's marche() (agent-page.js).
+ */
+export function creerKeeperAgentVault({ cle = null, factory = null, index = null, chainId = 8453, rpc = null, rpcEnvoi = null, marche = null,
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null } = {}) {
+  const bornes = { ...BORNES_DEFAUT, ...bIn };
+  const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, decision: () => null });
+  if (desactive) return off(String(desactive));
+  const F = adr(factory);
+  if (!F) return off('the AgentVault factory is not deployed (AGENT_VAULT_FACTORY is null): nothing is called');
+  if (!index || !index.actif) return off('the vault index is not active (no factory creation block): nothing is read or called');
+  if (!cle) return off('AGENT_KEEPER_KEY is not set: the server trades for no vault');
+  if (typeof rpc !== 'function' || typeof marche !== 'function') return off('no chain reader or market reader');
+  let moi;
+  try { moi = bas(adresseDe(cle)); } catch (_) { return off('AGENT_KEEPER_KEY is malformed (its value is never shown)'); }
+  const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
+  const st = { etat: 'ON', adresse: moi, verifie: false, gasBas: false, ethWei: null, rr: 0, enVol: null, echecsSuite: 0, reculGlobalJusqua: 0, arret: null,
+    parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0 },
+    erreurs: [], dernier: null };
+  const decisions = new Map();
+  let minuteur = null, enCours = false;
+  const log = (t) => journal('[agentvault-keeper] ' + t);
+  const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); log(t); };
+  const arreter = (pourquoi) => { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi }; erreur(pourquoi); };
+  const echecGlobal = (t) => {
+    st.echecsSuite += 1; erreur(t);
+    st.reculGlobalJusqua = maintenant() + recul(st.echecsSuite, bornes.reculGlobalMs, bornes.reculGlobalMaxMs);
+    if (st.echecsSuite >= bornes.echecsMax) arreter(st.echecsSuite + ' send failures in a row: stopped until a restart');
+  };
+  const pv = (a) => { if (!st.parVault.has(a)) st.parVault.set(a, { heure: null, bloqueSur: null, echecs: 0, jusqua: 0 }); return st.parVault.get(a); };
+  const echecVault = (a, t) => { const v = pv(a); v.echecs += 1; v.jusqua = maintenant() + recul(v.echecs, bornes.reculVaultMs, bornes.reculVaultMaxMs); erreur(a + ': ' + t + ' (backs off ' + Math.round((v.jusqua - maintenant()) / 60000) + ' min)'); };
+  const garder = (h, input) => { decisions.set(h, { input, a: new Date(maintenant()).toISOString() }); while (decisions.size > bornes.decisionsGardees) decisions.delete(decisions.keys().next().value); };
+  const listees = () => new Set(index.vaults().map((v) => v.vault));
+
+  async function tour() {
+    if (st.etat !== 'ON') return { fait: false, pourquoi: st.arret ? st.arret.pourquoi : st.etat };
+    if (enCours) return { fait: false, pourquoi: 'a round is running' };
+    enCours = true; st.compteurs.tours += 1;
+    let budget = bornes.budgetParTour;
+    const lire = async (m, p) => { if (budget <= 0) { st.compteurs.budgetEpuise += 1; throw Object.assign(new Error('read budget of this round spent'), { budget: true }); } budget -= 1; return rpc(m, p); };
+    try {
+      if (!st.verifie) {
+        const id = await lire('eth_chainId', []);
+        if (BigInt(id) !== BigInt(chainId)) { arreter('the node serves chain ' + BigInt(id) + ', expected ' + chainId + ': stopped'); return { fait: false, pourquoi: st.arret.pourquoi }; }
+        const k = decodeAddress(await lire('eth_call', [{ to: F, data: SEL.KEEPER }, 'latest']));
+        if (k !== moi) { arreter('AGENT_KEEPER_KEY signs as ' + moi + ', the factory\'s KEEPER() is ' + k + ': nothing is called'); return { fait: false, pourquoi: st.arret.pourquoi }; }
+        st.verifie = true;
+        log('on: keeper ' + moi + ', factory ' + F);
+      }
+      /* (1) the transaction in flight */
+      if (st.enVol) {
+        const v = st.enVol;
+        let recu = null;
+        try { recu = await lire('eth_getTransactionReceipt', [v.hash]); } catch (e) { if (e && e.budget) throw e; recu = null; }
+        if (!recu) {
+          if (maintenant() - v.a <= bornes.inclusionMaxMs) return { fait: false, pourquoi: 'waiting for the transaction in flight' };
+          st.enVol = null; st.compteurs.nonInclus += 1; echecGlobal(v.methode + ' on ' + v.to + ' tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms');
+        } else {
+          st.enVol = null;
+          if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { ...v, mine: true }; log(v.methode + ' mined on ' + v.to + ' tx ' + v.hash); }
+          else { st.compteurs.reverts += 1; echecVault(v.to, 'mined revert tx ' + v.hash); echecGlobal(v.methode + ' tx ' + v.hash + ' reverted on chain'); }
+        }
+        if (st.etat !== 'ON') return { fait: false, pourquoi: st.etat };
+      }
+      if (maintenant() < st.reculGlobalJusqua) return { fait: false, pourquoi: 'backing off after a failure until ' + new Date(st.reculGlobalJusqua).toISOString() };
+      /* (2) the key's gas: low = nothing sent, the flag raised (it resumes once refilled) */
+      st.ethWei = BigInt(await lire('eth_getBalance', [moi, 'latest']));
+      const avant = st.gasBas;
+      st.gasBas = st.ethWei < BigInt(bornes.ethMinWei);
+      if (st.gasBas) { if (!avant) erreur('the keeper key holds ' + st.ethWei + ' wei, under ' + bornes.ethMinWei + ': nothing is sent until it is refilled'); return { fait: false, pourquoi: 'keeper ETH low' }; }
+      if (avant) log('keeper ETH refilled: trading resumes');
+      /* (3) the vaults, from the factory's own events */
+      const tete = Number(BigInt(await lire('eth_blockNumber', [])));
+      await index.avancer(tete, lire);
+      if (!index.ajour(bornes.retardIndexMax)) return { fait: false, pourquoi: 'the vault index is catching up (' + JSON.stringify(index.etat()) + ')' };
+      /* (4) the vaults, round-robin */
+      const nowMs = maintenant(), nowSec = Math.floor(nowMs / 1000), heure = Math.floor(nowMs / 3600000);
+      const liste = index.vaults(), autorisees = listees();
+      let marcheLu = null;
+      const raisons = [];
+      const n = Math.min(liste.length, bornes.vaultsParTour);
+      for (let i = 0; i < n; i++) {
+        const V = liste[(st.rr + i) % liste.length], v = pv(V.vault);
+        if (nowMs < v.jusqua || v.heure === heure) continue;
+        const s = decodeState(await lire('eth_call', [{ to: V.vault, data: SEL.state }, 'latest']));
+        st.compteurs.lus += 1;
+        if (s.status !== 1 || s.keeper !== moi) continue;
+        if (v.bloqueSur !== null && v.bloqueSur === empreinte(s)) continue;
+        v.bloqueSur = null;
+        /* the loss rule met between trades: record the stop (checkStop can only stop) */
+        if (lossHit(s)) {
+          v.heure = heure;
+          const r = await envoyer(V.vault, calldata.checkStop(), 'checkStop', lire, s, autorisees);
+          if (r) { st.rr = (st.rr + i + 1) % liste.length; return r; }
+          continue;
+        }
+        const prochain = s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt;
+        if (prochain === MAX_U64 || BigInt(nowSec) < prochain) continue;
+        if (!marcheLu) {
+          try { marcheLu = await marche(); } catch (e) { raisons.push('market not read: ' + msg(e)); break; }
+          if (!marcheLu || !Array.isArray(marcheLu.lignes)) { marcheLu = null; raisons.push('market not read'); break; }
+        }
+        /* one decision per vault per hour, taken BEFORE anything is sent: never retried within the hour */
+        v.heure = heure; st.compteurs.decisions += 1;
+        const row = marcheLu.lignes.find((l) => l.adr === V.stock) || null;
+        if (!row || !(row.prix > 0)) { raisons.push(V.vault + ': no market price this hour'); continue; }
+        const session = rebuildSession(index.logsDe(V.vault), { vault: V.vault, stock: V.stock, usdc: null });
+        const input = decisionInput({ tick: heure, owner: V.owner, stock: V.stock, row, achetable: !!(marcheLu.achetables && marcheLu.achetables.has(V.stock)), st: s, cost: session.cost, nowSec });
+        const r = brainFromInput(input);
+        const { args, why } = tradeArgs(r, input, { nowSec });
+        if (!args) { raisons.push(V.vault + ': ' + why); continue; }
+        const dir = args.buy ? 1 : 2, attente = s.lastDir !== 0 && dir !== s.lastDir ? s.nextReverseAt : s.nextTradeAt;
+        if (BigInt(nowSec) < attente) { raisons.push(V.vault + ': its next ' + (args.buy ? 'buy' : 'sell') + ' is allowed at ' + attente); continue; }
+        const h = decisionHash(input);
+        garder(h, input);
+        st.compteurs.ordres += 1;
+        const res = await envoyer(V.vault, calldata.trade({ ...args, decisionHash: h }), 'trade', lire, s, autorisees);
+        if (res) { st.rr = (st.rr + i + 1) % liste.length; return res; }
+      }
+      if (liste.length) st.rr = (st.rr + n) % liste.length;
+      return { fait: false, pourquoi: raisons.join(' | ') || 'nothing to do' };
+    } catch (e) {
+      if (e && e.budget) return { fait: false, pourquoi: 'read budget of this round spent' };
+      erreur('round failed: ' + msg(e)); return { fait: false, pourquoi: 'round failed' };
+    } finally { enCours = false; }
+  }
+
+  /* simulate, then sign and send ONE call; null when nothing was sent (the reason is recorded) */
+  async function envoyer(vault, data, methode, lire, s, autorisees) {
+    assertKeeperCalldata(data);
+    st.compteurs.simulations += 1;
+    let estime;
+    try { await lire('eth_call', [{ from: moi, to: vault, data }, 'latest']); estime = BigInt(await lire('eth_estimateGas', [{ from: moi, to: vault, data }])); }
+    catch (e) {
+      if (e && e.budget) throw e;
+      const g = erreurDuRevert(e);
+      if (g && g.classe === 'FINAL') { st.compteurs.refusFinaux += 1; pv(vault).bloqueSur = empreinte(s); log(vault + ': ' + methode + ' refused by ' + g.nom + ' (final on this state: not retried until the vault changes)'); return null; }
+      if (g) { st.compteurs.refusMarche += 1; log(vault + ': ' + methode + ' refused by ' + g.nom + ' (tried again next hour)'); return null; }
+      echecVault(vault, methode + ' simulation not run: ' + msg(e)); return null;
+    }
+    const bloc = await lire('eth_getBlockByNumber', ['latest', false]);
+    const base = bloc && bloc.baseFeePerGas ? BigInt(bloc.baseFeePerGas) : null;
+    if (base === null) { erreur('head not read'); return null; }
+    let prio = 0n;
+    try { prio = BigInt(await lire('eth_maxPriorityFeePerGas', [])); } catch (e) { if (e && e.budget) throw e; prio = 0n; }
+    if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
+    if (base + prio > BigInt(bornes.maxFeeWei)) { log('gas price above the cap: nothing sent'); return null; }
+    const maxFee = 2n * base + prio > BigInt(bornes.maxFeeWei) ? BigInt(bornes.maxFeeWei) : 2n * base + prio;
+    const gas = (estime * 12n) / 10n;
+    return exclusif(async () => {
+      const nonce = BigInt(await lire('eth_getTransactionCount', [moi, 'pending']));
+      const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: vault, value: 0n, data };
+      verifierEnvoi(tx, { vaults: autorisees, chainId, bornes });
+      const signe = signerEip1559(tx, cle);
+      if (bas(signe.de) !== moi) throw new Error('keeper: the signature does not recover the keeper address');
+      try { await envoi('eth_sendRawTransaction', [signe.brut]); }
+      catch (e) {
+        if (!/already known|known transaction|nonce too low/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echecGlobal('send refused: ' + msg(e)); return null; }
+      }
+      st.enVol = { hash: signe.hash, to: vault, methode, a: maintenant() };
+      st.compteurs.envois += 1;
+      log(methode + ' sent to ' + vault + ' tx ' + signe.hash);
+      return { fait: true, hash: signe.hash, to: vault, methode };
+    });
+  }
+
+  return {
+    /** what the server may publish (/sante, the page's status flag): never the key */
+    etat: () => ({ etat: st.etat, adresse: st.adresse, factory: F, gasBas: st.gasBas, ethWei: st.ethWei === null ? null : st.ethWei.toString(),
+      enVol: st.enVol ? { ...st.enVol } : null, echecsSuite: st.echecsSuite, arret: st.arret,
+      reculGlobalJusqua: st.reculGlobalJusqua ? new Date(st.reculGlobalJusqua).toISOString() : null, compteurs: { ...st.compteurs }, dernier: st.dernier, erreurs: st.erreurs.slice(), index: index.etat() }),
+    tour,
+    /** the brain's input behind a decisionHash, for the page to replay (null when not kept) */
+    decision: (h) => decisions.get(bas(h)) || null,
+    demarrer() {
+      const boucle = async () => { await tour(); if (st.etat === 'ON') { minuteur = setTimeout(boucle, bornes.intervalleMs); minuteur.unref?.(); } };
+      minuteur = setTimeout(boucle, 5000); minuteur.unref?.();
+      return true;
+    },
+    arreter() { clearTimeout(minuteur); minuteur = null; },
+  };
+}
+
+/* ════════ 3. the page's read (read only; raw answers, the PAGE checks P4 itself) ════════ */
+/**
+ * owner, stock: lowercase addresses (stock already checked against AGENT_VAULT_STOCKS by the caller). Returns the raw eth_call answers
+ *   the page decodes (agent-vault.js checkP4, decodeState) plus the vault's events from the index.
+ */
+export async function lirePourPage({ rpc, factory, index, owner, stock, usdc }) {
+  const F = adr(factory);
+  const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+  const [predict, initCodeHash, keeper] = await Promise.all([call(F, calldata.predict(owner, stock)), call(F, SEL.INIT_CODE_HASH), call(F, SEL.KEEPER)]);
+  const vault = decodeAddress(predict);
+  const [code, ownerUsdc, allowance] = await Promise.all([rpc('eth_getCode', [vault, 'latest']), call(usdc, calldata.balanceOf(owner)), call(usdc, calldata.allowance(owner, vault))]);
+  const out = { ok: true, factory: F, predict, initCodeHash, factoryKeeper: keeper, vault, code: typeof code === 'string' && code !== '0x' ? 'present' : '0x', ownerUsdc, allowance };
+  if (out.code === '0x') return { ...out, logs: [], indexAjour: index ? index.ajour(50) : false };
+  const noms = ['FACTORY', 'OWNER', 'STOCK', 'USDC', 'CL_FACTORY', 'POOL', 'state', 'rootAnchor'];
+  const r = await Promise.all(noms.map((k) => call(vault, SEL[k])));
+  noms.forEach((k, i) => { out[k] = r[i]; });
+  out.logs = index ? index.logsDe(vault) : [];
+  out.indexAjour = index ? index.ajour(50) : false;
+  out.indexEtat = index ? index.etat() : null;
+  return out;
+}

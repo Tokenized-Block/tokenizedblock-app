@@ -149,6 +149,54 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
     <p class="note" id="state">Stopped.</p>
   </div>
 
+  <!-- 2026-11-22: the 24/7 vault mode. Stays hidden unless agent-vault-deploiement.js records the factory AND this stock is admitted
+       (agent-vault-page.js fills it; every text comes from agent-vault.js COPY). -->
+  <div class="carte" id="vault" hidden>
+    <h2 id="vTitre">Keep trading when this page is closed</h2>
+    <p class="note" id="vIntro" style="margin-top:0"></p>
+    <p class="note" id="vServeur"></p>
+    <p class="note"><b id="vEtat">Reading your vault…</b></p>
+    <div class="stats" id="vStats">
+      <div class="stat"><small>Vault value</small><b id="vVal">—</b></div>
+      <div class="stat"><small>Status</small><b id="vStatut">—</b></div>
+      <div class="stat"><small>Next trade</small><b id="vProchain">—</b></div>
+      <div class="stat"><small>Trades today</small><b id="vJour">—</b></div>
+    </div>
+    <p class="note" id="vAdresse"></p>
+    <div class="limites" id="vCaps">
+      <label>Max per trade (USDC)<input type="number" id="vcTrade" min="1" max="1000" step="1" value="5"></label>
+      <label>24 h volume (USDC)<input type="number" id="vcVol" min="1" max="10000" step="1" value="20"></label>
+      <label>Trades a day<input type="number" id="vcJour" min="1" max="24" step="1" value="4"></label>
+      <label>Stop at a loss of (%)<input type="number" id="vcPerte" min="1" max="20" step="1" value="10"></label>
+      <label>Price slippage allowed (%)<input type="number" id="vcSlip" min="0.1" max="3" step="0.1" value="1"></label>
+      <label>Hours between a buy and a sell<input type="number" id="vcInverse" min="6" max="168" step="1" value="6"></label>
+    </div>
+    <p class="note danger"><b id="vPerte"></b></p>
+    <p class="note" id="vLimites"></p>
+    <ul class="note" id="vNonCouvert"></ul>
+    <p class="note" id="vProprio"></p>
+    <label class="case"><input type="checkbox" id="vRisque"> <span id="vRisqueTxt">I understand: I can lose up to my stop-loss plus about one trade; only I can withdraw.</span></label>
+    <div>
+      <button type="button" id="vCreer">Create my vault</button>
+      <label class="case" style="display:inline-flex">Deposit (USDC) <input type="number" id="vMontant" min="1" max="10000" step="1" value="10" style="width:90px"></label>
+      <button type="button" id="vDeposer">Deposit</button>
+      <button type="button" id="vLimitesSauver">Save limits</button>
+    </div>
+    <p class="note" id="vRatchet"></p>
+    <div>
+      <button type="button" class="prim" id="vStart">Start</button>
+      <button type="button" class="stop" id="vPause">Pause</button>
+    </div>
+    <p class="note" id="vStartPourquoi"></p>
+    <p class="note danger" id="vRestart" hidden></p>
+    <div>
+      <button type="button" id="vRetirerUsdc">Withdraw USDC</button>
+      <button type="button" id="vRetirerStock">Withdraw stock</button>
+      <button type="button" class="stop" id="vRetirerTout">Withdraw all</button>
+    </div>
+    <div id="vSession"></div>
+  </div>
+
   <div class="carte">
     <h2>Its decisions</h2>
     <div id="log"><div>Its decisions show here, one an hour, with why.</div></div>
