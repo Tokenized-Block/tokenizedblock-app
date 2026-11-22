@@ -50,8 +50,8 @@ export function ordreAgent(etat) {
    *   itself never picks its own block) */
   const cibles = (lignes || []).filter((l) => l.adr === b || (stocks && stocks.has(l.adr) && Number(l.liq) >= LIQ_MIN_USD));
   const decision = decider(miroir, { tick, lignes: cibles, prix: Object.fromEntries(cibles.map((l) => [l.adr, l.prix])) });
-  if (!AGENT_V1_ACTIONS.includes(decision.action)) return { ordre: null, decision, pourquoi: 'its brain decided "' + decision.raison + '" — in ghost mode only (not a real trade in v1)' };
-  if (!stocks || !stocks.has(decision.cible)) return { ordre: null, decision, pourquoi: 'its target is not a buyable liquid tokenized stock: not traded for real in v1' };
+  if (!AGENT_V1_ACTIONS.includes(decision.action)) return { ordre: null, decision, pourquoi: 'its brain decided "' + decision.raison + '" — played in ghost mode; this agent trades buys and sells only, for now' };
+  if (!stocks || !stocks.has(decision.cible)) return { ordre: null, decision, pourquoi: 'its target is not a buyable liquid tokenized stock: not traded' };
   /* review L3: a sell counts in the trades-per-day limit too (the fly gates both) */
   if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision, pourquoi: 'your trades-per-day limit is reached' };
   if (decision.action === 'sell') return { ordre: { side: 'sell', token: decision.cible, qte: decision.qte }, decision, pourquoi: decision.raison };

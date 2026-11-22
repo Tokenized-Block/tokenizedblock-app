@@ -128,6 +128,13 @@ function rendre() {
   $('etape3').classList.toggle('fait', !!(s && s.owner));
   $('etape4').classList.toggle('fait', on);
   say('vTrades', s ? String(countedToday(s, dayOf())) + ' / ' + String(limites().tradesParJour) : '—');
+  /* its wallet, always in view (Phil 2026-11-22): the full address, Copy, Basescan, and its USDC / ETH read on chain */
+  $('adrAgent').hidden = !s;
+  if (s) {
+    say('adrTxt', s.address); $('adrScan').href = 'https://basescan.org/address/' + s.address;
+    say('adrSoldes', st.soldes ? usd6(st.soldes.usdc) + ' USDC · ' + (Number(BigInt(st.soldes.eth)) / 1e18).toFixed(5) + ' ETH' : 'reading its balance…');
+  }
+  if (!st.vue && st.soldes && s && !s.traded.length) say('vValeur', '$' + usd6(st.soldes.usdc));
   if (st.vue) {
     say('vValeur', Number.isFinite(st.vue.valeur) ? '$' + st.vue.valeur.toFixed(2) : 'not priced');
     const b = s && s.baseUsd > 0 ? s.baseUsd : null;
@@ -144,6 +151,7 @@ async function compte(token) {
   if (!r || !r.ok) throw Object.assign(new Error('balances not read: ' + String((r && r.why) || 'no answer').slice(0, 120)), { transient: true });
   return r;
 }
+async function lireSoldes() { if (!st.s) return; try { const a = await compte(); st.soldes = { usdc: a.usdc, eth: a.eth }; } catch (_) { /* kept as last read */ } rendre(); }
 async function marche() {
   const d = await fetch('/api/trending', { cache: 'no-store' }).then((x) => x.json());
   if (!d || d.ok !== true || !Array.isArray(d.lignes)) throw Object.assign(new Error('market not read'), { transient: true });
@@ -233,6 +241,7 @@ async function financer() {
     }
     relire(); st.s.owner = st.account; sauver();
     say('state', 'Funded. Press Start to let it trade alone.');
+    void lireSoldes();
   } catch (err) { say('state', 'Not funded: ' + String((err && err.message) || err).slice(0, 140)); }
   finally { st.funding = false; rendre(); }
 }
@@ -510,6 +519,9 @@ async function montrerChoix(pourquoi) {
   for (const id of ['cap', 'day', 'vol', 'loss']) $(id).addEventListener('change', limitesChangees);
   /* [L6] another tab's Stop or Start shows here too */
   window.addEventListener('storage', (ev) => { if (ev.key === KEY) { relire(); rendre(); } });
+  $('adrCopier').onclick = async () => { if (!st.s) return; try { await navigator.clipboard.writeText(st.s.address); say('adrCopier', 'Copied'); setTimeout(() => say('adrCopier', 'Copy'), 1500); } catch (_) { say('adrCopier', 'Select it'); } };
+  /* its balances: read now and every 5 minutes (the server's balance-read budget is per minute) */
+  void lireSoldes(); setInterval(() => { void lireSoldes(); }, 300000);
   rendre();
   setInterval(() => { void heure(); }, TICK_MS);
   void heure();

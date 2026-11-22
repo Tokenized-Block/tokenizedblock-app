@@ -26,6 +26,11 @@ h1{font-size:1.45rem;margin:0;line-height:1.2}
 .pill.on{border-color:rgb(74 222 128 / .5);color:var(--ok)} .pill.on i{background:var(--ok);box-shadow:0 0 0 0 rgb(74 222 128 / .6);animation:pouls 1.6s infinite}
 @keyframes pouls{0%{box-shadow:0 0 0 0 rgb(74 222 128 / .55)}70%{box-shadow:0 0 0 9px rgb(74 222 128 / 0)}100%{box-shadow:0 0 0 0 rgb(74 222 128 / 0)}}
 @media (prefers-reduced-motion:reduce){.pill.on i{animation:none}}
+.adrAgent{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--carte);border:1px solid var(--ligne);font-size:13px}
+.adrAgent small{color:var(--doux);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.adrAgent code{font-size:12.5px;word-break:break-all;color:var(--texte)}
+.adrAgent #adrSoldes{color:var(--doux)}
+button.mini{padding:4px 10px;font-size:12px;margin:0;border-radius:8px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
 .stat{background:var(--carte);border:1px solid var(--ligne);border-radius:16px;padding:12px 14px}
 .stat small{display:block;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
@@ -69,6 +74,14 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
       <h1 id="titre">Block agent</h1>
       <p class="sous" id="sousTitre">Your block's brain trades for you, with what you give it, within your limits. Stop it any time.</p>
       <span class="pill" id="pill"><i></i><span id="pillTxt">Stopped</span></span>
+      <!-- 2026-11-22 (Phil: "you forgot to show the agent's wallet"): its address and balances, always in view -->
+      <div class="adrAgent" id="adrAgent" hidden>
+        <small>Agent wallet</small>
+        <code id="adrTxt"></code>
+        <button type="button" class="mini" id="adrCopier">Copy</button>
+        <a id="adrScan" target="_blank" rel="noopener">Basescan ↗</a>
+        <span id="adrSoldes"></span>
+      </div>
     </div>
   </div>
 
