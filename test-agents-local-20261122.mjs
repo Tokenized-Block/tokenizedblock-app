@@ -180,7 +180,9 @@ const poser = (s, i, x) => s.m.set(L.KEY_PREFIX + B[i], JSON.stringify(fiche(i, 
 {
   const src = readFileSync(cible, 'utf8');
   t('(8) the module imports nothing and touches no global storage, DOM or network', !/^\s*import\b/m.test(src) && !/\bimport\(/.test(src) && !/\b(localStorage|sessionStorage|document|window|fetch)\b/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')));
-  t('(8) no removeItem and no write under the wallet prefix in its source', !/removeItem/.test(src) && (src.match(/setItem\(/g) || []).length === 2 && /setItem\(LOG_PREFIX \+ b,/.test(src) && /setItem\(BEAT_PREFIX \+ b,/.test(src));
+  /* 2026-11-23: a THIRD write, the v2 shadow ledger's, under its own prefix (SHADOW_PREFIX) — still none under the wallet prefix */
+  t('(8) no removeItem and no write under the wallet prefix in its source', !/removeItem/.test(src) && (src.match(/setItem\(/g) || []).length === 3 && /setItem\(LOG_PREFIX \+ b,/.test(src) && /setItem\(BEAT_PREFIX \+ b,/.test(src)
+    && /setItem\(SHADOW_PREFIX \+ b,/.test(src) && !/setItem\(KEY_PREFIX/.test(src) && /SHADOW_PREFIX = 'block-agent-shadow-v2-'/.test(src));
 }
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

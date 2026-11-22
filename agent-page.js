@@ -18,6 +18,9 @@ import { USDC_BASE, displayShort } from './frais-creation.js';
 import { selecteur } from './keccak.js';
 /* 2026-11-22: its decisions, trades and events are KEPT in this browser (agents-local.js: a record apart from the wallet, nothing secret) */
 import { readLog, recordDecision, recordTrade, recordEvent, writeBeat } from './agents-local.js';
+/* 2026-11-23: the reference-gap brain (v2), in SHADOW only — see SHADOW_ONLY and ombre() below */
+import { ordreAgentV2, ombreVide, etatOmbre, pasOmbre, phraseOmbre } from './agent-bloc.js';
+import { readShadow, writeShadow } from './agents-local.js';
 
 const $ = (id) => document.getElementById(id);
 const ADDR_RE = /^0x[0-9a-f]{40}$/, HASH_RE = /^0x[0-9a-f]{64}$/;
@@ -515,6 +518,52 @@ const garde = (ordre, montant, pTb) => (ordre.tblock && pTb
   ? { ...KNOWN, extras: EXTRAS, pivots: { [WTCOIN]: BigInt(Math.ceil(Number(montant) / 1e6 / pTb.wtcoinUsd * 1.05 * 1e18)).toString() }, v4TakeAll: true }
   : { ...KNOWN, extras: EXTRAS });
 
+/* ══ 2026-11-23 — BRAIN V2 (reference gap, agent-bloc.js ordreAgentV2) IN SHADOW ═══════════════════════════════════════════════════
+ *   STUDY-agent-anticipation-20261122.md asks for a ghost period before real money. While SHADOW_ONLY is true, each decision slot ALSO
+ *   asks the v2 brain, with the same market rows, buyable stocks, limits and cash as the real decision, plus what v2 reads live: the
+ *   price of the pool the agent trades on (/api/fly/price/<stock>) and its Chainlink reference (/api/actions/reference/<stock>). Its
+ *   sentence goes to the log as ONE line, "v2 (shadow, not traded): …", and its virtual entries and exits to a ledger of its own in
+ *   this browser (agents-local.js readShadow / writeShadow), shown as "v2 shadow since <date>: N trades, net +x.xx %".
+ *   THE REAL ORDERS STAY THOSE OF ordreAgent. ombre() is given plain values, is never awaited, returns nothing, and touches neither
+ *   the wallet record (st.s is only READ for the agent's address) nor anything that signs or sends: a shadow that fails, is slow, or
+ *   cannot be saved changes nothing for the agent. Trading v2 for real is a later, reviewed change (security review + fork test).
+ *   Bounds: the 10 stocks with a feed at most, read one after the other (the server's reference reader allows 3 in flight for
+ *   everyone), 15 s each at most, one shadow turn at a time. */
+const SHADOW_ONLY = true;
+let FEEDS_OMBRE = null, ombreEnVol = false;
+function peindreOmbre(reg) { const el = $('shadowLine'); if (!el) return; const t = phraseOmbre(reg); el.hidden = !t; el.textContent = t; }
+async function lireOmbre(adrs) {
+  const pools = {}, refs = {}, json = (u) => fetch(u, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json());
+  for (const a of adrs) {
+    try { const p = await json('/api/fly/price/' + a); if (p && p.ok === true && Number(p.priceUsd) > 0) pools[a] = Number(p.priceUsd); } catch (_) { /* not read: no pool price, no guess */ }
+    /* a reference not read (busy, failed, unexpected shape) is said NOT READ — never taken for "no feed" */
+    refs[a] = { etat: 'NON_LU' };
+    try { const r = await json('/api/actions/reference/' + a), f = r && r.ok === true ? r.reference : null; if (f && typeof f.etat === 'string') refs[a] = { etat: f.etat, fraicheur: typeof f.fraicheur === 'string' ? f.fraicheur : null, prixUsd: Number(f.prixUsd) }; } catch (_) { /* NON_LU */ }
+  }
+  return { pools, refs };
+}
+async function ombre({ agent, tick, hr, lignes, stocks, achats, usdc, maintenant, today, caps, base, valeur }) {
+  if (!SHADOW_ONLY || ombreEnVol) return;
+  ombreEnVol = true;
+  try {
+    if (!FEEDS_OMBRE) FEEDS_OMBRE = new Set((await import('./reference-action.js')).FEEDS_CHAINLINK.keys());
+    let reg = readShadow(localStorage, BLOC, agent) || ombreVide(maintenant);
+    /* what is read: the stocks with a feed AND in the measured pool table (the only pools /api/fly/price reads) that it may buy now
+     *   or holds in shadow. A stock the Market buys through the newer factory trades on ANOTHER pool than the one read: it is given
+     *   no round trip here, so v2 never opens it on a price that is not its pool's. */
+    const aLire = [...new Set([...stocks, ...Object.keys(reg.ouvertes)])].filter((a) => FEEDS_OMBRE.has(a) && st.tous.includes(a)).sort();
+    const { pools, refs } = await lireOmbre(aLire);
+    const allerRetour = {};
+    for (const a of aLire) { const v = achats.get(a); if (v && v.via === 'table' && v.coutBps !== null) allerRetour[a] = v.coutBps; }
+    const noms = Object.fromEntries(aLire.map((a) => [a, st.syms[a] || null]));
+    const r = ordreAgentV2(etatOmbre(reg, { tick, heure: hr, lignes, stocks, usdc, maintenant, today, caps, base, valeur, pools, refs, allerRetour }));
+    reg = pasOmbre(reg, r, { pools, allerRetour, noms, at: maintenant, heure: hr, today });
+    writeShadow(localStorage, BLOC, agent, reg); /* false when it could not be kept: the line below still shows, the agent is untouched */
+    note('Chainlink-gap rule (watched, not traded): ' + r.pourquoi);
+    peindreOmbre(reg);
+  } catch (_) { /* silent: the shadow never stops, delays or changes the agent */ } finally { ombreEnVol = false; }
+}
+
 /* ── 4 · one slot of the owner's pace, one decision ── */
 async function heure() {
   relire();
@@ -570,6 +619,8 @@ async function heure() {
       st.s.dernierTick = tick; st.s.dernierPas = pas;
       if (r.ordre && r.ordre.tblock) { essaiTb = true; st.s.tblockPause = hr + 6; /* cleared when the buy is done */ }
       if (!sauverOuArreter('the hour')) return;
+      /* v2 in shadow: asked with this slot's own values, never awaited, never traded (ombre() above) */
+      if (SHADOW_ONLY) void ombre({ agent: st.s.address, tick, hr, lignes, stocks, achats, usdc: Number(BigInt(a.usdc)) / 1e6, maintenant, today, caps: { ...limites() }, base: st.s.baseUsd, valeur });
       if (!r.ordre && !r.stop && coutDit) r.pourquoi = String(r.pourquoi) + coutDit;
       const jeton = (r.ordre && r.ordre.token) || (r.decision && r.decision.cible) || null;
       dec = { tick: tickDec, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold'), token: jeton, sym: (jeton && st.syms[jeton]) || null, why: r.pourquoi, outcome: 'no order', tx: null };
@@ -883,6 +934,8 @@ async function montrerChoix(pourquoi) {
   st.s = charger();
   /* its saved decisions, trades and events first: a reload never shows an empty log again */
   peindreJournal();
+  /* the v2 shadow line, from its own saved ledger (nothing when there is none) */
+  if (SHADOW_ONLY && st.s) peindreOmbre(readShadow(localStorage, BLOC, st.s.address));
   $('publicToggle').checked = !(st.s && st.s.public === false);
   $('publicToggle').addEventListener('change', () => { if (!st.s) return; relire(); st.s.public = $('publicToggle').checked; sauver(); if (st.s.public) { hbArretDit = false; void battre(); } });
   if (st.s && st.s.consentAt) $('risk').checked = true;

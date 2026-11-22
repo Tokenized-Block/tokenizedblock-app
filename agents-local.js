@@ -85,6 +85,41 @@ export function recordEvent(storage, block, agent, event) {
   o.log.events = last([...o.log.events, e], LOG_MAX.events);
   return ecrire(storage, o.b, o.log);
 }
+/* ── 2026-11-23 — the SHADOW ledger of the reference-gap brain (agent-bloc.js ordreAgentV2, pasOmbre): what that brain WOULD have done,
+ *   never traded. A record of its own (block-agent-shadow-v2-<block>), apart from the wallet record and from the log: a shadow write
+ *   that fails (a full storage) can never cost the agent its key, its state or a decision. Nothing secret. ── */
+export const SHADOW_PREFIX = 'block-agent-shadow-v2-';
+export const SHADOW_MAX = Object.freeze({ open: 12, closed: 24, volumes: 200 });
+const fini = (x) => typeof x === 'number' && Number.isFinite(x);
+function cleanShadow(x) {
+  if (!x || typeof x !== 'object' || ms(x.since) === null) return null;
+  const ouvertes = {};
+  for (const [k, o] of Object.entries(x.ouvertes && typeof x.ouvertes === 'object' ? x.ouvertes : {}).slice(0, SHADOW_MAX.open)) {
+    const a = adr(k);
+    if (!a || !o || typeof o !== 'object' || !(fini(o.prix) && o.prix > 0) || !(fini(o.usd) && o.usd > 0) || !Number.isSafeInteger(o.heure) || !(fini(o.coutBps) && o.coutBps >= 0)) continue;
+    ouvertes[a] = { at: ms(o.at) || 0, heure: o.heure, prix: o.prix, usd: o.usd, coutBps: o.coutBps, sym: text(o.sym, 16) || null };
+  }
+  const clos = last((Array.isArray(x.clos) ? x.clos : []).filter((c) => c && typeof c === 'object' && adr(c.token) && fini(c.netPct) && fini(c.entree) && fini(c.sortie))
+    .map((c) => ({ at: ms(c.at) || 0, token: adr(c.token), sym: text(c.sym, 16) || null, entree: c.entree, sortie: c.sortie, netPct: c.netPct, heures: fini(c.heures) ? c.heures : null })), SHADOW_MAX.closed);
+  const j = x.jour && typeof x.jour === 'object' ? x.jour : {};
+  const jour = { ...(typeof j.day === 'string' ? { day: j.day.slice(0, 10) } : {}), ...(Number.isSafeInteger(j.today) && j.today >= 0 ? { today: j.today } : {}),
+    volumes: last((Array.isArray(j.volumes) ? j.volumes : []).filter((v) => v && fini(v.t) && fini(v.usdc)).map((v) => ({ t: v.t, usdc: v.usdc })), SHADOW_MAX.volumes) };
+  const d = x.dernier && typeof x.dernier === 'object' && ms(x.dernier.at) !== null ? { at: x.dernier.at, texte: text(x.dernier.texte, 200) } : null;
+  return { v: 1, agent: adr(x.agent), since: x.since, n: Number.isSafeInteger(x.n) && x.n >= 0 ? x.n : 0, gagnants: Number.isSafeInteger(x.gagnants) && x.gagnants >= 0 ? x.gagnants : 0,
+    netPct: fini(x.netPct) ? x.netPct : 0, ouvertes, clos, jour, dernier: d };
+}
+/** the shadow ledger of THIS agent on this block, sanitised; null when absent, unreadable, or another wallet's */
+export function readShadow(storage, block, agent) {
+  const b = adr(block), a = adr(agent);
+  if (!b || !a) return null;
+  try { const x = cleanShadow(JSON.parse(storage.getItem(SHADOW_PREFIX + b) || 'null')); return x && x.agent === a ? x : null; } catch (_) { return null; }
+}
+/** false on any failure; never throws */
+export function writeShadow(storage, block, agent, ledger) {
+  const b = adr(block), a = adr(agent), x = cleanShadow({ ...(ledger || {}), agent: a });
+  if (!b || !a || !x) return false;
+  try { storage.setItem(SHADOW_PREFIX + b, JSON.stringify(x)); return true; } catch (_) { return false; }
+}
 /** "this agent's page is open": written each minute by the open tab */
 export function writeBeat(storage, block, now) {
   const b = adr(block);

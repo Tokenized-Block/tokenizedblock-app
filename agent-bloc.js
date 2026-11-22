@@ -9,6 +9,7 @@
  *   pure helpers as the fly (fly-day.js). The brain can neither read nor change them. */
 import { decider, RULES_FANTOME } from './mode-fantome.js';
 import { mayTrade, mayBuyVolume, verdictPerte } from './fly-day.js';
+import { reserveTrade, reserveVolume } from './fly-day.js';
 
 export const AGENT_V1_ACTIONS = Object.freeze(['buy', 'sell']);
 export const LIQ_MIN_USD = RULES_FANTOME.liqMinCible;
@@ -167,4 +168,183 @@ export function ordreAgent(etat) {
   if (!(montant >= 1)) return { ordre: null, decision, pourquoi: 'a buy under $1 is not worth its gas: skipped' };
   if (!mayBuyVolume(jour, maintenant, montant, Number(caps.volume24h) || 0)) return { ordre: null, decision, pourquoi: 'your 24 h volume limit is reached' };
   return { ordre: { side: 'buy', token: decision.cible, usdc: Math.floor(montant * 100) / 100 }, decision, pourquoi: decision.raison };
+}
+
+/* ══ 2026-11-23 — BRAIN V2, "REFERENCE GAP" (STUDY-agent-anticipation-20261122.md; owner: "the agent must anticipate, not follow") ══════
+ *   THE RULE. For a stock that has a Chainlink feed, gap = pool price / reference price - 1. It BUYS when the gap is at or under
+ *   -(that stock's measured round trip + entryMarginPct), the most negative gap first, ties to the lowest address. It SELLS as soon as
+ *   the gap is back to exitGapPct or above (convergence); otherwise the exits of today stay (AGENT_EXIT: +3 % / -3 % / 24 hours).
+ *   No position is ever opened on a stock without a feed; momentum is not a buy signal here. Every limit of the owner still holds.
+ *   WHAT WAS MEASURED (38.6 days of hourly closes, 10 stocks, net of each stock's round trip): 945 trades, 76.6 % winners, +0.40 % a
+ *   trade (first half +0.47, second half +0.34); without the convergence exit: -0.18 %. Today's momentum rule: -1.12 % a trade.
+ *   WHAT LIMITS IT (measured too, to be read with the figures above):
+ *     - the edge FADES WITH DELAY: entering one hour late gives +0.19 % a trade, two hours late +0.13 %;
+ *     - it is WEAKER WHILE THE US MARKET IS OPEN (+0.23 %, second half +0.10 %) than at night (+0.39 %) or at the weekend (+0.60 %);
+ *     - ONLY 10 STOCKS have a feed; for the others no edge was measured, so nothing is opened on them;
+ *     - one market regime (falling), 6 weekends, third-party hourly closes, gas NOT counted, sizes above $10 not tested.
+ *   PER TOKEN, NEVER MULTIPLIED: the feed is priced per token. SNDKc carries a multiplier of 8 and its pool still trades at the feed x 1
+ *     (multiplying would show a constant -87.5 % gap): the pool price is compared with the feed as read, and no multiplier enters here.
+ *   WHAT IT READS (given by the caller, read live; this function reads nothing and has no clock and no randomness):
+ *     pools:       adr -> the USD price of the pool THE AGENT TRADES ON (/api/fly/price/<stock>: its table pool's slot0), never another pair;
+ *     refs:        adr -> the `reference` part of /api/actions/reference/<stock>: { etat, fraicheur, prixUsd }. Used only when etat is
+ *                  'LU' and fraicheur is one of REF_GAP.states; FIGE_PAUSE (frozen by the issuer) and PERIME (stale) were not measured;
+ *     allerRetour: adr -> the measured round trip of that pool, in bps (the Market's own figure); not measured = never bought.
+ *   The readings it used are returned in `decision` (ecartPct, pool, reference, coutBps), so the same decision can be replayed. */
+export const REF_GAP = Object.freeze({
+  entryMarginPct: 0.25, /* on top of the round trip: +0.47 / +0.34 % a trade (n 945); a margin of 0: +0.34 / +0.27 with 60 % more trades (gas) */
+  exitGapPct: 0,        /* convergence: 888 of the 945 exits; without it -0.18 % a trade */
+  states: Object.freeze(['A_JOUR', 'DERNIERE_VALEUR']), /* current, or the last value held at the weekend (+0.60 % on 6 weekends) */
+});
+/* a gap computed from two decimal prices carries rounding noise far below this: a pool EXACTLY at the threshold is bought */
+const EPS_ECART_PCT = 1e-9;
+const nombre = (x) => (x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x)) ? Number(x) : null);
+/** what a reference reading is worth to the brain: 'ok' (read, in an accepted state, priced), 'none' (no feed for this stock),
+ *  'unread' (not read this turn), 'unaccepted' (read, but frozen or stale) */
+export function lectureReference(ref) {
+  if (!ref || typeof ref !== 'object' || ref.etat === 'NON_DISPONIBLE') return 'none';
+  if (ref.etat !== 'LU') return 'unread';
+  if (!REF_GAP.states.includes(ref.fraicheur)) return 'unaccepted';
+  return nombre(ref.prixUsd) > 0 ? 'ok' : 'unread';
+}
+/** the gap in % (pool / reference - 1), per token, or null when either side is not usable. Never multiplied by anything. */
+export function ecartReferencePct(prixPool, ref) {
+  const p = nombre(prixPool);
+  if (!(p > 0) || lectureReference(ref) !== 'ok') return null;
+  return (p / Number(ref.prixUsd) - 1) * 100;
+}
+const pc2 = (x) => Math.abs(Number(x)).toFixed(2) + ' %';
+const usd2 = (x) => '$' + Number(x).toFixed(2);
+/* THE SENTENCES are the study's (§ 3), one per decision, plain English. "Chainlink price", never "real…": the page's own rule
+ *   (test-agent-page: no "real" in what the visitor reads). */
+
+/** pure, deterministic, replayable. etat = ordreAgent's own fields (tick, heure, lignes, stocks, tenues, couts, depuis, usdc, jour,
+ *    maintenant, today, caps, base, valeur, tblock, aConvertir) + pools, refs, allerRetour (above). `stocks`: what it may buy now —
+ *    for a stock agent its one stock, for a block's agent every buyable stock (only those with a feed are ever opened).
+ *  -> { ordre: { side, token, usdc? | qte? } | null, decision, pourquoi, stop? } — the shape of ordreAgent */
+export function ordreAgentV2(etat) {
+  const { tick, lignes, stocks, tenues = {}, couts = {}, depuis = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, tblock = null, aConvertir = 0,
+    pools = {}, refs = {}, allerRetour = {} } = etat || {};
+  const heureV2 = Number.isInteger(etat && etat.heure) ? etat.heure : tick;
+  /* 1 · the owner's auto-stop, first — as in ordreAgent (test: the two brains answer the same here) */
+  const perte = verdictPerte(Number(base), Number(valeur), Number(caps.stopPertePct));
+  if (perte && perte.arret) return { ordre: null, decision: null, stop: true, pourquoi: 'stopped: down ' + perte.perte.toFixed(1) + ' % since Start (your limit ' + caps.stopPertePct + ' %)' };
+  /* 2 · half of its realised gains to TBLOCK, under every limit — as in ordreAgent (same test) */
+  if (/^0x[0-9a-f]{40}$/.test(String(tblock || '')) && Number(aConvertir) >= 1) {
+    const m = Math.min(Number(aConvertir), Number(caps.parTrade) || 0, Number(usdc) || 0);
+    if (m >= 1 && mayTrade(jour, today, Number(caps.tradesParJour) || 0) && mayBuyVolume(jour, maintenant, m, Number(caps.volume24h) || 0)) {
+      return { ordre: { side: 'buy', token: String(tblock).toLowerCase(), usdc: Math.floor(m * 100) / 100, tblock: true }, decision: { action: 'buy', raison: 'turns half of its gains into TBLOCK' }, pourquoi: 'turns half of its gains into TBLOCK ($' + m.toFixed(2) + ')' };
+    }
+  }
+  const prixLignes = {}, noms = {};
+  for (const l of lignes || []) {
+    if (!l) continue;
+    const a = String(l.adr).toLowerCase();
+    if (Number(l.prix) > 0) prixLignes[a] = Number(l.prix);
+    if (l.sym) noms[a] = String(l.sym);
+  }
+  const nom = (a) => noms[a] || 'a stock';
+  const prixPool = (a) => { const p = nombre((pools || {})[a]); return p > 0 ? p : null; };
+  /* 3 · the exits, the lowest address first (a fixed order). A holding needs a recorded cost and a price: the pool it trades on when
+   *   that was read, else its market row (a stock without a feed, or a pool not read this turn). Convergence is judged only on a pool
+   *   price AND an accepted reference; a reference that cannot be read never blocks the +3 % / -3 % / 24 h exits. A sale is never
+   *   blocked by the cost cap. */
+  for (const a of Object.keys(tenues || {}).sort()) {
+    const q = Number(tenues[a]), c = Number((couts || {})[a]), pp = prixPool(a), px = pp !== null ? pp : prixLignes[a];
+    if (!(q > 0) || !(c > 0) || !(px > 0)) continue;
+    const pct = (px * q / c - 1) * 100, tenu = Number.isInteger((depuis || {})[a]) ? heureV2 - depuis[a] : null;
+    const g = pp === null ? null : ecartReferencePct(pp, (refs || {})[a]);
+    const raison = g !== null && g >= REF_GAP.exitGapPct ? 'sells ' + nom(a) + ': its pool caught up with the Chainlink price (' + usd2(pp) + ' vs ' + usd2(refs[a].prixUsd) + '): ' + (pct < 0 ? '-' : '+') + pc2(pct)
+      : pct >= AGENT_EXIT.takeGainPct ? 'takes its gain (' + signe(pct) + ')'
+      : pct <= AGENT_EXIT.cutLossPct ? 'cuts its loss (' + signe(pct) + ')'
+      : tenu !== null && tenu >= AGENT_EXIT.maxHoldHours ? 'held ' + tenu + ' hours: back to USDC (' + signe(pct) + ')' : null;
+    if (!raison) continue;
+    const lu = { ecartPct: g, pool: pp, reference: g === null ? null : Number(refs[a].prixUsd) };
+    if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision: { action: 'sell', cible: a, raison, ...lu }, pourquoi: 'your trades-per-day limit is reached' };
+    return { ordre: { side: 'sell', token: a, qte: q }, decision: { action: 'sell', cible: a, qte: q, raison, ...lu }, pourquoi: raison };
+  }
+  /* 4 · the entry. Candidates: what it may buy now (`stocks`), not held, with a feed, with a MEASURED round trip within the owner's
+   *   maximum (checked here too, whatever the caller filtered), a pool price read and a reference in an accepted state. */
+  const cm = nombre(caps.coutMaxBps), capCout = cm !== null && cm >= COUT_MAX_BORNES_BPS.min && cm <= COUT_MAX_BORNES_BPS.max ? cm : COUT_MAX_DEFAUT_BPS;
+  const vus = [], nonLues = [], poolsNonLus = [], refusees = [];
+  for (const a of [...(stocks || [])].map((x) => String(x).toLowerCase()).sort()) {
+    if (Number((tenues || {})[a]) > 0) continue;
+    const ref = (refs || {})[a], etatRef = lectureReference(ref);
+    if (etatRef === 'none') continue; /* no feed: no edge was measured, nothing is opened */
+    const cb = nombre((allerRetour || {})[a]);
+    if (cb === null || cb < 0 || cb > capCout) continue; /* not measured is never cheap */
+    if (etatRef === 'unread') { nonLues.push(a); continue; }
+    if (etatRef === 'unaccepted') { refusees.push(a); continue; }
+    const p = prixPool(a);
+    if (p === null) { poolsNonLus.push(a); continue; }
+    vus.push({ a, cb, p, ref: Number(ref.prixUsd), g: ecartReferencePct(p, ref), seuil: -(cb / 100 + REF_GAP.entryMarginPct) });
+  }
+  const bons = vus.filter((x) => x.g <= x.seuil + EPS_ECART_PCT).sort((x, y) => x.g - y.g || (x.a < y.a ? -1 : 1));
+  if (!bons.length) {
+    const proche = [...vus].sort((x, y) => (x.g - x.seuil) - (y.g - y.seuil) || (x.a < y.a ? -1 : 1))[0];
+    const pourquoi = proche ? 'waits: no stock\'s pool is under its Chainlink price by more than its round trip plus ' + pc2(REF_GAP.entryMarginPct) + ' (closest: ' + nom(proche.a) + ' ' + (proche.g < 0 ? '-' : '+') + pc2(proche.g) + ')'
+      : nonLues.length ? 'waits: the Chainlink price of ' + nom(nonLues[0]) + ' was not read this turn (no guess)'
+      : poolsNonLus.length ? 'waits: the pool price of ' + nom(poolsNonLus[0]) + ' was not read this turn (no guess)'
+      : refusees.length ? 'waits: the Chainlink price of ' + nom(refusees[0]) + ' is frozen or out of date (not used)'
+      : ![...(stocks || [])].length ? 'waits: no stock is buyable within your limits right now'
+      : 'waits: nothing to open — no stock it may buy now has both a Chainlink price and a measured round trip within your maximum';
+    return { ordre: null, decision: { action: 'hold', raison: pourquoi, ...(proche ? { cible: proche.a, ecartPct: proche.g, pool: proche.p, reference: proche.ref, coutBps: proche.cb } : {}) }, pourquoi };
+  }
+  const x = bons[0];
+  const raison = 'buys ' + nom(x.a) + ': its pool is ' + pc2(x.g) + ' under the Chainlink price (' + usd2(x.p) + ' vs ' + usd2(x.ref) + '), more than its ' + pc2(x.cb / 100) + ' round trip plus a ' + pc2(REF_GAP.entryMarginPct) + ' margin';
+  const decision = { action: 'buy', cible: x.a, raison, ecartPct: x.g, pool: x.p, reference: x.ref, coutBps: x.cb };
+  /* the owner's limits, all of them, before an order exists — the amount is today's rule: 25 % of its cash, at least $1 */
+  if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision, pourquoi: 'your trades-per-day limit is reached' };
+  const montant = Math.min(Math.max((Number(usdc) || 0) * RULES_FANTOME.partAchat, 1), Number(caps.parTrade) || 0, Number(usdc) || 0);
+  if (!(montant >= 1)) return { ordre: null, decision, pourquoi: 'a buy under $1 is not worth its gas: skipped' };
+  if (!mayBuyVolume(jour, maintenant, montant, Number(caps.volume24h) || 0)) return { ordre: null, decision, pourquoi: 'your 24 h volume limit is reached' };
+  decision.montant = Math.floor(montant * 100) / 100;
+  return { ordre: { side: 'buy', token: x.a, usdc: decision.montant }, decision, pourquoi: raison };
+}
+
+/* ══ 2026-11-23 — V2's SHADOW LEDGER (the study: "a ghost period before real money"). PURE. While the real orders stay those of
+ *   ordreAgent, the page also asks ordreAgentV2 each slot and keeps what it WOULD have done: virtual entries and exits at the pool
+ *   prices read, each closed trade net of the round trip measured when it was opened. Nothing here is traded, signed or sent.
+ *   What a shadow result is NOT: no gas, no slippage beyond the measured round trip, an entry at the price read (a real swap lands
+ *   later), and a virtual cash (etatOmbre). `netPct` adds up each closed trade's % — it is not a portfolio return. */
+export const OMBRE_MAX = Object.freeze({ clos: 24, ouvertes: 12 });
+export function ombreVide(at) { return { v: 1, since: Number(at) || 0, n: 0, gagnants: 0, netPct: 0, ouvertes: {}, clos: [], jour: {}, dernier: null }; }
+/** the state ordreAgentV2 is asked with, in shadow: the slot's own readings (`commun`) and the ledger's VIRTUAL holdings, costs,
+ *  hours held and day counters — never the real wallet's positions (those are the current brain's); no TBLOCK step */
+export function etatOmbre(reg, commun) {
+  const tenues = {}, couts = {}, depuis = {};
+  for (const [a, o] of Object.entries((reg && reg.ouvertes) || {})) { tenues[a] = o.usd / o.prix; couts[a] = o.usd; depuis[a] = o.heure; }
+  /* its virtual cash: the wallet's whole value (as if v2 ran it alone), or its USDC when the value cannot be priced, minus what the
+   *   shadow already holds — else a wallet the current brain has fully invested would leave the shadow nothing to decide with */
+  const tout = Number.isFinite(Number(commun && commun.valeur)) && Number(commun.valeur) > 0 ? Number(commun.valeur) : Number(commun && commun.usdc) || 0;
+  const usdc = Math.max(0, tout - Object.values(couts).reduce((s, x) => s + x, 0));
+  return { ...commun, usdc, tenues, couts, depuis, jour: (reg && reg.jour) || {}, tblock: null, aConvertir: 0 };
+}
+/** the ledger after one slot's shadow decision `r`. A buy opens a virtual position at the pool price read; a sell closes it at the
+ *  pool price read, net of the round trip measured at its entry. Without a pool price nothing is opened or closed (no invented
+ *  price). Never mutates `reg`. */
+export function pasOmbre(reg, r, { pools = {}, allerRetour = {}, noms = {}, at = 0, heure = 0, today = '' } = {}) {
+  const s = { ...ombreVide(at), ...(reg || {}) };
+  s.ouvertes = { ...s.ouvertes }; s.clos = [...s.clos];
+  s.dernier = { at, texte: String((r && r.pourquoi) || '').slice(0, 200) };
+  const o = r && r.ordre, tok = o && String(o.token).toLowerCase(), p = o ? nombre(pools[tok]) : null;
+  if (!o || o.tblock || !(p > 0)) return s;
+  if (o.side === 'buy' && !s.ouvertes[tok] && Number(o.usdc) > 0 && Object.keys(s.ouvertes).length < OMBRE_MAX.ouvertes) {
+    s.ouvertes[tok] = { at, heure, prix: p, usd: Number(o.usdc), coutBps: nombre(allerRetour[tok]) || 0, sym: noms[tok] || null };
+    s.jour = reserveVolume(reserveTrade(s.jour, today), at, Number(o.usdc));
+  } else if (o.side === 'sell' && s.ouvertes[tok]) {
+    const e = s.ouvertes[tok], net = (p / e.prix - 1) * 100 - e.coutBps / 100;
+    delete s.ouvertes[tok];
+    s.n += 1; s.gagnants += net > 0 ? 1 : 0; s.netPct += net;
+    s.clos = [...s.clos, { at, token: tok, sym: e.sym, entree: e.prix, sortie: p, netPct: net, heures: heure - e.heure }].slice(-OMBRE_MAX.clos);
+    s.jour = reserveTrade(s.jour, today);
+  }
+  return s;
+}
+/** the page's line: "v2 shadow since 2026-11-23: 3 trades, net +0.84 %" and what that figure is */
+export function phraseOmbre(reg) {
+  if (!reg || !(Number(reg.since) > 0)) return '';
+  const n = Number(reg.n) || 0, net = Number(reg.netPct) || 0, ouv = Object.keys(reg.ouvertes || {}).length;
+  return 'Chainlink-gap rule, watched since ' + new Date(reg.since).toISOString().slice(0, 10) + ': ' + n + ' trade' + (n === 1 ? '' : 's') + ', net ' + (net < 0 ? '-' : '+') + Math.abs(net).toFixed(2) + ' %'
+    + (ouv ? ', ' + ouv + ' open' : '') + ' — not traded: what the reference-gap rule would have done, each closed trade after its measured round trip, added up'
+    + (reg.dernier && reg.dernier.texte ? '. Last: ' + reg.dernier.texte : '');
 }
