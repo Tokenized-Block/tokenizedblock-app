@@ -15,6 +15,11 @@ main{max-width:860px;margin:0 auto;padding:18px 16px 70px}
 a{color:var(--accent);text-decoration:none}
 .retour{font-size:13px;color:var(--doux)}
 .retour + .retour{margin-left:14px;color:var(--accent)}
+#guideAncre{margin-left:14px}
+#guideAncre button{margin:0;padding:5px 12px!important;font-size:12px}
+.pasMaintenant{flex:1 1 100%;margin:4px 0 0}
+.pasMaintenant summary{cursor:pointer}
+.pasMaintenant p{margin:6px 0 0}
 .hero{display:flex;gap:18px;align-items:center;margin:14px 0 16px;padding:18px;border-radius:22px;background:linear-gradient(135deg,rgb(94 234 212 / .10),rgb(167 139 250 / .10));border:1px solid var(--ligne);box-shadow:var(--ombre)}
 .face{width:84px;height:92px;flex:0 0 auto;border-radius:20px;background:var(--carte2);border:1px solid var(--ligne);display:grid;place-items:center;overflow:hidden}
 .face img{width:100%;height:100%;object-fit:contain}
@@ -69,12 +74,13 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
 <main>
   <a class="retour" href="/">← TokenizedBlock</a>
   <a class="retour" href="/autonomous-dashboard.html">Autonomous dashboard</a>
+  <span id="guideAncre"></span>
 
   <div class="hero">
     <div class="face" id="face"><span>◈</span></div>
     <div class="heroTexte">
       <h1 id="titre">Trading agent</h1>
-      <p class="sous" id="sousTitre">An agent trades for you, with what you give it, within your limits. Stop it any time; Withdraw brings everything back.</p>
+      <p class="sous" id="sousTitre">An agent trades for you from its own wallet: one decision an hour while this page is open, with what you give it, within your limits. Stop it any time; Withdraw brings everything back to your wallet.</p>
       <span class="pill" id="pill"><i></i><span id="pillTxt">Stopped</span></span>
       <!-- 2026-11-22 (Phil: "you forgot to show the agent's wallet"): its address and balances, always in view -->
       <div class="adrAgent" id="adrAgent" hidden>
@@ -90,9 +96,14 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
   <!-- the block this agent belongs to: shown when none was given, or when the address is a tokenized stock (it has no brain) -->
   <div class="carte" id="picker" hidden>
     <h2>What should it trade?</h2>
-    <p class="note" id="pickerNote" style="margin-top:0">Pick a tokenized stock: its agent buys and sells it for you. Or pick one of your blocks: its own brain trades for you.</p>
+    <p class="note" id="pickerNote" style="margin-top:0">Pick a tokenized stock: its agent buys and sells that stock for you. Or pick a block: its brain trades the buyable stocks and blocks for you.</p>
     <p class="note"><b>Tokenized stocks</b></p>
     <div class="choix" id="mesActions"></div>
+    <!-- 2026-11-22 (owner: "the stablecoin blocks are missing"): everyone sees this list, no wallet needed. agent-page.js fills it from
+         the Market's own rows (the blocks it can buy now, each with the currency it is paired with). -->
+    <p class="note"><b>Blocks the Market can buy now</b></p>
+    <div class="choix" id="blocsMarche"></div>
+    <p class="note" id="blocsMarcheNote" style="margin-top:0">Reading the Market…</p>
     <p class="note"><b>Your blocks</b></p>
     <div class="choix" id="mesBlocs"></div>
     <div class="choix"><input id="autreBloc" placeholder="0x… a block's address" autocomplete="off" spellcheck="false"><button type="button" id="choisir">Open its agent</button></div>
@@ -107,13 +118,19 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
 
   <div class="carte">
     <h2>How it works</h2>
-    <div class="faits">
-      <div><b>One decision an hour.</b> Its brain decides: buy, sell or wait. A block's agent is its block's brain, the same as its public ghost mode.</div>
-      <div><b>Trades in a perimeter.</b> A stock agent trades its stock; a block's agent, the buyable liquid tokenized stocks. Half of every gain becomes TBLOCK.</div>
-      <div><b>Your limits first.</b> Per trade, per day, 24 h volume, and an automatic stop at a loss — checked before every signature.</div>
-      <div><b>Yours to stop.</b> Stop halts it; Withdraw sends everything back to the wallet that funded it.</div>
+    <!-- 2026-11-22 (owner: "the text is no longer right after the updates"): every sentence below is pinned to its code fact by
+         test-agent-page-20261121.mjs ("How it works" block) — change the code, the test names the sentence to change. -->
+    <div class="faits" id="faits">
+      <div id="hwDecision"><b>One decision an hour.</b> While it runs and this page is open, its brain decides once an hour: buy, sell or wait. A block's agent decides with its block's brain; a stock agent has a brain of its own.</div>
+      <div id="hwPerimetre"><b>What it trades.</b> A stock agent trades only its stock. A block's agent trades the tokenized stocks the Market can buy that hour, and the blocks the Market has a Buy for.</div>
+      <div id="hwSortie"><b>When it sells.</b> A position goes back to USDC when it is up 3 %, down 3 %, or held 24 hours. Its brain can also decide to sell.</div>
+      <div id="hwTblock"><b>Gains to TBLOCK.</b> Half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.</div>
+      <div id="hwLimites"><b>Your limits first.</b> Max per trade, trades a day, 24 h volume, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.</div>
+      <div id="hwWallet"><b>Its own wallet.</b> Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key to keep a copy.</div>
+      <div id="hwJournal"><b>Its decisions, kept.</b> Each decision and trade is kept in this browser, with why, and shown again when you come back. Once funded, it is listed on the public Autonomous dashboard, unless you untick that below.</div>
+      <div id="hwStop"><b>Yours to stop.</b> Stop halts it. Withdraw sends everything it holds back to the wallet that funded it. It also stops by itself at your loss limit, or on an error (a network failure is tried again instead).</div>
     </div>
-    <p class="note danger">It trades with your money, and you can lose it. The agent's key is made and kept only in this browser — clearing this site's data erases it (Show its key to keep a copy). It trades only while this page is open.</p>
+    <p class="note danger" id="hwRisque">It trades with your money, and you can lose it. The agent's key is made and kept only in this browser — clearing this site's data erases it (Show its key to keep a copy). It trades only while this page is open.</p>
   </div>
 
   <div class="carte" id="etape1">
@@ -204,7 +221,7 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
     <h2>Its decisions</h2>
     <div id="log"><div id="logVide">Its decisions show here, one an hour, with why. They are kept in this browser.</div></div>
     <label class="case" style="margin-top:12px"><input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard</span></label>
-    <p class="note" style="margin-top:0">While this page is open, this agent is listed on the public <a href="/autonomous-dashboard.html">Autonomous dashboard</a>: its wallet address, what it trades, its decisions and its trades. Your own wallet is not listed.</p>
+    <p class="note" style="margin-top:0">Once funded, this agent is listed on the public <a href="/autonomous-dashboard.html">Autonomous dashboard</a>: its wallet address, what it trades, its decisions and its trades. It shows there as trading while this page is open, and as away once it is closed. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.</p>
   </div>
 </main>
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>

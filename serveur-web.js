@@ -5540,6 +5540,9 @@ const ETAPES_ENTONNOIR = [
    *   leave the tour (tour_skip_N = skipped at card N), and which next step they take. Counts only, no address (guide-tour.js). */
   'tour_start', 'tour_done', 'tour_skip_1', 'tour_skip_2', 'tour_skip_3', 'tour_skip_4', 'tour_skip_5', 'tour_replay',
   'tour_skip_6', 'tour_skip_7', 'tour_skip_8', 'tour_skip_9', 'tour_skip_10', 'tour_skip_11', 'tour_skip_12', 'tour_skip_13',
+  /* 2026-11-22: the app tour has 15 cards (Autonomy in the panel, Wallet > Autonomous); agent.html has its own tour */
+  'tour_skip_14', 'tour_skip_15',
+  'tour_agent_start', 'tour_agent_done', 'tour_agent_skip', 'tour_agent_replay',
   'tour_sec_start', 'tour_sec_done', 'tour_sec_skip', 'tour_sec_replay',
   'tour_pan_start', 'tour_pan_done', 'tour_pan_skip', 'tour_pan_replay',
   'tour_fly_start', 'tour_fly_done', 'tour_fly_skip', 'tour_fly_replay',
@@ -6845,6 +6848,8 @@ const SERVIS = [
   'mode-fantome.js',
   /* 2026-11-21: the page tours of fly-brain.html and life-block/ (external: their CSP blocks inline scripts) */
   'tour-fly.js', 'tour-life.js',
+  /* 2026-11-22: the tour of agent.html (loaded by agent-page.js); no apostrophe in a comment of this list: a test reads it by quotes */
+  'tour-agent.js',
   /* 2026-10-04 : le panneau de commande (telecommande MCP) — ses modules sont ceux de l app, deja servis */
   'panel.html',
   /* 2026-10-04 : le minimum du createur, lu et rendu depuis la page du block (importe par app.html : absent d ici = 404 = app morte) */

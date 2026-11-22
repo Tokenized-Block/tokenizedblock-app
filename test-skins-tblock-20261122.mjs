@@ -71,7 +71,8 @@ const ORIG = {
   misSemaine: PHRASE_JEUX,
   panSkin: 'Its looks: the + opens the skins — dress your block, wear one, resell it.',
 };
-const textes = (M) => ({ app5: M.TOUR_APP[4].texte, app9: M.TOUR_APP[8].texte, misSkins: M.TOURS_SECTIONS.missions[1].texte,
+/* 2026-11-22: the Play card is found by its title (the app tour gained an Autonomy card before it: it is card 10 now, not 9) */
+const textes = (M) => ({ app5: M.TOUR_APP[4].texte, app9: M.TOUR_APP.find((c) => / · Play$/.test(c.titre)).texte, misSkins: M.TOURS_SECTIONS.missions[1].texte,
   misSemaine: M.TOURS_SECTIONS.missions[5].texte, panSkin: M.TOUR_PANNEAU.find((c) => c.titre === 'Skin').texte });
 const cartes = (M) => [...M.TOUR_APP, ...M.TOUR_PANNEAU, ...Object.values(M.TOURS_SECTIONS).flat()];
 const g1 = textes(G);

@@ -211,7 +211,30 @@ async function marche() {
   /* 2026-11-22: a block (not a stock) the Market itself has a Buy for: its row carries a buy route and no refusal */
   const blocsAchetables = new Set(d.lignes.filter((l) => l && l.emetteur !== true && l.achat && !l.achatRefus && !l.liquiditePapier && Number(l.liquiditeUsd) >= 10000)
     .map((l) => String(l.adr).toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a) && a !== BLOC));
-  return { lignes, achetables, blocsAchetables };
+  /* 2026-11-22 (owner: "the stablecoin blocks are missing"): for the picker, the SAME buyable blocks with their name and the currency
+   *   their Market row is paired with (the row's own quoteAdr / quoteSym), and how many block rows the Market holds — nothing invented */
+  const blocsOfferts = d.lignes.filter((l) => l && blocsAchetables.has(String(l.adr || '').toLowerCase()))
+    .map((l) => ({ adr: String(l.adr).toLowerCase(), sym: l.sym || null, paireAdr: /^0x[0-9a-fA-F]{40}$/.test(String(l.quoteAdr || '')) ? String(l.quoteAdr).toLowerCase() : null, paireSym: l.quoteSym || null }));
+  const blocsAuMarche = d.lignes.filter((l) => l && l.emetteur !== true).length;
+  /* why a table stock has no Buy this hour: the server's own sentence for that stock (its measured gap, round trip or pool size) */
+  const raisons = new Map(((d.actionsChaine && d.actionsChaine.liste) || []).filter((x) => x && x.table === true && x.route !== 'ACHETABLE' && typeof x.phrase === 'string' && x.phrase)
+    .map((x) => [String(x.adr).toLowerCase(), x.phrase.slice(0, 240)]));
+  /* measured on a server just started (2026-11-22): { ok:true, lignes:[], no stock verdict yet } — "not read yet" must never be shown
+   *   as "nothing is buyable": the picker asks these two before it says none */
+  const actionsLues = ((d.actionsChaine && d.actionsChaine.liste) || []).some((x) => x && x.table === true);
+  /* a table stock the server did not judge in this round is "not measured", never "refused" (seen locally: 13 of 21 judged) */
+  const jugees = new Set(((d.actionsChaine && d.actionsChaine.liste) || []).filter((x) => x && x.table === true && x.route).map((x) => String(x.adr).toLowerCase()));
+  return { lignes, achetables, blocsAchetables, blocsOfferts, blocsAuMarche, raisons, jugees, actionsLues, blocsLus: blocsAuMarche > 0 };
+}
+/* the stablecoins the app knows: USDC, and the local-currency stablecoins of the Wallet's Cash in tables (wallet-fiat.js: measured,
+ *   never a banned one). Those tables unread: USDC alone. */
+async function stablesConnus() {
+  const s = new Set([USDC_BASE.toLowerCase()]);
+  try {
+    const [F, P] = await Promise.all([import('./wallet-fiat.js'), import('./plan-franchissement.js')]);
+    for (const a of [...Object.keys(F.MESURES_ROUTEES), ...F.A_VENIR.map((x) => x.adr)]) { const k = String(a).toLowerCase(); if (ADDR_RE.test(k) && !P.DEVISES_BANNIES.has(k)) s.add(k); }
+  } catch (_) { /* USDC alone */ }
+  return s;
 }
 
 /* ── 1 · connect ── */
@@ -565,12 +588,43 @@ async function montrerChoix(pourquoi) {
   const actions = $('mesActions'); actions.textContent = '';
   /* 2026-11-22 (vault threat model, measured: NFLXc's pool held $55 of USDC, 51 h without a trade): only what the Market can buy RIGHT
    *   NOW on its table pool is offered first; the others are listed apart, said not buyable now (an agent on them would only wait) */
-  let achetables = null; try { achetables = (await marche()).achetables; } catch (_) { /* unread: every table stock, as before */ }
+  let m = null; try { m = await marche(); } catch (_) { /* unread: every table stock, as before */ }
+  /* the stocks' verdicts not read yet (the Market unread, or a server that has not measured its pools yet): every table stock, and it is said */
+  const achetables = m && m.actionsLues ? m.achetables : null;
+  if (!achetables) { const p = document.createElement('p'); p.className = 'note pasMaintenant'; p.textContent = 'The Market has not read the stock pools yet: every stock is listed. An agent buys only once the Market can buy its stock.'; actions.append(p); }
   const tri = [...st.stocks].sort((x, y) => String(st.symsTable[x] || '').localeCompare(String(st.symsTable[y] || '')));
   const maintenant = achetables ? tri.filter((a) => achetables.has(a)) : tri, pasMaintenant = achetables ? tri.filter((a) => !achetables.has(a)) : [];
   for (const a of maintenant) { const b = document.createElement('button'); b.type = 'button'; b.textContent = st.symsTable[a] || displayShort(a); b.onclick = () => ouvrir(a); actions.append(b); }
   if (!maintenant.length) actions.append('No tokenized stock is buyable here right now (the Market reads the pools every few minutes).');
-  if (pasMaintenant.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'Not buyable right now (pool too thin or idle): ' + pasMaintenant.map((a) => st.symsTable[a] || displayShort(a)).join(', ') + '.'; actions.append(p); }
+  /* 2026-11-22 (owner: "not many stocks available"): the list stays what the Market can buy; each stock left out says WHY, in the
+   *   Market's own measured sentence for it (read this minute, never a general guess) */
+  if (pasMaintenant.length) {
+    const d = document.createElement('details'); d.className = 'note pasMaintenant';
+    const s = document.createElement('summary'); s.textContent = 'Not buyable right now (' + pasMaintenant.length + '): ' + pasMaintenant.map((a) => st.symsTable[a] || displayShort(a)).join(', ') + ' — see why';
+    d.append(s);
+    for (const a of pasMaintenant) { const p = document.createElement('p'); p.textContent = (st.symsTable[a] || displayShort(a)) + ' — ' + (m.raisons.get(a) || (m.jugees.has(a) ? 'the Market has no buy route for it right now.' : 'the Market has not measured its pool in this round.')); d.append(p); }
+    actions.append(d);
+  }
+  /* 2026-11-22 (owner: "the stablecoin blocks are missing, so one can trade everything"): a list EVERYONE sees, no wallet needed — the
+   *   blocks the Market itself can buy now (marche(): the same rule as the agent's own hourly perimeter), each with the currency its
+   *   Market row is paired with; those paired with a stablecoin the app knows come first and are counted. Picking one opens that
+   *   block's agent, which trades every buyable stock above and the other buyable blocks. */
+  const blocs = $('blocsMarche'); blocs.textContent = '';
+  if (!m || !m.blocsLus) say('blocsMarcheNote', 'The Market could not be read just now: no block is offered here. Reload in a minute.');
+  else {
+    const stables = await stablesConnus();
+    const stable = (x) => !!x.paireAdr && stables.has(x.paireAdr);
+    const offerts = [...m.blocsOfferts].sort((x, y) => Number(stable(y)) - Number(stable(x)) || String(x.sym || '').localeCompare(String(y.sym || '')));
+    for (const x of offerts) {
+      const b = document.createElement('button'); b.type = 'button';
+      const img = document.createElement('img'); img.src = '/face/' + x.adr + '.png'; img.alt = ''; img.width = 22; img.height = 24; img.onerror = () => img.remove();
+      b.append(img, (x.sym || displayShort(x.adr)) + (x.paireSym ? ' · ' + x.paireSym + ' pair' : '')); b.onclick = () => ouvrir(x.adr); blocs.append(b);
+    }
+    const n = offerts.length, ns = offerts.filter(stable).length;
+    say('blocsMarcheNote', (n ? n + ' of the ' + m.blocsAuMarche + ' blocks on the Market ' + (n === 1 ? 'has' : 'have') + ' a Buy right now'
+      : 'None of the ' + m.blocsAuMarche + ' blocks on the Market has a Buy right now') + '; ' + ns + ' paired with a stablecoin (USDC or another the app knows). '
+      + 'A block’s agent trades with its block’s brain: the stocks above and these blocks. The Market reads the pools every few minutes.');
+  }
   const liste = $('mesBlocs');
   const remplir = async () => {
     liste.textContent = '';
@@ -607,15 +661,20 @@ async function montrerChoix(pourquoi) {
   try { const { DESCRIPTEUR_7030 } = await import('./hook-7030-descripteur.js'); if (/^0x[0-9a-fA-F]{40}$/.test(DESCRIPTEUR_7030.adresse)) EXTRAS = [...EXTRAS, DESCRIPTEUR_7030.adresse.toLowerCase()]; } catch (_) { /* blocks: refused by the guard */ }
   st.syms[TBLOCK] = 'TBLOCK';
   let estAction = false, sym = st.symsTable[BLOC] || null;
-  let achetableMaintenant = null;
-  try { const { lignes, achetables } = await marche(); achetableMaintenant = achetables.has(BLOC); for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
+  /* measured in the local browser 2026-11-22: a Market that had not read its pools yet was shown as "NVDAc is not buyable right now",
+   *   with one general reason for every stock — not read is no verdict (null), and a verdict says the Market's OWN reason for this stock */
+  let achetableMaintenant = null, raisonAchat = null;
+  try { const { lignes, achetables, actionsLues, raisons, jugees } = await marche(); achetableMaintenant = actionsLues && (achetables.has(BLOC) || jugees.has(BLOC)) ? achetables.has(BLOC) : null; raisonAchat = raisons.get(BLOC) || null; for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
   const nom = sym || displayShort(BLOC);
   if (MODE_ACTION) {
     say('titre', nom + ' agent — it trades ' + nom + ' for you');
-    say('sousTitre', 'Its own brain buys and sells ' + nom + ' each hour, with what you give it, within your limits; half of its gains become TBLOCK. Withdraw brings everything back to your wallet.');
+    say('sousTitre', 'Its own brain buys and sells ' + nom + ' for you: one decision an hour while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.');
     $('face').textContent = ''; $('face').append(Object.assign(document.createElement('span'), { textContent: '📈' }));
-    if (achetableMaintenant === false) note({ b: nom + ' is not buyable right now' }, ': its pool is too thin or idle this hour (read by the Market). The agent waits; it buys when the Market can again, and can always sell what it holds.');
-  } else say('titre', nom + '’s brain, trading for you');
+    if (achetableMaintenant === false) note({ b: nom + ' is not buyable right now' }, ': ' + (raisonAchat ? raisonAchat.replace(/^No buy: /, '') : 'the Market has no buy route for it this hour.') + ' The agent waits and buys when the Market can again; what it holds can still be sold.');
+  } else {
+    say('titre', nom + '’s brain, trading for you');
+    say('sousTitre', nom + '’s brain trades the stocks and blocks the Market can buy: one decision an hour while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.');
+  }
   /* a stock outside the measured pool table (a Market issuer row): no route the agent's guard knows */
   if (estAction && !MODE_ACTION) { await montrerChoix(nom + ' has no measured pool here yet: an agent cannot trade it. Pick a stock below, or a block.'); return; }
   if (BLOC === TBLOCK) { await montrerChoix('TBLOCK is what every agent buys with half of its gains: it has no agent of its own. Pick a stock or a block.'); return; }
@@ -659,3 +718,7 @@ async function montrerChoix(pourquoi) {
     } catch (_) { /* vault mode stays off; the browser mode is unchanged */ }
   })();
 })();
+/* 2026-11-22 (owner: "add the guide tour for the autonomous agent, so newcomers learn it"): this page's own cards (guide-tour.js
+ *   TOUR_AGENT), once on a first visit and replayed by the Guide tour button. Loaded apart and never awaited: a tour that fails to
+ *   load changes nothing for the agent. It lights and explains; it presses nothing. */
+void import('./tour-agent.js').catch(() => { /* no tour: the page is unchanged */ });

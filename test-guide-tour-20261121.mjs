@@ -50,6 +50,9 @@ for (const [v, cartes] of Object.entries(G.TOURS_SECTIONS)) verifierTour('tab ' 
 verifierTour('control panel', G.TOUR_PANNEAU, app);
 verifierTour('fly-brain', G.TOUR_FLY, fly);
 verifierTour('life-block', G.TOUR_LIFE, life);
+/* 2026-11-22: agent.html's own tour */
+const agent = lire('agent.html');
+verifierTour('agent page', G.TOUR_AGENT, agent);
 const exApp = existeDans(app);
 t('(1) witness: missing selectors are caught', !exApp('#nopeNothing') && !exApp('.nopeNothingHere') && !exApp('a[href="/nope/"]') && !exApp('#wVaultSeg [data-v="nope"]') && !exApp('[data-jeu="nope"]'));
 t('(1) the app tour covers the journey (map, panel, heart, share, create, game, Life, TAM, lock, contest, start): ' + G.TOUR_APP.length + ' cards', G.TOUR_APP.length >= 11);
@@ -105,13 +108,13 @@ t('(4) premierVisible: the first VISIBLE selector (a hidden first one falls back
 const stock = new Map(); const S = { getItem: (k) => (stock.has(k) ? stock.get(k) : null), setItem: (k, v) => stock.set(k, v) };
 t('(storage) not seen at first; seen once stored; a throwing storage = not seen', !G.tourDejaVu(S) && (S.setItem(G.CLE_TOUR_VU, '1'), G.tourDejaVu(S))
   && G.tourDejaVu({ getItem() { throw new Error('private'); } }) === false);
-const cles = [G.CLE_TOUR_VU, G.CLE_TOUR_PANNEAU, G.CLE_TOUR_FLY, G.CLE_TOUR_LIFE, ...Object.keys(G.TOURS_SECTIONS).map(G.cleTourSection)];
+const cles = [G.CLE_TOUR_VU, G.CLE_TOUR_PANNEAU, G.CLE_TOUR_FLY, G.CLE_TOUR_LIFE, G.CLE_TOUR_AGENT, ...Object.keys(G.TOURS_SECTIONS).map(G.cleTourSection)];
 t('(storage) every tour has its own "seen" key', new Set(cles).size === cles.length);
 
 /* (5) */
 const blanche = srv.slice(srv.indexOf('const ETAPES_ENTONNOIR = ['), srv.indexOf('];', srv.indexOf('const ETAPES_ENTONNOIR = [')));
 const noms = ['tour_start', 'tour_done', 'tour_replay', ...G.TOUR_APP.map((_, i) => 'tour_skip_' + (i + 1)),
-  ...['tour_sec', 'tour_pan', 'tour_fly', 'tour_life'].flatMap((n) => [n + '_start', n + '_done', n + '_skip', n + '_replay']), 'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin'];
+  ...['tour_sec', 'tour_pan', 'tour_fly', 'tour_life', 'tour_agent'].flatMap((n) => [n + '_start', n + '_done', n + '_skip', n + '_replay']), 'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin'];
 const manquent = noms.filter((n) => !blanche.includes("'" + n + "'"));
 t('(5) every counted name is whitelisted by the server (' + noms.length + ')', manquent.length === 0, manquent.join(', '));
 
@@ -151,6 +154,53 @@ t('(9) Life Block\'s Guide tour button lives in its ? box (#helpBox)', /ancre: '
 t('(9) the control panel tour opens each of its 5 categories (Skin lights its Original + card, its tab as fallback)', ['chat', 'market', 'trade', 'brain', 'bank'].every((v) => G.TOUR_PANNEAU.some((e) => liste(e.cible).includes('.bcOnglets [data-bc="' + v + '"]') && e.preparer))
   && liste(G.TOUR_PANNEAU.find((e) => e.titre === 'Skin').cible)[0] === '.bcSkin');
 t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle\(doc\)/.test(lire('guide-tour.js')) && !/#tbTour \.tbTourCarte\{/.test(app));
+
+/* ══ (10) 2026-11-22 — the autonomous agent in the tours (owner: "add the guide tour for the autonomous agent, point at it in the control
+ *   panel too, and explain it so newcomers get the new thing") ══ */
+{
+  const titres = (cartes) => cartes.map((e) => e.titre);
+  const iAuto = rang('Autonomy'), iAgents = rang('Your agents');
+  /* in the app tour: the panel's Autonomy button, inside the panel's ONE run; Wallet > Autonomous later, after Create and Lock */
+  t('(10) app tour: card "Autonomy" lights the panel\'s own button (#bcAutonomie, the panel as fallback), inside the panel run, right after Share',
+    iAuto >= 0 && liste(G.TOUR_APP[iAuto].cible)[0] === '#bcAutonomie' && liste(G.TOUR_APP[iAuto].cible).includes('#bcPop') && /^bc/.test(G.TOUR_APP[iAuto].preparer) && panneau.includes(iAuto) && iAuto === rang('Share') + 1 && iAuto < rang('Create your Block'));
+  t('(10) app tour: card "Your agents" opens Wallet > Autonomous (gesture walletAuto) and lights its card; it names the Autonomous dashboard; the contest card after it brings Holders back',
+    iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && /Autonomous dashboard/.test(G.TOUR_APP[iAgents].texte)
+    && rang('This week’s contest') === iAgents + 1 && G.TOUR_APP[iAgents + 1].preparer === 'walletRang');
+  t('(10) the app tour has 15 cards and the skip counter follows its length (no fixed 13)', G.TOUR_APP.length === 15 && /'tour_skip_' \+ Math\.min\(i \+ 1, ETAPES\.length\)/.test(lire('guide-tour.js')) && !/Math\.min\(i \+ 1, 13\)/.test(lire('guide-tour.js')));
+  /* the gesture: the wallet tab, then the section's own chip — a tap, nothing else */
+  const lAuto = prep.split('\n').filter((l) => /walletAuto/.test(l) && !/^\s*\/\*/.test(l));
+  t('(10) the gesture walletAuto only closes the panel, opens the Wallet tab and taps the Autonomous chip', lAuto.length === 1
+    && /^\s*if \(k === 'walletAuto'\) \{ fermerPanneau\(\); allerA\('wallet'\); tbClic\('#wSeg \[data-w="auto"\]'\); return; \}\s*$/.test(lAuto[0]) && /class="lkPuce" data-w="auto"[^>]*>Autonomous<\/button>/.test(app));
+  /* the Wallet tab's own tour */
+  const w = G.TOURS_SECTIONS.wallet, tw = titres(w), cA = w[tw.indexOf('Autonomous')], cD = w[tw.indexOf('Autonomous dashboard')];
+  t('(10) Wallet tour: "Autonomous" then "Autonomous dashboard" (both open the section), before Lock — so the tour ends on Holders as before',
+    !!cA && !!cD && tw.indexOf('Autonomous dashboard') === tw.indexOf('Autonomous') + 1 && tw.indexOf('Autonomous dashboard') < tw.indexOf('Lock') && cA.preparer === 'walletAuto' && cD.preparer === 'walletAuto'
+    && liste(cA.cible)[0] === '#wAutoCarte' && liste(cD.cible)[0] === '.waPied' && w[w.length - 1].preparer === 'walletHow');
+  const pied = app.slice(app.indexOf('<div class="waPied">'), app.indexOf('</div>', app.indexOf('<div class="waPied">')));
+  t('(10) what the dashboard card lights (.waPied) holds the link to the Autonomous dashboard and the link that starts an agent', /href="\/autonomous-dashboard\.html"/.test(pied) && /href="\/agent\.html"/.test(pied));
+  /* the control panel's tour: its Autonomy card says where the button leads */
+  const cP = G.TOUR_PANNEAU.find((e) => e.titre === 'Autonomy');
+  t('(10) panel tour: "Autonomy" lights #bcAutonomie and says it opens the agent\'s own page; the button really opens agent.html?block=<this block>',
+    !!cP && liste(cP.cible)[0] === '#bcAutonomie' && /^Opens this block’s trading agent on its own page\./.test(cP.texte) && /Money can be lost\.$/.test(cP.texte)
+    && /closest\('#bcAutonomie'\)/.test(app) && /window\.open\('\/agent\.html\?block=' \+ a, '_blank', 'noopener'\)/.test(app));
+  /* agent.html's tour: the journey in the page's own order */
+  const ta = titres(G.TOUR_AGENT);
+  t('(10) agent tour, in order: what it is · pick a stock or a block · its wallet · fund and limits · Start · Stop and Withdraw · its key · its decisions',
+    JSON.stringify(ta) === JSON.stringify(['A trading agent', 'Pick a stock or a block', 'Its own wallet', 'Fund it, set its limits', 'Start', 'Stop and Withdraw', 'Keep a copy of its key', 'Its decisions']));
+  const ordrePage = ['id="picker"', 'id="etape2"', 'id="etape3"', 'id="start"', 'id="export"', 'id="log"'].map((x) => agent.indexOf(x));
+  t('(10) agent tour: its first targets follow the page from top to bottom', JSON.stringify(G.TOUR_AGENT.slice(1).map((e) => liste(e.cible)[0])) === JSON.stringify(['#picker', '#etape2', '#etape3', '#start', '#etape4', '#export', '#log'])
+    && ordrePage.every((v, i) => v > 0 && (i === 0 || v > ordrePage[i - 1])) && agent.indexOf('id="etape4"') < agent.indexOf('id="start"'));
+  t('(10) agent tour: NO card has a gesture (nothing is pressed: not Start, not Fund, not Withdraw), and each card falls back to a How-it-works tile that is always shown',
+    G.TOUR_AGENT.every((e) => !e.preparer) && G.TOUR_AGENT.slice(1).every((e) => /^#hw[A-Z]\w+$/.test(liste(e.cible)[liste(e.cible).length - 1])));
+  const toutAgent = G.TOUR_AGENT.map((e) => e.titre + ' ' + e.texte).join(' ');
+  t('(10) agent tour: it says the loss, the limits, the open page, the key copy and the dashboard', /The money can be lost\./.test(toutAgent) && /never beyond your limits/.test(toutAgent) && /once an hour while this page is open/.test(toutAgent)
+    && /clearing this site’s data erases it/.test(toutAgent) && /Autonomous dashboard/.test(toutAgent) && /Autonomy button/.test(toutAgent));
+  const nouveaux = [G.TOUR_APP[iAuto], G.TOUR_APP[iAgents], cA, cD, cP, ...G.TOUR_AGENT].map((e) => e.titre + ' ' + e.texte).join(' ');
+  t('(10) no internal word and no "real" in the new cards', !/\breal\b|keeper|heartbeat|registry|\bV3\b|\bv1\b|ghost/i.test(nouveaux));
+  t('(10) agent.html gets the tour through agent-page.js -> tour-agent.js (external, served), with its button next to the top links',
+    /void import\('\.\/tour-agent\.js'\)/.test(lire('agent-page.js')) && /tourDePage\(\{ etapes: TOUR_AGENT, cle: CLE_TOUR_AGENT, nom: 'tour_agent', ancre: '#guideAncre' \}\)/.test(lire('tour-agent.js'))
+    && /id="guideAncre"/.test(agent) && srv.includes("'tour-agent.js'") && !/<script type="module">/.test(agent));
+}
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

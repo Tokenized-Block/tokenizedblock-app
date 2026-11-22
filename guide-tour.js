@@ -7,7 +7,7 @@
  *   preparer  a key the page turns into a gesture BEFORE the card (open a tab, open a block's panel, pick a sub-tab); the card waits
  *             for the screen to settle, then measures — the light always lands on what the text talks about
  * Tours: TOUR_APP (the first visit: the whole journey), TOURS_SECTIONS (each tab's own, on its first visit), TOUR_PANNEAU (the control
- *   panel, on its first opening), TOUR_FLY (fly-brain.html), TOUR_LIFE (life-block/). Each has its own "seen" key; the ? sheet / a
+ *   panel, on its first opening), TOUR_FLY (fly-brain.html), TOUR_LIFE (life-block/), TOUR_AGENT (agent.html, 2026-11-22). Each has its own "seen" key; the ? sheet / a
  *   Guide tour button replays them. Counted through the caller's compter (counts only, no address).
  * The pure parts (cards, prochaineEtape, positionCarte, premierVisible) are tested by test-guide-tour-20261121.mjs. Nothing here signs. */
 import { PHRASE_JEUX as PHRASE_JEUX_V3 } from './v3-live.js';
@@ -33,14 +33,19 @@ export const TOUR_APP = Object.freeze([
   carte(['#bcLikeBtn', '#bcPop'], '4 · Hearts ♥', 'Give a heart to the blocks you like: it asks for a small TBLOCK lock, counts as play, and the most loved holders’ block of the week wins.', 'bcChat'),
   carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], '5 · Dress your block', avecPaiement('In Skin, the + opens the skins: the look your block wears on the map. Mint one, wear it, resell it.'), 'bcSkin'),
   carte(['#bcPartager', '#bcPop'], '6 · Share', 'Share a block’s own link: it opens with its face.', 'bcChat'),
-  carte('#mapCta', '7 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
-  carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '8 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week.', 'walletLock'),
-  carte('.jeuBandeau', '9 · Play', 'Rolls, slots, skins and Game of Life Block. ' + PHRASE_JEUX, 'missions'),
+  /* 2026-11-22 (owner: "add the autonomous agent to the guide tour, and point at it in the control panel"): still inside the panel's
+   *   one run — its Autonomy button, lit where it is */
+  carte(['#bcAutonomie', '#bcPop'], '7 · Autonomy', 'Autonomy opens this block’s trading agent on its own page: it trades for you from its own wallet, within the limits you set. You can stop it any time; the money can be lost.', 'bcChat'),
+  carte('#mapCta', '8 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
+  carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '9 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week.', 'walletLock'),
+  carte('.jeuBandeau', '10 · Play', 'Rolls, slots, skins and Game of Life Block. ' + PHRASE_JEUX, 'missions'),
   /* measured locally: a[href="/life-block/"] matched an earlier hidden link first — the tile has its own id */
-  carte(['#jbLifeTuile', '.jeuBandeau'], '10 · Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
-  carte('#v-tam', '11 · TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
-  carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], '12 · This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
-  carte('#pCompte', '13 · Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step: create, lock, dress, play.', 'map'),
+  carte(['#jbLifeTuile', '.jeuBandeau'], '11 · Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
+  carte('#v-tam', '12 · TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
+  /* Wallet > Autonomous, opened (its card is hidden until its section is chosen); the contest card after it brings Holders back */
+  carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#v-wallet'], '13 · Your agents', 'Wallet > Autonomous lists the trading agents you started in this browser, one per block, with what each holds and its last decision. The Autonomous dashboard shows every listed agent.', 'walletAuto'),
+  carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], '14 · This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
+  carte('#pCompte', '15 · Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step: create, lock, dress, play.', 'map'),
 ]);
 /** kept for the callers of the first version */
 export const ETAPES_TOUR = TOUR_APP;
@@ -74,6 +79,9 @@ export const TOURS_SECTIONS = Object.freeze({
   ]),
   wallet: Object.freeze([
     carte(['#wSeg', '#v-wallet'], 'Wallet', 'Your balances and blocks. Holders, Cash in and Bank are the parts of your wallet; Autonomous lists your trading agents, one per block, each with its own wallet.'),
+    /* 2026-11-22: the Autonomous section and the public dashboard, opened and lit; the Lock card after them brings Holders back */
+    carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#wSeg'], 'Autonomous', 'Your trading agents in this browser, one per block: what each holds, its result, its trades today and its last decision. Stop and Withdraw are on each agent’s own page, where its key stays.', 'walletAuto'),
+    carte(['.waPied', '#wAutoCarte', '#wSeg'], 'Autonomous dashboard', 'The public page of every listed agent, block by block: trades verified on chain, decisions reported by each agent. The wallet that funded an agent is not listed. From here you can also start an agent on another block.', 'walletAuto'),
     carte(['#wVaultSeg [data-v="lock"]', '#wSeg'], 'Lock', 'Lock TBLOCK so your play counts for the holders vault.', 'walletLock'),
     carte(['#wVaultSeg [data-v="coeurs"]', '#wSeg'], 'Hearts ♥', 'The hearts you gave and received.', 'walletCoeurs'),
     carte(['#wVaultSeg [data-v="rang"]', '#wSeg'], 'Ranking', 'The most loved holders’ blocks, this week’s contest and its free draw.', 'walletRang'),
@@ -105,7 +113,7 @@ export const TOUR_PANNEAU = Object.freeze([
   carte(['#bcPaletteBtn', '#bcPop'], 'Commands', 'Every command you can give it: buy, sell, roll, safety, explain… Ctrl+K opens them anywhere.'),
   carte(['#bcPartager', '#bcPop'], 'Share', 'Its own link, with its face in the preview.'),
   carte(['#bcLier', '#bcPop'], 'Agent link', 'Connect your own AI agent to this panel: it proposes, the block’s brain accepts or refuses, your wallet signs.'),
-  carte(['#bcAutonomie', '#bcPop'], 'Autonomy', 'An agent that trades for you: on a tokenized stock it trades that stock, on a block it is the block’s brain. Its own wallet in your browser, funded with what you choose, within your limits — Stop any time, Withdraw brings it all back. Money can be lost.'),
+  carte(['#bcAutonomie', '#bcPop'], 'Autonomy', 'Opens this block’s trading agent on its own page. On a tokenized stock it trades that stock; on a block, the block’s brain trades the stocks and blocks the Market can buy. Its own wallet in your browser, funded with what you choose, within your limits — Stop any time, Withdraw brings it all back. Money can be lost.'),
   /* 2026-11-21 (Phil: "the panel's tour does not mention its categories"): each category is OPENED, then lit */
   carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
   carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),
@@ -142,6 +150,21 @@ export const TOUR_LIFE = Object.freeze([
   carte(['#helpBtn', '#c'], 'Help', 'The ? holds the rules and this guide tour, to replay it any time.'),
 ]);
 export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
+
+/** agent.html (2026-11-22, owner: "add the guide tour for the autonomous agent, so newcomers learn it"): what it is, what to pick, its
+ *  wallet, its limits, Start, Stop / Withdraw, its key, its decisions — in the page's own order. No card has a gesture: nothing is
+ *  pressed. On the picker (no stock or block chosen yet) the steps are not shown: each card falls back to its "How it works" tile. */
+export const TOUR_AGENT = Object.freeze([
+  carte(['#titre', '.hero'], 'A trading agent', 'An agent trades for you from its own wallet: one decision an hour while this page is open, with what you give it, within your limits. The money can be lost.'),
+  carte(['#picker', '#hwPerimetre'], 'Pick a stock or a block', 'A stock agent trades only that stock. A block’s agent trades with the block’s brain: the stocks and blocks the Market can buy. A block’s control panel opens its agent here with its Autonomy button.'),
+  carte(['#etape2', '#hwWallet'], 'Its own wallet', 'The agent gets a wallet of its own, made in this browser. Nothing is in it until you fund it.'),
+  carte(['#etape3', '#hwLimites'], 'Fund it, set its limits', 'Your wallet signs one funding transaction. After it the agent signs its own trades, never beyond your limits: per trade, per day, 24 h volume, and a stop at the loss you set.'),
+  carte(['#start', '#hwDecision'], 'Start', 'Start lets it trade alone: its brain decides once an hour while this page is open. How it works says what it trades and when it sells.'),
+  carte(['#etape4', '#hwStop'], 'Stop and Withdraw', 'Stop halts it at once. Withdraw sends everything it holds back to the wallet that funded it.'),
+  carte(['#export', '#hwRisque'], 'Keep a copy of its key', 'Its key lives only in this browser: clearing this site’s data erases it. Show its key lets you keep a copy. Keep it secret: anyone who sees it can take what the wallet holds.'),
+  carte(['#log', '#hwJournal'], 'Its decisions', 'Each decision is kept here with why, and shown again when you come back. Once funded, the agent is listed on the public Autonomous dashboard, unless you untick it.'),
+]);
+export const CLE_TOUR_AGENT = CLE_TOUR_VU + '.agent';
 
 /** pure: the first selector of `cible` whose element is visible (a box of non-zero size); null when none is */
 export function premierVisible(cible, trouver) {
@@ -227,7 +250,7 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
   const fermer = (fini) => {
     jeton++;
     noter(stock, cle);
-    compter(nom === 'tour' ? (fini ? 'tour_done' : 'tour_skip_' + Math.min(i + 1, 13)) : (fini ? nom + '_done' : nom + '_skip'));
+    compter(nom === 'tour' ? (fini ? 'tour_done' : 'tour_skip_' + Math.min(i + 1, ETAPES.length)) : (fini ? nom + '_done' : nom + '_skip'));
     win.removeEventListener('resize', placer); doc.removeEventListener('keydown', clavier, true);
     fond.remove();
   };

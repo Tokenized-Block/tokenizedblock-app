@@ -116,7 +116,7 @@ t('no "real" in what the visitor reads (Phil 2026-11-22)', !/\breal\b/i.test(htm
   t('un bug de code ou un refus n est PAS une panne réseau : l agent s arrête', !estReseau(err('TypeError', 'Cannot read properties of undefined')) && !estReseau(new Error('the agent refused to sign: call 3')) && !estReseau(new Error('the plan does not pay the amount asked')));
   t('la panne avant tout envoi ne consomme pas l heure (dernierTick remis), et ne stoppe pas', /else if \(estReseau\(err\) && !parti\) \{\n\s*relire\(\); if \(st\.s && st\.s\.dernierTick === tick\) \{ st\.s\.dernierTick = tickAvant; sauver\(\); \}/.test(js));
 }
-t('le choix propose d abord ce que le Market peut acheter MAINTENANT, le reste à part et dit (NFLXc : 55 $ de pool mesurés)', /const maintenant = achetables \? tri\.filter\(\(a\) => achetables\.has\(a\)\) : tri/.test(js) && /Not buyable right now \(pool too thin or idle\)/.test(js) && /if \(achetableMaintenant === false\) note\(/.test(js));
+t('le choix propose d abord ce que le Market peut acheter MAINTENANT, le reste à part et dit (NFLXc : 55 $ de pool mesurés)', /const maintenant = achetables \? tri\.filter\(\(a\) => achetables\.has\(a\)\) : tri/.test(js) && /'Not buyable right now \(' \+ pasMaintenant\.length \+ '\): '/.test(js) && /if \(achetableMaintenant === false\) note\(/.test(js));
 t('the title is never "<stock> · agent" any more', !/' · agent'/.test(js));
 t('the panel shows Autonomy on a pool-table stock, hides it only on a stock with no measured pool', /b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\) && !POOLS_ACTIONS_AERODROME\.has\(k\)/.test(app));
 t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pill', 'pillTxt', 'etape1', 'etape4', 'vValeur', 'vResultat', 'vTblock', 'vTrades'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));
@@ -203,11 +203,157 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
   /* the page */
   t('agent.html: the link "Autonomous dashboard", the listing switch (on by default) and its sentence; the placeholder says the log is kept',
     /<a class="retour" href="\/autonomous-dashboard\.html">Autonomous dashboard<\/a>/.test(html) && /<input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard<\/span>/.test(html)
-    && html.replace(/<[^>]+>/g, '').includes('While this page is open, this agent is listed on the public Autonomous dashboard: its wallet address, what it trades, its decisions and its trades. Your own wallet is not listed.')
+    && html.replace(/<[^>]+>/g, '').includes('Once funded, this agent is listed on the public Autonomous dashboard: its wallet address, what it trades, its decisions and its trades. It shows there as trading while this page is open, and as away once it is closed. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.')
     && /<div id="log"><div id="logVide">Its decisions show here, one an hour, with why\. They are kept in this browser\.<\/div><\/div>/.test(html));
   t('the listing switch is saved with the wallet record (relire / sauver) and read back on load', /\$\('publicToggle'\)\.checked = !\(st\.s && st\.s\.public === false\);/.test(js) && /relire\(\); st\.s\.public = \$\('publicToggle'\)\.checked; sauver\(\);/.test(js));
   t('no internal word on the page: no "heartbeat", "registry", "keeper", "V3" in what the visitor reads', !/heartbeat|registry|keeper|\bV3\b/i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<style>[\s\S]*?<\/style>/, '')) && !/'[^'\n]*(heartbeat|registry)[^'\n]*'/i.test(js.split('\n').filter((x) => !/import\(|^\s*(\/\*|\*)/.test(x)).join('\n')));
   t('the two new modules the page loads are served (agents-local.js, agent-heartbeat.js)', ["'agents-local.js'", "'agent-heartbeat.js'"].every((x) => srv.includes(x)));
+}
+
+/* ══ 2026-11-22 — the owner's three remarks on the live page: (a) "the stablecoin blocks are missing" — a list everyone sees, built from
+ *   the Market's own rows; (b) "the text is no longer right" — every How-it-works sentence pinned to its code fact; (c) the page's tour. ══ */
+{
+  const U = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+  const frais = lire('frais-creation.js');
+  t('(witness) the USDC address used by this test is frais-creation.js\'s USDC_BASE', new RegExp("USDC_BASE\\s*=\\s*'" + U + "'", 'i').test(frais));
+  const A = (n) => '0x' + String(n).repeat(40).slice(0, 40);
+  const ligne = (adr, sym, extra = {}) => ({ adr, sym, prixUsd: 1, liquiditeUsd: 50000, liquiditePapier: false, emetteur: false, achat: { cle: {} }, achatRefus: null, quoteAdr: '0x' + '0'.repeat(40), quoteSym: 'ETH', ...extra });
+  const marcheFaux = { ok: true, lignes: [
+    ligne(A('a'), 'AAA'),                                                   /* buyable, paired with ETH */
+    ligne(A('b'), 'BBB', { quoteAdr: U, quoteSym: 'USDC' }),                /* buyable, paired with USDC */
+    ligne(A('c'), 'CCC', { quoteAdr: U, quoteSym: 'USDC', achat: null }),   /* no Buy on the Market */
+    ligne(A('d'), 'DDD', { quoteAdr: U, quoteSym: 'USDC', achatRefus: { code: 'TAXE_REVENTE' } }),
+    ligne(A('e'), 'EEE', { quoteAdr: U, quoteSym: 'USDC', liquiditeUsd: 9999 }),
+    ligne(A('f'), 'FFF', { quoteAdr: U, quoteSym: 'USDC', liquiditePapier: true }),
+    ligne(A('1'), 'STK', { emetteur: true, quoteAdr: U, quoteSym: 'USDC' }), /* a stock row: never a block */
+  ], actionsChaine: { liste: [
+    { adr: A('7'), table: true, route: 'ACHETABLE', phrase: null },
+    { adr: A('8'), table: true, route: 'ECART', phrase: 'No buy: on the pool this app\'s router can reach, 10 USDC buys 9.93% less than at its mid price (over the 1% this app accepts).' },
+    { adr: A('9'), table: false, route: 'ECART', phrase: 'not a table stock' },
+  ] } };
+  const srcMarche = js.slice(js.indexOf('async function marche()'), js.indexOf('/* the stablecoins the app knows'));
+  const marche = (bloc, rep = marcheFaux) => new Function('fetch', 'BLOC', srcMarche + '; return marche();')(async () => ({ json: async () => rep }), bloc);
+  const m = await marche('');
+  t('(a) marche(): the blocks offered are EXACTLY the agent\'s own hourly buyable blocks (same rule, same rows), each with its name and the currency of its Market row',
+    JSON.stringify(m.blocsOfferts) === JSON.stringify([{ adr: A('a'), sym: 'AAA', paireAdr: '0x' + '0'.repeat(40), paireSym: 'ETH' }, { adr: A('b'), sym: 'BBB', paireAdr: U, paireSym: 'USDC' }])
+    && m.blocsOfferts.every((x) => m.blocsAchetables.has(x.adr)) && m.blocsOfferts.length === m.blocsAchetables.size && m.blocsAuMarche === 6, JSON.stringify(m.blocsOfferts));
+  t('(a) marche(): no Buy, a refusal, a thin pool, a paper liquidity or a stock row is never offered as a block; the open block is not offered to itself',
+    !['c', 'd', 'e', 'f', '1'].some((k) => m.blocsAchetables.has(A(k))) && !(await marche(A('b'))).blocsOfferts.some((x) => x.adr === A('b')));
+  t('(a) marche(): a table stock without a Buy carries the Market\'s own sentence; a buyable one and a stock outside the table carry none',
+    m.raisons.size === 1 && /9\.93% less/.test(m.raisons.get(A('8'))) && m.achetables.has(A('7')) && !m.achetables.has(A('8')));
+  t('(a) nothing is listed by hand: the picker\'s blocks come from marche() only (no address literal besides TBLOCK, its hook and wtCOIN)',
+    (js.match(/'0x[0-9a-f]{40}'/g) || []).length === 3 && /const offerts = \[\.\.\.m\.blocsOfferts\]\.sort\(/.test(js));
+  /* the stablecoins the app knows: USDC + the Wallet's own measured tables, never a banned one — the page's own function, on the repo's modules */
+  const F = await import('./wallet-fiat.js'), P = await import('./plan-franchissement.js');
+  const srcStables = js.slice(js.indexOf('async function stablesConnus()'), js.indexOf('\n\n/* ── 1 · connect'));
+  t('(a) stablesConnus(): reads wallet-fiat.js and plan-franchissement.js (both served), USDC alone when they cannot be read',
+    /import\('\.\/wallet-fiat\.js'\), import\('\.\/plan-franchissement\.js'\)/.test(srcStables) && /catch \(_\) \{ \/\* USDC alone \*\/ \}/.test(srcStables) && ["'wallet-fiat.js'", "'plan-franchissement.js'"].every((x) => srv.includes(x)));
+  const attendus = new Set([U, ...Object.keys(F.MESURES_ROUTEES), ...F.A_VENIR.map((x) => x.adr)].map((x) => x.toLowerCase()).filter((x) => !P.DEVISES_BANNIES.has(x)));
+  t('(a) the stablecoins known: USDC + ' + (attendus.size - 1) + ' local-currency stablecoins of the Wallet tables; EURC (banned) is not one', attendus.size >= 2 && attendus.has(U) && [...P.DEVISES_BANNIES.keys()].every((x) => !attendus.has(x)));
+
+  /* BEHAVIOUR: the page's own picker code on a fake DOM */
+  const el = (tag) => { const e = { tag, kids: [], hidden: false, className: '', onclick: null,
+    append(...x) { e.kids.push(...x); }, get textContent() { return e.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); }, set textContent(v) { e.kids = v === '' ? [] : [String(v)]; },
+    get boutons() { return e.kids.filter((k) => k && k.tag === 'button'); } }; return e; };
+  const srcChoix = js.slice(js.indexOf('async function montrerChoix(pourquoi)'), js.indexOf('\n(async () => {'));
+  /* three table stocks: GOODc buyable, GAPc judged and refused (with its sentence), NEWc absent from the server's list (not judged) */
+  const monter = async ({ rep, stables = new Set([U]), stocks = [A('7'), A('8'), A('4')] }) => {
+    const ids = {}; const $ = (id) => (ids[id] = ids[id] || el('div'));
+    const ouverts = [];
+    const st = { account: null, stocks: new Set(stocks), symsTable: { [A('7')]: 'GOODc', [A('8')]: 'GAPc', [A('4')]: 'NEWc' } };
+    const f = new Function('$', 'document', 'say', 'ADDR_RE', 'st', 'displayShort', 'marche', 'stablesConnus', 'connecter', 'ouvrir', 'fetch',
+      srcChoix + '; return montrerChoix(null);');
+    await f($, { createElement: el }, (id, x) => { $(id).textContent = x; }, /^0x[0-9a-f]{40}$/, st, (a) => a.slice(0, 6), async () => { if (!rep) throw new Error('market not read'); return marche('', rep); },
+      async () => stables, async () => {}, (a) => ouverts.push(a), async () => ({ json: async () => null }));
+    return { ids, ouverts };
+  };
+  const p1 = await monter({ rep: marcheFaux });
+  const bl = p1.ids.blocsMarche.boutons;
+  t('(a) the picker shows the buyable blocks to EVERYONE (no wallet connected): the stablecoin-paired one first, each named with its pair',
+    bl.length === 2 && bl[0].textContent === 'BBB · USDC pair' && bl[1].textContent === 'AAA · ETH pair', bl.map((b) => b.textContent).join(' | '));
+  bl[0].onclick(); bl[1].onclick();
+  t('(a) picking one opens THAT block\'s agent (block mode: its address is no table stock)', JSON.stringify(p1.ouverts) === JSON.stringify([A('b'), A('a')]));
+  t('(a) the count under the list is computed from the rows read (2 of 6, 1 paired with a stablecoin) — no number typed in the page',
+    p1.ids.blocsMarcheNote.textContent.startsWith('2 of the 6 blocks on the Market have a Buy right now; 1 paired with a stablecoin (USDC or another the app knows). ') && !/\d+ of the \d+ blocks/.test(html));
+  const p0 = await monter({ rep: { ...marcheFaux, lignes: marcheFaux.lignes.slice(2) } });
+  t('(a) no buyable block: no button, and it is said with the count read (never an empty list alone)', p0.ids.blocsMarche.boutons.length === 0 && p0.ids.blocsMarcheNote.textContent.startsWith('None of the 4 blocks on the Market has a Buy right now; 0 paired with a stablecoin'));
+  const pX = await monter({ rep: null });
+  t('(a) the Market not read: no block offered and it is SAID not read (not "none"); the stocks fall back to the whole table, as before',
+    pX.ids.blocsMarche.boutons.length === 0 && /could not be read/.test(pX.ids.blocsMarcheNote.textContent) && pX.ids.mesActions.boutons.length === 3);
+  /* measured in the local browser, 2026-11-22: a server just started answers { ok:true, lignes:[] } with no stock verdict — the page
+   *   said "None of the 0 blocks…" and "Not buyable right now (21)". Not read yet is not "none". */
+  const pV = await monter({ rep: { ok: true, lignes: [] } });
+  t('(a) an EMPTY market (a server that has not read yet): never "None of the 0 blocks", never "Not buyable (all of them)" — both lists say not read, the stocks stay listed',
+    (await marche('', { ok: true, lignes: [] })).actionsLues === false && m.actionsLues === true && m.blocsLus === true
+    && /could not be read/.test(pV.ids.blocsMarcheNote.textContent) && !/None of the 0/.test(pV.ids.blocsMarcheNote.textContent) && pV.ids.mesActions.boutons.length === 3
+    && !pV.ids.mesActions.kids.some((k) => k && k.tag === 'details') && /has not read the stock pools yet/.test(pV.ids.mesActions.textContent) && /has not read the stock pools yet/.test(pX.ids.mesActions.textContent)
+    && !/has not read the stock pools yet/.test(p1.ids.mesActions.textContent));
+  t('(a) a stock agent\'s page: the Market not read is NO verdict (null: nothing is said), and "not buyable" says the Market\'s own reason — never "pool too thin or idle" for all',
+    /achetableMaintenant = actionsLues && \(achetables\.has\(BLOC\) \|\| jugees\.has\(BLOC\)\) \? achetables\.has\(BLOC\) : null; raisonAchat = raisons\.get\(BLOC\) \|\| null;/.test(js) && /if \(achetableMaintenant === false\) note\(\{ b: nom \+ ' is not buyable right now' \}, ': ' \+ \(raisonAchat \? raisonAchat\.replace\(\/\^No buy: \/, ''\)/.test(js) && !/too thin or idle/.test(js) && !/too thin or idle/.test(html));
+  const det = p1.ids.mesActions.kids.find((k) => k && k.tag === 'details');
+  t('(a) the stock list stays honest: GOODc has a button, GAPc is listed apart WITH the Market\'s own reason for it',
+    p1.ids.mesActions.boutons.map((b) => b.textContent).join() === 'GOODc' && !!det && det.textContent.startsWith('Not buyable right now (2): GAPc, NEWc — see why') && /GAPc — No buy: .*9\.93% less/.test(det.textContent)
+    /* a stock the server did not judge this round is said NOT MEASURED, never refused */
+    && det.textContent.endsWith('NEWc — the Market has not measured its pool in this round.') && m.jugees.has(A('8')) && m.jugees.has(A('7')) && !m.jugees.has(A('4')) && !m.jugees.has(A('9')));
+  t('(a) agent.html: the section sits between the stocks and "Your blocks", with a title that says what it is', /id="mesActions"><\/div>[\s\S]{0,400}<p class="note"><b>Blocks the Market can buy now<\/b><\/p>\s*<div class="choix" id="blocsMarche"><\/div>\s*<p class="note" id="blocsMarcheNote"[^>]*>Reading the Market…<\/p>\s*<p class="note"><b>Your blocks<\/b><\/p>/.test(html));
+
+  /* (b) How it works: each sentence, word for word, next to the code fact that makes it true */
+  const B = await import('./agent-bloc.js');
+  const bloc = lire('agent-bloc.js'), reg = lire('agent-registry.js'), dash = lire('autonomous-dashboard.js');
+  const tuile = (id) => { const x = new RegExp('<(?:div|p)[^>]*id="' + id + '"[^>]*>([\\s\\S]*?)</(?:div|p)>').exec(html); return x ? x[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : null; };
+  const X = B.AGENT_EXIT;
+  const pin = (id, texte, fait, quoi) => t('(b) ' + id + ' — "' + texte.slice(0, 60) + '…" is the page\'s sentence AND ' + quoi, tuile(id) === texte && fait === true, tuile(id) === texte ? 'code fact not found' : 'page says: ' + tuile(id));
+  pin('hwDecision', 'One decision an hour. While it runs and this page is open, its brain decides once an hour: buy, sell or wait. A block\'s agent decides with its block\'s brain; a stock agent has a brain of its own.',
+    /const tick = Math\.floor\(Date\.now\(\) \/ 3600000\);\n\s*if \(st\.s\.dernierTick === tick\) return;/.test(js) && /if \(!st\.s \|\| !st\.s\.running \|\| st\.busy \|\| st\.stopMemoire\) return;/.test(js)
+    && /setInterval\(\(\) => \{ void battre\(\); void heure\(\); \}, TICK_MS\);/.test(js) && /bloc: MODE_ACTION \? st\.s\.address : BLOC/.test(js), 'the hour tick, the running check, the page\'s own timer, the brain\'s seed by mode');
+  pin('hwPerimetre', 'What it trades. A stock agent trades only its stock. A block\'s agent trades the tokenized stocks the Market can buy that hour, and the blocks the Market has a Buy for.',
+    /const stocks = MODE_ACTION \? new Set\(st\.stocks\.has\(BLOC\) && achetables\.has\(BLOC\) \? \[BLOC\] : \[\]\)\n\s*: new Set\(\[\.\.\.\[\.\.\.st\.stocks\]\.filter\(\(a\) => achetables\.has\(a\)\), \.\.\.blocsAchetables\]\);/.test(js), 'the perimeter line of heure()');
+  /* the exit rule is RUN: a position up / down / held exactly at the page's numbers is sold, one just inside is not */
+  const TK = A('5'), sortie = (prix, tenu) => B.ordreAgent({ tick: 1000, lignes: [{ adr: TK, prix, liq: 0 }], bloc: A('6'), stocks: new Set(), tenues: { [TK]: 1 }, couts: { [TK]: 100 }, depuis: { [TK]: 1000 - tenu },
+    usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22', caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15 }, base: 100, valeur: 100 });
+  const vend = (r) => !!(r.ordre && r.ordre.side === 'sell' && r.ordre.token === TK);
+  pin('hwSortie', 'When it sells. A position goes back to USDC when it is up ' + X.takeGainPct + ' %, down ' + (-X.cutLossPct) + ' %, or held ' + X.maxHoldHours + ' hours. Its brain can also decide to sell.',
+    vend(sortie(100 + X.takeGainPct, 1)) && vend(sortie(100 + X.cutLossPct, 1)) && vend(sortie(100, X.maxHoldHours)) && !vend(sortie(100 + X.takeGainPct - 0.5, X.maxHoldHours - 1)) && !vend(sortie(100 + X.cutLossPct + 0.5, X.maxHoldHours - 1))
+    && /if \(decision\.action === 'sell'\) return \{ ordre: \{ side: 'sell'/.test(bloc), 'agent-bloc.js AGENT_EXIT, executed at and just inside each threshold');
+  pin('hwTblock', 'Gains to TBLOCK. Half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.',
+    B.PART_GAIN_TBLOCK === 0.5 && /Number\(aConvertir\) >= 1\) \{/.test(bloc) && /\(recuVente - cout\) \* PART_GAIN_TBLOCK/.test(js) && /if \(tok !== TBLOCK\) tenues\[tok\] = q;/.test(js) && /\[\.\.\.new Set\(\[\.\.\.st\.s\.traded, TBLOCK, \.\.\.st\.tous\]\)\]/.test(w),
+    'PART_GAIN_TBLOCK = 0.5, the $1 floor, TBLOCK out of what it may sell, TBLOCK in Withdraw');
+  pin('hwLimites', 'Your limits first. Max per trade, trades a day, 24 h volume, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.',
+    ['cap', 'day', 'vol', 'loss'].every((id) => html.includes('id="' + id + '"')) && /verdictPerte\(Number\(base\), Number\(valeur\), Number\(caps\.stopPertePct\)\)/.test(bloc) && /mayTrade\(jour, today, Number\(caps\.tradesParJour\)/.test(bloc)
+    && /mayBuyVolume\(jour, maintenant, montant, Number\(caps\.volume24h\)/.test(bloc) && /Number\(caps\.parTrade\) \|\| 0, Number\(usdc\) \|\| 0\);/.test(bloc)
+    && h.indexOf('ordreAgent({ tick') < h.indexOf('await envoyer(c)') && /function limitesChangees\(\) \{ if \(!st\.s\) return; relire\(\); st\.s\.caps = limitesChamps\(\); sauver\(\); \}/.test(js),
+    'the four limits in ordreAgent, decided before any send; a change saved at once');
+  pin('hwWallet', 'Its own wallet. Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key to keep a copy.',
+    /const W = await wallet\(\), key = W\.newKeyHex\(\);/.test(js) && /wallet_sendCalls/.test(f) && /note\('funding sent in ONE signature: '/.test(f) && lignesKey.length === 0 && /function montrerCle\(\)/.test(js), 'the key made here, one funding batch, the key never sent, Show its key');
+  pin('hwJournal', 'Its decisions, kept. Each decision and trade is kept in this browser, with why, and shown again when you come back. Once funded, it is listed on the public Autonomous dashboard, unless you untick that below.',
+    /recordDecision\(localStorage, BLOC, st\.s\.address, dec\)/.test(js) && /recordTrade\(localStorage, BLOC, st\.s\.address/.test(js) && /st\.s = charger\(\);\n[^\n]*\n\s*peindreJournal\(\);/.test(js)
+    && /if \(!s\.owner \|\| s\.public === false \|\| hbEnVol/.test(js) && /BigInt\(a\.chain\.usdc\) >= 1000000n\) \|\| verifiedCount\(a\) >= 1\) \{ a\.listed = true;/.test(reg) && html.indexOf('id="publicToggle"') > html.indexOf('id="hwJournal"'),
+    'the log kept and painted back; reported only when funded and not unticked; the server lists a wallet holding $1 or a verified trade');
+  pin('hwStop', 'Yours to stop. Stop halts it. Withdraw sends everything it holds back to the wallet that funded it. It also stops by itself at your loss limit, or on an error (a network failure is tried again instead).',
+    /function arreter\(\) \{ if \(!st\.s\) return; st\.stopMemoire = true;/.test(js) && /to = st\.s\.owner;/.test(w) && /if \(r\.stop\) \{ st\.s\.running = false; st\.s\.stopPerte = /.test(h)
+    && /evenement\('error', 'the agent stopped: '[^\n]*relire\(\); st\.s\.running = false; sauver\(\); \}/.test(h) && /else if \(estReseau\(err\) && !parti\) \{/.test(h), 'Stop, Withdraw to the funder only, the loss stop, the error stop, the network retry');
+  pin('hwRisque', 'It trades with your money, and you can lose it. The agent\'s key is made and kept only in this browser — clearing this site\'s data erases it (Show its key to keep a copy). It trades only while this page is open.',
+    (js.match(/void heure\(\)/g) || []).length === 3 && !/serviceWorker|new Worker\(|SharedWorker/.test(js) && /localStorage\.setItem\(KEY, JSON\.stringify\(st\.s\)\)/.test(js), 'heure() runs only from this page (its timer, its load, Start): no worker');
+  t('(b) "How it works" holds exactly these 8 tiles and the loss warning — no sentence left unpinned', (html.slice(html.indexOf('id="faits"'), html.indexOf('id="hwRisque"')).match(/<div id="hw/g) || []).length === 8 && /<p class="note danger" id="hwRisque">It trades with your money, and you can lose it\./.test(html));
+  t('(b) the old sentences are gone ("Trades in a perimeter", "the buyable liquid tokenized stocks", "Half of every gain becomes TBLOCK", "the same as its public ghost mode")', !/Trades in a perimeter|the buyable liquid tokenized stocks|Half of every gain becomes TBLOCK|the same as its public ghost mode/.test(html));
+  /* the subtitles: the page's default and the two the module writes */
+  const sous = (/<p class="sous" id="sousTitre">([^<]*)<\/p>/.exec(html) || [])[1];
+  t('(b) the subtitle (no stock or block yet) says: its own wallet, one decision an hour while the page is open, your limits, Stop, Withdraw', sous === 'An agent trades for you from its own wallet: one decision an hour while this page is open, with what you give it, within your limits. Stop it any time; Withdraw brings everything back to your wallet.', sous);
+  const dits = [...js.matchAll(/say\('sousTitre', ([^\n]*)\);/g)].map((x) => x[1]);
+  t('(b) the stock agent\'s and the block agent\'s subtitles say the same cadence and the realised-gain rule; neither says "each hour" without the open page',
+    dits.length === 2 && dits.every((x) => /one decision an hour while this page is open, with what you give it, within your limits\. Half of each gain it realises buys TBLOCK\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x))
+    && /^'Its own brain buys and sells ' \+ nom \+ ' for you: /.test(dits[0]) && /^nom \+ '’s brain trades the stocks and blocks the Market can buy: /.test(dits[1]), dits.join(' || '));
+  t('(b) the dashboard sentence under the switch matches the dashboard: listed stays, "Trading now" needs the open page, "Away" once closed',
+    /away: 'Away · its page is closed'/.test(dash) && /const isRunning = \(a, now\) => a\.status === 'running' && now - a\.lastSeen < L\.runningMs;/.test(reg));
+  t('(b) the picker\'s first sentence says what each choice does', (/<p class="note" id="pickerNote"[^>]*>([^<]*)<\/p>/.exec(html) || [])[1] === 'Pick a tokenized stock: its agent buys and sells that stock for you. Or pick a block: its brain trades the buyable stocks and blocks for you.');
+
+  /* (c) the page's own guide tour: loaded apart, never awaited, presses nothing */
+  const tourAgent = lire('tour-agent.js');
+  t('(c) agent-page.js loads tour-agent.js apart (never awaited, a failure is silent); the page keeps its two scripts', /\nvoid import\('\.\/tour-agent\.js'\)\.catch\(\(\) => \{ \/\* no tour: the page is unchanged \*\/ \}\);\n$/.test(js) && scripts.length === 2);
+  t('(c) tour-agent.js runs TOUR_AGENT with its own "seen" key and puts its Guide tour button in #guideAncre; it touches no wallet, no storage key of the agent, no button',
+    /^import \{ tourDePage, TOUR_AGENT, CLE_TOUR_AGENT \} from '\.\/guide-tour\.js';\ntourDePage\(\{ etapes: TOUR_AGENT, cle: CLE_TOUR_AGENT, nom: 'tour_agent', ancre: '#guideAncre' \}\);\s*$/m.test(tourAgent.replace(/\/\*[\s\S]*?\*\/\s*/, ''))
+    && /<span id="guideAncre"><\/span>/.test(html) && !/click\(|block-agent|ethereum|signTx/.test(tourAgent));
+  t('(c) tour-agent.js is served', srv.includes("'tour-agent.js'"));
 }
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
