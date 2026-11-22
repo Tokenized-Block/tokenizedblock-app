@@ -3968,7 +3968,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game615" hidden>Build <code>20261109-game615</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game616" hidden>Build <code>20261109-game616</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4897,7 +4897,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <p class="sous phraseJeux" id="tirSous" style="margin:6px 0 0"></p>
         <div class="jeuGrille">
           <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for. <span class="phraseJeux"></span> After a week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders.</p></div>
-          <div class="jeuTuile"><b>02 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC and a winning score pays from the roll pot the prize set by the current rules (read live); the UNIT creator can change them for later rolls — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
+          <div class="jeuTuile"><b>02 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC, which buys TBLOCK, and a winning score pays its prize in TBLOCK from the roll pot (read live) — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
           <div class="jeuTuile"><b>03 · SKINS</b><p>Mint a skin, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). <span class="phraseJeux"></span></p></div>
           <div class="jeuTuile"><b>04 · GAME OF LIFE BLOCK</b><p>Every tokenized stock is a colony of cells living by Conway's Game of Life: buys of its token push the colony out, sells make it dig in. The goal: wear the crown for the longest time in the season. <a class="lienLearn" href="/life-block/">Open the Game of Life Block →</a></p></div>
         </div>
@@ -6784,7 +6784,7 @@ async function preparerPaiementJeton({ ligne, c, planUsdc, jeu }) {
   if (dec === null || solde === null) return non('your ' + sym + ' balance could not be read.');
   if (solde < r.maxEntree) return non('you hold ' + qteJeton(solde, dec, 6) + ' ' + sym + '; the swap may take up to ' + qteJeton(r.maxEntree, dec, 6, true) + '.');
   const phrase = 'Pay with ' + sym + ': at most ' + qteJeton(r.maxEntree, dec, 6, true) + ' ' + sym + ' in, exactly ' + Slots.usdcPrecis(r.usdcSortie) + ' USDC out ('
-    + (Number(r.fraisBps) / 100).toFixed(2) + '% of the swap kept by the app); the game takes ' + Slots.usdcPrecis(r.besoinUsdc) + ' USDC. Prizes are paid in USDC.'
+    + (Number(r.fraisBps) / 100).toFixed(2) + '% of the swap kept by the app); the game takes ' + Slots.usdcPrecis(r.besoinUsdc) + ' USDC, which buys TBLOCK. Prizes are paid in TBLOCK.'
     /* ⛔ 2026-10-25 (test live, Rabby) : avec le frais, exactOutputSingle envoie l USDC AU ROUTEUR et sweepTokenWithFee, dans la MEME tx, le
      *   renvoie au joueur (lu on-chain : routeur -> joueur 500000, routeur -> frais 500). Le wallet montre le routeur comme receveur : dit ici */
     + (Number(r.fraisBps) > 0 ? ' Your wallet may show the router' + routeurCourt(plan) + ' as the USDC receiver: the same transaction sends at least ' + Slots.usdcPrecis(r.usdcRecuAuMoins) + ' USDC on to you.' : '');
@@ -6810,7 +6810,7 @@ async function preparerPaiementUnit({ ligne, c, planUsdc, jeu, besoin }) {
   if (r.maxEntree > solde) return non('you hold ' + qteJeton(solde, dec, 6) + ' UNIT; this payment sells exactly ' + qteJeton(r.maxEntree, dec, 6, true) + '.');
   const phrase = 'Pay with UNIT: exactly ' + qteJeton(r.maxEntree, dec, 6, true) + ' UNIT sold for ETH on the UNIT pool, that ETH swapped for exactly ' + Slots.usdcPrecis(r.usdcSortie)
     + ' USDC (' + (Number(r.fraisBps) / 100).toFixed(2) + '% of that swap kept by the app; unused ETH comes back to you); cost vs the pools mid price ' + pctPayer(r.ecartBps)
-    + '; the game takes ' + Slots.usdcPrecis(r.besoinUsdc) + ' USDC. Prizes are paid in USDC.';
+    + '; the game takes ' + Slots.usdcPrecis(r.besoinUsdc) + ' USDC, which buys TBLOCK. Prizes are paid in TBLOCK.';
   return { ok: true, plan, phrase, sym: 'UNIT', dec };
 }
 /* L ENVOI : un lot atomique (wallet_sendCalls 2.0, atomicRequired) si le wallet le declare (wallet_getCapabilities « supported »),
@@ -9648,7 +9648,7 @@ async function peindreSlotsUneFois(force = false) {
     + 'Points also add up as a running total kept on chain; prizes are paid per spin, points pay nothing on their own.';
   /* 5) payer avec un jeton (peindrePayerAvec, preparerPaiementJeton) : le jeton est echange d abord contre l USDC du spin, le jeu prend de l USDC */
   const rgPayer = $('#slotsPayer');
-  if (rgPayer) rgPayer.textContent = 'Paying with a token: "Pay with" next to Spin offers USDC and the tokens from the app\'s list that you hold (only tokens with deep liquidity on a pool this app swaps on). With a token, your wallet first swaps it for the ' + usdcTexte(prix) + ' USDC the spin takes, then pays the spin in USDC; the swap amounts and the app\'s swap fee are shown before you sign. Prizes are always paid in USDC. '
+  if (rgPayer) rgPayer.textContent = 'Paying with a token: "Pay with" next to Spin offers USDC and the tokens from the app\'s list that you hold (only tokens with deep liquidity on a pool this app swaps on). With a token, your wallet first swaps it for the ' + usdcTexte(prix) + ' USDC the spin takes, then pays the spin in USDC, which buys TBLOCK; the swap amounts and the app\'s swap fee are shown before you sign. Prizes are paid in TBLOCK. '
     + 'The same choice pays the classic roll (its own fold, "Other ways to play: classic roll") and the Week pass.';
   remplirTableSlots(j, pot);
   }
