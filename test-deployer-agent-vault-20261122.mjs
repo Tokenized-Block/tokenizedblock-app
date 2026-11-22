@@ -92,7 +92,7 @@ const DRY_KEEPER = (lire(FF('scratch/round2/dry-run-addresses.txt')).match(/keep
       && adm.rows[i].stock === p.stock && adm.rows[i].pool === p.pool && adm.rows[i].tickSpacing === p.tickSpacing && p.source === 'pools-actions-aerodrome.js:' + adm.rows[i].sourceLine, 'A12.' + i + ' ' + p.symbole + ' re-read at ' + p.source + ' = admitted row ' + i);
   });
   const AV = await import(abs('agent-vault.js')), AD = await import(abs('agent-vault-deploiement.js'));
-  t(AV.USDC_VAULT === D.usdc.valeur && AV.CL_FACTORY_AERODROME === D.clFactory.valeur && AD.AGENT_VAULT_STOCKS.join() === D.paires.map((p) => p.stock).join() && AD.AGENT_VAULT_FACTORY === null, 'A13 agent-vault.js USDC / CL factory and agent-vault-deploiement.js stocks agree; the app factory is still null');
+  t(AV.USDC_VAULT === D.usdc.valeur && AV.CL_FACTORY_AERODROME === D.clFactory.valeur && AD.AGENT_VAULT_STOCKS.join() === D.paires.map((p) => p.stock).join() && AD.AGENT_VAULT_FACTORY === '0xb54f07396ab9b54f3a527a5ead83ce3d4b4224ca', 'A13 agent-vault.js USDC / CL factory and agent-vault-deploiement.js stocks agree; the app factory is the deployed one');
   t(kHex('0x' + fs.readFileSync(FF('deploy/admitted.json')).toString('hex')) === D.admittedKeccak && lire(FF('script/DeployFactory.s.sol')).includes(D.admittedKeccak), 'A14 admitted.json keccak = record = DeployFactory.s.sol pin');
   const aLigneF = (src) => { const [f, n] = src.split(':'); return lire(FF(f)).split('\n'); };
   const bloc = (src) => { const L = aLigneF(src), n = Number(src.split(':')[1]); return L.slice(n - 1, n + 3).map((x) => x.trim().replace(/^>\s*/, '')).join(' ').replace(/\s+/g, ' '); };
@@ -270,7 +270,10 @@ async function scenariosB(src) {
     q(L.join('\n') === "export const AGENT_VAULT_FACTORY = '" + NEUF + "';\nexport const AGENT_VAULT_FACTORY_BLOCK = 60686336;\nexport const AGENT_VAULT_KEEPER = '" + KEEP + "';", 'B31 lignesDeploiement: lowercase addresses, decimal block');
     const sk = lire('agent-vault-deploiement.js');
     const f = path.join(DOSSIER, 'agent-vault-deploiement-' + nCopies + '.mjs');
-    fs.writeFileSync(f, sk.replace('export const AGENT_VAULT_FACTORY = null;', L[0]).replace('export const AGENT_VAULT_FACTORY_BLOCK = null;', L[1]).replace('export const AGENT_VAULT_KEEPER = null;', L[2]));
+    /* whatever the record holds (null before the deploy, the receipt's values after), each line must be found exactly once */
+    const rx = [/^export const AGENT_VAULT_FACTORY = [^;]*;$/m, /^export const AGENT_VAULT_FACTORY_BLOCK = [^;]*;$/m, /^export const AGENT_VAULT_KEEPER = [^;]*;$/m];
+    if (!rx.every((r) => (sk.match(new RegExp(r.source, 'gm')) || []).length === 1)) throw new Error('B32: a switch line of agent-vault-deploiement.js is not found exactly once');
+    fs.writeFileSync(f, rx.reduce((s, r, i) => s.replace(r, () => L[i]), sk));
     const AD = await import(pathToFileURL(f).href);
     q(AD.AGENT_VAULT_FACTORY === NEUF && AD.AGENT_VAULT_FACTORY_BLOCK === 60686336 && AD.AGENT_VAULT_KEEPER === KEEP && AD.AGENT_VAULT_STOCKS.length === 8, 'B32 the three lines, put in a COPY of agent-vault-deploiement.js: the module answers them');
     q(await M.lireKeeperExistant(D, chaine({ existant: LIVE }).rpc) === LIVE && await M.lireKeeperExistant(D, chaine().rpc) === null

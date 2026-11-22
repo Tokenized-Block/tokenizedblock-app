@@ -8,9 +8,11 @@
  *      code, tx.input == the reviewed bytecode ++ the admitted constructor arguments;
  *   3. AGENT_VAULT_FACTORY_BLOCK = the block of that receipt (the keeper reads VaultCreated from there, never from 0).
  *   AGENT_VAULT_KEEPER = the factory's KEEPER(), copied from the check above (the page offers only that keeper or none). */
-export const AGENT_VAULT_FACTORY = null;
-export const AGENT_VAULT_FACTORY_BLOCK = null;
-export const AGENT_VAULT_KEEPER = null;
+/* 2026-11-22: deployed by the owner (tx 0x14eec57cc60e2a3bfbf57fa8c71fae2d6aa061446a729bf19e3256e072746a39, status 1). The three values are
+ *   copied from its receipt and from `check-deploy.mjs <factory> --keeper <keeper> --deploy-tx <tx>`, which printed "All checks equal" (exit 0). */
+export const AGENT_VAULT_FACTORY = '0xb54f07396ab9b54f3a527a5ead83ce3d4b4224ca';
+export const AGENT_VAULT_FACTORY_BLOCK = 60866021;
+export const AGENT_VAULT_KEEPER = '0x1f0eb43b99272e78de0077ff0e38787d6c2bd23c';
 
 /* The ADMITTED stocks (the factory's fixed allowlist): copied from D:\tmp\forge-agentvault\deploy\admitted.json ("stocks", measurement block
  *   60610437); their pools and tick spacings are read from pools-actions-aerodrome.js (lines 23,24,25,26,28,32,33,34), never retyped here.

@@ -32,7 +32,9 @@ const wa = (a) => a.slice(2).toLowerCase().padStart(64, '0');
 const adr = (i) => '0x' + i.toString(16).padStart(40, '0');
 
 /* ═════ (1) inert while AGENT_VAULT_FACTORY is null ═════ */
-t('(1) the record says not deployed: AGENT_VAULT_FACTORY, its block and its keeper are null', D.AGENT_VAULT_FACTORY === null && D.AGENT_VAULT_FACTORY_BLOCK === null && D.AGENT_VAULT_KEEPER === null);
+/* 2026-11-22: the owner deployed the factory; the record holds the receipt's values (tx 0x14eec57c…6a39, check-deploy "All checks equal") */
+t('(1) the record holds the deployed factory, its receipt block and its KEEPER(), lowercase',
+  D.AGENT_VAULT_FACTORY === '0xb54f07396ab9b54f3a527a5ead83ce3d4b4224ca' && D.AGENT_VAULT_FACTORY_BLOCK === 60866021 && D.AGENT_VAULT_KEEPER === '0x1f0eb43b99272e78de0077ff0e38787d6c2bd23c');
 {
   let appels = 0; const rpc = async () => { appels++; return '0x'; };
   const k = K.creerKeeperAgentVault({ cle: '0x' + '11'.repeat(32), factory: D.AGENT_VAULT_FACTORY, index: K.creerIndexAgentVault({ factory: null }), rpc, marche: async () => ({}) });
@@ -66,7 +68,7 @@ t('(1) agent.html: the vault card is hidden by default', /<div class="carte" id=
     return { charges, monte };
   };
   const aapl = D.AGENT_VAULT_STOCKS[0];
-  const r0 = await lancer(D, aapl);
+  const r0 = await lancer({ ...D, AGENT_VAULT_FACTORY: null }, aapl); /* the inert path stays proven on a null copy of the record */
   t('(1) page, factory null: only the record is read; agent-vault-page.js is NEVER loaded', r0.charges.length === 1 && r0.charges[0] === './agent-vault-deploiement.js' && r0.monte === 0, JSON.stringify(r0));
   const r1 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, aapl);
   t('(1) page, factory set + admitted stock: the vault card is mounted', r1.monte === 1 && r1.charges.includes('./agent-vault-page.js'));
