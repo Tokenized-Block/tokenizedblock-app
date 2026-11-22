@@ -446,7 +446,25 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     && (() => { const f = swap({ fraisBps: 10n }); return f.etat === 'PRET' && f.data.startsWith(LA.SELECTEUR_MULTICALL) && f.data.includes(FEEW.slice(2)) && f.fraisBps === 10 && f.minUtilisateur === '1998000'; })()
     && swap({ fraisBps: -1n }).etat === 'REFUSE' && swap({ recipient: LA.ROUTEUR_AERO_NOUVEAU }).etat === 'REFUSE');
   const srcRefus = js.slice(js.indexOf('function refusPlan('), js.indexOf('/* TBLOCK\'s USD price'));
-  const faire = (src) => new Function('KNOWN', 'USDC_BASE', 'FRAIS_TBLOCK_BPS', 'PERTE_MAX_PCT', 'decimalesDe', 'exactInputSingleDe', 'ROUTEUR_AERO_NEUF', src + '; return refusPlan;')(G.KNOWN, U, 10, 5, () => 8, G.exactInputSingleDe, G.ROUTEUR_AERO_NEUF);
+  const faire = (src) => new Function('KNOWN', 'USDC_BASE', 'FRAIS_TBLOCK_BPS', 'PERTE_MAX_PCT', 'decimalesDe', 'exactInputSingleDe', 'ROUTEUR_AERO_NEUF', 'exactInputDe', 'ROUTEUR_AERO_CL', src + '; return refusPlan;')(G.KNOWN, U, 10, 5, () => 8, G.exactInputSingleDe, G.ROUTEUR_AERO_NEUF, G.exactInputDe, G.ROUTEUR_AERO_CL);
+  /* 2026-11-22 (fork simulation): the "table" route = ONE bare exactInput on the Aerodrome CL router. Encoded here by hand (the ABI of
+   *   exactInput((bytes,address,uint256,uint256,uint256))), and checked against a REAL live plan's calldata (NVDA, read 2026-11-22) */
+  const w32 = (v) => BigInt(v).toString(16).padStart(64, '0');
+  const clIn = (o = {}) => {
+    const q = { tokens: [U, STK], ticks: [10], recipient: AG, deadline: NOW + 600, amountIn: 5_000_000n, min: 2_000_000n, sel: G.SEL_EXACT_INPUT_CL, ...o };
+    let chemin = q.tokens[0].slice(2); q.ticks.forEach((tk, i) => { chemin += (BigInt.asUintN(24, BigInt(tk))).toString(16).padStart(6, '0') + q.tokens[i + 1].slice(2); });
+    const L = chemin.length / 2, pad = chemin + '0'.repeat((64 - (chemin.length % 64)) % 64);
+    return { to: G.ROUTEUR_AERO_CL, data: (q.sel + w32(0x20) + w32(0xa0) + w32(BigInt(q.recipient)) + w32(q.deadline) + w32(q.amountIn) + w32(q.min) + w32(L) + pad).toLowerCase() };
+  };
+  const NVDA_LIVE = '0xc04b8d59000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000001d0a718f8648f226ff8912013df651bba3b2f57a000000000000000000000000000000000000000000000000000000006b03588700000000000000000000000000000000000000000000000000000000004c4b40000000000000000000000000000000000000000000000000000000000038d3b7000000000000000000000000000000000000000000000000000000000000002b833589fcd6edb6e08f4c7c32d4f71b54bda0291300000ab20000000000000000000078ee7ce2fe4908108c000000000000000000000000000000000000000000';
+  { const x = G.exactInputDe(NVDA_LIVE);
+    t('(e2) exactInputDe reads the REAL live NVDA table plan: USDC -> tickSpacing 10 -> NVDA, 5 USDC, minimum 3 724 215, paid to the account that asked',
+      !!x && x.tokenIn === U && x.tokenOut === '0xb20000000000000000000078ee7ce2fe4908108c' && x.tickSpacings.length === 1 && x.tickSpacings[0] === 10n && x.amountIn === 5_000_000n
+      && x.amountOutMinimum === 0x38d3b7n && x.recipient === '0x1d0a718f8648f226ff8912013df651bba3b2f57a' && G.SEL_EXACT_INPUT_CL === (await import('./keccak.js')).selecteur('exactInput((bytes,address,uint256,uint256,uint256))'));
+    t('(e2) exactInputDe refuses (null): trailing bytes, a cut path, dirty padding, a dirty recipient word, another tuple offset, another selector',
+      G.exactInputDe(NVDA_LIVE + '00') === null && G.exactInputDe(NVDA_LIVE.slice(0, -64)) === null && G.exactInputDe(NVDA_LIVE.slice(0, -2) + '01') === null
+      && G.exactInputDe(NVDA_LIVE.slice(0, 10 + 128) + 'ff' + NVDA_LIVE.slice(10 + 130)) === null && G.exactInputDe(NVDA_LIVE.slice(0, 10) + w32(0x40) + NVDA_LIVE.slice(74)) === null
+      && G.exactInputDe('0xdeadbeef' + NVDA_LIVE.slice(10)) === null && G.exactInputDe(clIn().data) !== null); }
   /* a $5 buy at $250 a share: 0.02 share = 2 000 000 raw (8 decimals) */
   const plan = (c, min = '2000000') => ({ etat: 'PRET', aSigner: [{ to: c.to, data: c.data, value: '0x0' }], resume: { paye: '5000000', recoitAuMoins: min, fraisBps: '0' } });
   const ctx = { side: 'buy', montant: '5000000', prix: 250, jeton: STK, agent: AG, nowSec: NOW };
@@ -463,19 +481,31 @@ t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pi
     echeanceLointaine: /deadline is more than an hour away/.test(refusPlan(plan(swap({ deadline: NOW + 7200, maintenant: null })), ctx) || ''),
     sansAgent: /does not pay the agent wallet itself/.test(refusPlan(plan(nu), { ...ctx, agent: null }) || ''),
     minimumSousLeMarche: /is worth less than 95 %/.test(refusPlan(plan(swap({ amountOutMinimum: 1_800_000n }), '1800000'), ctx) || ''),
+    /* the table route (Aerodrome CL exactInput): what the fork simulation let through before this fix */
+    clAchat: refusPlan(plan(clIn()), ctx) === null,
+    clVente: refusPlan({ etat: 'PRET', aSigner: [clIn({ tokens: [STK, U], amountIn: 2_000_000n, min: 4_950_000n })], resume: { paye: '2000000', recoitAuMoins: '4950000', fraisBps: '0' } }, { side: 'sell', montant: '2000000', prix: 250, jeton: STK, agent: AG, nowSec: NOW }) === null,
+    clMinimumZero: /minimum received is not the one the plan states/.test(refusPlan(plan(clIn({ min: 0n })), ctx) || ''),
+    clMontantDouble: /does not spend exactly the amount asked/.test(refusPlan(plan(clIn({ amountIn: 10_000_000n })), ctx) || ''),
+    clAutreDestinataire: /does not pay the agent wallet itself/.test(refusPlan(plan(clIn({ recipient: A('d') })), ctx) || ''),
+    clAutreJeton: /not from the token paid to the token bought/.test(refusPlan(plan(clIn({ tokens: [U, A('e')] })), ctx) || ''),
+    clPasUnSwap: /Aerodrome CL router is not one plain swap/.test(refusPlan(plan({ to: G.ROUTEUR_AERO_CL, data: '0xac9650d8' + clIn().data.slice(10) }), ctx) || ''),
+    clEcheance: /deadline is more than an hour away/.test(refusPlan(plan(clIn({ deadline: NOW + 7200 })), ctx) || ''),
+    uniswapHorsTblock: /Uniswap router outside the TBLOCK route/.test(refusPlan(plan({ to: G.KNOWN.routers[2], data: '0x3593564c' }), ctx) || ''),
   });
   const base = cas(faire(srcRefus));
   t('(e) refusPlan RUN: a buy and a sale built for the agent on the newer router pass; another recipient, another amount, a minimum that is not the summary\'s, another token, the fee multicall, a far deadline, no agent, a minimum under 95 % of the market — each refused, for its own reason',
     Object.values(base).every((x) => x === true), JSON.stringify(base));
   /* MUTATIONS, each shown red: the check is removed from the page's own source, and the case that needs it must fail */
   const mutants = [
-    ['the recipient is not checked', "if (!agent || x.recipient !== String(agent).toLowerCase()) return 'the swap does not pay the agent wallet itself';", '', ['autreDestinataire', 'sansAgent']],
-    ['the amount spent is not checked', "if (x.amountIn !== BigInt(montant)) return 'the swap does not spend exactly the amount asked';", '', ['autreMontant']],
-    ['the minimum is not compared to the summary', "if (String(x.amountOutMinimum) !== String((p.resume && p.resume.recoitAuMoins) || '') || !(x.amountOutMinimum > 0n)) return 'the swap\\'s minimum received is not the one the plan states';", '', ['minimumDifferent']],
-    ['an undecodable call to the newer router is let through', "if (!x) return 'the call to the newer Aerodrome router is not one plain swap';", 'if (!x) continue;', ['multicallAvecFrais']],
-    ['the tokens are not checked', "if (x.tokenIn !== paie || x.tokenOut !== recoit) return 'the swap is not from the token paid to the token bought';", '', ['autreJeton']],
-    ['the deadline is not bounded', "if (!(nowSec > 0) || x.deadline > BigInt(nowSec) + 3600n) return 'the swap\\'s deadline is more than an hour away';", '', ['echeanceLointaine']],
-    ['the newer router is skipped altogether', 'if (String(c.to).toLowerCase() !== ROUTEUR_AERO_NEUF) continue;', 'continue;', ['autreDestinataire', 'autreMontant', 'minimumDifferent', 'autreJeton', 'echeanceLointaine']],
+    ['the recipient is not checked', "if (!agent || x.recipient !== String(agent).toLowerCase()) return 'the swap does not pay the agent wallet itself';", '', ['autreDestinataire', 'sansAgent', 'clAutreDestinataire']],
+    ['the amount spent is not checked', "if (x.amountIn !== BigInt(montant)) return 'the swap does not spend exactly the amount asked';", '', ['autreMontant', 'clMontantDouble']],
+    ['the minimum is not compared to the summary', "if (String(x.amountOutMinimum) !== String((p.resume && p.resume.recoitAuMoins) || '') || !(x.amountOutMinimum > 0n)) return 'the swap\\'s minimum received is not the one the plan states';", '', ['minimumDifferent', 'clMinimumZero']],
+    ['an undecodable call to a decoded router is let through', "if (!x) return 'the call to the ' + (neuf", "if (!x) continue; if (0) return 'the call to the ' + (neuf", ['multicallAvecFrais', 'clPasUnSwap']],
+    ['the tokens are not checked', "if (x.tokenIn !== paie || x.tokenOut !== recoit) return 'the swap is not from the token paid to the token bought';", '', ['autreJeton', 'clAutreJeton']],
+    ['the deadline is not bounded', "if (!(nowSec > 0) || x.deadline > BigInt(nowSec) + 3600n) return 'the swap\\'s deadline is more than an hour away';", '', ['echeanceLointaine', 'clEcheance']],
+    ['the newer router is skipped altogether', 'const neuf = to === ROUTEUR_AERO_NEUF;', 'const neuf = false;', ['autreDestinataire', 'autreMontant', 'minimumDifferent', 'autreJeton', 'echeanceLointaine']],
+    ['the CL (table) router is skipped altogether', 'if (!neuf && to !== ROUTEUR_AERO_CL) continue;', 'if (!neuf) continue;', ['clMinimumZero', 'clMontantDouble', 'clAutreDestinataire', 'clAutreJeton', 'clPasUnSwap', 'clEcheance']],
+    ['the Uniswap router is let through outside the TBLOCK route', "if (!tblock && to === String(KNOWN.routers[2]).toLowerCase()) return", 'if (false) return', ['uniswapHorsTblock']],
     ['the minimum is not valued at the market', "if (!(recu >= paye * (1 - PERTE_MAX_PCT / 100))) return", 'if (false) return', ['minimumSousLeMarche']],
   ];
   for (const [nom, de, vers, attendus] of mutants) {

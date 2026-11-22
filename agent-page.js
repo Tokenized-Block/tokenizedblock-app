@@ -11,7 +11,7 @@
  *   Residual, said plainly: the page checks the planner's SUMMARY (amount, minimum received vs the market price, fee 0) and fly-guard
  *   checks every address in the calldata; it does not decode each router's calldata to prove the summary matches it [M6, partly].
  * Text from the server or a node is never written as HTML. */
-import { checkPlanCalls, KNOWN, exactInputSingleDe, ROUTEUR_AERO_NEUF } from './fly-guard.js';
+import { checkPlanCalls, KNOWN, exactInputSingleDe, ROUTEUR_AERO_NEUF, exactInputDe, ROUTEUR_AERO_CL } from './fly-guard.js';
 import { dayOf, reserveTrade, reserveVolume, countedToday } from './fly-day.js';
 import { ordreAgent, PART_GAIN_TBLOCK, achetablesMarche, lignesProfondes, filtreCout, cadenceMin, creneau, texteCadence, CADENCE, COUT_MAX_DEFAUT_BPS, COUT_MAX_BORNES_BPS } from './agent-bloc.js';
 import { USDC_BASE, displayShort } from './frais-creation.js';
@@ -237,7 +237,7 @@ async function marche() {
   if (!d || d.ok !== true || !Array.isArray(d.lignes)) throw Object.assign(new Error('market not read'), { transient: true });
   /* the same mapping as the server's ghost tick (serveur-web.js tourFantome) */
   const brutes = d.lignes.filter((l) => l && /^0x[0-9a-fA-F]{40}$/.test(String(l.adr || '')) && Number(l.prixUsd) > 0)
-    .map((l) => ({ adr: String(l.adr).toLowerCase(), sym: l.sym || null, prix: Number(l.prixUsd), vol24: Number(l.volume24hUsd) || 0, ch1: Number(l.change1h) || 0, ch24: Number(l.change24h) || 0,
+    .map((l) => ({ adr: String(l.adr).toLowerCase(), sym: l.sym || null, prix: Number(l.prixUsd), vol24: Number(l.volume24hUsd) || 0, ch1: l.change1h == null || l.change1h === '' ? null : Number(l.change1h) || 0, ch24: l.change24h == null || l.change24h === '' ? null : Number(l.change24h) || 0,
       liq: l.liquiditePapier ? 0 : (Number(l.liquiditeUsd) || 0), agent: l.emetteur !== true }));
   /* [H1] buyable = THE MARKET'S OWN BUY RULE (2026-11-22, owner: "when I pick a stock the agent doesn't trade it — limited choice";
    *   measured that day: the agents saw 11 buyable stocks, the Market 30): its table pool judged ACHETABLE, or the newer Aerodrome
@@ -396,15 +396,21 @@ function refusPlan(p, { side, montant, prix, jeton, tblock = false, agent = null
    *   every address in the call is known; here the call itself is DECODED, so the summary can no longer differ from what is signed
    *   [M6] on this route: ONE bare exactInputSingle — no multicall, no sweep — from the token paid to the token bought, paid to the
    *   AGENT's own wallet, spending EXACTLY the amount, with the minimum the summary states, no price limit, a deadline within the hour. */
+  /* 2026-11-22 (fork simulation, 10 of 29 stocks): the Aerodrome CL router (the "table" route) is decoded too — one bare exactInput
+   *   (or exactInputSingle), path from the token paid to the token bought, same checks; any other shape of call to it is refused.
+   *   And outside the TBLOCK route, no call goes to the Uniswap Universal Router (its v4 calldata is not decoded here). */
   for (const c of p.aSigner || []) {
-    if (String(c.to).toLowerCase() !== ROUTEUR_AERO_NEUF) continue;
-    const x = exactInputSingleDe(c.data), paie = side === 'buy' ? USDC_BASE.toLowerCase() : String(jeton).toLowerCase(), recoit = side === 'buy' ? String(jeton).toLowerCase() : USDC_BASE.toLowerCase();
-    if (!x) return 'the call to the newer Aerodrome router is not one plain swap';
+    const to = String(c.to).toLowerCase();
+    if (!tblock && to === String(KNOWN.routers[2]).toLowerCase()) return 'a call to the Uniswap router outside the TBLOCK route (not decoded: refused)';
+    const neuf = to === ROUTEUR_AERO_NEUF;
+    if (!neuf && to !== ROUTEUR_AERO_CL) continue;
+    const x = neuf ? exactInputSingleDe(c.data) : (exactInputDe(c.data) || exactInputSingleDe(c.data)), paie = side === 'buy' ? USDC_BASE.toLowerCase() : String(jeton).toLowerCase(), recoit = side === 'buy' ? String(jeton).toLowerCase() : USDC_BASE.toLowerCase();
+    if (!x) return 'the call to the ' + (neuf ? 'newer Aerodrome' : 'Aerodrome CL') + ' router is not one plain swap';
     if (x.tokenIn !== paie || x.tokenOut !== recoit) return 'the swap is not from the token paid to the token bought';
     if (!agent || x.recipient !== String(agent).toLowerCase()) return 'the swap does not pay the agent wallet itself';
     if (x.amountIn !== BigInt(montant)) return 'the swap does not spend exactly the amount asked';
     if (String(x.amountOutMinimum) !== String((p.resume && p.resume.recoitAuMoins) || '') || !(x.amountOutMinimum > 0n)) return 'the swap\'s minimum received is not the one the plan states';
-    if (x.sqrtPriceLimitX96 !== 0n) return 'the swap carries a price limit the plan does not state';
+    if (x.sqrtPriceLimitX96 !== undefined && x.sqrtPriceLimitX96 !== 0n) return 'the swap carries a price limit the plan does not state';
     if (!(nowSec > 0) || x.deadline > BigInt(nowSec) + 3600n) return 'the swap\'s deadline is more than an hour away';
   }
   let frais = 0;

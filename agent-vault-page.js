@@ -31,7 +31,7 @@ export function monterVault(deps) {
   const say = (id, t) => { $(id).textContent = t; };
   $('vault').hidden = false;
   say('vIntro', COPY.intro); say('vServeur', COPY.server); say('vPerte', COPY.loss); say('vLimites', COPY.limits); say('vProprio', COPY.ownerOnly); say('vRatchet', COPY.ratchet); say('vRetraitNote', COPY.withdrawNote);
-  say('vCadenceDefaut', COPY.cadenceDefault); say('vcRapideTxt', COPY.fastLabel);
+  say('vCadenceDefaut', COPY.cadenceDefault); say('vcRapideTxt', COPY.fastLabel); say('vAutoNote', COPY.autoNote);
   $('vNonCouvert').textContent = '';
   for (const l of COPY.notCovered) { const li = document.createElement('li'); li.textContent = l; $('vNonCouvert').append(li); }
 
@@ -53,6 +53,28 @@ export function monterVault(deps) {
     $('vcTrade').value = String(Number(c.perTradeUsdc) / 1e6); $('vcVol').value = String(Number(c.volume24hUsdc) / 1e6); $('vcJour').value = String(c.tradesPerDay);
     $('vcPerte').value = String(c.stopLossBps / 100); $('vcSlip').value = String(c.slippageBps / 100); $('vcCooldown').value = String(c.cooldown); $('vcInverse').value = String(c.reverseDelay);
     $('vcRapide').checked = c.cooldown < 3600;
+  }
+  /* 2026-11-22 (Phil: "no second screen to fill, it should do the job"): until a vault exists, and until the owner types in these fields,
+   *   its limits FOLLOW the ones set above (step 3 of the page: budget, per trade, trades a day, 24 h volume, stop, pace). Two contract
+   *   rules are applied and SAID (COPY.fromAbove): the stop-loss is at most 20 %, and a pace under one hour needs a 24 h volume no larger
+   *   than the deposit. The faster-pace tick follows the pace chosen above; the risk tick stays the owner's own. */
+  st.tape = false;
+  function depuisNavigateur() {
+    if (st.capsVus !== null || st.tape) return false;
+    const n = (id) => { const el = $(id); const x = el && el.value !== undefined && String(el.value).trim() !== '' ? Number(el.value) : NaN; return Number.isFinite(x) ? x : NaN; };
+    const pace = n('pace'), budget = n('budget'), cap = n('cap'), jour = n('day'), vol = n('vol'), perte = n('loss');
+    if (![pace, budget, cap, jour, vol, perte].every(Number.isFinite)) return false;
+    const cool = Math.max(60, Math.round(pace) * 60), rapide = cool < 3600, volV = rapide ? Math.min(vol, budget) : vol, perteV = Math.min(perte, 20);
+    $('vcTrade').value = String(cap); $('vcVol').value = String(volV); $('vcJour').value = String(Math.min(Math.round(jour), 1440));
+    $('vcPerte').value = String(perteV); $('vcCooldown').value = String(cool); $('vcRapide').checked = rapide;
+    /* the wait between a buy and a sell is NOT copied: the page's browser agent has no such setting, so the vault keeps its own prudent
+     *   start (6 hours, REVIEW7 R7-1) unless the owner changes it here */
+    $('vMontant').value = String(budget);
+    const dits = [];
+    if (perteV !== perte) dits.push(COPY.fromAboveStop);
+    if (volV !== vol) dits.push(COPY.fromAboveVolume.replace('{usd}', String(volV)));
+    say('vDepuis', COPY.fromAbove + (dits.length ? ' ' + dits.join(' ') : ''));
+    return true;
   }
   /* the pool's fee and depth from the read route (raw words), ONLY when that route names the pool this page was mounted for */
   function poolLu() {
@@ -101,9 +123,11 @@ export function monterVault(deps) {
   async function action(fn) {
     if (st.occupe) return;
     st.occupe = true; rendre();
+    let erreur = null;
     try { if (!compte()) await connecter(); if (compte()) await fn(); }
-    catch (e) { say('vEtat', 'Not done: ' + String((e && e.message) || e).slice(0, 160)); }
-    finally { st.occupe = false; await lire(); }
+    catch (e) { erreur = 'Not done: ' + String((e && e.message) || e).slice(0, 160); say('vEtat', erreur); }
+    /* 2026-11-22 (bench): the read after the action repainted vEtat and ERASED the reason a step was not done; it is said again after it */
+    finally { st.occupe = false; await lire(); if (erreur) say('vEtat', erreur); }
   }
 
   /* ── reads ── */
@@ -145,7 +169,7 @@ export function monterVault(deps) {
   function rendre() {
     const a = compte(), r = st.lu, s = st.s, p4 = st.p4;
     const exist = !!(p4 && p4.ok && s), aucun = !!(p4 && p4.none);
-    for (const id of ['vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vPause', 'vRetirerUsdc', 'vRetirerStock', 'vRetirerTout']) $(id).disabled = true;
+    for (const id of ['vAuto', 'vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vPause', 'vRetirerUsdc', 'vRetirerStock', 'vRetirerTout']) $(id).disabled = true;
     $('vRestart').hidden = true; say('vStartPourquoi', '');
     /* the pace as typed: the P7 sentence with these numbers, and why Create / Save limits is refused when it is */
     const cad = cadence();
@@ -160,8 +184,9 @@ export function monterVault(deps) {
     if (!exist && !aucun) { say('vEtat', 'This vault is not accepted: ' + (p4 ? p4.why : 'not read') + '. Nothing is offered on it.'); rendreSession(); return; }
     say('vAdresse', 'Your vault: ' + (p4.vault || '') + (exist ? '' : ' (not created yet)'));
     if (aucun) {
-      say('vEtat', 'No vault yet for ' + sym + '. Create it, then deposit USDC.');
+      say('vEtat', 'No vault yet for ' + sym + '. ' + COPY.autoHint);
       $('vCreer').disabled = st.occupe || !$('vRisque').checked || !cad.check.ok;
+      $('vAuto').disabled = $('vCreer').disabled;
       say('vVal', '—'); say('vStatut', 'None'); say('vProchain', '—'); say('vJour', '—');
       rendreSession(); return;
     }
@@ -195,6 +220,8 @@ export function monterVault(deps) {
     else if (!st.p1 || !st.p1.ok) say('vStartPourquoi', (st.p1 && st.p1.why) || 'checking the price against the outside reference…');
     else say('vStartPourquoi', 'The pool\'s price ($' + st.p1.poolUsd.toFixed(2) + ') is within ' + (Math.abs(st.p1.ecartBps) / 100).toFixed(2) + ' % of the outside reference ($' + st.p1.refUsd.toFixed(2) + ').');
     $('vStart').disabled = st.occupe || !proprio || !g.ok || !(st.p1 && st.p1.ok) || !$('vRisque').checked;
+    /* the one-button path: still offered on a vault that exists and is not trading (it deposits if empty, then starts) */
+    $('vAuto').disabled = st.occupe || !proprio || s.status === 1 || !$('vRisque').checked || (s.usdcBalance === 0n && s.stockBalance === 0n ? false : !(g.ok && st.p1 && st.p1.ok));
     rendreSession();
   }
   function rendreSession() {
@@ -222,22 +249,42 @@ export function monterVault(deps) {
 
   /* ── the user's actions: every one a transaction their wallet signs ── */
   $('vRisque').addEventListener('change', rendre);
-  /* typing a limit, ticking the faster pace or changing the deposit amount re-judges the pace at once */
-  for (const id of ['vcTrade', 'vcVol', 'vcJour', 'vcPerte', 'vcSlip', 'vcCooldown', 'vcInverse', 'vMontant']) $(id).addEventListener('input', rendre);
-  $('vcRapide').addEventListener('change', rendre);
+  /* typing a limit, ticking the faster pace or changing the deposit amount re-judges the pace at once; a REAL keystroke here (isTrusted)
+   *   means the owner sets this vault apart: the fields stop following the limits above */
+  const tape = (e) => { if (e && e.isTrusted) { st.tape = true; say('vDepuis', COPY.fromAboveStopped); } rendre(); };
+  for (const id of ['vcTrade', 'vcVol', 'vcJour', 'vcPerte', 'vcSlip', 'vcCooldown', 'vcInverse', 'vMontant']) $(id).addEventListener('input', tape);
+  $('vcRapide').addEventListener('change', tape);
+  for (const id of ['budget', 'cap', 'day', 'vol', 'loss', 'pace']) { const el = $(id); if (el && typeof el.addEventListener === 'function') el.addEventListener('input', () => { if (depuisNavigateur()) rendre(); }); }
+  depuisNavigateur();
   /* the limits to sign: judged again at the press (never the fields of a moment ago); refused = nothing is offered to the wallet */
   const capsASigner = () => { const cad = cadence(); if (!cad.check.ok || !cad.caps) throw new Error(cad.check.why[0] || 'these limits cannot be saved'); return cad.caps; };
   $('vCreer').onclick = () => action(async () => {
     if (!(st.p4 && st.p4.none)) return;
     await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault');
   });
-  $('vDeposer').onclick = () => action(async () => {
-    if (!(st.p4 && st.p4.ok)) return;
+  /* a deposit only into a vault ACCEPTED by P4 (its code read at the predicted address): never USDC sent to an address with no code yet
+   *   (fork simulation 2026-11-22: a deposit to the predicted address before create() was mined did not revert) */
+  async function deposer() {
+    if (!(st.p4 && st.p4.ok && st.s)) throw new Error('your vault is not read yet: nothing sent');
     const montant = BigInt(Math.round(Number($('vMontant').value) || 0)) * 1000000n;
     if (montant <= 0n) throw new Error('enter an amount');
     if (BigInt(st.lu.ownerUsdc) < montant) throw new Error('your wallet holds less USDC than that');
     if (BigInt(st.lu.allowance) < montant) await signer(USDC_VAULT, calldata.approve(st.p4.vault, montant), 'USDC approval (exactly ' + usd(montant) + ')');
     await signer(st.p4.vault, calldata.deposit(montant), 'Deposit $' + usd(montant));
+  }
+  $('vDeposer').onclick = () => action(async () => { if (st.p4 && st.p4.ok) await deposer(); });
+  /* 2026-11-22 (Phil): ONE button — create (if none), deposit (if empty), start. Each step is still a transaction the owner's wallet signs,
+   *   each one only after the vault was read again and accepted; any check that fails stops the chain with its reason, nothing further sent */
+  $('vAuto').onclick = () => action(async () => {
+    if (st.p4 && st.p4.none) { await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault'); await lire(); }
+    if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation: press again in a minute (nothing more was sent)');
+    if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }
+    if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after the deposit: press again in a minute');
+    if (st.s.status === 1) return;
+    const g = checkStart(st.s, st.root);
+    if (!g.ok) throw new Error(g.why);
+    if (!(st.p1 && st.p1.ok)) throw new Error((st.p1 && st.p1.why) || 'the price was not checked against the outside reference yet: press Start in a minute');
+    await signer(st.p4.vault, calldata.start(), 'Start');
   });
   $('vLimitesSauver').onclick = () => action(async () => { if (st.p4 && st.p4.ok) await signer(st.p4.vault, calldata.setCaps(capsASigner()), 'Save limits'); });
   $('vStart').onclick = () => action(async () => {

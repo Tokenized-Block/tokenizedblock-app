@@ -146,7 +146,17 @@ export function ordreAgent(etat) {
    *   itself never picks its own block) */
   const cibles = (lignes || []).filter((l) => l.adr === b || (stocks && stocks.has(l.adr) && Number(l.liq) >= LIQ_MIN_USD));
   const decision = decider(miroir, { tick, lignes: cibles, prix: Object.fromEntries(cibles.map((l) => [l.adr, l.prix])) });
-  if (!AGENT_V1_ACTIONS.includes(decision.action)) return { ordre: null, decision, pourquoi: 'its brain decided "' + decision.raison + '" — played in ghost mode; this agent trades buys and sells only, for now' };
+  /* 2026-11-22 (Phil saw "lends its idle cash", sent to the ghost mode, every minute): a real agent only buys and sells, so a brain decision
+   *   it cannot execute is said as what it is — no buy signal — with the best move it saw, instead of a ghost-mode line. The buy rule is
+   *   the brain's own (mode-fantome.js step 5: a stock up more than 1 % this hour and up over 24 h), unchanged. */
+  if (!AGENT_V1_ACTIONS.includes(decision.action)) {
+    const lu = (x) => x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x)), pc = (x) => (Number(x) >= 0 ? '+' : '') + Number(x).toFixed(1) + ' %';
+    const top = cibles.filter((l) => l.adr !== b && lu(l.ch1)).sort((x, y) => Number(y.ch1) - Number(x.ch1) || (x.adr < y.adr ? -1 : 1))[0];
+    const qualifie = top && Number(top.ch1) > 1 && lu(top.ch24) && Number(top.ch24) > 0;
+    return { ordre: null, decision, pourquoi: (qualifie ? 'waits this turn: its brain draws its target among its 3 best moves, and the one drawn is not up enough'
+      : 'waits: no stock it may buy is up more than 1 % this hour and up over 24 h')
+      + (top ? ' (best now: ' + (top.sym || 'a stock') + ' ' + pc(top.ch1) + ' this hour, ' + (lu(top.ch24) ? pc(top.ch24) : 'n/a') + ' over 24 h)' : ' (no price move read for its stocks)') };
+  }
   if (!stocks || !stocks.has(decision.cible)) return { ordre: null, decision, pourquoi: 'its target is not a buyable liquid tokenized stock: not traded' };
   /* review L3: a sell counts in the trades-per-day limit too (the fly gates both) */
   if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision, pourquoi: 'your trades-per-day limit is reached' };

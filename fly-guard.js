@@ -95,6 +95,33 @@ export function exactInputSingleDe(data) {
   return { tokenIn, tokenOut, tickSpacing: BigInt('0x' + mot(2)), recipient, deadline: BigInt('0x' + mot(4)), amountIn: BigInt('0x' + mot(5)),
     amountOutMinimum: BigInt('0x' + mot(6)), sqrtPriceLimitX96: BigInt('0x' + mot(7)) };
 }
+/** the Aerodrome CL (Slipstream) router, the second of KNOWN.routers: the "table" route of the agents' stocks (planAerodromeSegment) */
+export const ROUTEUR_AERO_CL = KNOWN.routers[1];
+/** 2026-11-22 (fork simulation: on the table route the agent checked the SUMMARY's minimum, not the calldata's): the fields of a BARE
+ *  Aerodrome CL exactInput((bytes path, address recipient, uint256 deadline, uint256 amountIn, uint256 amountOutMinimum)) — selector
+ *  0xc04b8d59 — with path = token (20 bytes) then, per hop, tickSpacing (int24, 3 bytes) + token (20 bytes), at most 4 hops. Strict ABI:
+ *  the tuple at offset 0x20, the path at 0xa0, the exact length, zero padding, a clean address word; anything else is null. Pure. */
+export const SEL_EXACT_INPUT_CL = '0xc04b8d59';
+export function exactInputDe(data) {
+  const d = String(data || '').toLowerCase();
+  if (!/^0x[0-9a-f]+$/.test(d) || d.slice(0, 10) !== SEL_EXACT_INPUT_CL || d.length < 10 + 64 * 7) return null;
+  const mot = (k) => d.slice(10 + 64 * k, 10 + 64 * (k + 1)), n = (k) => BigInt('0x' + mot(k));
+  if (n(0) !== 0x20n || n(1) !== 0xa0n || !mot(2).startsWith('0'.repeat(24))) return null;
+  const L = n(6);
+  if (L < 43n || (L - 20n) % 23n !== 0n || L > 20n + 23n * 4n) return null;
+  const octets = Number(L), mots = Math.ceil(octets / 32);
+  if (d.length !== 10 + 64 * (7 + mots)) return null;
+  const debut = 10 + 64 * 7, chemin = d.slice(debut, debut + 2 * octets);
+  if (/[^0]/.test(d.slice(debut + 2 * octets))) return null;
+  const tokens = [], tickSpacings = [];
+  for (let i = 0; ; i += 46) {
+    tokens.push('0x' + chemin.slice(i, i + 40));
+    if (i + 40 === chemin.length) break;
+    tickSpacings.push(BigInt.asIntN(24, BigInt('0x' + chemin.slice(i + 40, i + 46))));
+  }
+  return { tokens, tickSpacings, tokenIn: tokens[0], tokenOut: tokens[tokens.length - 1], recipient: '0x' + mot(2).slice(24),
+    deadline: n(3), amountIn: n(4), amountOutMinimum: n(5) };
+}
 /** null if every call may be signed, else { index, why }. `pay` and `receive`: the two tokens of the trade; `amount`: raw units paid. */
 export function checkPlanCalls({ calls, fly, pay, receive, amount, nowSec, known = KNOWN }) {
   if (!Array.isArray(calls) || !calls.length) return { index: -1, why: 'no call to sign' };

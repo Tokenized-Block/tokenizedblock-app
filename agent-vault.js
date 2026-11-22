@@ -477,7 +477,14 @@ export const COPY = Object.freeze({
     'A stop is recorded at the next check or trade, not the instant the price crosses it.',
   ]),
   /* ROUND 7 (SPEC P7; REVIEW7 R7-1, R7-3) */
-  cadenceDefault: 'The pace starts at one trade an hour at most, with 6 hours between a buy and a sell. Faster is your choice, and only with a 24 h volume limit.',
+  cadenceDefault: 'Its pace is the one you chose above. A pace faster than one trade an hour is allowed only with a 24 h volume limit no larger than your deposit.',
+  /* 2026-11-22 (Phil: no second form to fill): the vault takes the limits of step 3 until the owner changes one here */
+  fromAbove: 'It uses the limits and the pace you set above, and your budget as its deposit.',
+  fromAboveStop: 'Its stop-loss is 20 %, the most a vault allows.',
+  fromAboveVolume: 'Its 24 h volume is ${usd}, your deposit: a pace under one hour needs it.',
+  fromAboveStopped: 'You changed a limit here: this vault keeps its own limits from now on.',
+  autoHint: 'Set it up creates it, deposits your budget and starts it: your wallet signs each step.',
+  autoNote: 'Set it up: your wallet signs the creation, the USDC approval, the deposit and the start, one after the other. Each step is checked before the next; if one is refused, nothing more is sent.',
   fastLabel: 'Allow a faster pace (less than one hour between trades)',
   priceAlert: 'The pool\'s price is about {pct} % away from your reference price (${usd}). Your loss limit still holds. If you did not expect this move, press Pause: withdrawing always works.',
   ownerOnly: 'Only you can withdraw, at any time: even when it is paused or stopped, and even if our server is down.',

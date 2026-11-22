@@ -214,5 +214,21 @@ const verifs = (M) => {
 const r1 = A.ordreAgent(base(42)), r2 = A.ordreAgent(base(42));
 t('(1) replayable: the same inputs give the same decision and order', JSON.stringify(r1) === JSON.stringify(r2));
 
+/* 2026-11-22 (Phil: "lends its idle cash — played in ghost mode" every minute): a decision a real agent cannot execute is said as a wait,
+ *   with its true reason and the best move seen — never "ghost mode" */
+{
+  const S = (n) => '0x' + String(n).repeat(40).slice(0, 40);
+  const lg = (ch1, ch24) => [{ adr: S(1), sym: 'NVDAc', prix: 180, liq: 50000, ch1, ch24, agent: false }, { adr: S(2), sym: 'AAPLc', prix: 230, liq: 50000, ch1: null, ch24: null, agent: false }, { adr: S(9), sym: 'BLK', prix: 1, liq: 50000, ch1: 5, ch24: 5 }];
+  const run = (ch1, ch24, tick = 7) => A.ordreAgent({ tick, lignes: lg(ch1, ch24), bloc: S(9), stocks: new Set([S(1), S(2)]), usdc: 10, caps: { parTrade: 1, tradesParJour: 10, volume24h: 100, stopPertePct: 15 }, today: 'd', jour: {} });
+  const calme = run(0.3, -0.5);
+  t('(w) a flat market: no order, "waits: no stock … up more than 1 %", the best move named with both changes, never "ghost mode"',
+    calme.ordre === null && /^waits: no stock it may buy is up more than 1 % this hour and up over 24 h \(best now: NVDAc \+0\.3 % this hour, -0\.5 % over 24 h\)$/.test(calme.pourquoi), calme.pourquoi);
+  let tire = null, achat = null; for (let k = 1; k <= 60 && !(tire && achat); k++) { const r = run(1.6, 0.4, k); if (r.ordre && r.ordre.side === 'buy') achat = r; else if (/^waits this turn: its brain draws/.test(r.pourquoi || '')) tire = r; }
+  t('(w) NVDAc up 1.6 % / 24 h up: some turns it buys NVDAc, the others say the drawn target was not up enough — not "no stock is up"', !!achat && achat.ordre.token === S(1) && !!tire, JSON.stringify([achat && achat.pourquoi, tire && tire.pourquoi]));
+  t('(w) a stock with no 1 h change read is not named as the best move', /best now: NVDAc/.test(calme.pourquoi) && !/AAPLc/.test(calme.pourquoi));
+  const src = (await import('node:fs')).readFileSync(new URL('./agent-bloc.js', import.meta.url), 'utf8');
+  t('(w) no "played in ghost mode" sentence is left in what the agent writes', !/played in ghost mode/.test(src));
+}
+
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

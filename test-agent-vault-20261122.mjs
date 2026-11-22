@@ -462,7 +462,9 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   const { monterVault } = await import('./agent-vault-page.js');
   const TS = POOLS_ACTIONS_AERODROME.get(STOCK).tickSpacing;
   const poolBrut = { pool: POOL, poolFee: '0x' + w(500), poolLiquidity: '0x' + w(31677226538n), poolSlot0: '0x' + w(1) + w(-12533) + w(0) + w(2400) };
-  async function page(lu, { champs = {}, coche = [] } = {}) {
+  /* 2026-11-22: the vault's fields FOLLOW step 3 of the page (budget, per trade, trades a day, 24 h volume, stop, pace) until the owner
+   *   types in them. The cases below were written for a stop of 10 %: they now say so in step 3 (loss = 10), as an owner would */
+  async function page(lu, { champs = { loss: 10 }, coche = [] } = {}) {
     const els = new Map();
     const $ = (id) => { if (!els.has(id)) els.set(id, { id, value: '', textContent: '', hidden: false, disabled: false, checked: false, l: {}, onclick: null, addEventListener(ty, f) { (this.l[ty] = this.l[ty] || []).push(f); }, append() {} }); return els.get(id); };
     for (const m of html.matchAll(/<input type="number" id="(\w+)"[^>]*value="([^"]*)"/g)) $(m[1]).value = m[2];
@@ -564,8 +566,34 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     PV.fin();
   }
   const pgCode = pg.replace(/\/\*[\s\S]*?\*\//g, '');
+  /* 2026-11-22 (Phil: no second form): the vault follows step 3, says the two contract rules it applied, stops following at a real keystroke;
+   *   "Set it up" chains create -> deposit -> start and stops, nothing more sent, at the first step whose result is not read back */
+  {
+    const P = await page(aucun, { champs: { pace: 5, budget: 10, cap: 3, day: 200, vol: 20, loss: 30 }, coche: ['vRisque'] });
+    const f = (id) => P.$(id).value;
+    t('(11) the vault fields follow step 3: per trade 3, 200 a day, 5 min -> 300 s with the faster-pace tick, the deposit = the budget (10)',
+      f('vcTrade') === '3' && f('vcJour') === '200' && f('vcCooldown') === '300' && P.$('vcRapide').checked === true && f('vMontant') === '10' && f('vcInverse') === '21600', JSON.stringify(['vcTrade', 'vcJour', 'vcCooldown', 'vMontant', 'vcInverse'].map(f)));
+    t('(11) the two contract rules are applied AND said: stop 30 % -> 20 %, a 5-minute pace -> 24 h volume 10 (the deposit), not 20',
+      f('vcPerte') === '20' && f('vcVol') === '10' && /20 %, the most a vault allows/.test(P.$('vDepuis').textContent) && /24 h volume is \$10, your deposit/.test(P.$('vDepuis').textContent) && P.$('vCreer').disabled === false, P.$('vDepuis').textContent + ' | ' + P.$('vCadencePourquoi').textContent);
+    P.saisir('pace', 30);
+    t('(11) a change in step 3 is followed at once (30 min -> 1800 s)', f('vcCooldown') === '1800');
+    for (const g of P.$('vcTrade').l.input || []) g({ isTrusted: true });
+    P.saisir('pace', 10);
+    t('(11) after a REAL keystroke in the vault fields, step 3 is no longer copied, and the page says so', f('vcCooldown') === '1800' && /keeps its own limits/.test(P.$('vDepuis').textContent));
+    const n0 = P.envois.length; await P.clic('vAuto');
+    t('(11) Set it up on no vault: ONE transaction (create, to the factory); the vault is not read back as created here, so it stops with why and sends nothing more',
+      P.envois.length === n0 + 1 && P.envois[n0].to === F && P.envois[n0].data.startsWith('0xe689b05c') && /not read after its creation/.test(P.$('vEtat').textContent), P.$('vEtat').textContent);
+    P.fin();
+  }
+  {
+    const P = await page(aucun, { coche: [] });
+    t('(11) Set it up is off until the risk box is ticked', P.$('vAuto').disabled === true);
+    P.fin();
+  }
+  t('(11) the deposit runs only on a vault accepted by P4 and read (never USDC to the predicted address before its code exists)', /if \(!\(st\.p4 && st\.p4\.ok && st\.s\)\) throw new Error\('your vault is not read yet: nothing sent'\);/.test(pgCode));
   t('(10) R7-1 page source: no caps are ever built from LIMITS.MIN_COOLDOWN / MIN_REVERSE_DELAY, and the cadence is read from its own fields', !/LIMITS\.MIN_(COOLDOWN|REVERSE_DELAY)/.test(pgCode) && /cooldown: v\('vcCooldown'\), reverseDelay: v\('vcInverse'\)/.test(pgCode)
-    && /calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/.test(pgCode) && /calldata\.setCaps\(capsASigner\(\)\)/.test(pgCode) && (pgCode.match(/calldata\.(create|setCaps)\(/g) || []).length === 2);
+    && /calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/.test(pgCode) && /calldata\.setCaps\(capsASigner\(\)\)/.test(pgCode) && (pgCode.match(/calldata\.(create|setCaps)\(/g) || []).length === 3
+    && (pgCode.match(/calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/g) || []).length === 2 /* Create, and the one-button Set it up */);
   { const vis = html.slice(html.indexOf('id="vault"'), html.indexOf('Its decisions')).replace(/<[^>]*>/g, ' ') + JSON.stringify(V.COPY) + V.cadenceSentence(p25) + V.cadenceSentence(p23) + ck(rapide).why.join(' ') + ck({ ...lent, cooldown: 59, perTradeUsdc: 30000000n }, { depthUsdc: 1n }).why.join(' ');
     t('(10) no "keeper", "cooldown", "V7", "R7-", "TWAP", "anchor" or "real" in what the visitor reads (the card, the copy, the cadence sentences and refusals)', !/keeper|cooldown|\bV7\b|R7-|twap|anchor|\breal\b/i.test(vis), (vis.match(/.{0,30}(keeper|cooldown|\bV7\b|R7-|twap|anchor|\breal\b).{0,20}/i) || [''])[0]); }
 

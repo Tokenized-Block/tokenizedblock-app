@@ -186,6 +186,9 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
       <div class="stat"><small>Trades today</small><b id="vJour">—</b></div>
     </div>
     <p class="note" id="vAdresse"></p>
+    <p class="note" id="vDepuis"></p>
+    <details id="vReglages">
+    <summary>Its limits (the same as above unless you change them here)</summary>
     <div class="limites" id="vCaps">
       <label>Max per trade (USDC)<input type="number" id="vcTrade" min="1" max="1000" step="1" value="5"></label>
       <label>24 h volume (USDC)<input type="number" id="vcVol" min="1" max="10000" step="1" value="20"></label>
@@ -200,11 +203,14 @@ label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
     <p class="note" id="vCadenceDefaut"></p>
     <label class="case"><input type="checkbox" id="vcRapide"> <span id="vcRapideTxt">Allow a faster pace (less than one hour between trades)</span></label>
     <p class="note" id="vCadence"></p>
+    </details>
     <p class="note danger" id="vCadencePourquoi" hidden></p>
     <p class="note danger" id="vAlerte" hidden></p>
     <ul class="note" id="vNonCouvert"></ul>
     <p class="note" id="vProprio"></p>
     <label class="case"><input type="checkbox" id="vRisque"> <span id="vRisqueTxt">I understand: I can lose up to my stop-loss plus about one trade; only I can withdraw.</span></label>
+    <button type="button" class="prim" id="vAuto">Set it up: create, deposit, start</button>
+    <p class="note" id="vAutoNote"></p>
     <div>
       <button type="button" id="vCreer">Create my vault</button>
       <label class="case" style="display:inline-flex">Deposit (USDC) <input type="number" id="vMontant" min="1" max="10000" step="1" value="10" style="width:90px"></label>
