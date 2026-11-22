@@ -267,6 +267,10 @@ async function envoyer(c, { sweep = false } = {}) {
   }
   throw new Error('no receipt after 2 minutes: check ' + s.hash + ' on Basescan before anything else');
 }
+/* a failure of the network or of the server's answer (not a refusal): fetch's TypeError ("Failed to fetch", "Load failed"), a timeout,
+ *   an HTML error page where JSON was expected (SyntaxError), or a read marked transient */
+const estReseau = (e) => !!e && (e.transient === true || e.name === 'AbortError' || e.name === 'TimeoutError' || e.name === 'SyntaxError'
+  || /failed to fetch|networkerror|load failed|network request failed/i.test(String(e.message || '')));
 /* one tab at a time; `bloquant`: wait for the lock (Withdraw) instead of skipping (an hour) */
 const avecVerrou = (fn, bloquant = false) => (navigator.locks ? navigator.locks.request('block-agent-' + BLOC, bloquant ? {} : { ifAvailable: true }, (l) => (l ? fn() : 'locked')) : fn());
 
@@ -322,6 +326,7 @@ async function heure() {
   if (!st.s || !st.s.running || st.busy || st.stopMemoire) return;
   const tick = Math.floor(Date.now() / 3600000);
   if (st.s.dernierTick === tick) return; /* one decision per hour, kept across reloads */
+  const tickAvant = st.s.dernierTick;
   st.busy = true;
   let parti = false, essaiTb = false;
   try {
@@ -415,7 +420,12 @@ async function heure() {
   } catch (err) {
     /* review (liveness): a TBLOCK attempt refused BEFORE anything was sent does not stop the agent: TBLOCK pauses 6 h, the brain goes on */
     if (essaiTb && !parti) note('TBLOCK buy not signed: ' + String((err && err.message) || err).slice(0, 160) + ' — nothing sent; TBLOCK waits 6 h, the brain decides meanwhile');
-    else if (err && err.transient && !parti) note('skipped this hour: ' + String(err.message).slice(0, 140) + ' — nothing sent, it tries again');
+    /* 2026-11-22 (Phil's capture: "error, the agent stops: Failed to fetch" — the server restarting during a deploy): a NETWORK failure
+     *   before anything was sent never stops the agent; the hour is NOT spent, it tries again next minute */
+    else if (estReseau(err) && !parti) {
+      relire(); if (st.s && st.s.dernierTick === tick) { st.s.dernierTick = tickAvant; sauver(); }
+      note('the network did not answer (' + String((err && err.message) || err).slice(0, 100) + ') — nothing sent, it tries again in a minute');
+    }
     else { note({ b: 'error, the agent stops' }, ': ' + String((err && err.message) || err).slice(0, 200)); relire(); st.s.running = false; sauver(); }
   } finally { st.busy = false; rendre(); }
 }

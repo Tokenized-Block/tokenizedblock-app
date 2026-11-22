@@ -106,6 +106,16 @@ t('a stock of the pool table HAS an agent (stock mode); a refused pool, a stock 
   && /if \(estAction && !MODE_ACTION\) \{ await montrerChoix\(/.test(js) && /if \(BLOC === TBLOCK\)/.test(js) && /id="mesActions"/.test(html));
 t('its wallet always in view: full address, Copy, Basescan, its USDC and ETH read on chain', ['adrAgent', 'adrTxt', 'adrCopier', 'adrScan', 'adrSoldes'].every((id) => html.includes('id="' + id + '"')) && /say\('adrTxt', s\.address\)/.test(js) && /async function lireSoldes\(\)/.test(js));
 t('no "real" in what the visitor reads (Phil 2026-11-22)', !/\breal\b/i.test(html) && !/'[^']*\breal\b[^']*'/i.test(lire('agent-bloc.js').split('\n').filter((l) => !/^\s*(\/\*|\*)/.test(l)).join('\n')));
+/* 2026-11-22 (capture de Phil : « error, the agent stops: Failed to fetch » pendant un redéploiement) — COMPORTEMENT */
+{
+  const src = js.slice(js.indexOf('const estReseau = '), js.indexOf('/* one tab at a time;'));
+  const estReseau = new Function(src + '; return estReseau;')();
+  const err = (name, message) => Object.assign(new Error(message), { name });
+  t('panne réseau = réessai : Failed to fetch (Chrome), Load failed (Safari), page HTML au lieu de JSON, timeout',
+    estReseau(err('TypeError', 'Failed to fetch')) && estReseau(err('TypeError', 'Load failed')) && estReseau(err('SyntaxError', 'Unexpected token <')) && estReseau(err('TimeoutError', 'x')));
+  t('un bug de code ou un refus n est PAS une panne réseau : l agent s arrête', !estReseau(err('TypeError', 'Cannot read properties of undefined')) && !estReseau(new Error('the agent refused to sign: call 3')) && !estReseau(new Error('the plan does not pay the amount asked')));
+  t('la panne avant tout envoi ne consomme pas l heure (dernierTick remis), et ne stoppe pas', /else if \(estReseau\(err\) && !parti\) \{\n\s*relire\(\); if \(st\.s && st\.s\.dernierTick === tick\) \{ st\.s\.dernierTick = tickAvant; sauver\(\); \}/.test(js));
+}
 t('the title is never "<stock> · agent" any more', !/' · agent'/.test(js));
 t('the panel shows Autonomy on a pool-table stock, hides it only on a stock with no measured pool', /b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\) && !POOLS_ACTIONS_AERODROME\.has\(k\)/.test(app));
 t('the glow-up: status pill, steps done and stats are painted by rendre()', ['pill', 'pillTxt', 'etape1', 'etape4', 'vValeur', 'vResultat', 'vTblock', 'vTrades'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));
