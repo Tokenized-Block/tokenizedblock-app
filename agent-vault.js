@@ -352,8 +352,8 @@ export const COPY = Object.freeze({
     'A stop is recorded at its next hourly check or trade, not the instant the price crosses it.',
   ]),
   ownerOnly: 'Only you can withdraw, at any time: even when it is paused or stopped, and even if our server is down.',
-  /* SPEC 11.3 P5 (text replaced in ROUND 5) and P6 (ROUND 5, R5-2), verbatim */
+  /* SPEC 11.3 P5 (text replaced in ROUND 5) and P6 (ROUND 5, R5-2; corrected in ROUND 6, R6-1: a plain transfer is not in base), verbatim */
   restart: 'If you restart while holding stock, then counted from your last start without stock you can lose up to your stop-loss, plus about one trade, plus about 10.5 % of the value of the stock you hold.',
-  ratchet: 'Money you add counts toward your loss limit. Taking it back out takes the same amount off the limit, and if the vault is then below its stop-loss it stops again.',
+  ratchet: 'Money you add with Deposit counts toward your loss limit. Taking it back out takes the same amount off the limit, and if the vault is then below its stop-loss it stops again. Top up only with Deposit here. Funds sent straight to the vault address are not counted in your stop-loss, and withdrawing them weakens it.',
   server: 'Our server picks when and how much to trade, within your limits. Pause stops it at once; Withdraw all brings everything back to your wallet.',
 });
