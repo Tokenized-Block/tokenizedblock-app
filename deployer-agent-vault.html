@@ -35,7 +35,7 @@ ul{padding-left:20px;margin:6px 0}li{margin:4px 0}
 <body>
 <main>
   <h1>Deploy the agent vault factory (Base)</h1>
-  <p class="note">The factory lets each user open their own agent vault for one of 8 tokenized stocks: their funds stay in that vault, and an hourly keeper may trade inside the limits they set. The factory has no owner and no admin: no setting, no pause, no upgrade. Every value below, the keeper included, is fixed forever when you sign. One signature from your own wallet deploys it; this page sends nothing by itself.</p>
+  <p class="note">The factory lets each user open their own agent vault for one of 8 tokenized stocks: their funds stay in that vault, and a keeper may trade inside the limits they set, at the pace each user chooses (from one trade an hour down to one a minute). The factory has no owner and no admin: no setting, no pause, no upgrade. Every value below, the keeper included, is fixed forever when you sign. One signature from your own wallet deploys it; this page sends nothing by itself.</p>
 
   <h2>The security review</h2>
   <div class="carte" id="dRevue"></div>
@@ -48,7 +48,7 @@ ul{padding-left:20px;margin:6px 0}li{margin:4px 0}
 
   <h2>The keeper</h2>
   <div class="carte">
-    <p>The keeper is the one address allowed to make the hourly trades. It is fixed forever at deploy: it cannot be changed afterwards.</p>
+    <p>The keeper is the one address allowed to make the trades, at each vault's own pace. It is fixed forever at deploy: it cannot be changed afterwards.</p>
     <ul>
       <li>It can only call <code>trade()</code> and <code>checkStop()</code>, inside the limits each vault owner sets. It can never withdraw: only a vault's owner can take funds out.</li>
       <li>It can still make losing trades, up to each vault's stop-loss bound shown above.</li>

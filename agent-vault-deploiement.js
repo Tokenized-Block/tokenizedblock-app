@@ -1,5 +1,5 @@
 /* agent-vault-deploiement.js -- the record of the AgentVault factory (the 24/7 agent: the user's funds and caps in their own vault, a keeper
- *   calls trade() once an hour). SPEC: D:\tmp\forge-agentvault\SPEC.md.
+ *   calls trade() at the pace each owner sets, from once an hour down to once a minute: round 7). SPEC: D:\tmp\forge-agentvault\SPEC.md.
  * NOT DEPLOYED. While AGENT_VAULT_FACTORY is null NOTHING changes in the app: the page shows no vault mode, the server's read route
  *   answers "not deployed", and the keeper does not start (keeper-agentvault.js returns OFF).
  * BEFORE this address is set (owner's act, never Claude's):
