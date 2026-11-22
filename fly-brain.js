@@ -110,7 +110,7 @@ function renderDecision(e) {
         : 'It is out, and this smell does not draw it in: <b>it stays out</b>.';
   $('why').innerHTML = `${e.sim ? (simOnLive ? '<b>Simulation</b> on the smell of the last real window. ' : '<b>Simulation</b> on a stand-in smell (no real trade smelled yet). ') : ''}`
     + `<b>Smelled</b>${e.sim && !simOnLive ? '' : ' in the last window'}: ${mixText(e.mix)} (${n} kind${n > 1 ? 's' : ''} of trade). `
-    + `${memory} ${rule} <span class="state">${auto.s && auto.s.running ? 'Its own wallet acts on its live decisions with real money, from what it really holds, not from this paper position: its log (band 3) says what it did; not advice.' : 'Simulated score only, not advice.'} Judged on the next window's price.</span>`;
+    + `${memory} ${rule} <span class="state">${auto.s && auto.s.running ? 'Its own wallet acts on its live decisions with your money, from what it really holds, not from this paper position: its log (band 3) says what it did; not advice.' : 'Simulated score only, not advice.'} Judged on the next window's price.</span>`;
 }
 
 /* ── TRADE FOR REAL: the user's own wallet signs each order the fly proposes. The fly NEVER signs, nothing is sent without a click.
@@ -158,7 +158,10 @@ function autoLoad() {
     x.today = Number.isInteger(x.today) && x.today >= 0 ? x.today : 0; x.running = x.running === true; x.day = String(x.day || '').slice(0, 10);
     x.consentAt = Number.isFinite(x.consentAt) ? x.consentAt : null;
     const st = x.settings && typeof x.settings === 'object' ? x.settings : {};
-    x.settings = { budget: Number.isFinite(st.budget) ? st.budget : undefined, cap: Number.isFinite(st.cap) ? st.cap : undefined, day: Number.isInteger(st.day) ? st.day : undefined };
+    /* 2026-11-22 (agent review, measured: {vol:100, loss:2} came back as the page defaults 20 / 5): the 24 h volume cap and the auto-stop
+     *   % are kept too — the limits that run after a reload are the user's, never the defaults */
+    x.settings = { budget: Number.isFinite(st.budget) ? st.budget : undefined, cap: Number.isFinite(st.cap) ? st.cap : undefined, day: Number.isInteger(st.day) ? st.day : undefined,
+      vol: Number.isFinite(st.vol) && st.vol > 0 ? st.vol : undefined, loss: Number.isFinite(st.loss) && st.loss > 0 ? st.loss : undefined };
     return x;
   } catch (_) { return null; }
 }
@@ -170,6 +173,11 @@ function storeSafely(key, value) {
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i);
       if (k && k.startsWith('fly-brain-memory-v1-') && k !== key && k !== memKey(current.symbol)) { let at = 0; try { at = JSON.parse(localStorage.getItem(k)).at || 0; } catch (_) { at = 0; } olds.push([at, k]); } } } catch (_) { /* storage unreadable */ }
     olds.sort((a, b) => a[0] - b[0]); const dropped = [];
+    /* 2026-11-22 (as the block agent): the app's REBUILDABLE caches go first (immutable chain reads, block creators — the app reads them
+     *   again), before any fly memory; never a wallet key, an agent or a setting */
+    try { const cles = []; for (let i = 0; i < localStorage.length; i++) cles.push(localStorage.key(i));
+      for (const k of cles) if (k === 'tb-rpc-immuable-v1' || k === 'tb-createurs-v1' || /^tb-rpc-essai-/.test(String(k))) { localStorage.removeItem(k); dropped.push('cache ' + k); }
+      if (dropped.length) { localStorage.setItem(key, value); return { ok: true, dropped }; } } catch (_) { /* still full: fly memories next */ }
     for (const [, k] of olds) { try { localStorage.removeItem(k); dropped.push(k.slice('fly-brain-memory-v1-'.length)); localStorage.setItem(key, value); return { ok: true, dropped }; } catch (_) { /* still full */ } }
     return { ok: false, dropped, why: String((e0 && e0.name) || 'Error') + ': ' + String((e0 && e0.message) || e0).slice(0, 120) };
   }
