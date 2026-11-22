@@ -11,11 +11,23 @@ const ADR = /^0x[0-9a-f]{40}$/;
 const bas = (x) => String(x == null ? '' : x).toLowerCase();
 const strip = (h) => String(h || '').replace(/^0x/i, '');
 
-/* ── the contract's fixed limits (AgentVault.sol Limits, lines 32-62) ── */
+/* ── the contract's fixed limits (AgentVault.sol library Limits, ROUND 7: the cadence floors are 60 s / 60 s / 1440 a day; the test reads
+ *   every value below back from the Solidity source) ── */
 export const LIMITS = Object.freeze({
-  MIN_COOLDOWN: 3600, MAX_COOLDOWN: 7 * 86400, MAX_TRADES_PER_DAY: 24, MAX_SLIPPAGE_BPS: 300, MIN_STOP_LOSS_BPS: 100, MAX_STOP_LOSS_BPS: 2000,
-  MIN_REVERSE_DELAY: 6 * 3600, MAX_REVERSE_DELAY: 7 * 86400, MAX_ANCHOR_DRIFT_TICKS: 1000, MIN_TRADE_USDC: 1000000n, STOCK_DUST: 1000000n,
+  MIN_COOLDOWN: 60, MAX_COOLDOWN: 7 * 86400, MAX_TRADES_PER_DAY: 1440, MAX_SLIPPAGE_BPS: 300, MIN_STOP_LOSS_BPS: 100, MAX_STOP_LOSS_BPS: 2000,
+  MIN_REVERSE_DELAY: 60, MAX_REVERSE_DELAY: 7 * 86400, MAX_ANCHOR_DRIFT_TICKS: 1000, MIN_TRADE_USDC: 1000000n, STOCK_DUST: 1000000n,
+  MAX_POOL_FEE_PPM: 10000, DEPTH_TICKS: 100, MIN_DEPTH_USDC: 100000000n, MAX_DEPTH_SHARE_BPS: 2500,
 });
+/* SPEC 11.3 P7: the page's DEFAULT cadence stays the pre-round-7 one. The contract's floors (60 s) are NEVER a default: a faster pace is
+ *   the owner's explicit choice (REVIEW7 R7-1: building caps from LIMITS.MIN_COOLDOWN would put every vault at the fastest pace). */
+export const CADENCE_DEFAULT = Object.freeze({ cooldown: 3600, reverseDelay: 21600, tradesPerDay: 24 });
+/* REVIEW7 R7-5: the contract refuses a trade above 25 % of the pool's depth (PoolShareCap), and that depth moves with the price. The
+ *   page keeps "Max per trade" at or under THIS share of the depth read now. 10 % is a page choice (2.5 times under the contract's
+ *   25 %), not a measurement. */
+export const PAGE_DEPTH_SHARE_BPS = 1000;
+/* REVIEW7 R7-3: flag a Running vault whose pool price (either TWAP) is further than this from its anchor (about 5 %; the contract
+ *   refuses trades beyond 1000). A status flag only: it stops nothing. */
+export const ANCHOR_ALERT_TICKS = 500;
 export const STATUS = Object.freeze(['Idle', 'Running', 'Paused', 'Stopped']);
 export const STOP_REASON = Object.freeze(['OWNER', 'LOSS', 'UNPRICED_WITHDRAW']);
 export const MAX_U64 = (1n << 64n) - 1n;
@@ -26,7 +38,11 @@ export const CL_FACTORY_AERODROME = '0xf8f2eb4940cfe7d13603dddd87f123820fc061ef'
 export const DEC_USDC = 6, DEC_STOCK = 8;
 
 /* ── signatures ── */
-const CAPS_T = '(uint128,uint128,uint8,uint16,uint16,uint32,uint32)';
+/* Caps = (perTradeUsdc, volume24hUsdc, tradesPerDay, stopLossBps, slippageBps, cooldown, reverseDelay). ROUND 7: tradesPerDay is a
+ *   uint16 (was uint8), which changes the selectors of create() and setCaps() and the CapsSet topic. */
+const CAPS_T = '(uint128,uint128,uint16,uint16,uint16,uint32,uint32)';
+/* the pool's own reads the page needs for P7 (the fee) and R7-5 (the depth): the selectors AgentVault.sol itself calls */
+export const POOL_SEL = Object.freeze({ slot0: selecteur('slot0()').toLowerCase(), fee: selecteur('fee()').toLowerCase(), liquidity: selecteur('liquidity()').toLowerCase() });
 export const SIG = Object.freeze({
   trade: 'trade(bool,uint256,uint256,uint256,bytes32)', checkStop: 'checkStop()', state: 'state()',
   FACTORY: 'FACTORY()', OWNER: 'OWNER()', STOCK: 'STOCK()', USDC: 'USDC()', CL_FACTORY: 'CL_FACTORY()', POOL: 'POOL()', rootAnchor: 'rootAnchor()',
@@ -44,9 +60,9 @@ export const EVENT_SIG = Object.freeze({
 export const TOPIC = Object.freeze(Object.fromEntries(Object.entries(EVENT_SIG).map(([k, s]) => [k, topic(s).toLowerCase()])));
 const TOPIC_NOM = Object.fromEntries(Object.entries(TOPIC).map(([k, t]) => [t, k]));
 
-/* the vault's custom errors, by what the keeper must do with them (SPEC 4.2: a revert = the hour is skipped, no funds move).
+/* the vault's custom errors, by what the keeper must do with them (SPEC 4.2: a revert = this attempt is skipped, no funds move).
  *   FINAL: the same call can never pass until the vault itself changes (status, keeper, caps, balances): never retried on that state.
- *   MARKET: the pool's price or depth refused it this hour: retried next hour, never within the same hour. */
+ *   MARKET: the pool's price or depth refused it now: retried after the vault's own cooldown, never sooner. */
 export const ERREURS_FINALES = Object.freeze(['NotKeeper()', 'NotRunning()', 'BadStatus()', 'InsufficientBalance()', 'PerTradeCap(uint256)', 'DustTrade(uint256)',
   'ZeroAmount()', 'ZeroMinOut()', 'BadCaps()', 'NotOwner()', 'BadPool()', 'BalanceDrift()', 'MulDivOverflow()', 'BadCallback()', 'Reentrancy()', 'TransferFailed()']);
 export const ERREURS_ATTENTE = Object.freeze(['Cooldown(uint256)', 'ReverseTooSoon(uint256)', 'DailyTradesCap()', 'VolumeCap(uint256)', 'Expired()', 'LossLimit(uint256,uint256)']);
@@ -75,8 +91,11 @@ export function decodeUint(hex, i = 0) { return motDe(hex, i); }
 export function decodeInt(hex, i = 0) { return signe(motDe(hex, i)); }
 
 /* ── calldata ── */
+/* each word must fit its Solidity type (a wider value would be refused by the ABI decoder on chain: refused here first) */
+const borne = (n, bits, quoi) => { const b = BigInt(n); if (b < 0n || b >= (1n << BigInt(bits))) throw new Error('caps: ' + quoi + ' does not fit uint' + bits); return u256(b); };
 function capsWords(c) {
-  return [u256(c.perTradeUsdc), u256(c.volume24hUsdc), u256(c.tradesPerDay), u256(c.stopLossBps), u256(c.slippageBps), u256(c.cooldown), u256(c.reverseDelay)].join('');
+  return [borne(c.perTradeUsdc, 128, 'perTradeUsdc'), borne(c.volume24hUsdc, 128, 'volume24hUsdc'), borne(c.tradesPerDay, 16, 'tradesPerDay'), borne(c.stopLossBps, 16, 'stopLossBps'),
+    borne(c.slippageBps, 16, 'slippageBps'), borne(c.cooldown, 32, 'cooldown'), borne(c.reverseDelay, 32, 'reverseDelay')].join('');
 }
 export const calldata = Object.freeze({
   trade: ({ buy, amountIn, keeperMinOut, deadline, decisionHash }) => {
@@ -124,7 +143,8 @@ export function decodeState(hex) {
 }
 /* 26 words: status 0, caps 1-7, keeper 8, base 9, usdcBalance 10, stockBalance 11, priced 12, valueAtTwap 13, twapTick 14, lastTradeAt 15,
  *   lastDir 16, tradesToday 17, volume24h 18, nextTradeAt 19, tradeCount 20, nextReverseAt 21, longPriced 22, longTwapTick 23, anchored 24,
- *   anchorTick 25 (AgentVault.sol struct State, lines ~110-130; the order is checked against the ABI by the test) */
+ *   anchorTick 25 (AgentVault.sol struct State; the order is checked against the ABI by the test). ROUND 7 changed no word's place:
+ *   tradesPerDay (word 3) and tradesToday (word 17) became uint16, each still one 32-byte word. */
 export const STATE_WORDS = 26;
 
 /** the loss rule's threshold (USDC raw) and whether it is hit now (only when the value is measured) */
@@ -264,6 +284,109 @@ export function checkStart(st, rootAnchor) {
   return { ok: true, holdsStock, why: null };
 }
 
+/* ── ROUND 7: the cadence (SPEC 11.3 P7, 11.4; REVIEW7 R7-1, R7-2, R7-3, R7-5). Pure: the page and the test share it. ── */
+/**
+ * F = 1.0001^1001 - (1 - fee)(1 - slippage): the most one trade can lose, as a share of its value, at the anchor price (SPEC 11.4).
+ *   feePpm = the pool's fee() read NOW (it is dynamic on Base); not read, or above the contract's 1 % ceiling (a trade is then refused
+ *   on chain): the 1 % ceiling is used and `feeRead` is false (REVIEW7 R7-2: never a remembered 0.05 %).
+ */
+export function lossFactor({ feePpm = null, slippageBps }) {
+  const f = feePpm === null || feePpm === undefined || feePpm === '' ? NaN : Number(feePpm);
+  const feeRead = Number.isFinite(f) && f >= 0 && f <= LIMITS.MAX_POOL_FEE_PPM;
+  const fee = feeRead ? f : LIMITS.MAX_POOL_FEE_PPM;
+  return { F: Math.pow(1.0001, 1001) - (1 - fee / 1e6) * (1 - Number(slippageBps) / 1e4), feePpm: fee, feeRead };
+}
+/**
+ * The three numbers of the P7 sentence. baseUsdc: raw USDC the stop-loss is counted from (0n = not known yet).
+ *   N = min(tradesPerDay, 86400 / cooldown); T = cooldown x (ceil(base x stop / (perTrade x F)) - 1) seconds, from the first trade;
+ *   L = min(base x stop + perTrade x F, volume24h x F) USDC in any 24 hours.
+ */
+export function cadenceP7({ baseUsdc, caps, feePpm = null }) {
+  const { F, feePpm: fee, feeRead } = lossFactor({ feePpm, slippageBps: caps.slippageBps });
+  const base = Number(BigInt(baseUsdc || 0)) / 1e6, per = Number(BigInt(caps.perTradeUsdc)) / 1e6, vol = Number(BigInt(caps.volume24hUsdc)) / 1e6;
+  const N = Math.min(Number(caps.tradesPerDay), Math.floor(86400 / Number(caps.cooldown)));
+  const allowance = base * Number(caps.stopLossBps) / 1e4;
+  const known = base > 0 && per > 0 && F > 0;
+  const floorTrades = known ? Math.ceil(allowance / (per * F)) : null;
+  return { N, F, feePpm: fee, feeRead, known, floorTrades, T: known ? Number(caps.cooldown) * Math.max(0, floorTrades - 1) : null, L: known ? Math.min(allowance + per * F, vol * F) : null };
+}
+const duree = (s) => {
+  const n = Math.max(0, Math.floor(Number(s)));
+  if (n === 0) return 'the first trade';
+  if (n < 120) return n + ' seconds';
+  if (n < 2 * 3600) return Math.floor(n / 60) + ' minutes';
+  if (n < 2 * 86400) return Math.floor(n / 3600) + ' hours' + (Math.floor((n % 3600) / 60) ? ' ' + Math.floor((n % 3600) / 60) + ' minutes' : '');
+  return Math.floor(n / 86400) + ' days' + (Math.floor((n % 86400) / 3600) ? ' ' + Math.floor((n % 86400) / 3600) + ' hours' : '');
+};
+/** the P7 sentence with the owner's own numbers (SPEC 11.3 P7, verbatim around them), then which pool fee it was computed with */
+export function cadenceSentence(p) {
+  const tete = 'Up to ' + p.N + ' trade' + (p.N === 1 ? '' : 's') + ' a day. Your loss limit does not change: your stop-loss plus about one trade.';
+  if (!p.known) return tete + ' Enter the amount you will deposit to see how quickly that limit could be reached.';
+  return tete + ' A faster pace only changes how quickly that limit can be reached if our server misbehaves: no sooner than ' + duree(p.T) + ', and no more than $' + p.L.toFixed(2) + ' in any 24 hours.'
+    + (p.feeRead ? ' Computed with the pool fee read now (' + (p.feePpm / 1e4).toFixed(2) + ' %).' : ' The pool fee was not read: computed with the highest fee the vault accepts (1 %).');
+}
+/**
+ * The pool's depth as the vault measures it (AgentVault.sol _depth): the USDC that moves the price 100 ticks down from `tick` at the
+ *   in-range liquidity. Float arithmetic (the test compares it with the 8 pools REVIEW7 read on the fork). -> raw USDC (BigInt), null when not computable.
+ */
+export function poolDepthUsdc(liquidity, tick) {
+  let L; try { L = BigInt(liquidity); } catch (_) { return null; }
+  const t = Number(tick);
+  if (L <= 0n || !Number.isFinite(t)) return null;
+  const sHi = Math.pow(1.0001, t / 2), sLo = Math.pow(1.0001, (t - LIMITS.DEPTH_TICKS) / 2);
+  const d = Number(L) * (sHi - sLo) / (sLo * sHi);
+  return Number.isFinite(d) && d >= 0 ? BigInt(Math.floor(d)) : null;
+}
+/** the largest "Max per trade" the page offers on a pool of that depth (R7-5); null when the depth is not known */
+export const maxPerTradeForDepth = (depthUsdc) => (depthUsdc === null || depthUsdc === undefined ? null : BigInt(depthUsdc) * BigInt(PAGE_DEPTH_SHARE_BPS) / 10000n);
+/** faster than one trade an hour (SPEC P7) */
+export const isFastCadence = (caps) => Number(caps.cooldown) < CADENCE_DEFAULT.cooldown;
+/**
+ * May the page offer these caps (create / save limits)? It REFUSES with the reasons, it never clamps (the contract reverts BadCaps
+ *   outside its limits and never clamps either). On top of the contract's own limits:
+ *   - P7: a pace faster than one trade an hour only when the owner allowed it explicitly (fastAllowed) AND the 24 h volume limit is no
+ *     larger than what the stop-loss is counted from (baseUsdc, which must be known): with a fast pace the volume limit is the only
+ *     rate limit left, so it is never left open;
+ *   - R7-5: "Max per trade" at or under PAGE_DEPTH_SHARE_BPS of the pool's depth read now (depthUsdc; not read = refused).
+ * -> { ok, why: [plain sentences], fast }
+ */
+export function checkCadence({ caps, baseUsdc = 0n, depthUsdc = null, fastAllowed = false }) {
+  const why = [];
+  const ent = (x) => Number.isInteger(Number(x));
+  const dans = (x, a, b) => ent(x) && Number(x) >= a && Number(x) <= b;
+  let per, vol;
+  try { per = BigInt(caps.perTradeUsdc); vol = BigInt(caps.volume24hUsdc); } catch (_) { return { ok: false, why: ['enter whole numbers in every limit'], fast: false }; }
+  if (per < LIMITS.MIN_TRADE_USDC) why.push('Max per trade must be at least 1 USDC');
+  if (vol < per) why.push('The 24 h volume limit cannot be under Max per trade');
+  if (!dans(caps.tradesPerDay, 1, LIMITS.MAX_TRADES_PER_DAY)) why.push('Trades a day must be between 1 and ' + LIMITS.MAX_TRADES_PER_DAY);
+  if (!dans(caps.stopLossBps, LIMITS.MIN_STOP_LOSS_BPS, LIMITS.MAX_STOP_LOSS_BPS)) why.push('The stop-loss must be between ' + LIMITS.MIN_STOP_LOSS_BPS / 100 + ' % and ' + LIMITS.MAX_STOP_LOSS_BPS / 100 + ' %');
+  if (!dans(caps.slippageBps, 1, LIMITS.MAX_SLIPPAGE_BPS)) why.push('The price slippage must be above 0 and at most ' + LIMITS.MAX_SLIPPAGE_BPS / 100 + ' %');
+  if (!dans(caps.cooldown, LIMITS.MIN_COOLDOWN, LIMITS.MAX_COOLDOWN)) why.push('The wait between trades must be between ' + LIMITS.MIN_COOLDOWN + ' seconds and 7 days');
+  if (!dans(caps.reverseDelay, LIMITS.MIN_REVERSE_DELAY, LIMITS.MAX_REVERSE_DELAY)) why.push('The wait between a buy and a sell must be between ' + LIMITS.MIN_REVERSE_DELAY + ' seconds and 7 days');
+  const fast = ent(caps.cooldown) && isFastCadence(caps);
+  if (fast) {
+    const base = BigInt(baseUsdc || 0);
+    if (!fastAllowed) why.push('A pace faster than one trade an hour is your explicit choice: tick "Allow a faster pace", or keep at least ' + CADENCE_DEFAULT.cooldown + ' seconds between trades');
+    if (base <= 0n) why.push('A pace faster than one trade an hour needs a 24 h volume limit set against what the vault holds: enter your deposit first');
+    else if (vol > base) why.push('With a pace faster than one trade an hour, the 24 h volume limit must be at most what your loss limit is counted from ($' + (Number(base) / 1e6).toFixed(2) + '): lower it, or slow the pace');
+  }
+  const max = maxPerTradeForDepth(depthUsdc);
+  if (max === null) why.push('This pool\'s depth could not be read right now, so Max per trade cannot be checked against it: try again in a minute');
+  else if (per > max) why.push('Max per trade is above ' + PAGE_DEPTH_SHARE_BPS / 100 + ' % of what this pool can absorb right now: lower it to $' + (Number(max) / 1e6).toFixed(2) + ' or less');
+  return { ok: why.length === 0, why, fast };
+}
+/**
+ * R7-3: a Running vault whose pool price sits far from its anchor. REVIEW7's edge attack needs the pool held about 10 % off the anchor
+ *   for about 6 h before it can trade at the worst edge; this flags it half way. -> { alert, ticks (the larger measured distance, or null) }
+ */
+export function anchorAlert(st) {
+  if (!st || st.status !== 1 || !st.anchored) return { alert: false, ticks: null };
+  const d = [st.priced ? Math.abs(Number(st.twapTick) - Number(st.anchorTick)) : null, st.longPriced ? Math.abs(Number(st.longTwapTick) - Number(st.anchorTick)) : null].filter((x) => x !== null);
+  if (!d.length) return { alert: false, ticks: null };
+  const ticks = Math.max(...d);
+  return { alert: ticks > ANCHOR_ALERT_TICKS, ticks };
+}
+
 /* ── the brain on a vault: the browser stock agent's own decider (agent-bloc.js ordreAgent), seeded by the vault OWNER ── */
 /**
  * The canonical decision input (SPEC 4.4 / 8.6: frozen here, version 1). Every number is a string or an integer, keys in a fixed order,
@@ -308,7 +431,7 @@ export function brainFromInput(x) {
 export function tradeArgs(r, x, { nowSec, deadlineS = 300 } = {}) {
   if (!r || !r.ordre) return { args: null, why: (r && r.pourquoi) || 'no order' };
   const prix = Number(x.row.prix), slip = (Number(x.caps.slippageBps) + 100) / 10000;
-  if (!(prix > 0)) return { args: null, why: 'no price for this stock this hour' };
+  if (!(prix > 0)) return { args: null, why: 'no price for this stock right now' };
   if (r.ordre.side === 'buy') {
     const amountIn = BigInt(Math.floor(Number(r.ordre.usdc) * 1e6));
     if (amountIn < LIMITS.MIN_TRADE_USDC || amountIn > BigInt(x.usdc)) return { args: null, why: 'buy amount outside the vault\'s balance or under 1 USDC' };
@@ -335,22 +458,28 @@ export function verifyTrade(trade, record) {
   if (decisionHash(record.input) !== bas(trade.decisionHash)) return { verdict: 'MISMATCH', why: 'the record does not hash to the trade\'s decision hash' };
   const r = brainFromInput(record.input);
   const { args } = tradeArgs(r, record.input, { nowSec: record.input.now });
-  if (!args) return { verdict: 'MISMATCH', why: 'its brain ordered nothing at that hour' };
-  if (args.buy !== trade.buy || args.amountIn !== trade.amountIn) return { verdict: 'MISMATCH', why: 'its brain ordered another trade at that hour' };
+  if (!args) return { verdict: 'MISMATCH', why: 'its brain ordered nothing at that time' };
+  if (args.buy !== trade.buy || args.amountIn !== trade.amountIn) return { verdict: 'MISMATCH', why: 'its brain ordered another trade at that time' };
   return { verdict: 'MATCH', why: null };
 }
 
 /* ── the copy (English, plain; SPEC 11.1 / 11.3 P3, P5; REVIEW5 R5-2) ── */
 export const COPY = Object.freeze({
   title: 'Keep trading when this page is closed',
-  intro: 'Your money goes into your own vault on Base, not into this browser. Our server sends its hourly trade; the vault itself refuses anything outside your limits.',
+  intro: 'Your money goes into your own vault on Base, not into this browser. Our server sends its trades at the pace you set; the vault itself refuses anything outside your limits.',
   loss: 'You can lose up to your stop-loss (at most 20 %) plus about one trade.',
-  limits: 'Stop-loss: at most 20 %. A buy and a sell are always at least 6 hours apart.',
+  /* SPEC 11.3 P3, ROUND 7: the 6-hour reversal limit is gone from the contract (its floor is 60 s), so only "stop <= 20 %" is stated;
+   *   the pace is said by the P7 sentence next to the cadence fields (cadenceSentence) */
+  limits: 'Stop-loss: at most 20 %. The pace of trading is your setting; how quickly the limit could be reached is shown under it.',
   notCovered: Object.freeze([
     'A stop halts trading; it does not sell. Stock still held keeps moving with the market.',
     'The limit is measured from the reference price set when you press Start.',
-    'A stop is recorded at its next hourly check or trade, not the instant the price crosses it.',
+    'A stop is recorded at the next check or trade, not the instant the price crosses it.',
   ]),
+  /* ROUND 7 (SPEC P7; REVIEW7 R7-1, R7-3) */
+  cadenceDefault: 'The pace starts at one trade an hour at most, with 6 hours between a buy and a sell. Faster is your choice, and only with a 24 h volume limit.',
+  fastLabel: 'Allow a faster pace (less than one hour between trades)',
+  priceAlert: 'The pool\'s price is about {pct} % away from your reference price (${usd}). Your loss limit still holds. If you did not expect this move, press Pause: withdrawing always works.',
   ownerOnly: 'Only you can withdraw, at any time: even when it is paused or stopped, and even if our server is down.',
   /* SPEC 11.3 P5 (text replaced in ROUND 5) and P6 (ROUND 5, R5-2; corrected in ROUND 6, R6-1: a plain transfer is not in base), verbatim */
   restart: 'If you restart while holding stock, then counted from your last start without stock you can lose up to your stop-loss, plus about one trade, plus about 10.5 % of the value of the stock you hold.',

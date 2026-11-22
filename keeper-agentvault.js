@@ -11,28 +11,40 @@
  *   - First round: checks the chain id and that the key's address IS the factory's KEEPER(); otherwise it stops and says so. The key value
  *     is never shown, logged or returned: only the address it signs as.
  *   - Every `intervalleMs` (one minute): reads the key's ETH (below `ethMinWei`: nothing is sent and `gasBas` is raised until it is
- *     refilled); advances the index; then, for at most `vaultsParTour` vaults (round-robin), reads state(). For a vault that is Running,
- *     whose keeper is this key, and whose next allowed trade time has passed, ONCE PER HOUR it runs the SAME brain the page uses
- *     (agent-vault.js brainFromInput -> agent-bloc.js ordreAgent, seeded by the vault OWNER) on the server's own market read, builds
- *     trade(buy, amountIn, keeperMinOut, deadline, decisionHash), SIMULATES it from the key's address and sends it only if the simulation
- *     passes. A vault whose loss rule is met gets checkStop() (it can only stop).
+ *     refilled); advances the index; then reads state() of at most `vaultsParTour` vaults that are DUE (round-robin; a vault that is not
+ *     due costs no read). For a vault that is Running, whose keeper is this key, and whose next allowed trade time has passed, it runs
+ *     the SAME brain the page uses (agent-vault.js brainFromInput -> agent-bloc.js ordreAgent, seeded by the vault OWNER) on the
+ *     server's own market read, builds trade(buy, amountIn, keeperMinOut, deadline, decisionHash), SIMULATES it from the key's address
+ *     and sends it only if the simulation passes. A vault whose loss rule is met gets checkStop() (it can only stop).
+ *   - ROUND 7, the cadence is the VAULT's (its owner set caps.cooldown, 60 s to 7 days): AT MOST ONE DECISION PER VAULT PER COOLDOWN,
+ *     whatever its outcome (sent, refused by the simulation, no order). The keeper never trades faster than the vault's own cooldown
+ *     and never chooses a cadence. When a vault is read and is not due, the keeper remembers when to read it again: at its next allowed
+ *     trade time (at most `relireMaxMs` later, so that a loss stop is still checked every hour), or `relireInactifMs` later when it is
+ *     not Running / not ours / blocked on a FINAL revert. A new event of the vault in the index (Started, CapsSet, …) makes it due at
+ *     once. One transaction is in flight at a time, so many fast vaults share one send per round: slower, never faster.
  *   - ONLY EVER trade(...) or checkStop() to a vault listed from the factory's own events, value 0, gas <= gasMaxParTx, fee <= maxFeeWei:
  *     verifierEnvoi() throws BEFORE any signature otherwise. Never any other method, never ETH, never a token, never another address.
- *   - A revert is never retried within the same hour. A FINAL revert (agent-vault.js ERREURS_FINALES) is not retried until that vault's
- *     state changes; an unknown failure backs that vault off (1 h, 2 h, 4 h … 24 h); a send refused / a mined revert / a tx never included
- *     backs everything off (1, 2, 4 … 60 min), and `echecsMax` of them in a row stop the keeper until a restart.
+ *   - A revert is never retried within the same cooldown. A FINAL revert (agent-vault.js ERREURS_FINALES) is not retried until that
+ *     vault's state changes; an unknown failure backs that vault off (1 h, 2 h, 4 h … 24 h); a send refused / a mined revert / a tx
+ *     never included backs everything off (1, 2, 4 … 60 min), and `echecsMax` of them in a row stop the keeper until a restart.
  *   - Every RPC read of a round comes out of `budgetParTour`; a spent budget ends the round before anything is sent.
+ *   - REVIEW7 R7-3: a Running vault whose pool price sits more than ANCHOR_ALERT_TICKS from its anchor is listed in etat().alertesAncre
+ *     (a status flag for /sante; it sends nothing and stops nothing).
  *   - The brain's inputs (hashed into decisionHash) are kept in memory, bounded, so the page can replay a trade. */
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
-import { SEL, TOPIC, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
-  decisionInput, decisionHash, brainFromInput, tradeArgs, MAX_U64 } from './agent-vault.js';
+import { SEL, TOPIC, POOL_SEL, LIMITS, ANCHOR_ALERT_TICKS, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
+  decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64 } from './agent-vault.js';
 
 export const BORNES_DEFAUT = Object.freeze({
   intervalleMs: 60000, budgetParTour: 60, vaultsParTour: 20, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
   ethMinWei: 300000000000000n /* 0.0003 ETH */, echecsMax: 5, inclusionMaxMs: 180000, retardIndexMax: 50,
   reculVaultMs: 3600000, reculVaultMaxMs: 86400000, reculGlobalMs: 60000, reculGlobalMaxMs: 3600000, decisionsGardees: 500,
+  /* round 7: when a vault that is not due is read again (see the header) */
+  relireInactifMs: 300000, relireMaxMs: 3600000,
 });
+/** the vault's own cooldown in ms, never under the contract's floor (a state that reads less is treated as the floor: slower, not faster) */
+export const pasDuVault = (s) => Math.max(LIMITS.MIN_COOLDOWN, Number(s && s.caps && s.caps.cooldown) || LIMITS.MAX_COOLDOWN) * 1000;
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const bas = (x) => String(x == null ? '' : x).toLowerCase();
@@ -45,7 +57,7 @@ const VAULT_TOPICS = [TOPIC.Deposited, TOPIC.Started, TOPIC.Paused, TOPIC.Stoppe
 export function creerIndexAgentVault({ factory = null, factoryBlock = null, pas = 2000, fenetresParTour = 5, logsMaxParVault = 5000, adressesParLecture = 50, journal = () => {} } = {}) {
   const F = adr(factory), B = Number(factoryBlock);
   const actif = !!F && Number.isSafeInteger(B) && B > 0;
-  const st = { curseur: actif ? B : null, tete: null, vaults: new Map(), logs: new Map(), version: 0, fenetres: 0, erreur: null };
+  const st = { curseur: actif ? B : null, tete: null, vaults: new Map(), logs: new Map(), recus: new Map(), version: 0, fenetres: 0, erreur: null };
   let enCours = false;
   const ajouterLogs = (ls) => {
     for (const l of ls || []) {
@@ -57,6 +69,7 @@ export function creerIndexAgentVault({ factory = null, factoryBlock = null, pas 
       liste.push({ address: a, topics: l.topics, data: l.data, blockNumber: l.blockNumber, logIndex: l.logIndex, transactionHash: l.transactionHash, ...(l.blockTimestamp != null ? { blockTimestamp: l.blockTimestamp } : {}) });
       if (liste.length > logsMaxParVault) liste.shift();
       st.logs.set(a, liste); st.version += 1;
+      st.recus.set(a, (st.recus.get(a) || 0) + 1);
     }
   };
   /** advances up to `fenetresParTour` windows toward `tete`; `lire(method, params)` is the caller's budgeted reader */
@@ -99,6 +112,8 @@ export function creerIndexAgentVault({ factory = null, factoryBlock = null, pas 
     /** the vault of (owner, stock) seen in the factory's events, or null */
     vaultDe: (owner, stock) => [...st.vaults.values()].find((v) => v.owner === bas(owner) && v.stock === bas(stock)) || null,
     logsDe: (a) => (st.logs.get(bas(a)) || []).slice(),
+    /** how many events of this vault were added since this process started (it only grows: the keeper reads a vault again when it moves) */
+    recusDe: (a) => st.recus.get(bas(a)) || 0,
     version: () => st.version,
     etat: () => ({ actif, factory: F, curseur: st.curseur, tete: st.tete, vaults: st.vaults.size, fenetres: st.fenetres, erreur: st.erreur }),
     exporter: () => ({ v: 1, factory: F, curseur: st.curseur, vaults: [...st.vaults.values()], logs: Object.fromEntries(st.logs) }),
@@ -124,7 +139,8 @@ export function verifierEnvoi(tx, { vaults, chainId, bornes = BORNES_DEFAUT }) {
   return true;
 }
 /** the vault's state, as a fingerprint: a FINAL revert is not retried until this changes */
-export const empreinte = (s) => [s.status, s.keeper, s.usdcBalance, s.stockBalance, s.base, s.tradeCount, s.caps.perTradeUsdc, s.caps.volume24hUsdc, s.caps.tradesPerDay, s.caps.slippageBps].join('|');
+export const empreinte = (s) => [s.status, s.keeper, s.usdcBalance, s.stockBalance, s.base, s.tradeCount, s.caps.perTradeUsdc, s.caps.volume24hUsdc, s.caps.tradesPerDay, s.caps.slippageBps,
+  s.caps.stopLossBps, s.caps.cooldown, s.caps.reverseDelay].join('|');
 /** exponential backoff, capped */
 export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1));
 
@@ -149,7 +165,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
   const st = { etat: 'ON', adresse: moi, verifie: false, gasBas: false, ethWei: null, rr: 0, enVol: null, echecsSuite: 0, reculGlobalJusqua: 0, arret: null,
     parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0 },
     erreurs: [], dernier: null };
-  const decisions = new Map();
+  const decisions = new Map(), alertes = new Map();
   let minuteur = null, enCours = false;
   const log = (t) => journal('[agentvault-keeper] ' + t);
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); log(t); };
@@ -159,7 +175,15 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
     st.reculGlobalJusqua = maintenant() + recul(st.echecsSuite, bornes.reculGlobalMs, bornes.reculGlobalMaxMs);
     if (st.echecsSuite >= bornes.echecsMax) arreter(st.echecsSuite + ' send failures in a row: stopped until a restart');
   };
-  const pv = (a) => { if (!st.parVault.has(a)) st.parVault.set(a, { heure: null, bloqueSur: null, echecs: 0, jusqua: 0 }); return st.parVault.get(a); };
+  /* per vault: relire = not read before this time (ms); decideA = when its last decision was taken; recus = the index's event count seen */
+  const pv = (a) => { if (!st.parVault.has(a)) st.parVault.set(a, { relire: 0, decideA: null, recus: 0, bloqueSur: null, echecs: 0, jusqua: 0 }); return st.parVault.get(a); };
+  /* REVIEW7 R7-3: the pool price far from the anchor of a Running vault (a flag; said once in the journal when it rises) */
+  const noterAlerte = (a, s) => {
+    const al = anchorAlert(s);
+    if (!al.alert) { alertes.delete(a); return; }
+    if (!alertes.has(a)) log(a + ': pool price ' + al.ticks + ' ticks from its anchor (flag above ' + ANCHOR_ALERT_TICKS + '; trades are refused on chain above 1000)');
+    alertes.set(a, { ticks: al.ticks, depuis: (alertes.get(a) || {}).depuis || new Date(maintenant()).toISOString() });
+  };
   const echecVault = (a, t) => { const v = pv(a); v.echecs += 1; v.jusqua = maintenant() + recul(v.echecs, bornes.reculVaultMs, bornes.reculVaultMaxMs); erreur(a + ': ' + t + ' (backs off ' + Math.round((v.jusqua - maintenant()) / 60000) + ' min)'); };
   const garder = (h, input) => { decisions.set(h, { input, a: new Date(maintenant()).toISOString() }); while (decisions.size > bornes.decisionsGardees) decisions.delete(decisions.keys().next().value); };
   const listees = () => new Set(index.vaults().map((v) => v.vault));
@@ -205,39 +229,49 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       const tete = Number(BigInt(await lire('eth_blockNumber', [])));
       await index.avancer(tete, lire);
       if (!index.ajour(bornes.retardIndexMax)) return { fait: false, pourquoi: 'the vault index is catching up (' + JSON.stringify(index.etat()) + ')' };
-      /* (4) the vaults, round-robin */
-      const nowMs = maintenant(), nowSec = Math.floor(nowMs / 1000), heure = Math.floor(nowMs / 3600000);
+      /* (4) the vaults that are DUE, round-robin: at most vaultsParTour state() reads a round; a vault that is not due costs none */
+      const nowMs = maintenant(), nowSec = Math.floor(nowMs / 1000);
       const liste = index.vaults(), autorisees = listees();
-      let marcheLu = null;
+      let marcheLu = null, lusCeTour = 0, i = 0;
       const raisons = [];
-      const n = Math.min(liste.length, bornes.vaultsParTour);
-      for (let i = 0; i < n; i++) {
+      for (; i < liste.length && lusCeTour < bornes.vaultsParTour; i++) {
         const V = liste[(st.rr + i) % liste.length], v = pv(V.vault);
-        if (nowMs < v.jusqua || v.heure === heure) continue;
+        if (nowMs < v.jusqua) continue;
+        /* a new event of this vault (Started, CapsSet, Traded, …) makes it due at once; its decision is still held to one per cooldown below */
+        const recus = typeof index.recusDe === 'function' ? index.recusDe(V.vault) : 0;
+        if (recus !== v.recus) { v.recus = recus; v.relire = 0; }
+        if (nowMs < v.relire) continue;
         const s = decodeState(await lire('eth_call', [{ to: V.vault, data: SEL.state }, 'latest']));
-        st.compteurs.lus += 1;
-        if (s.status !== 1 || s.keeper !== moi) continue;
-        if (v.bloqueSur !== null && v.bloqueSur === empreinte(s)) continue;
+        lusCeTour += 1; st.compteurs.lus += 1;
+        noterAlerte(V.vault, s);
+        if (s.status !== 1 || s.keeper !== moi) { v.relire = nowMs + bornes.relireInactifMs; continue; }
+        if (v.bloqueSur !== null && v.bloqueSur === empreinte(s)) { v.relire = nowMs + bornes.relireInactifMs; continue; }
         v.bloqueSur = null;
+        const pas = pasDuVault(s); /* the VAULT's own cooldown (its owner's setting), in ms */
         /* the loss rule met between trades: record the stop (checkStop can only stop) */
         if (lossHit(s)) {
-          v.heure = heure;
+          v.relire = nowMs + pas;
           const r = await envoyer(V.vault, calldata.checkStop(), 'checkStop', lire, s, autorisees);
           if (r) { st.rr = (st.rr + i + 1) % liste.length; return r; }
           continue;
         }
         const prochain = s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt;
-        if (prochain === MAX_U64 || BigInt(nowSec) < prochain) continue;
+        if (prochain === MAX_U64) { v.relire = nowMs + bornes.relireInactifMs; continue; }
+        /* not yet allowed by the vault: read again when it is (within relireMaxMs, so that a loss stop is still checked) */
+        if (BigInt(nowSec) < prochain) { v.relire = Math.min(Number(prochain) * 1000, nowMs + bornes.relireMaxMs); continue; }
+        /* one decision per vault per cooldown, even if a new event made it due sooner */
+        if (v.decideA !== null && nowMs < v.decideA + pas) { v.relire = v.decideA + pas; continue; }
         if (!marcheLu) {
           try { marcheLu = await marche(); } catch (e) { raisons.push('market not read: ' + msg(e)); break; }
           if (!marcheLu || !Array.isArray(marcheLu.lignes)) { marcheLu = null; raisons.push('market not read'); break; }
         }
-        /* one decision per vault per hour, taken BEFORE anything is sent: never retried within the hour */
-        v.heure = heure; st.compteurs.decisions += 1;
+        /* the decision is counted BEFORE anything is sent: never taken again within this vault's cooldown, whatever happens next */
+        v.decideA = nowMs; v.relire = nowMs + pas; st.compteurs.decisions += 1;
+        const cran = Math.floor(nowSec / (pas / 1000)); /* the decision slot: the hour index at a 3600 s cooldown, as before round 7 */
         const row = marcheLu.lignes.find((l) => l.adr === V.stock) || null;
-        if (!row || !(row.prix > 0)) { raisons.push(V.vault + ': no market price this hour'); continue; }
+        if (!row || !(row.prix > 0)) { raisons.push(V.vault + ': no market price right now'); continue; }
         const session = rebuildSession(index.logsDe(V.vault), { vault: V.vault, stock: V.stock, usdc: null });
-        const input = decisionInput({ tick: heure, owner: V.owner, stock: V.stock, row, achetable: !!(marcheLu.achetables && marcheLu.achetables.has(V.stock)), st: s, cost: session.cost, nowSec });
+        const input = decisionInput({ tick: cran, owner: V.owner, stock: V.stock, row, achetable: !!(marcheLu.achetables && marcheLu.achetables.has(V.stock)), st: s, cost: session.cost, nowSec });
         const r = brainFromInput(input);
         const { args, why } = tradeArgs(r, input, { nowSec });
         if (!args) { raisons.push(V.vault + ': ' + why); continue; }
@@ -249,7 +283,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         const res = await envoyer(V.vault, calldata.trade({ ...args, decisionHash: h }), 'trade', lire, s, autorisees);
         if (res) { st.rr = (st.rr + i + 1) % liste.length; return res; }
       }
-      if (liste.length) st.rr = (st.rr + n) % liste.length;
+      if (liste.length) st.rr = (st.rr + i) % liste.length;
       return { fait: false, pourquoi: raisons.join(' | ') || 'nothing to do' };
     } catch (e) {
       if (e && e.budget) return { fait: false, pourquoi: 'read budget of this round spent' };
@@ -267,7 +301,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       if (e && e.budget) throw e;
       const g = erreurDuRevert(e);
       if (g && g.classe === 'FINAL') { st.compteurs.refusFinaux += 1; pv(vault).bloqueSur = empreinte(s); log(vault + ': ' + methode + ' refused by ' + g.nom + ' (final on this state: not retried until the vault changes)'); return null; }
-      if (g) { st.compteurs.refusMarche += 1; log(vault + ': ' + methode + ' refused by ' + g.nom + ' (tried again next hour)'); return null; }
+      if (g) { st.compteurs.refusMarche += 1; log(vault + ': ' + methode + ' refused by ' + g.nom + ' (tried again after its cooldown)'); return null; }
       echecVault(vault, methode + ' simulation not run: ' + msg(e)); return null;
     }
     const bloc = await lire('eth_getBlockByNumber', ['latest', false]);
@@ -300,7 +334,9 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
     /** what the server may publish (/sante, the page's status flag): never the key */
     etat: () => ({ etat: st.etat, adresse: st.adresse, factory: F, gasBas: st.gasBas, ethWei: st.ethWei === null ? null : st.ethWei.toString(),
       enVol: st.enVol ? { ...st.enVol } : null, echecsSuite: st.echecsSuite, arret: st.arret,
-      reculGlobalJusqua: st.reculGlobalJusqua ? new Date(st.reculGlobalJusqua).toISOString() : null, compteurs: { ...st.compteurs }, dernier: st.dernier, erreurs: st.erreurs.slice(), index: index.etat() }),
+      reculGlobalJusqua: st.reculGlobalJusqua ? new Date(st.reculGlobalJusqua).toISOString() : null, compteurs: { ...st.compteurs }, dernier: st.dernier, erreurs: st.erreurs.slice(), index: index.etat(),
+      /* REVIEW7 R7-3: Running vaults whose pool price is more than ANCHOR_ALERT_TICKS from their anchor, as last read */
+      alertesAncre: [...alertes].map(([vault, x]) => ({ vault, ...x })) }),
     tour,
     /** the brain's input behind a decisionHash, for the page to replay (null when not kept) */
     decision: (h) => decisions.get(bas(h)) || null,
@@ -325,6 +361,17 @@ export async function lirePourPage({ rpc, factory, index, owner, stock, usdc }) 
   const vault = decodeAddress(predict);
   const [code, ownerUsdc, allowance] = await Promise.all([rpc('eth_getCode', [vault, 'latest']), call(usdc, calldata.balanceOf(owner)), call(usdc, calldata.allowance(owner, vault))]);
   const out = { ok: true, factory: F, predict, initCodeHash, factoryKeeper: keeper, vault, code: typeof code === 'string' && code !== '0x' ? 'present' : '0x', ownerUsdc, allowance };
+  /* ROUND 7 (SPEC P7, REVIEW7 R7-2 / R7-5): the admitted pool's fee and depth, raw, for the page's cadence sentence and its
+   *   "Max per trade" check. A read that fails leaves a null: the page then uses the 1 % fee ceiling and offers no new limits. */
+  out.pool = null; out.poolFee = null; out.poolLiquidity = null; out.poolSlot0 = null;
+  try {
+    const pool = decodeAddress(await call(F, SEL.poolOf + bas(stock).slice(2).padStart(64, '0')));
+    if (adr(pool) && !/^0x0{40}$/.test(pool)) {
+      out.pool = pool;
+      const [fee, liq, slot0] = await Promise.all([POOL_SEL.fee, POOL_SEL.liquidity, POOL_SEL.slot0].map((d) => call(pool, d).catch(() => null)));
+      out.poolFee = fee; out.poolLiquidity = liq; out.poolSlot0 = slot0;
+    }
+  } catch (_) { /* nulls: said by the page */ }
   if (out.code === '0x') return { ...out, logs: [], indexAjour: index ? index.ajour(50) : false };
   const noms = ['FACTORY', 'OWNER', 'STOCK', 'USDC', 'CL_FACTORY', 'POOL', 'state', 'rootAnchor'];
   const r = await Promise.all(noms.map((k) => call(vault, SEL[k])));

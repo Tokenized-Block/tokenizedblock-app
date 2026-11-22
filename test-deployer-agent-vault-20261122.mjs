@@ -1,11 +1,14 @@
 /* test-deployer-agent-vault-20261122.mjs -- the page deployer-agent-vault.html, its record (agent-vault-factory-deploiement.js, generated
  *   by contracts/preparer-deploiement-agent-vault.mjs) and its pure checks (agent-vault-deployer.js), WITHOUT network, wallet or key.
  * A. the record: creation code = the forge artifact (sha256 AND keccak of the bytes); the reviewed sources (sha256 = deploy/reviewed-sources.json
- *    = scratch/round5/after-r5-SHA256.txt), the artifacts built from them (metadata keccak), immutables named from the AST, masked runtime,
- *    vault init code; USDC, the CL factory and the 8 pairs RE-READ here at the file:line each cites and equal to deploy/admitted.json and to
- *    agent-vault.js / agent-vault-deploiement.js; the sentences re-read at their SPEC / REVIEW6 lines; the REFERENCE: the dry-run keeper's
- *    input rebuilt here has keccak 0xebd82f56...8c192 = forge's dry-run input = scripts/deploy-input.mjs; the generator regenerates the
- *    record byte for byte and REFUSES on a copy of the forge project with an unreviewed source, a stale artifact, a changed admitted set.
+ *    = scratch/round7/after-r7-SHA256.txt = REVIEW7.md's table), the artifacts built from them (metadata keccak), immutables named from the
+ *    AST, masked runtime, vault init code; USDC, the CL factory and the 8 pairs RE-READ here at the file:line each cites and equal to
+ *    deploy/admitted.json and to agent-vault.js / agent-vault-deploiement.js; the sentences re-read at their SPEC / REVIEW7 lines; the
+ *    REFERENCE (ROUND 7): the round-5 dry run is for the round-5 bytecode and no longer applies, so the reference is a ROUND-7 dry run of
+ *    script/DeployFactory.s.sol (forge script WITHOUT --broadcast, no wallet; scratch/review7-followup/): the dry-run keeper's input
+ *    rebuilt here has keccak 0x4bedb265...bfdab, 31,276 bytes = forge's dry-run input = scripts/deploy-input.mjs; the generator regenerates
+ *    the record byte for byte and REFUSES on a copy of the forge project with an unreviewed source, a stale artifact, a changed admitted
+ *    set, a round-5 record of the dry run, a REVIEW7.md that does not list these bytes.
  * B. agent-vault-deployer.js (executed): encoding = deploy-input.mjs for other keepers, createAddress, controleKeeper (format, checksum,
  *    zero, connected wallet, listed contracts), controlesAvant (each failure), verifierRelecture (each value), lignesDeploiement applied to a
  *    COPY of agent-vault-deploiement.js, the read selectors = the compiled ABI.
@@ -28,7 +31,10 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const pause = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const FORGE = process.env.FORGE_PROJET || 'D:/tmp/forge-agentvault';
 const FF = (p) => path.join(FORGE, p);
-const REF_KECCAK = '0xebd82f56f4da6e5149b79b4aa212a0cabbcb68caea1e9bb7f0d625cb2178c192'; /* scratch/round5/verify-input-vs-dryrun.txt, the dry-run input */
+/* the ROUND-7 dry-run input (scratch/review7-followup/verify-input-vs-dryrun-r7.txt:3, forge script without --broadcast, 2026-11-22).
+ *   The round-5 one (0xebd82f56...8c192, 31,125 bytes, 8,624,352 gas) was for the round-5 bytecode. */
+const REF_KECCAK = '0x4bedb2653b53e3d0bee886dab3c46bf623e74dd0c16651f07a74f387022bfdab', REF_OCTETS = 31276, REF_GAZ = 8667226;
+const REF_KECCAK_R5 = '0xebd82f56f4da6e5149b79b4aa212a0cabbcb68caea1e9bb7f0d625cb2178c192';
 const { AGENT_VAULT_FACTORY_DEPLOIEMENT: D } = await import(abs('agent-vault-factory-deploiement.js'));
 const { keccak256Hex, selecteur } = await import(abs('keccak.js'));
 const DI = await import(pathToFileURL(FF('scripts/deploy-input.mjs')).href);
@@ -50,10 +56,20 @@ const DRY_KEEPER = (lire(FF('scratch/round2/dry-run-addresses.txt')).match(/keep
   t(String(fac.bytecode.object).toLowerCase() === D.code, 'A2 the record code IS the factory artifact bytecode');
   const rev = JSON.parse(lire(FF('deploy/reviewed-sources.json')));
   const pin = (lire(FF('scripts/check-deploy.mjs')).match(/const REVIEWED_SOURCES_SHA256 = '([0-9a-f]{64})'/) || [])[1];
-  const after = Object.fromEntries(lire(FF('scratch/round5/after-r5-SHA256.txt')).trim().split('\n').map((l) => l.trim().split(/\s+\*?/)).map(([h, f]) => [f.replace(/^\*/, ''), h]));
+  const after = Object.fromEntries(lire(FF('scratch/round7/after-r7-SHA256.txt')).trim().split('\n').map((l) => l.trim().split(/\s+\*?/)).map(([h, f]) => [f.replace(/^\*/, ''), h]));
   const srcs = fs.readdirSync(FF('contracts')).filter((f) => f.endsWith('.sol')).sort().map((f) => 'contracts/' + f);
-  t(sha(fs.readFileSync(FF('deploy/reviewed-sources.json'))) === pin && pin === D.reviewedSourcesSha256 && after['deploy/reviewed-sources.json'] === pin, 'A3 deploy/reviewed-sources.json sha256 = check-deploy.mjs pin = after-r5-SHA256.txt = record');
-  t(srcs.join() === Object.keys(D.sha256Sources).join() && srcs.every((f) => sha(fs.readFileSync(FF(f))) === D.sha256Sources[f] && rev.files[f] === D.sha256Sources[f] && after[f] === D.sha256Sources[f]), 'A4 each contracts/*.sol sha256 = reviewed list = after-r5-SHA256.txt = record (' + srcs.length + ' files)');
+  const r7 = lire(FF('REVIEW7.md'));
+  /* the JSON's own sha256 changed after REVIEW7 (its "status" text now says reviewed in REVIEW7): it is no longer the after-r7 value, and
+   *   its three source hashes are unchanged (A4) */
+  t(sha(fs.readFileSync(FF('deploy/reviewed-sources.json'))) === pin && pin === D.reviewedSourcesSha256 && pin === '69ccbc23c32fad5f5bdb70463e0f1be6124f244d1d5cd78fcd70511d39f5a3b0' && /reviewed in REVIEW7\.md/.test(rev.status) && !/NOT reviewed/.test(rev.status),
+    'A3 deploy/reviewed-sources.json sha256 = check-deploy.mjs pin = record (69ccbc23...), and its status says reviewed in REVIEW7.md');
+  t(srcs.join() === Object.keys(D.sha256Sources).join() && srcs.every((f) => sha(fs.readFileSync(FF(f))) === D.sha256Sources[f] && rev.files[f] === D.sha256Sources[f] && after[f] === D.sha256Sources[f] && r7.includes('| ' + f + ' | `' + D.sha256Sources[f] + '`'))
+    && D.sha256Sources['contracts/AgentVault.sol'] === '9660156cf22cdabf31d4d320aa5b3ed0983984581441587ad836a484e2e02a8a',
+    'A4 each contracts/*.sol sha256 = reviewed list = after-r7-SHA256.txt = REVIEW7.md\'s table = record (' + srcs.length + ' files; AgentVault.sol 9660156c..., the round-7 bytes)');
+  { const hs = (o) => sha(String(o) + '\n').slice(0, 8);
+    t([hs(vau.bytecode.object), hs(vau.deployedBytecode.object), hs(fac.bytecode.object), hs(fac.deployedBytecode.object)].join(' / ') === '90823bd0 / ed84424b / b6d01fad / 8e076511' && r7.includes('90823bd0 / ed84424b / b6d01fad / 8e076511')
+      && (VINIT.length - 2) / 2 === 22497 && (String(vau.deployedBytecode.object).length - 2) / 2 === 19537 && D.octetsCode === 30188 && D.runtimeOctets === 4750,
+      'A4b the bytecode in out/ is the one REVIEW7 compared with its own fresh build (its four sha256 prefixes, hashed as it did: the hex string and a newline) and has its sizes (vault 22,497 / 19,537 B, factory 30,188 / 4,750 B)'); }
   t([fac, vau].every((a) => { const m = typeof a.metadata === 'string' ? JSON.parse(a.metadata) : a.metadata; return Object.keys(m.sources).filter((s) => s.startsWith('contracts/')).every((s) => m.sources[s].keccak256 === keccak256Hex(new Uint8Array(fs.readFileSync(FF(s))))); }), 'A5 both artifacts were built from those files (metadata keccak)');
   const meta = typeof fac.metadata === 'string' ? JSON.parse(fac.metadata) : fac.metadata;
   t(meta.compiler.version === D.compilateur && meta.settings.optimizer.runs === 200 && meta.settings.evmVersion === 'cancun', 'A6 compiler 0.8.24, 200 runs, cancun');
@@ -81,16 +97,18 @@ const DRY_KEEPER = (lire(FF('scratch/round2/dry-run-addresses.txt')).match(/keep
   const aLigneF = (src) => { const [f, n] = src.split(':'); return lire(FF(f)).split('\n'); };
   const bloc = (src) => { const L = aLigneF(src), n = Number(src.split(':')[1]); return L.slice(n - 1, n + 3).map((x) => x.trim().replace(/^>\s*/, '')).join(' ').replace(/\s+/g, ' '); };
   t(bloc(D.phrases.perte.source).includes(D.phrases.perte.texte) && bloc(D.phrases.redemarrage.source).includes(D.phrases.redemarrage.texte) && bloc(D.phrases.depot.source).includes(D.phrases.depot.texte), 'A15 the three sentences re-read at ' + [D.phrases.perte.source, D.phrases.redemarrage.source, D.phrases.depot.source].join(', '));
-  t(bloc(D.revue.source).startsWith('## Verdict: READY-FOR-OWNER-DEPLOY-DECISION') && bloc(D.revue.optionSource).includes('option (b)') && D.revue.option === 'documentation', 'A16 the verdict re-read at ' + D.revue.source + ', option (b) at ' + D.revue.optionSource);
-  t(aLigneF(D.gazDryRun.source)[Number(D.gazDryRun.source.split(':')[1]) - 1] === 'Estimated total gas used for script: ' + D.gazDryRun.gaz && D.gazDryRun.gaz === 8624352, 'A17 dry-run gas 8,624,352 re-read at ' + D.gazDryRun.source);
+  t(bloc(D.revue.source).startsWith('## Verdict: READY-FOR-OWNER-DEPLOY-DECISION, with conditions') && D.revue.source.startsWith('REVIEW7.md:') && bloc(D.revue.optionSource).includes('option (b)') && D.revue.option === 'documentation', 'A16 the verdict re-read at ' + D.revue.source + ' (REVIEW7, with conditions), option (b) at ' + D.revue.optionSource);
+  t(aLigneF(D.gazDryRun.source)[Number(D.gazDryRun.source.split(':')[1]) - 1] === 'Estimated total gas used for script: ' + D.gazDryRun.gaz && D.gazDryRun.gaz === REF_GAZ && D.gazDryRun.source.startsWith('scratch/review7-followup/deploy-dry-run-r7.txt:')
+    && aLigneF(D.gazDryRun.source).includes('Script ran successfully.') && aLigneF(D.gazDryRun.source).some((l) => l.startsWith('SIMULATION COMPLETE. To broadcast these transactions, add --broadcast')), 'A17 round-7 dry-run gas 8,667,226 re-read at ' + D.gazDryRun.source + ', in a simulation that was not broadcast');
   /* the reference */
   const M0 = await import(abs('agent-vault-deployer.js'));
   const notre = M0.creationAvec(D, DRY_KEEPER);
   const run = JSON.parse(lire(FF('broadcast/DeployFactory.s.sol/8453/dry-run/run-latest.json')));
   const forgeIn = String(run.transactions.find((x) => x.transactionType === 'CREATE').transaction.input).toLowerCase();
   const leur = DI.factoryDeployInput(fac, { usdc: adm.usdc, clFactory: adm.clFactory, keeper: DRY_KEEPER, stockCodehash: kHex('0xef'), stocks: adm.stocks, pools: adm.pools, spacings: adm.tickSpacings });
-  t(kHex(notre) === REF_KECCAK && notre === forgeIn && notre === leur && (notre.length - 2) / 2 === 31125 && lire(FF(D.reference.source.split(':')[0])).split('\n')[2].includes(REF_KECCAK) && D.reference.inputKeccak === REF_KECCAK && D.reference.keeper === DRY_KEEPER,
-    'A18 REFERENCE: keeper ' + DRY_KEEPER + ' -> input keccak ' + kHex(notre).slice(0, 12) + '...' + kHex(notre).slice(-5) + ', 31125 bytes = forge dry-run input = deploy-input.mjs');
+  t(kHex(notre) === REF_KECCAK && notre === forgeIn && notre === leur && (notre.length - 2) / 2 === REF_OCTETS && REF_OCTETS === D.octetsCode + 34 * 32 && lire(FF(D.reference.source.split(':')[0])).split('\n')[2].includes(REF_KECCAK) && D.reference.inputKeccak === REF_KECCAK
+    && D.reference.octets === REF_OCTETS && D.reference.keeper === DRY_KEEPER && D.reference.source.startsWith('scratch/review7-followup/verify-input-vs-dryrun-r7.txt:') && kHex(notre) !== REF_KECCAK_R5,
+    'A18 REFERENCE (round 7): keeper ' + DRY_KEEPER + ' -> input keccak ' + kHex(notre).slice(0, 12) + '...' + kHex(notre).slice(-5) + ', ' + REF_OCTETS + ' bytes = forge dry-run input = deploy-input.mjs; it is NOT the round-5 input');
   const tmp = path.join(DOSSIER, 'fiche.js');
   try {
     execFileSync(process.execPath, ['preparer-deploiement-agent-vault.mjs'], { cwd: path.join(ICI, 'contracts'), env: { ...process.env, SORTIE: tmp, FORGE_PROJET: FORGE }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -98,7 +116,7 @@ const DRY_KEEPER = (lire(FF('scratch/round2/dry-run-addresses.txt')).match(/keep
   } catch (e) { t(false, 'A19 the generator: ' + String(e.stderr || e.message).slice(0, 160)); }
   /* the generator on a COPY of the forge project: each break must be REFUSED, nothing written */
   const COPIE = path.join(DOSSIER, 'forge');
-  for (const p of ['contracts', 'deploy', 'scripts', 'script', 'out/AgentVaultFactory.sol', 'out/AgentVault.sol', 'scratch/round2/dry-run-addresses.txt', 'scratch/round5/verify-input-vs-dryrun.txt', 'scratch/round5/deploy-dry-run.txt', 'broadcast/DeployFactory.s.sol/8453/dry-run/run-latest.json', 'SPEC.md', 'REVIEW6.md']) {
+  for (const p of ['contracts', 'deploy', 'scripts', 'script', 'out/AgentVaultFactory.sol', 'out/AgentVault.sol', 'scratch/round2/dry-run-addresses.txt', 'scratch/review7-followup/verify-input-vs-dryrun-r7.txt', 'scratch/review7-followup/deploy-dry-run-r7.txt', 'scratch/round5/verify-input-vs-dryrun.txt', 'broadcast/DeployFactory.s.sol/8453/dry-run/run-latest.json', 'SPEC.md', 'REVIEW7.md']) {
     fs.cpSync(FF(p), path.join(COPIE, p), { recursive: true, preserveTimestamps: true });
   }
   const gen = (nom) => { const s = path.join(DOSSIER, nom + '.js'); try { execFileSync(process.execPath, ['preparer-deploiement-agent-vault.mjs'], { cwd: path.join(ICI, 'contracts'), env: { ...process.env, SORTIE: s, FORGE_PROJET: COPIE }, stdio: ['ignore', 'pipe', 'pipe'] }); return { ok: true, ecrit: fs.existsSync(s) }; } catch (e) { return { ok: false, ecrit: fs.existsSync(s), err: String(e.stderr || '') }; } };
@@ -116,6 +134,15 @@ const DRY_KEEPER = (lire(FF('scratch/round2/dry-run-addresses.txt')).match(/keep
   t(!g4.ok && !g4.ecrit && /admitted\.json keccak/.test(g4.err), 'A24 a changed admitted set: REFUSED');
   const g5 = casser('code', art, (f) => { const a = JSON.parse(fs.readFileSync(f, 'utf8')); a.bytecode.object = a.bytecode.object.slice(0, -2) + (a.bytecode.object.endsWith('00') ? '01' : '00'); fs.writeFileSync(f, JSON.stringify(a)); });
   t(!g5.ok && !g5.ecrit && /differs from forge's dry-run input|differs from scripts\/deploy-input/.test(g5.err), 'A25 a hand-edited creation code in out/: REFUSED by the dry-run reference');
+  /* ROUND 7: the record of the dry run and the review must be the round-7 ones */
+  const g6 = casser('ref5', path.join(COPIE, 'scratch/review7-followup/verify-input-vs-dryrun-r7.txt'), (f) => fs.copyFileSync(path.join(COPIE, 'scratch/round5/verify-input-vs-dryrun.txt'), f));
+  t(!g6.ok && !g6.ecrit && /the rebuilt input keccak 0x4bedb265[0-9a-f]+ != 0xebd82f56/.test(g6.err), 'A25b the ROUND-5 dry-run record put in place of the round-7 one: REFUSED (the round-7 input is not the round-5 one)');
+  const g7 = casser('revue', path.join(COPIE, 'REVIEW7.md'), (f) => fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('9660156cf22cdabf31d4d320aa5b3ed0983984581441587ad836a484e2e02a8a', '357c779b5fa2c47bd8e420375b047a0fbc3e2175509f7b8e338811ac25e03347')));
+  t(!g7.ok && !g7.ecrit && /REVIEW7\.md does not list contracts\/AgentVault\.sol/.test(g7.err), 'A25c a review that lists another AgentVault.sol (the round-5 sha256): REFUSED');
+  const g8 = casser('pin', path.join(COPIE, 'deploy/reviewed-sources.json'), (f) => fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('reviewed in REVIEW7.md', 'NOT reviewed')));
+  t(!g8.ok && !g8.ecrit && /deploy\/reviewed-sources\.json sha256 [0-9a-f]{64} != pinned 69ccbc23/.test(g8.err), 'A25d deploy/reviewed-sources.json with another status text (its sha256 differs from both pins): REFUSED');
+  const g9 = casser('diffusion', path.join(COPIE, 'scratch/review7-followup/deploy-dry-run-r7.txt'), (f) => fs.appendFileSync(f, '\nONCHAIN EXECUTION COMPLETE & SUCCESSFUL.\n'));
+  t(!g9.ok && !g9.ecrit && /is not a simulation that ran successfully/.test(g9.err), 'A25e a dry-run record that carries a broadcast\'s line: REFUSED');
   {
     const K = D.keeperExistant, BV = (await import(abs('tblock-buyback-vault-deploiement.js'))).BUYBACK_VAULT_DEPLOIEMENT;
     t(K && K.getter === 'KEEPER()' && aLigne(K.source).includes("adresse: '" + K.contrat + "'") && BV.adresse === K.contrat && BV.pret === true && /^0x[0-9a-fA-F]{40}$/.test(BV.parametres.keeper)
@@ -326,8 +353,8 @@ async function scenariosC(page) {
       const w = wallet(); const Dm = await monter(page, w, magasin());
       const P = $(Dm, '#dParams').innerHTML, RV = $(Dm, '#dRevue').innerHTML;
       q($(Dm, '#dVerif').className.includes('ok') && $(Dm, '#bDeployer').disabled === true, 'C1 fingerprint OK in the page; Deploy off before a wallet is connected');
-      q(P.includes(USDC) && P.includes(CLF) && D.paires.every((p) => P.includes(p.stock) && P.includes(p.pool) && P.includes(p.source)) && P.includes(D.sha256Code) && P.includes(D.keccakCode) && P.includes('8,624,352'), 'C2 the page shows USDC, the CL factory, the 8 pairs with their sources, both code hashes, the dry-run gas');
-      q(/ready for the owner\\?'s deploy decision/.test(RV) && RV.includes('handled by documentation') && RV.includes(D.phrases.perte.texte) && RV.includes(D.phrases.redemarrage.texte.replace(/%/g, '%')) && RV.includes(D.phrases.depot.texte), 'C3 the review verdict, its condition (Deposit only) and the loss-bound sentences are shown');
+      q(P.includes(USDC) && P.includes(CLF) && D.paires.every((p) => P.includes(p.stock) && P.includes(p.pool) && P.includes(p.source)) && P.includes(D.sha256Code) && P.includes(D.keccakCode) && P.includes('8,667,226') && !P.includes('8,624,352'), 'C2 the page shows USDC, the CL factory, the 8 pairs with their sources, both code hashes, the dry-run gas');
+      q(/ready for the owner\\?'s deploy decision, with conditions\./.test(RV) && !/with one condition/.test(RV) && /must match these files before anyone can reach a vault/.test(RV) && RV.includes('handled by documentation') &&RV.includes(D.phrases.perte.texte) && RV.includes(D.phrases.redemarrage.texte.replace(/%/g, '%')) && RV.includes(D.phrases.depot.texte), 'C3 the review verdict, its condition (Deposit only) and the loss-bound sentences are shown');
       await $(Dm, '#bConnecter').clic();
       q(/class="ln ko"[^]*Keeper address/.test($(Dm, '#dAvant').innerHTML) && $(Dm, '#bDeployer').disabled === true, 'C4 connected, no keeper yet: the keeper line is KO, Deploy off');
       await keeper(Dm, ACCT);

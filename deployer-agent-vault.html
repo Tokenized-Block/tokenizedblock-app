@@ -142,8 +142,9 @@ const dire = (t, cls = 'note') => { const e = $('#dEtat'); e.className = cls; e.
 const lignesHtml = (L) => L.map((l) => '<div class="ln ' + (l.ok ? 'ok' : 'ko') + '">' + (l.ok ? 'OK · ' : 'KO · ') + vis(l.quoi) + ' <span class="note">— ' + vis(l.vu) + '</span></div>').join('');
 const verrouille = () => { const st = E.etat(); return envoi || !!adresse || !!st.tx || st.attente || st.incertain || st.enVol; };
 
-$('#dRevue').innerHTML = '<p class="ok">Independent security review of these exact source files: ready for the owner\'s deploy decision, with one condition.</p>'
-  + '<p>The condition is handled by documentation, not by a code change: a vault is topped up only with Deposit. The app says, next to every deposit:</p>'
+$('#dRevue').innerHTML = '<p class="ok">Independent security review of these exact source files: ready for the owner\'s deploy decision, with conditions.</p>'
+  + '<p>The conditions are about what goes around the contract, not its code: the app\'s vault page and server must match these files before anyone can reach a vault, and the written limits needed two corrections (the highest pool fee the vault accepts, and how fast a loss limit can be reached at the fastest pace).</p>'
+  + '<p>An earlier condition is handled by documentation, not by a code change: a vault is topped up only with Deposit. The app says, next to every deposit:</p>'
   + '<blockquote>' + esc(D.phrases.depot.texte) + '</blockquote>'
   + '<p>The loss bound every vault owner is shown:</p>'
   + '<blockquote>' + esc(D.phrases.perte.texte) + '</blockquote>'

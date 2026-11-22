@@ -2,7 +2,11 @@
  *   constructor arguments, for deployer-agent-vault.html. The keeper (immutable, a gas-only key the owner creates) is NOT in the record:
  *   the owner types its address in the page.
  * THIS SCRIPT SIGNS NOTHING AND SENDS NOTHING. No network. It writes one record (SORTIE, default ../agent-vault-factory-deploiement.js).
- * Source of truth: <FORGE_PROJET> (default D:\tmp\forge-agentvault): SPEC.md, REVIEW6.md, deploy/admitted.json, deploy/rows.json,
+ * ROUND 7 (2026-11-22, after REVIEW7): the record pins the ROUND-7 factory and vault code. The verdict is read in REVIEW7.md; the
+ *   reference is a ROUND-7 dry run of script/DeployFactory.s.sol (forge script WITHOUT --broadcast, no wallet, the label-derived sender
+ *   and keeper of scratch/round2/dry-run-addresses.txt), whose outputs are scratch/review7-followup/deploy-dry-run-r7.txt and
+ *   verify-input-vs-dryrun-r7.txt. The round-5 dry run (scratch/round5/) is for the round-5 bytecode and no longer applies.
+ * Source of truth: <FORGE_PROJET> (default D:\tmp\forge-agentvault): SPEC.md, REVIEW7.md, deploy/admitted.json, deploy/rows.json,
  *   deploy/reviewed-sources.json, scripts/check-deploy.mjs, scripts/deploy-input.mjs, out/. REFUSED (throws, writes nothing) unless:
  *   - R5-3, as scripts/check-deploy.mjs does it: deploy/reviewed-sources.json hashes (sha256) to the value pinned in check-deploy.mjs
  *     (and here); contracts/*.sol is exactly its file list and each file has its sha256; both artifacts are not older than any source and
@@ -14,7 +18,7 @@
  *     int24[] spacings);
  *   - the input agent-vault-deployer.js builds equals scripts/deploy-input.mjs factoryDeployInput AND forge's own dry-run transaction input
  *     (broadcast/DeployFactory.s.sol/8453/dry-run/run-latest.json), for the dry-run keeper of scratch/round2/dry-run-addresses.txt, and its
- *     keccak equals the one written in scratch/round5/verify-input-vs-dryrun.txt.
+ *     keccak equals the one written in scratch/review7-followup/verify-input-vs-dryrun-r7.txt.
  * Optional: FRESH_OUT=<dir> (the out/ of a fresh `forge build` of the reviewed sources elsewhere): both bytecode.object and
  *   deployedBytecode.object must then equal out/ (REVIEW6 R6-3: out/ metadata is tied to the sources, its bytecode is not).
  * Usage (from contracts/): node preparer-deploiement-agent-vault.mjs   (env SORTIE=path, FORGE_PROJET=dir, FRESH_OUT=dir) */
@@ -35,8 +39,10 @@ const lireF = (p) => fs.readFileSync(F(p), 'utf8');
 const lignesDe = (txt) => txt.replace(/\r\n/g, '\n').split('\n');
 const refuse = (m) => { throw new Error('REFUSED: ' + m); };
 
-/* pinned here AND in scripts/check-deploy.mjs (both must agree, on purpose) */
-const REVIEWED_SOURCES_SHA256 = 'e7659915929e924a45a1b8334ddfcd337e0bcb928fa66cbebf22ad78439bc167';
+/* pinned here AND in scripts/check-deploy.mjs (both must agree, on purpose). Round 7: deploy/reviewed-sources.json lists the round-7
+ *   AgentVault.sol (9660156c...) and says "reviewed in REVIEW7.md"; was e7659915...9bc167 (the round-5 bytes REVIEW6 read). */
+const REVIEWED_SOURCES_SHA256 = '69ccbc23c32fad5f5bdb70463e0f1be6124f244d1d5cd78fcd70511d39f5a3b0';
+const DRY_RUN_TXT = 'scratch/review7-followup/deploy-dry-run-r7.txt', DRY_RUN_VERIFY = 'scratch/review7-followup/verify-input-vs-dryrun-r7.txt';
 const ADMITTED_KECCAK = '0x6273d71f411bc378af0eb5a9940808792bbacca30f62c49ffa616af4be74c6ed';
 const check = lireF('scripts/check-deploy.mjs');
 if ((check.match(/const REVIEWED_SOURCES_SHA256 = '([0-9a-f]{64})'/) || [])[1] !== REVIEWED_SOURCES_SHA256) refuse('check-deploy.mjs pins another reviewed-sources sha256');
@@ -124,16 +130,19 @@ function cherche(fichier, re, quoi) {
   }
   return refuse(fichier + ': ' + quoi + ' not found');
 }
-const verdict = cherche('REVIEW6.md', /^## Verdict: (READY-FOR-OWNER-DEPLOY-DECISION), with one condition/, 'the verdict');
+const verdict = cherche('REVIEW7.md', /^## Verdict: (READY-FOR-OWNER-DEPLOY-DECISION), with conditions/, 'the verdict');
+/* the bytes REVIEW7 read are the bytes pinned here: its own table must carry each source's sha256 */
+{ const r7 = lireF('REVIEW7.md'); for (const f of srcFiles) if (!r7.includes('| ' + f + ' | `' + sha256Sources[f] + '`')) refuse('REVIEW7.md does not list ' + f + ' with sha256 ' + sha256Sources[f]); }
 const option = cherche('SPEC.md', /(Owner-only; not fixed in code \(option \(b\)\); the page offers top-ups only via deposit\(\))/, 'the R6-1 option (b)');
 const perte = cherche('SPEC.md', /^\*\*(You can lose up to your stop-loss \(at most 20 %\) plus about one trade\.)\*\*/, 'the 11.1 statement');
 const redemarrage = cherche('SPEC.md', /^P5\. .*?the sentence of 11\.1 ROUND 5: "(If you restart while holding stock, .*? of the value of the stock you hold\.)"/, 'the P5 sentence');
 const p6 = cherche('SPEC.md', /^P6\. .*?say next to it: "(Money you add with Deposit counts toward your loss limit\. .*?withdrawing them weakens it\.)"/, 'the P6 sentence');
 const gazDry = (() => {
-  const L = lignesDe(lireF('scratch/round5/deploy-dry-run.txt'));
+  const L = lignesDe(lireF(DRY_RUN_TXT));
   const i = L.findIndex((x) => /^Estimated total gas used for script: \d+$/.test(x));
-  if (i < 0) refuse('deploy-dry-run.txt: no gas estimate');
-  return { gaz: Number(L[i].match(/(\d+)$/)[1]), source: 'scratch/round5/deploy-dry-run.txt:' + (i + 1) };
+  if (i < 0) refuse(DRY_RUN_TXT + ': no gas estimate');
+  if (!L.includes('Script ran successfully.') || L.some((x) => /ONCHAIN EXECUTION COMPLETE|Waiting for receipts/i.test(x))) refuse(DRY_RUN_TXT + ' is not a simulation that ran successfully');
+  return { gaz: Number(L[i].match(/(\d+)$/)[1]), source: DRY_RUN_TXT + ':' + (i + 1) };
 })();
 
 /* ── where the page reads the keeper already running (owner decision 2026-11-22: reuse it). The LP lock contract has no keeper getter
@@ -162,7 +171,7 @@ if (notreInput !== leurInput) refuse('agent-vault-deployer.js creationAvec diffe
 const run = JSON.parse(lireF('broadcast/DeployFactory.s.sol/8453/dry-run/run-latest.json'));
 const creates = run.transactions.filter((x) => x.transactionType === 'CREATE');
 if (creates.length !== 1 || String(creates[0].transaction.input).toLowerCase() !== notreInput) refuse('the rebuilt input differs from forge\'s dry-run input');
-const vLigne = lignesDe(lireF('scratch/round5/verify-input-vs-dryrun.txt'));
+const vLigne = lignesDe(lireF(DRY_RUN_VERIFY));
 const iv = vLigne.findIndex((x) => /^forge input: \d+ bytes, keccak 0x[0-9a-f]{64}$/.test(x));
 if (iv < 0) refuse('verify-input-vs-dryrun.txt: no forge input line');
 const refKeccak = vLigne[iv].match(/(0x[0-9a-f]{64})$/)[1], refOctets = Number(vLigne[iv].match(/(\d+) bytes/)[1]);
@@ -205,7 +214,7 @@ export const AGENT_VAULT_FACTORY_DEPLOIEMENT = Object.freeze({
   paires: Object.freeze([
 ${paires.map((p) => '    Object.freeze(' + J(p) + '),').join('\n')}
   ]),
-  reference: Object.freeze(${J({ keeper: dryKeeper.toLowerCase(), inputKeccak: refKeccak, octets: refOctets, source: 'scratch/round5/verify-input-vs-dryrun.txt:' + (iv + 1) })}),
+  reference: Object.freeze(${J({ keeper: dryKeeper.toLowerCase(), inputKeccak: refKeccak, octets: refOctets, source: DRY_RUN_VERIFY + ':' + (iv + 1) })}),
   gazDryRun: Object.freeze(${J(gazDry)}),
   keeperExistant: Object.freeze(${J(keeperExistant)}),
   revue: Object.freeze(${J({ verdict: verdict.texte, source: verdict.source, option: 'documentation', optionSource: option.source })}),
