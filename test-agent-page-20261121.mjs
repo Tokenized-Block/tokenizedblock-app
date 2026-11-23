@@ -326,13 +326,12 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
    *   tile's default "Now:" is the default pace, and the page repaints it from the SAVED pace (peindreCadence) */
   /* 2026-11-23: the two strategies. The tile is pinned to the saved field, the default of a NEW agent, the record without the field, and
    *   the change saved at once (the behaviour itself is RUN in test-agent-hold-20261123.mjs) */
-  pin('hwStrategie', 'Two ways to trade. Buy and hold, the choice of a new agent: it buys your budget once, in parts of at most your max per trade, then holds. Active: its brain decides buy, sell or wait. An agent made before this choice existed stays Active. You can change it any time; it applies from its next decision.',
+  pin('hwStrategie', 'One way to trade: Buy and hold. It buys your budget once, in parts of at most your max per trade, then holds, and sells at your sell-loss or your take-profit. 24/7 too: your wallet signs those two numbers. An agent made before Buy and hold existed keeps its earlier rule: its brain decides buy, sell or wait.',
     B.STRATEGIE_DEFAUT === 'hold' && B.strategieDe({}) === 'active' && B.strategieDe(null) === 'active' && B.strategieDe({ strategie: 'hold' }) === 'hold' && B.strategieDe({ strategie: 'HOLD' }) === 'active'
-    && /const strategieChamp = \(\) => \(\$\('stratActive'\)\.checked \? 'active' : STRATEGIE_DEFAUT\);/.test(js) && /strategie: strategieChamp\(\), gardeChoix: MODE_ACTION \? \[\] : choixGardeChamps\(\), garde: null \};/.test(js)
-    && /<input type="radio" name="strat" id="stratHold" value="hold" checked> <span><b>Buy and hold<\/b> \(fewest trades, lowest cost\)<\/span>/.test(html)
-    && /<input type="radio" name="strat" id="stratActive" value="active"> <span><b>Active<\/b> \(its brain decides buy \/ sell \/ wait\)<\/span>/.test(html)
-    && /if \(x\.strategie !== 'hold' && x\.strategie !== 'active'\) delete x\.strategie;/.test(js) && /relire\(\); st\.s\.strategie = choix;\n\s*if \(sauver\(\)\) note\(/.test(js)
-    && /const garde = strategieDe\(st\.s\) === 'hold';/.test(js), 'the saved strategy: Buy and hold for a new agent, Active for a record without the field, a change saved at once');
+    && /const strategieChamp = \(\) => STRATEGIE_DEFAUT;/.test(js) && /strategie: strategieChamp\(\), gardeChoix: MODE_ACTION \? \[\] : choixGardeChamps\(\), garde: null \};/.test(js)
+    && !/name="strat"|stratHold|stratActive/.test(html) && /<p class="note" id="stratAncien" hidden>/.test(html)
+    && /if \(x\.strategie !== 'hold' && x\.strategie !== 'active'\) delete x\.strategie;/.test(js) && !/strategieChangee/.test(js)
+    && /const garde = strategieDe\(st\.s\) === 'hold';/.test(js), 'the saved strategy: Buy and hold for every new agent (no choice on screen, 2026-11-23), Active kept for a record without the field');
   pin('hwDecision', 'Your pace. While it runs and this page is open, it decides once per interval you set, from ' + B.CADENCE.minMin + ' minute to 1 hour. Buy and hold: buy the next part, or hold. Active: its brain decides buy, sell or wait. Now: ' + B.texteCadence(B.CADENCE.defautMin) + '. A block\'s agent decides with its block\'s brain; a stock agent has a brain of its own.',
     B.CADENCE.minMin === 1 && B.CADENCE.maxMin === 60 && B.CADENCE.defautMin === 60
     && /const pas = pasCourant\(\), cr = creneau\(Date\.now\(\), pas\), tick = cr\.slot, tickDec = cr\.tick, hr = cr\.heure;\n\s*if \(st\.s\.dernierTick === tick && cadenceMin\(st\.s\.dernierPas\) === pas\) return;/.test(js) && /if \(!st\.s \|\| !st\.s\.running \|\| st\.busy \|\| st\.stopMemoire\) return;/.test(js)
@@ -346,12 +345,12 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   const TK = A('5'), sortie = (prix, tenu) => B.ordreAgent({ tick: 1000, lignes: [{ adr: TK, prix, liq: 0 }], bloc: A('6'), stocks: new Set(), tenues: { [TK]: 1 }, couts: { [TK]: 100 }, depuis: { [TK]: 1000 - tenu },
     usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22', caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15 }, base: 100, valeur: 100 });
   const vend = (r) => !!(r.ordre && r.ordre.side === 'sell' && r.ordre.token === TK);
-  /* Buy and hold, RUN (the panel's proposals: sell-loss 8 %, take-profit 15 %, against the price paid): down 3 % or up 3 % -> no order;
-   *   sold at -8 % and at +15 %, not at -7.9 % or +14.9 %; the stop on its whole value sells too; after a sale, nothing is bought */
+  /* Buy and hold, RUN (the panel's proposals: sell-loss 8 %, take-profit 9 % since 2026-11-23, against the price paid): down 3 % or up 3 % -> no order;
+   *   sold at -8 % and at +9 %, not at -7.9 % or +8.9 %; the stop on its whole value sells too; after a sale, nothing is bought */
   const garde = (px, x = {}, e = {}) => B.ordreGarde({ cibles: [TK], stocks: new Set([TK]), tenues: { [TK]: 1 }, couts: { [TK]: 100 }, usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22',
     caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15, ...x }, base: 100, valeur: px, prix: { [TK]: px }, ...e });
   pin('hwSortie', 'When it sells. Buy and hold: a stock is sold when it is down by your sell-loss or up by your take-profit from the price it paid, and everything is sold at your stop; after a sale it does not buy again until you press Start. Active: a position goes back to USDC when it is up ' + X.takeGainPct + ' %, down ' + (-X.cutLossPct) + ' %, or held ' + X.maxHoldHours + ' hours. Its brain can also decide to sell.',
-    garde(103).ordre === null && garde(97).ordre === null && garde(92.1).ordre === null && vend(garde(92)) && vend(garde(115)) && garde(114.9).ordre === null && garde(300, { gainPct: null }).ordre === null
+    garde(103).ordre === null && garde(97).ordre === null && garde(92.1).ordre === null && vend(garde(92)) && vend(garde(109)) && garde(108.9).ordre === null && garde(300, { gainPct: null }).ordre === null
     && vend(garde(85, {}, { couts: {} })) && B.ordreGarde({ cibles: [TK], stocks: new Set([TK]), tenues: {}, couts: {}, usdc: 92, jour: {}, maintenant: 1, today: 'd', caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15 }, base: 100, valeur: 92, finis: [TK] }).ordre === null
     && vend(sortie(100 + X.takeGainPct, 1)) && vend(sortie(100 + X.cutLossPct, 1)) && vend(sortie(100, X.maxHoldHours)) && !vend(sortie(100 + X.takeGainPct - 0.5, X.maxHoldHours - 1)) && !vend(sortie(100 + X.cutLossPct + 0.5, X.maxHoldHours - 1))
     && /if \(decision\.action === 'sell'\) return \{ ordre: \{ side: 'sell'/.test(bloc), 'agent-bloc.js AGENT_EXIT, executed at and just inside each threshold');
@@ -582,9 +581,9 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     ordre.every((v, i) => v > 0 && (i === 0 || v > ordre[i - 1])), JSON.stringify(ordre));
   t('(h1) ONE grid of limits: each of the seven fields exists once, and the 24/7 vault has no grid of its own (only its two settings, folded under "Advanced (24/7 vault)", hidden outside that mode)',
     ['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'cost'].every((id) => n(new RegExp('id="' + id + '"', 'g')) === 1) && !/id="(vcTrade|vcVol|vcJour|vcPerte|vcCooldown|vcRapide|vMontant)"/.test(vu)
-    && /<details id="vReglages" hidden>\s*<summary>Advanced \(24\/7 vault\)<\/summary>/.test(vu) && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="21600"/.test(vu)
-    && n(/<input type="number"/g) === 11 /* 2026-11-23: + Buy and hold's two sell orders: the sell-loss (8 %) and the take-profit (15 %, can be emptied) */
-    && /<input type="number" id="sellLoss" min="0\.5" max="49" step="0\.5" value="8">/.test(vu) && /<input type="number" id="gain" min="1" max="1000" step="1" value="15" placeholder="none">/.test(vu));
+    && /<details id="vReglages" hidden>\s*<summary>Advanced \(24\/7 vault\)<\/summary>/.test(vu) && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="300"/.test(vu)
+    && n(/<input type="number"/g) === 11 /* 2026-11-23: + Buy and hold's two sell orders: the sell-loss (8 %) and the take-profit (9 %, can be emptied) */
+    && /<input type="number" id="sellLoss" min="0\.5" max="9\.5" step="0\.5" value="8">/.test(vu) && /<input type="number" id="gain" min="1" max="9\.5" step="0\.5" value="9" placeholder="none">/.test(vu));
   t('(h1) ONE risk box and ONE primary button ("Start trading"); no second screen: no step numbers, no "Create its wallet", no "Set it up", no vault risk box',
     n(/<input type="checkbox"/g) === 3 /* the risk box, "Show on the Autonomous dashboard", and (2026-11-23) the Chainlink-gap opt-in, hidden while SHADOW_ONLY is true (test-agent-bloc-v2 (G)) */
     && /<div id="gapZone" hidden>\s*<label class="case"><input type="checkbox" id="gapRule">/.test(vu) && /<input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser\.<\/span>/.test(vu)
@@ -593,7 +592,7 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   /* 2026-11-23 (owner: "remove the 'Where it runs' choice — people want 24/7 by default"): no radio for where it runs, ONE sentence; the
    *   only radios left are the two ways to trade. The behaviour (vault when mounted, else this browser) is RUN in test-agent-vault. */
   t('(h1) where it runs: NO choice (no mode radio), one sentence that never claims 24/7 by default; the 24/7 area is hidden by default',
-    !/id="modeChoix"|id="modeNav"|id="modeVault"|name="mode"/.test(vu) && /<p class="note" id="modeNote">This agent trades while this page is open\.<\/p>/.test(vu) && n(/<input type="radio"/g) === 2 && n(/<input type="radio" name="strat"/g) === 2 && /<div id="vault" hidden>/.test(vu)
+    !/id="modeChoix"|id="modeNav"|id="modeVault"|name="mode"/.test(vu) && /<p class="note" id="modeNote">This agent trades while this page is open\.<\/p>/.test(vu) && n(/<input type="radio"/g) === 0 && /<div id="vault" hidden>/.test(vu)
     && js.includes("say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base.'") && js.includes("'This agent trades while this page is open' + (admis.length ? '; 24/7 is available for: ' + admis.join(', ') + '.' : '.'));")
     && /function choisirMode\(\) \{\n  MODE = VAULT \? 'vault' : 'browser';/.test(js) && !/modeNav|modeVault|modeChoix|lireMode/.test(js));
   const plus = vu.slice(pos('<details id="plus">'), vu.indexOf('</details>', pos('<details id="plus">')));

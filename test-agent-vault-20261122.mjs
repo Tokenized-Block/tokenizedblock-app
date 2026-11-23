@@ -48,7 +48,7 @@ t('(1) the record holds the deployed factory, its receipt block and its KEEPER()
 const srv = lire('serveur-web.js');
 t('(1) server: the index exists only with the factory; the keeper only with the index AND a key (AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY: owner decision 2026-11-22), under the shared lock',
   /const indexAgentVault = AGENT_VAULT_FACTORY && !ESSAI_SRV\.actif\n\s*\? creerIndexAgentVault\(/.test(srv)
-  && /const keeperAgentVault = indexAgentVault && \(process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY\)\n\s*\? creerKeeperAgentVault\(\{ cle: process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY, [^\n]*\n[^\n]*exclusif: verrouCleKeeper \}\) : null;/.test(srv));
+  && /const keeperAgentVault = indexAgentVault && \(process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY\)\n\s*\? creerKeeperAgentVault\(\{ cle: process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY, [^\n]*\n[^\n]*exclusif: verrouCleKeeper, strategie: strategiesAgentVault \? \(a\) => strategiesAgentVault\.pourKeeper\(a\) : null \}\) : null;/.test(srv));
 t('(1) server: the /api/agent-vault/ routes exist only with the factory (otherwise the request falls through as before)', /if \(AGENT_VAULT_FACTORY && chemin\.startsWith\('\/api\/agent-vault\/'\)\) \{/.test(srv));
 t('(1) server: /sante shows the keeper only when it exists', /\.\.\.\(keeperAgentVault \? \{ agentVaultKeeper: keeperAgentVault\.etat\(\) \} : \{\}\)/.test(srv));
 t('(1) server: the page\'s new files are served (a 404 would only keep the vault mode off)', ["'agent-vault.js', 'agent-vault-deploiement.js', 'agent-vault-page.js'"].every((x) => srv.includes(x)));
@@ -409,9 +409,9 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   /* the stop-loss and the pace come from the page's ONE grid (agent-vault.js capsFromPanel, pure) */
   const champ = (id) => Number((new RegExp('<input type="number" id="' + id + '"[^>]*value="([^"]*)"').exec(html) || [])[1]);
   const defaut = V.capsFromPanel({ budget: champ('budget'), perTrade: champ('cap'), tradesPerDay: champ('day'), volume24h: champ('vol'), stopLossPct: champ('loss'), paceMin: champ('pace'), slippagePct: champ('vcSlip'), reverseDelay: champ('vcInverse'), refUsdc: BigInt(champ('budget')) * 1000000n });
-  t('(7) the page\'s own default fields give a vault that STARTS at the conservative pace: 3600 s between trades, 21600 s between a buy and a sell, at most 24 trades a day, not a fast pace, a stop-loss within 20 %',
-    defaut.caps.cooldown === 3600 && defaut.caps.reverseDelay === 21600 && defaut.caps.tradesPerDay <= V.CADENCE_DEFAULT.tradesPerDay && defaut.fast === false && defaut.caps.stopLossBps <= V.LIMITS.MAX_STOP_LOSS_BPS && defaut.said.length === 0
-    && /id="pace" min="1" max="60" step="1" value="60"/.test(html) && /id="vcInverse" min="60" max="604800" step="1" value="21600"/.test(html)
+  t('(7) the page\'s own default fields give a vault that STARTS at the conservative pace: 3600 s between trades, at most 24 trades a day, not a fast pace, a stop-loss within 20 % — and (2026-11-23, Buy and hold) 300 s between a buy and a sell',
+    defaut.caps.cooldown === 3600 && defaut.caps.reverseDelay === V.HOLD_CADENCE.reverseDelay && V.HOLD_CADENCE.reverseDelay === 300 && defaut.caps.tradesPerDay <= V.CADENCE_DEFAULT.tradesPerDay && defaut.fast === false && defaut.caps.stopLossBps <= V.LIMITS.MAX_STOP_LOSS_BPS && defaut.said.length === 0
+    && /id="pace" min="1" max="60" step="1" value="60"/.test(html) && /id="vcInverse" min="60" max="604800" step="1" value="300"/.test(html)
     && V.CADENCE_DEFAULT.cooldown === 3600 && V.CADENCE_DEFAULT.reverseDelay === 21600 && V.CADENCE_DEFAULT.tradesPerDay === 24, JSON.stringify(defaut.caps, (k, v) => (typeof v === 'bigint' ? String(v) : v)));
   {
     const P = (x = {}) => V.capsFromPanel({ budget: 10, perTrade: 3, tradesPerDay: 200, volume24h: 20, stopLossPct: 30, paceMin: 5, slippagePct: 1, reverseDelay: 21600, refUsdc: 10000000n, ...x });
@@ -529,7 +529,8 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
    *   (budget, cap, day, vol, loss, pace), read as typed. The cases below were written for a stop of 10 %: they say so in the grid
    *   (loss = 10), as an owner would. `risque`: the page's ONE risk box, ticked for the 24/7 sentence. `surEnvoi`: what the chain
    *   becomes after a transaction is mined (the next read of the vault answers `etat.lu`). */
-  async function page(lu, { champs = { loss: 10 }, risque = false, surEnvoi = null } = {}) {
+  /* 2026-11-23: the stop must be 3 points over the sell-loss: a 10 % stop goes with a 7 % sell-loss here (the 11b pages use an 11 % stop and the panel's 8 %) */
+  async function page(lu, { champs = { loss: 10, sellLoss: 7 }, risque = false, surEnvoi = null } = {}) {
     const etat = { lu, risque }; let peintsPage = 0;
     const els = new Map();
     const $ = (id) => { if (!els.has(id)) els.set(id, { id, value: '', textContent: '', hidden: false, disabled: false, checked: false, l: {}, onclick: null, addEventListener(ty, f) { (this.l[ty] = this.l[ty] || []).push(f); }, append() {} }); return els.get(id); };
@@ -537,11 +538,16 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     for (const m of html.matchAll(/<(?:p|div)[^>]*id="(\w+)"[^>]*\shidden>/g)) $(m[1]).hidden = true;
     for (const [k, v] of Object.entries(champs)) $(k).value = String(v);
     const envois = [];
-    const eth = { request: async ({ method, params }) => { if (method === 'eth_chainId') return '0x2105'; if (method === 'eth_sendTransaction') { envois.push(params[0]); if (surEnvoi) surEnvoi(params[0], etat, envois.length); return '0x' + 'ab'.repeat(32); } if (method === 'eth_getTransactionReceipt') return { status: '0x1' }; throw new Error('unexpected ' + method); } };
+    /* 2026-11-23: the owner's wallet also signs the sell rules (personal_sign: a message, NOT a transaction — never in `envois`), and the
+     *   page posts them to /api/agent-vault/strategy; `ordre` records both kinds of request in the order they came */
+    const signes = [], ordre = [];
+    const eth = { request: async ({ method, params }) => { if (method === 'eth_chainId') return '0x2105'; if (method === 'personal_sign') { signes.push(params); ordre.push('sign'); return '0x' + '11'.repeat(64) + '1b'; } if (method === 'eth_sendTransaction') { envois.push(params[0]); ordre.push(params[0].data.slice(0, 10)); if (surEnvoi) surEnvoi(params[0], etat, envois.length); return '0x' + 'ab'.repeat(32); } if (method === 'eth_getTransactionReceipt') return { status: '0x1' }; throw new Error('unexpected ' + method); } };
     const avant = { doc: globalThis.document, fetch: globalThis.fetch, si: globalThis.setInterval };
     globalThis.document = { createElement: () => ({ textContent: '', className: '', append() {} }), visibilityState: 'visible' };
     globalThis.setInterval = () => 0;
-    globalThis.fetch = async (u) => ({ json: async () => (String(u).startsWith('/api/agent-vault/read') ? etat.lu : String(u).startsWith('/api/agent-vault/status') ? { ok: true, keeper: { etat: 'ON', gasBas: false } }
+    globalThis.fetch = async (u, o) => ({ json: async () => (String(u) === '/api/agent-vault/strategy' && o && o.method === 'POST' ? (() => { const b = JSON.parse(o.body); const x = V.parseStrategyMessage(b.message); etat.regle = { ...x, message: b.message, signature: b.signature }; ordre.push('post'); return { ok: true, rules: etat.regle }; })()
+      : String(u).startsWith('/api/agent-vault/strategy?vault=') ? { ok: true, rules: etat.regle || null }
+      : String(u).startsWith('/api/agent-vault/read') ? etat.lu : String(u).startsWith('/api/agent-vault/status') ? { ok: true, keeper: { etat: 'ON', gasBas: false } }
       : String(u).startsWith('/api/actions/reference/') ? { reference: { etat: 'LU', prixUsd: 345.30, fraicheur: 'A_JOUR' } } : { ok: false }) });
     const v = monterVault({ $, stock: STOCK, sym: 'AAPLc', pool: POOL, tickSpacing: TS, factory: F, keeperAttendu: MOI, eth: () => eth, connecter: async () => {}, compte: () => USER, note: () => {},
       risque: () => etat.risque, repeindre: () => { peintsPage++; } });
@@ -553,7 +559,7 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     /* the page's ONE "Start trading" in 24/7 mode: off when the vault says so (etat().autoOff), else the vault's own chain */
     const demarrer = async () => { if (v.etat().autoOff) return false; await v.lancer(); return true; };
     const fin = () => { globalThis.document = avant.doc; globalThis.fetch = avant.fetch; globalThis.setInterval = avant.si; };
-    return { $, envois, saisir, cocher, clic, demarrer, fin, etat, v, peints: () => peintsPage, relire: () => v.lire() };
+    return { $, envois, signes, ordre, saisir, cocher, clic, demarrer, fin, etat, v, peints: () => peintsPage, relire: () => v.lire() };
   }
   const capsDe = (data, depuis) => { const x = data.slice(depuis); return [0, 1, 2, 3, 4, 5, 6].map((k) => BigInt('0x' + x.slice(64 * k, 64 * (k + 1)))); };
   const aucun = { ok: true, ...brut({ code: '0x' }), ownerUsdc: '0x' + w(1000e6), allowance: '0x' + w(0), logs: [], indexAjour: true, ...poolBrut };
@@ -563,9 +569,9 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
       P.$('vCreer').disabled === false && P.$('vCadencePourquoi').hidden === true && /^Up to 4 trades a day\. Your loss limit does not change/.test(P.$('vCadence').textContent) && /Computed with the pool fee read now \(0\.05 %\)\.$/.test(P.$('vCadence').textContent), P.$('vCadence').textContent + ' | ' + P.$('vCadencePourquoi').textContent);
     await P.clic('vCreer');
     const d = P.envois.length === 1 ? P.envois[0].data : '', c = d ? capsDe(d, 10 + 128) : [];
-    t('(10) R7-1 page: the Create it offers to the wallet is create() of round 7 to the factory, with cooldown 3600 s and reversal 21600 s — NOT the contract\'s 60 s floor — and 4 trades a day',
-      P.envois.length === 1 && P.envois[0].to === F && d.startsWith('0xe689b05c') && d.length === 10 + 64 * 9 && c[5] === 3600n && c[6] === 21600n && c[2] === 4n && c[0] === 5000000n && c[1] === 20000000n && c[3] === 1000n && c[4] === 100n
-      && d === V.calldata.create(STOCK, TS, { perTradeUsdc: 5000000n, volume24hUsdc: 20000000n, tradesPerDay: 4, stopLossBps: 1000, slippageBps: 100, cooldown: 3600, reverseDelay: 21600 }), d.slice(0, 10) + ' ' + c.join(','));
+    t('(10) R7-1 page: the Create it offers to the wallet is create() of round 7 to the factory, with cooldown 3600 s — NOT the contract\'s 60 s floor — Buy and hold\'s 300 s reversal, and 4 trades a day',
+      P.envois.length === 1 && P.envois[0].to === F && d.startsWith('0xe689b05c') && d.length === 10 + 64 * 9 && c[5] === 3600n && c[6] === 300n && c[2] === 4n && c[0] === 5000000n && c[1] === 20000000n && c[3] === 1000n && c[4] === 100n
+      && d === V.calldata.create(STOCK, TS, { perTradeUsdc: 5000000n, volume24hUsdc: 20000000n, tradesPerDay: 4, stopLossBps: 1000, slippageBps: 100, cooldown: 3600, reverseDelay: 300 }), d.slice(0, 10) + ' ' + c.join(','));
     P.fin();
   }
   {
@@ -587,7 +593,7 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
       P.$('vCreer').disabled === false && P.$('vCadencePourquoi').hidden === true && /^Up to 1440 trades a day\..* no sooner than 60 seconds, and no more than \$1\.16 in any 24 hours\./.test(P.$('vCadence').textContent), P.$('vCadence').textContent);
     await P.clic('vCreer');
     const c = P.envois.length === 1 ? capsDe(P.envois[0].data, 10 + 128) : [];
-    t('(10) P7 page: that explicit fast choice is what is signed (cooldown 60, 1440 a day, volume 10 USDC — the deposit, not the 20 typed)', c[5] === 60n && c[2] === 1440n && c[1] === 10000000n && c[6] === 21600n, c.join(','));
+    t('(10) P7 page: that explicit fast choice is what is signed (cooldown 60, 1440 a day, volume 10 USDC — the deposit, not the 20 typed)', c[5] === 60n && c[2] === 1440n && c[1] === 10000000n && c[6] === 300n, c.join(','));
     P.saisir('cap', 30); P.saisir('vol', 30); P.saisir('budget', 100);
     t('(10) R7-5 page: Max per trade 30 on a pool of depth 297.11 USDC: refused, "lower it to $29.71 or less"; 29: offered', P.$('vCreer').disabled === true && /lower it to \$29\.71 or less/.test(P.$('vCadencePourquoi').textContent)
       && (P.saisir('cap', 29), P.$('vCreer').disabled === false), P.$('vCadencePourquoi').textContent);
@@ -625,6 +631,7 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     t('(10) …and since the grid says something else (4 a day, one trade an hour), the page says the vault KEEPS ITS OWN until Save limits, and what Save limits would write; Start trading on a vault that is trading is off (nothing is re-signed)',
       /The limits above are different \(\$5 a trade, \$20 in 24 hours, 4 trades a day, stop at a loss of 10 %, at least 60 minutes between two trades and 5 minutes between a buy and a sell, 1 % price slippage\): your vault keeps its own until you press Save limits, under More actions\.$/.test(dit)
       && P.$('vLimitesSauver').disabled === false && P.v.etat().autoOff === true && P.v.etat().existe === true && P.v.etat().enCours === true && (await P.demarrer()) === false && P.envois.length === 0, dit);
+    P.saisir('sellLoss', 2);
     P.saisir('loss', 5);
     await P.clic('vLimitesSauver');
     const d = P.envois.length === 1 ? P.envois[0].data : '', c = d ? capsDe(d, 10) : [];
@@ -664,15 +671,15 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   {
     const P = await page(aucun, { champs: { pace: 5, budget: 10, cap: 3, day: 200, vol: 20, loss: 30 }, risque: true });
     const f = (id) => P.$(id).value;
-    t('(11a) the grid is read, never rewritten: the page\'s fields stay as the owner typed them (30 %, 20 USDC, 5 minutes)', f('loss') === '30' && f('vol') === '20' && f('pace') === '5' && f('cap') === '3' && f('day') === '200' && f('budget') === '10' && f('vcInverse') === '21600');
+    t('(11a) the grid is read, never rewritten: the page\'s fields stay as the owner typed them (30 %, 20 USDC, 5 minutes)', f('loss') === '30' && f('vol') === '20' && f('pace') === '5' && f('cap') === '3' && f('day') === '200' && f('budget') === '10' && f('vcInverse') === '300');
     t('(11a) the two contract rules are applied AND said: stop 30 % -> 20 %, a 5-minute pace -> 24 h volume 10 (the deposit), not 20',
       /20 %, the most a vault allows/.test(P.$('vDepuis').textContent) && /24 h volume is \$10, your deposit/.test(P.$('vDepuis').textContent) && P.$('vDepuis').textContent.startsWith(V.COPY.fromAbove) && P.$('vCreer').disabled === false && P.$('vRapideDit').hidden === false, P.$('vDepuis').textContent + ' | ' + P.$('vCadencePourquoi').textContent);
     P.saisir('pace', 30);
     const n0 = P.envois.length; const lance = await P.demarrer();
     const c = P.envois.length === n0 + 1 ? capsDe(P.envois[n0].data, 10 + 128) : [];
-    t('(11a) ONE grid feeds the vault: what Start trading offers to the wallet is create() with the GRID\'s numbers — 3 USDC a trade, 200 a day, the pace just typed (30 min -> 1800 s), stop 20 %, volume 10 — and 21600 s between a buy and a sell',
-      lance === true && c[0] === 3000000n && c[1] === 10000000n && c[2] === 200n && c[3] === 2000n && c[4] === 100n && c[5] === 1800n && c[6] === 21600n
-      && P.envois[n0].data === V.calldata.create(STOCK, TS, V.capsFromPanel({ budget: 10, perTrade: 3, tradesPerDay: 200, volume24h: 20, stopLossPct: 30, paceMin: 30, slippagePct: 1, reverseDelay: 21600, refUsdc: 10000000n }).caps), c.join(','));
+    t('(11a) ONE grid feeds the vault: what Start trading offers to the wallet is create() with the GRID\'s numbers — 3 USDC a trade, 200 a day, the pace just typed (30 min -> 1800 s), stop 20 %, volume 10 — and 300 s between a buy and a sell',
+      lance === true && c[0] === 3000000n && c[1] === 10000000n && c[2] === 200n && c[3] === 2000n && c[4] === 100n && c[5] === 1800n && c[6] === 300n
+      && P.envois[n0].data === V.calldata.create(STOCK, TS, V.capsFromPanel({ budget: 10, perTrade: 3, tradesPerDay: 200, volume24h: 20, stopLossPct: 30, paceMin: 30, slippagePct: 1, reverseDelay: 300, refUsdc: 10000000n }).caps), c.join(','));
     t('(11b) Start trading on no vault: ONE transaction (create, to the factory); the vault is not read back as created here, so the chain STOPS with why and sends nothing more (no deposit, no start)',
       P.envois.length === n0 + 1 && P.envois[n0].to === F && P.envois[n0].data.startsWith('0xe689b05c') && /^Not done: the vault was not read after its creation/.test(P.$('vEtat').textContent), P.$('vEtat').textContent);
     P.fin();
@@ -690,51 +697,63 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     /* the whole chain, on a chain that answers: after create the vault exists, empty and idle; after the deposit it holds the budget */
     const VU = V.create2Address(F, V.saltOf(USER, STOCK), ICH);
     const vide = (x = {}) => ({ ok: true, ...brut(), ownerUsdc: '0x' + w(1000e6), allowance: '0x' + w(0), logs: [], indexAjour: true, ...poolBrut, rootAnchor: '0x' + w(0),
-      state: etatMot({ status: 0, base: 0, usdc: 0, stock: 0, value: 0, anchored: 0, anchor: 0, ...x }) });
+      state: etatMot({ status: 0, base: 0, usdc: 0, stock: 0, value: 0, anchored: 0, anchor: 0, stop: 1100, ...x }) }); /* stop 11 %: 3 points over the 8 % sell-loss */
     const selDe = (e) => e.data.slice(0, 10);
     const suite = (apresCreation, apresDepot) => (tx, etat) => { if (tx.to === F) etat.lu = apresCreation; else if (selDe(tx) === V.SEL.deposit) etat.lu = apresDepot; };
-    const P = await page(aucun, { risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, base: 0 })) });
+    const P = await page(aucun, { champs: { loss: 11 }, risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, base: 0 })) });
     const fait = await P.demarrer();
     const e = P.envois;
     t('(11b) Start trading, whole chain: FOUR transactions in order — create (factory), USDC approval of exactly the budget (to USDC, for the vault), deposit of the budget (vault), start (vault) — each one a separate request to the owner\'s wallet',
       fait === true && e.length === 4 && e[0].to === F && selDe(e[0]) === V.SEL.create && e[1].to === V.USDC_VAULT && e[1].data === V.calldata.approve(VU, 10000000n) && e[2].to === VU && e[2].data === V.calldata.deposit(10000000n)
       && e[3].to === VU && e[3].data === V.calldata.start() && e.every((x) => x.from === USER && x.value === '0x0'), e.map((x) => x.to.slice(0, 8) + ':' + selDe(x)).join(' '));
+    /* 2026-11-23: Buy and hold's sell rules are signed ONCE, right before the start (a message, not a transaction), posted, then the start */
+    const sx = P.signes.length === 1 ? V.parseStrategyMessage(new TextDecoder().decode(Uint8Array.from(P.signes[0][0].slice(2).match(/../g).map((h) => parseInt(h, 16))))) : null;
+    t('(11b) the owner\'s wallet signs the sell rules ONCE, right before start (sign, post, then start): the vault, Buy and hold, the panel\'s 8 % / 9 %, signed by the owner\'s account',
+      !!sx && sx.vault === VU && sx.strategy === 'hold' && sx.sellLossPct === 8 && sx.takeProfitPct === 9 && P.signes[0][1] === USER && P.ordre.slice(-3).join(',') === 'sign,post,' + V.SEL.start, P.ordre.join(','));
     P.fin();
     /* stops at the deposit: the owner's wallet holds less USDC than the budget */
-    const P2 = await page(aucun, { risque: true, surEnvoi: suite({ ...vide(), ownerUsdc: '0x' + w(3e6) }, vide()) });
+    const P2 = await page(aucun, { champs: { loss: 11 }, risque: true, surEnvoi: suite({ ...vide(), ownerUsdc: '0x' + w(3e6) }, vide()) });
     await P2.demarrer();
     t('(11b) the chain STOPS at the deposit when the owner holds less USDC than the budget: one transaction (create), no approval, no deposit, no start, and the reason stays on the status line',
       P2.envois.length === 1 && P2.envois[0].to === F && /^Not done: your wallet holds less USDC than that/.test(P2.$('vEtat').textContent), P2.$('vEtat').textContent);
     P2.fin();
     /* stops at the start: the pool's 6-hour price is not read after the deposit (the start() guard), then: the outside reference too far (P1) */
-    const P3 = await page(aucun, { risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, longPriced: 0 })) });
+    const P3 = await page(aucun, { champs: { loss: 11 }, risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, longPriced: 0 })) });
     await P3.demarrer();
     t('(11b) the chain STOPS before start when the vault\'s own start check fails (the pool\'s 6-hour price not read): create, approval, deposit — and NO start; the reason is said',
       P3.envois.length === 3 && !P3.envois.some((x) => x.data === V.calldata.start()) && /^Not done: the pool's 6-hour price cannot be read right now/.test(P3.$('vEtat').textContent), P3.$('vEtat').textContent);
     P3.fin();
-    const P4 = await page(aucun, { risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, long: -12481 + 600 })) });
+    const P4 = await page(aucun, { champs: { loss: 11 }, risque: true, surEnvoi: suite(vide(), vide({ usdc: 10e6, long: -12481 + 600 })) });
     await P4.demarrer();
     t('(11b) the chain STOPS before start when the pool\'s price is too far from the outside reference (P1): NO start is offered to the wallet; the reason is said',
       P4.envois.length === 3 && !P4.envois.some((x) => x.data === V.calldata.start()) && /^Not done: the pool's price .* away from the outside reference/.test(P4.$('vEtat').textContent), P4.$('vEtat').textContent);
     P4.fin();
     /* stops at the creation: after create(), the address answers a vault that is NOT the factory's (P4) */
-    const P5 = await page(aucun, { risque: true, surEnvoi: suite({ ...vide(), ...brut({ FACTORY: '0x' + wa(adr(0xbad)) }) }, vide()) });
+    const P5 = await page(aucun, { champs: { loss: 11 }, risque: true, surEnvoi: suite({ ...vide(), ...brut({ FACTORY: '0x' + wa(adr(0xbad)) }) }, vide()) });
     await P5.demarrer();
     t('(11b) the chain STOPS after the creation when the vault read back is not accepted (P4: not made by the app\'s factory): no USDC approval, no deposit — nothing more is sent',
       P5.envois.length === 1 && /^Not done: the vault was not read after its creation/.test(P5.$('vEtat').textContent) && P5.v.etat().autoOff === true, P5.$('vEtat').textContent);
     P5.fin();
     /* a vault that exists, funded and idle: Start trading signs the start alone — with ITS OWN limits (nothing is re-created, nothing deposited) */
-    const P6 = await page(vide({ usdc: 10e6 }), { risque: true });
+    const P6 = await page(vide({ usdc: 10e6 }), { champs: { loss: 11 }, risque: true });
     await P6.demarrer();
     t('(11b) on a vault that exists, is funded and is not trading, Start trading signs ONE transaction: start (no second create, no second deposit)', P6.envois.length === 1 && P6.envois[0].to === VU && P6.envois[0].data === V.calldata.start());
+    /* 2026-11-23 (Claude's review): the panel says how long selling everything takes, and the stop must be 3 points over the sell-loss */
+    t('(11b) the panel says the full exit time at the VAULT\'s own limits ($5 parts of $10, one an hour: 3 sales, about 2 h; its 21600 s: 6 h after the last buy), and no stop warning at an 11 % stop',
+      P6.$('vSortie').textContent === 'A full exit takes about 120 min: 3 sales, one every 60 min. The first sale can come 6 h after the last buy.', P6.$('vSortie').textContent);
+    const P7 = await page(vide({ usdc: 10e6, stop: 1000 }), { champs: { loss: 11 }, risque: true });
+    await P7.demarrer();
+    t('(11b) a vault whose stop (10 %) is not 3 points over the 8 % sell-loss: NO signature, NO start, and the panel says why (raise the stop to 11 % or more)',
+      P7.envois.length === 0 && P7.signes.length === 0 && /at least 3 points above the sell-loss/.test(P7.$('vEtat').textContent) && /at least 3 points above the sell-loss/.test(P7.$('vSortie').textContent), P7.$('vEtat').textContent + ' | ' + P7.$('vSortie').textContent);
+    P7.fin();
     P6.fin();
   }
   t('(11) the deposit runs only on a vault accepted by P4 and read (never USDC to the predicted address before its code exists)', /if \(!\(st\.p4 && st\.p4\.ok && st\.s\)\) throw new Error\('your vault is not read yet: nothing sent'\);/.test(pgCode));
-  t('(11) the chain is the SAME checks as before the one panel, in the same order: P4 read back after create, P4 before the deposit, checkStart then P1 before start', (() => {
+  t('(11) the chain is the SAME checks as before the one panel, in the same order: P4 read back after create, P4 before the deposit, checkStart then P1 before start, then (2026-11-23) the signed sell rules right before start', (() => {
     const a = pgCode.indexOf('const lancer = () => action(async () => {'), b = pgCode.indexOf("$('vLimitesSauver').onclick"), c = pgCode.slice(a, b);
     const ordre = ["if (!risque()) throw", "if (st.p4 && st.p4.none) { await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault'); await lire(); }", "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation",
-      'if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }', "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after the deposit", 'if (st.s.status === 1) return;',
-      'const g = checkStart(st.s, st.root);', 'if (!g.ok) throw new Error(g.why);', 'if (!(st.p1 && st.p1.ok)) throw new Error(', "await signer(st.p4.vault, calldata.start(), 'Start');"].map((x) => c.indexOf(x));
+      'if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }', "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after the deposit", 'if (st.s.status === 1) { await signerRegle({ siChange: true }); return; }',
+      'const g = checkStart(st.s, st.root);', 'if (!g.ok) throw new Error(g.why);', 'if (!(st.p1 && st.p1.ok)) throw new Error(', 'await signerRegle({ siChange: true });\n    await signer(st.p4.vault, calldata.start(), \'Start\');'].map((x) => c.indexOf(x));
     return a > 0 && b > a && ordre.every((v, i) => v >= 0 && (i === 0 || v > ordre[i - 1])); })());
   t('(10) R7-1 page source: no caps are ever built from LIMITS.MIN_COOLDOWN / MIN_REVERSE_DELAY (page and capsFromPanel), and the pace is read from the fields as typed', !/LIMITS\.MIN_(COOLDOWN|REVERSE_DELAY)/.test(pgCode)
     && /paceMin: champ\('pace'\),\s*slippagePct: champ\('vcSlip'\), reverseDelay: champ\('vcInverse'\)/.test(pgCode) && (() => { const s = lire('agent-vault.js'); const x = s.slice(s.indexOf('export function capsFromPanel('), s.indexOf('/** the seven limits in plain words')); return x.length > 200 && !/LIMITS\.MIN_|Math\.max\(/.test(x) && /const cooldown = Number\.isFinite\(p\) \? Math\.round\(p\) \* 60 : NaN;/.test(x); })()

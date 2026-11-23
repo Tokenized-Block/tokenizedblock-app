@@ -5,7 +5,7 @@
  *   that ABI by test-agent-vault-20261122.mjs.
  * No DOM, no network, no key: callers read the chain and hand the raw answers in. */
 import { selecteur, topic, keccak256, keccak256Hex } from './keccak.js';
-import { ordreAgent } from './agent-bloc.js';
+import { ordreAgent, ordreGarde } from './agent-bloc.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const bas = (x) => String(x == null ? '' : x).toLowerCase();
@@ -468,6 +468,123 @@ export function brainFromInput(x) {
   });
 }
 
+/* ── 2026-11-23 (Phil): BUY AND HOLD on a vault, 24/7. The owner's sell rules are OFF-CHAIN but SIGNED by the vault's OWNER (an
+ *   EIP-191 personal message the page asks the wallet for: it moves no money and cannot be replayed as a transaction). The server keeps
+ *   the last one (agent-vault-strategie.js) and its 24/7 decider then runs holdFromInput instead of the brain. No signed rules = the
+ *   vault keeps the brain (brainFromInput), as before. The vault CONTRACT is unchanged: every order still goes through its trade() and
+ *   its own caps. 8 % and 9 % are STARTING VALUES, not proven to win: no study measured them.
+ *   2026-11-23 (Claude's review): take-profit 9 % by default (the contract refuses any trade once its TWAP is ~10.5 % from the anchor,
+ *   so +15 % could never be sold); the vault's stop must be at least 3 points above the sell-loss (an exit in parts must end before the
+ *   stop halts the vault); a sell refused by PerTradeCap is retried with a smaller part (holdInput `shrink`), then halted with why. ── */
+export const STRATEGY_HEAD = 'TokenizedBlock 24/7 sell rules v1 (Base 8453)';
+export const STRATEGY_BOUNDS = Object.freeze({ sellLossMin: 1, sellLossMax: 9.5, takeProfitMin: 1, takeProfitMax: 9.5, maxAgeMs: 600000, futureMs: 60000, stopGapPts: 3, shrinkMax: 8 });
+/* 9.5 % at most, both ways (Claude's review, AgentVault.sol l.598-606): the vault refuses any trade once its 30-minute or 6-hour price is
+ *   more than 1000 ticks (~10.5 %) from the anchor set at start(); a sale beyond ~9.5 % from the price paid could be refused. The part is
+ *   halved on PerTradeCap / PoolShareCap down to the contract's $1 minimum (DustTrade), at most shrinkMax times (1/256). */
+export const STRATEGY_DEFAULTS = Object.freeze({ sellLossPct: 8, takeProfitPct: 9 });
+/* Buy and hold's own wait between a buy and a sell (the contract's floor is 60 s): it never trades back and forth, so the 6 h of the
+ *   earlier rule would only hold a sale back (the first sell-loss sale could not come within 6 h of the last buy) */
+export const HOLD_CADENCE = Object.freeze({ reverseDelay: 300 });
+/** the time to sell EVERYTHING once a sale starts: parts of at most perTrade x 0.98 (tradeArgs), one per cooldown; the first part waits
+ *  reverseDelay after the last buy. -> { parts, seconds, text } (null when a figure is missing) */
+export function holdExitTime({ valueUsdc, perTradeUsdc, cooldown, reverseDelay }) {
+  const v = Number(valueUsdc), p = Number(perTradeUsdc) * 0.98, c = Number(cooldown), r = Number(reverseDelay);
+  if (!(v > 0) || !(p > 0) || !(c > 0) || !(r >= 0)) return null;
+  const parts = Math.max(1, Math.ceil(v / p - 1e-9)), seconds = (parts - 1) * c;
+  const d = (s) => (s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min' : (Math.round(s / 360) / 10) + ' h');
+  const mn = Math.round(seconds / 60);
+  return { parts, seconds, text: (parts === 1 ? 'A full exit takes one sale.' : 'A full exit takes about ' + mn + ' min: ' + parts + ' sales, one every ' + d(c) + '.') + ' The first sale can come ' + d(r) + ' after the last buy.' };
+}
+const PCT_TXT = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?$/;
+const pctTxt = (x) => String(Math.round(Number(x) * 100) / 100);
+/** the exact text the owner's wallet signs (plain, readable by a human). Throws on a field it cannot write. */
+export function strategyMessage({ vault, strategy, sellLossPct = null, takeProfitPct = null, at }) {
+  const v = bas(vault);
+  if (!ADR.test(v)) throw new Error('rules: bad vault address');
+  if (strategy !== 'hold' && strategy !== 'active') throw new Error('rules: strategy is hold or active');
+  if (!Number.isSafeInteger(at) || at <= 0) throw new Error('rules: at is a time in milliseconds');
+  const p = (x) => {
+    if (x === null || x === undefined) return 'none';
+    if (!Number.isFinite(Number(x)) || !PCT_TXT.test(pctTxt(x))) throw new Error('rules: a percentage is a number');
+    return pctTxt(x) + ' %';
+  };
+  return [STRATEGY_HEAD, 'Vault: ' + v, 'Chain: 8453', 'Strategy: ' + (strategy === 'hold' ? 'buy and hold' : 'active'),
+    'Sell at a loss of: ' + p(sellLossPct), 'Take-profit: ' + p(takeProfitPct), 'Signed at: ' + at + ' (' + new Date(at).toISOString() + ')',
+    'This signature moves no money: it only tells our server when to sell for this vault.'].join('\n');
+}
+/** the fields of a signed text, or null. STRICT: the text must be EXACTLY what strategyMessage writes for them (no extra line, no
+ *  other spacing), so what the owner read is what the server stores. */
+export function parseStrategyMessage(text) {
+  if (typeof text !== 'string' || text.length > 1000) return null;
+  const l = text.split('\n');
+  if (l.length !== 8 || l[0] !== STRATEGY_HEAD) return null;
+  const m = (i, re) => { const x = re.exec(l[i]); return x ? x[1] : null; };
+  const vault = m(1, /^Vault: (0x[0-9a-f]{40})$/), chain = m(2, /^Chain: ([0-9]+)$/), strat = m(3, /^Strategy: (buy and hold|active)$/);
+  const sl = m(4, /^Sell at a loss of: (none|[0-9.]+ %)$/), tp = m(5, /^Take-profit: (none|[0-9.]+ %)$/), at = m(6, /^Signed at: ([0-9]{1,16}) \(/);
+  if (!vault || chain !== '8453' || !strat || !sl || !tp || !at) return null;
+  const num = (s) => (s === 'none' ? null : Number(s.slice(0, -2)));
+  const x = { vault, strategy: strat === 'buy and hold' ? 'hold' : 'active', sellLossPct: num(sl), takeProfitPct: num(tp), at: Number(at) };
+  if ((x.sellLossPct !== null && !Number.isFinite(x.sellLossPct)) || (x.takeProfitPct !== null && !Number.isFinite(x.takeProfitPct))) return null;
+  let again = null; try { again = strategyMessage(x); } catch (_) { again = null; }
+  return again === text ? x : null;
+}
+/** are these rules acceptable for a vault whose stop is stopLossBps? The stop must be at least STRATEGY_BOUNDS.stopGapPts (3) points
+ *  above the sell-loss, so a sale in parts ends before the vault's own stop (which only halts). -> { ok, why } */
+export function checkStrategy({ strategy, sellLossPct = null, takeProfitPct = null }, stopLossBps) {
+  const B = STRATEGY_BOUNDS;
+  if (strategy === 'active') return sellLossPct === null && takeProfitPct === null ? { ok: true, why: null } : { ok: false, why: 'the earlier rule takes no sell-loss or take-profit' };
+  if (strategy !== 'hold') return { ok: false, why: 'unknown strategy' };
+  const sl = Number(sellLossPct);
+  if (sellLossPct === null || !Number.isFinite(sl) || sl < B.sellLossMin || sl > B.sellLossMax) return { ok: false, why: 'the sell-loss must be between ' + B.sellLossMin + ' and ' + B.sellLossMax + ' %' };
+  const stop = Number(stopLossBps);
+  if (!Number.isInteger(stop) || stop <= 0) return { ok: false, why: 'the vault\'s stop was not read' };
+  if (!(Math.round(sl * 100) + B.stopGapPts * 100 <= stop)) return { ok: false, why: 'your stop (' + stop / 100 + ' %) must be at least ' + B.stopGapPts + ' points above the sell-loss (' + sl + ' %), so the sale ends before the stop: raise the stop to ' + (Math.round(sl * 100) / 100 + B.stopGapPts) + ' % or more, or lower the sell-loss' };
+  if (takeProfitPct !== null) {
+    const tp = Number(takeProfitPct);
+    if (!Number.isFinite(tp) || tp < B.takeProfitMin || tp > B.takeProfitMax) return { ok: false, why: 'the take-profit must be between ' + B.takeProfitMin + ' and ' + B.takeProfitMax + ' %, or empty' };
+  }
+  return { ok: true, why: null };
+}
+/** a hold decision input (version 2): the version-1 fields, plus the signed rules it used and whether it already sold since the last Start */
+export const isHoldInput = (x) => !!x && x.v === 2 && x.strategy === 'hold';
+export function holdInput({ rule, sold, shrink = 0, ...rest }) {
+  const tp = rule.takeProfitPct === null || rule.takeProfitPct === undefined ? null : pctTxt(rule.takeProfitPct);
+  const k = Math.max(0, Math.min(STRATEGY_BOUNDS.shrinkMax, Math.floor(Number(shrink)) || 0));
+  return { ...decisionInput(rest), v: 2, strategy: 'hold', sellLossPct: pctTxt(rule.sellLossPct), takeProfitPct: tp, ruleAt: Number(rule.at), sold: !!sold, shrink: k };
+}
+/** did the vault sell anything since its last Started event? (the vault's own events: a new Start is a new run) */
+export function soldSinceStart(session) {
+  if (!session) return false;
+  const s = session.lastStart, k = (e) => Number(e.blockNumber) * 1e6 + Number(e.logIndex);
+  return (session.trades || []).some((t) => !t.buy && (!s || k(t) > k(s)));
+}
+/**
+ * Buy and hold on a vault (pure, replayable): agent-bloc.js ordreGarde on the vault's ONE stock, plus one rule of the vault: once it sold
+ *   since the last Start, it goes on selling what is left (the per-trade cap may split the exit) and never buys again until a new Start.
+ *   -> ordreGarde's answer, plus `fini` (true: sold out after a sale, nothing more to do until a new Start).
+ */
+export function holdFromInput(x) {
+  const today = new Date(x.now * 1000).toISOString().slice(0, 10), maintenant = x.now * 1000;
+  const heldRaw = BigInt(x.held), tient = heldRaw >= LIMITS.STOCK_DUST;
+  const qte = Number(heldRaw) / 10 ** DEC_STOCK, cost = Number(BigInt(x.cost)) / 1e6, prix = Number(x.row.prix);
+  if (x.sold && tient) {
+    return { ordre: { side: 'sell', token: x.stock, qte }, decision: { action: 'sell', cible: x.stock, qte, raison: 'finishes its sale' }, fini: false,
+      pourquoi: 'finishes selling what it holds after its sell order: back to USDC, it does not buy again until you press Start' };
+  }
+  /* the stop may have been lowered after the rules were signed: the sell-loss used stays 3 points under it (never under 1 %) */
+  const stopPct = x.caps.stopLossBps / 100, slSigne = Number(x.sellLossPct);
+  const slEff = slSigne + STRATEGY_BOUNDS.stopGapPts <= stopPct + 1e-9 ? slSigne : Math.max(STRATEGY_BOUNDS.sellLossMin, Math.round((stopPct - STRATEGY_BOUNDS.stopGapPts) * 100) / 100);
+  const r = ordreGarde({
+    cibles: [x.stock], stocks: new Set(x.achetable ? [x.stock] : []), tenues: tient ? { [x.stock]: qte } : {}, couts: tient && cost > 0 ? { [x.stock]: cost } : {},
+    prix: { [x.stock]: prix }, usdc: Number(BigInt(x.usdc)) / 1e6,
+    jour: { day: today, today: x.tradesToday, volumes: [{ t: maintenant - 1, usdc: Number(BigInt(x.volume24h)) / 1e6 }] }, maintenant, today,
+    caps: { parTrade: Number(BigInt(x.caps.perTradeUsdc)) / 1e6, volume24h: Number(BigInt(x.caps.volume24hUsdc)) / 1e6, tradesParJour: x.caps.tradesPerDay, stopPertePct: x.caps.stopLossBps / 100,
+      sellLossPct: slEff, gainPct: x.takeProfitPct === null ? null : Number(x.takeProfitPct) },
+    base: Number(BigInt(x.base)) / 1e6, valeur: x.value === null ? NaN : Number(BigInt(x.value)) / 1e6, finis: x.sold ? [x.stock] : [], sortie: null, noms: {},
+  });
+  return { ...r, fini: (!!x.sold && !tient) || r.stop === true };
+}
+
 /**
  * The order the brain gave, turned into trade() arguments, or null with why. keeperMinOut comes from the server's price minus the vault's
  *   own slippage and 1 % more (the contract takes the MAX of it and its own TWAP floor: it can only make the trade stricter).
@@ -489,6 +606,9 @@ export function tradeArgs(r, x, { nowSec, deadlineS = 300 } = {}) {
   if (amountIn > held) amountIn = held;
   const capRaw = BigInt(Math.floor(Number(BigInt(x.caps.perTradeUsdc)) / 1e6 / prix * 0.98 * 10 ** DEC_STOCK));
   if (amountIn > capRaw) amountIn = capRaw;
+  /* a hold sell refused by the vault's PerTradeCap is asked again with a part halved `shrink` times (recorded in the input: replayable) */
+  const k = isHoldInput(x) ? Math.max(0, Math.min(STRATEGY_BOUNDS.shrinkMax, Math.floor(Number(x.shrink)) || 0)) : 0;
+  if (k > 0 && amountIn > (capRaw >> BigInt(k))) amountIn = capRaw >> BigInt(k);
   const usdVal = Number(amountIn) / 10 ** DEC_STOCK * prix;
   if (!(amountIn > 0n) || usdVal < 1) return { args: null, why: 'sell under 1 USDC: skipped' };
   const out = Math.floor(usdVal * (1 - slip) * 1e6);
@@ -500,7 +620,8 @@ export function tradeArgs(r, x, { nowSec, deadlineS = 300 } = {}) {
 export function verifyTrade(trade, record) {
   if (!record || !record.input) return { verdict: 'UNCHECKED', why: 'the decision record was not kept (server restarted, or older than its memory)' };
   if (decisionHash(record.input) !== bas(trade.decisionHash)) return { verdict: 'MISMATCH', why: 'the record does not hash to the trade\'s decision hash' };
-  const r = brainFromInput(record.input);
+  /* 2026-11-23: a hold decision (version 2) is replayed with the hold rule it recorded; every other record with the brain, as before */
+  const r = isHoldInput(record.input) ? holdFromInput(record.input) : brainFromInput(record.input);
   const { args } = tradeArgs(r, record.input, { nowSec: record.input.now });
   if (!args) return { verdict: 'MISMATCH', why: 'its brain ordered nothing at that time' };
   if (args.buy !== trade.buy || args.amountIn !== trade.amountIn) return { verdict: 'MISMATCH', why: 'its brain ordered another trade at that time' };
@@ -544,4 +665,14 @@ export const COPY = Object.freeze({
   /* REVIEW6 R6-1, repeated next to the withdraw buttons (Phil 2026-11-22): a partial priced withdraw cuts base; withdrawAll sets base to 0 */
   withdrawNote: 'Withdraw USDC or Withdraw stock takes the value you withdraw off your loss limit. If part of it was sent straight to the vault address instead of with Deposit, withdrawing it weakens your stop-loss. Withdraw all empties the vault, so it does not.',
   server: 'Our server picks when and how much to trade, within your limits. Pause stops it at once; Withdraw all brings everything back to your wallet.',
+  /* 2026-11-23 (Phil): 24/7 is Buy and hold only; the sell rules the owner's wallet signed, read back from the server */
+  holdRules: 'Running 24/7 with Buy and hold: it buys your budget once, then sells everything at -{loss} % (your sell-loss){gain} from the price it paid, and does not buy again until you press Start. Signed by your wallet on {when}.',
+  holdGain: ' or +{gain} % (your take-profit)',
+  holdUnsigned: 'Your wallet has not signed sell rules for this vault yet. Until it does, our server keeps the earlier rule for it (it trades on price moves). Press Start trading or Save sell rules: your wallet signs a message, no transaction, no fee.',
+  holdUnread: 'The sell rules saved for this vault could not be read right now.',
+  holdSign: 'Your wallet signs a message with these sell rules (no transaction, no fee). Our server sells only through your vault, within its limits.',
+  holdDefaults: 'Starting values, not proven to win: change them to fit you.',
+  holdStopGap: 'Your stop must be at least 3 points above the sell-loss (8 % needs a stop of 11 % or more), so a sale in parts ends before the stop halts the vault.',
+  holdCapHalt: 'The sale was refused by your vault\'s max per trade or by the pool\'s depth, even in parts down to $1: selling is halted on this state. Raise the max per trade, or take the stock out (Withdraw stock).',
+  holdMax: "At most 9.5 % for each: beyond that, your vault's own price protection blocks the sale (it refuses any trade once the price is about 10 % from where it started).",
 });

@@ -137,15 +137,15 @@ function champVenteAPerte() {
   el.value = String(v.pct);
   /* said when refused, and LEFT in view: the limits are read again right after (rendre), with the corrected figure — the reason must
    *   not vanish with that second read (seen in the browser, 2026-11-23); the next change of the field clears it */
-  if (v.refuse && $('sellLossNote')) say('sellLossNote', 'Refused: the sell-loss must be under your stop (' + $('loss').value + ' %), so the sale comes first. Set back to ' + v.pct + ' %.');
+  if (v.refuse && $('sellLossNote')) say('sellLossNote', 'Refused: the sell-loss must be at most 9.5 % and under your stop (' + $('loss').value + ' %), so the sale comes first. Set back to ' + v.pct + ' %.');
   return v.pct;
 }
 const limitesChamps = () => ({ parTrade: champ('cap', 1, 100), tradesParJour: champ('day', 1, CADENCE.tradesJourMax), volume24h: champ('vol', 1, 1000), stopPertePct: champ('loss', 1, 50),
   pasMin: champ('pace', CADENCE.minMin, CADENCE.maxMin), coutMaxBps: champCout(), gainPct: champGain(), sellLossPct: champVenteAPerte() });
 /* ── HOW it trades (2026-11-23). The strategy that RUNS is the saved one: an agent made before this choice existed has no `strategie` in
- *   its record and stays Active (agent-bloc.js strategieDe); with no agent yet, the panel's choice — Buy and hold unless the owner
- *   picks Active — is what Start will save. ── */
-const strategieChamp = () => ($('stratActive').checked ? 'active' : STRATEGIE_DEFAUT);
+ *   its record and stays Active (agent-bloc.js strategieDe); a NEW agent is Buy and hold. Phil 2026-11-23: "one choice, already
+ *   recommended" — there is no choice on screen any more. ── */
+const strategieChamp = () => STRATEGIE_DEFAUT;
 const strategieCourante = () => (st.s ? strategieDe(st.s) : strategieChamp());
 /* a block's agent on Buy and hold: the stocks its owner ticked (at most GARDE.ciblesMax); none ticked = the cheapest to trade */
 const choixGardeChamps = () => [...$('holdPicks').querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => String(c.value).toLowerCase()).filter((a) => ADDR_RE.test(a)).slice(0, GARDE.ciblesMax);
@@ -271,27 +271,16 @@ function rendre() {
   peindreRegle();
   peindreStrategie();
 }
-/* ── HOW it trades, painted from what RUNS (the saved strategy; no agent yet: the panel's choice). 24/7: the vault's keeper runs the
- *   Active rule (keeper-agentvault.js -> agent-bloc.js ordreAgent) and is not changed here — the panel says so and the choice is greyed. ── */
+/* ── HOW it trades, painted from what RUNS (the saved strategy; no agent yet: Buy and hold). 24/7 (2026-11-23): Buy and hold too — the
+ *   sell-loss and take-profit fields show, the owner's wallet signs them, and stratVault says what the server holds (agent-vault-page.js).
+ *   An agent of this browser saved before Buy and hold existed keeps its earlier rule, and the panel says so (stratAncien). ── */
 function peindreStrategie() {
   if (!$('etapeStrategie')) return;
   const coffre = MODE === 'vault' && !!VAULT, hold = strategieCourante() === 'hold';
-  $('stratHold').checked = hold; $('stratActive').checked = !hold;
-  $('stratHold').disabled = coffre; $('stratActive').disabled = coffre;
-  $('stratVault').hidden = !coffre;
-  $('holdZone').hidden = coffre || !hold;
-  $('holdPicksZone').hidden = MODE_ACTION || !$('holdPicks').children.length;
-}
-/* the owner picked the other strategy: saved at once with the agent (like a limit); its next decision follows. No agent yet: the
- *   panel keeps the choice, and Start saves it. */
-function strategieChangee() {
-  const choix = strategieChamp();
-  if (st.s) {
-    relire(); st.s.strategie = choix;
-    if (sauver()) note(choix === 'hold' ? 'Buy and hold from its next decision on: it buys its budget once, sells at your sell-loss or your take-profit, and does not buy again until you press Start'
-      : 'Active from its next decision on: its brain decides buy / sell / wait');
-  }
-  rendre();
+  $('stratVault').hidden = !coffre; $('vRegleSauver').hidden = !coffre;
+  $('stratAncien').hidden = coffre || hold;
+  $('holdZone').hidden = !coffre && !hold;
+  $('holdPicksZone').hidden = coffre || MODE_ACTION || !$('holdPicks').children.length;
 }
 /* a block's agent on Buy and hold: the stocks the Market can buy now, one tick each (at most GARDE.ciblesMax), with the measured round
  *   trip of the cheaper venue; the owner's saved picks stay listed even when not buyable right now. Text only. */
@@ -1150,11 +1139,8 @@ async function montrerChoix(pourquoi) {
     /* Buy and hold's two sell orders: the saved ones; limits saved before they existed keep the panel's proposals (8 % and 15 %) */
     if (st.s.caps.gainPct !== undefined) { const g = gainPctDe(st.s.caps.gainPct); $('gain').value = g === null ? '' : String(g); }
     $('sellLoss').value = String(venteAPerteDe(st.s.caps.sellLossPct, st.s.caps.stopPertePct).pct); }
-  /* 2026-11-23 — HOW it trades: a saved agent shows ITS strategy (one saved before the choice existed: Active); with no agent yet the
-   *   panel keeps its default, Buy and hold. A block's agent gets the list of stocks it may hold. */
-  if (st.s) { const hold = strategieDe(st.s) === 'hold'; $('stratHold').checked = hold; $('stratActive').checked = !hold; }
+  /* 2026-11-23 — HOW it trades: no choice on screen (peindreStrategie says which rule runs). A block's agent gets the list of stocks it may hold. */
   remplirChoixGarde(achatsLus);
-  for (const id of ['stratHold', 'stratActive']) $(id).addEventListener('change', strategieChangee);
   for (const id of ['gain', 'sellLoss']) $(id).addEventListener('change', () => { say('sellLossNote', ''); cadenceChangee(); });
   if (st.s && st.s.running) note('page reopened: ', { b: 'still trading alone' }, ' with your saved limits. Stop halts it.');
   /* ONE primary button: Start trading runs the whole chain of the chosen mode (lancer). Fund (a top-up to the budget) and Show its key

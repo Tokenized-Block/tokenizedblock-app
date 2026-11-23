@@ -22,7 +22,7 @@
  * Text from the server or a node is never written as HTML. */
 import { COPY, STATUS, MAX_U64, USDC_VAULT, CL_FACTORY_AERODROME, calldata, checkP4, checkP1, checkStart, decodeState, decodeInt, decodeUint,
   rebuildSession, verifyTrade, usdPerStockAtTick, lossThreshold, cadenceP7, cadenceSentence, checkCadence, poolDepthUsdc, anchorAlert,
-  capsFromPanel, capsSentence, sameCaps } from './agent-vault.js';
+  capsFromPanel, capsSentence, sameCaps, strategyMessage, checkStrategy, holdExitTime } from './agent-vault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const usd = (raw) => (Number(BigInt(raw)) / 1e6).toFixed(2);
@@ -47,6 +47,7 @@ export function monterVault(deps) {
   const say = (id, t) => { $(id).textContent = t; };
   say('vIntro', COPY.intro); say('vServeur', COPY.server); say('vPerte', COPY.loss); say('vLimites', COPY.limits); say('vProprio', COPY.ownerOnly); say('vRatchet', COPY.ratchet); say('vRetraitNote', COPY.withdrawNote);
   say('vCadenceDefaut', COPY.cadenceDefault); say('vRapideDit', COPY.fastSaid);
+  if ($('vRegleSigne')) say('vRegleSigne', COPY.holdSign);
   $('vNonCouvert').textContent = '';
   for (const l of COPY.notCovered) { const li = document.createElement('li'); li.textContent = l; $('vNonCouvert').append(li); }
 
@@ -92,7 +93,10 @@ export function monterVault(deps) {
   function cadence() {
     const x = panneau(), c = x.caps, p = poolLu();
     if (!c) return { caps: null, check: { ok: false, why: ['enter a number in every limit'], fast: false }, p7: null, said: [], deposit: x.deposit };
-    const check = checkCadence({ caps: c, baseUsdc: baseRef(), depthUsdc: p.depth, fastAllowed: x.fast });
+    let check = checkCadence({ caps: c, baseUsdc: baseRef(), depthUsdc: p.depth, fastAllowed: x.fast });
+    /* 2026-11-23 (Claude's review): Create and Save limits are refused too while the stop is not 3 points over the sell-loss typed */
+    const g = checkStrategy(regleChamps(), Number(c.stopLossBps));
+    if (!g.ok) check = { ...check, ok: false, why: [...(check.why || []), g.why] };
     let p7 = null;
     try { if (Number.isInteger(c.cooldown) && c.cooldown > 0 && Number.isFinite(c.tradesPerDay) && Number.isFinite(c.slippageBps) && Number.isFinite(c.stopLossBps)) p7 = cadenceP7({ baseUsdc: baseRef(), caps: c, feePpm: p.feePpm }); } catch (_) { p7 = null; }
     return { caps: c, check, p7, said: x.said, deposit: x.deposit };
@@ -145,7 +149,46 @@ export function monterVault(deps) {
     }
     let k = null; try { k = await fetch('/api/agent-vault/status', { cache: 'no-store' }).then((x) => x.json()); } catch (_) { k = null; }
     st.keeper = k && k.ok ? k.keeper : null;
+    await lireRegle();
     rendre();
+  }
+  /* ── 2026-11-23 (Phil): the sell rules (Buy and hold) the owner's wallet signed, as the SERVER holds them (read back, never assumed) ── */
+  async function lireRegle() {
+    st.regle = undefined;
+    if (!(st.p4 && st.p4.ok)) return;
+    let x = null; try { x = await fetch('/api/agent-vault/strategy?vault=' + st.p4.vault, { cache: 'no-store' }).then((y) => y.json()); } catch (_) { x = null; }
+    st.regle = x && x.ok ? (x.rules || null) : undefined;
+  }
+  /* the sell-loss and take-profit fields of the panel, as typed (empty take-profit = none) */
+  function regleChamps() {
+    const t = (id) => ($(id) ? String($(id).value).trim() : '');
+    return { strategy: 'hold', sellLossPct: t('sellLoss') === '' ? null : Number(t('sellLoss')), takeProfitPct: t('gain') === '' ? null : Number(t('gain')) };
+  }
+  const memeRegle = (a, b) => !!a && !!b && a.strategy === b.strategy && Number(a.sellLossPct) === Number(b.sellLossPct) && (a.takeProfitPct === null ? b.takeProfitPct === null : Number(a.takeProfitPct) === Number(b.takeProfitPct));
+  /* the owner's wallet signs the rules (personal_sign: a message, no transaction), the page posts them, and reads them back. `siChange`:
+   *   nothing is asked when the server already holds exactly these rules. Refused by the wallet or the server = nothing more is sent. */
+  async function signerRegle({ siChange = false } = {}) {
+    if (!(st.p4 && st.p4.ok && st.s)) throw new Error('your vault is not read yet: nothing signed');
+    const r = regleChamps();
+    const c = checkStrategy(r, st.s.caps.stopLossBps);
+    if (!c.ok) throw new Error('sell rules not saved: ' + c.why);
+    if (siChange && memeRegle(st.regle, r)) return false;
+    const message = strategyMessage({ vault: st.p4.vault, strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: Date.now() });
+    const hex = '0x' + [...new TextEncoder().encode(message)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const signature = await eth().request({ method: 'personal_sign', params: [hex, compte()] });
+    const x = await fetch('/api/agent-vault/strategy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, signature }) }).then((y) => y.json()).catch(() => null);
+    if (!x || !x.ok) throw new Error('our server did not save the sell rules' + (x && x.why ? ' (' + String(x.why).slice(0, 120) + ')' : '') + ': nothing more was sent');
+    note({ b: 'Sell rules saved' });
+    await lireRegle();
+    return true;
+  }
+  /* what the server holds, in words (COPY.holdRules / holdUnsigned / holdUnread) */
+  function texteRegle() {
+    const r = st.regle;
+    if (r === undefined) return COPY.holdUnread;
+    if (!r || r.strategy !== 'hold') return COPY.holdUnsigned;
+    return COPY.holdRules.replace('{loss}', String(r.sellLossPct)).replace('{gain}', r.takeProfitPct === null ? '' : COPY.holdGain.replace('{gain}', String(r.takeProfitPct)))
+      .replace('{when}', new Date(Number(r.at)).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
   }
   /* each trade against its brain, replayed on the record the server kept (never shown as proof when it was not kept) */
   async function verifier() {
@@ -165,12 +208,23 @@ export function monterVault(deps) {
     /* what the page's ONE Start trading button reads: off while busy or until the risk box is ticked; not connected, or not read yet,
      *   a press connects and reads first (lancer() refuses, with why, when the vault cannot be read) */
     st.vue = { existe: exist, enCours: false, statut: null, occupe: st.occupe, autoOff: st.occupe || !risque() };
+    if ($('stratVault')) say('stratVault', exist ? texteRegle() : 'Buy and hold, 24/7: your wallet signs your sell rules when the vault starts. ' + COPY.holdDefaults);
+    if ($('vRegleSauver')) $('vRegleSauver').disabled = !exist || st.occupe;
     for (const id of ['vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vPause', 'vRetirerUsdc', 'vRetirerStock', 'vRetirerTout']) $(id).disabled = true;
     $('vRestart').hidden = true; say('vStartPourquoi', ''); say('vLimitesVault', '');
     /* the pace as typed: the P7 sentence with these numbers, and why Create / Save limits is refused when it is */
     const cad = cadence();
     say('vDepuis', COPY.fromAbove + (cad.said.length ? ' ' + cad.said.join(' ') : ''));
     say('vCadence', cad.p7 ? cadenceSentence(cad.p7) : '');
+    /* 2026-11-23 (Claude's review): how long selling everything takes at these limits, and the stop's 3-point gap over the sell-loss */
+    if ($('vSortie')) {
+      let pc = null; try { pc = panneau(); } catch (_) { pc = null; }
+      const c = s && s.caps ? s.caps : (pc && pc.caps ? pc.caps : null); /* a vault that exists: ITS limits; before it: the panel's */
+      const val = s && s.base > 0n ? Number(s.base) / 1e6 : champ('budget');
+      const ex = c ? holdExitTime({ valueUsdc: val, perTradeUsdc: Number(c.perTradeUsdc) / 1e6, cooldown: c.cooldown, reverseDelay: c.reverseDelay }) : null;
+      const g = c ? checkStrategy(regleChamps(), Number(c.stopLossBps)) : { ok: true };
+      say('vSortie', (ex ? ex.text : '') + (g.ok ? '' : ' ' + COPY.holdStopGap + ' Now: ' + g.why + '.'));
+    }
     $('vRapideDit').hidden = !cad.check.fast;
     /* before the vault and its pool are read (no wallet connected yet), "the pool's depth could not be read" would be said of a read
      *   that was not made: the refusal still holds (nothing is offered), its sentence waits for the read */
@@ -283,17 +337,21 @@ export function monterVault(deps) {
     if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation: press again in a minute (nothing more was sent)');
     if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }
     if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after the deposit: press again in a minute');
-    if (st.s.status === 1) return;
+    /* 2026-11-23: Buy and hold's sell rules, signed by the owner's wallet BEFORE the start (asked only when the server does not hold these) */
+    if (st.s.status === 1) { await signerRegle({ siChange: true }); return; }
     const g = checkStart(st.s, st.root);
     if (!g.ok) throw new Error(g.why);
     if (!(st.p1 && st.p1.ok)) throw new Error((st.p1 && st.p1.why) || 'the price was not checked against the outside reference yet: press Start in a minute');
+    await signerRegle({ siChange: true });
     await signer(st.p4.vault, calldata.start(), 'Start');
   });
   $('vLimitesSauver').onclick = () => action(async () => { if (st.p4 && st.p4.ok) await signer(st.p4.vault, calldata.setCaps(capsASigner()), 'Save limits'); });
   $('vStart').onclick = () => action(async () => {
     if (!(st.p4 && st.p4.ok && st.s && checkStart(st.s, st.root).ok && st.p1 && st.p1.ok)) return;
+    await signerRegle({ siChange: true });
     await signer(st.p4.vault, calldata.start(), 'Start');
   });
+  if ($('vRegleSauver')) $('vRegleSauver').onclick = () => action(async () => { await signerRegle(); });
   $('vPause').onclick = () => action(async () => { if (st.p4 && st.p4.ok) await signer(st.p4.vault, calldata.pause(), 'Pause'); });
   $('vRetirerUsdc').onclick = () => action(async () => { if (st.p4 && st.p4.ok && st.s && st.s.usdcBalance > 0n) await signer(st.p4.vault, calldata.withdraw(USDC_VAULT, st.s.usdcBalance), 'Withdraw $' + usd(st.s.usdcBalance)); });
   /* P2: taking the stock out is how a start re-anchors; it is a transfer to the user's wallet, never a sale */

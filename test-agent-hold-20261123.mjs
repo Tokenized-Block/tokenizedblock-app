@@ -140,9 +140,9 @@ for (const [k, v] of Object.entries(verifsCout(B))) t('(C) ' + k, v === true);
 
 /* ═══ (D) BUY AND HOLD, RUN SLOT BY SLOT ═══ */
 const NV = A('1'), AP = A('2'), T0 = Date.UTC(2026, 10, 23, 0, 0, 0), HEURE = 3600000;
-/* the scenarios below set the two sell orders themselves: a sell-loss at 14.5 % (just under the 15 % stop) and NO take-profit — the
+/* the scenarios below set the two sell orders themselves: a sell-loss at 9.5 % (the most allowed since 2026-11-23) and NO take-profit — the
  *   panel's proposals (8 % and 15 %) are run apart, in `DEFAUTS` */
-const CAPS = { parTrade: 4, tradesParJour: 3, volume24h: 100, stopPertePct: 15, sellLossPct: 14.5, gainPct: null };
+const CAPS = { parTrade: 4, tradesParJour: 3, volume24h: 100, stopPertePct: 15, sellLossPct: 9.5, gainPct: null };
 const DEFAUTS = { parTrade: 4, tradesParJour: 50, volume24h: 100, stopPertePct: 15 };
 /* one agent, played like the page plays it: the decision, then — for an order — the slot and the volume reserved, the wallet moved */
 function jouer(M, { cibles, prix, slots, caps = CAPS, usdc = 10, achetable = () => true, etat = null, noms = { [NV]: 'NVDAc', [AP]: 'AAPLc' } }) {
@@ -167,7 +167,7 @@ function jouer(M, { cibles, prix, slots, caps = CAPS, usdc = 10, achetable = () 
 const verifsGardeHold = (M) => {
   const plat = () => 134.39;
   /* (1) a stock agent, $10, $4 a trade, 3 trades a day: 4 + 4 + 2, then nothing — whatever the price does short of the stop */
-  const folle = (k) => (k < 3 ? 134.39 : 134.39 * [1.5, 0.9, 3, 0.86, 1.031, 0.969, 6][k % 7]); /* +50 %, -10 %, x3, -14 %, +3.1 %, -3.1 %, x6 */
+  const folle = (k) => (k < 3 ? 134.39 : 134.39 * [1.5, 0.91, 3, 0.906, 1.031, 0.969, 6][k % 7]); /* +50 %, -9 %, x3, -9.4 %, +3.1 %, -3.1 %, x6: never past its 9.5 % sell-loss */
   const un = jouer(M, { cibles: [NV], prix: folle, slots: 24 * 40 });
   const achats = un.trades.filter((x) => x.side === 'buy');
   /* (2) the limits: one trade a day -> one buy a day; a 24 h volume of 6 -> never more than 6 in any 24 h */
@@ -177,11 +177,11 @@ const verifsGardeHold = (M) => {
   const vol24 = (s) => Math.max(...s.trades.map((x) => s.trades.filter((y) => y.k <= x.k && x.k - y.k < 24).reduce((z, y) => z + y.usdc, 0)));
   /* (3) the stop: down 15 % on its whole value -> everything sold, then stopped; never before */
   const LARGE = { ...CAPS, tradesParJour: 50 };
-  const chute = (k) => (k < 5 ? 100 : k < 8 ? 86 : 85.2); /* -14 %, then -14.8 %: past its 14.5 % sell-loss, short of the 15 % stop */
+  const chute = (k) => (k < 5 ? 100 : k < 8 ? 91 : 90.4); /* -9 %, then -9.6 %: past its 9.5 % sell-loss, short of the 15 % stop */
   const stop = jouer(M, { cibles: [NV], prix: chute, slots: 60, caps: LARGE });
   /* (4) the optional take-profit */
-  const hausse = (k) => (k < 5 ? 100 : k < 8 ? 119.9 : 120.1);
-  const sansGain = jouer(M, { cibles: [NV], prix: hausse, slots: 60, caps: LARGE }), avecGain = jouer(M, { cibles: [NV], prix: hausse, slots: 60, caps: { ...LARGE, gainPct: 20 } });
+  const hausse = (k) => (k < 5 ? 100 : k < 8 ? 109.4 : 109.6);
+  const sansGain = jouer(M, { cibles: [NV], prix: hausse, slots: 60, caps: LARGE }), avecGain = jouer(M, { cibles: [NV], prix: hausse, slots: 60, caps: { ...LARGE, gainPct: 9.5 } });
   const vente = (s) => s.trades.find((x) => x.side === 'sell') || { k: -1 };
   /* (5) an exit begun goes on when the price comes back before the last sale (two stocks, one sale per decision) */
   const rebond = (k, a) => (k < 6 ? 100 : k === 6 ? (a === NV ? 80 : 100) : 130);
@@ -206,11 +206,11 @@ const verifsGardeHold = (M) => {
     volume24hTenu: vol24(volume) <= 6 + 1e-9 && volume.trades.length >= 3 && Math.abs(volume.trades.reduce((z, x) => z + x.usdc, 0) - 10) < 1e-9 && volume.dits.some((d) => /^your 24 h volume limit is reached/.test(d)),
     stopVendPuisArrete: stop.trades.filter((x) => x.side === 'sell').length === 1 && vente(stop).k === 8 && !!stop.arret && stop.arret.perte === false && Object.keys(stop.tenues).length === 0
       && stop.arret.pourquoi === 'stopped: everything it bought was sold and is back in USDC; it does not buy again until you press Start'
-      && stop.dits.some((d) => d === 'sold NVDAc at -14.8 % (your sell-loss): back to USDC, it does not buy again until you press Start') && stop.trades.length === 4 && stop.k < 60,
+      && stop.dits.some((d) => d === 'sold NVDAc at -9.6 % (your sell-loss): back to USDC, it does not buy again until you press Start') && stop.trades.length === 4 && stop.k < 60,
     stopPasAvant: stop.trades.filter((x) => x.k < 8).every((x) => x.side === 'buy'),
     gainOptionnelVideParDefaut: sansGain.trades.every((x) => x.side === 'buy') && sansGain.arret === null,
     gainVendPuisArrete: avecGain.trades.filter((x) => x.side === 'sell').length === 1 && vente(avecGain).k === 8 && !!avecGain.arret && avecGain.arret.perte === false
-      && avecGain.dits.some((d) => d === 'sold NVDAc at +20.1 % (your take-profit): back to USDC, it does not buy again until you press Start'),
+      && avecGain.dits.some((d) => d === 'sold NVDAc at +9.6 % (your take-profit): back to USDC, it does not buy again until you press Start'),
     /* two stocks: one falls past the sell-loss and is sold; the cash that comes back is NOT put into the other one, which stays held
      *   (the price came back: no second sale), and nothing is bought again in 30 more decisions */
     sortieCommenceeContinue: j(deux.trades.map((x) => x.side)) === j(['buy', 'buy', 'buy', 'buy', 'sell']) && deux.trades[4].a === NV && deux.arret === null && j(Object.keys(deux.tenues)) === j([AP]) && j(deux.finis) === j([NV]) && deux.usdc > 3
@@ -218,16 +218,18 @@ const verifsGardeHold = (M) => {
       && (() => { const sansCout = { ...tenu, couts: {}, prix: { [NV]: 1 } }; const a = M.ordreGarde({ ...sansCout, valeur: 8.5 }), b = M.ordreGarde({ ...sansCout, valeur: 8.51 }), c = M.ordreGarde({ ...sansCout, valeur: 13, sortie: 'stop' });
         return !!a.ordre && a.ordre?.side === 'sell' && a.sortie === 'stop' && a.pourquoi === 'sold NVDAc (your stop -15 % on its whole value): back to USDC, it does not buy again until you press Start' && b.ordre === null && !!c.ordre && c.ordre?.side === 'sell'
           && M.ordreGarde({ ...etat0({ usdc: 8 }), sortie: 'stop' }).stop === true && M.ordreGarde({ ...etat0({ usdc: 8 }), sortie: 'stop' }).perte === true; })(),
-    /* ── THE PANEL'S PROPOSALS, RUN: sell-loss 8 % under the price paid, take-profit 15 % above, one cycle ── */
+    /* ── THE PANEL'S PROPOSALS, RUN: sell-loss 8 % under the price paid, take-profit 9 % above (15 % until Claude's review 2026-11-23), one cycle ── */
     venteAPerteA8PasA79: (() => { const p = (px, x = {}) => M.ordreGarde({ ...etat0({ usdc: 0, tenues: { [NV]: 1 }, couts: { [NV]: 100 }, caps: DEFAUTS, base: 100, valeur: px, prix: { [NV]: px } }), ...x });
       return p(92.1).ordre === null && j(p(92).ordre) === j({ side: 'sell', token: NV, qte: 1 }) && p(92).pourquoi === 'sold NVDAc at -8.0 % (your sell-loss): back to USDC, it does not buy again until you press Start'
         && p(91.9).pourquoi === 'sold NVDAc at -8.1 % (your sell-loss): back to USDC, it does not buy again until you press Start' && j(p(92).finis) === j([NV]) && p(92).sortie === null
         /* the owner's own figure, and no price read = no verdict */
         && p(95, { caps: { ...DEFAUTS, sellLossPct: 5 } }).ordre?.side === 'sell' && p(95.1, { caps: { ...DEFAUTS, sellLossPct: 5 } }).ordre === null && p(50, { prix: {}, valeur: 100 }).ordre === null && p(50, { couts: {}, valeur: 100 }).ordre === null; })(),
-    gainA15PasA149: (() => { const p = (px, caps = DEFAUTS) => M.ordreGarde(etat0({ usdc: 0, tenues: { [NV]: 1 }, couts: { [NV]: 100 }, caps, base: 100, valeur: px, prix: { [NV]: px } }));
-      return p(114.9).ordre === null && p(115).ordre?.side === 'sell' && p(115).pourquoi === 'sold NVDAc at +15.0 % (your take-profit): back to USDC, it does not buy again until you press Start'
+    gainA9PasA89: (() => { const p = (px, caps = DEFAUTS) => M.ordreGarde(etat0({ usdc: 0, tenues: { [NV]: 1 }, couts: { [NV]: 100 }, caps, base: 100, valeur: px, prix: { [NV]: px } }));
+      return p(108.9).ordre === null && p(109).ordre?.side === 'sell' && p(109).pourquoi === 'sold NVDAc at +9.0 % (your take-profit): back to USDC, it does not buy again until you press Start'
         /* emptied by the owner: none; the owner's own figure */
-        && p(500, { ...DEFAUTS, gainPct: null }).ordre === null && p(500, { ...DEFAUTS, gainPct: '' }).ordre === null && p(129, { ...DEFAUTS, gainPct: 30 }).ordre === null && p(130, { ...DEFAUTS, gainPct: 30 }).ordre?.side === 'sell'; })(),
+        && p(500, { ...DEFAUTS, gainPct: null }).ordre === null && p(500, { ...DEFAUTS, gainPct: '' }).ordre === null && p(105.9, { ...DEFAUTS, gainPct: 6 }).ordre === null && p(106, { ...DEFAUTS, gainPct: 6 }).ordre?.side === 'sell'
+        /* above 9.5 % it is brought back to 9.5 % (the vault's own protection would block the sale beyond): 30 sells at +9.5 % */
+        && p(109.4, { ...DEFAUTS, gainPct: 30 }).ordre === null && p(109.5, { ...DEFAUTS, gainPct: 30 }).ordre?.side === 'sell'; })(),
     pasDeRachatApresVente: (() => { const g = jouer(M, { cibles: [NV], prix: (k) => (k === 5 ? 91 : 100), slots: 200, caps: DEFAUTS });
       /* 3 buys, the sale at -9 %, then it stops: the price is back at 100 for 194 more slots and nothing is bought */
       return j(g.trades.map((x) => x.side)) === j(['buy', 'buy', 'buy', 'sell']) && !!g.arret && g.arret.k === 6 && Math.abs(g.usdc - 9.1) < 1e-9
@@ -235,24 +237,24 @@ const verifsGardeHold = (M) => {
         /* a sale that did not go through (still held, already marked): held, judged again, never topped up */
         && M.ordreGarde(etat0({ usdc: 5, tenues: { [NV]: 0.05 }, couts: { [NV]: 5 }, finis: [NV], prix: { [NV]: 100 } })).ordre === null; })(),
     venteAPerteSousLeStop: j(M.venteAPerteDe(8, 10)) === j({ pct: 8, refuse: false }) && j(M.venteAPerteDe(10, 10)) === j({ pct: 8, refuse: true }) && j(M.venteAPerteDe(12, 10)) === j({ pct: 8, refuse: true })
-      && j(M.venteAPerteDe(9.9, 10)) === j({ pct: 9.9, refuse: false }) && j(M.venteAPerteDe('', 15)) === j({ pct: 8, refuse: false }) && j(M.venteAPerteDe(undefined, 5)) === j({ pct: 4, refuse: false }) && j(M.venteAPerteDe(8, 8)) === j({ pct: 6.4, refuse: true })
+      && j(M.venteAPerteDe(9.5, 10)) === j({ pct: 9.5, refuse: false }) && j(M.venteAPerteDe(9.6, 15)) === j({ pct: 8, refuse: true }) && M.GARDE.venteAPerteMaxPct === 9.5 && M.GARDE.gainMaxPct === 9.5 && j(M.venteAPerteDe('', 15)) === j({ pct: 8, refuse: false }) && j(M.venteAPerteDe(undefined, 5)) === j({ pct: 4, refuse: false }) && j(M.venteAPerteDe(8, 8)) === j({ pct: 6.4, refuse: true })
       && j(M.venteAPerteDe('abc', 15)) === j({ pct: 8, refuse: true }) && j(M.venteAPerteDe(0.4, 15)) === j({ pct: 8, refuse: true }) && j(M.venteAPerteDe(0, 15)) === j({ pct: 8, refuse: true })
       /* a figure at or above the stop saved in the limits is not run either: the rule itself falls back under the stop */
       && M.ordreGarde(etat0({ usdc: 0, tenues: { [NV]: 1 }, couts: { [NV]: 100 }, caps: { ...DEFAUTS, stopPertePct: 10, sellLossPct: 12 }, base: 100, valeur: 92, prix: { [NV]: 92 } })).ordre?.side === 'sell',
-    defautsProposes: M.GARDE.venteAPerteDefautPct === 8 && M.GARDE.gainDefautPct === 15 && M.gainGardeDe({}) === 15 && M.gainGardeDe({ gainPct: null }) === null && M.gainGardeDe({ gainPct: 20 }) === 20,
+    defautsProposes: M.GARDE.venteAPerteDefautPct === 8 && M.GARDE.gainDefautPct === 9 && M.gainGardeDe({}) === 9 && M.gainGardeDe({ gainPct: null }) === null && M.gainGardeDe({ gainPct: 7 }) === 7 && M.gainGardeDe({ gainPct: 20 }) === 9.5,
     survitAuRechargement: j(suite.trades) === j(un.trades) && j(suite.dits) === j(un.dits) && suite.usdc === un.usdc && j(suite.tenues) === j(un.tenues),
     blocCinqPartsEgales: cinq.every((a) => Math.abs(bloc.couts[a] - 10) < 1e-9) && bloc.trades.length === 5 && bloc.trades.every((x) => x.side === 'buy') && j(bloc.trades.map((x) => x.a)) === j(cinq)
       /* a per-trade limit as large as the whole budget does not put it all in the first stock */
       && (() => { const g = jouer(M, { cibles: cinq, prix: () => 50, slots: 24, usdc: 50, caps: { parTrade: 50, tradesParJour: 50, volume24h: 1000, stopPertePct: 15 } }); return j(g.trades.map((x) => x.usdc)) === j([10, 10, 10, 10, 10]); })(),
     cibleFermeeAttend: ferme.trades.filter((x) => x.a === AP).every((x) => x.k >= 20) && Math.abs(ferme.couts[AP] - 5) < 1e-9 && Math.abs(ferme.couts[NV] - 5) < 1e-9 && ferme.dits.some((d) => /^waits to buy AAPLc: not buyable right now within your cost limit; holds NVDAc/.test(d)),
     /* the sentences */
-    phraseTenue: M.ordreGarde(tenu).pourquoi === 'holds NVDAc (bought $10 at $134.39); it sells at -14.5 % (your sell-loss), then does not buy again' && M.ordreGarde(tenu).ordre === null
-      && M.ordreGarde({ ...tenu, caps: DEFAUTS }).pourquoi === 'holds NVDAc (bought $10 at $134.39); it sells at -8 % (your sell-loss) or +15 % (your take-profit), then does not buy again',
-    phraseAvecGain: M.ordreGarde({ ...tenu, caps: { ...CAPS, gainPct: 20 } }).pourquoi === 'holds NVDAc (bought $10 at $134.39); it sells at -14.5 % (your sell-loss) or +20 % (your take-profit), then does not buy again',
+    phraseTenue: M.ordreGarde(tenu).pourquoi === 'holds NVDAc (bought $10 at $134.39); it sells at -9.5 % (your sell-loss), then does not buy again' && M.ordreGarde(tenu).ordre === null
+      && M.ordreGarde({ ...tenu, caps: DEFAUTS }).pourquoi === 'holds NVDAc (bought $10 at $134.39); it sells at -8 % (your sell-loss) or +9 % (your take-profit), then does not buy again',
+    phraseAvecGain: M.ordreGarde({ ...tenu, caps: { ...CAPS, gainPct: 7 } }).pourquoi === 'holds NVDAc (bought $10 at $134.39); it sells at -9.5 % (your sell-loss) or +7 % (your take-profit), then does not buy again',
     /* five holdings: the short form, whole within the 200 characters the saved log and the dashboard keep, its exits still said */
     phraseCinqTientEn200: (() => { const noms = Object.fromEntries(cinq.map((a, i) => [a, ['GOOGLc', 'NVDAc', 'AMZNc', 'MSFTc', 'METAc'][i]]));
-      const p = M.phraseGarde({ tenues: Object.fromEntries(cinq.map((a) => [a, 0.1234])), couts: Object.fromEntries(cinq.map((a) => [a, 19.99])), noms, caps: { ...CAPS, gainPct: 150 } });
-      return p === 'holds 5 stocks (GOOGLc $19.99, NVDAc $19.99, AMZNc $19.99, MSFTc $19.99, METAc $19.99); it sells at -14.5 % (your sell-loss) or +150 % (your take-profit), then does not buy again' && p.length <= 200; })(),
+      const p = M.phraseGarde({ tenues: Object.fromEntries(cinq.map((a) => [a, 0.1234])), couts: Object.fromEntries(cinq.map((a) => [a, 19.99])), noms, caps: { ...CAPS, gainPct: 9 } });
+      return p === 'holds 5 stocks (GOOGLc $19.99, NVDAc $19.99, AMZNc $19.99, MSFTc $19.99, METAc $19.99); it sells at -9.5 % (your sell-loss) or +9 % (your take-profit), then does not buy again' && p.length <= 200; })(),
     phraseAchat: M.ordreGarde(etat0()).pourquoi === 'buys NVDAc to hold ($4 of the $10 left to buy)' && j(M.ordreGarde(etat0()).ordre) === j({ side: 'buy', token: NV, usdc: 4 }),
     sousUnDollarRienASigner: M.ordreGarde(etat0({ usdc: 0.99 })).ordre === null && j(M.ordreGarde(etat0({ usdc: 1 })).ordre) === j({ side: 'buy', token: NV, usdc: 1 })
       && M.ordreGarde(etat0({ caps: { ...CAPS, parTrade: 0.5 } })).ordre === null && M.ordreGarde(etat0({ cibles: [NV, AP], usdc: 0.99, tenues: { [AP]: 1 }, couts: { [AP]: 10 } })).ordre === null,
@@ -267,7 +269,7 @@ const verifsGardeHold = (M) => {
     /* the strategy of a record */
     anciensRestentActifs: M.strategieDe({}) === 'active' && M.strategieDe({ strategie: undefined }) === 'active' && M.strategieDe(null) === 'active' && M.strategieDe({ strategie: 'Hold' }) === 'active' && M.strategieDe({ strategie: 'active' }) === 'active',
     nouveauxEnGarde: M.STRATEGIE_DEFAUT === 'hold' && M.strategieDe({ strategie: M.STRATEGIE_DEFAUT }) === 'hold' && j(M.STRATEGIES) === j(['hold', 'active']),
-    gainBornes: M.gainPctDe('') === null && M.gainPctDe(null) === null && M.gainPctDe(undefined) === null && M.gainPctDe('abc') === null && M.gainPctDe(0) === null && M.gainPctDe(0.5) === null && M.gainPctDe(1001) === null && M.gainPctDe('20') === 20 && M.gainPctDe(1) === 1,
+    gainBornes: M.gainPctDe('') === null && M.gainPctDe(null) === null && M.gainPctDe(undefined) === null && M.gainPctDe('abc') === null && M.gainPctDe(0) === null && M.gainPctDe(0.5) === null && M.gainPctDe(1001) === 9.5 && M.gainPctDe('20') === 9.5 && M.gainPctDe('7') === 7 && M.gainPctDe(1) === 1,
   };
 };
 for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === true);
@@ -303,17 +305,17 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
 {
   const zone = html.slice(html.indexOf('<div class="zone" id="etapeStrategie">'), html.indexOf('<div class="zone" id="etape3">'));
   const texte = (id) => { const x = new RegExp('<p[^>]*id="' + id + '"[^>]*>([\\s\\S]*?)</p>').exec(html); return x ? x[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : null; };
-  t('(E) "How it trades" sits in the one panel, before the limits: Buy and hold (checked by default) and Active, in the owner\'s words',
+  t('(E) "How it trades" sits in the one panel, before the limits: Buy and hold ONLY, no strategy choice on screen (Phil 2026-11-23: "one choice, already recommended")',
     zone.length > 0 && html.indexOf('id="etapeStrategie"') > html.indexOf('<h2>Trade automatically</h2>') && html.indexOf('id="etapeStrategie"') < html.indexOf('id="etape3"')
-    && /<input type="radio" name="strat" id="stratHold" value="hold" checked> <span><b>Buy and hold<\/b> \(fewest trades, lowest cost\)<\/span>/.test(zone)
-    && /<input type="radio" name="strat" id="stratActive" value="active"> <span><b>Active<\/b> \(its brain decides buy \/ sell \/ wait\)<\/span>/.test(zone) && (zone.match(/ checked/g) || []).length === 1);
+    && !/type="radio"|stratHold|stratActive/.test(zone) && texte('stratUne') === 'Buy and hold (fewest trades, lowest cost).'
+    && texte('stratAncien') === 'This agent was made before Buy and hold and keeps its earlier rule (it trades on price moves). A new agent uses Buy and hold.');
   /* the default of a NEW agent, RUN from the page's own lines */
   const srcChamp = (/const strategieChamp = [^\n]*\n/.exec(js) || [''])[0];
   const champ = (actifCoche) => new Function('$', 'STRATEGIE_DEFAUT', srcChamp + 'return strategieChamp();')(() => ({ checked: actifCoche }), B.STRATEGIE_DEFAUT);
-  t('(E) a NEW agent is saved on Buy and hold unless its owner picked Active (the panel\'s choice goes into its record at creation)',
-    champ(false) === 'hold' && champ(true) === 'active' && js.includes('strategie: strategieChamp(), gardeChoix: MODE_ACTION ? [] : choixGardeChamps(), garde: null };')
+  t('(E) a NEW agent is ALWAYS saved on Buy and hold (no choice to read any more: the record gets the default at creation)',
+    champ(false) === 'hold' && champ(true) === 'hold' && srcChamp.trim() === 'const strategieChamp = () => STRATEGIE_DEFAUT;' && js.includes('strategie: strategieChamp(), gardeChoix: MODE_ACTION ? [] : choixGardeChamps(), garde: null };')
     && js.includes("const strategieCourante = () => (st.s ? strategieDe(st.s) : strategieChamp());"));
-  t('(E) an existing agent shows ITS strategy on load (none saved: Active), never the default', js.includes("if (st.s) { const hold = strategieDe(st.s) === 'hold'; $('stratHold').checked = hold; $('stratActive').checked = !hold; }"));
+  t('(E) an existing agent keeps ITS strategy (none saved: Active, said by stratAncien); the page never touches a radio any more', !/stratHold|stratActive|strategieChangee/.test(js + html));
   /* the sentence under the choice, word for word, next to the studies' own figures */
   const e2 = lire('STUDY-agent-edge2-20261123.md'), e3 = lire('STUDY-agent-edge3-20261123.md');
   t('(E) the honest sentence: measured figures only — momentum -0.889 % and -1.410 % a trade (study 2, § 7), no rule surviving (study 3), buy-and-hold -5.2 to -8.7 % (study 3, § 6)',
@@ -323,19 +325,19 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
     && /\| A \(23,5 j\) \| 97,34 \$ \(131 trades\) \| \*\*71,41 \$\*\*[^\n]*\| 89,37 \$ \|/.test(e2) && /\| B \(17,1 j\) \| 99,80 \$ \(115\) \| \*\*77,26 \$\*\*[^\n]*\| 90,74 \$ \|/.test(e2));
   t('(E) Buy and hold says what it does and its only exits; the take-profit is optional and EMPTY by default',
     texte('holdNote') === 'Buy and hold: it buys your budget once, in parts of at most your max per trade, then holds. It sells a stock when it is down by your sell-loss, or up by your take-profit, from the price it paid. After a sale it does not buy again until you press Start.'
-    && /<label>Sell at a loss of \(%\)<input type="number" id="sellLoss" min="0\.5" max="49" step="0\.5" value="8"><\/label>/.test(zone)
-    && /<label>Take-profit: sell at a gain of \(%\), can be empty<input type="number" id="gain" min="1" max="1000" step="1" value="15" placeholder="none"><\/label>/.test(zone)
-    && texte('holdDefauts') === '8 % and 15 % are starting proposals, not tested optima. The sell-loss is an actual sale, and it must stay under your stop (below), so the sale comes before the stop.'
+    && /<label>Sell at a loss of \(%\)<input type="number" id="sellLoss" min="0\.5" max="9\.5" step="0\.5" value="8"><\/label>/.test(zone)
+    && /<label>Take-profit: sell at a gain of \(%\), can be empty<input type="number" id="gain" min="1" max="9\.5" step="0\.5" value="9" placeholder="none"><\/label>/.test(zone)
+    && texte('holdDefauts') === '8 % and 9 % are starting values, not proven to win: change them to fit you. The sell-loss is an actual sale. Your stop (below) must be at least 3 points above it (8 % needs a stop of 11 % or more), so a sale in parts ends before the stop. At most 9.5 % for each: beyond that, your vault’s own price protection blocks the sale (it refuses any trade once the price is about 10 % from where it started).'
     && js.includes("function champGain() { const el = $('gain'), g = gainPctDe(String(el.value).trim()); el.value = g === null ? '' : String(g); return g; }") && js.includes('coutMaxBps: champCout(), gainPct: champGain(), sellLossPct: champVenteAPerte() });'));
   /* the sell-loss field, RUN from the page's own function: a figure at or above the stop is refused, put back to the default, and said */
   { const src = js.slice(js.indexOf('function champVenteAPerte() {'), js.indexOf('const limitesChamps = '));
     const jouerChamp = (saisi, stop) => { const els = { sellLoss: { value: saisi }, loss: { value: String(stop) }, sellLossNote: { textContent: '' } };
       const pct = new Function('$', 'say', 'champ', 'venteAPerteDe', src + '; return champVenteAPerte();')((id) => els[id], (id, x) => { els[id].textContent = x; }, () => stop, B.venteAPerteDe); return { pct, champ: els.sellLoss.value, dit: els.sellLossNote.textContent }; };
     t('(E) the sell-loss field: 8 under a 10 % stop is kept; 10 or 12 under a 10 % stop is REFUSED (back to 8, and the page says why); empty is the default',
-      j(jouerChamp('8', 10)) === j({ pct: 8, champ: '8', dit: '' }) && j(jouerChamp('10', 10)) === j({ pct: 8, champ: '8', dit: 'Refused: the sell-loss must be under your stop (10 %), so the sale comes first. Set back to 8 %.' })
+      j(jouerChamp('8', 10)) === j({ pct: 8, champ: '8', dit: '' }) && j(jouerChamp('10', 10)) === j({ pct: 8, champ: '8', dit: 'Refused: the sell-loss must be at most 9.5 % and under your stop (10 %), so the sale comes first. Set back to 8 %.' })
       /* the reason stays when the limits are read again with the corrected figure (the page does so right after: rendre) */
       && (() => { const els = { sellLoss: { value: '12' }, loss: { value: '10' }, sellLossNote: { textContent: '' } }; const f = () => new Function('$', 'say', 'champ', 'venteAPerteDe', src + '; return champVenteAPerte();')((id) => els[id], (id, x) => { els[id].textContent = x; }, () => 10, B.venteAPerteDe);
-        return f() === 8 && f() === 8 && els.sellLossNote.textContent.startsWith('Refused: the sell-loss must be under your stop (10 %)'); })()
+        return f() === 8 && f() === 8 && els.sellLossNote.textContent.startsWith('Refused: the sell-loss must be at most 9.5 % and under your stop (10 %)'); })()
       && jouerChamp('12', 10).pct === 8 && jouerChamp('12', 10).dit.startsWith('Refused') && j(jouerChamp('', 15)) === j({ pct: 8, champ: '8', dit: '' }) && jouerChamp('6', 15).pct === 6); }
   /* 24/7: the keeper is not changed and runs the Active rule — the panel says so */
   const keeper = lire('keeper-agentvault.js'), av = lire('agent-vault.js');
@@ -343,12 +345,12 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
   const peindre = ({ mode, vault, strat, action = true, picks = 0 }) => { const els = {}; const $ = (id) => (els[id] ||= { hidden: false, checked: false, disabled: false, children: { length: id === 'holdPicks' ? picks : 0 } });
     new Function('$', 'MODE', 'VAULT', 'strategieCourante', 'MODE_ACTION', srcPeindre + '; peindreStrategie();')($, mode, vault, () => strat, action); return els; };
   const nav = peindre({ mode: 'browser', vault: null, strat: 'hold' }), coffre = peindre({ mode: 'vault', vault: {}, strat: 'hold' }), actif = peindre({ mode: 'browser', vault: {}, strat: 'active' }), blocP = peindre({ mode: 'browser', vault: null, strat: 'hold', action: false, picks: 3 });
-  t('(E) 24/7: the vault\'s keeper runs agent-bloc.js ordreAgent (not ordreGarde) and is not touched; the panel says "24/7 uses the Active rule." in that mode only, with the choice greyed and the hold settings hidden',
-    /import \{ ordreAgent \} from '\.\/agent-bloc\.js';/.test(av) && !/ordreGarde|strategieDe/.test(av + keeper) && /brainFromInput -> agent-bloc\.js ordreAgent/.test(keeper)
-    && /<p class="note" id="stratVault" hidden>24\/7 uses the Active rule\.<\/p>/.test(zone)
-    && coffre.stratVault.hidden === false && coffre.stratHold.disabled === true && coffre.stratActive.disabled === true && coffre.holdZone.hidden === true
-    && nav.stratVault.hidden === true && nav.stratHold.disabled === false && nav.holdZone.hidden === false && nav.stratHold.checked === true && nav.stratActive.checked === false
-    && actif.holdZone.hidden === true && actif.stratActive.checked === true && actif.stratVault.hidden === true);
+  t('(E) 24/7 (2026-11-23): Buy and hold too — the decider runs the hold rule for a vault whose owner signed sell rules (agent-vault.js holdFromInput -> ordreGarde), the brain otherwise; the panel shows the sell fields, the Save sell rules button and the server\'s read-back line, never a choice',
+    /import \{ ordreAgent, ordreGarde \} from '\.\/agent-bloc\.js';/.test(av) && /const r = hold \? holdFromInput\(input\) : brainFromInput\(input\);/.test(keeper) && /export function holdFromInput\(x\)/.test(av)
+    && /<p class="note" id="stratVault" hidden><\/p>/.test(zone) && /<button type="button" id="vRegleSauver" hidden>Save sell rules<\/button>/.test(zone)
+    && coffre.stratVault.hidden === false && coffre.vRegleSauver.hidden === false && coffre.holdZone.hidden === false && coffre.stratAncien.hidden === true
+    && nav.stratVault.hidden === true && nav.vRegleSauver.hidden === true && nav.holdZone.hidden === false && nav.stratAncien.hidden === true
+    && actif.holdZone.hidden === true && actif.stratAncien.hidden === false && actif.stratVault.hidden === true);
   t('(E) the list of stocks to hold shows for a block\'s agent only (a stock agent holds its stock)', nav.holdPicksZone.hidden === true && blocP.holdPicksZone.hidden === false && peindre({ mode: 'browser', vault: null, strat: 'hold', action: false, picks: 0 }).holdPicksZone.hidden === true
     && js.includes("if (n > GARDE.ciblesMax) { c.checked = false;") && B.GARDE.ciblesMax === 5);
   /* nothing internal on screen: the new zone, the new tiles and the sentences the hold rule writes */
@@ -361,8 +363,8 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
   const interdit = /\breal\b|\bv2\b|\bV2\b|aero-new|aero-old|ordreGarde|\bgarde\b|agentVenue|not deployed|under review/;
   t('(E) no "real", "v2" or internal name in what the new parts put on screen (the panel\'s zone, the five tiles, the hold rule\'s sentences, the cost refusal)',
     !interdit.test(ecran) && !interdit.test(chaines) && ecran.length > 800 && chaines.length > 600 && /it does not buy again until you press Start/.test(chaines) && /on the cheapest venue it can take/.test(chaines), (interdit.exec(ecran) || interdit.exec(chaines) || []).join(''));
-  t('(E) the strategy and the take-profit are saved when changed, like a limit', js.includes("for (const id of ['stratHold', 'stratActive']) $(id).addEventListener('change', strategieChangee);") && js.includes("for (const id of ['gain', 'sellLoss']) $(id).addEventListener('change', () => { say('sellLossNote', ''); cadenceChangee(); });")
-    && /function strategieChangee\(\) \{\n\s*const choix = strategieChamp\(\);\n\s*if \(st\.s\) \{\n\s*relire\(\); st\.s\.strategie = choix;/.test(js));
+  t('(E) the take-profit and the sell-loss are saved when changed, like a limit (no strategy listener is left)', js.includes("for (const id of ['gain', 'sellLoss']) $(id).addEventListener('change', () => { say('sellLossNote', ''); cadenceChangee(); });")
+    && !/addEventListener\('change', strategieChangee\)/.test(js));
 }
 
 /* ═══ MUTANTS ═══ */
@@ -399,10 +401,10 @@ if (!process.argv[2]) {
     ['the sell-loss fires before its limit (at -7.9 %)', 'if (pct <= -perteMax + 1e-9) return vendre(', 'if (pct <= -perteMax + 0.11) return vendre(', ['venteAPerteA8PasA79']],
     ['the sell-loss misses a price exactly at its limit', 'if (pct <= -perteMax + 1e-9) return vendre(', 'if (pct < -perteMax - 1e-9) return vendre(', ['venteAPerteA8PasA79']],
     ['a sell-loss at or above the stop is accepted', '&& (!(stop > 0) || n < stop)) return { pct: n, refuse: false };', '&& (!(stop > 0) || n <= stop + 100)) return { pct: n, refuse: false };', ['venteAPerteSousLeStop']],
-    ['the take-profit applies when the owner emptied it', "if (gain !== null && pct >= gain - 1e-9) return vendre(", 'if (pct >= gain - 1e-9) return vendre(', ['gainA15PasA149', 'gainOptionnelVideParDefaut']],
-    ['the take-profit never sells', "if (gain !== null && pct >= gain - 1e-9) return vendre(", 'if (false) return vendre(', ['gainA15PasA149', 'gainVendPuisArrete']],
-    ['the take-profit fires early (at +14.9 %)', "if (gain !== null && pct >= gain - 1e-9) return vendre(", 'if (gain !== null && pct >= gain - 0.11) return vendre(', ['gainA15PasA149']],
-    ['no take-profit unless the owner typed one (the default is none)', "return caps && caps.gainPct === undefined ? GARDE.gainDefautPct : gainPctDe(caps && caps.gainPct);", 'return gainPctDe(caps && caps.gainPct);', ['gainA15PasA149', 'defautsProposes']],
+    ['the take-profit applies when the owner emptied it', "if (gain !== null && pct >= gain - 1e-9) return vendre(", 'if (pct >= gain - 1e-9) return vendre(', ['gainA9PasA89', 'gainOptionnelVideParDefaut']],
+    ['the take-profit never sells', "if (gain !== null && pct >= gain - 1e-9) return vendre(", 'if (false) return vendre(', ['gainA9PasA89', 'gainVendPuisArrete']],
+    ['the take-profit fires early (at +8.9 %)', "if (gain !== null && pct >= gain - 1e-9) return vendre(", 'if (gain !== null && pct >= gain - 0.11) return vendre(', ['gainA9PasA89']],
+    ['no take-profit unless the owner typed one (the default is none)', "return caps && caps.gainPct === undefined ? GARDE.gainDefautPct : gainPctDe(caps && caps.gainPct);", 'return gainPctDe(caps && caps.gainPct);', ['gainA9PasA89', 'defautsProposes']],
     ['it buys again after a sale', 'if (finis.length) {\n    if (!tenus.length) return', 'if (false) {\n    if (!tenus.length) return', ['pasDeRachatApresVente', 'sortieCommenceeContinue']],
     ['a sale is not remembered (the stock is bought again)', "sortie, finis: [...new Set([...finis, a])], pourquoi: 'sold '", "sortie, finis, pourquoi: 'sold '", ['pasDeRachatApresVente', 'venteAPerteA8PasA79']],
     ['the per-trade limit is ignored', 'const montant = Math.floor(Math.min(x.m, Number(caps.parTrade) || 0, cash) * 100) / 100;', 'const montant = Math.floor(Math.min(x.m, cash) * 100) / 100;', ['acheteUneFoisDansLesLimites', 'phraseAchat']],
@@ -419,6 +421,8 @@ if (!process.argv[2]) {
     ['the owner\'s own picks are ignored', "if (propres.length) return { cibles: propres.slice(0, n), source: 'owner' };", '', ['ciblesDuProprietaire']],
     ['several holdings are said in the long form (cut at 200 characters, its exits lost)', 'if (tenus.length > 1) {\n    const court', 'if (tenus.length > 99) {\n    const court', ['phraseCinqTientEn200']],
     ['an empty take-profit becomes one', "if (x === null || x === undefined || x === '') return null;\n  const n = Number(x);\n  return Number.isFinite(n) && n >= GARDE.gainMinPct", "const n = Number(x);\n  return Number.isFinite(n) && n >= 0", ['gainBornes']],
+    ['a take-profit above 9.5 % is kept as typed', 'Math.min(n, GARDE.gainMaxPct) : null;', 'n : null;', ['gainBornes', 'gainA9PasA89']],
+    ['a sell-loss above 9.5 % is accepted', '&& n <= GARDE.venteAPerteMaxPct &&', '&&', ['venteAPerteSousLeStop']],
   ], 'hold');
   /* the page's own refusPlan */
   const mutPage = [

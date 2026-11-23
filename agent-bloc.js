@@ -212,7 +212,9 @@ export function ordreAgent(etat) {
  *   § 6, a falling market); holding only pays the round trip once instead of at every trade. */
 export const STRATEGIES = Object.freeze(['hold', 'active']);
 export const STRATEGIE_DEFAUT = 'hold';
-export const GARDE = Object.freeze({ ciblesMax: 5, gainMinPct: 1, gainMaxPct: 1000, venteAPerteDefautPct: 8, venteAPerteMinPct: 0.5, gainDefautPct: 15 });
+export const GARDE = Object.freeze({ ciblesMax: 5, gainMinPct: 1, gainMaxPct: 9.5, venteAPerteDefautPct: 8, venteAPerteMinPct: 0.5, venteAPerteMaxPct: 9.5, gainDefautPct: 9 });
+/* 9.5 % at most for both (2026-11-23, Claude's review): a 24/7 vault refuses any trade ~10.5 % from where it started, so one rule for both
+ *   modes; a take-profit typed above it is brought back to 9.5 % (never silently emptied) */
 /** the strategy of a saved agent: 'hold' only when its record says exactly that; anything else — no field (an agent made before
  *  2026-11-23), another value — is 'active', the behaviour it had */
 export function strategieDe(s) { return s && s.strategie === 'hold' ? 'hold' : 'active'; }
@@ -222,15 +224,16 @@ export function strategieDe(s) { return s && s.strategie === 'hold' ? 'hold' : '
  *     - the SELL-LOSS: default GARDE.venteAPerteDefautPct (8 %) under the buy price — an actual sale, never only a halt. It is never
  *       empty and must stay UNDER the owner's stop % (the stop on the whole value), so the sale comes first: a value at or above the
  *       stop, or unreadable, is refused and the default (lowered under the stop when needed) applies — venteAPerteDe says which;
- *     - the TAKE-PROFIT: default GARDE.gainDefautPct (15 %) above the buy price; the owner may change it or EMPTY it (null = none).
+ *     - the TAKE-PROFIT: default GARDE.gainDefautPct (9 %; 15 % until 2026-11-23: a 24/7 vault refuses any trade ~10.5 % from its
+ *       reference, so +15 % could not be sold there) above the buy price; the owner may change it or EMPTY it (null = none).
  *   After a sale it does NOT buy again by itself (one cycle): nothing is bought once anything was sold, until the owner presses Start.
- *   8 % and 15 % are STARTING PROPOSALS, not tested optima: no study measured them. */
+ *   8 % and 9 % are STARTING PROPOSALS, not tested optima: no study measured them. */
 /** the sell-loss in %: { pct, refuse } — `x` when it is a number from GARDE.venteAPerteMinPct up to STRICTLY under `stopPct`; otherwise
  *  the default (8 %, or 80 % of the stop when the stop is at or under 8 %), with `refuse: true` when `x` was given and not accepted */
 export function venteAPerteDe(x, stopPct) {
   const stop = Number(stopPct), n = Number(x), donne = !(x === null || x === undefined || x === '');
   const defaut = stop > GARDE.venteAPerteDefautPct || !(stop > 0) ? GARDE.venteAPerteDefautPct : Math.round(stop * 8) / 10;
-  if (donne && Number.isFinite(n) && n >= GARDE.venteAPerteMinPct && (!(stop > 0) || n < stop)) return { pct: n, refuse: false };
+  if (donne && Number.isFinite(n) && n >= GARDE.venteAPerteMinPct && n <= GARDE.venteAPerteMaxPct && (!(stop > 0) || n < stop)) return { pct: n, refuse: false };
   return { pct: defaut, refuse: donne };
 }
 /** the take-profit of a Buy-and-hold agent: its limits carry none at all (undefined: an agent whose limits were saved before it
@@ -239,7 +242,7 @@ export function gainGardeDe(caps) { return caps && caps.gainPct === undefined ? 
 export function gainPctDe(x) {
   if (x === null || x === undefined || x === '') return null;
   const n = Number(x);
-  return Number.isFinite(n) && n >= GARDE.gainMinPct && n <= GARDE.gainMaxPct ? n : null;
+  return Number.isFinite(n) && n >= GARDE.gainMinPct ? Math.min(n, GARDE.gainMaxPct) : null;
 }
 const ADR_G = /^0x[0-9a-f]{40}$/;
 /** what a Hold agent buys. `choisies`: the owner's own list (kept as given, lowercase, no doubles, at most `max`) — else the stocks of

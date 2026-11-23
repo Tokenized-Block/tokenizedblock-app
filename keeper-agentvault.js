@@ -30,11 +30,18 @@
  *   - Every RPC read of a round comes out of `budgetParTour`; a spent budget ends the round before anything is sent.
  *   - REVIEW7 R7-3: a Running vault whose pool price sits more than ANCHOR_ALERT_TICKS from its anchor is listed in etat().alertesAncre
  *     (a status flag for /sante; it sends nothing and stops nothing).
- *   - The brain's inputs (hashed into decisionHash) are kept in memory, bounded, so the page can replay a trade. */
+ *   - The brain's inputs (hashed into decisionHash) are kept in memory, bounded, so the page can replay a trade.
+ *   - 2026-11-23 (Phil: "every agent runs 24/7 with Buy and hold"): a vault whose OWNER signed sell rules (agent-vault-strategie.js,
+ *     given here as `strategie(vault)`) with strategy "hold" does not run the brain: its decision is agent-vault.js holdFromInput (the
+ *     browser's ordreGarde on the vault's one stock): it buys its USDC once, in chunks within the per-trade cap, then holds; it SELLS
+ *     everything (one capped chunk per decision) at the signed sell-loss or take-profit against the price it paid (the session's cost),
+ *     and after a sale it never buys again until a new Started event. The input it hashes is version 2 (the rules it used, and whether it
+ *     already sold since the Start), so verifyTrade replays it. The sell still goes through the vault's own trade() and caps: nothing
+ *     else is ever sent. A vault with no signed rules runs the brain, exactly as before. */
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, TOPIC, POOL_SEL, LIMITS, ANCHOR_ALERT_TICKS, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
-  decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64 } from './agent-vault.js';
+  decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, STRATEGY_BOUNDS, COPY } from './agent-vault.js';
 
 export const BORNES_DEFAUT = Object.freeze({
   intervalleMs: 60000, budgetParTour: 60, vaultsParTour: 20, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
@@ -150,7 +157,7 @@ export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1
  *   same mapping as the page's marche() (agent-page.js).
  */
 export function creerKeeperAgentVault({ cle = null, factory = null, index = null, chainId = 8453, rpc = null, rpcEnvoi = null, marche = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null } = {}) {
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, decision: () => null });
   if (desactive) return off(String(desactive));
@@ -163,7 +170,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
   try { moi = bas(adresseDe(cle)); } catch (_) { return off('the keeper key (AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY) is malformed (its value is never shown)'); }
   const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
   const st = { etat: 'ON', adresse: moi, verifie: false, gasBas: false, ethWei: null, rr: 0, enVol: null, echecsSuite: 0, reculGlobalJusqua: 0, arret: null,
-    parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0 },
+    parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0, retraitsTranche: 0, ventesArretees: 0 },
     erreurs: [], dernier: null };
   const decisions = new Map(), alertes = new Map();
   let minuteur = null, enCours = false;
@@ -176,7 +183,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
     if (st.echecsSuite >= bornes.echecsMax) arreter(st.echecsSuite + ' send failures in a row: stopped until a restart');
   };
   /* per vault: relire = not read before this time (ms); decideA = when its last decision was taken; recus = the index's event count seen */
-  const pv = (a) => { if (!st.parVault.has(a)) st.parVault.set(a, { relire: 0, decideA: null, recus: 0, bloqueSur: null, echecs: 0, jusqua: 0 }); return st.parVault.get(a); };
+  const pv = (a) => { if (!st.parVault.has(a)) st.parVault.set(a, { relire: 0, decideA: null, recus: 0, bloqueSur: null, echecs: 0, jusqua: 0, dernierRefus: null }); return st.parVault.get(a); };
   /* REVIEW7 R7-3: the pool price far from the anchor of a Running vault (a flag; said once in the journal when it rises) */
   const noterAlerte = (a, s) => {
     const al = anchorAlert(s);
@@ -185,7 +192,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
     alertes.set(a, { ticks: al.ticks, depuis: (alertes.get(a) || {}).depuis || new Date(maintenant()).toISOString() });
   };
   const echecVault = (a, t) => { const v = pv(a); v.echecs += 1; v.jusqua = maintenant() + recul(v.echecs, bornes.reculVaultMs, bornes.reculVaultMaxMs); erreur(a + ': ' + t + ' (backs off ' + Math.round((v.jusqua - maintenant()) / 60000) + ' min)'); };
-  const garder = (h, input) => { decisions.set(h, { input, a: new Date(maintenant()).toISOString() }); while (decisions.size > bornes.decisionsGardees) decisions.delete(decisions.keys().next().value); };
+  const garder = (h, input, extra = null) => { decisions.set(h, { input, a: new Date(maintenant()).toISOString(), ...(extra || {}) }); while (decisions.size > bornes.decisionsGardees) decisions.delete(decisions.keys().next().value); };
   const listees = () => new Set(index.vaults().map((v) => v.vault));
 
   async function tour() {
@@ -271,16 +278,39 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         const row = marcheLu.lignes.find((l) => l.adr === V.stock) || null;
         if (!row || !(row.prix > 0)) { raisons.push(V.vault + ': no market price right now'); continue; }
         const session = rebuildSession(index.logsDe(V.vault), { vault: V.vault, stock: V.stock, usdc: null });
-        const input = decisionInput({ tick: cran, owner: V.owner, stock: V.stock, row, achetable: !!(marcheLu.achetables && marcheLu.achetables.has(V.stock)), st: s, cost: session.cost, nowSec });
-        const r = brainFromInput(input);
-        const { args, why } = tradeArgs(r, input, { nowSec });
-        if (!args) { raisons.push(V.vault + ': ' + why); continue; }
+        /* the owner's signed sell rules, when there are any: "hold" runs the hold rule, anything else (none, "active") the brain */
+        let regle = null;
+        try { regle = typeof strategie === 'function' ? strategie(V.vault) : null; } catch (_) { regle = null; }
+        const hold = !!regle && regle.strategy === 'hold';
+        const champs = { tick: cran, owner: V.owner, stock: V.stock, row, achetable: !!(marcheLu.achetables && marcheLu.achetables.has(V.stock)), st: s, cost: session.cost, nowSec };
+        let input = hold ? holdInput({ ...champs, rule: regle, sold: soldSinceStart(session) }) : decisionInput(champs);
+        const r = hold ? holdFromInput(input) : brainFromInput(input);
+        let { args, why } = tradeArgs(r, input, { nowSec });
+        if (!args) {
+          /* sold out after a sale: nothing to do until a new Start (a new event of the vault makes it due again at once) */
+          if (hold && r && r.fini) v.relire = Math.max(v.relire, nowMs + bornes.relireMaxMs);
+          raisons.push(V.vault + ': ' + why); continue;
+        }
         const dir = args.buy ? 1 : 2, attente = s.lastDir !== 0 && dir !== s.lastDir ? s.nextReverseAt : s.nextTradeAt;
         if (BigInt(nowSec) < attente) { raisons.push(V.vault + ': its next ' + (args.buy ? 'buy' : 'sell') + ' is allowed at ' + attente); continue; }
-        const h = decisionHash(input);
-        garder(h, input);
-        st.compteurs.ordres += 1;
-        const res = await envoyer(V.vault, calldata.trade({ ...args, decisionHash: h }), 'trade', lire, s, autorisees);
+        /* 2026-11-23 (Claude's review): a hold SELL refused by the vault's PerTradeCap (its part, sized at the server's price, is worth more
+         *   than the cap at the vault's own price), or by PoolShareCap, is asked again at once with a part halved, down to the $1 minimum; each
+         *   try is its own decision (shrink is in its input: replayable). Still refused at the smallest part: halted on this state, with why. */
+        let res = null;
+        for (let k = 0; ; k++) {
+          const h = decisionHash(input);
+          garder(h, input, hold ? { regle: { message: regle.message, signature: regle.signature } } : null);
+          st.compteurs.ordres += 1;
+          res = await envoyer(V.vault, calldata.trade({ ...args, decisionHash: h }), 'trade', lire, s, autorisees);
+          if (res || !(hold && !args.buy && (v.dernierRefus === 'PerTradeCap' || v.dernierRefus === 'PoolShareCap'))) break;
+          if (k >= STRATEGY_BOUNDS.shrinkMax) { st.compteurs.ventesArretees += 1; log(V.vault + ': ' + COPY.holdCapHalt); raisons.push(V.vault + ': ' + COPY.holdCapHalt); break; }
+          v.bloqueSur = null; st.compteurs.retraitsTranche += 1;
+          input = holdInput({ ...champs, rule: regle, sold: soldSinceStart(session), shrink: k + 1 });
+          const a2 = tradeArgs(holdFromInput(input), input, { nowSec });
+          if (!a2.args) { st.compteurs.ventesArretees += 1; log(V.vault + ': ' + COPY.holdCapHalt + ' (' + a2.why + ')'); raisons.push(V.vault + ': ' + COPY.holdCapHalt); break; }
+          args = a2.args;
+          log(V.vault + ': sell refused by ' + v.dernierRefus + ': asked again with a part ' + (2 ** (k + 1)) + ' times smaller');
+        }
         if (res) { st.rr = (st.rr + i + 1) % liste.length; return res; }
       }
       if (liste.length) st.rr = (st.rr + i) % liste.length;
@@ -294,14 +324,15 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
   /* simulate, then sign and send ONE call; null when nothing was sent (the reason is recorded) */
   async function envoyer(vault, data, methode, lire, s, autorisees) {
     assertKeeperCalldata(data);
+    pv(vault).dernierRefus = null;
     st.compteurs.simulations += 1;
     let estime;
     try { await lire('eth_call', [{ from: moi, to: vault, data }, 'latest']); estime = BigInt(await lire('eth_estimateGas', [{ from: moi, to: vault, data }])); }
     catch (e) {
       if (e && e.budget) throw e;
       const g = erreurDuRevert(e);
-      if (g && g.classe === 'FINAL') { st.compteurs.refusFinaux += 1; pv(vault).bloqueSur = empreinte(s); log(vault + ': ' + methode + ' refused by ' + g.nom + ' (final on this state: not retried until the vault changes)'); return null; }
-      if (g) { st.compteurs.refusMarche += 1; log(vault + ': ' + methode + ' refused by ' + g.nom + ' (tried again after its cooldown)'); return null; }
+      if (g && g.classe === 'FINAL') { st.compteurs.refusFinaux += 1; pv(vault).dernierRefus = g.nom; pv(vault).bloqueSur = empreinte(s); log(vault + ': ' + methode + ' refused by ' + g.nom + ' (final on this state: not retried until the vault changes)'); return null; }
+      if (g) { st.compteurs.refusMarche += 1; pv(vault).dernierRefus = g.nom; log(vault + ': ' + methode + ' refused by ' + g.nom + ' (tried again after its cooldown)'); return null; }
       echecVault(vault, methode + ' simulation not run: ' + msg(e)); return null;
     }
     const bloc = await lire('eth_getBlockByNumber', ['latest', false]);

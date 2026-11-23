@@ -228,6 +228,7 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 /* 2026-11-22: the 24/7 agent (AgentVault). AGENT_VAULT_FACTORY null = nothing below is created: no index, no keeper, no route. */
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
 import { creerIndexAgentVault, creerKeeperAgentVault, lirePourPage as lireAgentVaultPourPage } from './keeper-agentvault.js';
+import { creerStoreStrategie } from './agent-vault-strategie.js';
 /* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
  *   what this server reads on chain for it. Pure module; the wiring (file, timer, routes) is below, beside the fly's. */
 import { createAgentRegistry } from './agent-registry.js';
@@ -6536,6 +6537,18 @@ function sauverIndexAgentVault() {
   try { writeFileSync(FICHIER_AGENT_VAULT_INDEX + '.tmp', JSON.stringify(indexAgentVault.exporter())); renameSync(FICHIER_AGENT_VAULT_INDEX + '.tmp', FICHIER_AGENT_VAULT_INDEX); agentVaultIndexSauve = indexAgentVault.version(); }
   catch { /* the volume refused: read again later */ }
 }
+/* 2026-11-23 (Phil): the 24/7 vaults' SELL RULES, signed by each vault's owner (agent-vault-strategie.js: only eth_call reads, never a
+ *   write). Kept on the same volume as the index; a restore checks every signature again. No rules for a vault = its earlier rule. */
+const strategiesAgentVault = indexAgentVault && indexAgentVault.actif
+  ? creerStoreStrategie({ rpc: rpcServeur, estVault: (a) => !!indexAgentVault.vault(a), journal: (t) => console.log(t) }) : null;
+const FICHIER_AGENT_VAULT_REGLES = FICHIER_AGENT_VAULT_INDEX ? FICHIER_AGENT_VAULT_INDEX.replace(/agent-vault-index\.json$/, 'agent-vault-strategies.json') : null;
+if (strategiesAgentVault && FICHIER_AGENT_VAULT_REGLES) { try { if (existsSync(FICHIER_AGENT_VAULT_REGLES)) strategiesAgentVault.restaurer(JSON.parse(readFileSync(FICHIER_AGENT_VAULT_REGLES, 'utf8'))); } catch { /* unreadable: the vaults keep their earlier rule until signed again */ } }
+let agentVaultReglesSauve = strategiesAgentVault ? strategiesAgentVault.version() : 0;
+function sauverReglesAgentVault() {
+  if (!strategiesAgentVault || !FICHIER_AGENT_VAULT_REGLES || strategiesAgentVault.version() === agentVaultReglesSauve) return;
+  try { writeFileSync(FICHIER_AGENT_VAULT_REGLES + '.tmp', JSON.stringify(strategiesAgentVault.exporter())); renameSync(FICHIER_AGENT_VAULT_REGLES + '.tmp', FICHIER_AGENT_VAULT_REGLES); agentVaultReglesSauve = strategiesAgentVault.version(); }
+  catch { /* the volume refused: saved again at the next change */ }
+}
 async function marcheAgentVault() {
   const d = JSON.parse(String(await trending()).replace(/^﻿/, ''));
   if (!d || d.ok !== true || !Array.isArray(d.lignes)) throw new Error('market not read');
@@ -6552,7 +6565,7 @@ async function marcheAgentVault() {
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
 const keeperAgentVault = indexAgentVault && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
   ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
-    marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper }) : null;
+    marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper, strategie: strategiesAgentVault ? (a) => strategiesAgentVault.pourKeeper(a) : null }) : null;
 if (keeperAgentVault) {
   if (keeperAgentVault.demarrer()) console.log('[agentvault-keeper] started');
   else console.log('[agentvault-keeper] off: ' + keeperAgentVault.etat().pourquoi);
@@ -8648,12 +8661,31 @@ function traiterRequete(req, res) {
    *   keeper hashed (for replay); status: the keeper's flags (never its key). Nothing is signed or sent here. */
   if (AGENT_VAULT_FACTORY && chemin.startsWith('/api/agent-vault/')) {
     const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
-    if (req.method !== 'GET') { send(405, { ok: false, why: 'GET only' }); return; }
+    /* 2026-11-23: one POST, /api/agent-vault/strategy (the owner's signed sell rules); every other route stays GET only */
+    if (req.method !== 'GET' && !(req.method === 'POST' && chemin === '/api/agent-vault/strategy')) { send(405, { ok: false, why: 'GET only' }); return; }
     const m = Math.floor(Date.now() / 60000), k = ipClient(req);
     if (AGENT_VAULT_BUDGET.minute !== m) { AGENT_VAULT_BUDGET.minute = m; AGENT_VAULT_BUDGET.parIp.clear(); }
     const n = (AGENT_VAULT_BUDGET.parIp.get(k) || 0) + 1;
     if (n > 30) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute' }); return; }
     AGENT_VAULT_BUDGET.parIp.set(k, n);
+    /* the owner's signed sell rules: POST stores (agent-vault-strategie.js checks the owner on chain with eth_call only, the replay, the
+     *   numbers, its own per-IP limit); GET ?vault= reads them back (null: none signed). Nothing is signed or sent by the server here. */
+    if (chemin === '/api/agent-vault/strategy') {
+      if (!strategiesAgentVault) { send(503, { ok: false, why: 'the vault index is not active on this server' }); return; }
+      if (req.method === 'GET') {
+        const vault = String(new URL(req.url, 'http://x').searchParams.get('vault') || '').toLowerCase();
+        if (!/^0x[0-9a-f]{40}$/.test(vault)) { send(400, { ok: false, why: 'usage: /api/agent-vault/strategy?vault=<address>' }); return; }
+        send(200, { ok: true, rules: strategiesAgentVault.lire(vault) });
+        return;
+      }
+      if (Number(req.headers['content-length'] || 0) > 4096) { send(413, { ok: false, why: 'request too large' }); return; }
+      lireCorpsMouche(req, 4096).then(async (b) => {
+        const r = await strategiesAgentVault.soumettre({ message: b && b.message, signature: b && b.signature, ip: k });
+        if (r.code === 200) sauverReglesAgentVault();
+        send(r.code, r.body);
+      }).catch((e) => send(400, { ok: false, why: String((e && e.message) || e).slice(0, 120) }));
+      return;
+    }
     if (chemin === '/api/agent-vault/status') {
       send(200, { ok: true, factory: AGENT_VAULT_FACTORY, keeper: keeperAgentVault ? (({ etat, adresse, gasBas, arret, echecsSuite }) => ({ etat, adresse, gasBas, arret, echecsSuite }))(keeperAgentVault.etat()) : { etat: 'OFF', pourquoi: 'no keeper key on this server' },
         index: indexAgentVault ? indexAgentVault.etat() : null });
