@@ -491,6 +491,55 @@ export async function lireCodeQuoteurNouvelle(rpc) {
   return c;
 }
 
+/* ══ 2026-11-23 — THE AGENTS' BUY GOES TO THE CHEAPEST VENUE AT ITS OWN SIZE (owner's go on STUDY-agent-edge2/3-20261123.md) ═══════
+ *   Measured there (quotes of 2026-11-23, block 61,007,705): a round trip on the 10 table pools costs 10-29 bps at $10 and 84-2,627 bps
+ *   at $500; on the newer factory's pool of the same stock, 3-8 bps (NVDA 21), flat up to $1,000. An agent's buy of a stock that has
+ *   BOTH venues passing is therefore planned on the one whose round trip — `montant` USDC bought, then sold back at the same state —
+ *   is the lowest, quoted NOW at the amount asked. Nothing is assumed from the study: both are quoted each time. */
+/**
+ * The round trip of ONE CL pool at an amount, in bps with two decimals: USDC -> stock quoted, then that stock -> USDC at the same state.
+ * @param {(to:string,data:string)=>Promise<string>} appelDevis  eth_call to the quoter (with the state override for the newer factory)
+ * -> { bps, achat, retour } or { bps: null, pourquoi }
+ */
+export async function allerRetourCL({ appelDevis, action, montant, tickSpacing, usdc = USDC_BASE }) {
+  let m; try { m = BigInt(montant); } catch (_) { return { bps: null, pourquoi: 'amount not readable' }; }
+  if (!(m > 0n) || !Number.isInteger(Number(tickSpacing))) return { bps: null, pourquoi: 'no amount or no tick spacing' };
+  const a = bas(action), u = bas(usdc);
+  try {
+    const achat = premierMot(await appelDevis(QUOTEUR_AERODROME_CL, dataDevisCL({ tokenIn: u, tokenOut: a, montant: m, tickSpacing })));
+    if (!(achat > 0n)) return { bps: null, pourquoi: 'nothing quoted for this amount' };
+    const retour = premierMot(await appelDevis(QUOTEUR_AERODROME_CL, dataDevisCL({ tokenIn: a, tokenOut: u, montant: achat, tickSpacing })));
+    /* a round trip that returns MORE than it paid is not a pool's answer (a quote read on another state): not measured */
+    if (retour > m) return { bps: null, pourquoi: 'the round trip returns more than it pays: not a measure' };
+    return { bps: Number(((m - retour) * 1000000n) / m) / 100, achat: String(achat), retour: String(retour) };
+  } catch (e) { return { bps: null, pourquoi: court(e) }; }
+}
+/**
+ * Both venues of a table stock, quoted together at the amount: 'aero-old' (its table pool, tick spacing `tsAncienne`) and 'aero-new'
+ * (the served verdict's pool, tick spacing `tsNeuve`, through the patched quoter). A venue not read is { bps: null }, never 0.
+ */
+export async function allerRetourVenues({ rpc, action, montant, tsAncienne, tsNeuve, usdc = USDC_BASE }) {
+  const appel = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+  const neuve = (async () => {
+    let code = null;
+    try { code = await lireCodeQuoteurNouvelle(rpc); } catch (e) { return { bps: null, pourquoi: 'quoter code not read: ' + court(e) }; }
+    if (!code) return { bps: null, pourquoi: 'the quoter code no longer has the measured shape' };
+    return allerRetourCL({ appelDevis: (to, data) => rpc('eth_call', [{ to, data }, 'latest', overrideQuoteur(code)]), action, montant, tickSpacing: tsNeuve, usdc });
+  })();
+  const [o, n] = await Promise.all([allerRetourCL({ appelDevis: appel, action, montant, tickSpacing: tsAncienne, usdc }), neuve]);
+  return { 'aero-old': o, 'aero-new': n };
+}
+/**
+ * THE VENUE OF AN AGENT'S BUY, pure: the newer factory only when BOTH round trips were measured at this amount and its own is STRICTLY
+ * lower; in every other case — equal, dearer, one of them not read — the usual route, as before.
+ * -> { venue: 'aero-new' | 'aero-old', raison: 'MOINS_CHER' | 'USUELLE_PAS_PLUS_CHERE' | 'NON_COMPARE' }
+ */
+export function choisirAchatAgent({ ancienne, neuve } = {}) {
+  const lu = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+  if (!lu(ancienne) || !lu(neuve)) return { venue: 'aero-old', raison: 'NON_COMPARE' };
+  return neuve < ancienne ? { venue: 'aero-new', raison: 'MOINS_CHER' } : { venue: 'aero-old', raison: 'USUELLE_PAS_PLUS_CHERE' };
+}
+
 /**
  * ⛔⛔ 2026-11-19 — THE DEPTH GATE AT PLAN TIME, for a BUY on 'aero-new' (owner's go: « the app's slippage and depth gate must stay in
  *   charge, so a drained pool must refuse »). Measured the same day: MCDc's 'aero-new' pool (0x743f…d711) held ≈ 105k USDC, and its

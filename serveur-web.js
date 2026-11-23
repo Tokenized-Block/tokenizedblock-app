@@ -5262,6 +5262,11 @@ async function lireTrending() {
          *   for a stock it buys through the newer factory (null when the verdict carries none: the agent then does not buy) */
         perteNeuveBps: rc && rc.meilleure === 'aero-new' && rc.venues && rc.venues['aero-new'] && Number.isFinite(Number(rc.venues['aero-new'].perteBps)) && rc.venues['aero-new'].perteBps !== null
           ? Number(rc.venues['aero-new'].perteBps) : null,
+        /* 2026-11-23: the same figure whenever the newer factory's verdict PASSES, named the best venue or not — an agent's buy goes to
+         *   the venue whose round trip is the lowest at its amount (rails-api.js agentVenue), so the agent page's cost check reads the
+         *   lower of the two (agent-bloc.js achetablesMarche). null: not passing, or no figure. */
+        neuvePasseBps: rc && rc.venues && rc.venues['aero-new'] && rc.venues['aero-new'].passe === true && rc.venues['aero-new'].perteBps !== null && rc.venues['aero-new'].perteBps !== undefined
+          && Number.isFinite(Number(rc.venues['aero-new'].perteBps)) ? Number(rc.venues['aero-new'].perteBps) : null,
         perteBps: r && r.r.perteBps !== undefined ? r.r.perteBps : null, bloc: r && r.r.bloc ? r.r.bloc : null,
         /* 2026-10-25 : la raison MESUREE d un refus — le Market la dit sous le nom d une action a unites que DexScreener ne rend pas */
         phrase: r && r.r && r.r.achetable === false && typeof r.r.phrase === 'string' ? r.r.phrase.slice(0, 220) : null };

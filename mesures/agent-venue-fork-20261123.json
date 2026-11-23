@@ -1,0 +1,248 @@
+{
+ "lu": "2026-11-23T10:44:34.402Z",
+ "cas": [
+  {
+   "sym": "AAPLc",
+   "adr": "0xb200000000000000000000c2e324d24d7eecd1fb",
+   "run": true,
+   "ligne": {
+    "adr": "0xb200000000000000000000c2e324d24d7eecd1fb",
+    "table": true,
+    "route": "ACHETABLE",
+    "meilleure": "aero-new",
+    "perteBps": 11,
+    "perteNeuveBps": 4,
+    "neuvePasseBps": 4
+   },
+   "page": {
+    "via": "table",
+    "coutBps": 4,
+    "coutTableBps": 11,
+    "moinsCher": "aero-new"
+   },
+   "tailles": [
+    {
+     "usd": 10,
+     "agent": {
+      "achat": {
+       "venue": "aero-new",
+       "via": "planVenueNeuve",
+       "etapes": "APPROBATIONS>PRET",
+       "agentVenue": {
+        "montant": "10000000",
+        "allerRetourBps": {
+         "aero-old": 11.12,
+         "aero-new": 4.32
+        },
+        "choisie": "aero-new",
+        "raison": "MOINS_CHER"
+       },
+       "fraisBps": "0"
+      },
+      "vente": {
+       "venue": "table",
+       "via": "planAerodromeSegment",
+       "etapes": "PRET",
+       "fraisBps": "0"
+      },
+      "realiseBps": 3.57
+     },
+     "sansAgent": {
+      "achat": {
+       "venue": "table",
+       "via": "planAerodromeSegment",
+       "etapes": "PRET",
+       "agentVenue": null,
+       "fraisBps": "0"
+      },
+      "vente": {
+       "venue": "table",
+       "via": "planAerodromeSegment",
+       "etapes": "PRET",
+       "fraisBps": "0"
+      },
+      "realiseBps": 10
+     }
+    },
+    {
+     "usd": 100,
+     "agent": {
+      "achat": {
+       "venue": "aero-new",
+       "via": "planVenueNeuve",
+       "etapes": "APPROBATIONS>PRET",
+       "agentVenue": {
+        "montant": "100000000",
+        "allerRetourBps": {
+         "aero-old": 21.3,
+         "aero-new": 4.35
+        },
+        "choisie": "aero-new",
+        "raison": "MOINS_CHER"
+       },
+       "fraisBps": "0"
+      },
+      "vente": {
+       "venue": "aero-new",
+       "via": "planVenueNeuve",
+       "etapes": "APPROBATIONS>PRET",
+       "fraisBps": "0"
+      },
+      "realiseBps": 4.31
+     },
+     "sansAgent": {
+      "achat": {
+       "venue": "table",
+       "via": "planAerodromeSegment",
+       "etapes": "PRET",
+       "agentVenue": null,
+       "fraisBps": "0"
+      },
+      "vente": {
+       "venue": "table",
+       "via": "planAerodromeSegment",
+       "etapes": "PRET",
+       "fraisBps": "0"
+      },
+      "realiseBps": 9.99
+     }
+    }
+   ]
+  },
+  {
+   "sym": "NVDAc",
+   "adr": "0xb20000000000000000000078ee7ce2fe4908108c",
+   "run": true,
+   "ligne": {
+    "adr": "0xb20000000000000000000078ee7ce2fe4908108c",
+    "table": true,
+    "route": "ACHETABLE",
+    "meilleure": "aero-new",
+    "perteBps": 25,
+    "perteNeuveBps": 5,
+    "neuvePasseBps": 5
+   },
+   "page": {
+    "via": "table",
+    "coutBps": 5,
+    "coutTableBps": 25,
+    "moinsCher": "aero-new"
+   },
+   "tailles": [
+    {
+     "usd": 10,
+     "agent": {
+      "achat": {
+       "venue": "aero-new",
+       "via": "planVenueNeuve",
+       "etapes": "APPROBATIONS>PRET",
+       "agentVenue": {
+        "montant": "10000000",
+        "allerRetourBps": {
+         "aero-old": 25.88,
+         "aero-new": 4.36
+        },
+        "choisie": "aero-new",
+        "raison": "MOINS_CHER"
+       },
+       "fraisBps": "0"
+      },
+      "vente": {
+       "venue": "aero-new",
+       "via": "planVenueNeuve",
+       "etapes": "APPROBATIONS>PRET",
+       "fraisBps": "0"
+      },
+      "realiseBps": 4.36
+     },
+     "sansAgent": {
+      "achat": {
+       "venue": "table",
+       "via": "planAerodromeSegment",
+       "etapes": "PRET",
+       "agentVenue": null,
+       "fraisBps": "0"
+      },
+      "vente": {
+       "venue": "table",
+       "via": "planAerodromeSegment",
+       "etapes": "PRET",
+       "fraisBps": "0"
+      },
+      "realiseBps": 9.99
+     }
+    },
+    {
+     "usd": 100,
+     "agent": {
+      "achat": {
+       "venue": "aero-new",
+       "via": "planVenueNeuve",
+       "etapes": "APPROBATIONS>PRET",
+       "agentVenue": {
+        "montant": "100000000",
+        "allerRetourBps": {
+         "aero-old": 187.06,
+         "aero-new": 4.43
+        },
+        "choisie": "aero-new",
+        "raison": "MOINS_CHER"
+       },
+       "fraisBps": "0"
+      },
+      "vente": {
+       "venue": "aero-new",
+       "via": "planVenueNeuve",
+       "etapes": "APPROBATIONS>PRET",
+       "fraisBps": "0"
+      },
+      "realiseBps": 4.35
+     },
+     "sansAgent": {
+      "refuse": "buy round 0: the page's guard refused: no order (REFUSE: the chain refuses this exact swap: execution failed)"
+     }
+    }
+   ]
+  }
+ ],
+ "fork": {
+  "url": "http://127.0.0.1:9565",
+  "forkBlock": 61197961
+ },
+ "garde": {
+  "sym": "AAPLc",
+  "trades": [
+   {
+    "side": "buy",
+    "usdc": 4,
+    "venue": "aero-new"
+   },
+   {
+    "side": "buy",
+    "usdc": 4,
+    "venue": "aero-new"
+   },
+   {
+    "side": "buy",
+    "usdc": 2,
+    "venue": "aero-new"
+   },
+   {
+    "side": "sell",
+    "usdc": 9.996429,
+    "venue": "table"
+   }
+  ],
+  "dits": [
+   "buys AAPLc to hold ($4 of the $10 left to buy)",
+   "buys AAPLc to hold ($4 of the $6 left to buy)",
+   "buys AAPLc to hold ($2)",
+   "holds AAPLc (bought $10 at $347.89); it sells at -8 % (your sell-loss) or +15 % (your take-profit), then does not buy again",
+   "holds AAPLc (bought $10 at $347.89); it sells at -8 % (your sell-loss) or +15 % (your take-profit), then does not buy again",
+   "holds AAPLc (bought $10 at $347.89); it sells at -8 % (your sell-loss) or +15 % (your take-profit), then does not buy again",
+   "sold AAPLc at -8.1 % (your sell-loss): back to USDC, it does not buy again until you press Start",
+   "stopped: everything it bought was sold and is back in USDC; it does not buy again until you press Start"
+  ]
+ },
+ "revert": true
+}

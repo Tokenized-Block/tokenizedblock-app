@@ -140,6 +140,32 @@ details.carte[open]>summary{margin-bottom:10px}
       <p class="note" id="liveState">Not connected.</p>
     </div>
 
+    <!-- 2026-11-23 (owner's go on the two edge studies of that day): HOW it trades is a choice, saved with the agent. Buy and hold is the
+         default of a NEW agent; an agent saved before this choice existed stays Active (agent-bloc.js strategieDe). The sentence under
+         the choice carries only measured figures (STUDY-agent-edge2 / -edge3, pinned by test-agent-hold-20261123.mjs). -->
+    <div class="zone" id="etapeStrategie">
+      <h3>How it trades</h3>
+      <div class="modes" id="strategie">
+        <label class="case"><input type="radio" name="strat" id="stratHold" value="hold" checked> <span><b>Buy and hold</b> (fewest trades, lowest cost)</span></label>
+        <label class="case"><input type="radio" name="strat" id="stratActive" value="active"> <span><b>Active</b> (its brain decides buy / sell / wait)</span></label>
+      </div>
+      <p class="note" id="stratNote">On the pools’ own trades in October and November 2026, trading on signals lost more than holding: each trade pays the pool’s cost. No signal tested beat that cost, and the rule that buys a rising stock lost 0.89 % and 1.41 % a trade over the two periods measured. Holding can lose money too: over the same weeks the 10 stocks measured fell about 5 to 9 %.</p>
+      <div id="holdZone">
+        <p class="note" id="holdNote">Buy and hold: it buys your budget once, in parts of at most your max per trade, then holds. It sells a stock when it is down by your sell-loss, or up by your take-profit, from the price it paid. After a sale it does not buy again until you press Start.</p>
+        <div class="limites">
+          <label>Sell at a loss of (%)<input type="number" id="sellLoss" min="0.5" max="49" step="0.5" value="8"></label>
+          <label>Take-profit: sell at a gain of (%), can be empty<input type="number" id="gain" min="1" max="1000" step="1" value="15" placeholder="none"></label>
+        </div>
+        <p class="note" id="holdDefauts">8 % and 15 % are starting proposals, not tested optima. The sell-loss is an actual sale, and it must stay under your stop (below), so the sale comes before the stop.</p>
+        <p class="note danger" id="sellLossNote"></p>
+        <div id="holdPicksZone" hidden>
+          <p class="note" id="holdPicksNote">Stocks to buy and hold, up to 5, in equal parts. None ticked: the cheapest to trade among the liquid stocks it may buy.</p>
+          <div id="holdPicks"></div>
+        </div>
+      </div>
+      <p class="note" id="stratVault" hidden>24/7 uses the Active rule.</p>
+    </div>
+
     <div class="zone" id="etape3">
       <h3>Its limits</h3>
     <div class="limites">
@@ -172,12 +198,9 @@ details.carte[open]>summary{margin-bottom:10px}
 
     <div class="zone" id="etape2">
       <h3>Where it runs</h3>
-      <!-- the choice shows only when the 24/7 vault can be mounted for this stock (agent-page.js monterModes); remembered per stock -->
-      <div class="modes" id="modeChoix" hidden>
-        <label class="case"><input type="radio" name="mode" id="modeNav" value="browser" checked> <span><b>While this page is open</b> — an agent wallet made in this browser</span></label>
-        <label class="case"><input type="radio" name="mode" id="modeVault" value="vault"> <span><b>24/7, even when this page is closed</b> — your own vault on Base</span></label>
-      </div>
-      <p class="note" id="modeNote">It runs while this page is open, from an agent wallet made in this browser.</p>
+      <!-- 2026-11-23 (owner: no choice): 24/7 from the owner's vault when it can be mounted for this stock (agent-page.js monterModes),
+           otherwise this browser's agent wallet — ONE sentence says which -->
+      <p class="note" id="modeNote">This agent trades while this page is open.</p>
       <p class="note" id="wallet">No agent wallet for this in this browser yet.</p>
 
       <!-- 2026-11-22: the 24/7 mode's own area. Hidden unless that mode is chosen (agent-vault-page.js fills it; every text comes from
@@ -270,10 +293,11 @@ details.carte[open]>summary{margin-bottom:10px}
     <!-- 2026-11-22 (owner: "the text is no longer right after the updates"): every sentence below is pinned to its code fact by
          test-agent-page-20261121.mjs ("How it works" block) — change the code, the test names the sentence to change. -->
     <div class="faits" id="faits">
-      <div id="hwDecision"><b>Your pace.</b> While it runs and this page is open, its brain decides once per interval you set, from 1 minute to 1 hour: buy, sell or wait. Now: <span id="paceNow">one decision an hour</span>. A block's agent decides with its block's brain; a stock agent has a brain of its own.</div>
-      <div id="hwPerimetre"><b>What it trades.</b> A stock agent trades only its stock. A block's agent trades the tokenized stocks the Market can buy at that moment, and the blocks the Market has a Buy for. Some stocks are buyable only while the US stock market is open.</div>
-      <div id="hwSortie"><b>When it sells.</b> A position goes back to USDC when it is up 3 %, down 3 %, or held 24 hours. Its brain can also decide to sell.</div>
-      <div id="hwTblock"><b>Gains to TBLOCK.</b> Half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.</div>
+      <div id="hwStrategie"><b>Two ways to trade.</b> Buy and hold, the choice of a new agent: it buys your budget once, in parts of at most your max per trade, then holds. Active: its brain decides buy, sell or wait. An agent made before this choice existed stays Active. You can change it any time; it applies from its next decision.</div>
+      <div id="hwDecision"><b>Your pace.</b> While it runs and this page is open, it decides once per interval you set, from 1 minute to 1 hour. Buy and hold: buy the next part, or hold. Active: its brain decides buy, sell or wait. Now: <span id="paceNow">one decision an hour</span>. A block's agent decides with its block's brain; a stock agent has a brain of its own.</div>
+      <div id="hwPerimetre"><b>What it trades.</b> A stock agent trades only its stock. A block's agent, Active, trades the tokenized stocks the Market can buy at that moment, and the blocks the Market has a Buy for; on Buy and hold it buys the stocks you tick, up to 5 — none ticked, the cheapest to trade among the liquid stocks it may buy — in equal parts. Some stocks are buyable only while the US stock market is open.</div>
+      <div id="hwSortie"><b>When it sells.</b> Buy and hold: a stock is sold when it is down by your sell-loss or up by your take-profit from the price it paid, and everything is sold at your stop; after a sale it does not buy again until you press Start. Active: a position goes back to USDC when it is up 3 %, down 3 %, or held 24 hours. Its brain can also decide to sell.</div>
+      <div id="hwTblock"><b>Gains to TBLOCK.</b> Active only: half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.</div>
       <div id="hwLimites"><b>Your limits first.</b> Max per trade, trades a day, 24 h volume, a maximum round-trip cost for a buy, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.</div>
       <div id="hwWallet"><b>Its own wallet.</b> Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key, under More actions, to keep a copy.</div>
       <div id="hwJournal"><b>Its decisions, kept.</b> Each decision and trade is kept in this browser, with why, and shown again when you come back. Once funded, it is listed on the public Autonomous dashboard, unless you untick that under Its decisions.</div>

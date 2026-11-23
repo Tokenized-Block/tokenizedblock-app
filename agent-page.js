@@ -21,6 +21,9 @@ import { readLog, recordDecision, recordTrade, recordEvent, writeBeat } from './
 /* 2026-11-23: the reference-gap brain (v2), in SHADOW only — see SHADOW_ONLY and ombre() below */
 import { ordreAgentV2, ombreVide, etatOmbre, pasOmbre, phraseOmbre } from './agent-bloc.js';
 import { readShadow, writeShadow } from './agents-local.js';
+/* 2026-11-23 (owner's go on STUDY-agent-edge2/3-20261123.md): the strategy — Buy and hold (the default of a new agent) or Active — and
+ *   the cost cap held against the venue the plan really takes */
+import { strategieDe, STRATEGIE_DEFAUT, GARDE, gainPctDe, ciblesGarde, ordreGarde, refusCoutVenue, venteAPerteDe } from './agent-bloc.js';
 
 const $ = (id) => document.getElementById(id);
 const ADDR_RE = /^0x[0-9a-f]{40}$/, HASH_RE = /^0x[0-9a-f]{64}$/;
@@ -49,7 +52,6 @@ let MODE_ACTION = false; /* true: a stock agent (it trades the stock in the URL)
  *   vault on Base, 24/7; offered only when monterModes() could mount it: VAULT is then agent-vault-page.js's handle). The choice is
  *   remembered per stock. The ONE grid of limits, the ONE risk box and the ONE Start trading button serve the chosen mode. */
 let MODE = 'browser', VAULT = null, nomAgent = '';
-const CLE_MODE = 'block-agent-mode-v1-' + BLOC;
 const RISQUE_NAVIGATEUR = 'I understand: it trades with my money, which can be lost, the key lives only in this browser.';
 const NOTE_NAVIGATEUR = 'Start trading makes its wallet in this browser if there is none, asks your wallet for ONE funding transaction (your budget in USDC + a little ETH for gas), then lets it trade alone, never beyond these limits. Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.';
 
@@ -126,8 +128,27 @@ function champCout() {
   if (!Number.isFinite(bps)) bps = COUT_MAX_DEFAUT_BPS;
   bps = Math.min(COUT_MAX_BORNES_BPS.max, Math.max(COUT_MAX_BORNES_BPS.min, bps)); el.value = String(bps / 100); return bps;
 }
+/* 2026-11-23: the optional take-profit of Buy and hold — empty (the default) or unreadable is NONE (null), never a guessed figure */
+function champGain() { const el = $('gain'), g = gainPctDe(String(el.value).trim()); el.value = g === null ? '' : String(g); return g; }
+/* the sell-loss of Buy and hold: never empty, and STRICTLY under the stop on the whole value (so the sale comes before the stop) — a
+ *   figure at or above the stop, or unreadable, is refused: the field goes back to the default and the note says why */
+function champVenteAPerte() {
+  const el = $('sellLoss'), v = venteAPerteDe(String(el.value).trim(), champ('loss', 1, 50));
+  el.value = String(v.pct);
+  /* said when refused, and LEFT in view: the limits are read again right after (rendre), with the corrected figure — the reason must
+   *   not vanish with that second read (seen in the browser, 2026-11-23); the next change of the field clears it */
+  if (v.refuse && $('sellLossNote')) say('sellLossNote', 'Refused: the sell-loss must be under your stop (' + $('loss').value + ' %), so the sale comes first. Set back to ' + v.pct + ' %.');
+  return v.pct;
+}
 const limitesChamps = () => ({ parTrade: champ('cap', 1, 100), tradesParJour: champ('day', 1, CADENCE.tradesJourMax), volume24h: champ('vol', 1, 1000), stopPertePct: champ('loss', 1, 50),
-  pasMin: champ('pace', CADENCE.minMin, CADENCE.maxMin), coutMaxBps: champCout() });
+  pasMin: champ('pace', CADENCE.minMin, CADENCE.maxMin), coutMaxBps: champCout(), gainPct: champGain(), sellLossPct: champVenteAPerte() });
+/* ── HOW it trades (2026-11-23). The strategy that RUNS is the saved one: an agent made before this choice existed has no `strategie` in
+ *   its record and stays Active (agent-bloc.js strategieDe); with no agent yet, the panel's choice — Buy and hold unless the owner
+ *   picks Active — is what Start will save. ── */
+const strategieChamp = () => ($('stratActive').checked ? 'active' : STRATEGIE_DEFAUT);
+const strategieCourante = () => (st.s ? strategieDe(st.s) : strategieChamp());
+/* a block's agent on Buy and hold: the stocks its owner ticked (at most GARDE.ciblesMax); none ticked = the cheapest to trade */
+const choixGardeChamps = () => [...$('holdPicks').querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => String(c.value).toLowerCase()).filter((a) => ADDR_RE.test(a)).slice(0, GARDE.ciblesMax);
 /* [M1] the limits that RUN are the saved ones (set at Start and on every change), never the page's defaults after a reload */
 const limites = () => (st.s && st.s.caps ? st.s.caps : limitesChamps());
 /* limits saved before these two settings existed carry neither: the pace is then one hour and the cost cap the default, as before */
@@ -151,6 +172,13 @@ function charger() {
     if (typeof x.public !== 'boolean') delete x.public;
     /* 2026-11-23: the Chainlink-gap opt-in — only a boolean true is a tick (and it counts only when offered: regleEcartActive) */
     x.regleEcart = x.regleEcart === true;
+    /* 2026-11-23: its strategy — kept ONLY when it is exactly 'hold' or 'active'; a record without it (an agent made before the choice
+     *   existed) keeps none and runs Active (strategieDe). Its Buy-and-hold state: its targets, an exit begun, the owner's own picks. */
+    if (x.strategie !== 'hold' && x.strategie !== 'active') delete x.strategie;
+    const adrs = (l) => (Array.isArray(l) ? [...new Set(l.map((a) => String(a || '').toLowerCase()).filter((a) => ADDR_RE.test(a)))].slice(0, GARDE.ciblesMax) : []);
+    x.gardeChoix = adrs(x.gardeChoix);
+    x.garde = x.garde && typeof x.garde === 'object' ? { cibles: adrs(x.garde.cibles), source: typeof x.garde.source === 'string' ? x.garde.source.slice(0, 8) : null,
+      sortie: x.garde.sortie === 'stop' ? 'stop' : null, finis: adrs(x.garde.finis) } : null;
     return x;
   } catch (_) { return null; }
 }
@@ -241,6 +269,54 @@ function rendre() {
   say('state', st.dit || (!s ? 'No agent wallet yet: Start trading makes one.' : s.running ? 'TRADING ALONE — ' + texteCadence(pasCourant()) + '; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start trading to resume.' : !s.owner ? 'Not funded yet: Start trading funds it, then starts it.' : 'Stopped.'));
   peindreCadence();
   peindreRegle();
+  peindreStrategie();
+}
+/* ── HOW it trades, painted from what RUNS (the saved strategy; no agent yet: the panel's choice). 24/7: the vault's keeper runs the
+ *   Active rule (keeper-agentvault.js -> agent-bloc.js ordreAgent) and is not changed here — the panel says so and the choice is greyed. ── */
+function peindreStrategie() {
+  if (!$('etapeStrategie')) return;
+  const coffre = MODE === 'vault' && !!VAULT, hold = strategieCourante() === 'hold';
+  $('stratHold').checked = hold; $('stratActive').checked = !hold;
+  $('stratHold').disabled = coffre; $('stratActive').disabled = coffre;
+  $('stratVault').hidden = !coffre;
+  $('holdZone').hidden = coffre || !hold;
+  $('holdPicksZone').hidden = MODE_ACTION || !$('holdPicks').children.length;
+}
+/* the owner picked the other strategy: saved at once with the agent (like a limit); its next decision follows. No agent yet: the
+ *   panel keeps the choice, and Start saves it. */
+function strategieChangee() {
+  const choix = strategieChamp();
+  if (st.s) {
+    relire(); st.s.strategie = choix;
+    if (sauver()) note(choix === 'hold' ? 'Buy and hold from its next decision on: it buys its budget once, sells at your sell-loss or your take-profit, and does not buy again until you press Start'
+      : 'Active from its next decision on: its brain decides buy / sell / wait');
+  }
+  rendre();
+}
+/* a block's agent on Buy and hold: the stocks the Market can buy now, one tick each (at most GARDE.ciblesMax), with the measured round
+ *   trip of the cheaper venue; the owner's saved picks stay listed even when not buyable right now. Text only. */
+function remplirChoixGarde(achats) {
+  const z = $('holdPicks'); if (!z || MODE_ACTION) return;
+  const gardes = new Set((st.s && st.s.gardeChoix) || choixGardeChamps());
+  z.textContent = '';
+  const A = achats instanceof Map ? achats : new Map();
+  const tous = [...new Set([...A.keys(), ...gardes])].filter((a) => ADDR_RE.test(a) && a !== TBLOCK).sort((x, y) => String(st.syms[x] || x).localeCompare(String(st.syms[y] || y)));
+  for (const a of tous) {
+    const l = document.createElement('label'); l.className = 'case';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = a; c.checked = gardes.has(a);
+    const v = A.get(a), s = document.createElement('span');
+    s.textContent = (st.syms[a] || displayShort(a)) + (v && v.coutBps !== null && v.coutBps !== undefined ? ' · round trip ' + pct(v.coutBps) : v ? ' · round trip not measured' : ' · not buyable right now');
+    c.addEventListener('change', () => choixGardeChange(c));
+    l.append(c, ' ', s); z.append(l);
+  }
+  peindreStrategie();
+}
+function choixGardeChange(c) {
+  const n = [...$('holdPicks').querySelectorAll('input[type=checkbox]')].filter((x) => x.checked).length;
+  if (n > GARDE.ciblesMax) { c.checked = false; say('holdPicksNote', 'At most ' + GARDE.ciblesMax + ' stocks: untick one first. None ticked: the cheapest to trade among the liquid stocks it may buy.'); return; }
+  if (!st.s) return;
+  /* saved at once; its targets are found again at its next decision (what it already holds stays held) */
+  relire(); st.s.gardeChoix = choixGardeChamps(); st.s.garde = { cibles: [], source: null, sortie: st.s.garde ? st.s.garde.sortie : null, finis: st.s.garde ? st.s.garde.finis || [] : [] }; sauver();
 }
 /* the pace the page SAYS is the pace that runs (the saved one): "How it works", the subtitle and the empty log — never "an hour" unless
  *   the pace is one hour */
@@ -331,7 +407,9 @@ async function creer() {
   try {
     const W = await wallet(), key = W.newKeyHex();
     st.s = { v: 1, block: BLOC, key, address: W.addressOf(key), owner: null, running: false, day: '', today: 0, traded: [], couts: {}, caps: limitesChamps(), created: Date.now(), consentAt: Date.now(), ...($('publicToggle').checked ? {} : { public: false }),
-      regleEcart: $('gapRule').checked === true && regleEcartOfferte() };
+      regleEcart: $('gapRule').checked === true && regleEcartOfferte(),
+      /* 2026-11-23: a NEW agent's strategy is the panel's — Buy and hold unless its owner picked Active — and is saved with it */
+      strategie: strategieChamp(), gardeChoix: MODE_ACTION ? [] : choixGardeChamps(), garde: null };
     if (!sauver()) { st.s = null; dire('This browser did not keep the key' + (st.dernierRefus ? ' (' + st.dernierRefus + ')' : '') + ': no wallet was created (a key not kept would lose the money sent to it). A private window, or this site\'s data blocked, keeps nothing.'); return; }
     note('agent wallet created in this browser: ' + displayShort(st.s.address) + '. Nothing is in it yet.');
     evenement('created', 'agent wallet created in this browser. Nothing is in it yet.');
@@ -480,6 +558,20 @@ function refusPlan(p, { side, montant, prix, jeton, tblock = false, agent = null
     if (x.sqrtPriceLimitX96 !== undefined && x.sqrtPriceLimitX96 !== 0n) return 'the swap carries a price limit the plan does not state';
     if (!(nowSec > 0) || x.deadline > BigInt(nowSec) + 3600n) return 'the swap\'s deadline is more than an hour away';
   }
+  /* 2026-11-23 (the server now picks the cheapest of two venues for an agent's buy — rails-api.js agentVenue): outside the TBLOCK route
+   *   the swap round must carry a swap on one of the TWO routers decoded above — a plan with none (a venue this page cannot read) is
+   *   refused, fail-closed — and when the plan states the venue it chose, every swap must be on THAT venue's router: a plan that says
+   *   one venue and swaps on the other, or names a venue this page does not know, is not signed. */
+  if (!tblock) {
+    const swaps = (p.aSigner || []).map((c) => String(c.to).toLowerCase()).filter((to) => to === ROUTEUR_AERO_NEUF || to === ROUTEUR_AERO_CL);
+    if (!swaps.length) return 'the plan has no swap on a router the agent decodes';
+    const v = p.agentVenue;
+    if (v !== undefined && v !== null) {
+      const attendu = v && v.choisie === 'aero-new' ? ROUTEUR_AERO_NEUF : v && v.choisie === 'aero-old' ? ROUTEUR_AERO_CL : null;
+      if (!attendu) return 'the plan names a venue the agent does not know';
+      if (swaps.some((to) => to !== attendu)) return 'the swap is not on the venue the plan states';
+    }
+  }
   let frais = 0;
   for (const c of p.aSigner || []) {
     const d = String(c.data || '').toLowerCase();
@@ -565,7 +657,8 @@ async function ombre({ agent, tick, hr, lignes, stocks, achats, usdc, maintenant
     const aLire = [...new Set([...stocks, ...Object.keys(reg.ouvertes)])].filter((a) => FEEDS_OMBRE.has(a) && st.tous.includes(a)).sort();
     const { pools, refs } = await lireOmbre(aLire);
     const allerRetour = {};
-    for (const a of aLire) { const v = achats.get(a); if (v && v.via === 'table' && v.coutBps !== null) allerRetour[a] = v.coutBps; }
+    /* the TABLE pool's own round trip (2026-11-23: `coutBps` can now be the newer factory's, when it is the cheaper venue) */
+    for (const a of aLire) { const v = achats.get(a), c = v && v.via === 'table' ? (v.coutTableBps !== undefined ? v.coutTableBps : v.coutBps) : null; if (c !== null && c !== undefined) allerRetour[a] = c; }
     const noms = Object.fromEntries(aLire.map((a) => [a, st.syms[a] || null]));
     const r = ordreAgentV2(etatOmbre(reg, { tick, heure: hr, lignes, stocks, usdc, maintenant, today, caps, base, valeur, pools, refs, allerRetour }));
     reg = pasOmbre(reg, r, { pools, allerRetour, noms, at: maintenant, heure: hr, today });
@@ -593,7 +686,7 @@ const regleEcartActive = () => regleEcartOfferte() && !!st.s && st.s.regleEcart 
 async function lireEcart({ stocks, tenues, achats }) {
   const aLire = [...new Set([...stocks, ...Object.keys(tenues || {})])].filter((a) => FEEDS_OMBRE.has(a) && st.tous.includes(a)).sort();
   const lu = await lireOmbre(aLire), allerRetour = {};
-  for (const a of aLire) { const v = achats.get(a); if (v && v.via === 'table' && v.coutBps !== null) allerRetour[a] = v.coutBps; }
+  for (const a of aLire) { const v = achats.get(a), c = v && v.via === 'table' ? (v.coutTableBps !== undefined ? v.coutTableBps : v.coutBps) : null; if (c !== null && c !== undefined) allerRetour[a] = c; }
   return { ...lu, allerRetour };
 }
 /** ordreAgentV2's answer as heure() uses it: a BUY on readings that took more than LECTURE_ECART_MAX_MS is dropped (a sale never is);
@@ -682,8 +775,25 @@ async function heure() {
       /* the brain: a block's own (seeded by the block); a stock agent's is seeded by its wallet — each agent its own, replayable.
        *   2026-11-23: when its owner ticked the Chainlink-gap rule (and it is offered: regleEcartActive), THAT rule decides, with the same
        *   values plus its own readings; what follows — plan, guard, limits, send — is the same path for both */
-      const ecart = regleEcartActive() ? await lireEcart({ stocks, tenues, achats }) : null;
-      const r = ecart ? regleEcart(ordreAgentV2({ tick, heure: hr, lignes, stocks, tenues, couts: st.s.couts, depuis: st.s.depuis || {}, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(),
+      /* 2026-11-23 — BUY AND HOLD (agent-bloc.js ordreGarde): the saved strategy decides which rule runs. On hold, no brain, no
+       *   Chainlink-gap rule, no TBLOCK conversion: it buys its targets once (a stock agent: its stock; a block's agent: the stocks its
+       *   owner ticked, else the cheapest to trade it may buy — fixed once found), then holds, and sells only at the owner's loss limit
+       *   or take-profit. Its targets and an exit begun are saved with the slot, below. The order then takes the SAME path as Active. */
+      const garde = strategieDe(st.s) === 'hold';
+      let rGarde = null;
+      if (garde) {
+        const g = st.s.garde || { cibles: [], source: null, sortie: null, finis: [] };
+        let cibles = g.cibles, source = g.source;
+        if (MODE_ACTION) { cibles = [BLOC]; source = 'stock'; }
+        else if ((st.s.gardeChoix || []).length) { cibles = st.s.gardeChoix; source = 'owner'; }
+        else if (!cibles.length || source !== 'auto') { const c = ciblesGarde({ abordables, achats, lignes }); cibles = c.cibles; source = 'auto'; }
+        rGarde = ordreGarde({ cibles, stocks: MODE_ACTION ? stocks : abordables, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(),
+          base: st.s.baseUsd, valeur, sortie: g.sortie, noms: st.syms, prix, finis: g.finis || [] });
+        /* what it sells is marked BEFORE the sale goes out: whatever happens to that sale, it is not bought again in this run */
+        st.s.garde = { cibles, source, sortie: rGarde.sortie || null, finis: rGarde.finis || g.finis || [] };
+      }
+      const ecart = !garde && regleEcartActive() ? await lireEcart({ stocks, tenues, achats }) : null;
+      const r = garde ? rGarde : ecart ? regleEcart(ordreAgentV2({ tick, heure: hr, lignes, stocks, tenues, couts: st.s.couts, depuis: st.s.depuis || {}, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(),
           base: st.s.baseUsd, valeur, tblock: pTb ? TBLOCK : null, aConvertir: Number(st.s.tblockPause) > hr ? 0 : Number(st.s.aConvertir) || 0, pools: ecart.pools, refs: ecart.refs, allerRetour: ecart.allerRetour }), ecart)
         : ordreAgent({ tick, lignes, bloc: MODE_ACTION ? st.s.address : BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
         depuis: st.s.depuis || {} /* the hour each held token was first bought: its exit rule (agent-bloc.js AGENT_EXIT), priced from every market row */,
@@ -696,10 +806,12 @@ async function heure() {
       if (!sauverOuArreter('the hour')) return;
       /* the rule in shadow: asked with this slot's own values, never awaited, never traded (ombre() above); unsaid when it trades */
       void ombre({ agent: st.s.address, tick, hr, lignes, stocks, achats, usdc: Number(BigInt(a.usdc)) / 1e6, maintenant, today, caps: { ...limites() }, base: st.s.baseUsd, valeur, muet: !!ecart });
-      if (!r.ordre && !r.stop && coutDit) r.pourquoi = String(r.pourquoi) + coutDit;
+      /* on hold, the cost cap is said only while it still has something to buy (once it holds, nothing is waiting on the cap) */
+      if (!r.ordre && !r.stop && coutDit && (!garde || /^waits/.test(String(r.pourquoi)))) r.pourquoi = String(r.pourquoi) + coutDit;
       const jeton = (r.ordre && r.ordre.token) || (r.decision && r.decision.cible) || null;
       dec = { tick: tickDec, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold'), token: jeton, sym: (jeton && st.syms[jeton]) || null, why: r.pourquoi, outcome: 'no order', tx: null };
-      if (r.stop) { st.s.running = false; st.s.stopPerte = { at: maintenant, valeur }; sauver(); note({ b: 'auto-stop' }, ': ' + r.pourquoi); dec.outcome = 'stopped'; evenement('auto-stop', r.pourquoi); return; }
+      /* (a Buy-and-hold agent that stops on its take-profit did not stop on a loss: `gain`) */
+      if (r.stop) { st.s.running = false; st.s.stopPerte = garde && r.perte !== true ? null : { at: maintenant, valeur }; sauver(); note({ b: 'auto-stop' }, ': ' + r.pourquoi); dec.outcome = 'stopped'; evenement('auto-stop', r.pourquoi); return; }
       if (!r.ordre) { note(r.pourquoi + (sansPrix ? ' (a held stock has no price right now: no loss check)' : '')); return; }
       const sym = st.syms[r.ordre.token] || displayShort(r.ordre.token);
       const de = r.ordre.side === 'buy' ? USDC_BASE : r.ordre.token, vers = r.ordre.side === 'buy' ? r.ordre.token : USDC_BASE;
@@ -720,6 +832,10 @@ async function heure() {
         /* the fly's guard, with the agent's CLOSED list on top (TBLOCK's hook and pivot, our 7030 hook) — nothing else */
         const refus = checkPlanCalls({ calls: p.aSigner, fly: st.s.address, pay: de, receive: vers, amount: montant, nowSec: Math.floor(Date.now() / 1000), known: garde(r.ordre, montant, pTb) });
         if (refus) throw new Error('the agent refused to sign: ' + refus.why);
+        /* 2026-11-23: the owner's cost cap, held against the venue THIS plan takes at THIS amount (the server measured both venues'
+         *   round trips to choose: rails-api.js agentVenue) — before anything is signed, the approvals included. A plan that carries no
+         *   such measure (one venue only) keeps the Market's $10 figure, already checked above (filtreCout). A sale is never blocked. */
+        if (r.ordre.side === 'buy' && !r.ordre.tblock && p.agentVenue !== undefined && p.agentVenue !== null) { const no = refusCoutVenue(p.agentVenue, coutMax); if (no) { note('BUY ' + sym + ': not signed — ' + no); return; } }
         /* [L4] [M6] on the swap round (not the approvals), the agent's own checks */
         if (p.etat !== 'APPROBATIONS') { const no = refusPlan(p, { side: r.ordre.side, montant, prix: prix[r.ordre.token], jeton: r.ordre.token, tblock: !!r.ordre.tblock, agent: st.s.address, nowSec: Math.floor(Date.now() / 1000) }); if (no) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': not signed — ' + no); return; } }
         /* the Chainlink-gap rule's buy: on the table pool its price was read on, or not signed */
@@ -758,7 +874,8 @@ async function heure() {
       else if (r.ordre.side === 'buy') st.s.couts[r.ordre.token] = (Number(st.s.couts[r.ordre.token]) || 0) + r.ordre.usdc;
       else {
         const cout = Number(st.s.couts[r.ordre.token]) || 0; delete st.s.couts[r.ordre.token];
-        if (recuVente !== null && cout > 0 && recuVente > cout) { const vers = (recuVente - cout) * PART_GAIN_TBLOCK; st.s.aConvertir = (Number(st.s.aConvertir) || 0) + vers; note('gain $' + (recuVente - cout).toFixed(2) + ': $' + vers.toFixed(2) + ' set aside for TBLOCK'); }
+        /* Buy and hold sets nothing aside for TBLOCK: it makes no trade but its buys and its one exit */
+        if (!garde && recuVente !== null && cout > 0 && recuVente > cout) { const vers = (recuVente - cout) * PART_GAIN_TBLOCK; st.s.aConvertir = (Number(st.s.aConvertir) || 0) + vers; note('gain $' + (recuVente - cout).toFixed(2) + ': $' + vers.toFixed(2) + ' set aside for TBLOCK'); }
       }
       sauver();
       note({ b: r.ordre.side.toUpperCase() + ' ' + sym + ' done' }, ' — ' + r.pourquoi);
@@ -798,8 +915,11 @@ function demarrer() {
   relire(); st.stopMemoire = false;
   /* [M1] the limits that will run are saved with the Start; [L7] the hour already decided stays decided */
   st.s.caps = limitesChamps(); st.s.running = true; st.s.stopPerte = null; st.s.baseUsd = null;
+  /* a new Start is a new run: an exit begun before (its loss limit, its take-profit) does not carry over; its strategy is NOT touched
+   *   here — an agent saved without one stays Active */
+  if (st.s.garde) { st.s.garde.sortie = null; st.s.garde.finis = []; }
   if (!sauver()) { st.s.running = false; st.stopMemoire = true; dire('This browser could not save the agent\'s state: not started.'); return; }
-  note({ b: 'started' }, ': ' + texteCadence(pasCourant()) + ', within your limits (' + st.s.caps.parTrade + ' USDC a trade, ' + st.s.caps.tradesParJour + ' trades a day, ' + st.s.caps.volume24h + ' USDC in 24 h, no buy above a ' + pct(coutMaxCourant()) + ' round trip, stop at -' + st.s.caps.stopPertePct + ' %)');
+  note({ b: 'started' }, ': ' + (strategieDe(st.s) === 'hold' ? 'Buy and hold, ' : '') + texteCadence(pasCourant()) + ', within your limits (' + st.s.caps.parTrade + ' USDC a trade, ' + st.s.caps.tradesParJour + ' trades a day, ' + st.s.caps.volume24h + ' USDC in 24 h, no buy above a ' + pct(coutMaxCourant()) + ' round trip, stop at -' + st.s.caps.stopPertePct + ' %)');
   evenement('started', 'started: ' + texteCadence(pasCourant()) + ', ' + st.s.caps.parTrade + ' USDC a trade, ' + st.s.caps.tradesParJour + ' trades a day, ' + st.s.caps.volume24h + ' USDC in 24 h, stop at -' + st.s.caps.stopPertePct + ' %');
   hbArretDit = false; void battre();
   rendre(); void heure();
@@ -849,14 +969,13 @@ function montrerCle() {
 }
 
 /* ── where it runs: this browser, or the owner's 24/7 vault ── */
-const lireMode = () => { try { return localStorage.getItem(CLE_MODE) === 'vault' ? 'vault' : 'browser'; } catch (_) { return 'browser'; } };
-/* the mode shown is 'vault' only when the vault is mounted; the choice is kept per stock (a browser that keeps nothing: this visit only).
- *   The ONE risk box is unticked when the mode changes — its sentence changes with it, and a consent is given to a sentence — except
- *   back in this browser, where an agent wallet already made under that sentence keeps it ticked. */
-function choisirMode(m, garder) {
-  MODE = m === 'vault' && VAULT ? 'vault' : 'browser';
-  if (garder) { try { localStorage.setItem(CLE_MODE, MODE); } catch (_) { /* this visit only */ } }
-  $('modeNav').checked = MODE === 'browser'; $('modeVault').checked = MODE === 'vault';
+/* 2026-11-23 (owner: "remove the 'Where it runs' choice — people want 24/7 by default and do not care about the browser"): NO choice.
+ *   When the 24/7 vault could be mounted for this stock (monterModes), the panel IS the 24/7 agent: Start trading runs the vault's chain.
+ *   Otherwise the agent wallet of this browser is used, and ONE sentence says so (never claiming 24/7). An agent wallet already made
+ *   in this browser keeps its Stop and Withdraw in view in both cases (rendre: actionsNav).
+ *   The ONE risk box follows the sentence in view: ticked only for an agent wallet already made under this browser's sentence. */
+function choisirMode() {
+  MODE = VAULT ? 'vault' : 'browser';
   $('risk').checked = MODE === 'browser' && !!(st.s && st.s.consentAt);
   st.dit = null;
   rendre();
@@ -884,8 +1003,8 @@ async function monterModes() {
       }
     }
   } catch (_) { v = null; /* 24/7 stays off; this browser's mode is unchanged */ }
-  $('modeChoix').hidden = !v;
-  say('modeNote', v ? '' : 'It runs while this page is open, from an agent wallet made in this browser.' + (admis.length ? ' 24/7 is available for: ' + admis.join(', ') + '.' : ''));
+  say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base.'
+    : 'This agent trades while this page is open' + (admis.length ? '; 24/7 is available for: ' + admis.join(', ') + '.' : '.'));
   return v;
 }
 
@@ -992,18 +1111,22 @@ async function montrerChoix(pourquoi) {
   let estAction = false, sym = st.symsTable[BLOC] || null;
   /* measured in the local browser 2026-11-22: a Market that had not read its pools yet was shown as "NVDAc is not buyable right now",
    *   with one general reason for every stock — not read is no verdict (null), and a verdict says the Market's OWN reason for this stock */
-  let achetableMaintenant = null, raisonAchat = null;
-  try { const { lignes, achetables, actionsLues, raisons, jugees } = await marche(); achetableMaintenant = actionsLues && (achetables.has(BLOC) || jugees.has(BLOC)) ? achetables.has(BLOC) : null; raisonAchat = raisons.get(BLOC) || null; for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
+  let achetableMaintenant = null, raisonAchat = null, achatsLus = null;
+  try { const { lignes, achetables, actionsLues, raisons, jugees, achats } = await marche(); achatsLus = achats; achetableMaintenant = actionsLues && (achetables.has(BLOC) || jugees.has(BLOC)) ? achetables.has(BLOC) : null; raisonAchat = raisons.get(BLOC) || null; for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
   const nom = sym || displayShort(BLOC);
   nomAgent = nom;
   if (MODE_ACTION) {
     say('titre', nom + ' agent — it trades ' + nom + ' for you');
-    sousTitreDe = (cadence) => 'Its own brain buys and sells ' + nom + ' for you: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.';
+    sousTitreDe = (cadence) => (strategieCourante() === 'hold'
+      ? 'It buys ' + nom + ' for you with what you give it, in parts within your limits, then holds it (' + cadence + ' while this page is open). It sells at your sell-loss or your take-profit, then does not buy again until you press Start. Stop it any time; Withdraw brings everything back to your wallet.'
+      : 'Its own brain buys and sells ' + nom + ' for you: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.');
     $('face').textContent = ''; $('face').append(Object.assign(document.createElement('span'), { textContent: '📈' }));
     if (achetableMaintenant === false) note({ b: nom + ' is not buyable right now' }, ': ' + (raisonAchat ? raisonAchat.replace(/^No buy: /, '') : 'the Market has no buy route for it right now.') + ' The agent waits and buys when the Market can again (some stocks are buyable only while the US stock market is open); what it holds can still be sold.');
   } else {
     say('titre', nom + '’s brain, trading for you');
-    sousTitreDe = (cadence) => nom + '’s brain trades the stocks and blocks the Market can buy: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.';
+    sousTitreDe = (cadence) => (strategieCourante() === 'hold'
+      ? nom + '’s agent buys the stocks you tick — none ticked, the cheapest to trade — with what you give it, in equal parts within your limits, then holds them (' + cadence + ' while this page is open). It sells at your sell-loss or your take-profit, then does not buy again until you press Start. Stop it any time; Withdraw brings everything back to your wallet.'
+      : nom + '’s brain trades the stocks and blocks the Market can buy: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.');
   }
   /* a stock outside the measured pool table (a Market issuer row): no route the agent's guard knows */
   if (estAction && !MODE_ACTION) { await montrerChoix(nom + ' has no measured pool here yet: an agent cannot trade it. Pick a stock below, or a block.'); return; }
@@ -1022,7 +1145,17 @@ async function montrerChoix(pourquoi) {
   /* [M1] the saved limits go back into the fields */
   if (st.s && st.s.caps) { $('cap').value = String(st.s.caps.parTrade); $('day').value = String(st.s.caps.tradesParJour); $('vol').value = String(st.s.caps.volume24h); $('loss').value = String(st.s.caps.stopPertePct);
     /* the pace and the cost cap: the saved ones, or — for limits saved before they existed — one hour and the default */
-    $('pace').value = String(pasCourant()); $('cost').value = String(coutMaxCourant() / 100); }
+    $('pace').value = String(pasCourant()); $('cost').value = String(coutMaxCourant() / 100);
+    /* the take-profit of Buy and hold: the saved one, or none */
+    /* Buy and hold's two sell orders: the saved ones; limits saved before they existed keep the panel's proposals (8 % and 15 %) */
+    if (st.s.caps.gainPct !== undefined) { const g = gainPctDe(st.s.caps.gainPct); $('gain').value = g === null ? '' : String(g); }
+    $('sellLoss').value = String(venteAPerteDe(st.s.caps.sellLossPct, st.s.caps.stopPertePct).pct); }
+  /* 2026-11-23 — HOW it trades: a saved agent shows ITS strategy (one saved before the choice existed: Active); with no agent yet the
+   *   panel keeps its default, Buy and hold. A block's agent gets the list of stocks it may hold. */
+  if (st.s) { const hold = strategieDe(st.s) === 'hold'; $('stratHold').checked = hold; $('stratActive').checked = !hold; }
+  remplirChoixGarde(achatsLus);
+  for (const id of ['stratHold', 'stratActive']) $(id).addEventListener('change', strategieChangee);
+  for (const id of ['gain', 'sellLoss']) $(id).addEventListener('change', () => { say('sellLossNote', ''); cadenceChangee(); });
   if (st.s && st.s.running) note('page reopened: ', { b: 'still trading alone' }, ' with your saved limits. Stop halts it.');
   /* ONE primary button: Start trading runs the whole chain of the chosen mode (lancer). Fund (a top-up to the budget) and Show its key
    *   are under More actions. */
@@ -1030,8 +1163,6 @@ async function montrerChoix(pourquoi) {
   $('start').onclick = lancer; $('stop').onclick = arreter; $('withdraw').onclick = retirer; $('export').onclick = montrerCle;
   /* the ONE risk box: ticking it clears what the last action said ("Tick the box first.") and the 24/7 buttons follow it */
   $('risk').addEventListener('change', () => { st.dit = null; rendre(); if (VAULT) VAULT.peindre(); });
-  $('modeNav').addEventListener('change', () => { if ($('modeNav').checked) choisirMode('browser', true); });
-  $('modeVault').addEventListener('change', () => { if ($('modeVault').checked) choisirMode('vault', true); });
   for (const id of ['cap', 'day', 'vol', 'loss']) $(id).addEventListener('change', limitesChangees);
   for (const id of ['pace', 'cost']) $(id).addEventListener('change', cadenceChangee);
   /* [L6] another tab's Stop or Start shows here too */
@@ -1047,7 +1178,7 @@ async function montrerChoix(pourquoi) {
   void tour();
   /* 2026-11-22: where it runs. The 24/7 mode joins the panel ONLY when monterModes() could mount it (factory recorded AND this stock
    *   admitted); the mode last chosen for this stock is then put back. Until then, and otherwise, the panel is this browser's agent. */
-  void monterModes().then((v) => { VAULT = v; choisirMode(lireMode(), false); }).catch(() => { /* this browser's mode, unchanged */ });
+  void monterModes().then((v) => { VAULT = v; choisirMode(); }).catch(() => { /* this browser's mode, unchanged */ });
 })();
 /* 2026-11-22 (owner: "add the guide tour for the autonomous agent, so newcomers learn it"): this page's own cards (guide-tour.js
  *   TOUR_AGENT), once on a first visit and replayed by the Guide tour button. Loaded apart and never awaited: a tour that fails to

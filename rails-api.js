@@ -47,6 +47,8 @@ import { decoderInitialize } from './pools-du-jeton.js';
 /* 2026-10-25 — LE LIEU 'aero-new' (factory 0x9cb2…7a76, routeur 0x9ee3…d418, prouve sur fork) quand le serveur le sert comme MEILLEUR
  *   lieu d une action (`deps.venueAction(action).meilleure === 'aero-new'`) ; sinon les routes ci-dessous, inchangees octet pour octet */
 import { planVenueNeuve, planVenueNeuveFraisEntree, porteAchatNeuve, coterVenueV4, verdictVenue, verdictServi, venteParVenues, choisirVenteVenue, lieuxVente, phraseVente, referenceRepli } from './liquidite-actions.js';
+/* 2026-11-23 — an agent's buy of a stock that has both venues goes to the one whose round trip is the lowest at its amount */
+import { allerRetourVenues, choisirAchatAgent } from './liquidite-actions.js';
 /* 2026-10-27 — USDC <-> CADD / MXNB / USDT par le meme lieu 'aero-new', derriere la mesure FRAICHE du serveur (stables-neuve.js) */
 import { estStableNeuve, porteStableNeuve, CHOIX_STABLE_NEUVE } from './stables-neuve.js';
 import { planRouteTblock, routeTblockDe, cheminRouteTblock } from './tblock-route.js';
@@ -358,6 +360,15 @@ function venueNeuveDe(deps, action) {
   const v = r && r.meilleure === 'aero-new' && r.venues ? r.venues['aero-new'] : null;
   return v && v.passe === true && ADR.test(String(v.pool || '')) ? { v, usuellePasse: r.achetable === true } : null;
 }
+/** 2026-11-23: the newer factory's served verdict when it PASSES, whether or not the server named it the best venue at $10 (`meilleure`
+ *  compares the stock received for $10; the agents' buy compares the round trip at its own amount) — or null */
+function neuvePassanteDe(deps, action) {
+  if (!deps || typeof deps.venueAction !== 'function') return null;
+  let r = null; try { r = deps.venueAction(action); } catch (_) { r = null; }
+  const v = r && r.venues ? r.venues['aero-new'] : null;
+  return v && v.passe === true && ADR.test(String(v.pool || '')) && Number.isInteger(Number(v.tickSpacing)) ? { v, usuellePasse: r.achetable === true } : null;
+}
+const CHOIX_NEUVE_ACHAT_MOINS_CHER = 'Routed through Aerodrome’s newer pool factory (router 0x9ee3…d418): at this amount its round trip costs less than this app’s usual route';
 /* ⛔ 2026-10-25 (revue) : la phrase dit la RAISON vraie du choix — l ancienne disait « quotes better » meme quand notre route ne passait pas */
 const CHOIX_NEUVE_TETE = 'Routed through Aerodrome’s newer pool factory (router 0x9ee3…d418): ';
 const CHOIX_NEUVE_ACHAT_MIEUX = CHOIX_NEUVE_TETE + 'at 10 USDC its pool quotes this stock better than this app’s usual route';
@@ -438,9 +449,36 @@ async function planRailBrut(q, deps) {
     (nd === 'USDC' && nv === 'ACTION' && (() => { const v = venueNeuveDe(deps, vers); return !!v && v.usuellePasse !== true; })())
     || (nd === 'ACTION' && nv === 'USDC' && !!(deps && deps.venteChoisie && deps.venteChoisie.venue === 'aero-new' && deps.venteChoisie.verdict)));
   const holderAero = actionAero && !(q && q.mouche === true) ? await holderTblock() : false;
+  /* ⛔ 2026-11-23 (owner's go on STUDY-agent-edge2/3-20261123.md) — AN AGENT'S BUY TAKES THE CHEAPEST VENUE AT ITS OWN AMOUNT.
+   *   Measured there: a round trip on a table pool costs 10-29 bps at $10 and 84-2,627 bps at $500; on the newer factory's pool of the
+   *   same stock 3-8 bps (NVDA 21), flat to $1,000 — and until today a table stock whose usual route passed was ALWAYS bought on its
+   *   table pool. With `agent: true`, a BUY of a table stock whose TWO venues pass (the usual route ACHETABLE, the newer factory's
+   *   served verdict passing) quotes both round trips NOW at this amount (allerRetourVenues) and goes to the newer factory only when
+   *   its own is strictly lower (choisirAchatAgent) AND its depth gate passes now (porteAchatNeuve) AND its plan is built; in every
+   *   other case — not compared, not cheaper, gate or plan refused — the table pool, as before. Still no interface fee, and only the
+   *   two routers the agent page decodes (agent-page.js refusPlan). The plan SAYS what it measured (`agentVenue`), so the page can hold
+   *   the owner's cost cap against the venue it really trades on. A SALE already goes to the venue that pays the most at its amount
+   *   (choisirVenteVenue, 2026-11-22). The fly (mouche=1 alone) and every other request: unchanged, byte for byte. */
+  let agentVenue = null;
+  if (agentNeuf && !neuveAgent && nd === 'USDC' && nv === 'ACTION' && POOLS_ACTIONS_AERODROME.has(vers)) {
+    const np = neuvePassanteDe(deps, vers);
+    if (np && np.usuellePasse === true) {
+      const c = await allerRetourVenues({ rpc, action: vers, montant: m, tsAncienne: POOLS_ACTIONS_AERODROME.get(vers).tickSpacing, tsNeuve: Number(np.v.tickSpacing) });
+      const ch = choisirAchatAgent({ ancienne: c['aero-old'].bps, neuve: c['aero-new'].bps });
+      agentVenue = { montant: String(m), allerRetourBps: { 'aero-old': c['aero-old'].bps, 'aero-new': c['aero-new'].bps }, choisie: ch.venue, raison: ch.raison };
+      if (ch.venue === 'aero-new') {
+        const porte = await porteAchatNeuve({ rpc, action: vers, verdict: np.v });
+        const pn = porte.etat === 'OK' ? await planVenueNeuve({ rpc, sens: 'ACHAT', action: vers, montant: m, compte, verdict: np.v, beneficiaireFrais: FEE_WALLET, maintenant, fraisBps: 0n }) : null;
+        if (pn && (pn.etat === 'PRET' || pn.etat === 'APPROBATIONS')) {
+          return normaliser(route, pn, { via: 'planVenueNeuve', cotation: USDC, pool: 'aero-new', venue: 'aero-new', choix: CHOIX_NEUVE_ACHAT_MOINS_CHER, sansFraisInterface: true, agentVenue });
+        }
+        agentVenue = { ...agentVenue, choisie: 'aero-old', raison: porte.etat === 'OK' ? 'NEUVE_NON_PLANIFIEE' : 'NEUVE_REFUSEE_MAINTENANT' };
+      }
+    }
+  }
   if (actionAero && !neuveAgent && ((q && q.mouche === true) || holderAero)) {
     return normaliser(route, await planAerodromeSegment({ rpc, chemin: [{ de, vers, famille: 'aerodrome' }], devise: de, block: vers,
-      montant: m, compte, beneficiaireFrais: FEE_WALLET, maintenant, fraisBps: 0n }), { via: 'planAerodromeSegment', pool: 'aerodrome', sansFraisInterface: true, ...(holderAero ? { holderTblock: true } : {}) });
+      montant: m, compte, beneficiaireFrais: FEE_WALLET, maintenant, fraisBps: 0n }), { via: 'planAerodromeSegment', pool: 'aerodrome', sansFraisInterface: true, ...(holderAero ? { holderTblock: true } : {}), ...(agentVenue ? { agentVenue } : {}) });
   }
   /* une action du registre est cotee en devise (USDC) : sa cle exacte est lue D ABORD — 17 lectures de pools ETH inexistantes
    * en moins par plan (mesure du 2026-10-04, voir marche.js). Un block garde l ordre d avant. */

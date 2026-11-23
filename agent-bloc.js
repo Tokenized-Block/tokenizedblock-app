@@ -65,13 +65,26 @@ export function texteCadence(pasMin) {
  *    - `table`: the pool table minus the pools the app itself refuses (ALLER_RETOUR_REFUSES) — only those are bought on the table pool;
  *    - `registre`: the app's stock list (paires.js) — only a listed stock is bought through the newer factory;
  *    - a stock that passes both ways is bought on its table pool (what the server's plan does: rails-api.js agentNeuf).
- *  -> Map adr -> { via: 'table' | 'aero-new', coutBps: the measured round trip of THAT pool, or null when not measured } */
+ *  -> Map adr -> { via: 'table' | 'aero-new', coutBps: the measured round trip it would pay, or null when not measured }
+ *  2026-11-23 (owner's go on STUDY-agent-edge2/3-20261123.md): the server now plans an agent's buy of a table stock on the venue whose
+ *    round trip is the lowest at its amount (rails-api.js agentVenue). So for a table stock whose newer-factory pool ALSO passes (the
+ *    list's `neuvePasseBps`, a listed stock only), `coutBps` is the LOWER of the two measured figures — the cost cap judges the venue the
+ *    trade can take; `coutTableBps` keeps the table pool's own figure (the Chainlink-gap shadow prices that pool) and `moinsCher` names
+ *    the cheaper venue at $10. `via` stays 'table': the stock has a table pool. */
 export function achetablesMarche(liste, { table, registre } = {}) {
   const out = new Map();
   for (const x of Array.isArray(liste) ? liste : []) {
     if (!x || typeof x.adr !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(x.adr)) continue;
     const a = x.adr.toLowerCase(), bps = (v) => (v !== null && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null);
-    if (x.route === 'ACHETABLE' && x.table === true) { if (table && table.has(a)) out.set(a, { via: 'table', coutBps: bps(x.perteBps) }); continue; }
+    if (x.route === 'ACHETABLE' && x.table === true) {
+      if (table && table.has(a)) {
+        const t = bps(x.perteBps), n = registre && registre.has(a) && x.neuvePasseBps !== '' ? bps(x.neuvePasseBps) : null;
+        /* both measured, the newer factory strictly lower — the server's own rule (liquidite-actions.js choisirAchatAgent) */
+        const neuf = n !== null && n >= 0 && t !== null && n < t;
+        out.set(a, { via: 'table', coutBps: neuf ? n : t, coutTableBps: t, moinsCher: neuf ? 'aero-new' : 'table' });
+      }
+      continue;
+    }
     if (x.meilleure === 'aero-new' && registre && registre.has(a)) out.set(a, { via: 'aero-new', coutBps: bps(x.perteNeuveBps) });
   }
   return out;
@@ -99,6 +112,18 @@ export function filtreCout(achetables, capBps) {
     if (cap > 0 && c !== null && c !== undefined && Number.isFinite(Number(c)) && Number(c) <= cap) ok.add(a); else trop.set(a, c === undefined ? null : c);
   }
   return { ok, trop };
+}
+/** 2026-11-23 — the owner's cost cap held against THE VENUE THE PLAN TAKES, at the amount of the buy. `agentVenue` is what the server's
+ *  plan says it measured (rails-api.js): { allerRetourBps: { 'aero-old', 'aero-new' }, choisie }. -> null (within the cap), or why the
+ *  buy is not signed. Fail-closed: a venue the page does not know, or a round trip not measured at this amount, is never "cheap". */
+export function refusCoutVenue(agentVenue, capBps) {
+  const v = agentVenue, cap = Number(capBps);
+  if (!v || typeof v !== 'object' || !v.allerRetourBps || typeof v.allerRetourBps !== 'object') return 'the plan does not say what its venue costs';
+  if (v.choisie !== 'aero-old' && v.choisie !== 'aero-new') return 'the plan names a venue the agent does not know';
+  const c = v.allerRetourBps[v.choisie];
+  if (typeof c !== 'number' || !Number.isFinite(c) || c < 0) return 'its round trip at this amount was not measured (no guess)';
+  if (!(cap > 0) || c > cap) return 'its round trip at this amount costs ' + (c / 100).toFixed(2) + ' % on the cheapest venue it can take (your maximum ' + (cap / 100).toFixed(2).replace(/\.?0+$/, '') + ' %)';
+  return null;
 }
 
 export function ordreAgent(etat) {
@@ -168,6 +193,151 @@ export function ordreAgent(etat) {
   if (!(montant >= 1)) return { ordre: null, decision, pourquoi: 'a buy under $1 is not worth its gas: skipped' };
   if (!mayBuyVolume(jour, maintenant, montant, Number(caps.volume24h) || 0)) return { ordre: null, decision, pourquoi: 'your 24 h volume limit is reached' };
   return { ordre: { side: 'buy', token: decision.cible, usdc: Math.floor(montant * 100) / 100 }, decision, pourquoi: decision.raison };
+}
+
+/* ══ 2026-11-23 — BUY AND HOLD, THE DEFAULT OF A NEW AGENT (owner's go on STUDY-agent-edge2-20261123.md and -edge3-) ═══════════════════
+ *   MEASURED there, on the pools' own on-chain swaps (October and November 2026): no trading signal beats its cost. The momentum rule
+ *   that passes today's orders lost 0.89 % and 1.41 % a trade (study 2, § 7, the two windows); the Chainlink-gap rule lost 0.06 to
+ *   0.25 % a trade; about 4,900 rule settings tested in study 3, none survives. What a trade always pays is the pool's round trip.
+ *   So an agent's owner chooses a STRATEGY, saved in its record (`strategie`):
+ *     'hold'   — it buys its budget once, in chunks of at most the owner's per-trade limit and within every other limit, into ITS
+ *                TARGETS (a stock agent: its stock; a block's agent: the stocks its owner chose, or — no choice — the cheapest-to-trade
+ *                liquid stocks it may buy, at most GARDE.ciblesMax, in equal parts), then HOLDS. It sells ONLY when the owner's loss
+ *                limit is reached (everything back to USDC, then it stops) or, when the owner set one, the owner's take-profit. No
+ *                +3 % / -3 % / 24 h exit, no brain trade, no TBLOCK conversion.
+ *     'active' — today's behaviour, unchanged (ordreAgent above).
+ *   A record WITHOUT the field is an agent made before this choice existed: it stays Active (strategieDe). Pure: no clock, no network,
+ *   no randomness — the page gives the values and executes the ONE order through the same plan, guard and limits as before.
+ *   NOT MEASURED: that holding earns money. Over the same windows buy-and-hold of the 10 stocks lost 5.2 to 8.7 % and 7.7 % (study 3,
+ *   § 6, a falling market); holding only pays the round trip once instead of at every trade. */
+export const STRATEGIES = Object.freeze(['hold', 'active']);
+export const STRATEGIE_DEFAUT = 'hold';
+export const GARDE = Object.freeze({ ciblesMax: 5, gainMinPct: 1, gainMaxPct: 1000, venteAPerteDefautPct: 8, venteAPerteMinPct: 0.5, gainDefautPct: 15 });
+/** the strategy of a saved agent: 'hold' only when its record says exactly that; anything else — no field (an agent made before
+ *  2026-11-23), another value — is 'active', the behaviour it had */
+export function strategieDe(s) { return s && s.strategie === 'hold' ? 'hold' : 'active'; }
+/** the owner's optional take-profit in %, or null (empty, unreadable, out of bounds: none — never a guessed one) */
+/* ⛔ 2026-11-23, CORRECTED THE SAME DAY (owner): "Buy and hold must NOT be hold-without-selling by default — that is dangerous: today's
+ *   stop only HALTS". So Buy and hold has TWO SELL ORDERS of its own, on each position, against the price it PAID:
+ *     - the SELL-LOSS: default GARDE.venteAPerteDefautPct (8 %) under the buy price — an actual sale, never only a halt. It is never
+ *       empty and must stay UNDER the owner's stop % (the stop on the whole value), so the sale comes first: a value at or above the
+ *       stop, or unreadable, is refused and the default (lowered under the stop when needed) applies — venteAPerteDe says which;
+ *     - the TAKE-PROFIT: default GARDE.gainDefautPct (15 %) above the buy price; the owner may change it or EMPTY it (null = none).
+ *   After a sale it does NOT buy again by itself (one cycle): nothing is bought once anything was sold, until the owner presses Start.
+ *   8 % and 15 % are STARTING PROPOSALS, not tested optima: no study measured them. */
+/** the sell-loss in %: { pct, refuse } — `x` when it is a number from GARDE.venteAPerteMinPct up to STRICTLY under `stopPct`; otherwise
+ *  the default (8 %, or 80 % of the stop when the stop is at or under 8 %), with `refuse: true` when `x` was given and not accepted */
+export function venteAPerteDe(x, stopPct) {
+  const stop = Number(stopPct), n = Number(x), donne = !(x === null || x === undefined || x === '');
+  const defaut = stop > GARDE.venteAPerteDefautPct || !(stop > 0) ? GARDE.venteAPerteDefautPct : Math.round(stop * 8) / 10;
+  if (donne && Number.isFinite(n) && n >= GARDE.venteAPerteMinPct && (!(stop > 0) || n < stop)) return { pct: n, refuse: false };
+  return { pct: defaut, refuse: donne };
+}
+/** the take-profit of a Buy-and-hold agent: its limits carry none at all (undefined: an agent whose limits were saved before it
+ *  existed) -> the default; the owner emptied it (null, '') -> none; else the owner's figure */
+export function gainGardeDe(caps) { return caps && caps.gainPct === undefined ? GARDE.gainDefautPct : gainPctDe(caps && caps.gainPct); }
+export function gainPctDe(x) {
+  if (x === null || x === undefined || x === '') return null;
+  const n = Number(x);
+  return Number.isFinite(n) && n >= GARDE.gainMinPct && n <= GARDE.gainMaxPct ? n : null;
+}
+const ADR_G = /^0x[0-9a-f]{40}$/;
+/** what a Hold agent buys. `choisies`: the owner's own list (kept as given, lowercase, no doubles, at most `max`) — else the stocks of
+ *  `abordables` (buyable now within the owner's cost cap) that `achats` knows as stocks, have a priced row with at least LIQ_MIN_USD of
+ *  liquidity, the lowest measured round trip first (ties: the lowest address), at most `max`. -> { cibles, source: 'owner' | 'auto' } */
+export function ciblesGarde({ choisies = [], abordables, achats, lignes, max = GARDE.ciblesMax } = {}) {
+  const n = Math.max(1, Math.min(GARDE.ciblesMax, Math.floor(Number(max)) || GARDE.ciblesMax));
+  const propres = [...new Set((Array.isArray(choisies) ? choisies : []).map((a) => String(a || '').toLowerCase()).filter((a) => ADR_G.test(a)))];
+  if (propres.length) return { cibles: propres.slice(0, n), source: 'owner' };
+  const A = achats instanceof Map ? achats : new Map(), liq = new Map();
+  for (const l of Array.isArray(lignes) ? lignes : []) if (l && Number(l.prix) > 0) liq.set(String(l.adr).toLowerCase(), Number(l.liq) || 0);
+  const cout = (a) => { const v = A.get(a); return v && v.coutBps !== null && v.coutBps !== undefined && Number.isFinite(Number(v.coutBps)) ? Number(v.coutBps) : null; };
+  const cibles = [...(abordables instanceof Set ? abordables : [])].map((a) => String(a).toLowerCase())
+    .filter((a) => ADR_G.test(a) && cout(a) !== null && liq.get(a) >= LIQ_MIN_USD)
+    .sort((x, y) => cout(x) - cout(y) || (x < y ? -1 : 1)).slice(0, n);
+  return { cibles, source: 'auto' };
+}
+const dollars = (x) => '$' + (Number.isInteger(Math.round(x * 100) / 100) ? String(Math.round(x)) : (Math.round(x * 100) / 100).toFixed(2));
+/** "holds NVDAc (bought $10 at $134.39); it sells only at your stop (-15 %)" — what it holds, at what it paid, and the ONLY exits */
+export function phraseGarde({ tenues = {}, couts = {}, noms = {}, caps = {} } = {}) {
+  const gain = gainGardeDe(caps), perte = venteAPerteDe(caps.sellLossPct, caps.stopPertePct).pct;
+  const sorties = 'it sells at -' + perte + ' % (your sell-loss)' + (gain !== null ? ' or +' + gain + ' % (your take-profit)' : '') + ', then does not buy again';
+  const tenus = Object.keys(tenues || {}).filter((a) => Number(tenues[a]) > 0).sort();
+  if (!tenus.length) return 'holds no stock yet; ' + sorties;
+  const un = (a) => {
+    const q = Number(tenues[a]), c = Number((couts || {})[a]), nom = (noms && noms[a]) || (a.slice(0, 6) + '…' + a.slice(-4));
+    return c > 0 && q > 0 ? nom + ' (bought ' + dollars(c) + ' at $' + (c / q).toFixed(2) + ')' : nom;
+  };
+  /* several holdings: the short form, so the whole sentence — its exits included — fits the 200 characters the saved log and the
+   *   public dashboard keep of a decision (agents-local.js, agent-heartbeat.js) */
+  if (tenus.length > 1) {
+    const court = (a) => { const c = Number((couts || {})[a]), nom = (noms && noms[a]) || (a.slice(0, 6) + '…' + a.slice(-4)); return c > 0 ? nom + ' ' + dollars(c) : nom; };
+    return 'holds ' + tenus.length + ' stocks (' + tenus.map(court).join(', ') + '); ' + sorties;
+  }
+  return 'holds ' + un(tenus[0]) + '; ' + sorties;
+}
+/** pure. etat = { cibles: its targets (ciblesGarde), stocks: Set of what it may BUY now (within the owner's cost cap), tenues: adr ->
+ *    quantity held, couts: adr -> USDC paid, usdc, jour, maintenant, today, caps: { parTrade, tradesParJour, volume24h, stopPertePct,
+ *    gainPct? }, base: value at Start, valeur: value now (NaN when a held stock has no price: no verdict), sortie: null | 'stop' |
+ *    'gain' (an exit already begun, kept by the page), noms }
+ *  -> { ordre | null, decision, pourquoi, sortie, stop?, gain? } — `stop: true` when the exit is finished (nothing left to sell). */
+export function ordreGarde(etat) {
+  const { cibles = [], stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, noms = {} } = etat || {};
+  const nom = (a) => (noms && noms[a]) || (a.slice(0, 6) + '…' + a.slice(-4));
+  const gain = gainGardeDe(caps), stopPct = Number(caps.stopPertePct), perteMax = venteAPerteDe(caps.sellLossPct, stopPct).pct;
+  const tenus = Object.keys(tenues || {}).filter((a) => Number(tenues[a]) > 0).sort();
+  /* `finis`: what it already sold in this run (kept by the page, emptied by Start) — once anything was sold, NOTHING is bought again */
+  const finis = [...new Set((Array.isArray(etat && etat.finis) ? etat.finis : []).map((a) => String(a || '').toLowerCase()).filter((a) => ADR_G.test(a)))];
+  const encore = ': back to USDC, it does not buy again until you press Start';
+  const vendre = (a, quoi, sortie) => {
+    const q = Number(tenues[a]), decision = { action: 'sell', cible: a, qte: q, raison: quoi };
+    if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision, sortie, finis, pourquoi: 'must sell ' + nom(a) + ' (' + quoi + '), but your trades-per-day limit is reached — it sells when the day turns' };
+    return { ordre: { side: 'sell', token: a, qte: q }, decision, sortie, finis: [...new Set([...finis, a])], pourquoi: 'sold ' + nom(a) + ' ' + quoi + encore };
+  };
+  /* 1 · the owner's stop on its WHOLE value since Start: everything is sold (an actual sale, not only a halt), one position per decision,
+   *   and it goes on until nothing is left (the page keeps `sortie`) even when the price comes back in between */
+  let sortie = etat && etat.sortie === 'stop' ? 'stop' : null;
+  if (!sortie) { const v = verdictPerte(Number(base), Number(valeur), stopPct); if (v && v.arret) sortie = 'stop'; }
+  if (sortie) {
+    if (!tenus.length) return { ordre: null, decision: null, stop: true, perte: true, sortie, finis, pourquoi: 'stopped: your stop (-' + stopPct + ' %) was reached and everything is back in USDC; it does not buy again until you press Start' };
+    return vendre(tenus[0], '(your stop -' + stopPct + ' % on its whole value)', sortie);
+  }
+  /* 2 · ITS OWN SELL ORDERS, on each position against the price it paid (the lowest address first): the sell-loss, then the
+   *   take-profit. No recorded cost or no price read: not judged (no invented figure). */
+  const prix = (etat && etat.prix) || {};
+  for (const a of tenus) {
+    const q = Number(tenues[a]), c = Number((couts || {})[a]), px = Number(prix[a]);
+    if (!(c > 0) || !(px > 0)) continue;
+    const pct = (px * q / c - 1) * 100;
+    /* 1e-9: a price exactly 8 % under the cost is -7.999999999999996 in floating point — AT the limit is a sale */
+    if (pct <= -perteMax + 1e-9) return vendre(a, 'at ' + signe(pct) + ' (your sell-loss)', null);
+    if (gain !== null && pct >= gain - 1e-9) return vendre(a, 'at ' + signe(pct) + ' (your take-profit)', null);
+  }
+  /* 3 · after a sale: one cycle. It holds what is left and stops when nothing is */
+  if (finis.length) {
+    if (!tenus.length) return { ordre: null, decision: null, stop: true, sortie: null, finis, pourquoi: 'stopped: everything it bought was sold and is back in USDC; it does not buy again until you press Start' };
+    return { ordre: null, decision: { action: 'hold', raison: 'buy and hold' }, sortie: null, finis, pourquoi: phraseGarde({ tenues, couts, noms, caps }) };
+  }
+  /* 4 · it buys its budget ONCE: what it has (its USDC + what it already paid for its targets) in equal parts, the target the furthest
+   *   from its part first (ties: the lowest address), one chunk per decision, never above a limit, never under $1 */
+  const C = [...new Set((Array.isArray(cibles) ? cibles : []).map((a) => String(a || '').toLowerCase()).filter((a) => ADR_G.test(a)))];
+  const garde = phraseGarde({ tenues, couts, noms, caps }), attend = { action: 'hold', raison: 'buy and hold' };
+  if (!C.length) return { ordre: null, decision: attend, sortie: null, pourquoi: tenus.length ? garde : 'waits: no stock to buy and hold right now within your cost limit; ' + garde };
+  const cash = Number(usdc) || 0, paye = (a) => Number((couts || {})[a]) || 0;
+  const part = (cash + C.reduce((s, a) => s + paye(a), 0)) / C.length;
+  const manque = C.map((a) => ({ a, m: part - paye(a) })).filter((x) => x.m >= 1).sort((x, y) => y.m - x.m || (x.a < y.a ? -1 : 1));
+  if (cash >= 1 && manque.length) {
+    const x = manque.find((y) => stocks && stocks.has(y.a));
+    if (!x) return { ordre: null, decision: attend, sortie: null, pourquoi: 'waits to buy ' + manque.map((y) => nom(y.a)).join(', ') + ': not buyable right now within your cost limit; ' + garde };
+    const decision = { action: 'buy', cible: x.a, raison: 'buys to hold' };
+    if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision, sortie: null, pourquoi: 'your trades-per-day limit is reached: it buys the rest of ' + nom(x.a) + ' when the day turns; ' + garde };
+    const montant = Math.floor(Math.min(x.m, Number(caps.parTrade) || 0, cash) * 100) / 100;
+    if (montant >= 1) {
+      if (!mayBuyVolume(jour, maintenant, montant, Number(caps.volume24h) || 0)) return { ordre: null, decision, sortie: null, pourquoi: 'your 24 h volume limit is reached: it buys the rest of ' + nom(x.a) + ' later; ' + garde };
+      return { ordre: { side: 'buy', token: x.a, usdc: montant }, decision: { ...decision, montant }, sortie: null, pourquoi: 'buys ' + nom(x.a) + ' to hold (' + dollars(montant) + (x.m - montant >= 1 ? ' of the ' + dollars(x.m) + ' left to buy' : '') + ')' };
+    }
+  }
+  return { ordre: null, decision: attend, sortie: null, pourquoi: garde };
 }
 
 /* ══ 2026-11-23 — BRAIN V2, "REFERENCE GAP" (STUDY-agent-anticipation-20261122.md; owner: "the agent must anticipate, not follow") ══════

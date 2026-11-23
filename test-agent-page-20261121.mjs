@@ -172,8 +172,8 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   t('the saved log is painted on load, from readLog, right after the wallet is read (before the "page reopened" line)', /function peindreJournal\(\) \{\n\s*const log = readLog\(localStorage, BLOC\);/.test(js) && /st\.s = charger\(\);\n[^\n]*\n\s*peindreJournal\(\);/.test(js) && init.indexOf('peindreJournal();') < init.indexOf("note('page reopened: '"));
   t('the log goes through agents-local.js (a record apart from the wallet); the page writes the wallet record in ONE place, as before', /import \{ readLog, recordDecision, recordTrade, recordEvent, writeBeat \} from '\.\/agents-local\.js';/.test(js)
     /* 2026-11-22 (one panel): the page's only other write is the mode chosen for this stock ('browser' or 'vault': nothing secret, never the wallet record) */
-    && (js.match(/localStorage\.setItem\(KEY, /g) || []).length === 1 && (js.match(/localStorage\.setItem\(CLE_MODE, MODE\)/g) || []).length === 1 && (js.match(/localStorage\.setItem\(/g) || []).length === 2
-    && /const CLE_MODE = 'block-agent-mode-v1-' \+ BLOC;/.test(js));
+    /* 2026-11-23 (no more choice of where it runs): the wallet record is the page's ONLY write */
+    && (js.match(/localStorage\.setItem\(KEY, /g) || []).length === 1 && (js.match(/localStorage\.setItem\(/g) || []).length === 1 && !/CLE_MODE/.test(js));
   const iDec = h2.indexOf("dec = { tick: tickDec, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold')"), iHeure = h2.indexOf("if (!sauverOuArreter('the hour')) return;"), iSans = h2.indexOf('if (!r.ordre) { note(r.pourquoi');
   t('heure(): ONE decision object per hour, built once the hour is saved, with the brain\'s why and "no order" until an order exists', iDec > iHeure && iHeure > 0 && iSans > iDec && /why: r\.pourquoi, outcome: 'no order', tx: null \};/.test(h2) && (h2.match(/dec = \{/g) || []).length === 1);
   t('heure(): the no-order path keeps that decision (no early write, no drop) and no longer prints the raw hour number', !/note\('hour ' \+ tick/.test(js) && !/dec = null/.test(h2.slice(iDec, h2.indexOf('} catch (err)'))) && /if \(!r\.ordre\) \{ note\(r\.pourquoi[^\n]*return; \}/.test(h2));
@@ -324,23 +324,39 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   const pin = (id, texte, fait, quoi) => t('(b) ' + id + ' — "' + texte.slice(0, 60) + '…" is the page\'s sentence AND ' + quoi, tuile(id) === texte && fait === true, tuile(id) === texte ? 'code fact not found' : 'page says: ' + tuile(id));
   /* 2026-11-22 (owner: "'One decision an hour' is not good, it's just a fixed hour"): the pace is the owner's, 1 to 60 minutes; the
    *   tile's default "Now:" is the default pace, and the page repaints it from the SAVED pace (peindreCadence) */
-  pin('hwDecision', 'Your pace. While it runs and this page is open, its brain decides once per interval you set, from ' + B.CADENCE.minMin + ' minute to 1 hour: buy, sell or wait. Now: ' + B.texteCadence(B.CADENCE.defautMin) + '. A block\'s agent decides with its block\'s brain; a stock agent has a brain of its own.',
+  /* 2026-11-23: the two strategies. The tile is pinned to the saved field, the default of a NEW agent, the record without the field, and
+   *   the change saved at once (the behaviour itself is RUN in test-agent-hold-20261123.mjs) */
+  pin('hwStrategie', 'Two ways to trade. Buy and hold, the choice of a new agent: it buys your budget once, in parts of at most your max per trade, then holds. Active: its brain decides buy, sell or wait. An agent made before this choice existed stays Active. You can change it any time; it applies from its next decision.',
+    B.STRATEGIE_DEFAUT === 'hold' && B.strategieDe({}) === 'active' && B.strategieDe(null) === 'active' && B.strategieDe({ strategie: 'hold' }) === 'hold' && B.strategieDe({ strategie: 'HOLD' }) === 'active'
+    && /const strategieChamp = \(\) => \(\$\('stratActive'\)\.checked \? 'active' : STRATEGIE_DEFAUT\);/.test(js) && /strategie: strategieChamp\(\), gardeChoix: MODE_ACTION \? \[\] : choixGardeChamps\(\), garde: null \};/.test(js)
+    && /<input type="radio" name="strat" id="stratHold" value="hold" checked> <span><b>Buy and hold<\/b> \(fewest trades, lowest cost\)<\/span>/.test(html)
+    && /<input type="radio" name="strat" id="stratActive" value="active"> <span><b>Active<\/b> \(its brain decides buy \/ sell \/ wait\)<\/span>/.test(html)
+    && /if \(x\.strategie !== 'hold' && x\.strategie !== 'active'\) delete x\.strategie;/.test(js) && /relire\(\); st\.s\.strategie = choix;\n\s*if \(sauver\(\)\) note\(/.test(js)
+    && /const garde = strategieDe\(st\.s\) === 'hold';/.test(js), 'the saved strategy: Buy and hold for a new agent, Active for a record without the field, a change saved at once');
+  pin('hwDecision', 'Your pace. While it runs and this page is open, it decides once per interval you set, from ' + B.CADENCE.minMin + ' minute to 1 hour. Buy and hold: buy the next part, or hold. Active: its brain decides buy, sell or wait. Now: ' + B.texteCadence(B.CADENCE.defautMin) + '. A block\'s agent decides with its block\'s brain; a stock agent has a brain of its own.',
     B.CADENCE.minMin === 1 && B.CADENCE.maxMin === 60 && B.CADENCE.defautMin === 60
     && /const pas = pasCourant\(\), cr = creneau\(Date\.now\(\), pas\), tick = cr\.slot, tickDec = cr\.tick, hr = cr\.heure;\n\s*if \(st\.s\.dernierTick === tick && cadenceMin\(st\.s\.dernierPas\) === pas\) return;/.test(js) && /if \(!st\.s \|\| !st\.s\.running \|\| st\.busy \|\| st\.stopMemoire\) return;/.test(js)
     && /const pasCourant = \(\) => cadenceMin\(limites\(\)\.pasMin\);/.test(js) && /pasMin: champ\('pace', CADENCE\.minMin, CADENCE\.maxMin\)/.test(js) && /<input type="number" id="pace" min="1" max="60" step="1" value="60">/.test(html)
     && /<span id="paceNow">one decision an hour<\/span>/.test(html) && /if \(\$\('paceNow'\)\) say\('paceNow', t\);/.test(js)
     && /setInterval\(\(\) => \{ void tour\(\); \}, TICK_MS\);/.test(js) && /bloc: MODE_ACTION \? st\.s\.address : BLOC/.test(js), 'the slot of the saved pace (1 to 60 minutes, default 60), the running check, the page\'s own timer, the brain\'s seed by mode');
-  pin('hwPerimetre', 'What it trades. A stock agent trades only its stock. A block\'s agent trades the tokenized stocks the Market can buy at that moment, and the blocks the Market has a Buy for. Some stocks are buyable only while the US stock market is open.',
-    /const stocks = MODE_ACTION \? new Set\(abordables\.has\(BLOC\) \? \[BLOC\] : \[\]\)\n\s*: new Set\(\[\.\.\.abordables, \.\.\.blocsAchetables\]\);/.test(js) && /const \{ lignes, achats, blocsAchetables \} = await marche\(\);/.test(js), 'the perimeter line of heure(), fed by marche() at each decision');
+  pin('hwPerimetre', 'What it trades. A stock agent trades only its stock. A block\'s agent, Active, trades the tokenized stocks the Market can buy at that moment, and the blocks the Market has a Buy for; on Buy and hold it buys the stocks you tick, up to ' + B.GARDE.ciblesMax + ' — none ticked, the cheapest to trade among the liquid stocks it may buy — in equal parts. Some stocks are buyable only while the US stock market is open.',
+    B.GARDE.ciblesMax === 5 && /if \(MODE_ACTION\) \{ cibles = \[BLOC\]; source = 'stock'; \}\n\s*else if \(\(st\.s\.gardeChoix \|\| \[\]\)\.length\) \{ cibles = st\.s\.gardeChoix; source = 'owner'; \}\n\s*else if \(!cibles\.length \|\| source !== 'auto'\) \{ const c = ciblesGarde\(\{ abordables, achats, lignes \}\);/.test(js)
+    && /const stocks = MODE_ACTION \? new Set\(abordables\.has\(BLOC\) \? \[BLOC\] : \[\]\)\n\s*: new Set\(\[\.\.\.abordables, \.\.\.blocsAchetables\]\);/.test(js) && /const \{ lignes, achats, blocsAchetables \} = await marche\(\);/.test(js), 'the perimeter line of heure(), fed by marche() at each decision');
   /* the exit rule is RUN: a position up / down / held exactly at the page's numbers is sold, one just inside is not */
   const TK = A('5'), sortie = (prix, tenu) => B.ordreAgent({ tick: 1000, lignes: [{ adr: TK, prix, liq: 0 }], bloc: A('6'), stocks: new Set(), tenues: { [TK]: 1 }, couts: { [TK]: 100 }, depuis: { [TK]: 1000 - tenu },
     usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22', caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15 }, base: 100, valeur: 100 });
   const vend = (r) => !!(r.ordre && r.ordre.side === 'sell' && r.ordre.token === TK);
-  pin('hwSortie', 'When it sells. A position goes back to USDC when it is up ' + X.takeGainPct + ' %, down ' + (-X.cutLossPct) + ' %, or held ' + X.maxHoldHours + ' hours. Its brain can also decide to sell.',
-    vend(sortie(100 + X.takeGainPct, 1)) && vend(sortie(100 + X.cutLossPct, 1)) && vend(sortie(100, X.maxHoldHours)) && !vend(sortie(100 + X.takeGainPct - 0.5, X.maxHoldHours - 1)) && !vend(sortie(100 + X.cutLossPct + 0.5, X.maxHoldHours - 1))
+  /* Buy and hold, RUN (the panel's proposals: sell-loss 8 %, take-profit 15 %, against the price paid): down 3 % or up 3 % -> no order;
+   *   sold at -8 % and at +15 %, not at -7.9 % or +14.9 %; the stop on its whole value sells too; after a sale, nothing is bought */
+  const garde = (px, x = {}, e = {}) => B.ordreGarde({ cibles: [TK], stocks: new Set([TK]), tenues: { [TK]: 1 }, couts: { [TK]: 100 }, usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22',
+    caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15, ...x }, base: 100, valeur: px, prix: { [TK]: px }, ...e });
+  pin('hwSortie', 'When it sells. Buy and hold: a stock is sold when it is down by your sell-loss or up by your take-profit from the price it paid, and everything is sold at your stop; after a sale it does not buy again until you press Start. Active: a position goes back to USDC when it is up ' + X.takeGainPct + ' %, down ' + (-X.cutLossPct) + ' %, or held ' + X.maxHoldHours + ' hours. Its brain can also decide to sell.',
+    garde(103).ordre === null && garde(97).ordre === null && garde(92.1).ordre === null && vend(garde(92)) && vend(garde(115)) && garde(114.9).ordre === null && garde(300, { gainPct: null }).ordre === null
+    && vend(garde(85, {}, { couts: {} })) && B.ordreGarde({ cibles: [TK], stocks: new Set([TK]), tenues: {}, couts: {}, usdc: 92, jour: {}, maintenant: 1, today: 'd', caps: { parTrade: 5, tradesParJour: 4, volume24h: 20, stopPertePct: 15 }, base: 100, valeur: 92, finis: [TK] }).ordre === null
+    && vend(sortie(100 + X.takeGainPct, 1)) && vend(sortie(100 + X.cutLossPct, 1)) && vend(sortie(100, X.maxHoldHours)) && !vend(sortie(100 + X.takeGainPct - 0.5, X.maxHoldHours - 1)) && !vend(sortie(100 + X.cutLossPct + 0.5, X.maxHoldHours - 1))
     && /if \(decision\.action === 'sell'\) return \{ ordre: \{ side: 'sell'/.test(bloc), 'agent-bloc.js AGENT_EXIT, executed at and just inside each threshold');
-  pin('hwTblock', 'Gains to TBLOCK. Half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.',
-    B.PART_GAIN_TBLOCK === 0.5 && /Number\(aConvertir\) >= 1\) \{/.test(bloc) && /\(recuVente - cout\) \* PART_GAIN_TBLOCK/.test(js) && /if \(tok !== TBLOCK\) tenues\[tok\] = q;/.test(js) && /\[\.\.\.new Set\(\[\.\.\.st\.s\.traded, TBLOCK, \.\.\.st\.tous\]\)\]/.test(w),
+  pin('hwTblock', 'Gains to TBLOCK. Active only: half of each gain it realises on a sale is set aside and buys TBLOCK, from $1 set aside. It keeps that TBLOCK; Withdraw sends it to you.',
+    /if \(!garde && recuVente !== null && cout > 0 && recuVente > cout\) \{ const vers = \(recuVente - cout\) \* PART_GAIN_TBLOCK;/.test(js) && B.PART_GAIN_TBLOCK === 0.5 && /Number\(aConvertir\) >= 1\) \{/.test(bloc) && /\(recuVente - cout\) \* PART_GAIN_TBLOCK/.test(js) && /if \(tok !== TBLOCK\) tenues\[tok\] = q;/.test(js) && /\[\.\.\.new Set\(\[\.\.\.st\.s\.traded, TBLOCK, \.\.\.st\.tous\]\)\]/.test(w),
     'PART_GAIN_TBLOCK = 0.5, the $1 floor, TBLOCK out of what it may sell, TBLOCK in Withdraw');
   pin('hwLimites', 'Your limits first. Max per trade, trades a day, 24 h volume, a maximum round-trip cost for a buy, and an automatic stop at the loss you set. They are checked before it signs, and a change applies at once.',
     ['cap', 'day', 'vol', 'loss', 'pace', 'cost'].every((id) => html.includes('id="' + id + '"'))
@@ -363,12 +379,17 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   pin('hwRisque', 'It trades with your money, and you can lose it. The agent\'s key is made and kept only in this browser — clearing this site\'s data erases it (Show its key, under More actions, to keep a copy). It trades only while this page is open.',
     (js.match(/void heure\(\)/g) || []).length === 1 /* Start */ && (js.match(/const h = heure\(\)/g) || []).length === 1 /* the minute turn */ && (js.match(/[^.\w]heure\(\)(?! \{)/g) || []).filter((x) => !/^[ (]/.test(x) || true).length >= 2
     && (js.match(/void tour\(\)/g) || []).length === 2 /* the timer, the load */ && !/serviceWorker|new Worker\(|SharedWorker/.test(js) && /localStorage\.setItem\(KEY, JSON\.stringify\(st\.s\)\)/.test(js), 'heure() runs only from this page (its timer, its load, Start): no worker');
-  t('(b) "How it works" holds exactly these 8 tiles and the loss warning — no sentence left unpinned', (html.slice(html.indexOf('id="faits"'), html.indexOf('id="hwRisque"')).match(/<div id="hw/g) || []).length === 8 && /<p class="note danger" id="hwRisque">It trades with your money, and you can lose it\./.test(html));
+  t('(b) "How it works" holds exactly these 9 tiles (2026-11-23: + the two ways to trade) and the loss warning — no sentence left unpinned', (html.slice(html.indexOf('id="faits"'), html.indexOf('id="hwRisque"')).match(/<div id="hw/g) || []).length === 9 && /<p class="note danger" id="hwRisque">It trades with your money, and you can lose it\./.test(html));
   t('(b) the old sentences are gone ("Trades in a perimeter", "the buyable liquid tokenized stocks", "Half of every gain becomes TBLOCK", "the same as its public ghost mode")', !/Trades in a perimeter|the buyable liquid tokenized stocks|Half of every gain becomes TBLOCK|the same as its public ghost mode/.test(html));
   /* the subtitles: the page's default and the two the module writes */
   const sous = (/<p class="sous" id="sousTitre">([^<]*)<\/p>/.exec(html) || [])[1];
   t('(b) the subtitle (no stock or block yet) says: its own wallet, the pace the owner sets (a minute to an hour) while the page is open, your limits, Stop, Withdraw', sous === 'An agent trades for you from its own wallet: at the pace you set, from one decision a minute to one an hour, while this page is open, with what you give it, within your limits. Stop it any time; Withdraw brings everything back to your wallet.', sous);
-  const dits = [...js.matchAll(/sousTitreDe = \(cadence\) => ([^\n]*);/g)].map((x) => x[1]);
+  /* 2026-11-23: each subtitle has two sentences — Buy and hold (first) and Active (second, the sentence of before) */
+  const sousDeux = [...js.matchAll(/sousTitreDe = \(cadence\) => \(strategieCourante\(\) === 'hold'\n\s*\? ([^\n]*)\n\s*: ([^\n]*)\);/g)];
+  const dits = sousDeux.map((x) => x[2]), ditsGarde = sousDeux.map((x) => x[1]);
+  t('(b) on Buy and hold, both subtitles say: bought in parts within the limits, then held, the CHOSEN pace while the page is open, sold only at the loss limit or the take-profit — and no TBLOCK rule',
+    ditsGarde.length === 2 && ditsGarde.every((x) => /\(' \+ cadence \+ ' while this page is open\)\. It sells at your sell-loss or your take-profit, then does not buy again until you press Start\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x) && !/TBLOCK|brain/.test(x))
+    && /^'It buys ' \+ nom \+ ' for you with what you give it, in parts within your limits, then holds it \(/.test(ditsGarde[0]) && /^nom \+ '’s agent buys the stocks you tick — none ticked, the cheapest to trade — with what you give it, in equal parts within your limits, then holds them \(/.test(ditsGarde[1]), ditsGarde.join(' || '));
   t('(b) the stock agent\'s and the block agent\'s subtitles say the CHOSEN pace (painted from the saved one) and the realised-gain rule; neither names a pace without the open page',
     dits.length === 2 && dits.every((x) => /' \+ cadence \+ ' while this page is open, with what you give it, within your limits\. Half of each gain it realises buys TBLOCK\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x))
     && /^'Its own brain buys and sells ' \+ nom \+ ' for you: /.test(dits[0]) && /^nom \+ '’s brain trades the stocks and blocks the Market can buy: /.test(dits[1])
@@ -382,7 +403,7 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     !/one decision an hour|each hour|once an hour|this hour|one an hour/.test(visibles) && !/one decision an hour while|each hour|once an hour|one an hour, with why/.test(html.replace(/<span id="paceNow">one decision an hour<\/span>/, ''))
     /* the Wallet's agents panel (app.html) names no fixed hour either */
     && !/it decides once an hour while its page is open/.test(app) && /'No decision yet: it decides at the pace you set \(a minute to an hour\) while its page is open\.'/.test(app)
-    && /'TRADING ALONE — ' \+ texteCadence\(pasCourant\(\)\) \+ '; Stop halts it\.'/.test(js) && /note\(\{ b: 'started' \}, ': ' \+ texteCadence\(pasCourant\(\)\) \+ ', within your limits \(/.test(js));
+    && /'TRADING ALONE — ' \+ texteCadence\(pasCourant\(\)\) \+ '; Stop halts it\.'/.test(js) && /note\(\{ b: 'started' \}, ': ' \+ \(strategieDe\(st\.s\) === 'hold' \? 'Buy and hold, ' : ''\) \+ texteCadence\(pasCourant\(\)\) \+ ', within your limits \(/.test(js));
   /* the picker says the measured fact about market hours, and keeps the Market's per-stock reason (asserted on the picker above) */
   t('(3) the picker says some stocks are buyable only while the US stock market is open, with the measured count and its two dates; the study holds that count',
     /'Some stocks are buyable only while the US stock market is open: measured, 17 stocks the Market could buy on Friday 20 November at 16:00 UTC had no Buy on Sunday 22 November at 16:00 UTC\. An agent on one of them waits, and buys when the Market can again\.'/.test(js)
@@ -415,13 +436,16 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     { adr: A('3'), table: true, route: 'ACHETABLE', meilleure: null, perteBps: 900, perteNeuveBps: null, phrase: null },                 /* a table pool the app REFUSES */
     { adr: A('8'), table: true, route: 'ECART', meilleure: 'aero-new', perteBps: 700, perteNeuveBps: 250, phrase: 'No buy: 9.93% less.' }, /* table fails, newer factory passes */
     { adr: A('9'), table: false, route: null, meilleure: 'aero-new', perteBps: null, perteNeuveBps: 5, phrase: null },                     /* not a stock the app lists */
-    { adr: A('4'), table: true, route: 'ACHETABLE', meilleure: 'aero-new', perteBps: 30, perteNeuveBps: 5, phrase: null },                 /* both pass: its table pool */
+    /* both pass. 2026-11-23: the server plans its buy on the cheaper venue at its amount, and serves the newer pool's round trip
+     *   whenever it passes (`neuvePasseBps`): the cost cap reads the LOWER figure, the table pool's own is kept beside it */
+    { adr: A('4'), table: true, route: 'ACHETABLE', meilleure: 'aero-new', perteBps: 30, perteNeuveBps: 5, neuvePasseBps: 5, phrase: null },
   ] } };
   const mn = await marche('', marcheNeuf);
   const vu = (k) => mn.achats.get(A(k)) || null;
   t('(d) marche(): the Market\'s own verdict — a stock outside the table is buyable through the newer factory; a table stock whose table pool fails too; each with the round trip of the pool it would trade on',
     JSON.stringify(vu('6')) === JSON.stringify({ via: 'aero-new', coutBps: 10 }) && JSON.stringify(vu('8')) === JSON.stringify({ via: 'aero-new', coutBps: 250 })
-    && JSON.stringify(vu('7')) === JSON.stringify({ via: 'table', coutBps: 12 }) && JSON.stringify(vu('4')) === JSON.stringify({ via: 'table', coutBps: 30 }) && mn.achetables.size === 4, JSON.stringify([...mn.achats]));
+    && JSON.stringify(vu('7')) === JSON.stringify({ via: 'table', coutBps: 12, coutTableBps: 12, moinsCher: 'table' })
+    && JSON.stringify(vu('4')) === JSON.stringify({ via: 'table', coutBps: 5, coutTableBps: 30, moinsCher: 'aero-new' }) && mn.achetables.size === 4, JSON.stringify([...mn.achats]));
   t('(d) marche(): fail-closed — a table pool the app refuses is not bought on it, a stock the app does not list is not bought through the newer factory', vu('3') === null && vu('9') === null && !mn.achetables.has(A('3')) && !mn.achetables.has(A('9')));
   const liqDe = (k) => (mn.lignes.find((l) => l.adr === A(k)) || {}).liq;
   t('(d) marche(): the row of a stock bought through the newer factory carries at least the depth its verdict measured ($10,000); a table stock\'s row and a row that is not buyable keep the feed\'s figure',
@@ -552,22 +576,26 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   const n = (re) => (vu.match(re) || []).length;
   const pos = (s) => vu.indexOf(s);
   const ordre = ['<div class="carte" id="panneau">', '<h2>Trade automatically</h2>', 'id="connect"', 'id="budget"', 'id="cap"', 'id="day"', 'id="vol"', 'id="loss"', 'id="pace"', 'id="cost"', 'id="vReglages"',
-    'id="modeChoix"', 'id="modeNav"', 'id="modeVault"', 'id="modeNote"', 'id="vault"', 'id="risk"', 'id="start"', 'id="state"', 'id="stop"', 'id="withdraw"', 'id="vPause"', 'id="vRetirerTout"', 'id="plus"', 'id="export"',
+    'id="modeNote"', 'id="vault"', 'id="risk"', 'id="start"', 'id="state"', 'id="stop"', 'id="withdraw"', 'id="vPause"', 'id="vRetirerTout"', 'id="plus"', 'id="export"',
     '<h2>Its decisions</h2>', 'id="commentCaMarche"', 'id="faits"', '</main>'].map(pos);
   t('(h1) ONE card "Trade automatically", in the order: connect, the limits, where it runs, the risk box, Start trading, the status, Stop / Withdraw, More actions; then Its decisions, then How it works',
     ordre.every((v, i) => v > 0 && (i === 0 || v > ordre[i - 1])), JSON.stringify(ordre));
   t('(h1) ONE grid of limits: each of the seven fields exists once, and the 24/7 vault has no grid of its own (only its two settings, folded under "Advanced (24/7 vault)", hidden outside that mode)',
     ['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'cost'].every((id) => n(new RegExp('id="' + id + '"', 'g')) === 1) && !/id="(vcTrade|vcVol|vcJour|vcPerte|vcCooldown|vcRapide|vMontant)"/.test(vu)
     && /<details id="vReglages" hidden>\s*<summary>Advanced \(24\/7 vault\)<\/summary>/.test(vu) && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="21600"/.test(vu)
-    && n(/<input type="number"/g) === 9);
+    && n(/<input type="number"/g) === 11 /* 2026-11-23: + Buy and hold's two sell orders: the sell-loss (8 %) and the take-profit (15 %, can be emptied) */
+    && /<input type="number" id="sellLoss" min="0\.5" max="49" step="0\.5" value="8">/.test(vu) && /<input type="number" id="gain" min="1" max="1000" step="1" value="15" placeholder="none">/.test(vu));
   t('(h1) ONE risk box and ONE primary button ("Start trading"); no second screen: no step numbers, no "Create its wallet", no "Set it up", no vault risk box',
     n(/<input type="checkbox"/g) === 3 /* the risk box, "Show on the Autonomous dashboard", and (2026-11-23) the Chainlink-gap opt-in, hidden while SHADOW_ONLY is true (test-agent-bloc-v2 (G)) */
     && /<div id="gapZone" hidden>\s*<label class="case"><input type="checkbox" id="gapRule">/.test(vu) && /<input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser\.<\/span>/.test(vu)
     && n(/class="prim"/g) === 1 && /<button type="button" class="prim" id="start">Start trading<\/button>/.test(vu)
     && !/id="(create|vAuto|vRisque|vTitre)"|class="num"|Set it up|Create its wallet/.test(vu) && n(/<div class="carte"/g) === 3 /* the picker, the panel, Its decisions */);
-  t('(h1) where it runs: two radio options, hidden until agent-page.js can mount the 24/7 vault; the 24/7 area is hidden by default',
-    /<div class="modes" id="modeChoix" hidden>/.test(vu) && /<input type="radio" name="mode" id="modeNav" value="browser" checked> <span><b>While this page is open<\/b> — an agent wallet made in this browser<\/span>/.test(vu)
-    && /<input type="radio" name="mode" id="modeVault" value="vault"> <span><b>24\/7, even when this page is closed<\/b> — your own vault on Base<\/span>/.test(vu) && n(/<input type="radio"/g) === 2 && /<div id="vault" hidden>/.test(vu));
+  /* 2026-11-23 (owner: "remove the 'Where it runs' choice — people want 24/7 by default"): no radio for where it runs, ONE sentence; the
+   *   only radios left are the two ways to trade. The behaviour (vault when mounted, else this browser) is RUN in test-agent-vault. */
+  t('(h1) where it runs: NO choice (no mode radio), one sentence that never claims 24/7 by default; the 24/7 area is hidden by default',
+    !/id="modeChoix"|id="modeNav"|id="modeVault"|name="mode"/.test(vu) && /<p class="note" id="modeNote">This agent trades while this page is open\.<\/p>/.test(vu) && n(/<input type="radio"/g) === 2 && n(/<input type="radio" name="strat"/g) === 2 && /<div id="vault" hidden>/.test(vu)
+    && js.includes("say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base.'") && js.includes("'This agent trades while this page is open' + (admis.length ? '; 24/7 is available for: ' + admis.join(', ') + '.' : '.'));")
+    && /function choisirMode\(\) \{\n  MODE = VAULT \? 'vault' : 'browser';/.test(js) && !/modeNav|modeVault|modeChoix|lireMode/.test(js));
   const plus = vu.slice(pos('<details id="plus">'), vu.indexOf('</details>', pos('<details id="plus">')));
   t('(h1) Stop / Pause and Withdraw all are OUTSIDE "More actions" (in view when there is something to stop or withdraw); the secondary actions are folded inside it',
     ['fund', 'export', 'vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vRetirerUsdc', 'vRetirerStock'].every((id) => plus.includes('id="' + id + '"'))
@@ -580,30 +608,31 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     /\$\('connect'\)\.hidden = !!st\.account;/.test(js) && /say\('riskTxt', coffre \? VAULT\.textes\.risque : RISQUE_NAVIGATEUR\);/.test(js) && /say\('startNote', coffre \? VAULT\.textes\.note : NOTE_NAVIGATEUR\);/.test(js)
     && js.includes("const RISQUE_NAVIGATEUR = 'I understand: it trades with my money, which can be lost, the key lives only in this browser.';") && vu.includes('<p class="note" id="startNote">' + (/const NOTE_NAVIGATEUR = '([^']*)';/.exec(js) || [])[1] + '</p>'));
 
-  /* (h2) the mode — the page's own choisirMode() and lireMode(), on fakes */
-  const srcMode = js.slice(js.indexOf('const lireMode = '), js.indexOf('/* 2026-11-22: the 24/7 mode is OFFERED'));
+  /* (h2) the mode — the page's own choisirMode(), on fakes. 2026-11-23: NO choice and nothing remembered — the vault whenever it is
+   *   mounted, this browser otherwise (`demande`, `stocke` and `casse` no longer reach the page: they are given to show they change nothing) */
+  const srcMode = js.slice(js.indexOf('function choisirMode() {'), js.indexOf('/* 2026-11-22: the 24/7 mode is OFFERED'));
   const mode = ({ vault = null, stocke = {}, casse = false, demande, garder = true, s = null, coche = true }) => {
     const els = {}; const $ = (id) => (els[id] = els[id] || { checked: false });
     $('risk').checked = coche;
     const ls = { getItem: (k) => { if (casse) throw new Error('blocked'); return k in stocke ? stocke[k] : null; }, setItem: (k, v) => { if (casse) throw new Error('blocked'); stocke[k] = String(v); } };
     let peints = 0, peintsVault = 0;
     const V = vault ? { peindre: () => { peintsVault++; } } : null;
-    const f = new Function('VAULT', 'CLE_MODE', 'localStorage', '$', 'st', 'rendre', 'demande', 'garder', "let MODE = 'browser'; " + srcMode + "; const lu = lireMode(); if (demande !== undefined) choisirMode(demande, garder); else choisirMode(lu, false); return { MODE, lu };");
+    const f = new Function('VAULT', 'CLE_MODE', 'localStorage', '$', 'st', 'rendre', 'demande', 'garder', "let MODE = 'browser'; " + srcMode + "; choisirMode(demande, garder); return { MODE };");
     const st = { s, dit: 'an old message' };
     const r = f(V, 'block-agent-mode-v1-0xabc', ls, $, st, () => { peints++; }, demande, garder);
     return { ...r, stocke, els, st, peints, peintsVault };
   };
   const m1 = mode({ vault: true, demande: 'vault' });
-  t('(h2) choosing 24/7 with a mounted vault: the mode is vault, kept for THIS stock, the radios follow, the risk box is UNTICKED (its sentence changed) and the last message is cleared',
-    m1.MODE === 'vault' && m1.stocke['block-agent-mode-v1-0xabc'] === 'vault' && m1.els.modeVault.checked === true && m1.els.modeNav.checked === false && m1.els.risk.checked === false && m1.st.dit === null && m1.peints === 1 && m1.peintsVault === 1);
+  t('(h2) a mounted vault: the mode IS the vault, nothing is stored, no radio is touched, the risk box is UNTICKED (its sentence is the vault\'s) and the last message is cleared',
+    m1.MODE === 'vault' && Object.keys(m1.stocke).length === 0 && m1.els.modeVault === undefined && m1.els.modeNav === undefined && m1.els.risk.checked === false && m1.st.dit === null && m1.peints === 1 && m1.peintsVault === 1);
   const m2 = mode({ vault: null, stocke: { 'block-agent-mode-v1-0xabc': 'vault' } });
-  t('(h2) a remembered "vault" WITHOUT a mounted vault (24/7 not available here) falls back to this browser: the mode is never vault without it', m2.lu === 'vault' && m2.MODE === 'browser' && m2.els.modeNav.checked === true && m2.els.modeVault.checked === false);
-  const m3 = mode({ vault: true, stocke: { 'block-agent-mode-v1-0xabc': 'vault' } });
-  t('(h2) a remembered "vault" with the vault mounted is put back on load, without writing again', m3.MODE === 'vault' && m3.els.modeVault.checked === true);
-  const m4 = mode({ vault: true, casse: true, demande: 'vault' });
-  t('(h2) a browser that keeps nothing (storage throws): the choice still works for this visit, nothing breaks', m4.MODE === 'vault' && m4.lu === 'browser');
-  const m5 = mode({ vault: true, demande: 'browser', s: { consentAt: 1 } }), m6 = mode({ vault: true, demande: 'browser', s: null });
-  t('(h2) back in this browser: the box is ticked only when an agent wallet was already made under that sentence (consentAt), never otherwise', m5.els.risk.checked === true && m6.els.risk.checked === false && m5.stocke['block-agent-mode-v1-0xabc'] === 'browser');
+  t('(h2) WITHOUT a mounted vault (24/7 not available here) it is this browser, whatever an older visit stored: the mode is never vault without it', m2.MODE === 'browser' && m2.els.modeNav === undefined);
+  const m3 = mode({ vault: true, stocke: { 'block-agent-mode-v1-0xabc': 'browser' } });
+  t('(h2) a "browser" remembered by an older visit no longer hides the vault: mounted, it is the mode (no choice)', m3.MODE === 'vault' && m3.stocke['block-agent-mode-v1-0xabc'] === 'browser');
+  const m4 = mode({ vault: true, casse: true, demande: 'browser' });
+  t('(h2) a browser that keeps nothing (storage throws): nothing is read or written, nothing breaks; asking for "browser" changes nothing', m4.MODE === 'vault');
+  const m5 = mode({ vault: null, s: { consentAt: 1 } }), m6 = mode({ vault: null, s: null });
+  t('(h2) in this browser: the box is ticked only when an agent wallet was already made under that sentence (consentAt), never otherwise', m5.els.risk.checked === true && m6.els.risk.checked === false && m5.MODE === 'browser');
   t('(h2) the 24/7 buttons read the ONE risk box only in 24/7 mode (a box ticked for this browser\'s sentence never counts for the vault\'s)', /risque: \(\) => MODE === 'vault' && \$\('risk'\)\.checked,/.test(js));
 
   /* (h3) the page's own lancer(), on fakes: each step is a spy that does (or does not do) what the real one does to the state */

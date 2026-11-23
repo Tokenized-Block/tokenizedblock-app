@@ -108,7 +108,9 @@ await cas('les octets du routeur neuf : multicall(exactInputSingle -> routeur, s
 
 /* une chaine fictive pour le plan : sqrtP = 2^96 (prix moyen 1:1 brut), devis = 99,9 % du moyen */
 const Q96 = 1n << 96n;
-function chaine({ devis = (m) => (m * 999n) / 1000n, ignoreOverride = false, allowance = 0n, solde = 10n ** 12n, simuleRevert = false, slot0Ko = false } = {}) {
+function chaine({ devis = (m) => (m * 999n) / 1000n, ignoreOverride = false, allowance = 0n, solde = 10n ** 12n, simuleRevert = false, slot0Ko = false,
+  /* 2026-11-23: what the quoter answers WITHOUT the override (the old factory's pool); the default is the one of before */
+  devisAncien = (m) => (m * 12n) / 10n } = {}) {
   const log = [];
   const rpc = async (methode, params) => {
     log.push(methode + ':' + (params[0] && params[0].to ? bas(params[0].to) + ':' + String(params[0].data || '').slice(0, 10) : ''));
@@ -118,7 +120,7 @@ function chaine({ devis = (m) => (m * 999n) / 1000n, ignoreOverride = false, all
     if (bas(to) === QUOTEUR_AERODROME_CL) {
       const m = BigInt('0x' + data.slice(10 + 128, 10 + 192));
       const avecOv = !!(params[2] && params[2][QUOTEUR_AERODROME_CL]);
-      return w(avecOv && !ignoreOverride ? devis(m) : (m * 12n) / 10n); /* sans override : la pool de l ANCIENNE factory, autre prix */
+      return w(avecOv && !ignoreOverride ? devis(m) : devisAncien(m)); /* sans override : la pool de l ANCIENNE factory, autre prix */
     }
     if (bas(to) === POOL && data === selecteur('slot0()')) { if (slot0Ko) throw new Error('timeout'); return w(Q96) + '0'.repeat(64 * 6); }
     /* 2026-11-19 : the plan-time depth gate (porteAchatNeuve) re-reads the pool through the newer factory: the pool at tick spacing 10, live */
@@ -222,6 +224,25 @@ const verifsAgent = async (planRailX) => {
   const moucheTable = await planRailX(q(TABLE, { mouche: true }), { rpc: y1.rpc, chaine: 8453, venueAction: NEUVE_SEULE });
   const moucheTableSansVerdict = await planRailX(q(TABLE, { mouche: true }), { rpc: y2.rpc, chaine: 8453 });
   const agentTableLesDeux = await planRailX(q(TABLE, { mouche: true, agent: true }), { rpc: y3.rpc, chaine: 8453, venueAction: LES_DEUX });
+  /* ── 2026-11-23: BOTH venues pass — the agent's buy takes the one whose round trip is the lowest AT ITS AMOUNT. The fake chain's newer
+   *   pool quotes 99.9 % each way (round trip 19.99 bps); the table pool's quote is set by `devisAncien`. ── */
+  const cher = { allowance: 10n ** 12n, devisAncien: (m) => (m * 997n) / 1000n };      /* table: 59.91 bps -> the newer factory is cheaper */
+  const pasCher = { allowance: 10n ** 12n, devisAncien: (m) => (m * 9995n) / 10000n }; /* table:  9.99 bps -> the table stays */
+  const egal = { allowance: 10n ** 12n, devisAncien: (m) => (m * 999n) / 1000n };      /* the same 19.99 bps -> the table stays */
+  const agent2 = (o, dv = LES_DEUX) => planRailX(q(TABLE, { mouche: true, agent: true }), { rpc: chaine(o).rpc, chaine: 8453, venueAction: dv });
+  const neuveMoinsChere = await agent2(cher), usuelleMoinsChere = await agent2(pasCher), egalite = await agent2(egal);
+  /* the newer pool is cheaper but FAILS its depth gate right now (selling $10,000 worth returns half): the table, as before */
+  const porteRefusee = await agent2({ ...cher, devis: (m) => (m >= 10n ** 9n ? m / 2n : (m * 999n) / 1000n) });
+  /* the newer pool is cheaper, its gate passes, but its exact swap reverts in simulation: the table, never a refusal */
+  const nonPlanifiee = await agent2({ ...cher, simuleRevert: true });
+  /* the newer factory's verdict does NOT pass: no comparison at all (the plan carries no measure) */
+  const neuveNePassePas = await agent2(cher, () => ({ achetable: true, meilleure: 'aero-old', achat: '1', venues: { 'aero-new': { ...VERDICT, passe: false } } }));
+  /* the fly on the same chain and verdict: the table pool, and not one read more than without any verdict */
+  const z1 = chaine(cher), z2 = chaine(cher);
+  const moucheLesDeux = await planRailX(q(TABLE, { mouche: true }), { rpc: z1.rpc, chaine: 8453, venueAction: LES_DEUX });
+  const moucheSansVerdict2 = await planRailX(q(TABLE, { mouche: true }), { rpc: z2.rpc, chaine: 8453 });
+  const sansVenue = (p) => { const x = { ...p }; delete x.agentVenue; return JSON.stringify(x); };
+  const surLaTable = (p, raison) => !!p && p.via === 'planAerodromeSegment' && !!p.agentVenue && p.agentVenue.choisie === 'aero-old' && p.agentVenue.raison === raison && p.sansFraisInterface === true;
   /* a sale: the newer factory when it is the chosen sale venue, without the fee */
   const venteAgent = await planRailX({ de: TABLE, vers: U, montant: '2000000', compte: COMPTE, mouche: true, agent: true }, { rpc: c().rpc, chaine: 8453, venueAction: NEUVE_SEULE });
   const venteMouche = await planRailX({ de: TABLE, vers: U, montant: '2000000', compte: COMPTE, mouche: true }, { rpc: c().rpc, chaine: 8453, venueAction: NEUVE_SEULE });
@@ -232,8 +253,22 @@ const verifsAgent = async (planRailX) => {
     moucheHorsTableInchangee: avecFrais(moucheHors) && JSON.stringify(moucheHors) === JSON.stringify(nuHors) && JSON.stringify(x1.log) === JSON.stringify(x2.log),
     /* the fly, on a table stock: the table pool, the same plan and the same reads with or without a newer-factory verdict */
     moucheTableInchangee: moucheTable.via === 'planAerodromeSegment' && JSON.stringify(moucheTable) === JSON.stringify(moucheTableSansVerdict) && JSON.stringify(y1.log) === JSON.stringify(y2.log),
-    /* the usual route passes: the agent keeps the table pool too (the fly's plan, the fly's reads) */
-    agentTableQuiPasseResteSurLaTable: agentTableLesDeux.via === 'planAerodromeSegment' && JSON.stringify(agentTableLesDeux) === JSON.stringify(moucheTable) && JSON.stringify(y3.log) === JSON.stringify(y1.log),
+    /* 2026-11-23 — both venues pass. Not compared (the table quote of the default fake chain returns more than it pays: not a measure):
+     *   the table pool, the fly's own plan plus what was measured */
+    agentTableNonCompareResteSurLaTable: surLaTable(agentTableLesDeux, 'NON_COMPARE') && sansVenue(agentTableLesDeux) === JSON.stringify(moucheTable)
+      && agentTableLesDeux.agentVenue.allerRetourBps['aero-old'] === null && agentTableLesDeux.agentVenue.allerRetourBps['aero-new'] === 19.99,
+    /* the newer factory strictly cheaper at this amount: ONE bare exactInputSingle on its router, no fee, and the plan says what it measured */
+    agentTableNeuveMoinsChere: nu(neuveMoinsChere) && JSON.stringify(neuveMoinsChere.agentVenue) === JSON.stringify({ montant: '10000000', allerRetourBps: { 'aero-old': 59.91, 'aero-new': 19.99 }, choisie: 'aero-new', raison: 'MOINS_CHER' }),
+    /* the table cheaper, or as cheap: the table pool (the fly's plan), and the plan says so */
+    agentTableUsuelleMoinsChere: surLaTable(usuelleMoinsChere, 'USUELLE_PAS_PLUS_CHERE') && usuelleMoinsChere.agentVenue.allerRetourBps['aero-old'] === 9.99 && usuelleMoinsChere.agentVenue.allerRetourBps['aero-new'] === 19.99,
+    agentTableEgaliteResteSurLaTable: surLaTable(egalite, 'USUELLE_PAS_PLUS_CHERE') && egalite.agentVenue.allerRetourBps['aero-old'] === 19.99,
+    /* cheaper but its depth gate fails now, or its swap does not simulate: the table pool, never a refusal of the buy */
+    agentTableNeuveRefuseeMaintenant: surLaTable(porteRefusee, 'NEUVE_REFUSEE_MAINTENANT'),
+    agentTableNeuveNonPlanifiee: surLaTable(nonPlanifiee, 'NEUVE_NON_PLANIFIEE'),
+    /* a newer-factory verdict that does not pass is never compared: the fly's plan, nothing added */
+    agentTableNeuveNePassePasJamaisComparee: neuveNePassePas.via === 'planAerodromeSegment' && neuveNePassePas.agentVenue === undefined,
+    /* the fly never compares: same plan, same reads, with or without the verdict */
+    moucheLesDeuxInchangee: moucheLesDeux.via === 'planAerodromeSegment' && moucheLesDeux.agentVenue === undefined && JSON.stringify(moucheLesDeux) === JSON.stringify(moucheSansVerdict2) && JSON.stringify(z1.log) === JSON.stringify(z2.log),
     agentSansMoucheNObtientRien: avecFrais(agentSansMouche),
     venteAgentSansFrais: venteAgent.via === 'planVenueNeuve' && venteAgent.etat === 'PRET' && String(venteAgent.resume.fraisBps) === '0' && venteAgent.aSigner[0].data.startsWith(SELECTEURS.exactInputSingle) && !venteAgent.aSigner[0].data.includes(bas(FEE_WALLET).slice(2)),
     venteMoucheSurLaTable: venteMouche.via === 'planAerodromeSegment',
@@ -257,7 +292,17 @@ await cas('planRail : l agent (mouche + agent) suit le lieu du Market ; la mouch
   const src = readFileSync(new URL('./rails-api.js', ici), 'utf8').replace(/\r\n/g, '\n').replace(/(from\s+|import\()'\.\/([^']+)'/g, (_, a, f) => a + "'" + new URL('./' + f, ici).href + "'");
   const dir = mkdtempSync(join(tmpdir(), 'rails-mut-'));
   const mutants = [
-    ['the agent leaves the table pool even when the usual route passes', 'return !!v && v.usuellePasse !== true;', 'return !!v;', ['agentTableQuiPasseResteSurLaTable']],
+    ['the agent leaves the table pool even when the usual route passes', 'return !!v && v.usuellePasse !== true;', 'return !!v;', ['agentTableNonCompareResteSurLaTable', 'agentTableUsuelleMoinsChere']],
+    /* 2026-11-23 — the cheapest venue at the amount */
+    ['the newer factory is taken without comparing', "if (ch.venue === 'aero-new') {", 'if (true) {', ['agentTableUsuelleMoinsChere', 'agentTableEgaliteResteSurLaTable', 'agentTableNonCompareResteSurLaTable']],
+    ['the two venues are never compared (the behaviour of before)', 'if (np && np.usuellePasse === true) {', 'if (false) {', ['agentTableNeuveMoinsChere', 'agentTableUsuelleMoinsChere']],
+    ['a newer-factory verdict that does not pass is compared too', "return v && v.passe === true && ADR.test(String(v.pool || '')) && Number.isInteger(Number(v.tickSpacing)) ? { v, usuellePasse: r.achetable === true } : null;",
+      "return v && ADR.test(String(v.pool || '')) && Number.isInteger(Number(v.tickSpacing)) ? { v, usuellePasse: r.achetable === true } : null;", ['agentTableNeuveNePassePasJamaisComparee']],
+    ['the depth gate of the cheaper venue is skipped', "const pn = porte.etat === 'OK' ? await planVenueNeuve(", 'const pn = true ? await planVenueNeuve(', ['agentTableNeuveRefuseeMaintenant']],
+    ['a newer-factory plan that is refused is returned instead of the table', "if (pn && (pn.etat === 'PRET' || pn.etat === 'APPROBATIONS')) {", 'if (pn) {', ['agentTableNeuveNonPlanifiee']],
+    ['the cheaper venue keeps the 0.10 % fee', 'verdict: np.v, beneficiaireFrais: FEE_WALLET, maintenant, fraisBps: 0n }) : null;', 'verdict: np.v, beneficiaireFrais: FEE_WALLET, maintenant }) : null;', ['agentTableNeuveMoinsChere']],
+    ['the fly compares the venues too', 'if (agentNeuf && !neuveAgent && nd === \'USDC\' && nv === \'ACTION\' && POOLS_ACTIONS_AERODROME.has(vers)) {', 'if (q && q.mouche === true && !neuveAgent && nd === \'USDC\' && nv === \'ACTION\' && POOLS_ACTIONS_AERODROME.has(vers)) {', ['moucheLesDeuxInchangee']],
+    ['the plan does not say what it measured', "...(holderAero ? { holderTblock: true } : {}), ...(agentVenue ? { agentVenue } : {}) });", '...(holderAero ? { holderTblock: true } : {}) });', ['agentTableUsuelleMoinsChere', 'agentTableNonCompareResteSurLaTable']],
     ['agent=1 works without mouche=1', 'const agentNeuf = !!(q && q.mouche === true && q.agent === true);', 'const agentNeuf = !!(q && q.agent === true);', ['agentSansMoucheNObtientRien']],
     ['the table shortcut wins over the newer factory (the old 11-stock behaviour)', 'if (actionAero && !neuveAgent && ((q && q.mouche === true) || holderAero)) {', 'if (actionAero && ((q && q.mouche === true) || holderAero)) {', ['agentTableQuiEchoueSansFrais', 'venteAgentSansFrais']],
     ['the agent\'s buy keeps the 0.10 % fee', "verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant, ...(agentNeuf ? { fraisBps: 0n } : {}) }),", 'verdict: vNeuve.v, beneficiaireFrais: FEE_WALLET, maintenant }),', ['agentHorsTableSansFrais', 'agentTableQuiEchoueSansFrais']],

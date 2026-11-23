@@ -56,7 +56,9 @@ t('(1) the key is read from process.env BY NAME only, and only in the keeper\'s 
 const html = lire('agent.html'), js = lire('agent-page.js'), pg = lire('agent-vault-page.js');
 /* 2026-11-22 — ONE PANEL (owner: "one panel that does all the auto trade"): the 24/7 mode is no longer a second card; it is an area of
  *   the panel, and a CHOICE ("Where it runs") that shows only when the vault can be mounted */
-t('(1) agent.html: the 24/7 area and the choice of where it runs are hidden by default', /<div id="vault" hidden>/.test(html) && /<div class="modes" id="modeChoix" hidden>/.test(html) && !/id="vault"(?![^>]*hidden)/.test(html));
+/* 2026-11-23 (owner: "remove the 'Where it runs' choice"): no choice any more — the vault when it can be mounted, this browser otherwise */
+t('(1) agent.html: the 24/7 area is hidden by default, and there is NO choice of where it runs (no radio, one sentence)', /<div id="vault" hidden>/.test(html) && !/id="modeChoix"|id="modeNav"|id="modeVault"|name="mode"/.test(html) && !/id="vault"(?![^>]*hidden)/.test(html)
+  && /<p class="note" id="modeNote">This agent trades while this page is open\.<\/p>/.test(html) && !/modeChoix|modeNav|modeVault|CLE_MODE|lireMode/.test(js));
 {
   /* BEHAVIOUR: the page's own monterModes(), run with a fake import() and a fake DOM */
   const a = js.indexOf('async function monterModes() {'), b = js.indexOf('\n}\n', a);
@@ -76,20 +78,29 @@ t('(1) agent.html: the 24/7 area and the choice of where it runs are hidden by d
   const admisNoms = D.AGENT_VAULT_STOCKS.map((s) => POOLS_ACTIONS_AERODROME.get(s).symbole).join(', ');
   const r0 = await lancer({ ...D, AGENT_VAULT_FACTORY: null }, aapl); /* the inert path stays proven on a null copy of the record */
   t('(1) page, factory null: only the record is read; agent-vault-page.js is NEVER loaded', r0.charges.length === 1 && r0.charges[0] === './agent-vault-deploiement.js' && r0.monte === 0 && r0.v === null, JSON.stringify(r0.charges));
-  t('(1) page, factory null: the choice of where it runs stays HIDDEN, with one sentence (it runs while this page is open) and no list of stocks',
-    r0.els.modeChoix.hidden === true && r0.els.modeNote.textContent === 'It runs while this page is open, from an agent wallet made in this browser.', String(r0.els.modeNote.textContent));
+  t('(1) page, factory null: ONE sentence (it trades while this page is open), no list of stocks, never "24/7"',
+    r0.els.modeNote.textContent === 'This agent trades while this page is open.' && r0.els.modeChoix === undefined, String(r0.els.modeNote.textContent));
   const r1 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, aapl);
-  t('(1) page, factory set + admitted stock: the 24/7 mode is mounted and the choice is SHOWN (no "not available" sentence)', r1.monte === 1 && r1.charges.includes('./agent-vault-page.js') && r1.v !== null && r1.els.modeChoix.hidden === false && r1.els.modeNote.textContent === '');
+  t('(1) page, factory set + admitted stock: the 24/7 vault is mounted and the ONE sentence says 24/7 (no choice)', r1.monte === 1 && r1.charges.includes('./agent-vault-page.js') && r1.v !== null && r1.els.modeChoix === undefined
+    && r1.els.modeNote.textContent === 'This agent trades 24/7, even when this page is closed, from your own vault on Base.');
+  /* no choice: the mode IS the vault whenever it is mounted, this browser otherwise — the page's own choisirMode(), on fakes */
+  { const srcMode = js.slice(js.indexOf('function choisirMode() {'), js.indexOf('/* 2026-11-22: the 24/7 mode is OFFERED'));
+    const mode = (vault, s) => { const els = { risk: { checked: true } }; let peints = 0, pv = 0; const st = { s, dit: 'old' };
+      const MODE = new Function('VAULT', '$', 'st', 'rendre', "let MODE = 'browser'; " + srcMode + '; choisirMode(); return MODE;')(vault ? { peindre: () => { pv++; } } : null, (id) => els[id], st, () => { peints++; }); return { MODE, risk: els.risk.checked, dit: st.dit, peints, pv }; };
+    const mv = mode(true, null), mb = mode(false, { consentAt: 1 }), mb0 = mode(false, null);
+    t('(1) no choice: a mounted vault -> the mode is the vault (the risk box unticked: its sentence is the vault\'s); none -> this browser (ticked only for an agent wallet already made here)',
+      mv.MODE === 'vault' && mv.risk === false && mv.dit === null && mv.peints === 1 && mv.pv === 1 && mb.MODE === 'browser' && mb.risk === true && mb0.MODE === 'browser' && mb0.risk === false
+      && /void monterModes\(\)\.then\(\(v\) => \{ VAULT = v; choisirMode\(\); \}\)/.test(js) && /if \(MODE === 'vault' && VAULT\) \{ st\.dit = null; await VAULT\.lancer\(\); return; \}/.test(js)); }
   t('(1) the mounted vault reads the page\'s ONE risk box only in 24/7 mode, and repaints the page\'s own buttons after each of its paints', r1.deps && typeof r1.deps.risque === 'function' && r1.deps.risque() === false /* the mode is "browser" here */ && typeof r1.deps.repeindre === 'function');
   const nvda = [...POOLS_ACTIONS_AERODROME.entries()].find(([, v]) => v.symbole === 'NVDAc')[0];
   const r2 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, nvda);
   t('(1) page, factory set + a stock NOT admitted (NVDAc): this browser only — agent-vault-page.js is not loaded', r2.monte === 0 && !r2.charges.includes('./agent-vault-page.js') && r2.v === null);
-  t('(1) …and the choice is HIDDEN, with one short sentence that says why: the stocks 24/7 is available for (the record\'s 8, by name)',
-    r2.els.modeChoix.hidden === true && r2.els.modeNote.textContent === 'It runs while this page is open, from an agent wallet made in this browser. 24/7 is available for: ' + admisNoms + '.' && D.AGENT_VAULT_STOCKS.length === 8 && !/0x/.test(r2.els.modeNote.textContent), String(r2.els.modeNote.textContent));
+  t('(1) …with ONE honest sentence: it trades while this page is open, and the stocks 24/7 is available for (the record\'s 8, by name)',
+    r2.els.modeNote.textContent === 'This agent trades while this page is open; 24/7 is available for: ' + admisNoms + '.' && D.AGENT_VAULT_STOCKS.length === 8 && !/0x/.test(r2.els.modeNote.textContent), String(r2.els.modeNote.textContent));
   const r3 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, aapl, { action: false });
-  t('(1) a block\'s agent (not a stock agent): never the vault, the choice hidden, the same sentence', r3.monte === 0 && r3.v === null && r3.els.modeChoix.hidden === true && /24\/7 is available for: /.test(r3.els.modeNote.textContent));
+  t('(1) a block\'s agent (not a stock agent): never the vault, the choice hidden, the same sentence', r3.monte === 0 && r3.v === null && /^This agent trades while this page is open; 24\/7 is available for: /.test(r3.els.modeNote.textContent));
   const r4 = await lancer(null, aapl);
-  t('(1) the record unreadable: this browser only, the choice hidden, nothing thrown', r4.monte === 0 && r4.v === null && r4.els.modeChoix.hidden === true && /^It runs while this page is open/.test(r4.els.modeNote.textContent));
+  t('(1) the record unreadable: this browser only, the choice hidden, nothing thrown', r4.monte === 0 && r4.v === null && r4.els.modeNote.textContent === 'This agent trades while this page is open.');
 }
 
 /* ═════ (7a) the 8 admitted stocks, their pools, the copied constants ═════ */

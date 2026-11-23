@@ -145,8 +145,25 @@ const verifs = (M) => {
   const tenuA = (tick, heure) => M.ordreAgent({ tick, heure, lignes: [{ adr: STK, prix: 100, liq: 0 }], bloc: BLOC, stocks: new Set(), tenues: { [STK]: 1 }, couts: { [STK]: 100 }, depuis: { [STK]: 100 },
     usdc: 0, jour: {}, maintenant: 1, today: '2026-11-22', caps, base: 100, valeur: 100 });
   const vendu = (r) => !!(r.ordre && r.ordre.side === 'sell' && r.ordre.token === STK);
+  /* 2026-11-23 — THE COST CAP READS THE CHEAPEST VENUE: a table stock whose newer-factory pool also passes (`neuvePasseBps`) */
+  const U1 = adr(0xa1), U2 = adr(0xa2), U3 = adr(0xa3), U4 = adr(0xa4), U5 = adr(0xa5), U6 = adr(0xa6);
+  const b = M.achetablesMarche([
+    { adr: U1, table: true, route: 'ACHETABLE', perteBps: 29, neuvePasseBps: 4 },     /* the newer factory is cheaper */
+    { adr: U2, table: true, route: 'ACHETABLE', perteBps: 6, neuvePasseBps: 8 },      /* the table is cheaper */
+    { adr: U3, table: true, route: 'ACHETABLE', perteBps: 7, neuvePasseBps: 7 },      /* the same: the table */
+    { adr: U4, table: true, route: 'ACHETABLE', perteBps: 29, neuvePasseBps: 4 },     /* not in the app's stock list: the table's own figure */
+    { adr: U5, table: true, route: 'ACHETABLE', perteBps: null, neuvePasseBps: 4 },   /* the table not measured: not measured, never the other's */
+    { adr: U6, table: true, route: 'ACHETABLE', perteBps: 29, neuvePasseBps: '' },    /* an empty figure is no figure */
+  ], { table: new Set([U1, U2, U3, U4, U5, U6]), registre: new Set([U1, U2, U3, U5, U6]) });
+  const fb = M.filtreCout(b, 10);
   return {
-    viaTable: j(a.get(T7)) === j({ via: 'table', coutBps: 12 }) && j(a.get(T4)) === j({ via: 'table', coutBps: 30 }),
+    viaTable: j(a.get(T7)) === j({ via: 'table', coutBps: 12, coutTableBps: 12, moinsCher: 'table' }) && j(a.get(T4)) === j({ via: 'table', coutBps: 30, coutTableBps: 30, moinsCher: 'table' }),
+    moinsCherNeuve: j(b.get(U1)) === j({ via: 'table', coutBps: 4, coutTableBps: 29, moinsCher: 'aero-new' }),
+    moinsCherTable: j(b.get(U2)) === j({ via: 'table', coutBps: 6, coutTableBps: 6, moinsCher: 'table' }) && j(b.get(U3)) === j({ via: 'table', coutBps: 7, coutTableBps: 7, moinsCher: 'table' }),
+    moinsCherHorsListeJamais: j(b.get(U4)) === j({ via: 'table', coutBps: 29, coutTableBps: 29, moinsCher: 'table' }),
+    moinsCherTableNonMesuree: j(b.get(U5)) === j({ via: 'table', coutBps: null, coutTableBps: null, moinsCher: 'table' }) && j(b.get(U6)) === j({ via: 'table', coutBps: 29, coutTableBps: 29, moinsCher: 'table' }),
+    /* the cap (10 bps) lets U1 through thanks to its cheaper venue, and keeps out the 29 bps ones and the unmeasured one */
+    plafondSurLeMoinsCher: fb.ok.has(U1) && fb.ok.has(U2) && fb.ok.has(U3) && fb.ok.size === 3 && fb.trop.get(U4) === 29 && fb.trop.get(U5) === null && fb.trop.get(U6) === 29,
     viaNeuve: j(a.get(R6)) === j({ via: 'aero-new', coutBps: 10 }) && j(a.get(T8)) === j({ via: 'aero-new', coutBps: 250 }),
     tableRefuseeJamais: !a.has(T3),
     horsListeJamais: !a.has(X9),
@@ -186,7 +203,13 @@ const verifs = (M) => {
     const src = readFileSync(new URL('./agent-bloc.js', ici), 'utf8').replace(/from '\.\/([^']+)'/g, (_, f) => "from '" + new URL('./' + f, ici).href + "'");
     const dir = mkdtempSync(join(tmpdir(), 'agent-bloc-mut-'));
     const mutants = [
-      ['a refused table pool is bought on', "if (table && table.has(a)) out.set(a, { via: 'table'", "out.set(a, { via: 'table'", ['tableRefuseeJamais']],
+      ['a refused table pool is bought on', 'if (table && table.has(a)) {', 'if (true) {', ['tableRefuseeJamais']],
+      /* 2026-11-23 — the cheapest venue in the cost cap */
+      ['the cost cap ignores the cheaper venue (the figure of before)', 'coutBps: neuf ? n : t,', 'coutBps: t,', ['moinsCherNeuve', 'plafondSurLeMoinsCher']],
+      ['the newer factory\'s figure is taken even when it is not lower', '&& t !== null && n < t;', '&& t !== null;', ['moinsCherTable']],
+      ['a table cost not measured is replaced by the newer factory\'s', '&& t !== null && n < t;', '&& (t === null || n < t);', ['moinsCherTableNonMesuree', 'plafondSurLeMoinsCher']],
+      ['a stock the app does not list takes the newer factory\'s figure', "registre && registre.has(a) && x.neuvePasseBps !== '' ? bps(x.neuvePasseBps) : null", "x.neuvePasseBps !== '' ? bps(x.neuvePasseBps) : null", ['moinsCherHorsListeJamais', 'plafondSurLeMoinsCher']],
+      ['an empty figure counts as 0 bps', "registre && registre.has(a) && x.neuvePasseBps !== '' ? bps(x.neuvePasseBps) : null", 'registre && registre.has(a) ? bps(x.neuvePasseBps) : null', ['moinsCherTableNonMesuree']],
       ['a stock the app does not list is bought through the newer factory', "if (x.meilleure === 'aero-new' && registre && registre.has(a))", "if (x.meilleure === 'aero-new')", ['horsListeJamais']],
       ['the newer factory is not accepted (the old 11-stock list)', "if (x.meilleure === 'aero-new' && registre && registre.has(a)) out.set(", 'if (false) out.set(', ['viaNeuve']],
       ['the cost cap is not applied', '&& Number(c) <= cap) ok.add(a)', ') ok.add(a)', ['coutSousLePlafond', 'coutAuPlafondPasse']],
