@@ -6,7 +6,8 @@
  *   REPORTED by each agent. A value that was not read is "not read", a result that cannot be priced is "not priced": never 0.
  * Every text that comes from the server is written with textContent. Every address shown goes through displayShort (frais-creation.js):
  *   a fee wallet is named, never shown. A link to a transaction or an address is built only after its regex passed.
- * The functions exported below are pure (no DOM, no network): test-autonomous-ui-20261122.mjs runs them on a fixture. */
+ * The functions exported below are pure (no DOM, no network): test-autonomous-ui-20261122.mjs runs them on a fixture.
+ * 2026-11-23 (mission #8): the 24/7 vaults come first (autonomous-vaults.js, read only, each vault checked here under P4). */
 import { displayShort } from './frais-creation.js';
 
 export const ADDR_RE = /^0x[0-9a-f]{40}$/;
@@ -62,10 +63,13 @@ export function statusText(s) { return STATUS[s] || 'Away · its page is closed'
 const SIDES = Object.freeze({ buy: 'Buy', sell: 'Sell' });
 
 /** one reported decision, as two lines of text; null when there is none */
+/* Claude 2026-11-23: the old ghost-mode text is never shown (it was a virtual replay, not a trade) */
+export const GHOST_TEXT = /ghost mode|mode fant[oô]me/i;
 export function decisionView(d, now) {
   if (!d || typeof d !== 'object') return null;
   const why = cleanText(d.why), action = cleanText(d.action, 20), tok = cleanText(d.tokenSym, 16), outcome = cleanText(d.outcome, 20);
   if (!why && !action) return null;
+  if (GHOST_TEXT.test(why) || GHOST_TEXT.test(action)) return null;
   return { why: why || action, meta: [[action, tok].filter(Boolean).join(' '), outcome, ageText(d.at, now)].filter((x) => x && x !== DASH).join(' · '), at: num(d.at) };
 }
 /** one verified trade as text + its Basescan link; null unless its hash is a transaction hash */
@@ -81,6 +85,17 @@ function memberView(m, mine) {
   const chain = m.chain && typeof m.chain === 'object' ? m.chain : null;
   return { agent: m.agent, short: shortAddress(m.agent), href: addressUrl(m.agent), status: statusText(m.status), running: m.running === true,
     value: chain ? valueText(chain.valueUsd) : NOT_READ, yours: mine.has(m.agent), lastSeen: num(m.lastSeen) };
+}
+/** a stopped / empty browser agent's last decision is never shown as current: labelled "Old agent, stopped", its age only */
+export function staleDecision(d, now) {
+  const v = decisionView(d, now);
+  return v ? { why: 'Old agent, stopped', meta: 'its last decision was ' + ageText(d.at, now), at: v.at, old: true } : null;
+}
+/** the feed keeps only decisions of agents running NOW (member status "running"), never the ghost text */
+export function currentDecisions(data) {
+  const run = new Set();
+  for (const t of data && Array.isArray(data.teams) ? data.teams : []) for (const m of Array.isArray(t.members) ? t.members : []) if (m && m.status === 'running' && ADDR_RE.test(String(m.agent))) run.add(String(m.agent).toLowerCase());
+  return (data && Array.isArray(data.recentDecisions) ? data.recentDecisions : []).filter((x) => x && run.has(String(x.agent).toLowerCase()));
 }
 /** everything a team card shows, as plain text and links; null when the block is not an address (no card, no link) */
 export function teamView(team, { now = Date.now(), mine = new Set() } = {}) {
@@ -106,19 +121,22 @@ export function teamView(team, { now = Date.now(), mine = new Set() } = {}) {
     value: valueAgents > 0 ? valueText(team.valueUsd) : NOT_READ,
     valueNote: 'read on chain, ' + formatCount(valueAgents) + ' of ' + formatCount(agents) + ' wallet' + (agents === 1 ? '' : 's'),
     result: resultView(team.resultUsd), verifiedTrades: int(team.verifiedTrades),
-    decision: decisionView(team.lastDecision, now), trades: trades.slice(0, 3), members, hasMine,
+    decision: running > 0 ? decisionView(team.lastDecision, now) : staleDecision(team.lastDecision, now), trades: trades.slice(0, 3), members, hasMine,
     cta: { href: joinUrl(team.block), label: hasMine ? 'Open my agent' : 'Join this block’s team' },
   };
 }
 /** the four figures of the top strip */
-export function totalsView(totals) {
+export function totalsView(totals, vaults = null) {
   const t = totals && typeof totals === 'object' ? totals : {};
-  const agents = int(t.agents), valueAgents = int(t.valueAgents);
+  /* Claude 2026-11-23: the 24/7 vaults count too (autonomous-vaults.js vaultTotals: P4-checked vaults, value at pool price, their own Traded events) */
+  const v = vaults && typeof vaults === 'object' ? vaults : { vaults: 0, running: 0, value: 0, trades: 0 };
+  const agents = int(t.agents), valueAgents = int(t.valueAgents), nv = int(v.vaults);
+  const value = (valueAgents > 0 ? Number(t.valueUsd) || 0 : 0) + (Number(v.value) || 0);
   return [
-    { label: 'Agents running now', value: formatCount(int(t.running)), sub: 'of ' + formatCount(agents) + ' listed' },
+    { label: 'Agents running now', value: formatCount(int(t.running) + int(v.running)), sub: nv ? formatCount(int(v.running)) + ' 24/7 vault' + (int(v.running) === 1 ? '' : 's') + ' + ' + formatCount(int(t.running)) + ' in a browser, of ' + formatCount(agents + nv) + ' listed' : 'of ' + formatCount(agents) + ' listed' },
     { label: 'Teams', value: formatCount(int(t.teams)), sub: 'one per block' },
-    { label: 'In agent wallets now', value: valueAgents > 0 ? valueText(t.valueUsd) : agents === 0 ? DASH : NOT_READ, sub: 'read on chain, ' + formatCount(valueAgents) + ' of ' + formatCount(agents) + ' wallets' },
-    { label: 'Trades verified on chain', value: formatCount(int(t.verifiedTrades)), sub: 'sent by an agent’s wallet' },
+    { label: 'In agent wallets now', value: valueAgents > 0 || nv > 0 ? valueText(value) : agents === 0 ? DASH : NOT_READ, sub: (nv ? 'read on chain, ' + formatCount(nv) + ' 24/7 vault' + (nv === 1 ? '' : 's') + ' + ' : 'read on chain, ') + formatCount(valueAgents) + ' of ' + formatCount(agents) + ' wallets' },
+    { label: 'Trades verified on chain', value: formatCount(int(t.verifiedTrades) + int(v.trades)), sub: nv ? 'by a 24/7 vault or an agent’s wallet' : 'sent by an agent’s wallet' },
   ];
 }
 const nullsLast = (a, b) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : b - a);
@@ -170,11 +188,14 @@ if (typeof document !== 'undefined' && document.getElementById('board')) {
     img.src = src; box.append(img);
     return box;
   }
+  /* the 24/7 vaults' state, declared before paintFigures reads it */
+  const vstate = { views: null, why: '', readAt: 0, busy: false, V: null, pools: null, factory: null };
   function paintFigures() {
     const host = $('figures');
-    const tiles = totalsView(state.data ? state.data.totals : null).map((f) => {
+    const vt = vstate.V && vstate.views ? vstate.V.vaultTotals(vstate.views) : null, ok = !!(state.data || vt);
+    const tiles = totalsView(state.data ? state.data.totals : null, vt).map((f) => {
       const d = el('div', 'stat');
-      d.append(el('small', null, f.label), el('b', null, state.data ? f.value : DASH), el('span', 'statSub', state.data ? f.sub : ''));
+      d.append(el('small', null, f.label), el('b', null, ok ? f.value : DASH), el('span', 'statSub', ok ? f.sub : ''));
       return d;
     });
     host.replaceChildren(...tiles);
@@ -276,7 +297,7 @@ if (typeof document !== 'undefined' && document.getElementById('board')) {
     const decs = $('feedDecisions'), trs = $('feedTrades');
     const who = (x) => (cleanText(x.sym, 16) || shortAddress(x.block)) + ' · agent ' + shortAddress(x.agent);
     const rowsD = [];
-    for (const x of d && Array.isArray(d.recentDecisions) ? d.recentDecisions.slice(0, 50) : []) {
+    for (const x of currentDecisions(d).slice(0, 50)) {
       const v = decisionView(x, now);
       if (!v) continue;
       const li = el('li');
@@ -309,7 +330,69 @@ if (typeof document !== 'undefined' && document.getElementById('board')) {
     const p = $('persisted');
     p.hidden = !(state.data && state.data.persisted === false);
   }
-  function paintAll() { paintFigures(); paintBoard(); paintFeeds(); paintStatus(); }
+  /* ── 2026-11-23 (mission #8): the 24/7 vaults (autonomous-vaults.js: read only, P4 checked here) ── */
+  function vaultCard(v) {
+    const card = el('article', 'vault' + (v.enCours ? ' live' : ''));
+    const head = el('div', 'vaultHead');
+    const names = el('div', 'teamNames');
+    names.append(el('h3', null, v.sym + ' · 24/7 vault'), el('p', 'teamSub', 'Owner ' + v.owner + ' · vault '), );
+    names.lastChild.append(link(v.vaultHref, v.vaultShort + ' ↗', 'ext', true));
+    const pill = el('span', 'pill' + (v.enCours ? ' on' : '')); pill.append(el('i'), el('span', null, v.statut));
+    head.append(names, pill);
+    const nums = el('div', 'vaultNums');
+    const kv = (lab, val, sub, tone) => { const d = el('div', 'kv'); d.append(el('small', null, lab), el('b', tone ? 'tone-' + tone : null, val)); if (sub) d.append(el('span', 'statSub', sub)); return d; };
+    nums.append(kv('Value now', v.valueText, 'read on chain'), kv('Since start', v.pnlText, null, v.tone), kv('Position', v.position), kv('Trades today', v.tradesToday, v.stop));
+    const regle = el('p', 'regle', v.rules);
+    const tr = el('div', 'block');
+    tr.append(el('small', 'lab', 'Latest trades · from the vault’s own events on chain'));
+    if (v.trades.length) {
+      const ul = el('ul', 'rows');
+      for (const x of v.trades) { const li = el('li'); li.append(el('span', 'side side-' + x.side.toLowerCase(), x.side), ' ' + x.text + ' · '); if (x.at) li.append(age(x.at), ' '); if (x.href) li.append(link(x.href, 'Basescan ↗', 'ext', true)); ul.append(li); }
+      tr.append(ul);
+    } else tr.append(el('p', 'meta', 'No trade yet.'));
+    card.append(head, nums, regle, tr);
+    if (v.lag) card.append(el('p', 'meta', 'Our server is still reading its history: recent events may be missing.'));
+    card.append(link(v.joinHref, 'Open the ' + v.sym + ' agent', 'btn'));
+    return card;
+  }
+  function paintVaults() {
+    const host = $('vaults'), note = $('vaultsNote');
+    if (!vstate.views) { host.replaceChildren(); note.textContent = vstate.why || 'Reading the 24/7 vaults…'; }
+    else if (!vstate.views.length) { host.replaceChildren(); note.textContent = vstate.why || 'No 24/7 vault yet.'; }
+    else {
+      const q = state.view.q.trim().toLowerCase();
+      const vs = vstate.views.filter((v) => (!state.view.runningOnly || v.enCours) && (!q || (v.sym + ' ' + v.vault).toLowerCase().includes(q)))
+        .sort((a, b) => Number(b.enCours) - Number(a.enCours) || (b.value || 0) - (a.value || 0));
+      host.replaceChildren(...vs.map(vaultCard));
+      note.textContent = vs.length ? (vstate.why || '') : 'No 24/7 vault matches this search.';
+    }
+    /* the ONE pill of the page: how many trade right now, 24/7 and in a browser together */
+    const t = vstate.V && vstate.views ? vstate.V.vaultTotals(vstate.views) : null;
+    const nav = state.data && state.data.totals ? int(state.data.totals.running) : 0, run = (t ? t.running : 0) + nav;
+    $('heroPill').classList.toggle('on', run > 0);
+    paintFigures();
+    $('heroPillTxt').textContent = !t && !state.data ? 'Reading…' : run + ' running now' + (t ? ' · ' + t.running + ' 24/7' : '');
+  }
+  async function refreshVaults() {
+    if (vstate.busy || document.hidden) return;
+    vstate.busy = true;
+    try {
+      if (!vstate.V) {
+        const [V, D, P] = await Promise.all([import('./autonomous-vaults.js'), import('./agent-vault-deploiement.js'), import('./pools-actions-aerodrome.js')]);
+        vstate.V = V; vstate.factory = D.AGENT_VAULT_FACTORY ? String(D.AGENT_VAULT_FACTORY).toLowerCase() : null; vstate.pools = P.POOLS_ACTIONS_AERODROME;
+      }
+      if (!vstate.factory) { vstate.views = []; vstate.why = 'No 24/7 vault on this site yet.'; }
+      else {
+        const fetchJson = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const r = await vstate.V.readVaults({ fetchJson, pools: vstate.pools, factory: vstate.factory });
+        if (r.ok) { vstate.views = r.views; vstate.readAt = Date.now(); vstate.why = r.total > r.views.length ? (r.total - r.views.length) + ' vault(s) not shown: not read right now, or not accepted (not the app’s factory’s own).' : ''; }
+        else vstate.why = vstate.views ? 'the last refresh did not answer: showing the last read' : r.why;
+      }
+    } catch (_) { vstate.why = 'The 24/7 vaults could not be read right now.'; }
+    vstate.busy = false;
+    paintVaults();
+  }
+  function paintAll() { paintFigures(); paintBoard(); paintFeeds(); paintStatus(); paintVaults(); }
 
   async function refresh() {
     if (state.busy || document.hidden) return;
@@ -330,13 +413,15 @@ if (typeof document !== 'undefined' && document.getElementById('board')) {
   /* controls */
   const q = $('q'), ro = $('runningOnly'), so = $('sort');
   q.value = state.view.q; ro.checked = state.view.runningOnly; so.value = state.view.sort;
-  q.addEventListener('input', () => { state.view.q = q.value.slice(0, 80); saveView(); paintBoard(); });
-  ro.addEventListener('change', () => { state.view.runningOnly = ro.checked; saveView(); paintBoard(); });
+  q.addEventListener('input', () => { state.view.q = q.value.slice(0, 80); saveView(); paintBoard(); paintVaults(); });
+  ro.addEventListener('change', () => { state.view.runningOnly = ro.checked; saveView(); paintBoard(); paintVaults(); });
   so.addEventListener('change', () => { state.view.sort = SORTS.includes(so.value) ? so.value : 'running'; saveView(); paintBoard(); });
 
   paintAll();
   void refresh();
   setInterval(() => { void refresh(); }, REFRESH_MS);
+  void refreshVaults();
+  setInterval(() => { void refreshVaults(); }, 120000); /* autonomous-vaults.js VAULT_REFRESH_MS */
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - state.readAt >= REFRESH_MS) void refresh(); });
   /* ages: recomputed each second from the time kept on the node, without a new read */
   setInterval(() => { if (document.hidden) return; const now = Date.now(); for (const s of document.querySelectorAll('.age[data-at]')) s.textContent = ageText(Number(s.dataset.at), now); }, 1000);

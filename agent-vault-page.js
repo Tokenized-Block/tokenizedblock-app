@@ -22,7 +22,7 @@
  * Text from the server or a node is never written as HTML. */
 import { COPY, STATUS, MAX_U64, USDC_VAULT, CL_FACTORY_AERODROME, calldata, checkP4, checkP1, checkStart, decodeState, decodeInt, decodeUint,
   rebuildSession, verifyTrade, usdPerStockAtTick, lossThreshold, cadenceP7, cadenceSentence, checkCadence, poolDepthUsdc, anchorAlert,
-  capsFromPanel, capsSentence, sameCaps, strategyMessage, checkStrategy, holdExitTime } from './agent-vault.js';
+  capsFromPanel, capsSentence, sameCaps, strategyMessage, checkStrategy, holdExitTime, vaultSurChaine, panelFromCaps, dashboardButtons, VAULT_PANEL_DEFAULTS, vaultSubtitle } from './agent-vault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const usd = (raw) => (Number(BigInt(raw)) / 1e6).toFixed(2);
@@ -42,12 +42,16 @@ export function monterVault(deps) {
   const { $, stock, sym, pool, tickSpacing, factory, keeperAttendu, eth, connecter, compte, note } = deps;
   const risque = typeof deps.risque === 'function' ? deps.risque : () => false;
   const repeindre = typeof deps.repeindre === 'function' ? deps.repeindre : () => {};
+  /* the waits between two chain reads (a test passes an instant one) */
+  const attendre = typeof deps.attendre === 'function' ? deps.attendre : (ms) => new Promise((o) => setTimeout(o, ms));
   const st = { lu: null, s: null, p4: null, session: null, root: 0, p1: null, occupe: false, verifies: new Map(), capsVus: null,
     vue: { existe: false, enCours: false, statut: null, autoOff: true, occupe: false } };
   const say = (id, t) => { $(id).textContent = t; };
   say('vIntro', COPY.intro); say('vServeur', COPY.server); say('vPerte', COPY.loss); say('vLimites', COPY.limits); say('vProprio', COPY.ownerOnly); say('vRatchet', COPY.ratchet); say('vRetraitNote', COPY.withdrawNote);
   say('vCadenceDefaut', COPY.cadenceDefault); say('vRapideDit', COPY.fastSaid);
   if ($('vRegleSigne')) say('vRegleSigne', COPY.holdSign);
+  if ($('vRelancerRiskTxt')) say('vRelancerRiskTxt', COPY.risk);
+  if ($('vRelancerRisk') && typeof $('vRelancerRisk').addEventListener === 'function') $('vRelancerRisk').addEventListener('change', () => rendre());
   $('vNonCouvert').textContent = '';
   for (const l of COPY.notCovered) { const li = document.createElement('li'); li.textContent = l; $('vNonCouvert').append(li); }
 
@@ -70,11 +74,24 @@ export function monterVault(deps) {
   /* an existing vault's two OWN settings (slippage, wait between a buy and a sell) are put in the advanced fields when they are first
    *   read and when they CHANGE on chain, never on every refresh (a refresh must not erase what the owner is typing). Its other limits
    *   are never written into the page's grid (it is also the browser agent's): they are SAID next to it (COPY.vaultLimits). */
+  /* 2026-11-23 (mission #8, Phil's live test: the panel showed an OLD browser agent's 10 trades a day and 3 % sell-loss): in 24/7 mode the
+   *   panel IS the vault's. An existing vault's OWN limits, read on chain, go into the whole grid (per trade, trades a day, 24 h volume, stop,
+   *   pace, slippage, wait) — still only when first read and when they change on chain, never on every refresh. */
   function capsDansChamps(c) {
-    const cle = [c.slippageBps, c.reverseDelay].join('|');
+    const cle = [c.perTradeUsdc, c.volume24hUsdc, c.tradesPerDay, c.stopLossBps, c.cooldown, c.slippageBps, c.reverseDelay].map(String).join('|');
     if (st.capsVus === cle) return;
     st.capsVus = cle;
-    $('vcSlip').value = String(c.slippageBps / 100); $('vcInverse').value = String(c.reverseDelay);
+    const v = panelFromCaps(c);
+    for (const [id, x] of Object.entries(v)) if ($(id) && Number.isFinite(x)) $(id).value = String(x);
+  }
+  /* the sell rules the server holds for this vault (signed by its owner) go into "Sell if it drops" / "Take profit at", once per change */
+  function regleDansChamps(r) {
+    if (!r || r.strategy !== 'hold') return;
+    const cle = [r.sellLossPct, r.takeProfitPct, r.at].map(String).join('|');
+    if (st.reglesVues === cle) return;
+    st.reglesVues = cle;
+    if ($('sellLoss')) $('sellLoss').value = String(r.sellLossPct);
+    if ($('gain')) $('gain').value = r.takeProfitPct === null ? '' : String(r.takeProfitPct);
   }
   /* the pool's fee and depth from the read route (raw words), ONLY when that route names the pool this page was mounted for */
   function poolLu() {
@@ -158,6 +175,7 @@ export function monterVault(deps) {
     if (!(st.p4 && st.p4.ok)) return;
     let x = null; try { x = await fetch('/api/agent-vault/strategy?vault=' + st.p4.vault, { cache: 'no-store' }).then((y) => y.json()); } catch (_) { x = null; }
     st.regle = x && x.ok ? (x.rules || null) : undefined;
+    regleDansChamps(st.regle);
   }
   /* the sell-loss and take-profit fields of the panel, as typed (empty take-profit = none) */
   function regleChamps() {
@@ -167,9 +185,9 @@ export function monterVault(deps) {
   const memeRegle = (a, b) => !!a && !!b && a.strategy === b.strategy && Number(a.sellLossPct) === Number(b.sellLossPct) && (a.takeProfitPct === null ? b.takeProfitPct === null : Number(a.takeProfitPct) === Number(b.takeProfitPct));
   /* the owner's wallet signs the rules (personal_sign: a message, no transaction), the page posts them, and reads them back. `siChange`:
    *   nothing is asked when the server already holds exactly these rules. Refused by the wallet or the server = nothing more is sent. */
-  async function signerRegle({ siChange = false } = {}) {
+  async function signerRegle({ siChange = false, regle = null } = {}) {
     if (!(st.p4 && st.p4.ok && st.s)) throw new Error('your vault is not read yet: nothing signed');
-    const r = regleChamps();
+    const r = regle || regleChamps();
     const c = checkStrategy(r, st.s.caps.stopLossBps);
     if (!c.ok) throw new Error('sell rules not saved: ' + c.why);
     if (siChange && memeRegle(st.regle, r)) return false;
@@ -211,6 +229,7 @@ export function monterVault(deps) {
     if ($('stratVault')) say('stratVault', exist ? texteRegle() : 'Buy and hold, 24/7: your wallet signs your sell rules when the vault starts. ' + COPY.holdDefaults);
     if ($('vRegleSauver')) $('vRegleSauver').disabled = !exist || st.occupe;
     for (const id of ['vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vPause', 'vRetirerUsdc', 'vRetirerStock', 'vRetirerTout']) $(id).disabled = true;
+    if ($('vRelancer')) { $('vRelancer').hidden = true; $('vRelancerCase').hidden = true; }
     $('vRestart').hidden = true; say('vStartPourquoi', ''); say('vLimitesVault', '');
     /* the pace as typed: the P7 sentence with these numbers, and why Create / Save limits is refused when it is */
     const cad = cadence();
@@ -264,6 +283,20 @@ export function monterVault(deps) {
     $('vDeposer').disabled = st.occupe || !risque();
     $('vLimitesSauver').disabled = st.occupe || !cad.check.ok;
     $('vPause').disabled = st.occupe || s.status !== 1;
+    /* mission #8: Pause while Running, Restart (with its own risk tick) when Paused / Stopped — never a dead button */
+    const bt = dashboardButtons(s, st.root, st.p1);
+    $('vPause').hidden = !bt.pause;
+    if ($('vRelancer')) {
+      $('vRelancer').hidden = !bt.restart; $('vRelancerCase').hidden = !bt.restart;
+      $('vRelancer').disabled = st.occupe || !bt.restartOk || !($('vRelancerRisk') && $('vRelancerRisk').checked);
+      say('vRelancerPourquoi', bt.restart ? (bt.why || '') + (checkStart(s, st.root).holdsStock ? (bt.why ? ' ' : '') + COPY.restart : '') : '');
+    }
+    if ($('vReglesVues')) {
+      const rr = st.regle && st.regle.strategy === 'hold' ? st.regle : null;
+      say('vReglesVues', rr ? 'Your signed sell rules: sell at -' + rr.sellLossPct + ' %' + (rr.takeProfitPct === null ? '' : ' or +' + rr.takeProfitPct + ' %') + ' from the price paid.' : st.regle === undefined ? COPY.holdUnread : COPY.holdUnsigned);
+      $('vReglesEditer').disabled = st.occupe;
+      if ($('vReglesSigner')) $('vReglesSigner').disabled = st.occupe;
+    }
     /* withdraw: ALWAYS offered on an accepted vault (any status, with or without our server) */
     $('vRetirerUsdc').disabled = st.occupe || s.usdcBalance === 0n;
     $('vRetirerStock').disabled = st.occupe || s.stockBalance === 0n;
@@ -334,10 +367,46 @@ export function monterVault(deps) {
   for (const id of [...CHAMPS_PANNEAU, ...CHAMPS_VAULT]) { const el = $(id); if (el && typeof el.addEventListener === 'function') el.addEventListener('input', rendre); }
   /* the limits to sign: judged again at the press (never the fields of a moment ago); refused = nothing is offered to the wallet */
   const capsASigner = () => { const cad = cadence(); if (!cad.check.ok || !cad.caps) throw new Error(cad.check.why[0] || 'these limits cannot be saved'); return cad.caps; };
-  $('vCreer').onclick = () => action(async () => {
-    if (!(st.p4 && st.p4.none)) return;
-    await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault');
-  });
+  /* 2026-11-23 (mission #8, Phil's live test: a SECOND create() 24 s after the first, mined, 0 logs, gas lost): create() is sent at most
+   *   ONCE per vault address. The server said "no vault yet" — never trusted alone: the chain is read first through the user's wallet
+   *   (the factory's predict() and eth_getCode at that address: vaultSurChaine). Code there = no create. A create already sent from this
+   *   browser (kept in localStorage with its address) is never sent again. After the create, the CHAIN is read until the code is there,
+   *   then the server read, before any deposit. Returns true when the vault exists on chain. */
+  const CLE_CREATE = 'agent-vault-create-v1-';
+  const createDejaEnvoye = (v) => { try { return !!localStorage.getItem(CLE_CREATE + v); } catch (_) { return false; } };
+  async function codeSurChaine() {
+    const req = (method, params) => eth().request({ method, params });
+    return vaultSurChaine({ request: req, factory, owner: compte(), stock, attendu: st.p4 && st.p4.vault });
+  }
+  async function attendreServeur(n = 6) {
+    for (let k = 0; k < n && !(st.p4 && st.p4.ok && st.s); k++) { await attendre(5000); await lire(); }
+  }
+  async function creerUneFois() {
+    if (!(st.p4 && st.p4.none && st.p4.vault)) return false;
+    const v = String(st.p4.vault).toLowerCase();
+    const c = await codeSurChaine();
+    if (c.existe === null) throw new Error(c.why);
+    if (c.existe || createDejaEnvoye(v) || st.createEnvoye === v) {
+      note({ b: 'Your vault already exists on chain' }, ': no second create is sent. Waiting for our server to read it…');
+      await attendreServeur();
+      if (!(st.p4 && st.p4.ok && st.s)) throw new Error('your vault exists on chain but our server has not read it yet: press Start again in a minute (nothing more was sent)');
+      return true;
+    }
+    const caps = capsASigner();
+    st.createEnvoye = v;
+    try { localStorage.setItem(CLE_CREATE + v, String(Date.now())); } catch (_) { /* the memory above still holds for this page */ }
+    try { await signer(factory, calldata.create(stock, tickSpacing, caps), 'Create vault'); }
+    catch (e) {
+      /* refused by the wallet, or reverted: no vault was made, a create may be offered again. No receipt yet: it may still be mined — kept. */
+      if (!/no receipt/.test(String((e && e.message) || e))) { st.createEnvoye = null; try { localStorage.removeItem(CLE_CREATE + v); } catch (_) { /* nothing kept */ } }
+      throw e;
+    }
+    for (let k = 0; k < 5; k++) { const x = await codeSurChaine(); if (x.existe) break; await attendre(2000); }
+    await lire();
+    await attendreServeur();
+    return true;
+  }
+  $('vCreer').onclick = () => action(async () => { await creerUneFois(); });
   /* a deposit only into a vault ACCEPTED by P4 (its code read at the predicted address): never USDC sent to an address with no code yet
    *   (fork simulation 2026-11-22: a deposit to the predicted address before create() was mined did not revert). The amount is the
    *   page's Budget field. */
@@ -357,7 +426,7 @@ export function monterVault(deps) {
     if (!risque()) throw new Error('tick the box first (nothing was sent)');
     if (!st.lu) await lire();
     if (!st.lu) throw new Error('your vault could not be read: nothing sent');
-    if (st.p4 && st.p4.none) { await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault'); await lire(); }
+    if (st.p4 && st.p4.none) await creerUneFois();
     if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation: press again in a minute (nothing more was sent)');
     if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }
     if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after the deposit: press again in a minute');
@@ -376,6 +445,36 @@ export function monterVault(deps) {
     await signer(st.p4.vault, calldata.start(), 'Start');
   });
   if ($('vRegleSauver')) $('vRegleSauver').onclick = () => action(async () => { await signerRegle(); });
+  /* 2026-11-23 (mission #8): Restart, next to Pause in the dashboard — start() again on a Paused / Stopped vault, with the SAME checks as
+   *   Start (checkStart, P1, judged again at the press) and its own risk tick; the restart warning (P5) is said next to it */
+  if ($('vRelancer')) $('vRelancer').onclick = () => action(async () => {
+    if (!($('vRelancerRisk') && $('vRelancerRisk').checked)) throw new Error('tick the box first (nothing was sent)');
+    const b = dashboardButtons(st.s, st.root, st.p1);
+    if (!(st.p4 && st.p4.ok && b.restart && b.restartOk)) throw new Error(b.why || 'it cannot restart right now: nothing sent');
+    await signerRegle({ siChange: true });
+    await signer(st.p4.vault, calldata.start(), 'Restart');
+  });
+  /* 2026-11-23 (mission #8): Edit sell rules from the dashboard — the saved values shown, changed, signed again (a message, no transaction) */
+  const regleEdition = () => {
+    const t = (id) => ($(id) ? String($(id).value).trim() : '');
+    return { strategy: 'hold', sellLossPct: t('vSlEdit') === '' ? null : Number(t('vSlEdit')), takeProfitPct: t('vTpEdit') === '' ? null : Number(t('vTpEdit')) };
+  };
+  if ($('vReglesEditer')) $('vReglesEditer').onclick = () => {
+    const r = st.regle && st.regle.strategy === 'hold' ? st.regle : regleChamps();
+    $('vSlEdit').value = r.sellLossPct === null ? '' : String(r.sellLossPct); $('vTpEdit').value = r.takeProfitPct === null ? '' : String(r.takeProfitPct);
+    $('vReglesEdition').hidden = false; say('vReglesErreur', ''); $('vSlEdit').focus({ preventScroll: true });
+    /* mission #8: Sign is in view at 375 px too */
+    if ($('vReglesSigner').scrollIntoView) $('vReglesSigner').scrollIntoView({ block: 'center' });
+  };
+  if ($('vReglesAnnuler')) $('vReglesAnnuler').onclick = () => { $('vReglesEdition').hidden = true; };
+  if ($('vReglesSigner')) $('vReglesSigner').onclick = () => action(async () => {
+    const r = regleEdition();
+    const c = checkStrategy(r, st.s ? st.s.caps.stopLossBps : NaN);
+    if (!c.ok) { say('vReglesErreur', 'Not saved: ' + c.why); throw new Error('sell rules not saved: ' + c.why); }
+    await signerRegle({ regle: r });
+    st.reglesVues = null; regleDansChamps(st.regle);
+    $('vReglesEdition').hidden = true;
+  });
   $('vPause').onclick = () => action(async () => { if (st.p4 && st.p4.ok) await signer(st.p4.vault, calldata.pause(), 'Pause'); });
   $('vRetirerUsdc').onclick = () => action(async () => { if (st.p4 && st.p4.ok && st.s && st.s.usdcBalance > 0n) await signer(st.p4.vault, calldata.withdraw(USDC_VAULT, st.s.usdcBalance), 'Withdraw $' + usd(st.s.usdcBalance)); });
   /* P2: taking the stock out is how a start re-anchors; it is a transfer to the user's wallet, never a sale */
@@ -387,5 +486,7 @@ export function monterVault(deps) {
   });
   void lire();
   setInterval(() => { if (!st.occupe && document.visibilityState !== 'hidden') void lire(); }, 60000);
-  return { lire, lancer, peindre: rendre, etat: () => st.vue, textes: { risque: COPY.risk, note: COPY.autoNote } };
+  /* mission #8: the page put its 24/7 starting values in the grid: an existing vault's own limits and its signed rules go back over them */
+  const remettreChamps = () => { st.capsVus = null; st.reglesVues = null; if (st.s) capsDansChamps(st.s.caps); regleDansChamps(st.regle); rendre(); };
+  return { lire, lancer, peindre: rendre, remettreChamps, defauts: VAULT_PANEL_DEFAULTS, sousTitre: vaultSubtitle, etat: () => st.vue, textes: { risque: COPY.risk, note: COPY.autoNote } };
 }

@@ -545,7 +545,11 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     /* 2026-11-23: the owner's wallet also signs the sell rules (personal_sign: a message, NOT a transaction — never in `envois`), and the
      *   page posts them to /api/agent-vault/strategy; `ordre` records both kinds of request in the order they came */
     const signes = [], ordre = [];
-    const eth = { request: async ({ method, params }) => { if (method === 'eth_chainId') return '0x2105'; if (method === 'personal_sign') { signes.push(params); ordre.push('sign'); return '0x' + '11'.repeat(64) + '1b'; } if (method === 'eth_sendTransaction') { envois.push(params[0]); ordre.push(params[0].data.slice(0, 10)); if (surEnvoi) surEnvoi(params[0], etat, envois.length); return '0x' + 'ab'.repeat(32); } if (method === 'eth_getTransactionReceipt') return { status: '0x1' }; throw new Error('unexpected ' + method); } };
+    const eth = { request: async ({ method, params }) => { if (method === 'eth_chainId') return '0x2105'; if (method === 'personal_sign') { signes.push(params); ordre.push('sign'); return '0x' + '11'.repeat(64) + '1b'; } if (method === 'eth_sendTransaction') { envois.push(params[0]); ordre.push(params[0].data.slice(0, 10)); if (surEnvoi) surEnvoi(params[0], etat, envois.length); return '0x' + 'ab'.repeat(32); } if (method === 'eth_getTransactionReceipt') return { status: '0x1' };
+      /* 2026-11-23 (mission #8): the two chain reads before a create (vaultSurChaine) — the factory's predict(), the code at that address — answered from the chain as it is NOW (etat.lu) */
+      if (method === 'eth_call' && params[0].to === F && params[0].data.startsWith(V.SEL.predict)) { ordre.push('predict'); return etat.lu.predict; }
+      if (method === 'eth_getCode') { ordre.push('getCode'); return etat.lu.code || '0x'; }
+      throw new Error('unexpected ' + method); } };
     const avant = { doc: globalThis.document, fetch: globalThis.fetch, si: globalThis.setInterval };
     globalThis.document = { createElement: () => ({ textContent: '', className: '', append() {} }), visibilityState: 'visible' };
     globalThis.setInterval = () => 0;
@@ -554,7 +558,7 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
       : String(u).startsWith('/api/agent-vault/read') ? etat.lu : String(u).startsWith('/api/agent-vault/status') ? { ok: true, keeper: { etat: 'ON', gasBas: false } }
       : String(u).startsWith('/api/actions/reference/') ? { reference: { etat: 'LU', prixUsd: 345.30, fraicheur: 'A_JOUR' } } : { ok: false }) });
     const v = monterVault({ $, stock: STOCK, sym: 'AAPLc', pool: POOL, tickSpacing: TS, factory: F, keeperAttendu: MOI, eth: () => eth, connecter: async () => {}, compte: () => USER, note: () => {},
-      risque: () => etat.risque, repeindre: () => { peintsPage++; } });
+      risque: () => etat.risque, repeindre: () => { peintsPage++; }, attendre: async () => {} });
     await v.lire();
     const saisir = (id, val) => { $(id).value = String(val); for (const f of $(id).l.input || []) f(); };
     /* the page's ONE risk box: agent-page.js calls peindre() when it changes */
@@ -629,12 +633,14 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
      *   signs the grid's numbers (said beside, before the press). Its two own settings (slippage, buy-sell wait) do go in their fields. */
     const P = await page(existant(), { risque: true });
     const dit = P.$('vLimitesVault').textContent;
-    t('(10) page, existing vault at 120 s / 300 s / 720 a day: its OWN limits are said as read on chain (720 a day, 2 minutes between two trades, 5 minutes between a buy and a sell); the grid is not rewritten; its buy-sell wait is in its field',
+    t('(10) page, existing vault at 120 s / 300 s / 720 a day: its OWN limits are said as read on chain (720 a day, 2 minutes between two trades, 5 minutes between a buy and a sell); and (2026-11-23, mission #8: in 24/7 mode the panel IS the vault\'s) the whole grid shows the vault\'s own limits read on chain — 720 a day, a 2-minute pace, its stop — never an old browser agent\'s',
       dit.startsWith('Your vault’s limits now: $5 a trade, $20 in 24 hours, 720 trades a day, stop at a loss of 10 %, at least 2 minutes between two trades and 5 minutes between a buy and a sell, 1 % price slippage.')
-      && P.$('vcInverse').value === '300' && P.$('vcSlip').value === '1' && P.$('pace').value === '60' && P.$('day').value === '4' && P.$('cap').value === '5', dit);
+      && !/different/.test(dit) && P.$('vcInverse').value === '300' && P.$('vcSlip').value === '1' && P.$('pace').value === '2' && P.$('day').value === '720' && P.$('cap').value === '5' && P.$('vol').value === '20' && P.$('loss').value === '10', dit);
+    P.saisir('day', 4); P.saisir('pace', 60);
+    const dit2 = P.$('vLimitesVault').textContent;
     t('(10) …and since the grid says something else (4 a day, one trade an hour), the page says the vault KEEPS ITS OWN until Save limits, and what Save limits would write; Start trading on a vault that is trading is off (nothing is re-signed)',
-      /The limits above are different \(\$5 a trade, \$20 in 24 hours, 4 trades a day, stop at a loss of 10 %, at least 60 minutes between two trades and 5 minutes between a buy and a sell, 1 % price slippage\): your vault keeps its own until you press Save limits, under More actions\.$/.test(dit)
-      && P.$('vLimitesSauver').disabled === false && P.v.etat().autoOff === true && P.v.etat().existe === true && P.v.etat().enCours === true && (await P.demarrer()) === false && P.envois.length === 0, dit);
+      /The limits above are different \(\$5 a trade, \$20 in 24 hours, 4 trades a day, stop at a loss of 10 %, at least 60 minutes between two trades and 5 minutes between a buy and a sell, 1 % price slippage\): your vault keeps its own until you press Save limits, under More actions\.$/.test(dit2)
+      && P.$('vLimitesSauver').disabled === false && P.v.etat().autoOff === true && P.v.etat().existe === true && P.v.etat().enCours === true && (await P.demarrer()) === false && P.envois.length === 0, dit2);
     P.saisir('sellLoss', 2);
     P.saisir('loss', 5);
     await P.clic('vLimitesSauver');
@@ -646,8 +652,8 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     const garde = P.$('vcInverse').value === '7200';
     P.etat.lu = { ...P.etat.lu, state: etatMot({ keeper: MOI, cd: 900, rev: 900, perDay: 96, vol: 20e6 }) };
     await P.relire();
-    t('(10) page: a refresh does not erase what the owner is typing; when the vault\'s limits CHANGE on chain, what the page says of them follows (15 minutes, 96 a day) and its buy-sell wait field follows (900 s); the grid is never rewritten',
-      garde && P.$('vcInverse').value === '900' && /96 trades a day, stop at a loss of 10 %, at least 15 minutes between two trades and 15 minutes between a buy and a sell/.test(P.$('vLimitesVault').textContent) && P.$('pace').value === '60' && P.$('day').value === '4' && P.$('loss').value === '5', P.$('vLimitesVault').textContent);
+    t('(10) page: a refresh does not erase what the owner is typing; when the vault\'s limits CHANGE on chain, what the page says of them follows (15 minutes, 96 a day) and its buy-sell wait field follows (900 s); (mission #8) the grid follows the vault\'s new limits too (15-minute pace, 96 a day, its 10 % stop)',
+      garde && P.$('vcInverse').value === '900' && /96 trades a day, stop at a loss of 10 %, at least 15 minutes between two trades and 15 minutes between a buy and a sell/.test(P.$('vLimitesVault').textContent) && P.$('pace').value === '15' && P.$('day').value === '96' && P.$('loss').value === '10', P.$('vLimitesVault').textContent);
     const meme = await page(existant({ cd: 3600, rev: 21600, perDay: 4 }), { risque: true });
     t('(10) page: a vault whose limits ARE the grid\'s: its limits are said, and no "different" sentence', /^Your vault’s limits now: .* 1 % price slippage\.$/.test(meme.$('vLimitesVault').textContent) && !/different/.test(meme.$('vLimitesVault').textContent), meme.$('vLimitesVault').textContent);
     meme.fin();
@@ -770,14 +776,14 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   t('(11) the deposit runs only on a vault accepted by P4 and read (never USDC to the predicted address before its code exists)', /if \(!\(st\.p4 && st\.p4\.ok && st\.s\)\) throw new Error\('your vault is not read yet: nothing sent'\);/.test(pgCode));
   t('(11) the chain is the SAME checks as before the one panel, in the same order: P4 read back after create, P4 before the deposit, checkStart then P1 before start, then (2026-11-23) the signed sell rules right before start', (() => {
     const a = pgCode.indexOf('const lancer = () => action(async () => {'), b = pgCode.indexOf("$('vLimitesSauver').onclick"), c = pgCode.slice(a, b);
-    const ordre = ["if (!risque()) throw", "if (st.p4 && st.p4.none) { await signer(factory, calldata.create(stock, tickSpacing, capsASigner()), 'Create vault'); await lire(); }", "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation",
+    const ordre = ["if (!risque()) throw", "if (st.p4 && st.p4.none) await creerUneFois();", "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after its creation",
       'if (st.s.usdcBalance === 0n && st.s.stockBalance === 0n) { await deposer(); await lire(); }', "if (!(st.p4 && st.p4.ok && st.s)) throw new Error('the vault was not read after the deposit", 'if (st.s.status === 1) { await signerRegle({ siChange: true }); return; }',
       'const g = checkStart(st.s, st.root);', 'if (!g.ok) throw new Error(g.why);', 'if (!(st.p1 && st.p1.ok)) throw new Error(', 'await signerRegle({ siChange: true });\n    await signer(st.p4.vault, calldata.start(), \'Start\');'].map((x) => c.indexOf(x));
     return a > 0 && b > a && ordre.every((v, i) => v >= 0 && (i === 0 || v > ordre[i - 1])); })());
   t('(10) R7-1 page source: no caps are ever built from LIMITS.MIN_COOLDOWN / MIN_REVERSE_DELAY (page and capsFromPanel), and the pace is read from the fields as typed', !/LIMITS\.MIN_(COOLDOWN|REVERSE_DELAY)/.test(pgCode)
     && /paceMin: champ\('pace'\),\s*slippagePct: champ\('vcSlip'\), reverseDelay: champ\('vcInverse'\)/.test(pgCode) && (() => { const s = lire('agent-vault.js'); const x = s.slice(s.indexOf('export function capsFromPanel('), s.indexOf('/** the seven limits in plain words')); return x.length > 200 && !/LIMITS\.MIN_|Math\.max\(/.test(x) && /const cooldown = Number\.isFinite\(p\) \? Math\.round\(p\) \* 60 : NaN;/.test(x); })()
-    && /calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/.test(pgCode) && /calldata\.setCaps\(capsASigner\(\)\)/.test(pgCode) && (pgCode.match(/calldata\.(create|setCaps)\(/g) || []).length === 3
-    && (pgCode.match(/calldata\.create\(stock, tickSpacing, capsASigner\(\)\)/g) || []).length === 2 /* Create, and the page's one Start trading */);
+    && /const caps = capsASigner\(\);[\s\S]{0,400}calldata\.create\(stock, tickSpacing, caps\)/.test(pgCode) && /calldata\.setCaps\(capsASigner\(\)\)/.test(pgCode) && (pgCode.match(/calldata\.(create|setCaps)\(/g) || []).length === 2
+    && (pgCode.match(/calldata\.create\(/g) || []).length === 1 /* 2026-11-23 (mission #8): ONE create site, creerUneFois — Create and the page's one Start trading both go through it */);
   { const vis = html.slice(html.indexOf('id="vault"'), html.indexOf('Its decisions')).replace(/<[^>]*>/g, ' ') + JSON.stringify(V.COPY) + V.cadenceSentence(p25) + V.cadenceSentence(p23) + ck(rapide).why.join(' ') + ck({ ...lent, cooldown: 59, perTradeUsdc: 30000000n }, { depthUsdc: 1n }).why.join(' ');
     t('(10) no "keeper", "cooldown", "V7", "R7-", "TWAP", "anchor" or "real" in what the visitor reads (the card, the copy, the cadence sentences and refusals)', !/keeper|cooldown|\bV7\b|R7-|twap|anchor|\breal\b/i.test(vis), (vis.match(/.{0,30}(keeper|cooldown|\bV7\b|R7-|twap|anchor|\breal\b).{0,20}/i) || [''])[0]); }
 

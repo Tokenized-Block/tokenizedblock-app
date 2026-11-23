@@ -319,7 +319,7 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
   const champ = (actifCoche) => new Function('$', 'STRATEGIE_DEFAUT', srcChamp + 'return strategieChamp();')(() => ({ checked: actifCoche }), B.STRATEGIE_DEFAUT);
   t('(E) a NEW agent is ALWAYS saved on Buy and hold (no choice to read any more: the record gets the default at creation)',
     champ(false) === 'hold' && champ(true) === 'hold' && srcChamp.trim() === 'const strategieChamp = () => STRATEGIE_DEFAUT;' && js.includes('strategie: strategieChamp(), gardeChoix: MODE_ACTION ? [] : choixGardeChamps(), garde: null };')
-    && js.includes("const strategieCourante = () => (st.s ? strategieDe(st.s) : strategieChamp());"));
+    && js.includes("const strategieCourante = () => (MODE !== 'vault' && st.s ? strategieDe(st.s) : strategieChamp());") /* mission #8: 24/7 never takes an old browser record's strategy */);
   t('(E) an existing agent keeps ITS strategy (none saved: Active, said by stratAncien); the page never touches a radio any more', !/stratHold|stratActive|strategieChangee/.test(js + html));
   /* the sentence under the choice, word for word, next to the studies' own figures */
   const e2 = lire('STUDY-agent-edge2-20261123.md'), e3 = lire('STUDY-agent-edge3-20261123.md');

@@ -216,7 +216,9 @@ export function monterUx(deps) {
   }
 
   /* the moves: Next / Back, the chips, the steppers, Show all */
-  for (const b of document.querySelectorAll('#panneau [data-va]')) b.addEventListener('click', () => { peindreFlux(); aller(Number(b.dataset.va)); const h = document.querySelector('#panneau .etape:not([hidden]) h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } });
+  for (const b of document.querySelectorAll('#panneau [data-va]')) b.addEventListener('click', () => { peindreFlux(); aller(Number(b.dataset.va)); const h = document.querySelector('#panneau .etape:not([hidden]) h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+    /* mission #8: the new step's card comes into view from its top (its Start / Next then in view; Start also sticks: .barreStart) */
+    const p = $('panneau'); if (p && typeof p.scrollIntoView === 'function') p.scrollIntoView({ block: 'start' }); });
   for (const b of document.querySelectorAll('#chips [data-montant]')) b.addEventListener('click', () => {
     const el = $('budget'); if (!el) return;
     const m = b.dataset.montant === 'max' ? (ux.solde === null ? null : Math.max(0, Math.min(100, Math.floor(ux.solde)))) : Number(b.dataset.montant);

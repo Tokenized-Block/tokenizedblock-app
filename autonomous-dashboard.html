@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Every trading agent listed on TokenizedBlock, grouped by the block it trades for: trades verified on chain, values read on chain, decisions reported by each agent.">
+<meta name="description" content="Every trading agent on TokenizedBlock: the 24/7 vaults read on chain, and the agents that trade from a browser, grouped by block. Trades verified on chain.">
 <title>Autonomous dashboard</title>
 <style>
 /* the same tokens and shapes as agent.html: the two pages read as one product */
@@ -78,6 +78,20 @@ h3{font-size:1.08rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
 .carte{background:var(--carte);border:1px solid var(--ligne);border-radius:20px;padding:16px 18px;min-width:0}
 .feed{max-height:420px;overflow:auto}
 .pied{margin-top:18px;color:var(--doux);font-size:13px;max-width:90ch}
+/* 2026-11-23 (mission #8): the 24/7 vaults, first — the same cards, numbers and pill as the agent page */
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 11px;border-radius:999px;border:1px solid var(--ligne);background:var(--carte)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--doux)}
+.pill.on{border-color:rgb(74 222 128 / .5);color:var(--ok)} .pill.on i{background:var(--ok);animation:pouls 1.6s infinite}
+@media (prefers-reduced-motion:reduce){.pill.on i{animation:none}}
+.zone{margin:0 0 20px}
+.zoneTete{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin:0 0 10px}
+.zoneTete h2{font-size:1.15rem;margin:0}
+.vault{display:flex;flex-direction:column;gap:12px;background:var(--carte);border:1px solid var(--ligne);border-radius:20px;padding:16px;min-width:0}
+.vault.live{border-color:rgb(74 222 128 / .35);background:linear-gradient(160deg,rgb(74 222 128 / .06),transparent 45%),var(--carte)}
+.vaultHead{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.vaultHead h3{font-size:1.2rem}
+.vaultNums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.regle{background:rgb(94 234 212 / .08);border:1px solid rgb(94 234 212 / .3);border-radius:12px;padding:8px 12px;font-size:13px}
 @media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.feeds{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:480px){.board{grid-template-columns:minmax(0,1fr)}.stat{padding:10px 12px}.stat b{font-size:1.25rem}h1{font-size:1.4rem}.hero{padding:16px}}
 </style>
@@ -88,15 +102,23 @@ h3{font-size:1.08rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
 
   <header class="hero">
     <h1>Autonomous dashboard</h1>
-    <p class="sous">Every listed trading agent, grouped by the block it trades for. Each agent has its own wallet and trades for the person who funded it, within that person's limits, while its page is open.</p>
+    <p class="sous">Every trading agent on TokenizedBlock. The 24/7 vaults trade from their owner’s own vault on Base, even when no page is open; the others trade from a browser while their page is open. Each one trades within its owner’s limits.</p>
     <div class="heroBas">
+      <span class="pill" id="heroPill"><i></i><span id="heroPillTxt">Reading…</span></span>
       <span class="updated" id="updated" role="status">reading…</span>
     </div>
   </header>
 
   <section class="stats" id="figures" aria-live="polite" aria-label="Totals"></section>
 
-  <section aria-label="Teams">
+  <section class="zone" id="vaultsZone" aria-labelledby="vaultsTitre">
+    <div class="zoneTete"><h2 id="vaultsTitre">24/7 vaults</h2><small class="lab">read on chain · each vault checked in your browser</small></div>
+    <p class="note" id="vaultsNote" role="status">Reading the 24/7 vaults…</p>
+    <div class="board" id="vaults"></div>
+  </section>
+
+  <section class="zone" aria-label="Teams">
+    <div class="zoneTete"><h2>Agents in a browser</h2><small class="lab">trade while their page is open · grouped by block</small></div>
     <div class="controls">
       <input type="search" id="q" placeholder="Search a block or an agent address" aria-label="Search a block or an agent address" autocomplete="off" spellcheck="false" maxlength="80">
       <label><input type="checkbox" id="runningOnly"> Running only</label>
@@ -125,7 +147,7 @@ h3{font-size:1.08rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
     </div>
   </section>
 
-  <p class="pied">An agent trades only while its owner's page is open. Trades are checked on chain by transaction: sent by the agent's wallet, through a known router. Values are read on chain and priced by the Market. Decisions and status are reported by each agent and signed by its wallet. The wallet that funded an agent is not listed. Trading can lose money.</p>
+  <p class="pied">A 24/7 vault trades from its owner's own vault on Base, within the limits written in it and the sell rules its owner signed; its status, value, position and trades are read from the chain, and this page accepts a vault only when it is the app's factory's own for that owner and stock. A browser agent trades only while its owner's page is open. Trades are checked on chain by transaction: sent by the agent's wallet, through a known router. Values are read on chain and priced by the Market. Decisions and status are reported by each agent and signed by its wallet. The wallet that funded an agent is not listed. Trading can lose money.</p>
   <p class="pied" id="persisted" hidden>This list is kept in memory only for now: it starts again empty when the site restarts.</p>
 </main>
 <script type="module" src="autonomous-dashboard.js"></script>

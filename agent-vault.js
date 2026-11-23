@@ -676,3 +676,50 @@ export const COPY = Object.freeze({
   holdCapHalt: 'The sale was refused by your vault\'s max per trade or by the pool\'s depth, even in parts down to $1: selling is halted on this state. Raise the max per trade, or take the stock out (Withdraw stock).',
   holdMax: "At most 9.5 % for each: beyond that, your vault's own price protection blocks the sale (it refuses any trade once the price is about 10 % from where it started).",
 });
+
+/* ══ 2026-11-23 — MISSION #8 (Phil's live test, SPCXc: a SECOND create() was sent 24 s after the first, 0 logs, gas lost) ═════════════
+ *   The server's read can lag (index, 15 s cache, a node behind): it is never trusted alone for "no vault yet". Before create(), the page
+ *   reads the chain through the user's own wallet provider: the factory's predict(owner, stock) — it must be the address P4 computed —
+ *   and eth_getCode at that address. Code there = the vault exists: create() is never offered again. Reads only, nothing is signed.
+ *   request: (method, params) => Promise (the wallet provider's request, eth_call / eth_getCode only). -> { existe, vault, why } */
+export async function vaultSurChaine({ request, factory, owner, stock, attendu = null }) {
+  const f = bas(factory), o = bas(owner), s = bas(stock);
+  if (!ADR.test(f) || !ADR.test(o) || !ADR.test(s)) return { existe: null, vault: null, why: 'an address is not valid: nothing sent' };
+  let vault = null;
+  try { vault = decodeAddress(await request('eth_call', [{ to: f, data: calldata.predict(o, s) }, 'latest'])); }
+  catch (_) { return { existe: null, vault: null, why: 'the factory\'s predict() could not be read from the chain: nothing sent' }; }
+  if (attendu && bas(attendu) !== vault) return { existe: null, vault, why: 'the factory\'s predicted address is not the one this page computed: nothing sent' };
+  let code = null;
+  try { code = String(await request('eth_getCode', [vault, 'latest'])); } catch (_) { return { existe: null, vault, why: 'the code at your vault\'s address could not be read from the chain: nothing sent' }; }
+  if (!/^0x[0-9a-f]*$/i.test(code)) return { existe: null, vault, why: 'the code at your vault\'s address could not be read from the chain: nothing sent' };
+  return { existe: code.length > 2, vault, why: null };
+}
+/* 2026-11-23 (mission #8): the panel's starting values in 24/7 mode — never an old browser agent's record. sellLoss 8 / take-profit 9 /
+ *   stop 11 (game639), 1000 trades a day (the vault's own maximum is 1440), the rest the page's own starting values. */
+export const VAULT_PANEL_DEFAULTS = Object.freeze({ sellLoss: 8, gain: 9, loss: 11, day: 1000, cap: 5, vol: 20, pace: 60, cost: 1, vcSlip: 1, vcInverse: 300 });
+/* an existing vault's own limits (read on chain) as the panel's fields: the vault IS the source of truth in 24/7 mode */
+export function panelFromCaps(c) {
+  const u = (raw) => Number(BigInt(raw)) / 1e6;
+  return { cap: u(c.perTradeUsdc), vol: u(c.volume24hUsdc), day: Number(c.tradesPerDay), loss: Number(c.stopLossBps) / 100,
+    pace: Math.max(1, Math.round(Number(c.cooldown) / 60)), vcSlip: Number(c.slippageBps) / 100, vcInverse: Number(c.reverseDelay) };
+}
+/* 2026-11-23 (mission #8): the header line in 24/7 mode says what RUNS — the vault's Buy and hold with the signed (or about to be signed)
+ *   rules, 24/7. Never the browser's Active copy (one decision a minute while this page is open, half of each gain buys TBLOCK). */
+export function vaultSubtitle({ sym, sellLossPct, takeProfitPct }) {
+  const n = (x) => { const v = Number(x); return Number.isFinite(v) && v > 0 ? String(Math.round(v * 100) / 100) : null; };
+  const sl = n(sellLossPct), tp = takeProfitPct === null || takeProfitPct === undefined || takeProfitPct === '' ? null : n(takeProfitPct);
+  const s = String(sym || 'this stock');
+  if (!sl) return 'Buys ' + s + ' for you, holds it, and sells at your signed rules, 24/7.';
+  return 'Buys ' + s + ' for you, holds it, and sells at -' + sl + ' %' + (tp ? ' or +' + tp + ' %' : '') + ' (your signed rule' + (tp ? 's' : '') + '), 24/7.';
+}
+/* 2026-11-23 (mission #8): Restart in the dashboard — offered on a Paused or Stopped vault (never Idle: that is Start), with the same
+ *   checks as Start (checkStart: P2, loss limit, a deposit) and P1; Pause only while Running. -> { pause, restart, restartOk, why } */
+export function dashboardButtons(s, rootAnchor, p1) {
+  if (!s) return { pause: false, restart: false, restartOk: false, why: null };
+  if (s.status === 1) return { pause: true, restart: false, restartOk: false, why: null };
+  if (s.status !== 2 && s.status !== 3) return { pause: false, restart: false, restartOk: false, why: null };
+  const g = checkStart(s, rootAnchor);
+  if (!g.ok) return { pause: false, restart: true, restartOk: false, why: g.why };
+  if (!(p1 && p1.ok)) return { pause: false, restart: true, restartOk: false, why: (p1 && p1.why) || 'checking the price against the outside reference…' };
+  return { pause: false, restart: true, restartOk: true, why: null };
+}

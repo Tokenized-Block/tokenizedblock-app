@@ -99,6 +99,12 @@ details:not([open])>:not(summary){display:none}
 .recap{font-size:1.05rem;line-height:1.5;margin:var(--s3) 0 0;padding:var(--s3);border-radius:var(--rs);background:var(--carte2);border:1px solid var(--ligne)}
 #pire{color:var(--texte)}
 #start{width:100%;font-size:1.05rem;min-height:52px}
+/* mission #8: Start never below the fold — the risk box and Start stick to the bottom of the screen while step 4 is in view */
+.barreStart{position:sticky;bottom:0;z-index:5;background:var(--carte);margin:var(--s3) calc(-1 * var(--s4)) 0;padding:var(--s2) var(--s4) var(--s3);border-top:1px solid var(--ligne);box-shadow:0 -10px 24px rgb(0 0 0 / .35)}
+.barreStart label.case{margin:0 0 var(--s2)}
+#etape4 .recap,#etape4 .note{font-size:13px}
+.regles{width:100%;border-top:1px solid var(--ligne);padding-top:var(--s2)}
+.regles .limites{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
 /* ── the dashboard ── */
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);margin:var(--s2) 0}
 .stat{background:var(--carte2);border:1px solid var(--ligne);border-radius:var(--rs);padding:var(--s2) var(--s3);min-width:0}
@@ -172,6 +178,37 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
   <!-- ── once there is something to stop or to withdraw: the dashboard. Pause / Stop and Withdraw all are ALWAYS in view here. ── -->
   <section class="carte" id="tableau" hidden aria-labelledby="tableauTitre">
     <h2 id="tableauTitre">Your agent</h2>
+    <!-- mission #8: Pause / Restart / Withdraw all FIRST, in view without scrolling (375 px and desktop) -->
+    <div class="actions" id="actions">
+      <div id="actionsNav" hidden>
+        <small class="qui" id="actionsNavNom" hidden>The agent wallet in this browser</small>
+        <button type="button" class="stop" id="stop">Stop</button>
+        <button type="button" id="withdraw">Withdraw all to my wallet</button>
+      </div>
+      <div id="actionsVault" hidden>
+        <small class="qui" id="actionsVaultNom" hidden>Your 24/7 vault</small>
+        <button type="button" class="stop" id="vPause">Pause</button>
+        <button type="button" class="prim" id="vRelancer" hidden>Restart</button>
+        <button type="button" id="vRetirerTout">Withdraw all to my wallet</button>
+        <label class="case" id="vRelancerCase" hidden><input type="checkbox" id="vRelancerRisk"> <span id="vRelancerRiskTxt"></span></label>
+        <p class="erreur" id="vRelancerPourquoi"></p>
+        <!-- 2026-11-23 (mission #8): the sell rules of a running vault, shown and changed here (signed again: a message, no transaction) -->
+        <div class="regles" id="vRegles">
+          <p class="note" id="vReglesVues"></p>
+          <button type="button" class="mini" id="vReglesEditer">Edit sell rules</button>
+          <div id="vReglesEdition" hidden>
+            <div class="limites">
+              <label>Sell if it drops (%)<input type="number" id="vSlEdit" min="1" max="9.5" step="0.5"></label>
+              <label>Take profit at (%)<input type="number" id="vTpEdit" min="1" max="9.5" step="0.5" placeholder="none"></label>
+            </div>
+            <p class="erreur" id="vReglesErreur" role="alert"></p>
+            <div class="rangee"><button type="button" id="vReglesAnnuler">Cancel</button><button type="button" class="prim" id="vReglesSigner">Sign the new rules</button></div>
+          </div>
+        </div>
+      </div>
+      <!-- 2026-11-23 (mission #8): 24/7 mode — an OLD agent wallet of this browser is ONE line, only while it still holds funds -->
+      <p class="note" id="vieuxNav" hidden><span id="vieuxNavTxt"></span> <button type="button" class="mini" id="vieuxRetirer">Withdraw it</button></p>
+    </div>
     <div class="stats" id="stats">
       <div class="stat"><small>Value now</small><b id="vValeur">—</b></div>
       <div class="stat"><small>Since start</small><b id="vResultat">—</b></div>
@@ -183,18 +220,6 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
     <p class="note danger" id="vAlerte" hidden></p>
     <svg id="graphe" viewBox="0 0 340 140" role="img" aria-label="Price since start, with the two sell lines"></svg>
     <div class="legende" id="grapheLegende"><span><i style="background:var(--accent)"></i>Price</span><span><i style="background:var(--ok)"></i>Take profit</span><span><i style="background:var(--danger)"></i>Sell if it drops</span><span><i style="background:var(--doux)"></i>Price paid</span></div>
-    <div class="actions" id="actions">
-      <div id="actionsNav" hidden>
-        <small class="qui" id="actionsNavNom" hidden>The agent wallet in this browser</small>
-        <button type="button" class="stop" id="stop">Stop</button>
-        <button type="button" id="withdraw">Withdraw all to my wallet</button>
-      </div>
-      <div id="actionsVault" hidden>
-        <small class="qui" id="actionsVaultNom" hidden>Your 24/7 vault</small>
-        <button type="button" class="stop" id="vPause">Pause</button>
-        <button type="button" id="vRetirerTout">Withdraw all to my wallet</button>
-      </div>
-    </div>
     <h3>Last decisions</h3>
     <p class="note" id="shadowLine" hidden></p>
     <div id="log" class="cinq"><div id="logVide">Its decisions show here, with why. They are kept in this browser.</div></div>
@@ -316,8 +341,11 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
       <p class="note" id="vSortie"></p>
       <p class="erreur" id="vCadencePourquoi" hidden></p>
       <p class="erreur" id="vStartPourquoi"></p>
-      <label class="case"><input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser.</span></label>
-      <button type="button" class="prim" id="start">Start</button>
+      <!-- mission #8: the risk box and Start stay in view on 375 px and desktop (a sticky bar at the bottom of the screen) -->
+      <div class="barreStart" id="barreStart">
+        <label class="case"><input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser.</span></label>
+        <button type="button" class="prim" id="start">Start</button>
+      </div>
       <p class="note" id="startNote">Start makes its wallet in this browser if there is none and asks your wallet for ONE funding transaction (your amount in USDC + a little ETH for gas). Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.</p>
       <p class="note" id="state" aria-live="polite">Not started: Start makes its wallet.</p>
       <p class="note" id="vEtatLigne" hidden><b id="vEtat"><span class="squelette" style="width:180px"></span></b></p>

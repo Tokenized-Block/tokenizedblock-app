@@ -148,7 +148,8 @@ const limitesChamps = () => ({ parTrade: champ('cap', 1, 100), tradesParJour: ch
  *   its record and stays Active (agent-bloc.js strategieDe); a NEW agent is Buy and hold. Phil 2026-11-23: "one choice, already
  *   recommended" — there is no choice on screen any more. ── */
 const strategieChamp = () => STRATEGIE_DEFAUT;
-const strategieCourante = () => (st.s ? strategieDe(st.s) : strategieChamp());
+/* 2026-11-23 (mission #8): in 24/7 mode what runs is the vault's Buy and hold — never the strategy of an old browser agent record */
+const strategieCourante = () => (MODE !== 'vault' && st.s ? strategieDe(st.s) : strategieChamp());
 /* a block's agent on Buy and hold: the stocks its owner ticked (at most GARDE.ciblesMax); none ticked = the cheapest to trade */
 const choixGardeChamps = () => [...$('holdPicks').querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => String(c.value).toLowerCase()).filter((a) => ADDR_RE.test(a)).slice(0, GARDE.ciblesMax);
 /* [M1] the limits that RUN are the saved ones (set at Start and on every change), never the page's defaults after a reload */
@@ -157,6 +158,13 @@ const limites = () => (st.s && st.s.caps ? st.s.caps : limitesChamps());
 const pasCourant = () => cadenceMin(limites().pasMin);
 const coutMaxCourant = () => { const c = Number(limites().coutMaxBps); return Number.isFinite(c) && c >= COUT_MAX_BORNES_BPS.min && c <= COUT_MAX_BORNES_BPS.max ? c : COUT_MAX_DEFAUT_BPS; };
 const pct = (bps) => (Number(bps) / 100).toFixed(2).replace(/\.?0+$/, '') + ' %';
+/* 2026-11-23 (mission #8): what the panel SHOWS in 24/7 mode is read from its fields AS TYPED — never clamped or rewritten (an existing
+ *   vault's 1440 trades a day must not become the browser's 1000) and never an old browser agent's saved caps (Phil's live test: 0 / 10,
+ *   sell-loss 3 %). The browser agent's own runs keep limites(). */
+const champLu = (id) => { const el = $(id); const t = el ? String(el.value).trim() : ''; return t === '' ? NaN : Number(t); };
+const limitesVue = () => (MODE === 'vault'
+  ? { parTrade: champLu('cap'), tradesParJour: champLu('day'), volume24h: champLu('vol'), stopPertePct: champLu('loss'), pasMin: champLu('pace'), gainPct: gainPctDe(String($('gain').value).trim()), sellLossPct: champLu('sellLoss') }
+  : limites());
 
 /* ── storage: the key lives here only ── */
 function charger() {
@@ -219,6 +227,13 @@ function relire() { const x = charger(); if (x && st.s && x.key === st.s.key) st
 function sauverOuArreter(pourquoi) { if (sauver()) return true; st.stopMemoire = true; if (st.s) st.s.running = false; note({ b: 'stopped' }, ': this browser could not save the agent\'s state (' + pourquoi + ') — nothing more is sent'); return false; }
 async function wallet() { if (!st.W) st.W = await import('./fly-wallet.js'); return st.W; }
 
+/* mission #8: what an old browser agent wallet still holds, in words ($X), or null when it holds nothing (read on chain: lireSoldes / lireVue) */
+function vieuxFonds(s) {
+  const u = st.soldes ? Number(BigInt(st.soldes.usdc)) / 1e6 : 0;
+  const v = st.vue && Number.isFinite(st.vue.valeur) ? st.vue.valeur : u;
+  const x = Math.max(u, v);
+  return x >= 0.01 ? '$' + x.toFixed(2) : null;
+}
 function rendre() {
   const s = st.s;
   $('wallet').textContent = '';
@@ -242,9 +257,14 @@ function rendre() {
   $('export').disabled = !s;
   /* Stop and Withdraw all: in view whenever there is something to stop or to withdraw, in EITHER mode (an agent wallet in this browser,
    *   a vault on Base); when both exist, each row is named */
-  $('actionsNav').hidden = !s; $('actionsVault').hidden = !(ve && ve.existe);
-  const deux = !!s && !!(ve && ve.existe);
-  $('actionsNavNom').hidden = !deux; $('actionsVaultNom').hidden = !deux;
+  /* 2026-11-23 (mission #8): 24/7 mode — the old browser agent's Stop / Withdraw are NOT shown (a disabled Stop was a dead button); ONE
+   *   line says it only while that old agent wallet still holds funds, with its own Withdraw */
+  $('actionsNav').hidden = !s || coffre; $('actionsVault').hidden = !(ve && ve.existe);
+  $('actionsNavNom').hidden = true; $('actionsVaultNom').hidden = true;
+  const vieux = coffre && s ? vieuxFonds(s) : null;
+  $('vieuxNav').hidden = !vieux;
+  if (vieux) { say('vieuxNavTxt', 'An older agent wallet in this browser still holds ' + vieux + ':'); $('vieuxRetirer').hidden = !s.owner; $('vieuxRetirer').disabled = !s.owner || st.funding || st.withdrawing; }
+  $('log').hidden = coffre; $('shadowLine').hidden = coffre || $('shadowLine').hidden;
   $('stop').disabled = !s || !s.running;
   $('withdraw').disabled = !s || !s.owner || st.funding || st.withdrawing;
   /* the glow-up (Phil 2026-11-22): the status pill and the stats — text only */
@@ -255,9 +275,11 @@ function rendre() {
     : { coffre: false, existe: !!(s && s.owner), enCours: on, vendu: !on && finisNav, arretPerte: !!(s && s.stopPerte) });
   $('pill').classList.toggle('on', pil.on);
   say('pillTxt', pil.texte);
-  say('vTrades', s ? String(countedToday(s, dayOf())) + ' / ' + String(limites().tradesParJour) : '—');
-  /* its wallet, always in view (Phil 2026-11-22): the full address, Copy, Basescan, and its USDC / ETH read on chain */
-  $('adrAgent').hidden = !s;
+  /* mission #8: 24/7, "Trades today" is the VAULT's (agent-vault-page.js peindreTableau) — never the old browser agent's 0 / 10 over it */
+  if (MODE !== 'vault') say('vTrades', s ? String(countedToday(s, dayOf())) + ' / ' + String(limites().tradesParJour) : '—');
+  else if (!VAULT) say('vTrades', '—');
+  /* its wallet, always in view (Phil 2026-11-22): the full address, Copy, Basescan, and its USDC / ETH read on chain (not in 24/7 mode) */
+  $('adrAgent').hidden = !s || coffre;
   if (s) {
     say('adrTxt', s.address); $('adrScan').href = 'https://basescan.org/address/' + s.address;
     say('adrSoldes', st.soldes ? usd6(st.soldes.usdc) + ' USDC · ' + (Number(BigInt(st.soldes.eth)) / 1e18).toFixed(5) + ' ETH' : 'reading its balance…');
@@ -290,7 +312,7 @@ function rendre() {
   peindreStrategie();
   /* the flow / the dashboard: which shows, the steps, the review sentence, the chart (agent-ux.js; text and numbers only) */
   if (UX) {
-    const c = limites();
+    const c = limitesVue();
     UX.peindre({ picker: !$('picker').hidden, coffre, existe: coffre ? !!ve.existe : !!s, enCours: on, statut: coffre ? ve.statut : null, compte: st.account, sym: nomAgent,
       prix: st.prixLive || null, moyen: coffre ? ve.moyen : moyenNav, sl: coffre && ve.sl ? ve.sl : venteAPerteDe(c.sellLossPct, c.stopPertePct).pct, tp: coffre && ve.sl ? ve.tp : gainPctDe(c.gainPct) });
   }
@@ -334,8 +356,14 @@ function choixGardeChange(c) {
 /* the pace the page SAYS is the pace that runs (the saved one): "How it works", the subtitle and the empty log — never "an hour" unless
  *   the pace is one hour */
 let sousTitreDe = null;
+/* the sell rules the header says in 24/7 mode: the ones the server holds (signed), else the fields' (to be signed at Start) */
+function regleVue() {
+  const ve = VAULT ? VAULT.etat() : null;
+  if (ve && ve.sl) return { sellLossPct: ve.sl, takeProfitPct: ve.tp };
+  return { sellLossPct: champLu('sellLoss'), takeProfitPct: gainPctDe(String($('gain').value).trim()) };
+}
 function peindreCadence() {
-  const t = texteCadence(pasCourant());
+  const t = texteCadence(MODE === 'vault' ? cadenceMin(champLu('pace')) : pasCourant());
   if ($('paceNow')) say('paceNow', t);
   if (sousTitreDe) say('sousTitre', sousTitreDe(t));
   const v = $('logVide'); if (v) v.textContent = 'Its decisions show here (' + t + '), with why. They are kept in this browser.';
@@ -970,9 +998,10 @@ function demarrer() {
 /* [M2] a Stop holds in memory even if the save fails */
 function arreter() { if (!st.s) return; st.stopMemoire = true; st.dit = null; relire(); const tournait = st.s.running; st.s.running = false; if (!sauver()) note('this browser could not save the Stop: it holds in this tab; close the other tabs of this agent'); else st.stopMemoire = false; note({ b: 'stopped' }); if (tournait) evenement('stopped', 'stopped'); hbArretDit = false; void battre(); rendre(); }
 /* [M1] a limit changed while it runs is saved at once */
-function limitesChangees() { if (!st.s) return; relire(); st.s.caps = limitesChamps(); sauver(); }
+/* mission #8: in 24/7 mode the grid is the vault's: a change is never saved into an old browser agent's record */
+function limitesChangees() { if (!st.s || MODE === 'vault') return; relire(); st.s.caps = limitesChamps(); sauver(); }
 /* the pace or the cost cap changed: saved like every limit, and the page's sentences follow at once */
-function cadenceChangee() { if (st.s) limitesChangees(); else limitesChamps(); rendre(); }
+function cadenceChangee() { if (MODE === 'vault') { rendre(); return; } if (st.s) limitesChangees(); else limitesChamps(); rendre(); }
 
 async function retirer() {
   if (!st.s || !st.s.owner || st.withdrawing || st.funding) return;
@@ -1019,6 +1048,14 @@ function montrerCle() {
  *   The ONE risk box follows the sentence in view: ticked only for an agent wallet already made under this browser's sentence. */
 function choisirMode() {
   MODE = VAULT ? 'vault' : 'browser';
+  /* 2026-11-23 (mission #8, Phil's live test): 24/7 — the panel never keeps what an old browser agent record put in it. Its starting
+   *   values (agent-vault.js VAULT_PANEL_DEFAULTS), then an existing vault's own limits read on chain and its signed sell rules
+   *   (agent-vault-page.js remettreChamps) */
+  if (VAULT && VAULT.defauts) {
+    for (const [id, x] of Object.entries(VAULT.defauts)) if ($(id)) $(id).value = String(x);
+    if ($('sellLossNote')) say('sellLossNote', '');
+    if (typeof VAULT.remettreChamps === 'function') VAULT.remettreChamps();
+  }
   if (typeof peindreCadence === 'function') peindreCadence(); /* 2026-11-23: the subtitle says where it runs (24/7 or this page) once the mode is known */
   $('risk').checked = MODE === 'browser' && !!(st.s && st.s.consentAt);
   st.dit = null;
@@ -1161,8 +1198,10 @@ async function montrerChoix(pourquoi) {
   nomAgent = nom;
   if (MODE_ACTION) {
     say('titre', nom + ' agent — it trades ' + nom + ' for you');
-    sousTitreDe = (cadence) => (strategieCourante() === 'hold'
-      ? 'It buys ' + nom + ' for you, holds it, and sells at your limits (' + (MODE === 'vault' ? '24/7, even when this page is closed' : cadence + ' while this page is open') + '). You can stop and withdraw at any time.'
+    /* mission #8: 24/7 says what runs — the vault's Buy and hold at the signed rules (or the ones about to be signed), 24/7 */
+    sousTitreDe = (cadence) => (MODE === 'vault' && VAULT && VAULT.sousTitre ? VAULT.sousTitre({ sym: nom, ...regleVue() })
+      : strategieCourante() === 'hold'
+      ? 'It buys ' + nom + ' for you, holds it, and sells at your limits (' + cadence + ' while this page is open). You can stop and withdraw at any time.'
       : 'Its own brain buys and sells ' + nom + ' for you: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.');
     $('face').textContent = ''; $('face').append(Object.assign(document.createElement('span'), { textContent: '📈' }));
     if (achetableMaintenant === false) note({ b: nom + ' is not buyable right now' }, ': ' + (raisonAchat ? raisonAchat.replace(/^No buy: /, '') : 'the Market has no buy route for it right now.') + ' The agent waits and buys when the Market can again (some stocks are buyable only while the US stock market is open); what it holds can still be sold.');
@@ -1202,6 +1241,7 @@ async function montrerChoix(pourquoi) {
    *   are under More actions. */
   $('connect').onclick = connecter; $('fund').onclick = () => { st.dit = null; return financer(); };
   $('start').onclick = lancer; $('stop').onclick = arreter; $('withdraw').onclick = retirer; $('export').onclick = montrerCle;
+  $('vieuxRetirer').onclick = retirer; /* mission #8: the old browser agent's withdraw, to the wallet that funded it (same path) */
   /* the ONE risk box: ticking it clears what the last action said ("Tick the box first.") and the 24/7 buttons follow it */
   $('risk').addEventListener('change', () => { st.dit = null; rendre(); if (VAULT) VAULT.peindre(); });
   for (const id of ['cap', 'day', 'vol', 'loss']) $(id).addEventListener('change', limitesChangees);

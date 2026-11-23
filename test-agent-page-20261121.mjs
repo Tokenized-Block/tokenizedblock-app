@@ -362,9 +362,9 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     /* trades a day: up to 1000 (the field stopped at 24); the cost cap: typed in %, kept in bps, inside its bounds, default = the module's proposal */
     && B.CADENCE.tradesJourMax === 1000 && /tradesParJour: champ\('day', 1, CADENCE\.tradesJourMax\)/.test(js) && /<input type="number" id="day" min="1" max="1000" step="1" value="4">/.test(html)
     && B.COUT_MAX_DEFAUT_BPS === 100 && /<input type="number" id="cost" min="0\.01" max="5" step="0\.01" value="1">/.test(html) && B.COUT_MAX_BORNES_BPS.max === 500 && B.COUT_MAX_BORNES_BPS.min === 1
-    && /for \(const id of \['pace', 'cost'\]\) \$\(id\)\.addEventListener\('change', cadenceChangee\);/.test(js) && /function cadenceChangee\(\) \{ if \(st\.s\) limitesChangees\(\); else limitesChamps\(\); rendre\(\); \}/.test(js) && /verdictPerte\(Number\(base\), Number\(valeur\), Number\(caps\.stopPertePct\)\)/.test(bloc) && /mayTrade\(jour, today, Number\(caps\.tradesParJour\)/.test(bloc)
+    && /for \(const id of \['pace', 'cost'\]\) \$\(id\)\.addEventListener\('change', cadenceChangee\);/.test(js) && /* mission #8: 24/7, the grid is the vault's: never saved into an old browser agent's record */ /function cadenceChangee\(\) \{ if \(MODE === 'vault'\) \{ rendre\(\); return; \} if \(st\.s\) limitesChangees\(\); else limitesChamps\(\); rendre\(\); \}/.test(js) && /verdictPerte\(Number\(base\), Number\(valeur\), Number\(caps\.stopPertePct\)\)/.test(bloc) && /mayTrade\(jour, today, Number\(caps\.tradesParJour\)/.test(bloc)
     && /mayBuyVolume\(jour, maintenant, montant, Number\(caps\.volume24h\)/.test(bloc) && /Number\(caps\.parTrade\) \|\| 0, Number\(usdc\) \|\| 0\);/.test(bloc)
-    && h.indexOf('ordreAgent({ tick') < h.indexOf('await envoyer(c)') && /function limitesChangees\(\) \{ if \(!st\.s\) return; relire\(\); st\.s\.caps = limitesChamps\(\); sauver\(\); \}/.test(js),
+    && h.indexOf('ordreAgent({ tick') < h.indexOf('await envoyer(c)') && /function limitesChangees\(\) \{ if \(!st\.s \|\| MODE === 'vault'\) return; relire\(\); st\.s\.caps = limitesChamps\(\); sauver\(\); \}/.test(js),
     'the four limits in ordreAgent, decided before any send; a change saved at once');
   pin('hwWallet', 'Its own wallet. Made in this browser and funded by one transaction your wallet signs. Its key stays in this browser: Show its key, under More actions, to keep a copy.',
     /const W = await wallet\(\), key = W\.newKeyHex\(\);/.test(js) && /wallet_sendCalls/.test(f) && /note\('funding sent in ONE signature: '/.test(f) && lignesKey.length === 0 && /function montrerCle\(\)/.test(js), 'the key made here, one funding batch, the key never sent, Show its key');
@@ -384,18 +384,19 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   const sous = (/<p class="sous" id="sousTitre">([^<]*)<\/p>/.exec(html) || [])[1];
   t('(b) the subtitle (no stock or block yet) says, short (UX #5): it buys, holds, sells at your limits; stop and withdraw at any time', sous === 'It buys this stock for you, holds it, and sells at your limits. You can stop and withdraw at any time.', sous);
   /* 2026-11-23: each subtitle has two sentences — Buy and hold (first) and Active (second, the sentence of before) */
-  const sousDeux = [...js.matchAll(/sousTitreDe = \(cadence\) => \(strategieCourante\(\) === 'hold'\n\s*\? ([^\n]*)\n\s*: ([^\n]*)\);/g)];
+  /* 2026-11-23 (mission #8): the stock agent's subtitle has a FIRST branch in 24/7 mode — the vault's own sentence (agent-vault.js vaultSubtitle, its signed rules) */
+  const sousDeux = [...js.matchAll(/sousTitreDe = \(cadence\) => \((?:MODE === 'vault' && VAULT && VAULT\.sousTitre \? VAULT\.sousTitre\(\{ sym: nom, \.\.\.regleVue\(\) \}\)\n\s*: )?strategieCourante\(\) === 'hold'\n\s*\? ([^\n]*)\n\s*: ([^\n]*)\);/g)];
   const dits = sousDeux.map((x) => x[2]), ditsGarde = sousDeux.map((x) => x[1]);
   t('(b) on Buy and hold, both subtitles say, short (UX #5): bought, held, sold at the limits, the CHOSEN pace while the page is open, stop and withdraw — and no TBLOCK rule',
     /* 2026-11-23: the stock agent's subtitle says "24/7, even when this page is closed" when its 24/7 vault runs it (MODE === 'vault'), the
      *   chosen pace while the page is open otherwise; the block agent (no vault) always the page-open pace */
     ditsGarde.length === 2 && ditsGarde.every((x) => x.includes("cadence + ' while this page is open") && x.endsWith("You can stop and withdraw at any time.'") && !/TBLOCK|brain/.test(x))
-    && ditsGarde[0].includes("(MODE === 'vault' ? '24/7, even when this page is closed' : cadence + ' while this page is open')")
+    && /sousTitreDe = \(cadence\) => \(MODE === 'vault' && VAULT && VAULT\.sousTitre \? VAULT\.sousTitre\(\{ sym: nom, \.\.\.regleVue\(\) \}\)/.test(js) && !/24\/7/.test(ditsGarde[0])
     && /^'It buys ' \+ nom \+ ' for you, holds it, and sells at your limits \(/.test(ditsGarde[0]) && /^nom \+ '’s agent buys up to 5 stocks for you, holds them, and sells at your limits \(/.test(ditsGarde[1]), ditsGarde.join(' || '));
   t('(b) the stock agent\'s and the block agent\'s subtitles say the CHOSEN pace (painted from the saved one) and the realised-gain rule; neither names a pace without the open page',
     dits.length === 2 && dits.every((x) => /' \+ cadence \+ ' while this page is open, with what you give it, within your limits\. Half of each gain it realises buys TBLOCK\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x))
     && /^'Its own brain buys and sells ' \+ nom \+ ' for you: /.test(dits[0]) && /^nom \+ '’s brain trades the stocks and blocks the Market can buy: /.test(dits[1])
-    && /if \(sousTitreDe\) say\('sousTitre', sousTitreDe\(t\)\);/.test(js) && /const t = texteCadence\(pasCourant\(\)\);/.test(js), dits.join(' || '));
+    && /if \(sousTitreDe\) say\('sousTitre', sousTitreDe\(t\)\);/.test(js) && /const t = texteCadence\(MODE === 'vault' \? cadenceMin\(champLu\('pace'\)\) : pasCourant\(\)\);/.test(js), dits.join(' || '));
   /* 2026-11-22: NO sentence says "an hour" unless the pace is one hour — the page's words for a pace come from ONE function */
   t('(b) the pace in words: an hour at 60, a minute at 1, "every N minutes" between; nothing unreadable becomes a fast pace (it is the default hour)',
     B.texteCadence(60) === 'one decision an hour' && B.texteCadence(1) === 'one decision a minute' && B.texteCadence(5) === 'one decision every 5 minutes' && B.texteCadence(undefined) === 'one decision an hour'
@@ -587,16 +588,18 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   t('(h1) the page reads top to bottom: header and status, the dashboard (Stop / Withdraw in it, More folded), the 4 steps (Connect, Amount, Your limits, Advanced, Review & start), Details, How it works',
     ordre.every((v, i) => v > 0 && (i === 0 || v > ordre[i - 1])), JSON.stringify(ordre));
   const lim = vu.slice(pos('id="etape3"'), pos('<details id="avance">'));
+  const tab0 = vu.slice(pos('<section class="carte" id="tableau"'), vu.indexOf('</section>', pos('<section class="carte" id="tableau"')));
   t('(h1) ONE grid of limits: each field exists once; only THREE limits outside Advanced (sell if it drops, take profit, stop); the 24/7 vault\'s two settings are inside Advanced, hidden outside that mode',
     ['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'cost', 'sellLoss', 'gain'].every((id) => n(new RegExp('id="' + id + '"', 'g')) === 1) && !/id="(vcTrade|vcVol|vcJour|vcPerte|vcCooldown|vcRapide|vMontant)"/.test(vu)
     && (lim.match(/<input type="number"/g) || []).length === 3 && /id="sellLoss"/.test(lim) && /id="gain"/.test(lim) && /id="loss"/.test(lim)
     && /<div class="limites" id="vReglages" hidden>/.test(vu) && pos('id="vReglages"') > pos('<details id="avance">') && pos('id="vReglages"') < vu.indexOf('</details>', pos('<details id="avance">'))
     && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="300"/.test(vu)
-    && n(/<input type="number"/g) === 11
+    && n(/<input type="number"/g) === 13 /* mission #8: + the dashboard's two "Edit sell rules" fields (vSlEdit, vTpEdit), outside the steps */
+    && /id="vSlEdit"/.test(tab0) && /id="vTpEdit"/.test(tab0)
     && /<input type="number" id="sellLoss" min="1" max="9\.5" step="0\.5" value="8"/.test(vu) && /<input type="number" id="gain" min="1" max="9\.5" step="0\.5" value="9" placeholder="none"/.test(vu)
     && /<input type="number" id="loss" min="4" max="20" step="1" value="11"/.test(vu));
   t('(h1) ONE risk box and ONE Start button, in the last step; the steps are numbered 1 to 4 (Connect, Amount, Your limits, Review & start); no "Create its wallet", no "Set it up", no vault risk box',
-    n(/<input type="checkbox"/g) === 3 /* the risk box, "Show on the Autonomous dashboard", and (2026-11-23) the Chainlink-gap opt-in, hidden while SHADOW_ONLY is true (test-agent-bloc-v2 (G)) */
+    n(/<input type="checkbox"/g) === 4 /* mission #8: + the dashboard Restart's own risk box (vRelancerRisk); the risk box, "Show on the Autonomous dashboard", and (2026-11-23) the Chainlink-gap opt-in, hidden while SHADOW_ONLY is true (test-agent-bloc-v2 (G)) */
     && /<div id="gapZone" hidden>\s*<label class="case"><input type="checkbox" id="gapRule">/.test(vu) && /<input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser\.<\/span>/.test(vu)
     && n(/id="start"/g) === 1 && /<button type="button" class="prim" id="start">Start<\/button>/.test(vu) && pos('id="risk"') > pos('id="etape4"') && pos('id="start"') > pos('id="etape4"')
     && /<li data-etape="1" aria-current="step"><b>1<\/b>Connect<\/li>\s*<li data-etape="2"><b>2<\/b>Amount<\/li>\s*<li data-etape="3"><b>3<\/b>Your limits<\/li>\s*<li data-etape="4"><b>4<\/b>Review &amp; start<\/li>/.test(vu)
@@ -613,7 +616,8 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     ['fund', 'export', 'vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vRetirerUsdc', 'vRetirerStock'].every((id) => plus.includes('id="' + id + '"'))
     && ['stop', 'withdraw', 'vPause', 'vRetirerTout', 'start', 'risk'].every((id) => !plus.includes('id="' + id + '"')) && ['stop', 'withdraw', 'vPause', 'vRetirerTout'].every((id) => tab.includes('id="' + id + '"'))
     && /<summary>More<\/summary>/.test(plus) && !/<details id="plus" open/.test(vu)
-    && /\$\('actionsNav'\)\.hidden = !s; \$\('actionsVault'\)\.hidden = !\(ve && ve\.existe\);/.test(js));
+    && /\$\('actionsNav'\)\.hidden = !s \|\| coffre; \$\('actionsVault'\)\.hidden = !\(ve && ve\.existe\);/.test(js) /* mission #8: 24/7 hides the old browser agent's row */
+    && ['vRelancer', 'vReglesEditer'].every((id) => tab.includes('id="' + id + '"')) && tab.indexOf('id="actions"') < tab.indexOf('id="stats"') /* mission #8: the actions FIRST, in view */);
   t('(h1) "How it works" is folded, after Details, and opened on the picker (where the guide tour lights its tiles)',
     /<details class="carte" id="commentCaMarche">\s*<summary>How it works<\/summary>/.test(vu) && !/<h2>How it works<\/h2>/.test(vu) && pos('id="hwRisque"') > pos('id="details"') && vu.indexOf('</details>', pos('id="hwRisque"')) > 0 && vu.indexOf('</details>', pos('id="hwRisque"')) < pos('</main>')
     && /for \(const id of \['stats', 'panneau', 'tableau'\]\) \$\(id\)\.hidden = true;\n\s*\$\('commentCaMarche'\)\.open = true;/.test(js));

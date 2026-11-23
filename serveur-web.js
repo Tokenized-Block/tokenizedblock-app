@@ -7260,6 +7260,8 @@ const SERVIS = [
   'economie-v4-pack-deploye.js', 'jeux-v4.js',
   /* 2026-11-23: the agent page's display module (agent-ux.js: the 4-step flow and the running dashboard, display only) */
   'agent-ux.js',
+  /* 2026-11-23 (mission #8): the Autonomous dashboard's 24/7 vaults (read only) */
+  'autonomous-vaults.js',
   /* 2026-11-12: the last step of the pack page, the hook payee moves its creator fee slot to the lock rewards (payee-slot.js) */
   'payee-slot.js',
   /* 2026-11-12: the pack page shows the six deployed steps without a wallet (record judged, code read on Base) */
@@ -8686,6 +8688,15 @@ function traiterRequete(req, res) {
         if (r.code === 200) sauverReglesAgentVault();
         send(r.code, r.body);
       }).catch((e) => send(400, { ok: false, why: String((e && e.message) || e).slice(0, 120) }));
+      return;
+    }
+    /* 2026-11-23 (mission #8): the public Autonomous dashboard lists the 24/7 vaults — the index's own list (from the factory's VaultCreated
+     *   events) and the sell rules each owner signed. Public facts only (on chain, or signed by the owner to be used); nothing sent. */
+    if (chemin === '/api/agent-vault/list') {
+      if (!indexAgentVault) { send(503, { ok: false, why: 'the vault index is not active on this server' }); return; }
+      const vs = indexAgentVault.vaults().slice(-50).reverse().map((v) => ({ vault: v.vault, owner: v.owner, stock: v.stock,
+        rules: strategiesAgentVault ? (({ strategy, sellLossPct, takeProfitPct, at }) => ({ strategy, sellLossPct, takeProfitPct, at }))(strategiesAgentVault.lire(v.vault) || {}) : null }));
+      send(200, { ok: true, vaults: vs.map((v) => (v.rules && v.rules.strategy ? v : { ...v, rules: null })), index: indexAgentVault.etat() });
       return;
     }
     if (chemin === '/api/agent-vault/status') {
