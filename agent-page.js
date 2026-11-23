@@ -820,9 +820,11 @@ async function heure() {
        *   Chainlink-gap rule, no TBLOCK conversion: it buys its targets once (a stock agent: its stock; a block's agent: the stocks its
        *   owner ticked, else the cheapest to trade it may buy — fixed once found), then holds, and sells only at the owner's loss limit
        *   or take-profit. Its targets and an exit begun are saved with the slot, below. The order then takes the SAME path as Active. */
-      const garde = strategieDe(st.s) === 'hold';
+      /* 2026-11-23 (found by the end-to-end bench): this boolean was named `garde` and SHADOWED the function garde() below (the guard's
+       *   known-address list), so every browser agent stopped at its first order with "garde is not a function" since game636 */
+      const enGarde = strategieDe(st.s) === 'hold';
       let rGarde = null;
-      if (garde) {
+      if (enGarde) {
         const g = st.s.garde || { cibles: [], source: null, sortie: null, finis: [] };
         let cibles = g.cibles, source = g.source;
         if (MODE_ACTION) { cibles = [BLOC]; source = 'stock'; }
@@ -833,8 +835,8 @@ async function heure() {
         /* what it sells is marked BEFORE the sale goes out: whatever happens to that sale, it is not bought again in this run */
         st.s.garde = { cibles, source, sortie: rGarde.sortie || null, finis: rGarde.finis || g.finis || [] };
       }
-      const ecart = !garde && regleEcartActive() ? await lireEcart({ stocks, tenues, achats }) : null;
-      const r = garde ? rGarde : ecart ? regleEcart(ordreAgentV2({ tick, heure: hr, lignes, stocks, tenues, couts: st.s.couts, depuis: st.s.depuis || {}, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(),
+      const ecart = !enGarde && regleEcartActive() ? await lireEcart({ stocks, tenues, achats }) : null;
+      const r = enGarde ? rGarde : ecart ? regleEcart(ordreAgentV2({ tick, heure: hr, lignes, stocks, tenues, couts: st.s.couts, depuis: st.s.depuis || {}, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(),
           base: st.s.baseUsd, valeur, tblock: pTb ? TBLOCK : null, aConvertir: Number(st.s.tblockPause) > hr ? 0 : Number(st.s.aConvertir) || 0, pools: ecart.pools, refs: ecart.refs, allerRetour: ecart.allerRetour }), ecart)
         : ordreAgent({ tick, lignes, bloc: MODE_ACTION ? st.s.address : BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
         depuis: st.s.depuis || {} /* the hour each held token was first bought: its exit rule (agent-bloc.js AGENT_EXIT), priced from every market row */,
@@ -848,11 +850,11 @@ async function heure() {
       /* the rule in shadow: asked with this slot's own values, never awaited, never traded (ombre() above); unsaid when it trades */
       void ombre({ agent: st.s.address, tick, hr, lignes, stocks, achats, usdc: Number(BigInt(a.usdc)) / 1e6, maintenant, today, caps: { ...limites() }, base: st.s.baseUsd, valeur, muet: !!ecart });
       /* on hold, the cost cap is said only while it still has something to buy (once it holds, nothing is waiting on the cap) */
-      if (!r.ordre && !r.stop && coutDit && (!garde || /^waits/.test(String(r.pourquoi)))) r.pourquoi = String(r.pourquoi) + coutDit;
+      if (!r.ordre && !r.stop && coutDit && (!enGarde || /^waits/.test(String(r.pourquoi)))) r.pourquoi = String(r.pourquoi) + coutDit;
       const jeton = (r.ordre && r.ordre.token) || (r.decision && r.decision.cible) || null;
       dec = { tick: tickDec, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold'), token: jeton, sym: (jeton && st.syms[jeton]) || null, why: r.pourquoi, outcome: 'no order', tx: null };
       /* (a Buy-and-hold agent that stops on its take-profit did not stop on a loss: `gain`) */
-      if (r.stop) { st.s.running = false; st.s.stopPerte = garde && r.perte !== true ? null : { at: maintenant, valeur }; sauver(); note({ b: 'auto-stop' }, ': ' + r.pourquoi); dec.outcome = 'stopped'; evenement('auto-stop', r.pourquoi); return; }
+      if (r.stop) { st.s.running = false; st.s.stopPerte = enGarde && r.perte !== true ? null : { at: maintenant, valeur }; sauver(); note({ b: 'auto-stop' }, ': ' + r.pourquoi); dec.outcome = 'stopped'; evenement('auto-stop', r.pourquoi); return; }
       if (!r.ordre) { note(r.pourquoi + (sansPrix ? ' (a held stock has no price right now: no loss check)' : '')); return; }
       const sym = st.syms[r.ordre.token] || displayShort(r.ordre.token);
       const de = r.ordre.side === 'buy' ? USDC_BASE : r.ordre.token, vers = r.ordre.side === 'buy' ? r.ordre.token : USDC_BASE;
@@ -916,7 +918,7 @@ async function heure() {
       else {
         const cout = Number(st.s.couts[r.ordre.token]) || 0; delete st.s.couts[r.ordre.token];
         /* Buy and hold sets nothing aside for TBLOCK: it makes no trade but its buys and its one exit */
-        if (!garde && recuVente !== null && cout > 0 && recuVente > cout) { const vers = (recuVente - cout) * PART_GAIN_TBLOCK; st.s.aConvertir = (Number(st.s.aConvertir) || 0) + vers; note('gain $' + (recuVente - cout).toFixed(2) + ': $' + vers.toFixed(2) + ' set aside for TBLOCK'); }
+        if (!enGarde && recuVente !== null && cout > 0 && recuVente > cout) { const vers = (recuVente - cout) * PART_GAIN_TBLOCK; st.s.aConvertir = (Number(st.s.aConvertir) || 0) + vers; note('gain $' + (recuVente - cout).toFixed(2) + ': $' + vers.toFixed(2) + ' set aside for TBLOCK'); }
       }
       sauver();
       note({ b: r.ordre.side.toUpperCase() + ' ' + sym + ' done' }, ' — ' + r.pourquoi);

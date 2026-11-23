@@ -293,12 +293,15 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
     !('strategie' in charger(rec({ strategie: 'HOLD' }))) && !('strategie' in charger(rec({ strategie: true }))) && charger(rec({ strategie: 'active' })).strategie === 'active' && charger(rec({ garde: { cibles: [], sortie: 'x' } })).garde.sortie === null);
   const h = js.slice(js.indexOf('async function heure()'), js.indexOf('function demarrer()')), d = js.slice(js.indexOf('function demarrer()'), js.indexOf('/* [M2] a Stop holds in memory'));
   t('(D) heure(): the SAVED strategy picks the rule — ordreGarde on hold (no brain, no Chainlink-gap rule, no TBLOCK set aside), ordreAgent otherwise; its targets and an exit begun are saved with the slot, before any send',
-    h.includes("const garde = strategieDe(st.s) === 'hold';") && h.includes('rGarde = ordreGarde({ cibles, stocks: MODE_ACTION ? stocks : abordables, tenues, couts: st.s.couts,') && h.includes('st.s.garde = { cibles, source, sortie: rGarde.sortie || null, finis: rGarde.finis || g.finis || [] };') && h.includes('valeur, sortie: g.sortie, noms: st.syms, prix, finis: g.finis || [] });')
+    h.includes("const enGarde = strategieDe(st.s) === 'hold';") && h.includes('rGarde = ordreGarde({ cibles, stocks: MODE_ACTION ? stocks : abordables, tenues, couts: st.s.couts,') && h.includes('st.s.garde = { cibles, source, sortie: rGarde.sortie || null, finis: rGarde.finis || g.finis || [] };') && h.includes('valeur, sortie: g.sortie, noms: st.syms, prix, finis: g.finis || [] });')
     && h.indexOf('st.s.garde = { cibles, source,') < h.indexOf("if (!sauverOuArreter('the hour')) return;") && h.indexOf("if (!sauverOuArreter('the hour')) return;") < h.indexOf('await envoyer(c)')
-    && h.includes('const ecart = !garde && regleEcartActive()') && h.includes('const r = garde ? rGarde : ecart ? regleEcart(') && h.includes('if (!garde && recuVente !== null && cout > 0 && recuVente > cout)')
+    && h.includes('const ecart = !enGarde && regleEcartActive()') && h.includes('const r = enGarde ? rGarde : ecart ? regleEcart(') && h.includes('if (!enGarde && recuVente !== null && cout > 0 && recuVente > cout)')
+    /* 2026-11-23: the end-to-end bench found the boolean named `garde` shadowing the function garde() (every browser agent stopped at its
+     *   first order): the function must stay the only `garde` in heure() */
+    && !/const garde = strategieDe/.test(h) && h.includes('known: garde(r.ordre, montant, pTb)')
     && (h.match(/ordreGarde\(/g) || []).length === 1 && (h.match(/: ordreAgent\(\{ tick/g) || []).length === 1);
   t('(D) Start: a new run forgets an exit begun before, and never touches the strategy (an agent without one stays Active)', d.includes('if (st.s.garde) { st.s.garde.sortie = null; st.s.garde.finis = []; }') && !/st\.s\.strategie\s*=/.test(d));
-  t('(D) a Buy-and-hold agent that stops after its own sales is not shown as stopped by the loss limit (only the stop on its whole value is)', h.includes('st.s.stopPerte = garde && r.perte !== true ? null : { at: maintenant, valeur };'));
+  t('(D) a Buy-and-hold agent that stops after its own sales is not shown as stopped by the loss limit (only the stop on its whole value is)', h.includes('st.s.stopPerte = enGarde && r.perte !== true ? null : { at: maintenant, valeur };'));
 }
 
 /* ═══ (E) THE PANEL ═══ */
