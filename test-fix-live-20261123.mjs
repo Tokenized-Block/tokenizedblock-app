@@ -270,5 +270,16 @@ t('(6) agent-page.js: in 24/7 the subtitle is the vault\'s (signed rules from th
     && dh.indexOf('id="vaultsZone"') > 0 && dh.indexOf('id="vaultsZone"') < dh.indexOf('id="board"') && /import\('\.\/autonomous-vaults\.js'\)/.test(dj) && !/innerHTML/.test(dj + lire('autonomous-vaults.js')));
 }
 
+/* 2026-11-23 (Phil's capture after Pause + Restart while holding SPCXc: no price paid, no sell lines): the page's price paid is the cost of
+ *   what the vault holds, computed like the 24/7 server (rebuildSession cost / held), never reset by a Started event */
+{
+  const vp = lire('agent-vault-page.js');
+  const bloc = vp.slice(vp.indexOf('the price paid: the COST OF WHAT IT HOLDS'), vp.indexOf("say('vPosition'"));
+  t('vault price paid = session.cost / session.held (as the server), not reset at Started; a past next-trade time says "any minute"',
+    /const tenu = st\.session \? Number\(st\.session\.held\) \/ 1e8 : 0, coutTenu = st\.session \? Number\(st\.session\.cost\) : 0;/.test(bloc)
+    && /const moyen = tenu > 0 && coutTenu > 0 \? coutTenu \/ tenu : null;/.test(bloc) && !/paye = 0; recu = 0/.test(vp)
+    && /'any minute \(it checks about every minute\)'/.test(vp));
+}
+
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

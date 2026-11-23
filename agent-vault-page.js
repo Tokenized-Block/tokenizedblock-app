@@ -323,16 +323,20 @@ export function monterVault(deps) {
     say('vValeur', val === null ? 'not measured' : '$' + val.toFixed(2));
     const d = val !== null && base ? val - base : null;
     say('vResultat', d === null ? '—' : (d >= 0 ? '+$' : '-$') + Math.abs(d).toFixed(2) + ' · ' + (d >= 0 ? '+' : '') + ((val / base - 1) * 100).toFixed(1) + ' %');
-    /* the price paid: the buys since the last Started, from the vault's own events */
-    let paye = 0, recu = 0, vendu = false;
+    /* the price paid: the COST OF WHAT IT HOLDS, exactly as the 24/7 server computes it (rebuildSession: buys add their USDC, sells and
+     *   stock withdrawals take their share off) — 2026-11-23 (Phil's capture): it was reset at every Started, so a Pause + Restart while
+     *   holding stock lost the price paid and the sell lines; the server never reset it */
+    let vendu = false;
     for (const e of (st.session ? st.session.events : [])) {
-      if (e.name === 'Started') { paye = 0; recu = 0; vendu = false; }
-      else if (e.name === 'Traded' && e.buy) { paye += Number(e.amountIn) / 1e6; recu += Number(e.amountOut) / 1e8; }
+      if (e.name === 'Started') vendu = false;
       else if (e.name === 'Traded' && !e.buy) vendu = true;
     }
-    const moyen = paye > 0 && recu > 0 ? paye / recu : null;
+    const tenu = st.session ? Number(st.session.held) / 1e8 : 0, coutTenu = st.session ? Number(st.session.cost) : 0;
+    const moyen = tenu > 0 && coutTenu > 0 ? coutTenu / tenu : null;
     say('vPosition', s.stockBalance > 0n ? parts(s.stockBalance) + ' ' + sym + (moyen ? ' · paid $' + moyen.toFixed(2) : '') : 'Only USDC');
-    say('vProchainCheck', s.status === 1 ? quand(s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt) : '—');
+    /* the next moment a trade is allowed; already past = it may trade at the next check (the server looks about every minute) */
+    { const t = s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt;
+      say('vProchainCheck', s.status !== 1 ? '—' : Number(t) * 1000 <= Date.now() ? 'any minute (it checks about every minute)' : quand(t)); }
     say('vTrades', String(s.tradesToday) + ' / ' + String(s.caps.tradesPerDay));
     const r = st.regle && st.regle.strategy === 'hold' ? st.regle : null;
     st.vue = { ...st.vue, moyen, sl: r ? Number(r.sellLossPct) : null, tp: r && r.takeProfitPct !== null ? Number(r.takeProfitPct) : null,
