@@ -561,7 +561,8 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     && /<details id="vReglages" hidden>\s*<summary>Advanced \(24\/7 vault\)<\/summary>/.test(vu) && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="21600"/.test(vu)
     && n(/<input type="number"/g) === 9);
   t('(h1) ONE risk box and ONE primary button ("Start trading"); no second screen: no step numbers, no "Create its wallet", no "Set it up", no vault risk box',
-    n(/<input type="checkbox"/g) === 2 /* the risk box, and "Show on the Autonomous dashboard" */ && /<input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser\.<\/span>/.test(vu)
+    n(/<input type="checkbox"/g) === 3 /* the risk box, "Show on the Autonomous dashboard", and (2026-11-23) the Chainlink-gap opt-in, hidden while SHADOW_ONLY is true (test-agent-bloc-v2 (G)) */
+    && /<div id="gapZone" hidden>\s*<label class="case"><input type="checkbox" id="gapRule">/.test(vu) && /<input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser\.<\/span>/.test(vu)
     && n(/class="prim"/g) === 1 && /<button type="button" class="prim" id="start">Start trading<\/button>/.test(vu)
     && !/id="(create|vAuto|vRisque|vTitre)"|class="num"|Set it up|Create its wallet/.test(vu) && n(/<div class="carte"/g) === 3 /* the picker, the panel, Its decisions */);
   t('(h1) where it runs: two radio options, hidden until agent-page.js can mount the 24/7 vault; the 24/7 area is hidden by default',

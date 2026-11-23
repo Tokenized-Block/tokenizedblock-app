@@ -103,7 +103,8 @@ function cleanShadow(x) {
     .map((c) => ({ at: ms(c.at) || 0, token: adr(c.token), sym: text(c.sym, 16) || null, entree: c.entree, sortie: c.sortie, netPct: c.netPct, heures: fini(c.heures) ? c.heures : null })), SHADOW_MAX.closed);
   const j = x.jour && typeof x.jour === 'object' ? x.jour : {};
   const jour = { ...(typeof j.day === 'string' ? { day: j.day.slice(0, 10) } : {}), ...(Number.isSafeInteger(j.today) && j.today >= 0 ? { today: j.today } : {}),
-    volumes: last((Array.isArray(j.volumes) ? j.volumes : []).filter((v) => v && fini(v.t) && fini(v.usdc)).map((v) => ({ t: v.t, usdc: v.usdc })), SHADOW_MAX.volumes) };
+    /* review 2026-11-23: a negative volume would lower the 24 h sum — dropped */
+    volumes: last((Array.isArray(j.volumes) ? j.volumes : []).filter((v) => v && fini(v.t) && fini(v.usdc) && v.usdc >= 0).map((v) => ({ t: v.t, usdc: v.usdc })), SHADOW_MAX.volumes) };
   const d = x.dernier && typeof x.dernier === 'object' && ms(x.dernier.at) !== null ? { at: x.dernier.at, texte: text(x.dernier.texte, 200) } : null;
   return { v: 1, agent: adr(x.agent), since: x.since, n: Number.isSafeInteger(x.n) && x.n >= 0 ? x.n : 0, gagnants: Number.isSafeInteger(x.gagnants) && x.gagnants >= 0 ? x.gagnants : 0,
     netPct: fini(x.netPct) ? x.netPct : 0, ouvertes, clos, jour, dernier: d };

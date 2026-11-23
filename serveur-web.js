@@ -345,6 +345,9 @@ import { verdictAchatMarche, quoterV4 } from './achat-marche.js';
 import { lireCauseRefusPool, phraseRefusPool, gardeTaxeAvantAchat } from './pool-lanceur-taxe.js'; /* game374: the resale tax is read BEFORE a Buy */
 import { poolId as poolIdV4 } from './pool.js';
 import { lireReferenceAction, estActionCoinbase } from './reference-action.js';
+/* 2026-11-23: the Chainlink-gap rule watched forward by the server (GET /api/agents/gap-forward) — pure module, wired below */
+import * as OMBRE from './agent-ombre-serveur.js';
+import { appendFileSync, rmSync as supprimerFichier } from 'node:fs';
 import { etatInitial as etatInitialCerveau, pas as pasCerveau } from './cerveau.js';
 import { snapshotCerveau } from './export-cerveau.js';
 import { tacheAutorisee } from './brain-tasks.js';
@@ -3671,6 +3674,98 @@ async function lireReferenceServeur(token) {
   })();
   referencesEnCours.set(token, p);
   return p;
+}
+/* ══ 2026-11-23 — THE CHAINLINK-GAP RULE, WATCHED FORWARD 24/7: GET /api/agents/gap-forward (agent-ombre-serveur.js) ══════════════
+ * WHAT. Every minute, for the stocks that have a Chainlink feed and a table pool: the pool price and the reference, in ONE eth_call
+ *   (Multicall3 aggregate3, 2 + 4 calls a stock), and what three virtual stock agents per stock (one decision a minute, every
+ *   5 minutes, every hour) would have done under ordreAgentV2, $10 a buy, net of the round trip this server measured for that pool
+ *   (routesActions: the figure /api/trending serves as `perteBps`). READ ONLY: nothing is traded, signed or sent.
+ * THE NODE IS SHARED WITH THE WHOLE SITE. appelOmbre sends each eth_call ONCE, to the host the health state ranks first — no
+ *   retry, no rotation, never the keyed node; every send is counted with the others (/sante.envois, reader "gap-forward"). The
+ *   module's guard caps its sends at 4 a minute, backs off 2 min doubling up to 1 hour when a node rate-limits it, and yields
+ *   a minute when, since its last tick, no pool-read host served more than it refused. All of it is said in the answer.
+ * KEPT ON THE VOLUME (a deploy restarts the process): gap-forward.json (the ledger, the gap distribution, the last 1000 closed
+ *   trades — beyond that the oldest are dropped and COUNTED) and one gap-forward-series-<day>.jsonl a day (one line a minute:
+ *   each stock's pool price, reference and reference state), 30 days kept, older days deleted and counted. Without a volume it
+ *   runs in memory and the answer says `persisted: false`.
+ * OFF with GAP_FORWARD=off and in test mode (a fork is not the market). GAP_FORWARD_DIR / GAP_FORWARD_START_MS: a local trial. */
+const GAP_FWD_DIR = ESSAI_SRV.actif ? null : (process.env.GAP_FORWARD_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null));
+const GAP_FWD = { stocks: OMBRE.watchedStocks(), state: OMBRE.stateEmpty(Date.now()), budget: OMBRE.budgetEmpty(), meta: null, bootAt: Date.now(),
+  status: 'off', why: 'not started', busy: false, saveError: null, site: null, file: GAP_FWD_DIR ? join(GAP_FWD_DIR, 'gap-forward.json') : null, memo: { a: 0, corps: null } };
+try {
+  if (GAP_FWD.file && existsSync(GAP_FWD.file)) {
+    const r = OMBRE.restore(readFileSync(GAP_FWD.file, 'utf8'), Date.now());
+    GAP_FWD.state = r.state;
+    console.log('[gap-forward] ' + (r.restored ? 'state read back: ' + r.state.ticks + ' ticks since ' + new Date(r.state.since).toISOString() + ', ' + r.state.closed.length + ' closed trades kept' + (r.dropped ? ', ' + r.dropped + ' unreadable entries dropped' : '')
+      : 'state file not usable (' + r.why + '): starting empty'));
+  }
+} catch (e) { console.warn('[gap-forward] state file unreadable, starting empty: ' + e.message); }
+async function appelOmbre(to, data) {
+  compterAppel('gap-forward', 'eth_call');
+  const url = SANTE_RPC.ordonner(RPC_FAITS_POOL, tourFaits++, libelleNoeud)[0];
+  let compte = false;
+  try {
+    const r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(12000), headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: ++idRails, method: 'eth_call', params: [{ to, data }, 'latest'] }) });
+    const j = await r.json().catch(() => null), classe = classeEnvoi(r.status, j);
+    compte = true; compterEnvoi(url, classe);
+    if (classe === 'ok' && typeof j.result === 'string' && j.result !== '0x') return j.result;
+    const e = new Error(j && j.error ? String(j.error.message || 'rpc error').slice(0, 120) : classe === 'ok' ? 'empty answer' : 'HTTP ' + r.status);
+    e.limited = classe === 'limite';
+    throw e;
+  } catch (e) {
+    if (!compte) compterEnvoi(url, 'reseau');
+    throw e;
+  }
+}
+/** the measured round trip of each watched stock's table pool, in bps — what /api/trending serves as `perteBps` for a stock its
+ *  table route can buy; absent = not measured (the rule then never buys it) */
+function coutsOmbre() {
+  const o = {};
+  for (const k of GAP_FWD.stocks) {
+    const r = routesActions.get(k.adr), b = r && r.r && r.r.achetable === true ? r.r.perteBps : null;
+    if (b !== null && b !== undefined && Number.isFinite(Number(b))) o[k.adr] = Number(b);
+  }
+  return o;
+}
+/** what each pool-read host answered since the server started: host -> served and rate-limited sends */
+function envoisFaitsPool() {
+  const s = {};
+  for (const u of RPC_FAITS_POOL) { const h = libelleNoeud(u), c = envoisNoeuds.parHote[h]; s[h] = { ok: c ? c.ok : 0, limited: c ? c.limite : 0 }; }
+  return s;
+}
+function sauverOmbre(ligne) {
+  if (!GAP_FWD.file) return;
+  try {
+    if (ligne) appendFileSync(join(GAP_FWD_DIR, 'gap-forward-series-' + new Date(ligne.m * 60000).toISOString().slice(0, 10) + '.jsonl'), JSON.stringify(ligne) + '\n');
+    const p = OMBRE.pruneSeries(GAP_FWD.state);
+    for (const d of p.drop) supprimerFichier(join(GAP_FWD_DIR, 'gap-forward-series-' + d + '.jsonl'), { force: true });
+    GAP_FWD.state = p.state;
+    writeFileSync(GAP_FWD.file + '.tmp', OMBRE.serialize(GAP_FWD.state)); renameSync(GAP_FWD.file + '.tmp', GAP_FWD.file);
+    GAP_FWD.saveError = null;
+  } catch (e) { GAP_FWD.saveError = String((e && e.message) || e).slice(0, 120); console.warn('[gap-forward] not saved: ' + GAP_FWD.saveError); }
+}
+async function tourOmbreServeur() {
+  if (GAP_FWD.busy) return;
+  GAP_FWD.busy = true;
+  try {
+    const site = envoisFaitsPool(), pressed = OMBRE.sitePressed(GAP_FWD.site, site);
+    GAP_FWD.site = site;
+    const r = await OMBRE.runTick({ state: GAP_FWD.state, budget: GAP_FWD.budget, meta: GAP_FWD.meta, stocks: GAP_FWD.stocks, at: Date.now(), call: appelOmbre, costs: coutsOmbre(), pressed });
+    GAP_FWD.state = r.state; GAP_FWD.budget = r.budget; GAP_FWD.meta = r.meta;
+    sauverOmbre(r.row);
+  } catch (e) { console.warn('[gap-forward] tick failed: ' + String((e && e.message) || e).slice(0, 120)); } finally { GAP_FWD.busy = false; }
+}
+function demarrerOmbreServeur() {
+  if (process.env.GAP_FORWARD === 'off') { GAP_FWD.why = 'switched off on this server'; return; }
+  if (ESSAI_SRV.actif) { GAP_FWD.why = 'off in test mode'; return; }
+  if (!GAP_FWD.stocks.length) { GAP_FWD.why = 'no stock with both a feed and a table pool'; return; }
+  GAP_FWD.status = 'on'; GAP_FWD.why = null;
+  /* one tick a minute, 5 s after the minute; the first one 4 min after the boot (after the probes and the warm-ups) */
+  const suivant = () => { const t = setTimeout(() => tourOmbreServeur().then(suivant), 60000 - (Date.now() % 60000) + 5000); if (t.unref) t.unref(); };
+  const debut = Number(process.env.GAP_FORWARD_START_MS);
+  const t = setTimeout(() => tourOmbreServeur().then(suivant), Number.isFinite(debut) && debut >= 0 ? debut : 240000); if (t.unref) t.unref();
+  console.log('[gap-forward] on: ' + GAP_FWD.stocks.length + ' stocks, one read a minute' + (GAP_FWD.file ? '' : ' (IN MEMORY ONLY, no volume)'));
 }
 /* ── L ETAT DES DEVISES DE PAIRE DE CREATE, LU UNE FOIS POUR TOUS : GET /api/paires/etat (2026-10-04) — etat-paires.js ──────────
  * POURQUOI. Des devises sans une seule unite en circulation restaient choisissables a Create (sim fork des 62 devises du hook 7030).
@@ -8535,6 +8630,31 @@ function traiterRequete(req, res) {
    *   routes read for it and relay what it signed, through the guard of fly-relay.js. The server holds no key and signs nothing. */
   /* 2026-11-22: the public list of block agents (agent-registry.js). POST = a text signed by the agent key (verified there); the two GETs
    *   are public reads. Nothing here signs or sends anything; the caller's IP is used for the budgets only and is never stored. */
+  /* 2026-11-23: GET /api/agents/gap-forward — the Chainlink-gap rule watched forward by this server (see GAP_FWD). No chain read
+   *   here: the answer is built from memory, at most once every 5 s. ?day=YYYY-MM-DD gives that day's series (one line a minute). */
+  if (chemin === '/api/agents/gap-forward') {
+    const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
+    if (req.method !== 'GET') { send(405, { ok: false, why: 'GET only' }); return; }
+    if (!budgetAgents(req, 'list')) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute', retryAfter: 60 }); return; }
+    const day = new URL(req.url, 'http://x').searchParams.get('day');
+    if (day !== null) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !GAP_FWD_DIR || !(day in GAP_FWD.state.seriesDays)) { send(404, { ok: false, why: 'no series kept for that day', days: Object.keys(GAP_FWD.state.seriesDays).sort() }); return; }
+      try {
+        const rows = readFileSync(join(GAP_FWD_DIR, 'gap-forward-series-' + day + '.jsonl'), 'utf8').split('\n').filter(Boolean);
+        send(200, '{"ok":true,"day":"' + day + '","row":"m = minute since 1970, b = block, g = stock -> [pool price, Chainlink price, first letter of the reference state]","rows":[' + rows.join(',') + ']}');
+      } catch (e) { send(404, { ok: false, why: 'that day\'s series could not be read' }); }
+      return;
+    }
+    const now = Date.now(), memo = GAP_FWD.memo;
+    if (!memo.corps || now - memo.a >= 5000) {
+      memo.corps = OMBRE.summary(GAP_FWD.state, GAP_FWD.budget, now, { stocks: GAP_FWD.stocks, costs: coutsOmbre(), persisted: !!GAP_FWD.file && !GAP_FWD.saveError,
+        status: GAP_FWD.status, statusWhy: GAP_FWD.why, runningSince: GAP_FWD.bootAt });
+      memo.corps.seriesDays = Object.keys(GAP_FWD.state.seriesDays).sort();
+      memo.a = now;
+    }
+    send(200, memo.corps);
+    return;
+  }
   if (chemin === '/api/agents/heartbeat' || chemin === '/api/agents' || chemin.startsWith('/api/agents/agent/')) {
     const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
     const persisted = !!FICHIER_AGENTS_REGISTRE && !AGENTS_ETAT.saveError;
@@ -10395,6 +10515,8 @@ createServer((req, res) => consommateurArchive.run(etiquetteRequete(req), () => 
   consommateurArchive.run('fond prechauffage prix', () => prechaufferFaitsDePool());
   /* 2026-11-08 : la mouche partagee demarre quand le VRAI serveur ecoute (jamais dans un banc qui evalue une tranche du fichier) */
   consommateurArchive.run('fond mouche', () => demarrerMoucheServeur());
+  /* 2026-11-23: the Chainlink-gap rule watched forward — one read a minute, with the real server only */
+  consommateurArchive.run('fond gap-forward', () => demarrerOmbreServeur());
   /* 2026-11-09 TBLOCK holders bot: register the webhook once the real server listens, only if the three env values exist */
   tbRegisterWebhook().then((r) => console.log('telegram webhook: ' + r)).catch(() => console.log('telegram webhook: not registered'));
   /* game429: the live Game of Life Block starts with the real server only */

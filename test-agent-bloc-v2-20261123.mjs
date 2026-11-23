@@ -150,6 +150,41 @@ const verifs = (M) => {
   t('(A) the current brain is untouched: ordreAgent still asks the ghost decider and v2 comes after it', src.indexOf('export function ordreAgent(etat)') < src.indexOf('const decision = decider(miroir') && src.indexOf('const decision = decider(miroir') < src.indexOf('export function ordreAgentV2('));
 }
 
+/* ── (F) SECURITY REVIEW 2026-11-23 — can a bad server answer make it BUY? Each check is a function of the module (the real one, then
+ *   the mutants in (E)). Written BEFORE the fixes and run red on commit 7783d540: uniteFausseJamais, convergenceSurUniteFausse,
+ *   ageRefuse, multiplicateurEnAttente (and ombreVolumeNegatif in (B)). The others were already green and pin what holds. ── */
+const revue = (M) => {
+  const V = (x) => M.ordreAgentV2(E(x));
+  const achete = (r, tok) => !!(r.ordre && r.ordre.side === 'buy' && r.ordre.token === tok);
+  const rien = (r) => r.ordre === null && !r.stop;
+  const tenu = (pool, refObj) => V({ tenues: { [A1]: 0.05 }, couts: { [A1]: 5 }, depuis: { [A1]: HR - 2 }, pools: { [A1]: pool }, refs: { [A1]: refObj } });
+  const J = 86400;
+  return {
+    /* a price in another unit (a pool read in cents, a reference multiplied by SNDKc's x8): a -99 % or -87.5 % "gap" is a reading error */
+    uniteFausseJamais: rien(V({ pools: { [A1]: 0.99 } })) && rien(V({ refs: { [A1]: ref(800) } })) && rien(V({ pools: { [A1]: 649.44 }, refs: { [A1]: ref(649.44 * 8) } }))
+      && /a reading error, not a signal/.test(V({ pools: { [A1]: 0.99 } }).pourquoi),
+    /* ...while every gap the study's series measured is still a gap: its largest was -12.08 % (MSTRc, 2026-11-14 23:00 UTC) */
+    ecartMesureGarde: achete(V({ pools: { [A1]: 87.92 } }), A1) && achete(V({ pools: { [A1]: 80.5 } }), A1) && rien(V({ pools: { [A1]: 79.5 } })),
+    /* a holding is not sold as "caught up" on a reference read in another unit (here / 100): today's exits judge it */
+    convergenceSurUniteFausse: rien(tenu(100.2, ref(1.002))) && /^sells /.test(tenu(100.2, ref(100.1)).pourquoi),
+    /* a reference too old (a weekend value of a feed stopped mid-week), dated in the future, or of an age not read: not used */
+    ageRefuse: rien(V({ refs: { [A1]: { ...ref(100, 'DERNIERE_VALEUR'), ageS: 5 * J } } })) && rien(V({ refs: { [A1]: { ...ref(100), ageS: -60 } } })) && rien(V({ refs: { [A1]: { ...ref(100), ageS: null } } }))
+      && rien(V({ refs: { [A1]: { ...ref(100), ageS: 'x' } } })) && achete(V({ refs: { [A1]: { ...ref(100, 'DERNIERE_VALEUR'), ageS: 2.4 * J } } }), A1) && achete(V({ refs: { [A1]: ref(100) } }), A1)
+      && V({ refs: { [A1]: { ...ref(100, 'DERNIERE_VALEUR'), ageS: 5 * J } } }).pourquoi === 'waits: the Chainlink price of AAA is frozen or out of date (not used)',
+    /* a multiplier update scheduled by the issuer and not yet applied: the per-token price is about to change — not opened */
+    multiplicateurEnAttente: rien(V({ refs: { [A1]: { ...ref(100), programme: 'EN_ATTENTE' } } })) && achete(V({ refs: { [A1]: { ...ref(100), programme: 'AUCUN' } } }), A1),
+    /* already green: NaN, zero, negative, infinite or text prices; a cost not a number */
+    prixSalesJamais: [-99, 'abc', Infinity, -Infinity, NaN, '', null, {}].every((p) => rien(V({ pools: { [A1]: p } }))) && [-100, Infinity, 'abc', '', null].every((p) => rien(V({ refs: { [A1]: ref(p) } })))
+      && [Infinity, '1e400', NaN].every((c) => rien(V({ allerRetour: { [A1]: c } }))),
+    /* already green: a limit or a cash that is not a number never buys; an infinite cash is still bounded by the per-trade limit */
+    limitesSalesJamais: rien(V({ caps: { ...caps, parTrade: NaN } })) && rien(V({ caps: { ...caps, tradesParJour: NaN } })) && rien(V({ caps: { ...caps, volume24h: NaN } }))
+      && rien(V({ caps: { ...caps, parTrade: -5 } })) && rien(V({ usdc: NaN })) && rien(V({ usdc: -5 })) && (V({ usdc: Infinity }).ordre || {}).usdc === 5 && rien(V({ caps: {} })),
+  };
+};
+{
+  for (const [k, v] of Object.entries(revue(A))) t('(F) ' + k, v === true);
+}
+
 /* ── (B) the shadow ledger's record in the browser (agents-local.js): its own key, sanitised, never the wallet record ── */
 {
   const store = () => { const m = new Map(); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => m.delete(k), key: (i) => [...m.keys()][i], get length() { return m.size; } }; };
@@ -168,6 +203,9 @@ const verifs = (M) => {
   const sale = L.readShadow(s, B, W);
   t('(B) an unreadable or dirty ledger is never trusted: nothing, or only its valid parts', casse === null && sale && sale.n === 0 && sale.netPct === 0 && Object.keys(sale.ouvertes).join() === A2 && sale.ouvertes[A2].sym === 'B B' && sale.clos.length === 1 && sale.jour.today === undefined && sale.jour.volumes.length === 0, JSON.stringify(sale));
   const plein = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } };
+  /* (F) review: a negative volume in a dirty ledger would lower its 24 h sum (the shadow could then pass the owner's volume limit) */
+  s.setItem(L.SHADOW_PREFIX + B, JSON.stringify({ agent: W, since: NOW, jour: { day: TODAY, today: 1, volumes: [{ t: NOW, usdc: -1000 }, { t: NOW, usdc: 4 }] } }));
+  t('(F) ombreVolumeNegatif: a negative volume read back is dropped, a real one kept', (() => { const x = L.readShadow(s, B, W); return x && x.jour.volumes.length === 1 && x.jour.volumes[0].usdc === 4; })(), JSON.stringify(L.readShadow(s, B, W)));
   t('(B) a storage that refuses the write answers false and throws nothing', L.writeShadow(plein, B, W, reg) === false && L.writeShadow(s, B, W, null) === false && L.writeShadow(s, 'x', W, reg) === false);
   const s2 = store(); s2.setItem(L.KEY_PREFIX + B, JSON.stringify({ key: '0x' + '11'.repeat(32), address: W, owner: W2, running: true })); L.writeShadow(s2, B, W, reg);
   const liste = L.listLocalAgents(s2, NOW);
@@ -178,11 +216,18 @@ const verifs = (M) => {
 {
   const js = readFileSync(new URL('./agent-page.js', import.meta.url), 'utf8'), html = readFileSync(new URL('./agent.html', import.meta.url), 'utf8');
   const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
-  const iO = js.indexOf('async function ombre('), fO = js.indexOf('/* ── 4 · one slot of the owner\'s pace, one decision ── */'), corps = js.slice(iO, fO);
+  const iO = js.indexOf('async function ombre('), fO = js.indexOf('/* ── 4 · one slot of the owner\'s pace, one decision ── */');
+  /* 2026-11-23: the opt-in's section follows ombre() — ombre()'s own body ends where it begins */
+  const iOpt = js.indexOf('/* ══ 2026-11-23 — THE OPT-IN, PREPARED'), corps = js.slice(iO, iOpt > iO ? iOpt : fO), optin = js.slice(iOpt, fO);
   const lire = js.slice(js.indexOf('async function lireOmbre('), iO);
   const hre = js.slice(js.indexOf('async function heure() {'), js.indexOf('const TOUR_ATTENTE_MS'));
   t('(C) SHADOW_ONLY is a constant, true, and the page offers no way to change it', /\nconst SHADOW_ONLY = true;\n/.test(js) && (js.match(/SHADOW_ONLY\s*=[^=]/g) || []).length === 1);
-  t('(C) ordreAgentV2 is called in ONE place, inside ombre(), which stops at once when SHADOW_ONLY is not true', (js.match(/ordreAgentV2\(/g) || []).length === 1 && iO > 0 && fO > iO && corps.includes('ordreAgentV2(etatOmbre(reg, {') && /if \(!SHADOW_ONLY \|\| ombreEnVol\) return;/.test(corps));
+  /* 2026-11-23 (opt-in prepared): ordreAgentV2 is called in TWO places — the shadow (always), and heure() only when the opt-in is
+   *   active, which needs SHADOW_ONLY false (checked by RUN in (G)) */
+  t('(C) ordreAgentV2 is called in TWO places: inside ombre() (one shadow turn at a time), and in heure() only behind regleEcartActive()',
+    (js.match(/ordreAgentV2\(/g) || []).length === 2 && iO > 0 && iOpt > iO && fO > iOpt && corps.includes('ordreAgentV2(etatOmbre(reg, {') && /if \(ombreEnVol\) return;/.test(corps)
+    && /const ecart = regleEcartActive\(\) \? await lireEcart\(\{ stocks, tenues, achats \}\) : null;\n\s*const r = ecart \? regleEcart\(ordreAgentV2\(\{ tick,/.test(js)
+    && /const regleEcartOfferte = \(\) => !SHADOW_ONLY && /.test(optin) && /const regleEcartActive = \(\) => regleEcartOfferte\(\) && !!st\.s && st\.s\.regleEcart === true;/.test(optin));
   t('(C) ombre() signs nothing, sends nothing, asks no plan, and never writes the wallet record', !/envoyer\(|signTx|\/api\/fly\/relay|\/api\/rails\/plan|\/api\/fly\/estimate|sauver|relire\(|st\.s\b|localStorage\.setItem|recordDecision|recordTrade|reserveTrade|eth\(\)/.test(corps + lire));
   t('(C) what v2 reads live: the pool the agent trades on and its reference, the reference part only; a failed read is NON_LU, never "no feed"',
     lire.includes("'/api/fly/price/' + a") && lire.includes("'/api/actions/reference/' + a") && lire.includes("refs[a] = { etat: 'NON_LU' };") && /p\.ok === true && Number\(p\.priceUsd\) > 0/.test(lire) && /r\.ok === true \? r\.reference : null/.test(lire) && !/multiplicateur/.test(lire + corps));
@@ -190,22 +235,22 @@ const verifs = (M) => {
   t('(C) only a stock with a feed AND in the measured pool table is read; a stock bought through the newer factory gets no round trip (never opened on another pool\'s price)',
     corps.includes('.filter((a) => FEEDS_OMBRE.has(a) && st.tous.includes(a)).sort()') && corps.includes("if (v && v.via === 'table' && v.coutBps !== null) allerRetour[a] = v.coutBps;") && corps.includes("FEEDS_CHAINLINK.keys()") && FEEDS_CHAINLINK.size === 10);
   t('(C) ONE extra log line, "Chainlink-gap rule (watched, not traded): …" (never "v2" on screen), and the ledger line on the page', (js.match(/note\('Chainlink-gap rule \(watched, not traded\): /g) || []).length === 1 && corps.includes("note('Chainlink-gap rule (watched, not traded): ' + r.pourquoi);") && !/note\('v2/.test(js) && /<p class="note" id="shadowLine" hidden><\/p>/.test(html) && js.includes("const el = $('shadowLine');") && corps.includes('writeShadow(localStorage, BLOC, agent, reg)'));
-  t('(C) heure(): the real decision is still ordreAgent\'s; the shadow is launched after it, with plain values, never awaited, before any send',
-    (hre.match(/ordreAgent\(\{ tick/g) || []).length === 1 && hre.indexOf('const r = ordreAgent({ tick') < hre.indexOf('if (SHADOW_ONLY) void ombre({ agent: st.s.address,') && hre.indexOf('if (SHADOW_ONLY) void ombre(') < hre.indexOf('await envoyer(c)')
-    && !/await ombre\(/.test(js) && (js.match(/\bombre\(\{/g) || []).length === 2 && !/ordreAgentV2/.test(hre) && /caps: \{ \.\.\.limites\(\) \}/.test(hre));
-  t('(C) the saved shadow line is painted on load, from its own record', /if \(SHADOW_ONLY && st\.s\) peindreOmbre\(readShadow\(localStorage, BLOC, st\.s\.address\)\);/.test(js));
+  t('(C) heure(): the decision is ordreAgent\'s unless the opt-in is active; the shadow is launched after it, with plain values, never awaited, before any send — unsaid when the rule trades',
+    (hre.match(/ordreAgent\(\{ tick/g) || []).length === 1 && hre.indexOf(': ordreAgent({ tick') > hre.indexOf('const r = ecart ? regleEcart(ordreAgentV2({') && hre.indexOf(': ordreAgent({ tick') < hre.indexOf('void ombre({ agent: st.s.address,') && hre.indexOf('void ombre(') < hre.indexOf('await envoyer(c)')
+    && !/await ombre\(/.test(js) && (js.match(/\bombre\(\{/g) || []).length === 2 && (hre.match(/ordreAgentV2/g) || []).length === 1 && /caps: \{ \.\.\.limites\(\) \}, base: st\.s\.baseUsd, valeur, muet: !!ecart \}\);/.test(hre));
+  t('(C) the saved shadow line is painted on load, from its own record', /if \(st\.s\) peindreOmbre\(readShadow\(localStorage, BLOC, st\.s\.address\)\);/.test(js));
   /* ── the shadow turn RUN: the page's own lireOmbre() and ombre(), taken from agent-page.js, with a fake server answering in the two
    *   routes' REAL shapes (read on the live server 2026-11-22 23:11 UTC: NVDAc pool 133.53964024893827, reference 129.82480034
    *   DERNIERE_VALEUR), a fake storage and a fake log. Nothing else of the page is loaded. ── */
   {
     const NV = '0xb20000000000000000000078ee7ce2fe4908108c', AUTRE = adr(0x77), AG = adr(0xa9), BL = adr(0xb9);
     const src = js.slice(js.indexOf('const SHADOW_ONLY = true;'), fO).replace("(await import('./reference-action.js'))", '(await importRef())');
-    const monter = ({ pool, reference, panne = false }) => {
+    const monter = ({ pool, reference, panne = false, programme = undefined }) => {
       const m = new Map(), notes = [], appels = [], el = { hidden: true, textContent: '' };
       const localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); } };
       const fetchFaux = async (u) => { appels.push(u); if (panne) throw new TypeError('Failed to fetch');
         const corps = u.startsWith('/api/fly/price/') ? { ok: true, token: NV, symbol: 'NVDAc', priceUsd: pool, tick: -2893, source: 'Aerodrome CL slot0' }
-          : { ok: true, jeton: NV, multiplicateur: { etat: 'LU', valeur: '1000537939576369481', pause: false }, reference };
+          : { ok: true, jeton: NV, multiplicateur: { etat: 'LU', valeur: '1000537939576369481', pause: false }, ...(programme ? { programme } : {}), reference };
         return { json: async () => corps }; };
       const st = { tous: [NV], syms: { [NV]: 'NVDAc' }, s: { key: 'never read here' } };
       const f = new Function('$', 'fetch', 'AbortSignal', 'localStorage', 'BLOC', 'st', 'note', 'ordreAgentV2', 'ombreVide', 'etatOmbre', 'pasOmbre', 'phraseOmbre', 'readShadow', 'writeShadow', 'importRef', src + '; return { ombre, lireOmbre };');
@@ -238,6 +283,15 @@ const verifs = (M) => {
     await gele.tour(HR); await perime.tour(HR); await nonLu.tour(HR);
     t('(C) RUN — a pool 7.6 % under a FROZEN, a STALE or an UNREAD reference: never a virtual buy, and it says which', /is frozen or out of date \(not used\)$/.test(gele.notes[0]) && /is frozen or out of date \(not used\)$/.test(perime.notes[0]) && /was not read this turn \(no guess\)$/.test(nonLu.notes[0])
       && [gele, perime, nonLu].every((x) => Object.keys(x.lire().ouvertes).length === 0), JSON.stringify([gele.notes, perime.notes, nonLu.notes]));
+    /* (F) review, RUN through the page's reader: the server's own fields carry the age and the scheduled update to the rule */
+    const vieux = monter({ pool: 128.9, reference: { ...refLue(129.82480034), ageS: 5 * 86400 } }), sansAge = monter({ pool: 128.9, reference: { ...refLue(129.82480034), ageS: null } });
+    const prevu = monter({ pool: 128.9, reference: refLue(129.82480034), programme: { etat: 'EN_ATTENTE', nouveau: '2000000000000000000', effectifA: '2026-11-24T14:30:00.000Z' } });
+    const aucun = monter({ pool: 128.9, reference: refLue(129.82480034), programme: { etat: 'AUCUN', pourquoi: 'no scheduled update was ever recorded' } });
+    const unite = monter({ pool: 1.289, reference: refLue(129.82480034) });
+    for (const x of [vieux, sansAge, prevu, aucun, unite]) await x.tour(HR);
+    t('(F) RUN — through the page\'s reader: a reference 5 days old, one of unknown age, one with a multiplier update scheduled, a pool price in another unit: no virtual buy; the same 0.71 % gap with no update scheduled: bought',
+      [vieux, sansAge, prevu].every((x) => /is frozen or out of date \(not used\)$/.test(x.notes[0]) && Object.keys(x.lire().ouvertes).length === 0) && /a reading error, not a signal \(not used\)$/.test(unite.notes[0]) && Object.keys(unite.lire().ouvertes).length === 0
+      && /: buys NVDAc: its pool is 0\.71 % under/.test(aucun.notes[0]) && !!aucun.lire().ouvertes[NV], JSON.stringify([vieux.notes, sansAge.notes, prevu.notes, aucun.notes, unite.notes]));
     const neuve = monter({ pool: 120, reference: refLue(129.82480034) });
     await neuve.tour(HR, { achats: new Map([[NV, { via: 'aero-new', coutBps: 3 }]]) });
     t('(C) RUN — the same stock when the Market buys it through the newer factory (another pool than the one read): not opened', neuve.notes.length === 1 && /^Chainlink-gap rule \(watched, not traded\): waits: nothing to open/.test(neuve.notes[0]) && Object.keys(neuve.lire().ouvertes).length === 0, neuve.notes[0]);
@@ -245,6 +299,106 @@ const verifs = (M) => {
     let jete = false; try { await panne.tour(HR); } catch (_) { jete = true; }
     t('(C) RUN — the server does not answer: ombre() throws nothing, says the reference was not read, opens nothing', !jete && panne.notes.length === 1 && /was not read this turn \(no guess\)$/.test(panne.notes[0]) && Object.keys(panne.lire().ouvertes).length === 0, JSON.stringify(panne.notes));
     t('(C) RUN — the wallet record was never read for its key nor written by any of these turns', [haut, bas, bas2, gele, panne].every((x) => x.st.s.key === 'never read here' && ![...x.m.keys()].some((k) => k.startsWith(L.KEY_PREFIX))));
+  }
+  /* ── (G) THE OPT-IN, PREPARED: "Trade with the Chainlink-gap rule" — its gate, its own checks and its wiring, RUN from the page's
+   *   own source (the section after ombre(), with SHADOW_ONLY as written, then flipped to false in a copy) ── */
+  {
+    const G = await import('./fly-guard.js');
+    const U = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', NV = '0xb20000000000000000000078ee7ce2fe4908108c', SANS = adr(0x55), HORS = adr(0x56), AG = adr(0xa9);
+    const base = js.slice(js.indexOf('const SHADOW_ONLY = true;'), fO);
+    const monter = (flag, { bloc = NV, modeAction = true, mode = 'browser', s = { address: AG, regleEcart: true }, b = base } = {}) => {
+      const src = b.replace('const SHADOW_ONLY = true;', 'const SHADOW_ONLY = ' + flag + ';');
+      const notes = [], els = { gapZone: { hidden: true }, gapRule: { checked: false }, gapSince: { textContent: '' }, gapLive: { textContent: '' } };
+      const st = { s, tous: [NV, HORS], tickTable: { [NV]: 10, [HORS]: 1 } };
+      const f = new Function('$', 'say', 'fetch', 'AbortSignal', 'localStorage', 'BLOC', 'st', 'note', 'MODE_ACTION', 'MODE', 'ADDR_RE', 'USDC_BASE', 'ROUTEUR_AERO_CL', 'ROUTEUR_AERO_NEUF', 'exactInputDe', 'exactInputSingleDe',
+        'readShadow', 'phraseOmbre', 'relire', 'sauver', 'ordreAgentV2', 'ombreVide', 'etatOmbre', 'pasOmbre', 'writeShadow',
+        src + '; return { regleEcartOfferte, regleEcartActive, regleEcart, refusRouteEcart, peindreRegle, regleChangee, SHADOW_ONLY, LECTURE_ECART_MAX_MS, setFeeds: (x) => { FEEDS_OMBRE = x; } };');
+      const api = f((id) => els[id] || null, (id, t) => { els[id].textContent = t; }, async () => { throw new Error('no network here'); }, { timeout: () => undefined }, { getItem: () => null, setItem: () => {} }, bloc, st, (x) => notes.push(x),
+        modeAction, mode, /^0x[0-9a-f]{40}$/, U, G.ROUTEUR_AERO_CL, G.ROUTEUR_AERO_NEUF, G.exactInputDe, G.exactInputSingleDe, () => null, A.phraseOmbre, () => st.s, () => true, A.ordreAgentV2, A.ombreVide, A.etatOmbre, A.pasOmbre, L.writeShadow);
+      api.setFeeds(new Set([NV, SANS, ...[...FEEDS_CHAINLINK.keys()]]));
+      return { api, els, notes, st };
+    };
+    /* as written: SHADOW_ONLY true — never offered, never active, a saved tick does not count, the tick stays hidden */
+    const vrai = [monter('true'), monter('true', { bloc: adr(0xb9), modeAction: false })];
+    vrai.forEach((x) => x.api.peindreRegle());
+    t('(G) as shipped (SHADOW_ONLY = true): the opt-in is offered to nobody — a stock agent with a feed, a block\'s agent — and a tick saved by hand never counts; the tick stays hidden',
+      vrai.every((x) => x.api.SHADOW_ONLY === true && x.api.regleEcartOfferte() === false && x.api.regleEcartActive() === false && x.els.gapZone.hidden === true));
+    /* flipped (the lead's step after review) */
+    const fx = (o) => monter('false', o);
+    t('(G) flipped: offered to a block\'s agent and to a stock agent whose stock has a feed AND a table pool; not to a stock without a feed, nor one outside the table, nor a bad address',
+      fx().api.regleEcartOfferte() === true && fx({ bloc: adr(0xb9), modeAction: false }).api.regleEcartOfferte() === true && fx({ bloc: SANS }).api.regleEcartOfferte() === false
+      && fx({ bloc: HORS }).api.regleEcartOfferte() === false && fx({ bloc: 'nope', modeAction: false }).api.regleEcartOfferte() === false);
+    t('(G) flipped: OFF by default — active only on a boolean true saved for this agent (not "true", not 1, not without a wallet)',
+      fx().api.regleEcartActive() === true && fx({ s: { address: AG } }).api.regleEcartActive() === false && fx({ s: { address: AG, regleEcart: 'true' } }).api.regleEcartActive() === false
+      && fx({ s: { address: AG, regleEcart: 1 } }).api.regleEcartActive() === false && fx({ s: null }).api.regleEcartActive() === false);
+    const vue = fx(); vue.api.peindreRegle(); const vueV = fx({ mode: 'vault' }); vueV.api.peindreRegle();
+    t('(G) flipped: the tick shows in this browser\'s mode with the live figure and the watch date (hidden in the 24/7 mode)', vue.els.gapZone.hidden === false && vue.els.gapSince.textContent === '2026-11-23' && /no decision yet/.test(vue.els.gapLive.textContent) && vue.els.gapRule.checked === true && vueV.els.gapZone.hidden === true);
+    const off = fx({ s: { address: AG, regleEcart: false } }); off.els.gapRule.checked = true; off.api.regleChangee();
+    const offV = monter('true', { s: { address: AG, regleEcart: false } }); offV.els.gapRule.checked = true; offV.api.regleChangee();
+    t('(G) the owner\'s tick is saved at once and said; with SHADOW_ONLY true a tick (forced in the page) saves false', off.st.s.regleEcart === true && /Chainlink-gap rule decides from its next decision on \(it can lose money\)/.test(off.notes[0]) && offV.st.s.regleEcart === false);
+    /* regleEcart: which rule decided, and a BUY on readings older than 60 s is dropped — a sale never is */
+    const achat = { ordre: { side: 'buy', token: NV, usdc: 5 }, decision: { action: 'buy' }, pourquoi: 'buys NVDAc: x' }, vente = { ordre: { side: 'sell', token: NV, qte: 1 }, decision: { action: 'sell' }, pourquoi: 'sells NVDAc: y' };
+    const R = fx().api;
+    t('(G) regleEcart: the log says the rule ("Chainlink-gap rule: …"); a buy on readings that took 61 s (or an unknown time) is not executed, a sale on the same readings is',
+      R.LECTURE_ECART_MAX_MS === 60000 && R.regleEcart(achat, { ms: 5000 }).ordre.usdc === 5 && R.regleEcart(achat, { ms: 5000 }).pourquoi === 'Chainlink-gap rule: buys NVDAc: x' && R.regleEcart(achat, { ms: 5000 }).regle === 'ecart'
+      && R.regleEcart(achat, { ms: 61000 }).ordre === null && R.regleEcart(achat, { ms: 61000 }).pourquoi === 'Chainlink-gap rule: waits: its pool and Chainlink prices took 61 s to read — too old to buy on (no guess)'
+      && R.regleEcart(achat, {}).ordre === null && R.regleEcart(vente, { ms: 90000 }).ordre.side === 'sell' && R.regleEcart({ ordre: null, pourquoi: 'waits: z' }, { ms: 1 }).pourquoi === 'Chainlink-gap rule: waits: z');
+    /* refusRouteEcart on calldata built here word by word (the shape fly-guard exactInputDe decodes) */
+    const w = (x) => BigInt(x).toString(16).padStart(64, '0');
+    const clIn = ({ tokens = [U, NV], ts = [10], recipient = AG, amountIn = 5000000n, min = 3700000n } = {}) => {
+      let path = tokens[0].slice(2); ts.forEach((s, i) => { path += BigInt.asUintN(24, BigInt(s)).toString(16).padStart(6, '0') + tokens[i + 1].slice(2); });
+      const L = path.length / 2, pad = path.padEnd(Math.ceil(L / 32) * 64, '0');
+      return { to: G.ROUTEUR_AERO_CL, data: '0xc04b8d59' + w(0x20) + w(0xa0) + w(recipient) + w(1e10) + w(amountIn) + w(min) + w(L) + pad, value: '0x0' };
+    };
+    const plan = (...calls) => ({ etat: 'PRET', aSigner: [{ to: U, data: '0x095ea7b3', value: '0x0' }, ...calls] });
+    t('(G) refusRouteEcart: one hop USDC -> the stock at the table pool\'s tick spacing passes (the decoder reads it back)', G.exactInputDe(clIn().data) && G.exactInputDe(clIn().data).tickSpacings[0] === 10n && R.refusRouteEcart(plan(clIn()), NV) === null);
+    t('(G) refusRouteEcart: another tick spacing (another pool), two hops, the newer factory\'s router, two swaps, a stock outside the table — each refused',
+      /not on the pool its price was read on/.test(R.refusRouteEcart(plan(clIn({ ts: [100] })), NV) || '') && /not on the pool/.test(R.refusRouteEcart(plan(clIn({ tokens: [U, '0x4200000000000000000000000000000000000006', NV], ts: [100, 10] })), NV) || '')
+      && /not on the pool/.test(R.refusRouteEcart(plan({ to: G.ROUTEUR_AERO_NEUF, data: '0xa026383e' }), NV) || '') && /not on the pool/.test(R.refusRouteEcart(plan(clIn(), clIn()), NV) || '')
+      && /not on the pool/.test(R.refusRouteEcart(plan(clIn({ tokens: [U, HORS] })), NV) || '') && /table pool is not known/.test(R.refusRouteEcart(plan(clIn({ tokens: [U, SANS] })), SANS) || ''));
+    /* heure(): the order of the rule goes through the SAME path — one plan request, one fly-guard, one refusPlan, one send loop — plus its route check before the first send */
+    t('(G) heure(): the rule\'s order takes the same path as today\'s (one plan request, one checkPlanCalls, one refusPlan, one send loop, the same limit reservation) and its route check sits after refusPlan, before any send',
+      (hre.match(/checkPlanCalls\(/g) || []).length === 1 && (hre.match(/const no = refusPlan\(/g) || []).length === 1 && (hre.match(/await envoyer\(c\)/g) || []).length === 1 && (hre.match(/fetch\('\/api\/rails\/plan\?'/g) || []).length === 2
+      && hre.indexOf("if (r.regle === 'ecart' && p.etat !== 'APPROBATIONS' && r.ordre.side === 'buy' && !r.ordre.tblock) { const no = refusRouteEcart(p, r.ordre.token);") > hre.indexOf('const no = refusPlan(')
+      && hre.indexOf('refusRouteEcart(p, r.ordre.token)') < hre.indexOf('reserveTrade(st.s, today)') && hre.indexOf('refusRouteEcart(p, r.ordre.token)') < hre.indexOf('await envoyer(c)')
+      && /ordreAgentV2\(\{ tick, heure: hr, lignes, stocks, tenues, couts: st\.s\.couts, depuis: st\.s\.depuis \|\| \{\}, usdc: Number\(BigInt\(a\.usdc\)\) \/ 1e6, jour: st\.s, maintenant, today, caps: limites\(\),/.test(hre));
+    /* MUTANTS of the opt-in's own guards, each applied to the page's section and shown red on the check that needs it */
+    const ckG = (b) => {
+      const sh = monter('true', { b }), on = (o = {}) => monter('false', { b, ...o }).api;
+      return {
+        cache: sh.api.regleEcartOfferte() === false && sh.api.regleEcartActive() === false,
+        booleen: on({ s: { address: AG, regleEcart: 'true' } }).regleEcartActive() === false && on({ s: { address: AG } }).regleEcartActive() === false,
+        lecture: on().regleEcart(achat, { ms: 61000 }).ordre === null && on().regleEcart(achat, {}).ordre === null,
+        route: /not on the pool/.test(on().refusRouteEcart(plan(clIn({ ts: [100] })), NV) || '') && /not on the pool/.test(on().refusRouteEcart(plan({ to: G.ROUTEUR_AERO_NEUF, data: '0xa026383e' }), NV) || '')
+          && /not on the pool/.test(on().refusRouteEcart(plan(clIn(), { to: G.ROUTEUR_AERO_NEUF, data: '0xa026383e' }), NV) || '') /* the right swap AND one on the newer router */,
+        sansFeed: on({ bloc: HORS }).regleEcartOfferte() === false,
+      };
+    };
+    const ck0 = ckG(base);
+    const mutsG = [
+      ['the SHADOW_ONLY gate is dropped', 'const regleEcartOfferte = () => !SHADOW_ONLY && ', 'const regleEcartOfferte = () => ', 'cache'],
+      ['a truthy tick counts', 'st.s.regleEcart === true;', '!!st.s.regleEcart;', 'booleen'],
+      ['readings of any age may buy', '!(Number(lu && lu.ms) <= LECTURE_ECART_MAX_MS)', 'false', 'lecture'],
+      ['the tick spacing is not checked', '&& x.tickSpacings[0] === BigInt(ts)', '', 'route'],
+      ['the newer factory\'s router is not looked at', '[ROUTEUR_AERO_CL, ROUTEUR_AERO_NEUF].includes(', '[ROUTEUR_AERO_CL].includes(', 'route'],
+      ['a stock agent without a feed is offered it', '(!MODE_ACTION || (!!FEEDS_OMBRE && FEEDS_OMBRE.has(BLOC) && st.tous.includes(BLOC)))', 'true', 'sansFeed'],
+    ];
+    let tuesG = 0;
+    for (const [nom, de, vers, k] of mutsG) {
+      const b = base.replace(de, () => vers); let rouge = false;
+      if (b !== base) { try { rouge = ckG(b)[k] !== true; } catch (_) { rouge = false; } }
+      if (b !== base && rouge) tuesG++;
+      console.log('      opt-in mutant "' + nom + '": ' + (b === base ? 'NOT APPLIED' : rouge ? 'RED on ' + k : 'SURVIVED'));
+    }
+    t('(G) the opt-in\'s guards: every check green on the page as written, and each of ' + mutsG.length + ' mutants red on its own check', Object.values(ck0).every((v) => v === true) && tuesG === mutsG.length, JSON.stringify(ck0) + ' killed ' + tuesG);
+    const ch = js.slice(js.indexOf('function charger()'), js.indexOf('/* 2026-11-22 (Phil\'s capture: "This browser did not keep the key"'));
+    const zone = html.slice(html.indexOf('<div id="gapZone"'), html.indexOf('</div>', html.indexOf('<div id="gapZone"')));
+    t('(G) the record keeps only a boolean true; a new wallet takes the tick only when offered; the page wires the tick',
+      /x\.regleEcart = x\.regleEcart === true;/.test(ch) && /regleEcart: \$\('gapRule'\)\.checked === true && regleEcartOfferte\(\)/.test(js) && /\$\('gapRule'\)\.addEventListener\('change', regleChangee\);/.test(js));
+    t('(G) agent.html: the tick is hidden and unticked by default, in "Trade automatically", says it can lose money, names what was measured and what was not; no "v2", no "real"',
+      /<div id="gapZone" hidden>/.test(html) && /<input type="checkbox" id="gapRule">/.test(zone) && !/id="gapRule"[^>]*checked/.test(zone) && html.indexOf('id="gapZone"') > html.indexOf('<h2>Trade automatically</h2>') && html.indexOf('id="gapZone"') < html.indexOf('id="risk"')
+      && zone.includes('Trade with the Chainlink-gap rule (measured on history, watched live since <b id="gapSince">') && /It can lose money\./.test(zone) && /this rule lost money after the round trip: about −0\.06 % to −0\.25 % a trade/.test(zone) && !/\+0\.40|76\.6|945/.test(zone) /* 2026-11-23: the GT-measured gain was an artifact (edge2): never shown */ && /id="gapLive"/.test(zone)
+      && !/\bv2\b|\breal\b/i.test(zone.replace(/<[^>]+>/g, '')), zone.slice(0, 300));
   }
   t('(C) the three files stay LF (no CR)', ![js, html, readFileSync(new URL('./agent-bloc.js', import.meta.url), 'utf8'), readFileSync(new URL('./agents-local.js', import.meta.url), 'utf8')].some((x) => x.includes('\r')));
 }
@@ -313,7 +467,13 @@ else {
     ['THRESHOLD: strict (at exactly round trip + 0.25 % it does not buy)', SEUIL, 'const bons = vus.filter((x) => x.g < x.seuil - EPS_ECART_PCT)', ['seuilExactAchete'], false],
     ['THRESHOLD: the margin constant is 0.5 %', 'entryMarginPct: 0.25,', 'entryMarginPct: 0.5,', ['seuilExactAchete', 'phraseAttente'], false],
     ['SIGN: it buys a pool ABOVE the reference', SEUIL, 'const bons = vus.filter((x) => x.g >= -x.seuil - EPS_ECART_PCT)', ['signe', 'seuilExactAchete'], true],
-    ['SIGN: the gap is reference / pool', 'return (p / Number(ref.prixUsd) - 1) * 100;', 'return (Number(ref.prixUsd) / p - 1) * 100;', ['signe', 'convergenceVend'], false],
+    ['SIGN: the gap is reference / pool', 'const g = (p / Number(ref.prixUsd) - 1) * 100;', 'const g = (Number(ref.prixUsd) / p - 1) * 100;', ['signe', 'convergenceVend'], false],
+    /* the review's guards (F), each removed or loosened */
+    ['REVIEW: the unit bound is removed (a -99 % gap is the best signal)', 'return Math.abs(g) <= REF_GAP.maxGapPct ? g : null;', 'return g;', ['uniteFausseJamais', 'convergenceSurUniteFausse', 'ecartMesureGarde'], false],
+    ['REVIEW: the unit bound is 5 % (a measured gap is refused)', 'maxGapPct: 20,', 'maxGapPct: 5,', ['ecartMesureGarde'], false],
+    ['REVIEW: the age bound is removed', "if (ref.ageS !== undefined && !(typeof ref.ageS === 'number' && ref.ageS >= 0 && ref.ageS <= REF_GAP.maxAgeS)) return 'unaccepted';", '', ['ageRefuse'], false],
+    ['REVIEW: an age in the future is accepted', 'ref.ageS >= 0 && ref.ageS <= REF_GAP.maxAgeS', 'ref.ageS <= REF_GAP.maxAgeS', ['ageRefuse'], false],
+    ['REVIEW: a pending multiplier update is used', "if (ref.programme === 'EN_ATTENTE') return 'unaccepted';", '', ['multiplicateurEnAttente'], false],
     ['PICK: the least negative gap first', '.sort((x, y) => x.g - y.g || (x.a < y.a ? -1 : 1));\n  if (!bons.length)', '.sort((x, y) => y.g - x.g || (x.a < y.a ? -1 : 1));\n  if (!bons.length)', ['plusNegatif'], false],
     ['PICK: ties go to the highest address', '.sort((x, y) => x.g - y.g || (x.a < y.a ? -1 : 1));\n  if (!bons.length)', '.sort((x, y) => x.g - y.g || (x.a < y.a ? 1 : -1));\n  if (!bons.length)', ['egaliteAdresseBasse'], false],
     ['PICK: no sort at all (the order of the wallet\'s list)', '.sort((x, y) => x.g - y.g || (x.a < y.a ? -1 : 1));\n  if (!bons.length)', ';\n  if (!bons.length)', ['plusNegatif'], false],
@@ -344,7 +504,7 @@ else {
     ['SHADOW: the virtual holdings are not given back to v2 (it would never sell)', 'return { ...commun, usdc, tenues, couts, depuis,', 'return { ...commun, usdc, tenues: {}, couts, depuis,', ['ombreAchatPuisVente'], false],
   ];
   /* one more check for the "market row for convergence" mutant: a holding whose pool was NOT read, its row above the reference -> kept */
-  const verifsPlus = (M) => ({ ...verifs(M), poolRowConvergence: (() => { const r = M.ordreAgentV2(E({ lignes: rows({ [A1]: 101 }), tenues: { [A1]: 0.05 }, couts: { [A1]: 5 }, depuis: { [A1]: HR - 2 }, pools: {}, refs: { [A1]: ref(100) } })); return r.ordre === null; })() });
+  const verifsPlus = (M) => ({ ...verifs(M), ...revue(M), poolRowConvergence: (() => { const r = M.ordreAgentV2(E({ lignes: rows({ [A1]: 101 }), tenues: { [A1]: 0.05 }, couts: { [A1]: 5 }, depuis: { [A1]: HR - 2 }, pools: {}, refs: { [A1]: ref(100) } })); return r.ordre === null; })() });
   t('(E) poolRowConvergence holds on the real module (a holding whose pool was not read is not sold on its market row\'s gap)', verifsPlus(A).poolRowConvergence === true);
   let n = 0, tues = 0;
   for (const [nom, de, vers, attendus, rejouer] of mutants) {

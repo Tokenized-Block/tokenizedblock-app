@@ -153,6 +153,13 @@ details.carte[open]>summary{margin-bottom:10px}
       <label>Max round-trip cost to buy (%)<input type="number" id="cost" min="0.01" max="5" step="0.01" value="1"></label>
     </div>
     <p class="note" id="paceNote">Pace: from 1 minute to 60 minutes between two decisions; a decision is often “wait”. A faster pace can mean more trades, and each trade pays the pool’s cost. The agent does not buy a stock when buying then selling $10 of it on its pool costs more than your maximum (the Market measures it); 1 % is a starting proposal, not a tested optimum.</p>
+      <!-- 2026-11-23: the Chainlink-gap rule, OFF by default, per agent. Hidden while agent-page.js SHADOW_ONLY is true; shown then only to a
+           block's agent or to a stock agent whose stock has a Chainlink price and a table pool, in this browser's mode (agent-page.js peindreRegle) -->
+      <div id="gapZone" hidden>
+        <label class="case"><input type="checkbox" id="gapRule"> <span>Trade with the Chainlink-gap rule (measured on history, watched live since <b id="gapSince">2026-11-23</b>)</span></label>
+        <p class="note danger" id="gapRisk">It can lose money. Ticked, it buys a stock only when the stock’s pool trades under its Chainlink price by more than the pool’s round trip plus 0.25 %, and sells when the pool catches up (or at +3 %, at -3 %, after 24 hours); it opens nothing on a stock without a Chainlink price. Measured on the pools’ own past trades (October and November), this rule lost money after the round trip: about −0.06 % to −0.25 % a trade. Watch its live figure before ticking. Your limits above still apply. Unticked, its usual rule decides.</p>
+        <p class="note" id="gapLive"></p>
+      </div>
       <!-- the two settings only the 24/7 vault has (shown in that mode only); every other limit of the vault is the grid above -->
       <details id="vReglages" hidden>
         <summary>Advanced (24/7 vault)</summary>

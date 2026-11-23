@@ -175,8 +175,12 @@ export function ordreAgent(etat) {
  *   -(that stock's measured round trip + entryMarginPct), the most negative gap first, ties to the lowest address. It SELLS as soon as
  *   the gap is back to exitGapPct or above (convergence); otherwise the exits of today stay (AGENT_EXIT: +3 % / -3 % / 24 hours).
  *   No position is ever opened on a stock without a feed; momentum is not a buy signal here. Every limit of the owner still holds.
- *   WHAT WAS MEASURED (38.6 days of hourly closes, 10 stocks, net of each stock's round trip): 945 trades, 76.6 % winners, +0.40 % a
- *   trade (first half +0.47, second half +0.34); without the convergence exit: -0.18 %. Today's momentum rule: -1.12 % a trade.
+ *   ⛔ CORRECTED 2026-11-23 (STUDY-agent-edge2-20261123.md): the figures below (945 trades, +0.40 % a trade) came from GeckoTerminal
+ *   closes, which are NOT the pool's price: GT values USDC at its own USD quote (1.0039 read on 2026-11-23, the NVDA pool read
+ *   134.87 on GT vs 134.39 on chain), an error common to every stock that comes back to zero — a fake edge. On real on-chain Swap
+ *   prices (1.84 M swaps, the 10 table pools) this rule LOSES: -0.06 to -0.25 % a trade, 0 positive week out of 7, worse at a faster
+ *   pace. It is kept only as a SHADOW (watched, never traded) and its opt-in stays hidden (SHADOW_ONLY = true).
+ *   STUDY 1 (on GT closes, NOT valid): 945 trades, 76.6 % winners, +0.40 % a trade; momentum -1.12 % a trade.
  *   WHAT LIMITS IT (measured too, to be read with the figures above):
  *     - the edge FADES WITH DELAY: entering one hour late gives +0.19 % a trade, two hours late +0.13 %;
  *     - it is WEAKER WHILE THE US MARKET IS OPEN (+0.23 %, second half +0.10 %) than at night (+0.39 %) or at the weekend (+0.60 %);
@@ -194,6 +198,14 @@ export const REF_GAP = Object.freeze({
   entryMarginPct: 0.25, /* on top of the round trip: +0.47 / +0.34 % a trade (n 945); a margin of 0: +0.34 / +0.27 with 60 % more trades (gas) */
   exitGapPct: 0,        /* convergence: 888 of the 945 exits; without it -0.18 % a trade */
   states: Object.freeze(['A_JOUR', 'DERNIERE_VALEUR']), /* current, or the last value held at the weekend (+0.60 % on 6 weekends) */
+  /* SECURITY REVIEW 2026-11-23 (test-agent-bloc-v2 (F)): a bad answer must never look like the best signal — the most negative gap is
+   *   bought first. A pool price in another unit, or SNDKc's x8 multiplier applied by mistake, shows -99 % or -87.5 %. Measured on the
+   *   study's own series (9,298 hours, 10 stocks): the largest gap was -12.08 % (MSTRc, 2026-11-14 23:00 UTC), the largest above +5.17 %.
+   *   Beyond maxGapPct the two prices are taken as NOT comparable: no buy, no convergence sale (today's exits still judge a holding). */
+  maxGapPct: 20,
+  /* a reference whose age is given must be at most this old and not in the future (measured on the same series: a weekend value at
+   *   most 2.4 days old); a weekend value of a feed stopped mid-week is otherwise still "DERNIERE_VALEUR" */
+  maxAgeS: 4 * 86400,
 });
 /* a gap computed from two decimal prices carries rounding noise far below this: a pool EXACTLY at the threshold is bought */
 const EPS_ECART_PCT = 1e-9;
@@ -204,13 +216,19 @@ export function lectureReference(ref) {
   if (!ref || typeof ref !== 'object' || ref.etat === 'NON_DISPONIBLE') return 'none';
   if (ref.etat !== 'LU') return 'unread';
   if (!REF_GAP.states.includes(ref.fraicheur)) return 'unaccepted';
+  /* review 2026-11-23: an age, when the caller gives one (the page always does: the server's `ageS`), is a number in [0, maxAgeS];
+   *   a multiplier update scheduled by the issuer and not yet applied (`programme` EN_ATTENTE) is not used either */
+  if (ref.ageS !== undefined && !(typeof ref.ageS === 'number' && ref.ageS >= 0 && ref.ageS <= REF_GAP.maxAgeS)) return 'unaccepted';
+  if (ref.programme === 'EN_ATTENTE') return 'unaccepted';
   return nombre(ref.prixUsd) > 0 ? 'ok' : 'unread';
 }
-/** the gap in % (pool / reference - 1), per token, or null when either side is not usable. Never multiplied by anything. */
+/** the gap in % (pool / reference - 1), per token, or null when either side is not usable — or when the two are more than
+ *  REF_GAP.maxGapPct apart (not the same unit: a reading error, never a signal). Never multiplied by anything. */
 export function ecartReferencePct(prixPool, ref) {
   const p = nombre(prixPool);
   if (!(p > 0) || lectureReference(ref) !== 'ok') return null;
-  return (p / Number(ref.prixUsd) - 1) * 100;
+  const g = (p / Number(ref.prixUsd) - 1) * 100;
+  return Math.abs(g) <= REF_GAP.maxGapPct ? g : null;
 }
 const pc2 = (x) => Math.abs(Number(x)).toFixed(2) + ' %';
 const usd2 = (x) => '$' + Number(x).toFixed(2);
@@ -265,7 +283,7 @@ export function ordreAgentV2(etat) {
   /* 4 · the entry. Candidates: what it may buy now (`stocks`), not held, with a feed, with a MEASURED round trip within the owner's
    *   maximum (checked here too, whatever the caller filtered), a pool price read and a reference in an accepted state. */
   const cm = nombre(caps.coutMaxBps), capCout = cm !== null && cm >= COUT_MAX_BORNES_BPS.min && cm <= COUT_MAX_BORNES_BPS.max ? cm : COUT_MAX_DEFAUT_BPS;
-  const vus = [], nonLues = [], poolsNonLus = [], refusees = [];
+  const vus = [], nonLues = [], poolsNonLus = [], refusees = [], horsUnite = [];
   for (const a of [...(stocks || [])].map((x) => String(x).toLowerCase()).sort()) {
     if (Number((tenues || {})[a]) > 0) continue;
     const ref = (refs || {})[a], etatRef = lectureReference(ref);
@@ -276,7 +294,9 @@ export function ordreAgentV2(etat) {
     if (etatRef === 'unaccepted') { refusees.push(a); continue; }
     const p = prixPool(a);
     if (p === null) { poolsNonLus.push(a); continue; }
-    vus.push({ a, cb, p, ref: Number(ref.prixUsd), g: ecartReferencePct(p, ref), seuil: -(cb / 100 + REF_GAP.entryMarginPct) });
+    const g = ecartReferencePct(p, ref);
+    if (g === null) { horsUnite.push(a); continue; } /* review 2026-11-23: more than maxGapPct apart — not the same unit */
+    vus.push({ a, cb, p, ref: Number(ref.prixUsd), g, seuil: -(cb / 100 + REF_GAP.entryMarginPct) });
   }
   const bons = vus.filter((x) => x.g <= x.seuil + EPS_ECART_PCT).sort((x, y) => x.g - y.g || (x.a < y.a ? -1 : 1));
   if (!bons.length) {
@@ -285,6 +305,7 @@ export function ordreAgentV2(etat) {
       : nonLues.length ? 'waits: the Chainlink price of ' + nom(nonLues[0]) + ' was not read this turn (no guess)'
       : poolsNonLus.length ? 'waits: the pool price of ' + nom(poolsNonLus[0]) + ' was not read this turn (no guess)'
       : refusees.length ? 'waits: the Chainlink price of ' + nom(refusees[0]) + ' is frozen or out of date (not used)'
+      : horsUnite.length ? 'waits: the pool price of ' + nom(horsUnite[0]) + ' is more than ' + REF_GAP.maxGapPct + ' % away from its Chainlink price — a reading error, not a signal (not used)'
       : ![...(stocks || [])].length ? 'waits: no stock is buyable within your limits right now'
       : 'waits: nothing to open — no stock it may buy now has both a Chainlink price and a measured round trip within your maximum';
     return { ordre: null, decision: { action: 'hold', raison: pourquoi, ...(proche ? { cible: proche.a, ecartPct: proche.g, pool: proche.p, reference: proche.ref, coutBps: proche.cb } : {}) }, pourquoi };

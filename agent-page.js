@@ -42,7 +42,7 @@ const decimalesDe = (tok) => (st.stocks.has(tok) || st.tous.includes(tok) || st.
 let EXTRAS = [TBLOCK_HOOK_BASESTONK, WTCOIN];
 const PERTE_MAX_PCT = 5; /* [M6] the minimum received must be worth at least 95 % of what is paid, at the market price */
 /* [M2] a Stop pressed here is kept in memory too: a failed save can never bring the agent back to "running" */
-const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stopMemoire: false, stocks: new Set(), syms: {}, symsTable: {}, tous: [], registre: new Set() };
+const st = { account: null, s: null, W: null, busy: false, funding: false, withdrawing: false, stopMemoire: false, stocks: new Set(), syms: {}, symsTable: {}, tous: [], registre: new Set(), tickTable: {} };
 let MODE_ACTION = false; /* true: a stock agent (it trades the stock in the URL); false: a block's agent */
 /* 2026-11-22 (owner: "you propose 2 screens, the users and I are lost; one panel that does all the auto trade"): ONE panel, and WHERE it
  *   runs is a choice — 'browser' (an agent wallet made in this browser, trading while this page is open) or 'vault' (the owner's own
@@ -149,6 +149,8 @@ function charger() {
     /* 2026-11-22: the hour of the first buy of each token it holds (its "held N hours" exit), and its choice to be listed or not */
     x.depuis = x.depuis && typeof x.depuis === 'object' ? Object.fromEntries(Object.entries(x.depuis).filter(([a, v]) => ADDR_RE.test(a) && Number.isSafeInteger(v) && v >= 0)) : {};
     if (typeof x.public !== 'boolean') delete x.public;
+    /* 2026-11-23: the Chainlink-gap opt-in — only a boolean true is a tick (and it counts only when offered: regleEcartActive) */
+    x.regleEcart = x.regleEcart === true;
     return x;
   } catch (_) { return null; }
 }
@@ -238,6 +240,7 @@ function rendre() {
   $('state').hidden = coffre && !st.dit;
   say('state', st.dit || (!s ? 'No agent wallet yet: Start trading makes one.' : s.running ? 'TRADING ALONE — ' + texteCadence(pasCourant()) + '; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start trading to resume.' : !s.owner ? 'Not funded yet: Start trading funds it, then starts it.' : 'Stopped.'));
   peindreCadence();
+  peindreRegle();
 }
 /* the pace the page SAYS is the pace that runs (the saved one): "How it works", the subtitle and the empty log — never "an hour" unless
  *   the pace is one hour */
@@ -327,7 +330,8 @@ async function creer() {
   if (st.s || !ADDR_RE.test(BLOC)) return;
   try {
     const W = await wallet(), key = W.newKeyHex();
-    st.s = { v: 1, block: BLOC, key, address: W.addressOf(key), owner: null, running: false, day: '', today: 0, traded: [], couts: {}, caps: limitesChamps(), created: Date.now(), consentAt: Date.now(), ...($('publicToggle').checked ? {} : { public: false }) };
+    st.s = { v: 1, block: BLOC, key, address: W.addressOf(key), owner: null, running: false, day: '', today: 0, traded: [], couts: {}, caps: limitesChamps(), created: Date.now(), consentAt: Date.now(), ...($('publicToggle').checked ? {} : { public: false }),
+      regleEcart: $('gapRule').checked === true && regleEcartOfferte() };
     if (!sauver()) { st.s = null; dire('This browser did not keep the key' + (st.dernierRefus ? ' (' + st.dernierRefus + ')' : '') + ': no wallet was created (a key not kept would lose the money sent to it). A private window, or this site\'s data blocked, keeps nothing.'); return; }
     note('agent wallet created in this browser: ' + displayShort(st.s.address) + '. Nothing is in it yet.');
     evenement('created', 'agent wallet created in this browser. Nothing is in it yet.');
@@ -529,21 +533,28 @@ const garde = (ordre, montant, pTb) => (ordre.tblock && pTb
  *   cannot be saved changes nothing for the agent. Trading v2 for real is a later, reviewed change (security review + fork test).
  *   Bounds: the 10 stocks with a feed at most, read one after the other (the server's reference reader allows 3 in flight for
  *   everyone), 15 s each at most, one shadow turn at a time. */
+/* 2026-11-23 (review + opt-in prepared): the shadow now runs whatever SHADOW_ONLY says — its ledger is the live figure shown next to
+ *   the opt-in. SHADOW_ONLY gates the OPT-IN: true, the tick "Trade with the Chainlink-gap rule" is hidden and never counts (below). */
 const SHADOW_ONLY = true;
 let FEEDS_OMBRE = null, ombreEnVol = false;
-function peindreOmbre(reg) { const el = $('shadowLine'); if (!el) return; const t = phraseOmbre(reg); el.hidden = !t; el.textContent = t; }
+function peindreOmbre(reg) { const el = $('shadowLine'); if (!el) return; const t = phraseOmbre(reg); el.hidden = !t; el.textContent = t; peindreRegle(); }
 async function lireOmbre(adrs) {
-  const pools = {}, refs = {}, json = (u) => fetch(u, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json());
+  const pools = {}, refs = {}, json = (u) => fetch(u, { cache: 'no-store', signal: AbortSignal.timeout(15000) }).then((x) => x.json()), debut = Date.now();
   for (const a of adrs) {
     try { const p = await json('/api/fly/price/' + a); if (p && p.ok === true && Number(p.priceUsd) > 0) pools[a] = Number(p.priceUsd); } catch (_) { /* not read: no pool price, no guess */ }
     /* a reference not read (busy, failed, unexpected shape) is said NOT READ — never taken for "no feed" */
     refs[a] = { etat: 'NON_LU' };
-    try { const r = await json('/api/actions/reference/' + a), f = r && r.ok === true ? r.reference : null; if (f && typeof f.etat === 'string') refs[a] = { etat: f.etat, fraicheur: typeof f.fraicheur === 'string' ? f.fraicheur : null, prixUsd: Number(f.prixUsd) }; } catch (_) { /* NON_LU */ }
+    /* review 2026-11-23: its age (a missing one is null, never 0: agent-bloc.js then does not use it) and whether the issuer has a
+     *   multiplier update scheduled (`programme`) go with it */
+    try { const r = await json('/api/actions/reference/' + a), f = r && r.ok === true ? r.reference : null; if (f && typeof f.etat === 'string') refs[a] = { etat: f.etat, fraicheur: typeof f.fraicheur === 'string' ? f.fraicheur : null, prixUsd: Number(f.prixUsd),
+      ageS: typeof f.ageS === 'number' ? f.ageS : null, programme: r.programme && typeof r.programme.etat === 'string' ? r.programme.etat : null }; } catch (_) { /* NON_LU */ }
   }
-  return { pools, refs };
+  /* how long the readings took: a BUY decided on readings older than LECTURE_ECART_MAX_MS is not executed (regleEcart below) */
+  return { pools, refs, ms: Date.now() - debut };
 }
-async function ombre({ agent, tick, hr, lignes, stocks, achats, usdc, maintenant, today, caps, base, valeur }) {
-  if (!SHADOW_ONLY || ombreEnVol) return;
+/* `muet`: when the rule trades (the opt-in below), its own decision is already the log's line — the ledger is still kept, unsaid */
+async function ombre({ agent, tick, hr, lignes, stocks, achats, usdc, maintenant, today, caps, base, valeur, muet = false }) {
+  if (ombreEnVol) return;
   ombreEnVol = true;
   try {
     if (!FEEDS_OMBRE) FEEDS_OMBRE = new Set((await import('./reference-action.js')).FEEDS_CHAINLINK.keys());
@@ -559,9 +570,68 @@ async function ombre({ agent, tick, hr, lignes, stocks, achats, usdc, maintenant
     const r = ordreAgentV2(etatOmbre(reg, { tick, heure: hr, lignes, stocks, usdc, maintenant, today, caps, base, valeur, pools, refs, allerRetour }));
     reg = pasOmbre(reg, r, { pools, allerRetour, noms, at: maintenant, heure: hr, today });
     writeShadow(localStorage, BLOC, agent, reg); /* false when it could not be kept: the line below still shows, the agent is untouched */
-    note('Chainlink-gap rule (watched, not traded): ' + r.pourquoi);
+    if (!muet) note('Chainlink-gap rule (watched, not traded): ' + r.pourquoi);
     peindreOmbre(reg);
   } catch (_) { /* silent: the shadow never stops, delays or changes the agent */ } finally { ombreEnVol = false; }
+}
+
+/* ══ 2026-11-23 — THE OPT-IN, PREPARED (not offered yet): "Trade with the Chainlink-gap rule" ════════════════════════════════════════
+ *   OFF by default, per agent: `st.s.regleEcart === true`, saved in its wallet record, set only by its owner's tick. OFFERED only when
+ *   SHADOW_ONLY is false (the lead flips it after review) — to a block's agent, or to a stock agent whose stock has a Chainlink feed AND
+ *   a pool in the measured table (the only pool the rule's price is read on). A tick saved while SHADOW_ONLY is true never counts
+ *   (fail-closed: a record edited by hand cannot turn it on).
+ *   Ticked, ordreAgentV2's order is the one heure() executes, through the SAME path as its usual rule — the plan, the fee "0", fly-guard
+ *   checkPlanCalls, refusPlan, every limit of the owner — plus two checks of its own: a BUY is not executed on readings older than
+ *   LECTURE_ECART_MAX_MS (the measured edge fades with delay), and a BUY must swap on the table pool its price was read on
+ *   (refusRouteEcart). Its log lines start "Chainlink-gap rule:". The shadow ledger goes on beside it: the live figure shown by the tick. */
+const DEPUIS_OMBRE = '2026-11-23'; /* the day the rule began to be watched live (game634), said when this browser has no ledger yet */
+const LECTURE_ECART_MAX_MS = 60000;
+const regleEcartOfferte = () => !SHADOW_ONLY && ADDR_RE.test(BLOC) && (!MODE_ACTION || (!!FEEDS_OMBRE && FEEDS_OMBRE.has(BLOC) && st.tous.includes(BLOC)));
+const regleEcartActive = () => regleEcartOfferte() && !!st.s && st.s.regleEcart === true;
+/** the rule's readings for this slot: the stocks it may buy now and the ones it holds, with a feed and a table pool; a round trip only
+ *  for a stock the Market buys on that table pool (as ombre()) */
+async function lireEcart({ stocks, tenues, achats }) {
+  const aLire = [...new Set([...stocks, ...Object.keys(tenues || {})])].filter((a) => FEEDS_OMBRE.has(a) && st.tous.includes(a)).sort();
+  const lu = await lireOmbre(aLire), allerRetour = {};
+  for (const a of aLire) { const v = achats.get(a); if (v && v.via === 'table' && v.coutBps !== null) allerRetour[a] = v.coutBps; }
+  return { ...lu, allerRetour };
+}
+/** ordreAgentV2's answer as heure() uses it: a BUY on readings that took more than LECTURE_ECART_MAX_MS is dropped (a sale never is);
+ *  `regle: 'ecart'` and the sentence say which rule decided */
+function regleEcart(r, lu) {
+  const o = r && r.ordre;
+  const x = o && o.side === 'buy' && !o.tblock && !(Number(lu && lu.ms) <= LECTURE_ECART_MAX_MS)
+    ? { ordre: null, decision: r.decision, pourquoi: 'waits: its pool and Chainlink prices took ' + Math.round(Number(lu && lu.ms) / 1000) + ' s to read — too old to buy on (no guess)' } : r;
+  return { ...x, regle: 'ecart', pourquoi: 'Chainlink-gap rule: ' + x.pourquoi };
+}
+/** a BUY decided on the gap of a stock's TABLE pool swaps on that pool: on the swap round exactly one swap, on the Aerodrome CL router,
+ *  one hop USDC -> the stock at the table pool's tick spacing, nothing on the newer factory's router. -> null, or why not */
+function refusRouteEcart(p, jeton) {
+  const j = String(jeton).toLowerCase(), u = USDC_BASE.toLowerCase(), ts = st.tickTable[j];
+  if (!Number.isInteger(ts)) return 'its table pool is not known here';
+  const swaps = (p.aSigner || []).filter((c) => [ROUTEUR_AERO_CL, ROUTEUR_AERO_NEUF].includes(String(c.to).toLowerCase()));
+  if (swaps.length !== 1 || String(swaps[0].to).toLowerCase() !== ROUTEUR_AERO_CL) return 'the swap is not on the pool its price was read on';
+  const x = exactInputDe(swaps[0].data), y = x ? null : exactInputSingleDe(swaps[0].data);
+  const ok = x ? x.tokens.length === 2 && x.tokens[0] === u && x.tokens[1] === j && x.tickSpacings[0] === BigInt(ts)
+    : !!y && y.tokenIn === u && y.tokenOut === j && y.tickSpacing === BigInt(ts);
+  return ok ? null : 'the swap is not on the pool its price was read on';
+}
+/* the tick, its risk sentence and the live figure — in view only when offered, in this browser's mode */
+function peindreRegle() {
+  const z = $('gapZone'); if (!z) return;
+  z.hidden = !regleEcartOfferte() || MODE === 'vault';
+  if (z.hidden) return;
+  const reg = st.s ? readShadow(localStorage, BLOC, st.s.address) : null;
+  say('gapSince', reg && reg.since > 0 ? new Date(reg.since).toISOString().slice(0, 10) : DEPUIS_OMBRE);
+  say('gapLive', phraseOmbre(reg) || 'Watched in this browser: no decision yet — the figure starts with its first decision.');
+  if (st.s) $('gapRule').checked = st.s.regleEcart === true;
+}
+/* the owner ticked or unticked it: saved at once (like a limit); the next decision follows */
+function regleChangee() {
+  if (!st.s) { peindreRegle(); return; }
+  relire(); st.s.regleEcart = $('gapRule').checked === true && regleEcartOfferte();
+  if (sauver()) note(st.s.regleEcart ? 'the Chainlink-gap rule decides from its next decision on (it can lose money)' : 'its usual rule decides again from its next decision on');
+  peindreRegle();
 }
 
 /* ── 4 · one slot of the owner's pace, one decision ── */
@@ -609,8 +679,13 @@ async function heure() {
       relire();
       if (!(st.s.baseUsd > 0) && Number.isFinite(valeur)) { st.s.baseUsd = valeur; if (!sauverOuArreter('base value')) return; }
       const today = dayOf(), maintenant = Date.now();
-      /* the brain: a block's own (seeded by the block); a stock agent's is seeded by its wallet — each agent its own, replayable */
-      const r = ordreAgent({ tick, lignes, bloc: MODE_ACTION ? st.s.address : BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
+      /* the brain: a block's own (seeded by the block); a stock agent's is seeded by its wallet — each agent its own, replayable.
+       *   2026-11-23: when its owner ticked the Chainlink-gap rule (and it is offered: regleEcartActive), THAT rule decides, with the same
+       *   values plus its own readings; what follows — plan, guard, limits, send — is the same path for both */
+      const ecart = regleEcartActive() ? await lireEcart({ stocks, tenues, achats }) : null;
+      const r = ecart ? regleEcart(ordreAgentV2({ tick, heure: hr, lignes, stocks, tenues, couts: st.s.couts, depuis: st.s.depuis || {}, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(),
+          base: st.s.baseUsd, valeur, tblock: pTb ? TBLOCK : null, aConvertir: Number(st.s.tblockPause) > hr ? 0 : Number(st.s.aConvertir) || 0, pools: ecart.pools, refs: ecart.refs, allerRetour: ecart.allerRetour }), ecart)
+        : ordreAgent({ tick, lignes, bloc: MODE_ACTION ? st.s.address : BLOC, stocks, tenues, couts: st.s.couts, usdc: Number(BigInt(a.usdc)) / 1e6, jour: st.s, maintenant, today, caps: limites(), base: st.s.baseUsd, valeur,
         depuis: st.s.depuis || {} /* the hour each held token was first bought: its exit rule (agent-bloc.js AGENT_EXIT), priced from every market row */,
         heure: hr /* the hour number: "held N hours" is counted in hours at every pace */,
         tblock: pTb ? TBLOCK : null /* no TBLOCK price read: no TBLOCK buy now (its minimum received could not be checked) */,
@@ -619,8 +694,8 @@ async function heure() {
       st.s.dernierTick = tick; st.s.dernierPas = pas;
       if (r.ordre && r.ordre.tblock) { essaiTb = true; st.s.tblockPause = hr + 6; /* cleared when the buy is done */ }
       if (!sauverOuArreter('the hour')) return;
-      /* v2 in shadow: asked with this slot's own values, never awaited, never traded (ombre() above) */
-      if (SHADOW_ONLY) void ombre({ agent: st.s.address, tick, hr, lignes, stocks, achats, usdc: Number(BigInt(a.usdc)) / 1e6, maintenant, today, caps: { ...limites() }, base: st.s.baseUsd, valeur });
+      /* the rule in shadow: asked with this slot's own values, never awaited, never traded (ombre() above); unsaid when it trades */
+      void ombre({ agent: st.s.address, tick, hr, lignes, stocks, achats, usdc: Number(BigInt(a.usdc)) / 1e6, maintenant, today, caps: { ...limites() }, base: st.s.baseUsd, valeur, muet: !!ecart });
       if (!r.ordre && !r.stop && coutDit) r.pourquoi = String(r.pourquoi) + coutDit;
       const jeton = (r.ordre && r.ordre.token) || (r.decision && r.decision.cible) || null;
       dec = { tick: tickDec, at: maintenant, action: (r.decision && r.decision.action) || (r.stop ? 'stop' : 'hold'), token: jeton, sym: (jeton && st.syms[jeton]) || null, why: r.pourquoi, outcome: 'no order', tx: null };
@@ -647,6 +722,8 @@ async function heure() {
         if (refus) throw new Error('the agent refused to sign: ' + refus.why);
         /* [L4] [M6] on the swap round (not the approvals), the agent's own checks */
         if (p.etat !== 'APPROBATIONS') { const no = refusPlan(p, { side: r.ordre.side, montant, prix: prix[r.ordre.token], jeton: r.ordre.token, tblock: !!r.ordre.tblock, agent: st.s.address, nowSec: Math.floor(Date.now() / 1000) }); if (no) { note(r.ordre.side.toUpperCase() + ' ' + sym + ': not signed — ' + no); return; } }
+        /* the Chainlink-gap rule's buy: on the table pool its price was read on, or not signed */
+        if (r.regle === 'ecart' && p.etat !== 'APPROBATIONS' && r.ordre.side === 'buy' && !r.ordre.tblock) { const no = refusRouteEcart(p, r.ordre.token); if (no) { note('BUY ' + sym + ': not signed — ' + no); return; } }
         for (const c of p.aSigner) {
           if (!relire().running || st.stopMemoire) { note('stopped before sending: nothing more goes out'); dec.outcome = 'stopped'; return; }
           if (!reserve) {
@@ -891,7 +968,7 @@ async function montrerChoix(pourquoi) {
     const { POOLS_ACTIONS_AERODROME, ALLER_RETOUR_REFUSES } = await import('./pools-actions-aerodrome.js');
     const refuses = new Set([...ALLER_RETOUR_REFUSES.keys()].map((x) => String(x).toLowerCase()));
     st.tous = [...POOLS_ACTIONS_AERODROME.keys()].map((x) => String(x).toLowerCase());
-    for (const [k, v] of POOLS_ACTIONS_AERODROME) st.symsTable[String(k).toLowerCase()] = v && v.symbole;
+    for (const [k, v] of POOLS_ACTIONS_AERODROME) { st.symsTable[String(k).toLowerCase()] = v && v.symbole; if (v && Number.isInteger(v.tickSpacing)) st.tickTable[String(k).toLowerCase()] = v.tickSpacing; }
     /* [H1] never the pools the app itself refuses (round trip 3.2 to 16.5 % measured): those are kept in the table for selling only */
     st.stocks = new Set(st.tous.filter((a) => !refuses.has(a)));
   } catch (_) { st.stocks = new Set(); st.tous = []; }
@@ -934,8 +1011,11 @@ async function montrerChoix(pourquoi) {
   st.s = charger();
   /* its saved decisions, trades and events first: a reload never shows an empty log again */
   peindreJournal();
+  /* the stocks with a Chainlink feed (the opt-in is offered to a stock agent only on one of them); unread: not offered (fail-closed) */
+  try { FEEDS_OMBRE = new Set((await import('./reference-action.js')).FEEDS_CHAINLINK.keys()); } catch (_) { /* the shadow retries; no opt-in */ }
+  $('gapRule').addEventListener('change', regleChangee);
   /* the v2 shadow line, from its own saved ledger (nothing when there is none) */
-  if (SHADOW_ONLY && st.s) peindreOmbre(readShadow(localStorage, BLOC, st.s.address));
+  if (st.s) peindreOmbre(readShadow(localStorage, BLOC, st.s.address));
   $('publicToggle').checked = !(st.s && st.s.public === false);
   $('publicToggle').addEventListener('change', () => { if (!st.s) return; relire(); st.s.public = $('publicToggle').checked; sauver(); if (st.s.public) { hbArretDit = false; void battre(); } });
   if (st.s && st.s.consentAt) $('risk').checked = true;
