@@ -185,27 +185,28 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
     && /closest\('#bcAutonomie'\)/.test(app) && /window\.open\('\/agent\.html\?block=' \+ a, '_blank', 'noopener'\)/.test(app));
   /* agent.html's tour: the journey in the page's own order */
   const ta = titres(G.TOUR_AGENT);
-  t('(10) agent tour, in order: what it is · pick a stock or a block · its wallet · fund and limits · Start · Stop and Withdraw · its key · its decisions',
-    JSON.stringify(ta) === JSON.stringify(['A trading agent', 'Pick a stock or a block', 'Its own wallet', 'Fund it, set its limits', 'Start', 'Stop and Withdraw', 'Keep a copy of its key', 'Its decisions']));
-  /* 2026-11-22 — ONE PANEL (owner: "one panel that does all the auto trade"; agent.html). The tour's cards and targets are UNCHANGED
-   *   (guide-tour.js TOUR_AGENT) and every target still exists in the page; the page's order changed: the owner asked for the limits
-   *   (#etape3) BEFORE where it runs (#etape2), so the "Its own wallet" card now lights a zone that sits under the limits one — the two
-   *   cards are visited out of the page's order until TOUR_AGENT is reordered. Said here, not hidden: the rest follows the page. */
-  const ordrePage = ['id="picker"', 'id="etape3"', 'id="etape2"', 'id="etape4"', 'id="start"', 'id="export"', 'id="log"'].map((x) => agent.indexOf(x));
-  t('(10) agent tour: every first target exists in the one panel, which reads top to bottom: picker, limits (#etape3), where it runs (#etape2), then #etape4 with Start, its key, its decisions',
-    JSON.stringify(G.TOUR_AGENT.slice(1).map((e) => liste(e.cible)[0])) === JSON.stringify(['#picker', '#etape2', '#etape3', '#start', '#etape4', '#export', '#log'])
+  t('(10) agent tour, in order (UX #5): what it is · pick a stock or a block · the four steps · the three limits · Start · the dashboard (Stop / Withdraw) · its key · its decisions',
+    JSON.stringify(ta) === JSON.stringify(['A trading agent', 'Pick a stock or a block', 'Four steps', 'Your limits', 'Start', 'Your agent', 'Keep a copy of its key', 'Its decisions']));
+  /* 2026-11-23 (mission UX #5): the page is the header, the dashboard (shown once there is something to stop or withdraw), the 4 steps,
+   *   Details, How it works. The tour follows the visitor's JOURNEY (steps first, then the dashboard once it runs), so the dashboard's
+   *   cards (#tableau, #export, #log) are visited after the steps although they sit above them on the page. Said here, not hidden. */
+  const ordrePage = ['id="picker"', 'id="tableau"', 'id="log"', 'id="export"', 'id="etapes"', 'id="etape3"', 'id="start"'].map((x) => agent.indexOf(x));
+  t('(10) agent tour: every first target exists in the page, which reads top to bottom: picker, the dashboard (its decisions, then its key under More), the steps (#etapes), the limits (#etape3), Start',
+    JSON.stringify(G.TOUR_AGENT.slice(1).map((e) => liste(e.cible)[0])) === JSON.stringify(['#picker', '#etapes', '#etape3', '#start', '#tableau', '#export', '#log'])
     && ordrePage.every((v, i) => v > 0 && (i === 0 || v > ordrePage[i - 1])) && agent.indexOf('id="etape4"') < agent.indexOf('id="start"'));
-  t('(10) agent tour, one panel: #etape2 is the zone that holds the agent wallet line, #etape3 the zone that holds the limits, #etape4 the zone that holds Start, Stop and Withdraw; Show its key is folded under More actions',
-    (() => { const zone = (id) => { const a = agent.indexOf('<div class="zone" id="' + id + '">'), b = agent.indexOf('<div class="zone"', a + 10); return a > 0 ? agent.slice(a, b > 0 ? b : agent.indexOf('<h2>Its decisions</h2>')) : ''; };
-      return /id="wallet"/.test(zone('etape2')) && ['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'cost'].every((x) => zone('etape3').includes('id="' + x + '"'))
-        && ['start', 'stop', 'withdraw', 'export'].every((x) => zone('etape4').includes('id="' + x + '"')) && zone('etape4').indexOf('<details id="plus">') < zone('etape4').indexOf('id="export"'); })());
+  t('(10) agent tour: #etape3 is the step that holds the three limits (the rest under Advanced), #etape4 the step that holds Start, #tableau the card that holds Stop, Withdraw and (folded under More) Show its key',
+    (() => { const de = (a, fin) => { const i = agent.indexOf(a); return i > 0 ? agent.slice(i, agent.indexOf(fin, i)) : ''; };
+      const e3 = de('<div class="etape" id="etape3"', '<div class="etape" id="etape4"'), e4 = de('<div class="etape" id="etape4"', '</section>'), tb = de('<section class="carte" id="tableau"', '</section>');
+      return ['sellLoss', 'gain', 'loss', 'cap', 'day', 'vol', 'pace', 'cost'].every((x) => e3.includes('id="' + x + '"')) && e3.indexOf('<details id="avance">') < e3.indexOf('id="cap"')
+        && ['risk', 'start'].every((x) => e4.includes('id="' + x + '"')) && ['stop', 'withdraw', 'vPause', 'vRetirerTout', 'export'].every((x) => tb.includes('id="' + x + '"'))
+        && tb.indexOf('<details id="plus">') < tb.indexOf('id="export"') && tb.indexOf('id="withdraw"') < tb.indexOf('<details id="plus">'); })());
   t('(10) agent tour: NO card has a gesture (nothing is pressed: not Start, not Fund, not Withdraw), and each card falls back to a How-it-works tile (folded at the bottom of the page; the page opens it on the picker, where the steps are not shown)',
     G.TOUR_AGENT.every((e) => !e.preparer) && G.TOUR_AGENT.slice(1).every((e) => /^#hw[A-Z]\w+$/.test(liste(e.cible)[liste(e.cible).length - 1]))
     && /\$\('commentCaMarche'\)\.open = true;/.test(lire('agent-page.js')) && /<details class="carte" id="commentCaMarche">/.test(agent));
   const toutAgent = G.TOUR_AGENT.map((e) => e.titre + ' ' + e.texte).join(' ');
-  t('(10) agent tour: it says the loss, the limits, the open page, the key copy and the dashboard', /The money can be lost\./.test(toutAgent) && /never beyond your limits/.test(toutAgent) && /at the pace you set while this page is open/.test(toutAgent)
-    /* 2026-11-22: the pace is the owner's (a minute to an hour): no card says a fixed hour any more, and the limits card names the cost cap and the pace */
-    && /at the pace you set, from one decision a minute to one an hour, while this page is open/.test(toutAgent) && !/once an hour|one decision an hour while/.test(toutAgent) && /a maximum round-trip cost/.test(toutAgent) && /You also set its pace here\./.test(toutAgent)
+  t('(10) agent tour: it says the loss, the limits, the open page or the vault, the key copy and the dashboard', /The money can be lost\./.test(toutAgent) && /never goes beyond your limits/.test(toutAgent) && /at the pace you set: while this page is open, or 24\/7 from your own vault/.test(toutAgent)
+    /* 2026-11-22: the pace is the owner's: no card says a fixed hour any more, and the limits card names the cost cap and the pace (under Advanced) */
+    && !/once an hour|one decision an hour while/.test(toutAgent) && /a maximum round-trip cost and the pace are under Advanced/.test(toutAgent) && /Stop \(or Pause\) and Withdraw all are always here/.test(toutAgent)
     && /clearing this site’s data erases it/.test(toutAgent) && /Autonomous dashboard/.test(toutAgent) && /Autonomy button/.test(toutAgent));
   const nouveaux = [G.TOUR_APP[iAuto], G.TOUR_APP[iAgents], cA, cD, cP, ...G.TOUR_AGENT].map((e) => e.titre + ' ' + e.texte).join(' ');
   t('(10) no internal word and no "real" in the new cards', !/\breal\b|keeper|heartbeat|registry|\bV3\b|\bv1\b|ghost/i.test(nouveaux));

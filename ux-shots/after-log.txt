@@ -1,0 +1,14 @@
+text 375-0-start: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-1-connect: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-2-amount: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-3-limits: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-3b-advanced: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-4-review: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-5-dashboard: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-0-start: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-1-connect: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-2-amount: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-3-limits: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-3b-advanced: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-4-review: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-5-dashboard: banned=[] feeWallet=0 feesForDev=false widthOver375=false

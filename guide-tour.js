@@ -151,17 +151,18 @@ export const TOUR_LIFE = Object.freeze([
 ]);
 export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
 
-/** agent.html (2026-11-22, owner: "add the guide tour for the autonomous agent, so newcomers learn it"): what it is, what to pick, its
- *  wallet, its limits, Start, Stop / Withdraw, its key, its decisions — in the page's own order. No card has a gesture: nothing is
- *  pressed. On the picker (no stock or block chosen yet) the steps are not shown: each card falls back to its "How it works" tile. */
+/** agent.html (2026-11-22, owner: "add the guide tour for the autonomous agent, so newcomers learn it"; 2026-11-23, mission UX #5: the page
+ *  is now a header, a 4-step flow shown one card at a time, and a dashboard once it runs): what it is, what to pick, the four steps,
+ *  the three limits, Start, the dashboard with Stop / Withdraw, its key, its decisions — the visitor's journey. No card has a gesture:
+ *  nothing is pressed. A card whose target is not shown (the picker, a step not open yet) falls back to its "How it works" tile. */
 export const TOUR_AGENT = Object.freeze([
-  carte(['#titre', '.hero'], 'A trading agent', 'An agent trades for you from its own wallet: at the pace you set, from one decision a minute to one an hour, while this page is open, with what you give it, within your limits. The money can be lost.'),
+  carte(['#titre', '.hero'], 'A trading agent', 'It buys a stock for you, holds it and sells at your limits, at the pace you set: while this page is open, or 24/7 from your own vault where it is offered. The money can be lost.'),
   carte(['#picker', '#hwPerimetre'], 'Pick a stock or a block', 'A stock agent trades only that stock. A block’s agent trades with the block’s brain: the stocks and blocks the Market can buy. A block’s control panel opens its agent here with its Autonomy button.'),
-  carte(['#etape2', '#hwWallet'], 'Its own wallet', 'The agent gets a wallet of its own, made in this browser. Nothing is in it until you fund it.'),
-  carte(['#etape3', '#hwLimites'], 'Fund it, set its limits', 'Your wallet signs one funding transaction. After it the agent signs its own trades, never beyond your limits: per trade, per day, 24 h volume, a maximum round-trip cost, and a stop at the loss you set. You also set its pace here.'),
-  carte(['#start', '#hwDecision'], 'Start', 'Start lets it trade alone: its brain decides at the pace you set while this page is open. How it works says what it trades and when it sells.'),
-  carte(['#etape4', '#hwStop'], 'Stop and Withdraw', 'Stop halts it at once. Withdraw sends everything it holds back to the wallet that funded it.'),
-  carte(['#export', '#hwRisque'], 'Keep a copy of its key', 'Its key lives only in this browser: clearing this site’s data erases it. Show its key lets you keep a copy. Keep it secret: anyone who sees it can take what the wallet holds.'),
+  carte(['#etapes', '#hwWallet'], 'Four steps', 'Connect your wallet, choose an amount, set your limits, then review and start: one card at a time.'),
+  carte(['#etape3', '#hwLimites'], 'Your limits', 'Three numbers: sell if it drops, take profit at, and stop everything at a loss. Per trade, per day, 24 h volume, a maximum round-trip cost and the pace are under Advanced. It never goes beyond your limits.'),
+  carte(['#start', '#hwDecision'], 'Start', 'The last step says what it will do, with your numbers. Tick the risk box and press Start: your wallet approves each step.'),
+  carte(['#tableau', '#hwStop'], 'Your agent', 'Once it runs: its value, its result, the price with the two sell lines and its last decisions. Stop (or Pause) and Withdraw all are always here.'),
+  carte(['#export', '#hwRisque'], 'Keep a copy of its key', 'Its key lives only in this browser: clearing this site’s data erases it. Show its key, under More, lets you keep a copy. Keep it secret: anyone who sees it can take what the wallet holds.'),
   carte(['#log', '#hwJournal'], 'Its decisions', 'Each decision is kept here with why, and shown again when you come back. Once funded, the agent is listed on the public Autonomous dashboard, unless you untick it.'),
 ]);
 export const CLE_TOUR_AGENT = CLE_TOUR_VU + '.agent';

@@ -651,8 +651,8 @@ export const COPY = Object.freeze({
   /* an existing vault keeps ITS limits (read on chain) until its owner saves others: both are said, never one for the other */
   vaultLimits: 'Your vault’s limits now: {now}.',
   vaultLimitsDiffer: ' The limits above are different ({panel}): your vault keeps its own until you press Save limits, under More actions.',
-  autoHint: 'Start trading creates it, deposits your budget and starts it: your wallet signs each step.',
-  autoNote: 'Start trading: your wallet signs the creation, the USDC approval, the deposit and the start, one after the other. Each step is checked before the next; if one is refused, nothing more is sent.',
+  autoHint: 'Start creates it, deposits your amount and starts it: your wallet signs each step.',
+  autoNote: 'Start: your wallet signs the creation, the USDC approval, the deposit and the start, one after the other. Each step is checked before the next; if one is refused, nothing more is sent.',
   /* SPEC P7 / REVIEW7 R7-1: a pace under one trade an hour is the owner's explicit choice — the pace field itself — and it is said back */
   fastSaid: 'You chose a pace faster than one trade an hour (“One decision every”, above). Set 60 minutes there for one trade an hour at most.',
   /* the ONE risk box of the page, in 24/7 mode (SPEC 11.1) */
@@ -668,7 +668,7 @@ export const COPY = Object.freeze({
   /* 2026-11-23 (Phil): 24/7 is Buy and hold only; the sell rules the owner's wallet signed, read back from the server */
   holdRules: 'Running 24/7 with Buy and hold: it buys your budget once, then sells everything at -{loss} % (your sell-loss){gain} from the price it paid, and does not buy again until you press Start. Signed by your wallet on {when}.',
   holdGain: ' or +{gain} % (your take-profit)',
-  holdUnsigned: 'Your wallet has not signed sell rules for this vault yet. Until it does, our server keeps the earlier rule for it (it trades on price moves). Press Start trading or Save sell rules: your wallet signs a message, no transaction, no fee.',
+  holdUnsigned: 'Your wallet has not signed sell rules for this vault yet. Until it does, our server keeps the earlier rule for it (it trades on price moves). Press Start or Save sell rules: your wallet signs a message, no transaction, no fee.',
   holdUnread: 'The sell rules saved for this vault could not be read right now.',
   holdSign: 'Your wallet signs a message with these sell rules (no transaction, no fee). Our server sells only through your vault, within its limits.',
   holdDefaults: 'Starting values, not proven to win: change them to fit you.',

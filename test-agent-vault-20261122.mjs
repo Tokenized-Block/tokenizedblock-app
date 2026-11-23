@@ -393,17 +393,21 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
   { const m = textes.replace(/\/\*[\s\S]*?\*\//g, '').match(/.{0,40}\breal\b.{0,20}/gi); if (m) console.log('      "real" found: ' + JSON.stringify(m)); }
   const carte = html.slice(html.indexOf('id="vault"'), html.indexOf('Its decisions')).replace(/<[^>]*>/g, ' ');
   t('(7) never "real" (nor "real money") in the copy, the card or the page\'s strings; never "keeper" in the copy or the card', !/\breal\b/i.test(textes.replace(/\/\*[\s\S]*?\*\//g, '')) && !/keeper/i.test(JSON.stringify(V.COPY) + carte));
-  /* 2026-11-22 — ONE PANEL: the vault has no grid of its own. Its texts live in the 24/7 area of the panel (#vault, shown in that mode):
-   *   IN VIEW there — the loss sentence, the P7 pace sentence, why a limit is refused, the price alert and the restart warning (each
-   *   shown when it applies), the owner-only sentence; FOLDED there (#vNotes) — the limits line, the pace rule, the three "does not
-   *   cover" lines; under "More actions", next to the buttons they are about — the Deposit sentence (ratchet) and the withdraw note. */
-  const zone = html.slice(html.indexOf('<div id="vault" hidden>'), html.indexOf('<div class="zone" id="etape4">')), iNotes = zone.indexOf('<details id="vNotes">');
-  const enVue = zone.slice(0, iNotes), plie = zone.slice(iNotes, zone.indexOf('</details>', iNotes));
-  t('(7) one panel: the loss sentence, the pace sentence, the refusal, the price alert, the restart warning and the owner-only sentence are IN VIEW in the 24/7 area (not inside a fold)',
-    iNotes > 0 && !/<details/.test(enVue) && ['vPerte', 'vCadence', 'vRapideDit', 'vDepuis', 'vCadencePourquoi', 'vAlerte', 'vRestart', 'vProprio', 'vLimitesVault', 'vStartPourquoi'].every((id) => enVue.includes('id="' + id + '"'))
-    && /<p class="note danger"><b id="vPerte"><\/b><\/p>/.test(enVue) && enVue.indexOf('id="vPerte"') < enVue.indexOf('id="vCadence"') && /say\('vPerte', COPY\.loss\)/.test(pg));
-  t('(7) one panel: the limits line, the pace rule and the three "does not cover" lines are folded IN the 24/7 area, still filled from COPY (nothing a review required is gone from the page)',
-    ['vLimites', 'vCadenceDefaut', 'vNonCouvert'].every((id) => plie.includes('id="' + id + '"')) && /say\('vLimites', COPY\.limits\)/.test(pg) && /say\('vCadenceDefaut', COPY\.cadenceDefault\)/.test(pg) && /for \(const l of COPY\.notCovered\)/.test(pg)
+  /* 2026-11-23 (Phil, mission UX #5): the vault's sentences, placed where they are needed. IN VIEW in the last step (Review & start, before
+   *   the ONE Start) — the loss sentence (SPEC 11.1), the restart warning (P5), why a limit or a Start is refused; IN VIEW on the dashboard
+   *   — the price alert; FOLDED under "Details", word for word — the intro, the server line, the P7 pace sentence, the owner-only sentence,
+   *   the limits line, the pace rule, the three "does not cover" lines; under "More", next to the buttons they are about — the Deposit
+   *   sentence (ratchet) and the withdraw note. Every one is still filled from COPY. */
+  const sect = (a) => html.slice(html.indexOf(a), html.indexOf('</section>', html.indexOf(a)));
+  const revue = html.slice(html.indexOf('<div class="etape" id="etape4"'), html.indexOf('</section>', html.indexOf('<div class="etape" id="etape4"')));
+  const tableauH = sect('<section class="carte" id="tableau"');
+  const details = html.slice(html.indexOf('<details class="carte" id="details">'), html.indexOf('<details class="carte" id="commentCaMarche">'));
+  t('(7) the loss sentence, the restart warning and why a limit or a Start is refused are IN VIEW in the last step, before the ONE Start; the price alert is IN VIEW on the dashboard (none inside a fold)',
+    !/<details/.test(revue) && ['vPerte', 'vRestart', 'vCadencePourquoi', 'vStartPourquoi'].every((id) => revue.includes('id="' + id + '"') && revue.indexOf('id="' + id + '"') < revue.indexOf('id="start"'))
+    && /<p class="note danger"><b id="vPerte"><\/b><\/p>/.test(revue) && tableauH.includes('id="vAlerte"') && tableauH.indexOf('id="vAlerte"') < tableauH.indexOf('<details') && /say\('vPerte', COPY\.loss\)/.test(pg));
+  t('(7) under "Details": the intro, the server line, the pace sentence, the owner-only sentence, the limits line, the pace rule and the three "does not cover" lines, still filled from COPY (nothing a review required is gone from the page)',
+    ['vIntro', 'vServeur', 'vCadence', 'vRapideDit', 'vDepuis', 'vProprio', 'vLimitesVault', 'vLimites', 'vCadenceDefaut', 'vNonCouvert'].every((id) => details.includes('id="' + id + '"')) && /<summary>Details<\/summary>/.test(details)
+    && /say\('vLimites', COPY\.limits\)/.test(pg) && /say\('vCadenceDefaut', COPY\.cadenceDefault\)/.test(pg) && /for \(const l of COPY\.notCovered\)/.test(pg)
     && /say\('vProprio', COPY\.ownerOnly\)/.test(pg) && /say\('vRestart', COPY\.restart \+/.test(pg) && /COPY\.priceAlert\.replace/.test(pg) && /say\('vCadence', cad\.p7 \? cadenceSentence\(cad\.p7\) : ''\)/.test(pg)
     && ['vIntro', 'vServeur', 'vPerte', 'vLimites', 'vProprio', 'vRatchet', 'vRetraitNote', 'vCadenceDefaut', 'vNonCouvert', 'vCadence', 'vCadencePourquoi', 'vAlerte', 'vRestart', 'vStartPourquoi', 'vDepuis', 'vEtat', 'vSession'].every((id) => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length === 1));
   /* the stop-loss and the pace come from the page's ONE grid (agent-vault.js capsFromPanel, pure) */
@@ -710,6 +714,21 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
     const sx = P.signes.length === 1 ? V.parseStrategyMessage(new TextDecoder().decode(Uint8Array.from(P.signes[0][0].slice(2).match(/../g).map((h) => parseInt(h, 16))))) : null;
     t('(11b) the owner\'s wallet signs the sell rules ONCE, right before start (sign, post, then start): the vault, Buy and hold, the panel\'s 8 % / 9 %, signed by the owner\'s account',
       !!sx && sx.vault === VU && sx.strategy === 'hold' && sx.sellLossPct === 8 && sx.takeProfitPct === 9 && P.signes[0][1] === USER && P.ordre.slice(-3).join(',') === 'sign,post,' + V.SEL.start, P.ordre.join(','));
+    /* 2026-11-23 (mission UX #5): the review sentence the owner reads before Start is computed from the SAME caps the wallet is asked to
+     *   sign (agent-ux.js capsDesChamps = agent-vault.js capsFromPanel): its numbers are the create() words, the approval, the deposit and
+     *   the signed sell rules — never a second copy of the limits */
+    {
+      const U = await import('./agent-ux.js');
+      const f = Object.fromEntries(['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'vcSlip', 'vcInverse', 'sellLoss', 'gain'].map((k) => [k, P.$(k).value]));
+      const cx = U.capsDesChamps(f), r = U.recapPhrase({ sym: 'STOCK', caps: cx.caps, deposit: cx.deposit, sellLoss: f.sellLoss, gain: f.gain, mode: 'vault' });
+      const wds = e[0] ? e[0].data.slice(10 + 128) : '', c = [0, 1, 2, 3, 4, 5, 6].map((k) => (wds.length >= 64 * 7 ? BigInt('0x' + wds.slice(64 * k, 64 * (k + 1))) : -1n));
+      const dep = r ? BigInt(Math.round(r.nombres.budget * 1e6)) : -1n;
+      t('(11b) UX #5: the review sentence says the caps SENT to the wallet: its chunk is create()\'s perTrade, its stop is create()\'s stopLossBps, its amount is the USDC approved and deposited, its -% / +% are the sell rules signed',
+        !!r && BigInt(Math.round(r.nombres.part * 1e6)) === c[0] && BigInt(Math.round(r.nombres.stop * 100)) === c[3] && e[1].data === V.calldata.approve(VU, dep) && e[2].data === V.calldata.deposit(dep)
+          && !!sx && sx.sellLossPct === r.nombres.sellLoss && sx.takeProfitPct === r.nombres.gain
+          && r.texte.startsWith('Buys $' + r.nombres.budget + ' of STOCK in chunks of $' + r.nombres.part + ', holds, sells at -' + r.nombres.sellLoss + ' % or +' + r.nombres.gain + ' %, stops at -' + r.nombres.stop + ' %.'),
+        r ? r.texte + ' | words ' + c.join(',') : 'no sentence');
+    }
     P.fin();
     /* stops at the deposit: the owner's wallet holds less USDC than the budget */
     const P2 = await page(aucun, { champs: { loss: 11 }, risque: true, surEnvoi: suite({ ...vide(), ownerUsdc: '0x' + w(3e6) }, vide()) });

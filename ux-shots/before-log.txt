@@ -1,0 +1,6 @@
+text 375-0-start: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-1-connected: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text 375-5-dashboard: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-0-start: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-1-connected: banned=[] feeWallet=0 feesForDev=false widthOver375=false
+text desktop-5-dashboard: banned=[] feeWallet=0 feesForDev=false widthOver375=false

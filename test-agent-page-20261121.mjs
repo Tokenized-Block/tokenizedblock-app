@@ -216,10 +216,10 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   const lW = js.split('\n').filter((x) => /#withdraw/.test(x) && !/^\s*\/\*/.test(x));
   t('#withdraw: the Stop / Withdraw buttons come into view and take the focus — nothing is clicked for the user', lW.length === 1 && /scrollIntoView/.test(lW[0]) && /\.focus\(\)/.test(lW[0]) && !/\.click\(|retirer\(|arreter\(|dispatchEvent/.test(lW[0]) && !/\.click\(\)/.test(js));
   /* the page */
-  t('agent.html: the link "Autonomous dashboard", the listing switch (on by default) and its sentence; the placeholder says the log is kept',
+  t('agent.html: the link "Autonomous dashboard", the listing switch (on by default) and its sentence; the placeholder says the log is kept (2026-11-23, UX #5: shorter, under More)',
     /<a class="retour" href="\/autonomous-dashboard\.html">Autonomous dashboard<\/a>/.test(html) && /<input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard<\/span>/.test(html)
-    && html.replace(/<[^>]+>/g, '').includes('Once funded, this agent is listed on the public Autonomous dashboard: its wallet address, what it trades, its decisions and its trades. It shows there as trading while this page is open, and as away once it is closed. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.')
-    && /<div id="log"><div id="logVide">Its decisions show here, at the pace you set, with why\. They are kept in this browser\.<\/div><\/div>/.test(html));
+    && html.replace(/<[^>]+>/g, '').includes('Once funded, this agent is listed on the public Autonomous dashboard: its wallet address, what it trades, its decisions and its trades. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.')
+    && /<div id="log" class="cinq"><div id="logVide">Its decisions show here, with why\. They are kept in this browser\.<\/div><\/div>/.test(html));
   t('the listing switch is saved with the wallet record (relire / sauver) and read back on load', /\$\('publicToggle'\)\.checked = !\(st\.s && st\.s\.public === false\);/.test(js) && /relire\(\); st\.s\.public = \$\('publicToggle'\)\.checked; sauver\(\);/.test(js));
   t('no internal word on the page: no "heartbeat", "registry", "keeper", "V3" in what the visitor reads', !/heartbeat|registry|keeper|\bV3\b/i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<style>[\s\S]*?<\/style>/, '')) && !/'[^'\n]*(heartbeat|registry)[^'\n]*'/i.test(js.split('\n').filter((x) => !/import\(|^\s*(\/\*|\*)/.test(x)).join('\n')));
   t('the two new modules the page loads are served (agents-local.js, agent-heartbeat.js)', ["'agents-local.js'", "'agent-heartbeat.js'"].every((x) => srv.includes(x)));
@@ -382,13 +382,16 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   t('(b) the old sentences are gone ("Trades in a perimeter", "the buyable liquid tokenized stocks", "Half of every gain becomes TBLOCK", "the same as its public ghost mode")', !/Trades in a perimeter|the buyable liquid tokenized stocks|Half of every gain becomes TBLOCK|the same as its public ghost mode/.test(html));
   /* the subtitles: the page's default and the two the module writes */
   const sous = (/<p class="sous" id="sousTitre">([^<]*)<\/p>/.exec(html) || [])[1];
-  t('(b) the subtitle (no stock or block yet) says: its own wallet, the pace the owner sets (a minute to an hour) while the page is open, your limits, Stop, Withdraw', sous === 'An agent trades for you from its own wallet: at the pace you set, from one decision a minute to one an hour, while this page is open, with what you give it, within your limits. Stop it any time; Withdraw brings everything back to your wallet.', sous);
+  t('(b) the subtitle (no stock or block yet) says, short (UX #5): it buys, holds, sells at your limits; stop and withdraw at any time', sous === 'It buys this stock for you, holds it, and sells at your limits. You can stop and withdraw at any time.', sous);
   /* 2026-11-23: each subtitle has two sentences — Buy and hold (first) and Active (second, the sentence of before) */
   const sousDeux = [...js.matchAll(/sousTitreDe = \(cadence\) => \(strategieCourante\(\) === 'hold'\n\s*\? ([^\n]*)\n\s*: ([^\n]*)\);/g)];
   const dits = sousDeux.map((x) => x[2]), ditsGarde = sousDeux.map((x) => x[1]);
-  t('(b) on Buy and hold, both subtitles say: bought in parts within the limits, then held, the CHOSEN pace while the page is open, sold only at the loss limit or the take-profit — and no TBLOCK rule',
-    ditsGarde.length === 2 && ditsGarde.every((x) => /\(' \+ cadence \+ ' while this page is open\)\. It sells at your sell-loss or your take-profit, then does not buy again until you press Start\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x) && !/TBLOCK|brain/.test(x))
-    && /^'It buys ' \+ nom \+ ' for you with what you give it, in parts within your limits, then holds it \(/.test(ditsGarde[0]) && /^nom \+ '’s agent buys the stocks you tick — none ticked, the cheapest to trade — with what you give it, in equal parts within your limits, then holds them \(/.test(ditsGarde[1]), ditsGarde.join(' || '));
+  t('(b) on Buy and hold, both subtitles say, short (UX #5): bought, held, sold at the limits, the CHOSEN pace while the page is open, stop and withdraw — and no TBLOCK rule',
+    /* 2026-11-23: the stock agent's subtitle says "24/7, even when this page is closed" when its 24/7 vault runs it (MODE === 'vault'), the
+     *   chosen pace while the page is open otherwise; the block agent (no vault) always the page-open pace */
+    ditsGarde.length === 2 && ditsGarde.every((x) => x.includes("cadence + ' while this page is open") && x.endsWith("You can stop and withdraw at any time.'") && !/TBLOCK|brain/.test(x))
+    && ditsGarde[0].includes("(MODE === 'vault' ? '24/7, even when this page is closed' : cadence + ' while this page is open')")
+    && /^'It buys ' \+ nom \+ ' for you, holds it, and sells at your limits \(/.test(ditsGarde[0]) && /^nom \+ '’s agent buys up to 5 stocks for you, holds them, and sells at your limits \(/.test(ditsGarde[1]), ditsGarde.join(' || '));
   t('(b) the stock agent\'s and the block agent\'s subtitles say the CHOSEN pace (painted from the saved one) and the realised-gain rule; neither names a pace without the open page',
     dits.length === 2 && dits.every((x) => /' \+ cadence \+ ' while this page is open, with what you give it, within your limits\. Half of each gain it realises buys TBLOCK\. Stop it any time; Withdraw brings everything back to your wallet\.'$/.test(x))
     && /^'Its own brain buys and sells ' \+ nom \+ ' for you: /.test(dits[0]) && /^nom \+ '’s brain trades the stocks and blocks the Market can buy: /.test(dits[1])
@@ -574,21 +577,30 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   const vu = html.replace(/<!--[\s\S]*?-->/g, '');
   const n = (re) => (vu.match(re) || []).length;
   const pos = (s) => vu.indexOf(s);
-  const ordre = ['<div class="carte" id="panneau">', '<h2>Trade automatically</h2>', 'id="connect"', 'id="budget"', 'id="cap"', 'id="day"', 'id="vol"', 'id="loss"', 'id="pace"', 'id="cost"', 'id="vReglages"',
-    'id="modeNote"', 'id="vault"', 'id="risk"', 'id="start"', 'id="state"', 'id="stop"', 'id="withdraw"', 'id="vPause"', 'id="vRetirerTout"', 'id="plus"', 'id="export"',
-    '<h2>Its decisions</h2>', 'id="commentCaMarche"', 'id="faits"', '</main>'].map(pos);
-  t('(h1) ONE card "Trade automatically", in the order: connect, the limits, where it runs, the risk box, Start trading, the status, Stop / Withdraw, More actions; then Its decisions, then How it works',
+  /* 2026-11-23 (Phil, mission UX #5: "a real redesign, not one more block"): the header, then the dashboard (Pause / Stop and Withdraw
+   *   all in view), then the 4 steps one card at a time (Connect, Amount, Your limits with only THREE limits shown, Review & start with
+   *   the ONE risk box and the ONE Start), then Details (the 24/7 vault's own sentences), then How it works */
+  const ordre = ['<header class="hero"', 'id="pill"', '<section class="carte" id="tableau"', 'id="stop"', 'id="withdraw"', 'id="vPause"', 'id="vRetirerTout"', 'id="log"', '<details id="plus">', 'id="export"',
+    '<section class="carte" id="panneau"', 'id="etapes"', 'id="etape1"', 'id="connect"', 'id="liveState"', 'id="etapeMontant"', 'id="budget"', 'id="etape3"', 'id="sellLoss"', 'id="gain"', 'id="loss"', '<details id="avance">',
+    'id="cap"', 'id="day"', 'id="vol"', 'id="pace"', 'id="cost"', 'id="vReglages"', 'id="etape4"', 'id="recap"', 'id="risk"', 'id="start"', 'id="state"',
+    '<details class="carte" id="details">', 'id="vault"', 'id="commentCaMarche"', 'id="faits"', '</main>'].map(pos);
+  t('(h1) the page reads top to bottom: header and status, the dashboard (Stop / Withdraw in it, More folded), the 4 steps (Connect, Amount, Your limits, Advanced, Review & start), Details, How it works',
     ordre.every((v, i) => v > 0 && (i === 0 || v > ordre[i - 1])), JSON.stringify(ordre));
-  t('(h1) ONE grid of limits: each of the seven fields exists once, and the 24/7 vault has no grid of its own (only its two settings, folded under "Advanced (24/7 vault)", hidden outside that mode)',
-    ['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'cost'].every((id) => n(new RegExp('id="' + id + '"', 'g')) === 1) && !/id="(vcTrade|vcVol|vcJour|vcPerte|vcCooldown|vcRapide|vMontant)"/.test(vu)
-    && /<details id="vReglages" hidden>\s*<summary>Advanced \(24\/7 vault\)<\/summary>/.test(vu) && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="300"/.test(vu)
-    && n(/<input type="number"/g) === 11 /* 2026-11-23: + Buy and hold's two sell orders: the sell-loss (8 %) and the take-profit (9 %, can be emptied) */
-    && /<input type="number" id="sellLoss" min="0\.5" max="9\.5" step="0\.5" value="8">/.test(vu) && /<input type="number" id="gain" min="1" max="9\.5" step="0\.5" value="9" placeholder="none">/.test(vu));
-  t('(h1) ONE risk box and ONE primary button ("Start trading"); no second screen: no step numbers, no "Create its wallet", no "Set it up", no vault risk box',
+  const lim = vu.slice(pos('id="etape3"'), pos('<details id="avance">'));
+  t('(h1) ONE grid of limits: each field exists once; only THREE limits outside Advanced (sell if it drops, take profit, stop); the 24/7 vault\'s two settings are inside Advanced, hidden outside that mode',
+    ['budget', 'cap', 'day', 'vol', 'loss', 'pace', 'cost', 'sellLoss', 'gain'].every((id) => n(new RegExp('id="' + id + '"', 'g')) === 1) && !/id="(vcTrade|vcVol|vcJour|vcPerte|vcCooldown|vcRapide|vMontant)"/.test(vu)
+    && (lim.match(/<input type="number"/g) || []).length === 3 && /id="sellLoss"/.test(lim) && /id="gain"/.test(lim) && /id="loss"/.test(lim)
+    && /<div class="limites" id="vReglages" hidden>/.test(vu) && pos('id="vReglages"') > pos('<details id="avance">') && pos('id="vReglages"') < vu.indexOf('</details>', pos('<details id="avance">'))
+    && n(/<input type="number" id="vc\w+"/g) === 2 && /id="vcSlip"/.test(vu) && /id="vcInverse" min="60" max="604800" step="1" value="300"/.test(vu)
+    && n(/<input type="number"/g) === 11
+    && /<input type="number" id="sellLoss" min="1" max="9\.5" step="0\.5" value="8"/.test(vu) && /<input type="number" id="gain" min="1" max="9\.5" step="0\.5" value="9" placeholder="none"/.test(vu)
+    && /<input type="number" id="loss" min="4" max="20" step="1" value="11"/.test(vu));
+  t('(h1) ONE risk box and ONE Start button, in the last step; the steps are numbered 1 to 4 (Connect, Amount, Your limits, Review & start); no "Create its wallet", no "Set it up", no vault risk box',
     n(/<input type="checkbox"/g) === 3 /* the risk box, "Show on the Autonomous dashboard", and (2026-11-23) the Chainlink-gap opt-in, hidden while SHADOW_ONLY is true (test-agent-bloc-v2 (G)) */
     && /<div id="gapZone" hidden>\s*<label class="case"><input type="checkbox" id="gapRule">/.test(vu) && /<input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser\.<\/span>/.test(vu)
-    && n(/class="prim"/g) === 1 && /<button type="button" class="prim" id="start">Start trading<\/button>/.test(vu)
-    && !/id="(create|vAuto|vRisque|vTitre)"|class="num"|Set it up|Create its wallet/.test(vu) && n(/<div class="carte"/g) === 3 /* the picker, the panel, Its decisions */);
+    && n(/id="start"/g) === 1 && /<button type="button" class="prim" id="start">Start<\/button>/.test(vu) && pos('id="risk"') > pos('id="etape4"') && pos('id="start"') > pos('id="etape4"')
+    && /<li data-etape="1" aria-current="step"><b>1<\/b>Connect<\/li>\s*<li data-etape="2"><b>2<\/b>Amount<\/li>\s*<li data-etape="3"><b>3<\/b>Your limits<\/li>\s*<li data-etape="4"><b>4<\/b>Review &amp; start<\/li>/.test(vu)
+    && !/id="(create|vAuto|vRisque|vTitre)"|Set it up|Create its wallet/.test(vu) && n(/<section class="carte"/g) === 3 /* the picker, the dashboard, the steps */);
   /* 2026-11-23 (owner: "remove the 'Where it runs' choice — people want 24/7 by default"): no radio for where it runs, ONE sentence; the
    *   only radios left are the two ways to trade. The behaviour (vault when mounted, else this browser) is RUN in test-agent-vault. */
   t('(h1) where it runs: NO choice (no mode radio), one sentence that never claims 24/7 by default; the 24/7 area is hidden by default',
@@ -596,14 +608,16 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     && js.includes("say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base.'") && js.includes("'This agent trades while this page is open' + (admis.length ? '; 24/7 is available for: ' + admis.join(', ') + '.' : '.'));")
     && /function choisirMode\(\) \{\n  MODE = VAULT \? 'vault' : 'browser';/.test(js) && !/modeNav|modeVault|modeChoix|lireMode/.test(js));
   const plus = vu.slice(pos('<details id="plus">'), vu.indexOf('</details>', pos('<details id="plus">')));
-  t('(h1) Stop / Pause and Withdraw all are OUTSIDE "More actions" (in view when there is something to stop or withdraw); the secondary actions are folded inside it',
+  const tab = vu.slice(pos('<section class="carte" id="tableau"'), vu.indexOf('</section>', pos('<section class="carte" id="tableau"')));
+  t('(h1) Stop / Pause and Withdraw all are OUTSIDE "More" and IN the dashboard (in view when there is something to stop or withdraw); the secondary actions are folded inside More',
     ['fund', 'export', 'vCreer', 'vDeposer', 'vLimitesSauver', 'vStart', 'vRetirerUsdc', 'vRetirerStock'].every((id) => plus.includes('id="' + id + '"'))
-    && ['stop', 'withdraw', 'vPause', 'vRetirerTout', 'start', 'risk'].every((id) => !plus.includes('id="' + id + '"')) && /<summary>More actions<\/summary>/.test(plus) && !/<details id="plus" open/.test(vu)
+    && ['stop', 'withdraw', 'vPause', 'vRetirerTout', 'start', 'risk'].every((id) => !plus.includes('id="' + id + '"')) && ['stop', 'withdraw', 'vPause', 'vRetirerTout'].every((id) => tab.includes('id="' + id + '"'))
+    && /<summary>More<\/summary>/.test(plus) && !/<details id="plus" open/.test(vu)
     && /\$\('actionsNav'\)\.hidden = !s; \$\('actionsVault'\)\.hidden = !\(ve && ve\.existe\);/.test(js));
-  t('(h1) "How it works" is folded, after "Its decisions", and opened on the picker (where the guide tour lights its tiles)',
-    /<details class="carte" id="commentCaMarche">\s*<summary>How it works<\/summary>/.test(vu) && !/<h2>How it works<\/h2>/.test(vu) && pos('id="hwRisque"') > pos('id="log"') && vu.indexOf('</details>', pos('id="hwRisque"')) > 0 && vu.indexOf('</details>', pos('id="hwRisque"')) < pos('</main>')
-    && /for \(const id of \['stats', 'panneau'\]\) \$\(id\)\.hidden = true;\n\s*\$\('commentCaMarche'\)\.open = true;/.test(js));
-  t('(h1) Connect shows only while no wallet is connected; the risk sentence and the note under Start trading are the chosen mode\'s',
+  t('(h1) "How it works" is folded, after Details, and opened on the picker (where the guide tour lights its tiles)',
+    /<details class="carte" id="commentCaMarche">\s*<summary>How it works<\/summary>/.test(vu) && !/<h2>How it works<\/h2>/.test(vu) && pos('id="hwRisque"') > pos('id="details"') && vu.indexOf('</details>', pos('id="hwRisque"')) > 0 && vu.indexOf('</details>', pos('id="hwRisque"')) < pos('</main>')
+    && /for \(const id of \['stats', 'panneau', 'tableau'\]\) \$\(id\)\.hidden = true;\n\s*\$\('commentCaMarche'\)\.open = true;/.test(js));
+  t('(h1) Connect shows only while no wallet is connected; the risk sentence and the note under Start are the chosen mode\'s',
     /\$\('connect'\)\.hidden = !!st\.account;/.test(js) && /say\('riskTxt', coffre \? VAULT\.textes\.risque : RISQUE_NAVIGATEUR\);/.test(js) && /say\('startNote', coffre \? VAULT\.textes\.note : NOTE_NAVIGATEUR\);/.test(js)
     && js.includes("const RISQUE_NAVIGATEUR = 'I understand: it trades with my money, which can be lost, the key lives only in this browser.';") && vu.includes('<p class="note" id="startNote">' + (/const NOTE_NAVIGATEUR = '([^']*)';/.exec(js) || [])[1] + '</p>'));
 

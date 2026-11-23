@@ -5,96 +5,146 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Trading agent</title>
+<!-- 2026-11-23 (Phil, mission UX #5: "users and I are lost"): ONE experience. A header (the stock, its price, ONE status pill), then a
+     4-step flow, one card at a time (1 Connect, 2 Amount, 3 Your limits, 4 Review & start), then — once there is something to stop or
+     to withdraw — the dashboard (value, result, position, a small chart with the two sell lines, the last 5 decisions, Pause / Stop and
+     Withdraw all always in view). Every id the logic and the tests rely on is kept; agent-ux.js drives the steps, the chips, the
+     steppers, the review sentence and the chart (text and numbers only, never HTML from a server). Security is unchanged: the same
+     checks run before each signature (agent-page.js, agent-vault-page.js). -->
 <style>
-:root{--fond:#050d13;--carte:#0b1820;--carte2:#0f2230;--ligne:#18323f;--texte:#e8f4f7;--doux:#93b1bd;--accent:#5eead4;--accent2:#a78bfa;--ok:#4ade80;--danger:#fca5a5;--ombre:0 18px 50px rgb(0 0 0 / .45)}
+:root{--fond:#050d13;--carte:#0b1820;--carte2:#0f2230;--ligne:#18323f;--texte:#e8f4f7;--doux:#93b1bd;--accent:#5eead4;--ok:#4ade80;--danger:#fca5a5;--ombre:0 18px 50px rgb(0 0 0 / .45);
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--r:18px;--rs:12px;--tap:44px}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;min-height:100vh;color:var(--texte);font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-  background:radial-gradient(1200px 600px at 15% -10%,rgb(94 234 212 / .10),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgb(167 139 250 / .12),transparent 60%),var(--fond)}
-main{max-width:860px;margin:0 auto;padding:18px 16px 70px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:var(--texte);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;
+  background:radial-gradient(1200px 600px at 15% -10%,rgb(94 234 212 / .10),transparent 60%),var(--fond)}
+main{max-width:720px;margin:0 auto;padding:var(--s4) var(--s4) 72px}
 a{color:var(--accent);text-decoration:none}
-.retour{font-size:13px;color:var(--doux)}
-.retour + .retour{margin-left:14px;color:var(--accent)}
-#guideAncre{margin-left:14px}
-#guideAncre button{margin:0;padding:5px 12px!important;font-size:12px}
-.pasMaintenant{flex:1 1 100%;margin:4px 0 0}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.etape h2:focus{outline:none} /* the step's title takes the focus on Next (screen readers read it); no ring on a title */
+.haut{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4);font-size:13px}
+.retour{color:var(--doux);min-height:var(--tap);display:inline-flex;align-items:center}
+#guideAncre button{margin:0;min-height:36px;padding:4px 12px!important;font-size:12px}
+.pasMaintenant{flex:1 1 100%;margin:var(--s1) 0 0}
 .pasMaintenant summary{cursor:pointer}
 .pasMaintenant p{margin:6px 0 0}
-.hero{display:flex;gap:18px;align-items:center;margin:14px 0 16px;padding:18px;border-radius:22px;background:linear-gradient(135deg,rgb(94 234 212 / .10),rgb(167 139 250 / .10));border:1px solid var(--ligne);box-shadow:var(--ombre)}
-.face{width:84px;height:92px;flex:0 0 auto;border-radius:20px;background:var(--carte2);border:1px solid var(--ligne);display:grid;place-items:center;overflow:hidden}
+/* ── header: the stock, its price, ONE status ── */
+.hero{display:flex;gap:var(--s4);align-items:center;margin:var(--s2) 0 var(--s4);padding:var(--s4);border-radius:var(--r);background:linear-gradient(135deg,rgb(94 234 212 / .10),rgb(94 234 212 / .02));border:1px solid var(--ligne);box-shadow:var(--ombre)}
+.face{width:64px;height:64px;flex:0 0 auto;border-radius:16px;background:var(--carte2);border:1px solid var(--ligne);display:grid;place-items:center;overflow:hidden}
 .face img{width:100%;height:100%;object-fit:contain}
-.face span{font-size:34px}
+.face span{font-size:28px}
 .heroTexte{flex:1 1 auto;min-width:0}
-h1{font-size:1.45rem;margin:0;line-height:1.2}
-.sous{color:var(--doux);margin:4px 0 0}
-.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 11px;border-radius:999px;border:1px solid var(--ligne);background:var(--carte);margin-top:10px}
+h1{font-size:1.35rem;margin:0;line-height:1.2;overflow-wrap:anywhere}
+.prixLigne{display:flex;align-items:baseline;gap:var(--s2);margin-top:var(--s1)}
+#prixLive{font-size:1.25rem;font-variant-numeric:tabular-nums}
+#prixVar{font-size:13px;color:var(--doux)}
+.sous{color:var(--doux);margin:var(--s1) 0 0;font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 11px;border-radius:999px;border:1px solid var(--ligne);background:var(--carte);margin-top:var(--s2)}
 .pill i{width:8px;height:8px;border-radius:50%;background:var(--doux)}
-.pill.on{border-color:rgb(74 222 128 / .5);color:var(--ok)} .pill.on i{background:var(--ok);box-shadow:0 0 0 0 rgb(74 222 128 / .6);animation:pouls 1.6s infinite}
+.pill.on{border-color:rgb(74 222 128 / .5);color:var(--ok)} .pill.on i{background:var(--ok);animation:pouls 1.6s infinite}
 @keyframes pouls{0%{box-shadow:0 0 0 0 rgb(74 222 128 / .55)}70%{box-shadow:0 0 0 9px rgb(74 222 128 / 0)}100%{box-shadow:0 0 0 0 rgb(74 222 128 / 0)}}
 @media (prefers-reduced-motion:reduce){.pill.on i{animation:none}}
-.adrAgent{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--carte);border:1px solid var(--ligne);font-size:13px}
-.adrAgent small{color:var(--doux);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
-.adrAgent code{font-size:12.5px;word-break:break-all;color:var(--texte)}
-.adrAgent #adrSoldes{color:var(--doux)}
-button.mini{padding:4px 10px;font-size:12px;margin:0;border-radius:8px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
-.stat{background:var(--carte);border:1px solid var(--ligne);border-radius:16px;padding:12px 14px}
-.stat small{display:block;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-.stat b{display:block;font-size:1.15rem;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.carte{background:var(--carte);border:1px solid var(--ligne);border-radius:20px;padding:16px 18px;margin:0 0 12px}
-.carte h2{display:flex;align-items:center;gap:10px;font-size:1rem;margin:0 0 10px}
-.num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;background:var(--carte2);border:1px solid var(--ligne);color:var(--doux)}
-.carte.fait .num{background:var(--ok);color:#052e16;border-color:transparent}
-.carte.fait .num::after{content:'✓'} .carte.fait .num span{display:none}
-.note{color:var(--doux);font-size:13px;margin:8px 0 0}
+.adrAgent{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:var(--s2);font-size:12px;color:var(--doux)}
+.adrAgent small{text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.adrAgent code{font-size:12px;word-break:break-all;color:var(--texte)}
+/* ── cards, type, buttons ── */
+.carte{background:var(--carte);border:1px solid var(--ligne);border-radius:var(--r);padding:var(--s4);margin:0 0 var(--s3)}
+h2{font-size:1.15rem;margin:0 0 var(--s2);line-height:1.25}
+h3{font-size:.8rem;margin:var(--s4) 0 var(--s2);color:var(--doux);text-transform:uppercase;letter-spacing:.06em}
+.note{color:var(--doux);font-size:13px;margin:var(--s2) 0 0}
 .danger{color:var(--danger)}
-button{font:inherit;font-weight:650;cursor:pointer;border-radius:12px;padding:10px 16px;border:1px solid var(--ligne);background:var(--carte2);color:var(--texte);margin:4px 6px 4px 0;transition:transform .12s ease,border-color .12s ease}
+.erreur{color:var(--danger);font-size:13px;margin:var(--s1) 0 0;min-height:0}
+.erreur:empty{display:none}
+button{font:inherit;font-weight:650;cursor:pointer;border-radius:var(--rs);min-height:var(--tap);padding:10px 16px;border:1px solid var(--ligne);background:var(--carte2);color:var(--texte);margin:0;transition:transform .12s ease,border-color .12s ease}
 button:hover:not(:disabled){border-color:var(--accent)}
 button:active:not(:disabled){transform:scale(.98)}
-button.prim{background:linear-gradient(135deg,var(--accent),#38bdf8);color:#03201b;border-color:transparent}
+button.prim{background:var(--accent);color:#03201b;border-color:transparent}
 button.stop{background:rgb(252 165 165 / .12);border-color:rgb(252 165 165 / .4);color:var(--danger)}
 button:disabled{opacity:.4;cursor:not-allowed}
-label.case{display:flex;align-items:flex-start;gap:9px;margin:2px 0 8px}
-.limites{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 6px}
-.limites label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--doux)}
-.limites input{width:100%;background:#06141c;color:var(--texte);border:1px solid var(--ligne);border-radius:10px;padding:8px 10px;font:inherit}
-.choix{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
-.choix button{display:flex;align-items:center;gap:8px}
-.choix input{flex:1 1 260px;background:#06141c;color:var(--texte);border:1px solid var(--ligne);border-radius:10px;padding:9px 10px;font:inherit}
-#log{max-height:360px;overflow:auto;font-size:13px}
-#log div{padding:7px 0;border-bottom:1px solid var(--ligne)}
-#log div:first-child{color:var(--texte)}
-.faits{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:6px 0 0}
-.faits div{background:var(--carte2);border:1px solid var(--ligne);border-radius:12px;padding:10px 12px;font-size:13px}
-.faits b{color:var(--accent)}
-/* 2026-11-22: ONE panel ("Trade automatically"): its zones, the two places it can run, the folded parts */
-.zone{padding:12px 0 4px;border-top:1px solid var(--ligne)}
-.zone:first-of-type{border-top:0;padding-top:0}
-.zone h3{font-size:.8rem;margin:0 0 8px;color:var(--doux);text-transform:uppercase;letter-spacing:.06em}
-.modes label.case{padding:10px 12px;border:1px solid var(--ligne);border-radius:12px;background:var(--carte2);cursor:pointer}
-.qui{display:block;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin:8px 0 0}
-details>summary{cursor:pointer;color:var(--doux);font-size:13px;margin:8px 0 4px}
-/* what is folded has no box at all (the guide tour lights only what has one: it never points at a folded button) */
+button.mini{min-height:32px;padding:4px 10px;font-size:12px;border-radius:8px}
+.rangee{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+.rangee>button{flex:1 1 140px}
+label.case{display:flex;align-items:flex-start;gap:var(--s2);margin:var(--s3) 0;min-height:var(--tap);cursor:pointer}
+label.case input{width:22px;height:22px;flex:0 0 auto;margin:1px 0 0;accent-color:var(--accent)}
+input{font:inherit;color:var(--texte);background:#06141c;border:1px solid var(--ligne);border-radius:10px;padding:8px 10px;min-height:var(--tap);width:100%;max-width:100%}
+details>summary{cursor:pointer;color:var(--doux);font-size:14px;min-height:var(--tap);display:flex;align-items:center}
 details:not([open])>:not(summary){display:none}
+/* ── the progress of the 4 steps ── */
+.etapes{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s1);margin:0 0 var(--s4);padding:0}
+.etapes li{display:flex;flex-direction:column;align-items:center;gap:var(--s1);font-size:11px;color:var(--doux);text-align:center}
+.etapes li b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:var(--carte2);border:1px solid var(--ligne)}
+.etapes li[aria-current="step"]{color:var(--texte)} .etapes li[aria-current="step"] b{border-color:var(--accent);color:var(--accent)}
+.etapes li.fait b{background:var(--accent);color:#03201b;border-color:transparent}
+.etape>h2{margin-bottom:var(--s1)}
+/* step 2: ONE big amount */
+.montant{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s3)}
+.montant span{font-size:1.6rem;color:var(--doux)}
+#budget{font-size:1.8rem;font-weight:700;padding:10px 12px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+.chips button{flex:1 1 60px;border-radius:999px}
+/* step 3: THREE limits, each a stepper */
+.reglage{padding:var(--s3) 0;border-top:1px solid var(--ligne)}
+.reglage:first-of-type{border-top:0}
+.reglage>label{display:block;font-weight:650}
+.reglage small{display:block;color:var(--doux);font-size:12px}
+.pas{display:grid;grid-template-columns:var(--tap) minmax(0,1fr) var(--tap);gap:var(--s2);margin-top:var(--s2);align-items:center}
+.pas button{padding:0;font-size:1.3rem}
+.pas input{text-align:center;font-size:1.15rem;font-weight:700}
+.regle{font-size:13px;margin:var(--s2) 0 0;color:var(--ok)}
+.regle.ko{color:var(--danger)}
+.limites{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin:var(--s2) 0}
+.limites label{display:flex;flex-direction:column;gap:var(--s1);font-size:12px;color:var(--doux)}
+/* step 4: the review */
+.recap{font-size:1.05rem;line-height:1.5;margin:var(--s3) 0 0;padding:var(--s3);border-radius:var(--rs);background:var(--carte2);border:1px solid var(--ligne)}
+#pire{color:var(--texte)}
+#start{width:100%;font-size:1.05rem;min-height:52px}
+/* ── the dashboard ── */
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);margin:var(--s2) 0}
+.stat{background:var(--carte2);border:1px solid var(--ligne);border-radius:var(--rs);padding:var(--s2) var(--s3);min-width:0}
+.stat small{display:block;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.stat b{display:block;font-size:1.05rem;margin-top:2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.stat.sec b{font-size:.95rem}
+#graphe{display:block;width:100%;height:auto;margin-top:var(--s2);border-radius:var(--rs);background:#06141c;border:1px solid var(--ligne)}
+.legende{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s3);font-size:12px;color:var(--doux);margin-top:var(--s1)}
+.legende i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:4px}
+#log,#vSession{font-size:13px}
+#log>div,#vSession>div{padding:7px 0;border-bottom:1px solid var(--ligne);overflow-wrap:anywhere}
+#log.cinq>div:nth-child(n+6),#vSession.cinq>div:nth-child(n+6){display:none}
+.squelette{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--carte2),#163040,var(--carte2));background-size:200% 100%;animation:sq 1.4s infinite}
+@keyframes sq{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.squelette{animation:none}}
+.actions{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+.actions>div{display:flex;flex-wrap:wrap;gap:var(--s2);width:100%}
+.actions button{flex:1 1 140px}
+.qui{display:block;width:100%;color:var(--doux);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+#plus button,#details button{margin:var(--s1) var(--s2) var(--s1) 0}
+/* the picker */
+.choix{display:flex;flex-wrap:wrap;gap:var(--s2);margin:6px 0}
+.choix button{display:flex;align-items:center;gap:var(--s2)}
+.choix input{flex:1 1 220px}
+.faits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:var(--s2);margin:6px 0 0}
+.faits div{background:var(--carte2);border:1px solid var(--ligne);border-radius:var(--rs);padding:10px 12px;font-size:13px}
+.faits b{color:var(--accent)}
 details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0}
-details.carte[open]>summary{margin-bottom:10px}
-#start{font-size:1.05rem;padding:13px 22px}
-@media (max-width:620px){.limites{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{align-items:flex-start}.face{width:66px;height:72px}}
+@media (min-width:640px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.limites{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding-top:var(--s5)}}
 </style>
 </head>
 <body>
 <main>
-  <a class="retour" href="/">← TokenizedBlock</a>
-  <a class="retour" href="/autonomous-dashboard.html">Autonomous dashboard</a>
-  <span id="guideAncre"></span>
+  <nav class="haut">
+    <a class="retour" href="/">← TokenizedBlock</a>
+    <a class="retour" href="/autonomous-dashboard.html">Autonomous dashboard</a>
+    <span id="guideAncre"></span>
+  </nav>
 
-  <div class="hero">
+  <header class="hero" id="hero">
     <div class="face" id="face"><span>◈</span></div>
     <div class="heroTexte">
       <h1 id="titre">Trading agent</h1>
-      <p class="sous" id="sousTitre">An agent trades for you from its own wallet: at the pace you set, from one decision a minute to one an hour, while this page is open, with what you give it, within your limits. Stop it any time; Withdraw brings everything back to your wallet.</p>
-      <span class="pill" id="pill"><i></i><span id="pillTxt">Stopped</span></span>
-      <!-- 2026-11-22 (Phil: "you forgot to show the agent's wallet"): its address and balances, always in view -->
+      <div class="prixLigne"><b id="prixLive"><span class="squelette" style="width:72px"></span></b><span id="prixVar"></span></div>
+      <p class="sous" id="sousTitre">It buys this stock for you, holds it, and sells at your limits. You can stop and withdraw at any time.</p>
+      <span class="pill" id="pill"><i></i><span id="pillTxt">Not started</span></span>
       <div class="adrAgent" id="adrAgent" hidden>
         <small>Agent wallet</small>
         <code id="adrTxt"></code>
@@ -103,150 +153,37 @@ details.carte[open]>summary{margin-bottom:10px}
         <span id="adrSoldes"></span>
       </div>
     </div>
-  </div>
+  </header>
 
   <!-- the block this agent belongs to: shown when none was given, or when the address is a tokenized stock (it has no brain) -->
-  <div class="carte" id="picker" hidden>
+  <section class="carte" id="picker" hidden>
     <h2>What should it trade?</h2>
     <p class="note" id="pickerNote" style="margin-top:0">Pick a tokenized stock: its agent buys and sells that stock for you. Or pick a block: its brain trades the buyable stocks and blocks for you.</p>
     <p class="note"><b>Tokenized stocks</b></p>
     <div class="choix" id="mesActions"></div>
-    <!-- 2026-11-22 (owner: "the stablecoin blocks are missing"): everyone sees this list, no wallet needed. agent-page.js fills it from
-         the Market's own rows (the blocks it can buy now, each with the currency it is paired with). -->
     <p class="note"><b>Blocks the Market can buy now</b></p>
     <div class="choix" id="blocsMarche"></div>
     <p class="note" id="blocsMarcheNote" style="margin-top:0">Reading the Market…</p>
     <p class="note"><b>Your blocks</b></p>
     <div class="choix" id="mesBlocs"></div>
     <div class="choix"><input id="autreBloc" placeholder="0x… a block's address" autocomplete="off" spellcheck="false"><button type="button" id="choisir">Open its agent</button></div>
-  </div>
+  </section>
 
-  <div class="stats" id="stats">
-    <div class="stat"><small>Value</small><b id="vValeur">—</b></div>
-    <div class="stat"><small>Since Start</small><b id="vResultat">—</b></div>
-    <div class="stat"><small>TBLOCK owned</small><b id="vTblock">—</b></div>
-    <div class="stat"><small>Trades today</small><b id="vTrades">—</b></div>
-  </div>
-
-  <!-- 2026-11-22 (owner: "you propose 2 screens, the users and I are lost about what to do; make it simpler, one panel that does all the
-       auto trade; put 'How it works' at the bottom"). ONE card: connect, ONE grid of limits, where it runs (this browser, or 24/7 in the
-       owner's own vault — offered only where agent-page.js monterModes can mount it), ONE risk box, ONE Start trading button that runs
-       the whole chain of the chosen mode (each wallet signature still asked one by one, each step checked before the next), then
-       Stop / Pause and Withdraw. The rest is folded under "More actions". -->
-  <div class="carte" id="panneau">
-    <h2>Trade automatically</h2>
-    <div class="zone" id="etape1">
-      <button type="button" id="connect">Connect my wallet</button>
-      <p class="note" id="liveState">Not connected.</p>
+  <!-- ── once there is something to stop or to withdraw: the dashboard. Pause / Stop and Withdraw all are ALWAYS in view here. ── -->
+  <section class="carte" id="tableau" hidden aria-labelledby="tableauTitre">
+    <h2 id="tableauTitre">Your agent</h2>
+    <div class="stats" id="stats">
+      <div class="stat"><small>Value now</small><b id="vValeur">—</b></div>
+      <div class="stat"><small>Since start</small><b id="vResultat">—</b></div>
+      <div class="stat"><small>Position</small><b id="vPosition">—</b></div>
+      <div class="stat"><small>Next check</small><b id="vProchainCheck">—</b></div>
+      <div class="stat sec"><small>Trades today</small><b id="vTrades">—</b></div>
+      <div class="stat sec"><small>TBLOCK owned</small><b id="vTblock">—</b></div>
     </div>
-
-    <!-- 2026-11-23 (owner's go on the two edge studies of that day; Phil, the same day: "one choice, already recommended"): there is NO
-         strategy choice on screen. A NEW agent, in this browser or 24/7, is Buy and hold; an agent saved before existed keeps its
-         earlier rule (agent-bloc.js strategieDe) and is said so (stratAncien). 24/7: the owner's wallet SIGNS the sell rules (a message,
-         no transaction) and the server's stored copy is read back into stratVault (agent-vault-page.js). The sentence under it carries
-         only measured figures (STUDY-agent-edge2 / -edge3, pinned by test-agent-hold-20261123.mjs). -->
-    <div class="zone" id="etapeStrategie">
-      <h3>How it trades</h3>
-      <p class="note" id="stratUne"><b>Buy and hold</b> (fewest trades, lowest cost).</p>
-      <p class="note" id="stratAncien" hidden>This agent was made before Buy and hold and keeps its earlier rule (it trades on price moves). A new agent uses Buy and hold.</p>
-      <p class="note" id="stratNote">On the pools’ own trades in October and November 2026, trading on signals lost more than holding: each trade pays the pool’s cost. No signal tested beat that cost, and the rule that buys a rising stock lost 0.89 % and 1.41 % a trade over the two periods measured. Holding can lose money too: over the same weeks the 10 stocks measured fell about 5 to 9 %.</p>
-      <div id="holdZone">
-        <p class="note" id="holdNote">Buy and hold: it buys your budget once, in parts of at most your max per trade, then holds. It sells a stock when it is down by your sell-loss, or up by your take-profit, from the price it paid. After a sale it does not buy again until you press Start.</p>
-        <div class="limites">
-          <label>Sell at a loss of (%)<input type="number" id="sellLoss" min="0.5" max="9.5" step="0.5" value="8"></label>
-          <label>Take-profit: sell at a gain of (%), can be empty<input type="number" id="gain" min="1" max="9.5" step="0.5" value="9" placeholder="none"></label>
-        </div>
-        <p class="note" id="holdDefauts">8 % and 9 % are starting values, not proven to win: change them to fit you. The sell-loss is an actual sale. Your stop (below) must be at least 3 points above it (8 % needs a stop of 11 % or more), so a sale in parts ends before the stop. At most 9.5 % for each: beyond that, your vault’s own price protection blocks the sale (it refuses any trade once the price is about 10 % from where it started).</p>
-        <p class="note danger" id="sellLossNote"></p>
-        <div id="holdPicksZone" hidden>
-          <p class="note" id="holdPicksNote">Stocks to buy and hold, up to 5, in equal parts. None ticked: the cheapest to trade among the liquid stocks it may buy.</p>
-          <div id="holdPicks"></div>
-        </div>
-      </div>
-      <p class="note" id="stratVault" hidden></p>
-      <p class="note" id="vRegleSigne" hidden></p>
-      <button type="button" id="vRegleSauver" hidden>Save sell rules</button>
-    </div>
-
-    <div class="zone" id="etape3">
-      <h3>Its limits</h3>
-    <div class="limites">
-      <label>Budget (USDC)<input type="number" id="budget" min="1" max="100" step="1" value="10"></label>
-      <label>Max per trade (USDC)<input type="number" id="cap" min="1" max="100" step="1" value="5"></label>
-      <label>Trades a day<input type="number" id="day" min="1" max="1000" step="1" value="4"></label>
-      <label>24 h volume (USDC)<input type="number" id="vol" min="1" max="1000" step="1" value="20"></label>
-      <label>Stop at a loss of (%)<input type="number" id="loss" min="1" max="50" step="1" value="15"></label>
-      <!-- 2026-11-22 (owner: "'One decision an hour' is not good, it's just a fixed hour"): the pace and the cost cap are the owner's -->
-      <label>One decision every (minutes)<input type="number" id="pace" min="1" max="60" step="1" value="60"></label>
-      <label>Max round-trip cost to buy (%)<input type="number" id="cost" min="0.01" max="5" step="0.01" value="1"></label>
-    </div>
-    <p class="note" id="paceNote">Pace: from 1 minute to 60 minutes between two decisions; a decision is often “wait”. A faster pace can mean more trades, and each trade pays the pool’s cost. The agent does not buy a stock when buying then selling $10 of it on its pool costs more than your maximum (the Market measures it); 1 % is a starting proposal, not a tested optimum.</p>
-      <!-- 2026-11-23: the Chainlink-gap rule, OFF by default, per agent. Hidden while agent-page.js SHADOW_ONLY is true; shown then only to a
-           block's agent or to a stock agent whose stock has a Chainlink price and a table pool, in this browser's mode (agent-page.js peindreRegle) -->
-      <div id="gapZone" hidden>
-        <label class="case"><input type="checkbox" id="gapRule"> <span>Trade with the Chainlink-gap rule (measured on history, watched live since <b id="gapSince">2026-11-23</b>)</span></label>
-        <p class="note danger" id="gapRisk">It can lose money. Ticked, it buys a stock only when the stock’s pool trades under its Chainlink price by more than the pool’s round trip plus 0.25 %, and sells when the pool catches up (or at +3 %, at -3 %, after 24 hours); it opens nothing on a stock without a Chainlink price. Measured on the pools’ own past trades (October and November), this rule lost money after the round trip: about −0.06 % to −0.25 % a trade. Watch its live figure before ticking. Your limits above still apply. Unticked, its usual rule decides.</p>
-        <p class="note" id="gapLive"></p>
-      </div>
-      <!-- the two settings only the 24/7 vault has (shown in that mode only); every other limit of the vault is the grid above -->
-      <details id="vReglages" hidden>
-        <summary>Advanced (24/7 vault)</summary>
-        <div class="limites" id="vCaps">
-          <label>Price slippage allowed (%)<input type="number" id="vcSlip" min="0.1" max="3" step="0.1" value="1"></label>
-          <label>Seconds between a buy and a sell<input type="number" id="vcInverse" min="60" max="604800" step="1" value="300"></label>
-        </div>
-      </details>
-    </div>
-
-    <div class="zone" id="etape2">
-      <h3>Where it runs</h3>
-      <!-- 2026-11-23 (owner: no choice): 24/7 from the owner's vault when it can be mounted for this stock (agent-page.js monterModes),
-           otherwise this browser's agent wallet — ONE sentence says which -->
-      <p class="note" id="modeNote">This agent trades while this page is open.</p>
-      <p class="note" id="wallet">No agent wallet for this in this browser yet.</p>
-
-      <!-- 2026-11-22: the 24/7 mode's own area. Hidden unless that mode is chosen (agent-vault-page.js fills it; every text comes from
-           agent-vault.js COPY). The loss sentence and the pace sentence are in view; the price alert and the restart warning show when
-           they apply; the rest is folded. -->
-      <div id="vault" hidden>
-    <p class="note" id="vIntro" style="margin-top:0"></p>
-    <p class="note" id="vServeur"></p>
-    <p class="note danger"><b id="vPerte"></b></p>
-    <p class="note" id="vCadence"></p>
-    <p class="note" id="vSortie"></p>
-    <p class="note" id="vRapideDit" hidden></p>
-    <p class="note" id="vDepuis"></p>
-    <p class="note danger" id="vCadencePourquoi" hidden></p>
     <p class="note danger" id="vAlerte" hidden></p>
-    <p class="note danger" id="vRestart" hidden></p>
-    <p class="note" id="vProprio"></p>
-    <div class="stats" id="vStats">
-      <div class="stat"><small>Vault value</small><b id="vVal">—</b></div>
-      <div class="stat"><small>Status</small><b id="vStatut">—</b></div>
-      <div class="stat"><small>Next trade</small><b id="vProchain">—</b></div>
-      <div class="stat"><small>Trades today</small><b id="vJour">—</b></div>
-    </div>
-    <p class="note" id="vAdresse"></p>
-    <p class="note" id="vLimitesVault"></p>
-    <p class="note" id="vStartPourquoi"></p>
-    <details id="vNotes">
-      <summary>What your limits cover, and what they do not</summary>
-      <p class="note" id="vLimites"></p>
-      <p class="note" id="vCadenceDefaut"></p>
-      <ul class="note" id="vNonCouvert"></ul>
-    </details>
-    <div id="vSession"></div>
-      </div>
-    </div>
-
-    <div class="zone" id="etape4">
-      <!-- ONE risk box: its sentence is the chosen mode's (agent-page.js rendre); changing the mode unticks it -->
-      <label class="case"><input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser.</span></label>
-      <button type="button" class="prim" id="start">Start trading</button>
-      <p class="note" id="startNote">Start trading makes its wallet in this browser if there is none, asks your wallet for ONE funding transaction (your budget in USDC + a little ETH for gas), then lets it trade alone, never beyond these limits. Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.</p>
-      <p class="note" id="state">Stopped.</p>
-      <p class="note" id="vEtatLigne" hidden><b id="vEtat">Reading your vault…</b></p>
-      <!-- Stop / Pause and Withdraw all: in view whenever there is something to stop or to withdraw, in either mode -->
+    <svg id="graphe" viewBox="0 0 340 140" role="img" aria-label="Price since start, with the two sell lines"></svg>
+    <div class="legende" id="grapheLegende"><span><i style="background:var(--accent)"></i>Price</span><span><i style="background:var(--ok)"></i>Take profit</span><span><i style="background:var(--danger)"></i>Sell if it drops</span><span><i style="background:var(--doux)"></i>Price paid</span></div>
+    <div class="actions" id="actions">
       <div id="actionsNav" hidden>
         <small class="qui" id="actionsNavNom" hidden>The agent wallet in this browser</small>
         <button type="button" class="stop" id="stop">Stop</button>
@@ -257,40 +194,174 @@ details.carte[open]>summary{margin-bottom:10px}
         <button type="button" class="stop" id="vPause">Pause</button>
         <button type="button" id="vRetirerTout">Withdraw all to my wallet</button>
       </div>
-      <details id="plus">
-        <summary>More actions</summary>
-        <div id="plusNav">
-          <button type="button" id="fund">Fund it up to my budget — one signature</button>
-          <button type="button" id="export">Show its key</button>
+    </div>
+    <h3>Last decisions</h3>
+    <p class="note" id="shadowLine" hidden></p>
+    <div id="log" class="cinq"><div id="logVide">Its decisions show here, with why. They are kept in this browser.</div></div>
+    <div id="vSession" class="cinq"></div>
+    <button type="button" class="mini" id="logTout" aria-expanded="false">Show all</button>
+    <details id="plus">
+      <summary>More</summary>
+      <div id="plusNav">
+        <button type="button" id="fund">Fund it up to my budget — one signature</button>
+        <button type="button" id="export">Show its key</button>
+      </div>
+      <div id="plusVault" hidden>
+        <div>
+          <button type="button" id="vCreer">Create my vault</button>
+          <button type="button" id="vDeposer">Deposit my budget</button>
+          <button type="button" id="vLimitesSauver">Save limits</button>
+          <button type="button" id="vStart">Start</button>
+          <button type="button" id="vRegleSauver" hidden>Save sell rules</button>
         </div>
-        <div id="plusVault" hidden>
-          <div>
-            <button type="button" id="vCreer">Create my vault</button>
-            <button type="button" id="vDeposer">Deposit my budget</button>
-            <button type="button" id="vLimitesSauver">Save limits</button>
-            <button type="button" id="vStart">Start</button>
-          </div>
-          <p class="note" id="vRatchet"></p>
-          <div>
-            <button type="button" id="vRetirerUsdc">Withdraw USDC only</button>
-            <button type="button" id="vRetirerStock">Withdraw stock only</button>
-          </div>
-          <p class="note" id="vRetraitNote"></p>
+        <p class="note" id="vRatchet"></p>
+        <div>
+          <button type="button" id="vRetirerUsdc">Withdraw USDC only</button>
+          <button type="button" id="vRetirerStock">Withdraw stock only</button>
+        </div>
+        <p class="note" id="vRetraitNote"></p>
+      </div>
+      <label class="case"><input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard</span></label>
+      <p class="note" style="margin-top:0">Once funded, this agent is listed on the public <a href="/autonomous-dashboard.html">Autonomous dashboard</a>: its wallet address, what it trades, its decisions and its trades. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.</p>
+    </details>
+  </section>
+
+  <!-- ── the 4 steps, one card at a time ── -->
+  <section class="carte" id="panneau" aria-labelledby="panneauTitre">
+    <h2 id="panneauTitre" hidden>Set up your agent</h2>
+    <ol class="etapes" id="etapes">
+      <li data-etape="1" aria-current="step"><b>1</b>Connect</li>
+      <li data-etape="2"><b>2</b>Amount</li>
+      <li data-etape="3"><b>3</b>Your limits</li>
+      <li data-etape="4"><b>4</b>Review &amp; start</li>
+    </ol>
+
+    <div class="etape" id="etape1" data-etape="1">
+      <h2>Connect your wallet</h2>
+      <p class="note" id="modeNote">This agent trades while this page is open.</p>
+      <div class="rangee"><button type="button" class="prim" id="connect">Connect my wallet</button></div>
+      <p class="note" id="liveState">Not connected.</p>
+      <p class="note" id="wallet">No agent wallet for this in this browser yet.</p>
+      <div class="rangee"><button type="button" class="prim" id="suivant1" data-va="2">Next</button></div>
+    </div>
+
+    <div class="etape" id="etapeMontant" data-etape="2" hidden>
+      <h2>How much should it use?</h2>
+      <p class="note">In USDC. It buys with this amount, in parts.</p>
+      <div class="montant"><span aria-hidden="true">$</span><input type="number" id="budget" min="1" max="100" step="1" value="10" inputmode="decimal" aria-describedby="soldeLigne budgetErreur" aria-label="Amount in USDC"></div>
+      <p class="note" id="soldeLigne">Your wallet: <b id="soldeWallet">—</b> USDC</p>
+      <div class="chips" id="chips">
+        <button type="button" data-montant="10">$10</button>
+        <button type="button" data-montant="25">$25</button>
+        <button type="button" data-montant="50">$50</button>
+        <button type="button" data-montant="max" id="chipMax">Max</button>
+      </div>
+      <p class="erreur" id="budgetErreur" role="alert"></p>
+      <div class="rangee"><button type="button" data-va="1">Back</button><button type="button" class="prim" id="suivant2" data-va="3">Next</button></div>
+    </div>
+
+    <div class="etape" id="etape3" data-etape="3" hidden>
+      <h2>Your limits</h2>
+      <div class="reglage">
+        <label for="sellLoss">Sell if it drops</label><small>From the price it paid, in %</small>
+        <div class="pas"><button type="button" data-pas="sellLoss" data-sens="-1" aria-label="Less">−</button><input type="number" id="sellLoss" min="1" max="9.5" step="0.5" value="8" aria-describedby="sellLossNote"><button type="button" data-pas="sellLoss" data-sens="1" aria-label="More">+</button></div>
+        <p class="erreur" id="sellLossNote" role="alert"></p>
+      </div>
+      <div class="reglage">
+        <label for="gain">Take profit at</label><small>From the price it paid, in %. Empty: no take profit</small>
+        <div class="pas"><button type="button" data-pas="gain" data-sens="-1" aria-label="Less">−</button><input type="number" id="gain" min="1" max="9.5" step="0.5" value="9" placeholder="none" aria-describedby="gainErreur"><button type="button" data-pas="gain" data-sens="1" aria-label="More">+</button></div>
+        <p class="erreur" id="gainErreur" role="alert"></p>
+      </div>
+      <div class="reglage">
+        <label for="loss">Stop everything at a loss of</label><small>On the whole amount, in %. At least 3 points more than “Sell if it drops”</small>
+        <div class="pas"><button type="button" data-pas="loss" data-sens="-1" aria-label="Less">−</button><input type="number" id="loss" min="4" max="20" step="1" value="11" aria-describedby="lossErreur"><button type="button" data-pas="loss" data-sens="1" aria-label="More">+</button></div>
+        <p class="erreur" id="lossErreur" role="alert"></p>
+      </div>
+      <p class="regle" id="regleLigne" aria-live="polite"></p>
+      <p class="note" id="limitesPourquoi">Why at most +9.5 %: the vault refuses any trade once the price is about 10.5 % from where it started. A fast fall can delay a sale for hours: it sells once the price settles.</p>
+      <p class="note" id="holdDefauts">8 % and 9 % are starting values, not proven to win: change them to fit you.</p>
+      <details id="avance">
+        <summary>Advanced</summary>
+        <div class="limites" id="limitesAvance">
+          <label>Max per trade (USDC)<input type="number" id="cap" min="1" max="100" step="1" value="5"></label>
+          <label>Trades a day<input type="number" id="day" min="1" max="1000" step="1" value="4"></label>
+          <label>24 h volume (USDC)<input type="number" id="vol" min="1" max="1000" step="1" value="20"></label>
+          <label>One decision every (minutes)<input type="number" id="pace" min="1" max="60" step="1" value="60"></label>
+          <label>Max round-trip cost to buy (%)<input type="number" id="cost" min="0.01" max="5" step="0.01" value="1"></label>
+        </div>
+        <div class="limites" id="vReglages" hidden>
+          <label>Price slippage allowed (%)<input type="number" id="vcSlip" min="0.1" max="3" step="0.1" value="1"></label>
+          <label>Seconds between a buy and a sell<input type="number" id="vcInverse" min="60" max="604800" step="1" value="300"></label>
+        </div>
+        <p class="note" id="paceNote">A decision is often “wait”. A faster pace can mean more trades, and each trade pays the pool’s cost. It does not buy a stock whose buy-then-sell round trip costs more than your maximum (1 % is a starting value, not a tested optimum).</p>
+        <div id="holdPicksZone" hidden>
+          <p class="note" id="holdPicksNote">Stocks to buy and hold, up to 5, in equal parts. None ticked: the cheapest to trade among the liquid stocks it may buy.</p>
+          <div id="holdPicks"></div>
+        </div>
+        <div id="gapZone" hidden>
+          <label class="case"><input type="checkbox" id="gapRule"> <span>Trade with the Chainlink-gap rule (measured on history, watched live since <b id="gapSince">2026-11-23</b>)</span></label>
+          <p class="note danger" id="gapRisk">It can lose money. Ticked, it buys a stock only when the stock’s pool trades under its Chainlink price by more than the pool’s round trip plus 0.25 %, and sells when the pool catches up (or at +3 %, at -3 %, after 24 hours); it opens nothing on a stock without a Chainlink price. Measured on the pools’ own past trades (October and November), this rule lost money after the round trip: about −0.06 % to −0.25 % a trade. Watch its live figure before ticking. Your limits above still apply. Unticked, its usual rule decides.</p>
+          <p class="note" id="gapLive"></p>
         </div>
       </details>
+      <div class="rangee"><button type="button" data-va="2">Back</button><button type="button" class="prim" id="suivant3" data-va="4">Next</button></div>
     </div>
-  </div>
 
-  <div class="carte">
-    <h2>Its decisions</h2>
-    <p class="note" id="shadowLine" hidden></p>
-    <div id="log"><div id="logVide">Its decisions show here, at the pace you set, with why. They are kept in this browser.</div></div>
-    <label class="case" style="margin-top:12px"><input type="checkbox" id="publicToggle" checked> <span>Show on the Autonomous dashboard</span></label>
-    <p class="note" style="margin-top:0">Once funded, this agent is listed on the public <a href="/autonomous-dashboard.html">Autonomous dashboard</a>: its wallet address, what it trades, its decisions and its trades. It shows there as trading while this page is open, and as away once it is closed. Your own wallet is not listed. Unticked, this page stops reporting to the dashboard.</p>
-  </div>
+    <div class="etape" id="etape4" data-etape="4" hidden>
+      <h2>Review &amp; start</h2>
+      <p class="recap" id="recap"><span class="squelette"></span></p>
+      <p class="note" id="pire"></p>
+      <p class="note danger"><b id="vPerte"></b></p>
+      <p class="note danger" id="vRestart" hidden></p>
+      <p class="note" id="vSortie"></p>
+      <p class="erreur" id="vCadencePourquoi" hidden></p>
+      <p class="erreur" id="vStartPourquoi"></p>
+      <label class="case"><input type="checkbox" id="risk"> <span id="riskTxt">I understand: it trades with my money, which can be lost, the key lives only in this browser.</span></label>
+      <button type="button" class="prim" id="start">Start</button>
+      <p class="note" id="startNote">Start makes its wallet in this browser if there is none and asks your wallet for ONE funding transaction (your amount in USDC + a little ETH for gas). Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.</p>
+      <p class="note" id="state" aria-live="polite">Not started: Start makes its wallet.</p>
+      <p class="note" id="vEtatLigne" hidden><b id="vEtat"><span class="squelette" style="width:180px"></span></b></p>
+      <div class="rangee"><button type="button" data-va="3">Back</button></div>
+    </div>
+  </section>
 
-  <!-- 2026-11-22 (owner: "put 'How it works' at the bottom"): folded, after "Its decisions"; agent-page.js opens it on the picker (no
-       stock or block chosen yet), where it is what the guide tour lights. It describes the agent that runs in this browser. -->
+  <!-- everything else, said once and folded: how it trades, the 24/7 vault's own sentences (the loss sentence, the pace sentence, the
+       restart warning, the top-up rule, what the limits do not cover: all kept here, word for word) -->
+  <details class="carte" id="details">
+    <summary>Details</summary>
+    <div id="etapeStrategie">
+      <h3>How it trades</h3>
+      <p class="note" id="stratUne"><b>Buy and hold</b> (fewest trades, lowest cost).</p>
+      <p class="note" id="stratAncien" hidden>This agent was made before Buy and hold and keeps its earlier rule (it trades on price moves). A new agent uses Buy and hold.</p>
+      <div id="holdZone"><p class="note" id="holdNote">It buys your amount once, in parts of at most your max per trade, then holds. It sells a stock when it is down by “Sell if it drops” or up by “Take profit at”, from the price it paid. After a sale it does not buy again until you press Start.</p></div>
+      <p class="note" id="stratNote">On the pools’ own trades in October and November 2026, trading on signals lost more than holding: each trade pays the pool’s cost. No signal tested beat that cost, and the rule that buys a rising stock lost 0.89 % and 1.41 % a trade over the two periods measured. Holding can lose money too: over the same weeks the 10 stocks measured fell about 5 to 9 %.</p>
+      <p class="note" id="stratVault" hidden></p>
+      <p class="note" id="vRegleSigne" hidden></p>
+    </div>
+    <div id="etape2">
+      <h3>Where it runs</h3>
+      <div id="vault" hidden>
+        <p class="note" id="vIntro" style="margin-top:0"></p>
+        <p class="note" id="vServeur"></p>
+        <p class="note" id="vCadence"></p>
+        <p class="note" id="vRapideDit" hidden></p>
+        <p class="note" id="vDepuis"></p>
+        <p class="note" id="vProprio"></p>
+        <div class="stats" id="vStats">
+          <div class="stat"><small>Vault value</small><b id="vVal">—</b></div>
+          <div class="stat"><small>Status</small><b id="vStatut">—</b></div>
+          <div class="stat"><small>Next trade</small><b id="vProchain">—</b></div>
+          <div class="stat"><small>Trades today</small><b id="vJour">—</b></div>
+        </div>
+        <p class="note" id="vAdresse"></p>
+        <p class="note" id="vLimitesVault"></p>
+        <p class="note" id="vLimites"></p>
+        <p class="note" id="vCadenceDefaut"></p>
+        <ul class="note" id="vNonCouvert"></ul>
+      </div>
+    </div>
+  </details>
+
   <details class="carte" id="commentCaMarche">
     <summary>How it works</summary>
     <!-- 2026-11-22 (owner: "the text is no longer right after the updates"): every sentence below is pinned to its code fact by
@@ -308,6 +379,7 @@ details.carte[open]>summary{margin-bottom:10px}
     </div>
     <p class="note danger" id="hwRisque">It trades with your money, and you can lose it. The agent's key is made and kept only in this browser — clearing this site's data erases it (Show its key, under More actions, to keep a copy). It trades only while this page is open.</p>
   </details>
+</main>
 </main>
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module" src="agent-page.js"></script>

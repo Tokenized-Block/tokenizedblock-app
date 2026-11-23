@@ -251,6 +251,7 @@ export function monterVault(deps) {
     say('vVal', s.priced ? '$' + usd(s.valueAtTwap) : 'not measured');
     say('vProchain', s.status === 1 ? quand(s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt) : '—');
     say('vJour', String(s.tradesToday) + ' / ' + String(s.caps.tradesPerDay));
+    peindreTableau(s, statut);
     /* its OWN limits, read on chain — and, when the page's grid says something else, that it keeps its own until Save limits */
     say('vLimitesVault', COPY.vaultLimits.replace('{now}', capsSentence(s.caps)) + (cad.caps && cad.check.ok && !sameCaps(cad.caps, s.caps) ? COPY.vaultLimitsDiffer.replace('{panel}', capsSentence(cad.caps)) : ''));
     const serveur = st.keeper && st.keeper.etat === 'ON' && !st.keeper.gasBas;
@@ -280,6 +281,29 @@ export function monterVault(deps) {
     /* the one-button path: still offered on a vault that exists and is not trading (it deposits if empty, then starts) */
     st.vue.autoOff = st.occupe || !proprio || s.status === 1 || !risque() || (s.usdcBalance === 0n && s.stockBalance === 0n ? false : !(g.ok && st.p1 && st.p1.ok));
     rendreSession();
+  }
+  /* the page's dashboard (mission UX #5): value, result since the last start, position and price paid, next check — from the vault's own
+   *   state and record (text only). What the page's chart needs goes into st.vue (moyen, sl, tp: the sell rules the SERVER holds). */
+  function peindreTableau(s, statut) {
+    if (!$('vPosition')) return;
+    const val = s.priced ? Number(s.valueAtTwap) / 1e6 : null, base = s.base > 0n ? Number(s.base) / 1e6 : null;
+    say('vValeur', val === null ? 'not measured' : '$' + val.toFixed(2));
+    const d = val !== null && base ? val - base : null;
+    say('vResultat', d === null ? '—' : (d >= 0 ? '+$' : '-$') + Math.abs(d).toFixed(2) + ' · ' + (d >= 0 ? '+' : '') + ((val / base - 1) * 100).toFixed(1) + ' %');
+    /* the price paid: the buys since the last Started, from the vault's own events */
+    let paye = 0, recu = 0, vendu = false;
+    for (const e of (st.session ? st.session.events : [])) {
+      if (e.name === 'Started') { paye = 0; recu = 0; vendu = false; }
+      else if (e.name === 'Traded' && e.buy) { paye += Number(e.amountIn) / 1e6; recu += Number(e.amountOut) / 1e8; }
+      else if (e.name === 'Traded' && !e.buy) vendu = true;
+    }
+    const moyen = paye > 0 && recu > 0 ? paye / recu : null;
+    say('vPosition', s.stockBalance > 0n ? parts(s.stockBalance) + ' ' + sym + (moyen ? ' · paid $' + moyen.toFixed(2) : '') : 'Only USDC');
+    say('vProchainCheck', s.status === 1 ? quand(s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt) : '—');
+    say('vTrades', String(s.tradesToday) + ' / ' + String(s.caps.tradesPerDay));
+    const r = st.regle && st.regle.strategy === 'hold' ? st.regle : null;
+    st.vue = { ...st.vue, moyen, sl: r ? Number(r.sellLossPct) : null, tp: r && r.takeProfitPct !== null ? Number(r.takeProfitPct) : null,
+      vendu: statut === 'Running' && vendu && s.stockBalance === 0n };
   }
   function rendreSession() {
     const box = $('vSession'); box.textContent = '';

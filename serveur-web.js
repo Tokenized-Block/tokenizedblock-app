@@ -7258,6 +7258,8 @@ const SERVIS = [
   /* 2026-11-23: the holders vault V4 game pack (skins K, rolls R, slots S paid in TBLOCK): its record (from the receipts) and the pure
    *   module the app, the holders page and the fees page read it through. ⛔ absent here = 404 = a dead page */
   'economie-v4-pack-deploye.js', 'jeux-v4.js',
+  /* 2026-11-23: the agent page's display module (agent-ux.js: the 4-step flow and the running dashboard, display only) */
+  'agent-ux.js',
   /* 2026-11-12: the last step of the pack page, the hook payee moves its creator fee slot to the lock rewards (payee-slot.js) */
   'payee-slot.js',
   /* 2026-11-12: the pack page shows the six deployed steps without a wallet (record judged, code read on Base) */

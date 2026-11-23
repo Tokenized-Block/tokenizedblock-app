@@ -303,11 +303,15 @@ montrer(await verifsKeeper(K0));
   t('(E) the server hands the stored rules to the decider and keeps them on its volume (a restore re-checks the signatures)',
     srv.includes('strategie: strategiesAgentVault ? (a) => strategiesAgentVault.pourKeeper(a) : null }) : null;') && srv.includes("'agent-vault-strategies.json'") && srv.includes('strategiesAgentVault.restaurer(JSON.parse(readFileSync(FICHIER_AGENT_VAULT_REGLES'));
   t('(E) the store module holds no signing and no sending code (only recovery and eth_call)', !/eth_sendRawTransaction|eth_sendTransaction|signerEip1559|signerDigest|process\.env/.test(st) && /recupererAdresse/.test(st));
-  const zone = html.slice(html.indexOf('<div class="zone" id="etapeStrategie">'), html.indexOf('<div class="zone" id="etape3">'));
-  t('(E) the panel: no strategy choice (no radio), the sell-loss and take-profit fields with 8 and 9, the button that signs them, the read-back line',
-    !/type="radio"/.test(html) && /id="sellLoss"[^>]*value="8"/.test(zone) && /id="gain"[^>]*value="9"/.test(zone) && zone.includes('<button type="button" id="vRegleSauver" hidden>Save sell rules</button>') && zone.includes('<p class="note" id="stratVault" hidden></p>'));
-  t('(E) Phil 2026-11-23: the panel says 8 % / 9 % are starting values, not proven to win, to change to fit you (the panel AND the 24/7 line), and the 3-point stop rule',
-    /8 % and 9 % are starting values, not proven to win: change them to fit you\./.test(zone) && /Your stop \(below\) must be at least 3 points above it \(8 % needs a stop of 11 % or more\)/.test(zone) && V0.COPY.holdDefaults === 'Starting values, not proven to win: change them to fit you.' && pg.includes('COPY.holdDefaults'));
+  /* 2026-11-23 (mission UX #5): the three limits are step 3 ("Your limits"); "How it trades" and the read-back line are under Details; the
+   *   button that signs the rules is under More */
+  const zone = html.slice(html.indexOf('<div class="etape" id="etape3"'), html.indexOf('</section>', html.indexOf('<div class="etape" id="etape3"')));
+  const det = html.slice(html.indexOf('<details class="carte" id="details">'), html.indexOf('<details class="carte" id="commentCaMarche">'));
+  const plusH = html.slice(html.indexOf('<details id="plus">'), html.indexOf('</details>', html.indexOf('<details id="plus">')));
+  t('(E) the panel: no strategy choice (no radio), the sell-loss and take-profit fields with 8 and 9 (step 3), the button that signs them (More), the read-back line (Details)',
+    !/type="radio"/.test(html) && /id="sellLoss"[^>]*value="8"/.test(zone) && /id="gain"[^>]*value="9"/.test(zone) && plusH.includes('<button type="button" id="vRegleSauver" hidden>Save sell rules</button>') && det.includes('<p class="note" id="stratVault" hidden></p>'));
+  t('(E) Phil 2026-11-23: the panel says 8 % / 9 % are starting values, not proven to win, to change to fit you (the panel AND the 24/7 line), and the 3-point stop rule (the stop field, the live line)',
+    /8 % and 9 % are starting values, not proven to win: change them to fit you\./.test(zone) && /At least 3 points more than “Sell if it drops”/.test(zone) && /<p class="regle" id="regleLigne" aria-live="polite"><\/p>/.test(zone) && V0.COPY.holdDefaults === 'Starting values, not proven to win: change them to fit you.' && pg.includes('COPY.holdDefaults'));
   t('(E) the page asks the wallet for personal_sign of the exact text, posts it, and reads the stored rules back (never assumed)',
     pg.includes("await eth().request({ method: 'personal_sign', params: [hex, compte()] })") && pg.includes("fetch('/api/agent-vault/strategy', { method: 'POST'") && pg.includes("fetch('/api/agent-vault/strategy?vault=' + st.p4.vault")
     && pg.includes('const c = checkStrategy(r, st.s.caps.stopLossBps);') && pg.includes('await lireRegle();'));

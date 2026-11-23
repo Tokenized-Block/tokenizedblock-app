@@ -303,10 +303,12 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
 
 /* ═══ (E) THE PANEL ═══ */
 {
-  const zone = html.slice(html.indexOf('<div class="zone" id="etapeStrategie">'), html.indexOf('<div class="zone" id="etape3">'));
+  /* 2026-11-23 (mission UX #5): "How it trades" is said once, under Details; the three limits are step 3 ("Your limits") */
+  const zone = html.slice(html.indexOf('<div id="etapeStrategie">'), html.indexOf('<div id="etape2">'));
+  const lim = html.slice(html.indexOf('<div class="etape" id="etape3"'), html.indexOf('<details id="avance">'));
   const texte = (id) => { const x = new RegExp('<p[^>]*id="' + id + '"[^>]*>([\\s\\S]*?)</p>').exec(html); return x ? x[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : null; };
-  t('(E) "How it trades" sits in the one panel, before the limits: Buy and hold ONLY, no strategy choice on screen (Phil 2026-11-23: "one choice, already recommended")',
-    zone.length > 0 && html.indexOf('id="etapeStrategie"') > html.indexOf('<h2>Trade automatically</h2>') && html.indexOf('id="etapeStrategie"') < html.indexOf('id="etape3"')
+  t('(E) "How it trades" is said under Details (UX #5): Buy and hold ONLY, no strategy choice on screen (Phil 2026-11-23: "one choice, already recommended")',
+    zone.length > 0 && html.indexOf('id="etapeStrategie"') > html.indexOf('<details class="carte" id="details">') && html.indexOf('id="etapeStrategie"') < html.indexOf('id="commentCaMarche"')
     && !/type="radio"|stratHold|stratActive/.test(zone) && texte('stratUne') === 'Buy and hold (fewest trades, lowest cost).'
     && texte('stratAncien') === 'This agent was made before Buy and hold and keeps its earlier rule (it trades on price moves). A new agent uses Buy and hold.');
   /* the default of a NEW agent, RUN from the page's own lines */
@@ -324,10 +326,12 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
     /* "lost more than holding": the simulated agent of study 2, § 7 — the gap rule each minute ends under buy-and-hold on both windows */
     && /\| A \(23,5 j\) \| 97,34 \$ \(131 trades\) \| \*\*71,41 \$\*\*[^\n]*\| 89,37 \$ \|/.test(e2) && /\| B \(17,1 j\) \| 99,80 \$ \(115\) \| \*\*77,26 \$\*\*[^\n]*\| 90,74 \$ \|/.test(e2));
   t('(E) Buy and hold says what it does and its only exits; the take-profit is optional and EMPTY by default',
-    texte('holdNote') === 'Buy and hold: it buys your budget once, in parts of at most your max per trade, then holds. It sells a stock when it is down by your sell-loss, or up by your take-profit, from the price it paid. After a sale it does not buy again until you press Start.'
-    && /<label>Sell at a loss of \(%\)<input type="number" id="sellLoss" min="0\.5" max="9\.5" step="0\.5" value="8"><\/label>/.test(zone)
-    && /<label>Take-profit: sell at a gain of \(%\), can be empty<input type="number" id="gain" min="1" max="9\.5" step="0\.5" value="9" placeholder="none"><\/label>/.test(zone)
-    && texte('holdDefauts') === '8 % and 9 % are starting values, not proven to win: change them to fit you. The sell-loss is an actual sale. Your stop (below) must be at least 3 points above it (8 % needs a stop of 11 % or more), so a sale in parts ends before the stop. At most 9.5 % for each: beyond that, your vault’s own price protection blocks the sale (it refuses any trade once the price is about 10 % from where it started).'
+    texte('holdNote') === 'It buys your amount once, in parts of at most your max per trade, then holds. It sells a stock when it is down by “Sell if it drops” or up by “Take profit at”, from the price it paid. After a sale it does not buy again until you press Start.'
+    && /<label for="sellLoss">Sell if it drops<\/label>/.test(lim) && /<input type="number" id="sellLoss" min="1" max="9\.5" step="0\.5" value="8"/.test(lim)
+    && /<label for="gain">Take profit at<\/label><small>From the price it paid, in %\. Empty: no take profit<\/small>/.test(lim) && /<input type="number" id="gain" min="1" max="9\.5" step="0\.5" value="9" placeholder="none"/.test(lim)
+    && texte('holdDefauts') === '8 % and 9 % are starting values, not proven to win: change them to fit you.'
+    && texte('limitesPourquoi') === 'Why at most +9.5 %: the vault refuses any trade once the price is about 10.5 % from where it started. A fast fall can delay a sale for hours: it sells once the price settles.'
+    && /<small>On the whole amount, in %\. At least 3 points more than “Sell if it drops”<\/small>/.test(lim)
     && js.includes("function champGain() { const el = $('gain'), g = gainPctDe(String(el.value).trim()); el.value = g === null ? '' : String(g); return g; }") && js.includes('coutMaxBps: champCout(), gainPct: champGain(), sellLossPct: champVenteAPerte() });'));
   /* the sell-loss field, RUN from the page's own function: a figure at or above the stop is refused, put back to the default, and said */
   { const src = js.slice(js.indexOf('function champVenteAPerte() {'), js.indexOf('const limitesChamps = '));
@@ -347,7 +351,7 @@ for (const [k, v] of Object.entries(verifsGardeHold(B))) t('(D) ' + k, v === tru
   const nav = peindre({ mode: 'browser', vault: null, strat: 'hold' }), coffre = peindre({ mode: 'vault', vault: {}, strat: 'hold' }), actif = peindre({ mode: 'browser', vault: {}, strat: 'active' }), blocP = peindre({ mode: 'browser', vault: null, strat: 'hold', action: false, picks: 3 });
   t('(E) 24/7 (2026-11-23): Buy and hold too — the decider runs the hold rule for a vault whose owner signed sell rules (agent-vault.js holdFromInput -> ordreGarde), the brain otherwise; the panel shows the sell fields, the Save sell rules button and the server\'s read-back line, never a choice',
     /import \{ ordreAgent, ordreGarde \} from '\.\/agent-bloc\.js';/.test(av) && /const r = hold \? holdFromInput\(input\) : brainFromInput\(input\);/.test(keeper) && /export function holdFromInput\(x\)/.test(av)
-    && /<p class="note" id="stratVault" hidden><\/p>/.test(zone) && /<button type="button" id="vRegleSauver" hidden>Save sell rules<\/button>/.test(zone)
+    && /<p class="note" id="stratVault" hidden><\/p>/.test(zone) && /<button type="button" id="vRegleSauver" hidden>Save sell rules<\/button>/.test(html.slice(html.indexOf('<details id="plus">'), html.indexOf('</details>', html.indexOf('<details id="plus">'))))
     && coffre.stratVault.hidden === false && coffre.vRegleSauver.hidden === false && coffre.holdZone.hidden === false && coffre.stratAncien.hidden === true
     && nav.stratVault.hidden === true && nav.vRegleSauver.hidden === true && nav.holdZone.hidden === false && nav.stratAncien.hidden === true
     && actif.holdZone.hidden === true && actif.stratAncien.hidden === false && actif.stratVault.hidden === true);

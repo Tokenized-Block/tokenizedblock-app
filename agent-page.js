@@ -24,6 +24,8 @@ import { readShadow, writeShadow } from './agents-local.js';
 /* 2026-11-23 (owner's go on STUDY-agent-edge2/3-20261123.md): the strategy — Buy and hold (the default of a new agent) or Active — and
  *   the cost cap held against the venue the plan really takes */
 import { strategieDe, STRATEGIE_DEFAUT, GARDE, gainPctDe, ciblesGarde, ordreGarde, refusCoutVenue, venteAPerteDe } from './agent-bloc.js';
+/* 2026-11-23 (mission UX #5): the flow and the dashboard (agent-ux.js shows and moves between cards; it signs and decides nothing) */
+import { monterUx, statutPill } from './agent-ux.js';
 
 const $ = (id) => document.getElementById(id);
 const ADDR_RE = /^0x[0-9a-f]{40}$/, HASH_RE = /^0x[0-9a-f]{64}$/;
@@ -51,9 +53,9 @@ let MODE_ACTION = false; /* true: a stock agent (it trades the stock in the URL)
  *   runs is a choice — 'browser' (an agent wallet made in this browser, trading while this page is open) or 'vault' (the owner's own
  *   vault on Base, 24/7; offered only when monterModes() could mount it: VAULT is then agent-vault-page.js's handle). The choice is
  *   remembered per stock. The ONE grid of limits, the ONE risk box and the ONE Start trading button serve the chosen mode. */
-let MODE = 'browser', VAULT = null, nomAgent = '';
+let MODE = 'browser', VAULT = null, nomAgent = '', UX = null;
 const RISQUE_NAVIGATEUR = 'I understand: it trades with my money, which can be lost, the key lives only in this browser.';
-const NOTE_NAVIGATEUR = 'Start trading makes its wallet in this browser if there is none, asks your wallet for ONE funding transaction (your budget in USDC + a little ETH for gas), then lets it trade alone, never beyond these limits. Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.';
+const NOTE_NAVIGATEUR = 'Start makes its wallet in this browser if there is none and asks your wallet for ONE funding transaction (your amount in USDC + a little ETH for gas). Each step is checked before the next; if one fails, it stops there and says why, and nothing more is sent.';
 
 /* ── text only ── */
 const clock = () => new Date().toISOString().slice(11, 19) + ' UTC';
@@ -231,7 +233,7 @@ function rendre() {
   const coffre = MODE === 'vault' && !!VAULT, ve = VAULT ? VAULT.etat() : null;
   $('connect').hidden = !!st.account; /* one button, only while no wallet is connected */
   $('vault').hidden = !coffre; $('vReglages').hidden = !coffre; $('vEtatLigne').hidden = !coffre; $('plusVault').hidden = !coffre;
-  $('wallet').hidden = coffre; $('plusNav').hidden = coffre; $('stats').hidden = coffre || !$('picker').hidden;
+  $('wallet').hidden = coffre; $('plusNav').hidden = coffre; $('stats').hidden = !$('picker').hidden;
   say('riskTxt', coffre ? VAULT.textes.risque : RISQUE_NAVIGATEUR);
   say('startNote', coffre ? VAULT.textes.note : NOTE_NAVIGATEUR);
   /* ONE Start trading: in this browser it runs create -> fund -> start (lancer()); 24/7, the vault's own chain says when it is offered */
@@ -247,9 +249,12 @@ function rendre() {
   $('withdraw').disabled = !s || !s.owner || st.funding || st.withdrawing;
   /* the glow-up (Phil 2026-11-22): the status pill and the stats — text only */
   const on = coffre ? !!ve.enCours : !!(s && s.running);
-  $('pill').classList.toggle('on', on);
-  say('pillTxt', coffre ? (ve.existe ? (ve.enCours ? 'Trading 24/7' : ve.statut || 'Stopped') : 'No vault yet')
-    : !s ? 'No wallet yet' : on ? 'Trading alone' : s.stopPerte ? 'Stopped by your loss limit' : !s.owner ? 'Not funded' : 'Stopped');
+  /* ONE status (mission UX #5): Not started / Running 24/7 / Running / Paused / Stopped / Sold (agent-ux.js statutPill) */
+  const finisNav = !!(s && s.garde && Array.isArray(s.garde.finis) && s.garde.finis.length && st.vue && st.vue.tenues && !Object.keys(st.vue.tenues).length);
+  const pil = statutPill(coffre ? { coffre: true, existe: !!ve.existe, enCours: !!ve.enCours && !ve.vendu, statut: ve.statut, vendu: !!ve.vendu }
+    : { coffre: false, existe: !!(s && s.owner), enCours: on, vendu: !on && finisNav, arretPerte: !!(s && s.stopPerte) });
+  $('pill').classList.toggle('on', pil.on);
+  say('pillTxt', pil.texte);
   say('vTrades', s ? String(countedToday(s, dayOf())) + ' / ' + String(limites().tradesParJour) : '—');
   /* its wallet, always in view (Phil 2026-11-22): the full address, Copy, Basescan, and its USDC / ETH read on chain */
   $('adrAgent').hidden = !s;
@@ -257,19 +262,38 @@ function rendre() {
     say('adrTxt', s.address); $('adrScan').href = 'https://basescan.org/address/' + s.address;
     say('adrSoldes', st.soldes ? usd6(st.soldes.usdc) + ' USDC · ' + (Number(BigInt(st.soldes.eth)) / 1e18).toFixed(5) + ' ETH' : 'reading its balance…');
   }
-  if (!st.vue && st.soldes && s && !s.traded.length) say('vValeur', '$' + usd6(st.soldes.usdc));
-  if (st.vue) {
-    say('vValeur', Number.isFinite(st.vue.valeur) ? '$' + st.vue.valeur.toFixed(2) : 'not priced');
-    const b = s && s.baseUsd > 0 ? s.baseUsd : null;
-    say('vResultat', b && Number.isFinite(st.vue.valeur) ? (st.vue.valeur >= b ? '+' : '') + ((st.vue.valeur / b - 1) * 100).toFixed(1) + ' %' : '—');
-    say('vTblock', st.vue.tblock > 0 ? st.vue.tblock.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0');
+  /* the dashboard, this browser's agent (24/7: agent-vault-page.js paints the same cards from the vault's own state) */
+  let moyenNav = null;
+  if (!coffre) {
+    if (!st.vue && st.soldes && s && !s.traded.length) say('vValeur', '$' + usd6(st.soldes.usdc));
+    if (st.vue) {
+      say('vValeur', Number.isFinite(st.vue.valeur) ? '$' + st.vue.valeur.toFixed(2) : 'not priced');
+      const b = s && s.baseUsd > 0 ? s.baseUsd : null, d = b && Number.isFinite(st.vue.valeur) ? st.vue.valeur - b : null;
+      say('vResultat', d === null ? '—' : (d >= 0 ? '+$' : '-$') + Math.abs(d).toFixed(2) + ' · ' + (d >= 0 ? '+' : '') + ((st.vue.valeur / b - 1) * 100).toFixed(1) + ' %');
+      say('vTblock', st.vue.tblock > 0 ? st.vue.tblock.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0');
+      const ten = Object.entries(st.vue.tenues || {});
+      if (!ten.length) say('vPosition', 'Only USDC');
+      else if (ten.length === 1) {
+        const [tok, q] = ten[0], c = s && s.couts ? Number(s.couts[tok]) || 0 : 0;
+        moyenNav = c > 0 && q > 0 ? c / q : null;
+        say('vPosition', q.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' ' + (st.syms[tok] || 'stock') + (moyenNav ? ' · paid $' + moyenNav.toFixed(2) : ''));
+      } else say('vPosition', ten.length + ' stocks');
+    }
+    if (s && s.running) { const pas = pasCourant(), cr = creneau(Date.now(), pas); say('vProchainCheck', new Date((cr.slot + 1) * pas * 60000).toISOString().slice(11, 16) + ' UTC'); }
+    else say('vProchainCheck', '—');
   }
   /* the status line: what the last action said (st.dit), or the agent's state; 24/7, the vault's own line (vEtat) is the status */
   $('state').hidden = coffre && !st.dit;
-  say('state', st.dit || (!s ? 'No agent wallet yet: Start trading makes one.' : s.running ? 'TRADING ALONE — ' + texteCadence(pasCourant()) + '; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start trading to resume.' : !s.owner ? 'Not funded yet: Start trading funds it, then starts it.' : 'Stopped.'));
+  say('state', st.dit || (!s ? 'Not started: Start makes its wallet.' : s.running ? 'TRADING ALONE — ' + texteCadence(pasCourant()) + '; Stop halts it.' : s.stopPerte ? 'Stopped by your loss limit: press Start to resume.' : !s.owner ? 'Not funded yet: Start funds it, then starts it.' : 'Stopped.'));
   peindreCadence();
   peindreRegle();
   peindreStrategie();
+  /* the flow / the dashboard: which shows, the steps, the review sentence, the chart (agent-ux.js; text and numbers only) */
+  if (UX) {
+    const c = limites();
+    UX.peindre({ picker: !$('picker').hidden, coffre, existe: coffre ? !!ve.existe : !!s, enCours: on, statut: coffre ? ve.statut : null, compte: st.account, sym: nomAgent,
+      prix: st.prixLive || null, moyen: coffre ? ve.moyen : moyenNav, sl: coffre && ve.sl ? ve.sl : venteAPerteDe(c.sellLossPct, c.stopPertePct).pct, tp: coffre && ve.sl ? ve.tp : gainPctDe(c.gainPct) });
+  }
 }
 /* ── HOW it trades, painted from what RUNS (the saved strategy; no agent yet: Buy and hold). 24/7 (2026-11-23): Buy and hold too — the
  *   sell-loss and take-profit fields show, the owner's wallet signs them, and stratVault says what the server holds (agent-vault-page.js).
@@ -325,6 +349,33 @@ async function compte(token) {
   return r;
 }
 async function lireSoldes() { if (!st.s) return; try { const a = await compte(); st.soldes = { usdc: a.usdc, eth: a.eth }; } catch (_) { /* kept as last read */ } rendre(); }
+/* the header's live price (mission UX #5): the Market's own row for this stock, text only */
+function peindrePrix(lignes) {
+  const l = (lignes || []).find((x) => x.adr === String(BLOC).toLowerCase());
+  st.prixTous = Object.fromEntries((lignes || []).filter((x) => x && x.prix > 0).map((x) => [x.adr, x.prix]));
+  if (!l || !(l.prix > 0)) return;
+  st.prixLive = l.prix;
+  say('prixLive', '$' + (l.prix >= 1 ? l.prix.toFixed(2) : l.prix.toPrecision(3)));
+  say('prixVar', Number.isFinite(l.ch24) && l.ch24 !== null ? (l.ch24 >= 0 ? '+' : '') + Number(l.ch24).toFixed(2) + ' % today' : '');
+}
+/* the dashboard on a reopened page (mission UX #5): its value and position are READ now (balances + the Market's prices), not left at
+ *   "—" until the next check. Display only: the same reads and the same valuation as the check (heure), never a decision, never a send;
+ *   a check that ran meanwhile wins (its st.vue is kept). */
+async function lireVue() {
+  if (!st.s || st.vue || !st.prixTous || !st.s.traded.length) return;
+  try {
+    const a = await compte(), tenues = {}; let valeur = Number(BigInt(a.usdc)) / 1e6, sansPrix = false, qTb = 0;
+    const pTb = st.s.traded.includes(TBLOCK) ? await prixTblock() : null;
+    for (const tok of [...new Set(st.s.traded)].slice(0, 13)) {
+      const t = await compte(tok); const q = t.stock ? Number(BigInt(t.stock)) / 10 ** decimalesDe(tok) : 0;
+      if (tok === TBLOCK) qTb = q;
+      if (q > 0) { if (tok !== TBLOCK) tenues[tok] = q; const p = tok === TBLOCK ? (pTb && pTb.usd) : st.prixTous[tok]; if (p > 0) valeur += q * p; else sansPrix = true; }
+    }
+    if (st.vue) return;
+    st.vue = { valeur: sansPrix ? NaN : valeur, tblock: qTb, tenues };
+  } catch (_) { return; /* kept at "—": the next check reads it */ }
+  rendre();
+}
 async function marche() {
   const d = await fetch('/api/trending', { cache: 'no-store' }).then((x) => x.json());
   if (!d || d.ok !== true || !Array.isArray(d.lignes)) throw Object.assign(new Error('market not read'), { transient: true });
@@ -458,7 +509,7 @@ async function financer() {
     relire(); st.s.owner = st.account; sauver();
     evenement('funded', 'funded by your wallet: ' + usd6(needUsdc) + ' USDC' + (needEth ? ' and a little ETH for gas' : ''));
     void battre();
-    dire(finance ? 'Funded.' : 'The funding was sent but is not seen mined after 2 minutes: check your wallet, then press Start trading again. Nothing was started.');
+    dire(finance ? 'Funded.' : 'The funding was sent but is not seen mined after 2 minutes: check your wallet, then press Start again. Nothing was started.');
     void lireSoldes();
   } catch (err) { finance = false; dire('Not funded: ' + String((err && err.message) || err).slice(0, 140)); }
   finally { st.funding = false; rendre(); }
@@ -733,6 +784,7 @@ async function heure() {
   try {
     const fait = await avecVerrou(async () => {
       const { lignes, achats, blocsAchetables } = await marche();
+      peindrePrix(lignes);
       /* [H1] what it may buy now: what the Market itself can buy (its table pool, or the newer Aerodrome factory — marche() achats),
        *   and of those only the stocks whose measured round trip is within the owner's cost cap (filtreCout: not measured = not bought);
        *   + the blocks the Market itself has a Buy for (2026-11-22: none passes today — measured, 1 buyable market row of 166 — they
@@ -757,7 +809,7 @@ async function heure() {
       }
       /* [M5] a held stock without a price: no loss verdict this hour, and the base is never set from a partial value */
       if (sansPrix) valeur = NaN;
-      st.vue = { valeur, tblock: qTb };
+      st.vue = { valeur, tblock: qTb, tenues };
       relire();
       if (!(st.s.baseUsd > 0) && Number.isFinite(valeur)) { st.s.baseUsd = valeur; if (!sauverOuArreter('base value')) return; }
       const today = dayOf(), maintenant = Date.now();
@@ -965,6 +1017,7 @@ function montrerCle() {
  *   The ONE risk box follows the sentence in view: ticked only for an agent wallet already made under this browser's sentence. */
 function choisirMode() {
   MODE = VAULT ? 'vault' : 'browser';
+  if (typeof peindreCadence === 'function') peindreCadence(); /* 2026-11-23: the subtitle says where it runs (24/7 or this page) once the mode is known */
   $('risk').checked = MODE === 'browser' && !!(st.s && st.s.consentAt);
   st.dit = null;
   rendre();
@@ -1003,7 +1056,7 @@ function ouvrir(adr) { location.href = '/agent.html?block=' + adr; }
 async function montrerChoix(pourquoi) {
   $('picker').hidden = false; say('pillTxt', 'Pick what it trades');
   /* nothing to trade chosen yet: the panel is not shown, and "How it works" (folded at the bottom) is opened */
-  for (const id of ['stats', 'panneau']) $(id).hidden = true;
+  for (const id of ['stats', 'panneau', 'tableau']) $(id).hidden = true;
   $('commentCaMarche').open = true;
   if (pourquoi) say('pickerNote', pourquoi);
   $('choisir').onclick = () => { const v = String($('autreBloc').value || '').trim().toLowerCase(); if (ADDR_RE.test(v)) ouvrir(v); else say('pickerNote', 'That is not an address (0x + 40 hex characters).'); };
@@ -1101,20 +1154,20 @@ async function montrerChoix(pourquoi) {
   /* measured in the local browser 2026-11-22: a Market that had not read its pools yet was shown as "NVDAc is not buyable right now",
    *   with one general reason for every stock — not read is no verdict (null), and a verdict says the Market's OWN reason for this stock */
   let achetableMaintenant = null, raisonAchat = null, achatsLus = null;
-  try { const { lignes, achetables, actionsLues, raisons, jugees, achats } = await marche(); achatsLus = achats; achetableMaintenant = actionsLues && (achetables.has(BLOC) || jugees.has(BLOC)) ? achetables.has(BLOC) : null; raisonAchat = raisons.get(BLOC) || null; for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
+  try { const { lignes, achetables, actionsLues, raisons, jugees, achats } = await marche(); achatsLus = achats; peindrePrix(lignes); achetableMaintenant = actionsLues && (achetables.has(BLOC) || jugees.has(BLOC)) ? achetables.has(BLOC) : null; raisonAchat = raisons.get(BLOC) || null; for (const x of lignes) if (x.sym) st.syms[x.adr] = x.sym; const moi = lignes.find((x) => x.adr === BLOC); estAction = !!(moi && moi.agent === false); sym = sym || (moi && moi.sym) || null; } catch (_) { /* named below from the table, or its address */ }
   const nom = sym || displayShort(BLOC);
   nomAgent = nom;
   if (MODE_ACTION) {
     say('titre', nom + ' agent — it trades ' + nom + ' for you');
     sousTitreDe = (cadence) => (strategieCourante() === 'hold'
-      ? 'It buys ' + nom + ' for you with what you give it, in parts within your limits, then holds it (' + cadence + ' while this page is open). It sells at your sell-loss or your take-profit, then does not buy again until you press Start. Stop it any time; Withdraw brings everything back to your wallet.'
+      ? 'It buys ' + nom + ' for you, holds it, and sells at your limits (' + (MODE === 'vault' ? '24/7, even when this page is closed' : cadence + ' while this page is open') + '). You can stop and withdraw at any time.'
       : 'Its own brain buys and sells ' + nom + ' for you: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.');
     $('face').textContent = ''; $('face').append(Object.assign(document.createElement('span'), { textContent: '📈' }));
     if (achetableMaintenant === false) note({ b: nom + ' is not buyable right now' }, ': ' + (raisonAchat ? raisonAchat.replace(/^No buy: /, '') : 'the Market has no buy route for it right now.') + ' The agent waits and buys when the Market can again (some stocks are buyable only while the US stock market is open); what it holds can still be sold.');
   } else {
     say('titre', nom + '’s brain, trading for you');
     sousTitreDe = (cadence) => (strategieCourante() === 'hold'
-      ? nom + '’s agent buys the stocks you tick — none ticked, the cheapest to trade — with what you give it, in equal parts within your limits, then holds them (' + cadence + ' while this page is open). It sells at your sell-loss or your take-profit, then does not buy again until you press Start. Stop it any time; Withdraw brings everything back to your wallet.'
+      ? nom + '’s agent buys up to 5 stocks for you, holds them, and sells at your limits (' + cadence + ' while this page is open). You can stop and withdraw at any time.'
       : nom + '’s brain trades the stocks and blocks the Market can buy: ' + cadence + ' while this page is open, with what you give it, within your limits. Half of each gain it realises buys TBLOCK. Stop it any time; Withdraw brings everything back to your wallet.');
   }
   /* a stock outside the measured pool table (a Market issuer row): no route the agent's guard knows */
@@ -1156,9 +1209,13 @@ async function montrerChoix(pourquoi) {
   $('adrCopier').onclick = async () => { if (!st.s) return; try { await navigator.clipboard.writeText(st.s.address); say('adrCopier', 'Copied'); setTimeout(() => say('adrCopier', 'Copy'), 1500); } catch (_) { say('adrCopier', 'Select it'); } };
   /* its balances: read now and every 5 minutes (the server's balance-read budget is per minute) */
   void lireSoldes(); setInterval(() => { void lireSoldes(); }, 300000);
+  void lireVue();
+  /* the flow and the dashboard (agent-ux.js), then the price again every 2 minutes while the page is in view (one Market read) */
+  try { UX = monterUx({ $, eth, cle: BLOC }); } catch (_) { UX = null; for (const el of document.querySelectorAll('#panneau .etape')) el.hidden = false; /* the page still works, every step shown */ }
+  setInterval(() => { if (document.visibilityState !== 'hidden') marche().then((m) => { peindrePrix(m.lignes); rendre(); }).catch(() => { /* kept */ }); }, 120000);
   rendre();
   /* opened from "Stop & withdraw" elsewhere: its Stop and Withdraw buttons come into view and take the focus — nothing is pressed for the user */
-  if (location.hash === '#withdraw') { $('etape4').scrollIntoView({ block: 'center' }); (st.s && st.s.running ? $('stop') : $('withdraw')).focus(); }
+  if (location.hash === '#withdraw') { $('tableau').scrollIntoView({ block: 'center' }); (st.s && st.s.running ? $('stop') : $('withdraw')).focus(); }
   /* each minute: the decision when its slot has come (the owner's pace), then the signed text — tour() */
   setInterval(() => { void tour(); }, TICK_MS);
   void tour();
