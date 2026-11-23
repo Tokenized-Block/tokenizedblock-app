@@ -7164,6 +7164,8 @@ const SERVIS = [
   'deployer-guarantee.html', 'guarantee-deploiement.js', 'guarantee.js',
   /* 2026-11-19: the V3 pack signing page (owner signs from 0x31e0 at nonce 358; record frozen and reviewed) */
   'deployer-pack-v3.html', 'pack-v3.js', 'economie-v3-pack-deploiement.js', 'hearts-contest-deploiement.js',
+  /* 2026-11-23: the holders vault V4 game pack signing page (the owner signs from the V3 pack wallet; record frozen from one build) */
+  'deployer-pack-v4.html', 'pack-v4.js', 'economie-v4-pack-deploiement.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
   'deployer-skins-tblock.html', 'skins-tblock-deploiement.js', 'skins-tblock-deployer.js',
   /* 2026-11-22: the agent vault factory (AgentVaultFactory) deploy page: its frozen creation code + admitted arguments (generated), its pure checks */
@@ -7649,6 +7651,7 @@ function traiterRequete(req, res) {
       'Disallow: /deployer-lock-weekly.html', /* game401: a deploy page, served, not indexed */
       'Disallow: /deployer-lp-lock.html', /* 2026-11-15: a deploy page, served, not indexed */
       'Disallow: /deployer-guarantee.html', 'Disallow: /deployer-pack-v3.html', /* 2026-11-18: a deploy page, served, not indexed */
+      'Disallow: /deployer-pack-v4.html', /* 2026-11-23: a deploy page, served, not indexed */
       'Disallow: /deployer-skins-tblock.html', /* 2026-11-22: a deploy page, served, not indexed */
       'Disallow: /deployer-agent-vault.html', /* 2026-11-22: a deploy page, served, not indexed */
       'Disallow: /api/', '', 'Sitemap: https://tokenizedblock.space/sitemap.xml', ''].join('\n'));
