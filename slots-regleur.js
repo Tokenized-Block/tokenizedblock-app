@@ -360,7 +360,11 @@ export function creerRegleur({ cle = null, contrat = null, chainId = 8453, table
   /* the slots contexts: the slots contract (its scan cursor stays st.scanne) and, when given, the earlier Spin with its OWN ids and cursor */
   const fenP = Number.isSafeInteger(fenetreSlots) && fenetreSlots >= 3 ? fenetreSlots : FENETRE;
   const principal = { c, tb, blocDeploiement, suivis, ecartes, scan: st, parts: partsDuPot === true, fenetre: fenP };
-  const avant = cAvant ? { c: cAvant, tb: slotsAvant.table.map((x) => BigInt(x)), blocDeploiement: Number(slotsAvant.bloc) || 0, suivis: new Map(), ecartes: new Map(), scan: { scanne: null } } : null;
+  /* 2026-11-23: the earlier machine may itself pay SHARES of its pot (the V3 slots once the V4 slots are the main one): partsDuPot and its
+   *   own settle window (fenetre, 3..8189) come with it; without them it is the USDC-prize Spin of before (256 blocks) */
+  const fenAvant = slotsAvant && Number.isSafeInteger(slotsAvant.fenetre) && slotsAvant.fenetre >= 3 && slotsAvant.fenetre <= 8189 ? slotsAvant.fenetre : FENETRE;
+  const avant = cAvant ? { c: cAvant, tb: slotsAvant.table.map((x) => BigInt(x)), blocDeploiement: Number(slotsAvant.bloc) || 0, suivis: new Map(), ecartes: new Map(), scan: { scanne: null },
+    parts: slotsAvant.partsDuPot === true, fenetre: fenAvant } : null;
   const slotsDe = (to) => (avant && bas(to) === avant.c ? avant : principal);
   const hashes = new Map(); /* bloc -> hash */
   /* id -> { t, vainqueur (null tant que non classe ; 'createur' | 'rejoignant'), mise, gA, gB (emballes), sansHash, luTour } —

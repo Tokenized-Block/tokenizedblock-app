@@ -137,6 +137,7 @@ import * as EP from './economie-pack.js';
 import { PHRASE_JEUX } from './v3-live.js'; /* 2026-11-19: what counts, one source */
 import * as STB from './skins-tblock.js'; /* 2026-11-22: skins paid in TBLOCK — inert while STB.SKINS_TBLOCK_ADDRESS is null */
 import { VAULT_V3 as STB_VAULT_V3 } from './economie-v3.js'; /* to name the holders vault when it is the TBLOCK skins' destination */
+import * as JV4H from './jeux-v4.js'; /* 2026-11-23: the skins on sale pay the holders vault V4 */
 import { displayShort } from './frais-creation.js'; /* the one shortener: a fee wallet address is never displayed */
 import { lignesBoard, lignesCompte } from './coeurs-vue.js'; /* game346: the hearts board and this wallet's hearts */
 import * as LK from './lock.js';
@@ -195,7 +196,7 @@ async function lireRegles() {
       const tbLit = async (sel) => { const b = String(await noeud('eth_call', [{ to: STB.SKINS_TBLOCK_ADDRESS, data: '0x' + sel }, 'latest'])); if (!/^0x[0-9a-f]{64}$/i.test(b)) throw new Error('not one word'); return b; };
       try {
         const [u, f, d] = await Promise.all([tbLit(STB.SEL_TB.MINT_USD_E18), tbLit(STB.SEL_TB.FEE_BPS), tbLit(STB.SEL_TB.DEST)]);
-        r.skinTb = { usdE18: BigInt(u), feeBps: BigInt(f), vault: '0x' + d.slice(-40).toLowerCase() === String(STB_VAULT_V3 || '').toLowerCase() };
+        r.skinTb = { usdE18: BigInt(u), feeBps: BigInt(f), vault: ['0x' + d.slice(-40).toLowerCase()].some((x) => x === String(STB_VAULT_V3 || '').toLowerCase() || x === String(JV4H.VAULT_V4 || '').toLowerCase()) };
       } catch (_) { r.skinTb = null; }
     }
     const v = {}; for (const k of EP.REGLES_VAULT) v[k] = await lit(EP.VIEW.regleVault(k));

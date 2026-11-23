@@ -159,6 +159,8 @@ async function scenariosB(src) {
     const sk = lire('skins-tblock.js');
     const f = path.join(DOSSIER, 'skins-tblock-' + nCopies + '.mjs');
     /* the two lines replace whatever the switch holds today (null before the deploy, the receipt's values after it) */
+    /* 2026-11-23 (switch V4): skins-tblock.js imports the V4 receipts record: the copy gets it beside it */
+    fs.writeFileSync(path.join(DOSSIER, 'economie-v4-pack-deploye.js'), lire('economie-v4-pack-deploye.js'));
     fs.writeFileSync(f, sk.replace(/^export const SKINS_TBLOCK_ADDRESS = [^;\n]*;$/m, () => L[0]).replace(/^export const SKINS_TBLOCK_BLOCK = [^;\n]*;$/m, () => L[1]));
     const SK = await import(pathToFileURL(f).href);
     q(SK.SKINS_TBLOCK_ADDRESS === NEUF && SK.SKINS_TBLOCK_BLOCK === 60671400 && SK.skinsTblockActif() === true, 'B21 the two lines, put in a COPY of skins-tblock.js: the module answers active');

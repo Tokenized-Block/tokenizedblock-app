@@ -123,7 +123,9 @@ const e0 = await verifier(await import('./slots-v3-pay.js'));
 vu(e0.length === 0, 'A-D on slots-v3-pay.js: ' + (e0.join(' | ') || 'all green'));
 /* 2026-11-19 (rewritten, was "app.html does not import slots-v3-pay.js"): the module is wired behind /api/slots version 3 */
 vu(/import \* as SV3 from '\.\/slots-v3-pay\.js';/.test(APP), 'A: app.html imports slots-v3-pay.js (wired)');
-vu(APP.includes('const slotsV3 = (j = slotsCfg.j) => !!(j && j.ok && j.version === 3 && Array.isArray(j.shareBps) && j.shareBps.length === 16);'), 'A: the app switches to V3 only on a served version 3 with 16 shares');
+/* 2026-11-23 (switch V4): the shares path also carries version 4 (the V4 slots, same 16 shares); slotsV4 tells them apart */
+vu(APP.includes('const slotsV3 = (j = slotsCfg.j) => !!(j && j.ok && (j.version === 3 || j.version === 4) && Array.isArray(j.shareBps) && j.shareBps.length === 16);')
+  && APP.includes('const slotsV4 = (j = slotsCfg.j) => !!(j && j.ok && j.version === 4);'), 'A: the app switches to the shares path only on a served version 3 or 4 with 16 shares');
 vu(!APP.includes('Pay with: USDC → TBLOCK'), 'A: the router line is never typed in app.html (textePayerAvec says it)');
 
 const MUT = [

@@ -38,10 +38,14 @@ async function verifier(src) {
     const sortie = { corps: null, entrees: 0 };
     const res = { writeHead() {}, end(x) { sortie.corps = JSON.parse(x); } };
     const regleurSlots = { etat: () => ({ etat: 'OFF', adresse: null }) };
+    /* 2026-11-23 (switch V4): the route first asks whether the V4 games are served; here they are OFF (this file checks the V3 path;
+     *   the V4 branch is read by test-switch-v4-20261123.mjs) */
     const f = new Function('chemin', 'req', 'res', 'SPIN_V3', 'SPIN_ACTIF', 'sondeSlotsV3', 'sonderSlotsV3', 'spinV3Servi', 'regleurSlots', 'traiterRequete', 'setTimeout',
+      'JV4', 'sondeJeuxV4', 'sonderJeuxV4Srv', 'jeuxV4Servis',
       'return (async () => {' + route + '})();');
     let fin; const fini = new Promise((ok) => { fin = ok; });
-    const traiter = (req, r) => { sortie.entrees += 1; return f('/api/slots', req, r, SPIN_V3, SPIN_ACTIF, S.sondeSlotsV3, S.sonderSlotsV3, S.spinV3Servi, regleurSlots, traiter, setTimeout).then(() => { if (sortie.corps) fin(); }); };
+    const traiter = (req, r) => { sortie.entrees += 1; return f('/api/slots', req, r, SPIN_V3, SPIN_ACTIF, S.sondeSlotsV3, S.sonderSlotsV3, S.spinV3Servi, regleurSlots, traiter, setTimeout,
+      { JEUX_V4_LIVE: false }, { etat: 'OFF' }, () => Promise.resolve(), () => false).then(() => { if (sortie.corps) fin(); }); };
     await traiter({ method: 'GET' }, res);
     await Promise.race([fini, new Promise((ok) => setTimeout(ok, 1500))]);
     return sortie;
@@ -82,7 +86,8 @@ async function verifier(src) {
   /* D */
   const ctxR = entre(src, 'const regleurSlots = ESSAI_SRV.actif', "if (regleurSlots.demarrer())");
   /* 2026-11-20: the rolls V3 config (its own key, rollsV3) is spread after it — CHANGED ON PURPOSE */
-  v(/\n    \.\.\.REGLEUR_SLOTS_V3, \.\.\.REGLEUR_ROLLS_V3 \}\);\s*$/.test(ctxR), 'D: the V3 keeper configs (slots, then rolls) are spread LAST into creerRegleur');
+  /* 2026-11-23 (switch V4): the V4 configs take the place of the V3 ones once the switch is on (the V3 ones stay, used without it) */
+  v(/\n    \.\.\.\(REGLEUR_SLOTS_V4 \|\| REGLEUR_SLOTS_V3\), \.\.\.\(REGLEUR_ROLLS_V4 \|\| REGLEUR_ROLLS_V3\) \}\);\s*$/.test(ctxR), 'D: the keeper configs (V4 else V3; slots, then rolls) are spread LAST into creerRegleur');
   v(/const REGLEUR_SLOTS_V3 = SPIN_V3 \? \{ contrat: SPIN_V3\.contrat, table: \[\.\.\.SPIN_V3\.shareBps\], blocDeploiement: SPIN_V3\.bloc, partsDuPot: true, fenetreSlots: SPIN_V3\.fenetre,\n  slotsAvant: SPIN_V3\.avant \? \{ contrat: SPIN_V3\.avant\.contrat, table: \[\.\.\.SPIN_V3\.avant\.table\], bloc: SPIN_V3\.avant\.bloc \} : null \} : \{\};/.test(src), 'D: V3 keeper = its shares (partsDuPot), its block, the live Spin as slotsAvant; {} without a record');
   v(/spin: SPIN_ACTIF && SPIN_ACTIF\.devRouteur \? cibleDevKeeper\(\) : null,/.test(src) && !/spin: SPIN_V3/.test(src), 'D: the dev keeper target is cibleDevKeeper(), never V3');
   v(src.includes("'slots-v3-pay.js', 'slots-v3-deploiement.js',"), 'D: the app module and its record are served');
@@ -103,7 +108,7 @@ const MUT = [
   ['no wait for the read in flight', "    if (SPIN_V3 && sondeSlotsV3.etat === 'NON_LU' && !req.slotsV3Attendu) {", '    if (false) {'],
   ['the wait loops', '      req.slotsV3Attendu = true;\n', ''],
   /* 2026-11-20: the anchor follows the new last line (the rolls V3 config spread after the slots one) */
-  ['keeper V3 config spread first', '    ...REGLEUR_SLOTS_V3, ...REGLEUR_ROLLS_V3 });', '    ...REGLEUR_ROLLS_V3 });'],
+  ['keeper slots config dropped', '    ...(REGLEUR_SLOTS_V4 || REGLEUR_SLOTS_V3), ...(REGLEUR_ROLLS_V4 || REGLEUR_ROLLS_V3) });', '    ...(REGLEUR_ROLLS_V4 || REGLEUR_ROLLS_V3) });'],
   ['keeper V3 without the parts rule', 'blocDeploiement: SPIN_V3.bloc, partsDuPot: true,', 'blocDeploiement: SPIN_V3.bloc,'],
   ['keeper V3 with the live window', ' fenetreSlots: SPIN_V3.fenetre,', ''],
   ['V3 answer with the live window', '        fenetre: v3S.fenetre, sweepIdleS:', '        fenetre: 256, sweepIdleS:'],

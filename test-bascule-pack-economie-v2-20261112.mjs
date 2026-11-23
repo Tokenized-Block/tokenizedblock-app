@@ -156,9 +156,11 @@ const anciens = []; for (let x = BD; x; x = x.precedent) if (x.adresse) anciens.
 /* 2026-11-22: the TBLOCK skins (skins-tblock.js) are read LAST once that switch is set, after the active contract of the USDC path
  *   (this assertion expected the active one last and was red since the switch) */
 const STBP = await imp('skins-tblock.js');
-const lusUsdc = STBP.skinsTblockActif() ? BA.BLOCKSKINS_LUS.slice(0, -1) : BA.BLOCKSKINS_LUS;
+/* 2026-11-23 (switch V4): two TBLOCK skins contracts come last: the retired BlockSkinsTB, then BlockSkinsTB2 on sale */
+const lusUsdc = STBP.skinsTblockActif() ? BA.BLOCKSKINS_LUS.slice(0, -2) : BA.BLOCKSKINS_LUS;
 t('E every earlier deployed skins contract stays read, oldest first, the active one last of them; then the TBLOCK skins, once', Array.isArray(BA.BLOCKSKINS_LUS) && lusUsdc[lusUsdc.length - 1] === BA.BLOCKSKINS && anciens.every((a) => lusUsdc.includes(a))
-  && (!STBP.skinsTblockActif() || (BA.BLOCKSKINS_LUS[BA.BLOCKSKINS_LUS.length - 1] === STBP.SKINS_TBLOCK_ADDRESS && !lusUsdc.includes(STBP.SKINS_TBLOCK_ADDRESS))));
+  && (!STBP.skinsTblockActif() || (BA.BLOCKSKINS_LUS[BA.BLOCKSKINS_LUS.length - 1] === STBP.SKINS_TBLOCK_ADDRESS && BA.BLOCKSKINS_LUS[BA.BLOCKSKINS_LUS.length - 2] === STBP.SKINS_TBLOCK_RETIRE
+    && !lusUsdc.includes(STBP.SKINS_TBLOCK_ADDRESS) && !lusUsdc.includes(STBP.SKINS_TBLOCK_RETIRE))));
 t('E a market call goes to the skin\'s own contract; a foreign contract is refused', anciens.length > 0 && BS.appelRetirer(1n, anciens[0]).to === anciens[0] && BS.appelRegler(1n).to === BA.BLOCKSKINS
   && essai(() => BS.appelAcheter(1n, BS.ETH, 1n, '0x' + '66'.repeat(20))) instanceof Error);
 t('E no direct mint on a router contract', essai(() => BS.appelMint('0xb2000000000000000000007afa7ed748b0874f27', { id: 'random', angle: 1, h: [1, 2, 3], cube: 4, noyau: 5, fond: 6 })) instanceof Error);

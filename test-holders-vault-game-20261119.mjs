@@ -44,7 +44,7 @@ const ligne = V3L.PHRASE_JEUX;
  *   sentence is the vault's own (PHRASE_JEUX_VAULT, "a skin" in the list); once set, "a skin" leaves the list and the sentence says why. */
 const STBm = await import(pathToFileURL(path.join(ICI, 'skins-tblock.js')).href);
 ok(V3L.V3_LIVE ? /Game of Life Block/.test(ligne) && /\ba skin\b/.test(V3L.PHRASE_JEUX_VAULT)
-  && (STBm.skinsTblockActif() ? !/\ba skin\b/.test(ligne) && ligne === STBm.phraseJeuxAvecSkins(V3L.PHRASE_JEUX_VAULT, true) && ligne.endsWith(' Skins are paid in TBLOCK and do not count as play.') : ligne === V3L.PHRASE_JEUX_VAULT)
+  && (STBm.skinsTblockActif() ? !/\ba skin\b/.test(ligne) && ligne === STBm.phraseJeuxAvecSkins(V3L.PHRASE_JEUX_VAULT, true) && ligne.endsWith(' A skin counts for the holders vault this week.') /* 2026-11-23: skins on BlockSkinsTB2 count for the vault V4 */ : ligne === V3L.PHRASE_JEUX_VAULT)
   : /a heart or a TAM art counts/.test(ligne), 'the sentence matches the switches (before: hearts + TAM art; after: every game, Game of Life Block included; a skin only while skins are not paid in TBLOCK)');
 ok(!/December|\b20\d\d\b/.test(ligne), 'no date in the sentence (Phil 2026-11-19)');
 ok(!/deployed|today's ticket|entr(y|ies)|\bV\d/i.test(ligne.replace('Game of Life Block entry', '')), 'no version tag, no tickets, no "deployed"');

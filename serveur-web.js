@@ -202,6 +202,13 @@ import { coterUnitTailles, ligneUnit, UNIT_APPELS_MAX } from './payer-unit.js';
 /* 2026-10-23 (Phil, option 3) : le REGLEUR des slots — sans SLOTS_KEEPER_KEY il ne fait rien et le dit (/sante) ; avec, il envoie settleMany
  *   (et rien d autre) au contrat de la fiche, du wallet du regleur (gas seulement ; le contrat paie les joueurs). slots-regleur.js. */
 import { creerRegleur } from './slots-regleur.js';
+/* 2026-11-23 (MISSION FOR GROK #2): the holders vault V4 games — skins K, rolls R, slots S paid in TBLOCK — addresses from the receipts
+ *   record (jeux-v4.js imports economie-v4-pack-deploye.js). Served once probed on chain (wired, TBLOCK, 8000-block window); the V3
+ *   rolls / slots stay settled by the keeper (slots) or by their players (rolls) and stay read, never offered for sale. */
+import * as JV4 from './jeux-v4.js';
+import { esperancePart as esperancePartV4 } from './slots-v3-pay.js';
+/* the TBLOCK and USDC of the app (tokenomics.js / frais-creation.js): test-switch-v4-20261123.mjs checks they are the frozen pack's existing.tblock / .usdc */
+const PACK_V4_TBLOCK = TBLOCK_JETON, PACK_V4_USDC = USDC_BASE;
 /* 2026-11-12 : le keeper du TBLOCK buyback qui paie le holders vault (buyback-keeper.js) — rien tant que la fiche n a pas d adresse ;
  *   sans BUYBACK_KEEPER_KEY (ou si sa cle n est pas le KEEPER de la fiche) il ne fait rien et le dit (/sante). N envoie que buyback(uint256). */
 import { creerKeeperBuyback } from './buyback-keeper.js';
@@ -311,7 +318,7 @@ import { avecRepliLogs, lecteurUrl as lecteurUrlNu, classeEnvoi } from './repli-
 import { pairesProposees, pairesLancables, ACTIONS_COINBASE, DEVISES_BASE } from './paires.js';
 import { lireAvoirs, classeLot } from './avoirs.js';
 import { planRail, echangesDevisesAnnonces } from './rails-api.js';
-import { planAchatPourCoffre, planWtcoinVersTblock, devisUsdcVersTblock } from './tblock-route.js'; /* game337: ETH -> TBLOCK -> holders vault; game339: resume */
+import { planAchatPourCoffre, planWtcoinVersTblock, devisUsdcVersTblock, planRouteTblock as planRouteTblockV4 } from './tblock-route.js'; /* game337: ETH -> TBLOCK -> holders vault; game339: resume */
 import { ECONOMIE_DEPLOIEMENT } from './economie-deploiement.js';
 import { validerRelais, RELAIS_CORPS_MAX } from './relais-rpc.js'; /* game341: the page's last-resort read relay */
 import { lireEtatNaissance } from './etat-naissance.js'; /* game343 CREATE-ONE-PATH: the one reader of a birth */
@@ -6354,9 +6361,47 @@ if (ROLLS_V3) {
 const rollsV3Servi = () => (ROLLS_V3 && sondeRollsV3.etat === 'OK' ? ROLLS_V3 : null);
 /* the keeper settles the V3 winning rolls as soon as a record exists (a roll there is only possible once deployed), within its own window */
 const REGLEUR_ROLLS_V3 = ROLLS_V3 ? { rollsV3: { contrat: ROLLS_V3.contrat, bloc: ROLLS_V3.bloc, fenetre: ROLLS_V3.fenetre, partsBps: { ...ROLLS_V3.partsBps }, minScore: ROLLS_V3.minScore } } : {};
+/* 2026-11-23: the holders vault V4 games. The SAME keeper (same gas-only key, SLOTS_KEEPER_KEY, never read here) settles the V4 slots S as
+ *   its main machine (shares of its TBLOCK pot, 8000-block window) and the V3 slots as the earlier one (shares of their pot, their window);
+ *   its rolls slot follows the V4 rolls R (the winning rolls, 8000 blocks). The V3 rolls are no longer sold: a V3 roll still pending is
+ *   settled by its player (the app's Settle button, 8000 blocks). Without JEUX_V4_LIVE: the V3 config above, unchanged. */
+const P4 = JV4.PARAMS_V4;
+const REGLEUR_SLOTS_V4 = JV4.JEUX_V4_LIVE && JV4.SLOTS_V4 ? { contrat: JV4.SLOTS_V4, table: P4.shareBps.map(String), blocDeploiement: JV4.BLOC_V4.S, partsDuPot: true,
+  fenetreSlots: JV4.SETTLE_WINDOW_V4,
+  slotsAvant: SPIN_V3 ? { contrat: SPIN_V3.contrat, table: [...SPIN_V3.shareBps], bloc: SPIN_V3.bloc, partsDuPot: true, fenetre: SPIN_V3.fenetre } : null } : null;
+const REGLEUR_ROLLS_V4 = JV4.JEUX_V4_LIVE && JV4.ROLLS_V4 ? { rollsV3: { contrat: JV4.ROLLS_V4, bloc: JV4.BLOC_V4.R, fenetre: JV4.SETTLE_WINDOW_V4,
+  partsBps: { 5: P4.prize5Bps, 4: P4.prize4Bps, 3: P4.prize3Bps, 2: P4.prize2Bps }, minScore: P4.minScore } } : null;
+/* the V4 games' probe: OFF without the switch; NON_LU retried every 30 s; REFUSE retried after 5 min; OK for good */
+const sondeJeuxV4 = { etat: JV4.JEUX_V4_LIVE ? 'NON_LU' : 'OFF', pourquoi: null, lu: null, luA: 0, enVol: null };
+function sonderJeuxV4Srv() {
+  if (!JV4.JEUX_V4_LIVE || sondeJeuxV4.etat === 'OK') return Promise.resolve();
+  if (sondeJeuxV4.enVol) return sondeJeuxV4.enVol;
+  sondeJeuxV4.enVol = (async () => {
+    try {
+      const tb = String(PACK_V4_TBLOCK).toLowerCase();
+      const rs = [];
+      for (const jeu of [JV4.SKINS_V4, JV4.ROLLS_V4, JV4.SLOTS_V4]) rs.push(await JV4.sonderJeuV4({ rpc: rpcServeur, jeu, tblock: tb }));
+      const ko = rs.find((r) => !r.ok);
+      Object.assign(sondeJeuxV4, { etat: !ko ? 'OK' : (ko.lu ? 'REFUSE' : 'NON_LU'), pourquoi: ko ? ko.pourquoi : null, lu: new Date().toISOString(), luA: Date.now() });
+      console.log('[jeux-v4] ' + (!ko ? 'served: skins, rolls and slots read on chain (wired, TBLOCK, window)' : sondeJeuxV4.etat + ': ' + ko.pourquoi));
+    } catch (e) { Object.assign(sondeJeuxV4, { etat: 'NON_LU', pourquoi: String((e && e.message) || e).slice(0, 160), luA: Date.now() }); }
+    finally { sondeJeuxV4.enVol = null; }
+  })();
+  return sondeJeuxV4.enVol;
+}
+if (JV4.JEUX_V4_LIVE) {
+  setTimeout(() => { void sonderJeuxV4Srv(); }, 3000).unref?.();
+  setInterval(() => { if (Date.now() - sondeJeuxV4.luA >= (sondeJeuxV4.etat === 'REFUSE' ? 300000 : 30000)) void sonderJeuxV4Srv(); }, 30000).unref?.();
+}
+/** true once the V4 games are served (switch + probe OK): then rolls and slots are offered on V4 only */
+const jeuxV4Servis = () => JV4.JEUX_V4_LIVE && sondeJeuxV4.etat === 'OK';
+/* $0.50 as raw 6-decimal dollars: the label of a roll / a spin ("$0.50 in TBLOCK"); the TBLOCK amount is read on chain by the page */
+const usd6V4 = (e18) => String(BigInt(e18) / 10n ** 12n);
 /* its pot (TBLOCK, 18 decimals), read at most every 30 s for /api/tirage (null until read: never a 0 written) */
-const potRollsV3Srv = { brut: null, lu: 0, enVol: false };
+const potRollsV3Srv = { brut: null, lu: 0, enVol: false, contrat: null };
 async function lirePotRollsV3Srv(contrat) {
+  /* 2026-11-23: another contract than the one read (the V3 rolls -> the V4 rolls): its pot is not that one, read it now */
+  if (!potRollsV3Srv.enVol && potRollsV3Srv.contrat !== String(contrat).toLowerCase()) { potRollsV3Srv.brut = null; potRollsV3Srv.lu = 0; potRollsV3Srv.contrat = String(contrat).toLowerCase(); }
   if (potRollsV3Srv.enVol || Date.now() - potRollsV3Srv.lu < 30000) return;
   potRollsV3Srv.enVol = true;
   try { const v = lireUintRolls(await rpcRails('eth_call', [{ to: contrat, data: appelPotRolls() }, 'latest'])); if (v !== null) { potRollsV3Srv.brut = v.toString(); potRollsV3Srv.lu = Date.now(); } }
@@ -6399,7 +6444,7 @@ const regleurSlots = ESSAI_SRV.actif
     duelsV2: { contrat: contratDuelsV2Keeper, bloc: () => (DUELS_V2_DEPLOIEMENT && Number.isSafeInteger(DUELS_V2_DEPLOIEMENT.bloc) ? DUELS_V2_DEPLOIEMENT.bloc : 0),
       joints: () => duelsV2JointsKeeper(contratDuelsV2Keeper()) },
     rollsJoues: { contrat: contratRollsKeeper, bloc: Number.isSafeInteger(BLOCKROLLS_DEPLOIEMENT.bloc) ? BLOCKROLLS_DEPLOIEMENT.bloc : 0 },
-    ...REGLEUR_SLOTS_V3, ...REGLEUR_ROLLS_V3 });
+    ...(REGLEUR_SLOTS_V4 || REGLEUR_SLOTS_V3), ...(REGLEUR_ROLLS_V4 || REGLEUR_ROLLS_V3) });
 if (regleurSlots.demarrer()) console.log('[slots-keeper] on, keeper ' + regleurSlots.etat().adresse);
 else console.log('[slots-keeper] off: ' + regleurSlots.etat().pourquoi);
 /* 2026-11-12 : le keeper des buybacks. La fiche tblock-buyback-vault-deploiement.js (adresse null = OFF, rien ne change) ; ensuite il
@@ -7197,6 +7242,9 @@ const SERVIS = [
   'slots-v3-pay.js', 'slots-v3-deploiement.js',
   /* 2026-11-20: the router rolls (BlockRollsV3): the app pays a roll through the router */
   'rolls-v3-pay.js', 'rolls-v3-deploiement.js',
+  /* 2026-11-23: the holders vault V4 game pack (skins K, rolls R, slots S paid in TBLOCK): its record (from the receipts) and the pure
+   *   module the app, the holders page and the fees page read it through. ⛔ absent here = 404 = a dead page */
+  'economie-v4-pack-deploye.js', 'jeux-v4.js',
   /* 2026-11-12: the last step of the pack page, the hook payee moves its creator fee slot to the lock rewards (payee-slot.js) */
   'payee-slot.js',
   /* 2026-11-12: the pack page shows the six deployed steps without a wallet (record judged, code read on Base) */
@@ -9260,6 +9308,32 @@ function traiterRequete(req, res) {
   }
   /* 2026-11-12 (the economy pack is live): the FRESH quote the page turns into the payment router's minimum (quote x 0.99), for the USDC
    *   the router swaps after the game's own dev cut. Read only (two pool reads, two quotes); never cached; same budget as the rails. */
+  /* 2026-11-23: the USDC -> TBLOCK swap of a V4 roll / spin paid with USDC — the app's own planner (tblock-route.js planRouteTblock), no
+   *   interface fee (the game's 10 % is the batch's one fee), the USDC amount chosen so the swap's GUARANTEED minimum covers `cap` (the
+   *   play's TBLOCK cap). The page appends the exact approve and the play (jeux-v4.js planJeuUsdc) and refuses a minimum under the cap. */
+  if (chemin === '/api/jeux-v4/swap-usdc') {
+    const rendreJ = (code, corps) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(JSON.stringify(corps, (k, v) => (typeof v === 'bigint' ? v.toString() : v))); };
+    if (req.method !== 'GET') { rendreJ(405, { ok: false, pourquoi: 'GET only' }); return; }
+    const qJ = new URL(req.url, 'http://x').searchParams, capJ = String(qJ.get('cap') || ''), compteJ = String(qJ.get('compte') || '').toLowerCase();
+    if (!JV4.JEUX_V4_LIVE || !/^[1-9][0-9]{0,40}$/.test(capJ) || !/^0x[0-9a-f]{40}$/.test(compteJ)) { rendreJ(400, { ok: false, etat: 'REFUSE', pourquoi: 'usage: ?cap=<raw TBLOCK>&compte=<the wallet that will sign>' }); return; }
+    const ipJ = ipClient(req), minuteJ = Math.floor(Date.now() / 60000);
+    if (railsBudget.minute !== minuteJ) { railsBudget.minute = minuteJ; railsBudget.n = 0; railsBudget.parIp.clear(); }
+    const nIpJ = (railsBudget.parIp.get(ipJ) || 0) + 1;
+    if (nIpJ > RAILS_IP_MINUTE || railsBudget.n >= RAILS_MINUTE || railsEnVol >= RAILS_EN_VOL_MAX) { rendreJ(429, { ok: false, etat: 'NON_MESURE', pourquoi: 'busy: retry in a minute' }); return; }
+    railsBudget.parIp.set(ipJ, nIpJ); railsBudget.n += 1; railsEnVol += 1;
+    const tbJ = String(PACK_V4_TBLOCK).toLowerCase(), usdcJ = String(PACK_V4_USDC).toLowerCase();
+    (async () => {
+      const q = await devisUsdcVersTblock({ rpc: rpcRails, montant: 1_000_000n });
+      if (!q || q.etat !== 'OK') return { ok: false, etat: (q && q.etat) || 'NON_MESURE', pourquoi: (q && q.pourquoi) || 'no quote' };
+      const montant = JV4.usdcPourCap({ cap: BigInt(capJ), probeUsdc: 1_000_000n, probeTblock: BigInt(q.devis) });
+      if (montant > 50_000_000n) return { ok: false, etat: 'REFUSE', pourquoi: 'more than 50 USDC for one play' };
+      const p = await planRouteTblockV4({ rpc: rpcRails, compte: compteJ, de: usdcJ, vers: tbJ, montant, fraisBps: 0n });
+      return { ok: p.etat === 'PRET', ...p };
+    })().then((r) => rendreJ(200, r)).catch((e) => rendreJ(200, { ok: false, etat: 'NON_MESURE', pourquoi: String((e && e.message) || e).slice(0, 160) }))
+      .finally(() => { railsEnVol -= 1; });
+    return;
+  }
   if (chemin === '/api/tblock/devis-routeur') {
     const rendreQ = (code, corps) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       res.end(JSON.stringify(corps, (k, v) => (typeof v === 'bigint' ? v.toString() : v))); };
@@ -9870,8 +9944,20 @@ function traiterRequete(req, res) {
      *   (prixPass / passRolls null: the app offers no pass). The live BlockRolls is then no longer offered; the keeper settles its last rolls. */
     if (ROLLS_V3 && sondeRollsV3.etat === 'NON_LU') void sonderRollsV3Srv();
     const v3R = rollsV3Servi();
-    if (v3R) void lirePotRollsV3Srv(v3R.contrat);
-    const rollsServi = !v3R ? rolls : { version: 3, contrat: v3R.contrat, bloc: v3R.bloc, routeur: v3R.routeur, rollPort: v3R.rollPort, tblock: v3R.tblock,
+    if (JV4.JEUX_V4_LIVE && sondeJeuxV4.etat === 'NON_LU') void sonderJeuxV4Srv();
+    /* one pot reader (potRollsV3Srv): it reads the game SERVED — the V4 rolls once probed, else the V3 rolls (never both: the second
+     *   call would return early and the V3 pot would be shown as the V4 one) */
+    if (jeuxV4Servis()) void lirePotRollsV3Srv(JV4.ROLLS_V4);
+    else if (v3R) void lirePotRollsV3Srv(v3R.contrat);
+    /* 2026-11-23: version 4 = BlockRollsTB (holders vault V4): paid in TBLOCK by the player (or USDC swapped in the same batch), $0.50 at
+     *   the hearts' stored price (prixRoll = $0.50 as raw 6-decimal dollars, the TBLOCK amount read on chain), a win is a SHARE of its
+     *   TBLOCK pot, settled within 8000 blocks. The V3 rolls are no longer offered (their pot reader follows the V4 game). */
+    const rollsServi = jeuxV4Servis() ? { version: 4, contrat: JV4.ROLLS_V4, bloc: JV4.BLOC_V4.R, tblock: String(PACK_V4_TBLOCK).toLowerCase(),
+      prixRoll: usd6V4(P4.rollsPriceUsdE18), prixUsdE18: String(P4.rollsPriceUsdE18), prixPass: null, passRolls: null, devBps: Number(P4.gameFeeBps), potShareBps: Number(P4.potShareBps),
+      partsBps: { 5: P4.prize5Bps, 4: P4.prize4Bps, 3: P4.prize3Bps, 2: P4.prize2Bps }, minScore: P4.minScore, fenetre: JV4.SETTLE_WINDOW_V4, prizes: null, regles: null,
+      pot: potRollsV3Srv.brut !== null ? potRollsV3Srv.brut : null, potLu: potRollsV3Srv.lu ? new Date(potRollsV3Srv.lu).toISOString() : null,
+      contratAvant: v3R ? v3R.contrat : null }
+      : !v3R ? rolls : { version: 3, contrat: v3R.contrat, bloc: v3R.bloc, routeur: v3R.routeur, rollPort: v3R.rollPort, tblock: v3R.tblock,
       prixRoll: v3R.rollPrice, prixPass: null, passRolls: null, devBps: v3R.devBps, potShareBps: v3R.potShareBps, partsBps: { ...v3R.partsBps }, minScore: v3R.minScore,
       fenetre: v3R.fenetre, prizes: null, regles: null,
       pot: potRollsV3Srv.brut !== null ? potRollsV3Srv.brut : null, potLu: potRollsV3Srv.lu ? new Date(potRollsV3Srv.lu).toISOString() : null };
@@ -10222,7 +10308,23 @@ function traiterRequete(req, res) {
       void Promise.race([sonderSlotsV3(), new Promise((ok) => setTimeout(ok, 8000))]).catch(() => {}).then(() => traiterRequete(req, res));
       return;
     }
+    /* 2026-11-23: the same wait for the V4 games' first probe (a page never sees V3 for a few seconds and then V4 after a restart) */
+    if (JV4.JEUX_V4_LIVE && sondeJeuxV4.etat === 'NON_LU' && !req.jeuxV4Attendu) {
+      req.jeuxV4Attendu = true;
+      void Promise.race([sonderJeuxV4Srv(), new Promise((ok) => setTimeout(ok, 8000))]).catch(() => {}).then(() => traiterRequete(req, res));
+      return;
+    }
     const v3S = spinV3Servi();
+    if (jeuxV4Servis()) {
+      /* 2026-11-23: version 4 = BlockSlotsTB (holders vault V4): paid in TBLOCK by the player (or USDC swapped in the same batch) */
+      const ev4 = esperancePartV4(P4.shareBps);
+      rendreS({ ok: true, etat: 'OUVERT', version: 4, contrat: JV4.SLOTS_V4, bloc: JV4.BLOC_V4.S, tblock: String(PACK_V4_TBLOCK).toLowerCase(),
+        prixSpin: usd6V4(P4.slotsPriceUsdE18), prixUsdE18: String(P4.slotsPriceUsdE18), devBps: Number(P4.gameFeeBps), potShareBps: Number(P4.potShareBps), shareBps: P4.shareBps.map(String),
+        esperancePart: { partBpsMillioniemes: String(ev4.partBpsMillioniemes), probGainBps: ev4.probGainBps, potEquilibre: ev4.potEquilibre },
+        fenetre: JV4.SETTLE_WINDOW_V4, delai: 2, contratAvant: v3S ? v3S.contrat : null,
+        regleur: (() => { const e = regleurSlots.etat(); return { etat: e.etat, adresse: e.adresse || null, msParBlocMesure: e.msParBlocMesure ?? null, dernierRegle: e.dernierRegle ? e.dernierRegle.a : null }; })() });
+      return;
+    }
     if (v3S) {
       rendreS({ ok: true, etat: 'OUVERT', version: 3, contrat: v3S.contrat, bloc: v3S.bloc, routeur: v3S.routeur, usdc: v3S.usdc, tblock: v3S.tblock,
         prixSpin: v3S.spinPrice, devBps: v3S.devBps, potShareBps: v3S.potShareBps, shareBps: [...v3S.shareBps], esperancePart: { ...v3S.esperance },

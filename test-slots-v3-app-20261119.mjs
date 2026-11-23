@@ -26,6 +26,7 @@ import * as SV3 from './slots-v3-pay.js';
 import * as EP from './economie-pack.js';
 import { keccak256Hex, selecteur, topic } from './keccak.js';
 import { usdcTexte } from './blockskins-actif.js';
+import * as JV4 from './jeux-v4.js';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const APP = fs.readFileSync(path.join(ICI, 'app.html'), 'utf8').replace(/\r\n/g, '\n');
@@ -99,7 +100,11 @@ function monter(bloc, ch, { fiche = FICHE_V3, prix = 0.0001, devisOk = true, jet
     phraseNonConfirme: (r, pre) => pre + ': ' + (r && r.pourquoi ? r.pourquoi : 'not confirmed'),
     envoyerAppels: async (appels) => { auWallet.push(appels.map((a) => ({ ...a }))); ch.appels.push(appels); recu = ch.recevoir ? ch.recevoir(appels) : []; return { etat: 'CONFIRME', hash: '0x' + '11'.repeat(32) }; },
     recusLogs: async () => ({ logs: recu, manque: 0, n: 1 }), setInterval: () => 0, jetonChoisi: () => jeton,
-    setTimeout: () => 0, clearTimeout: () => {} };
+    setTimeout: () => 0, clearTimeout: () => {},
+    /* 2026-11-23 (switch V4): the V4 helpers live in the rolls part of app.html (outside this block); on a version 3 fiche the slots
+     *   only hide the V4 "Pay with" selector (poserPayerV4) — anything else called here on version 3 is a bug and throws */
+    JV4, poserPayerV4: () => {}, payerV4: () => 'TBLOCK', usdV4Texte: () => { throw new Error('V4 text on a V3 fiche'); },
+    phraseV4: () => { throw new Error('V4 sentence on a V3 fiche'); }, planJeuV4App: async () => { throw new Error('V4 plan on a V3 fiche'); } };
   const noms = Object.keys(ctx);
   const f = new Function(...noms, bloc + '\n;return { peindreSlots, slotsAgir, slotsCfg, slotsFonds };');
   return { ...f(...noms.map((k) => ctx[k])), dom, auWallet };

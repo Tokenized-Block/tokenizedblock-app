@@ -73,7 +73,7 @@ t('(2) the panel\'s cards come in one run (no going back to it later): ' + panne
 /* 2026-11-22: the TBLOCK skins are live (skins-tblock.js): the sentence of v3-live.js, through the ONE helper that drops "a skin" */
 const jeuAttendu = phraseJeuxAvecSkins(PHRASE_JEUX, skinsTblockActif());
 t('(2) the Play card holds v3-live.js\'s sentence, as skins-tblock.js adjusts it (one source of "what counts")', (par('Play').texte || '').includes(jeuAttendu)
-  && jeuAttendu === PHRASE_JEUX_ECRAN && (par('Play').texte || '').split('do not count as play.').length === (skinsTblockActif() ? 2 : 1)
+  && jeuAttendu === PHRASE_JEUX_ECRAN && (par('Play').texte || '').split('A skin counts for the holders vault this week.').length === (skinsTblockActif() ? 2 : 1)
   && (!skinsTblockActif() || (jeuAttendu !== PHRASE_JEUX && !/\ba skin\b/.test(par('Play').texte || ''))), par('Play').texte);
 /* 2026-11-21 (Phil: "first create the block, then the skin, not the slots — a chronological logic") */
 const rang = (fin) => G.TOUR_APP.findIndex((e) => e.titre.endsWith(' · ' + fin));

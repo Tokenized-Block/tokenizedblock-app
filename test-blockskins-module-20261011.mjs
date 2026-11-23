@@ -36,7 +36,9 @@ vu(!!actif && S.BLOCKSKINS === String(actif.adresse).toLowerCase() && S.BLOCKSKI
   'l actif n est pas le Skins du pack du vault (economie-v3.js SKINS_V3), suivi du Skins a 1 USDC note (skins-spin-deploiement.js), de Skins du pack puis de cet enregistrement');
   const lus = S.BLOCKSKINS_LUS, suite = S.BLOCKSKINS_SUITE;
   vu(STB.skinsTblockActif() === true && S.BLOCKSKINS !== STB.SKINS_TBLOCK_ADDRESS && !chaine.some((x) => String(x.adresse || '').toLowerCase() === STB.SKINS_TBLOCK_ADDRESS)
-    && lus[lus.length - 1] === STB.SKINS_TBLOCK_ADDRESS && lus[lus.length - 2] === S.BLOCKSKINS && lus.filter((x) => x === STB.SKINS_TBLOCK_ADDRESS).length === 1
+    /* 2026-11-23 (switch V4): the TBLOCK skins on sale are K of the V4 pack; the retired BlockSkinsTB is read just before it */
+    && lus[lus.length - 1] === STB.SKINS_TBLOCK_ADDRESS && lus[lus.length - 2] === STB.SKINS_TBLOCK_RETIRE && lus[lus.length - 3] === S.BLOCKSKINS
+    && suite[suite.length - 2].bloc === STB.SKINS_TBLOCK_RETIRE_BLOCK && lus.filter((x) => x === STB.SKINS_TBLOCK_ADDRESS).length === 1
     && suite.length === lus.length && suite[suite.length - 1].contrat === STB.SKINS_TBLOCK_ADDRESS && suite[suite.length - 1].bloc === STB.SKINS_TBLOCK_BLOCK,
   'les skins TBLOCK ne sont pas lues en DERNIER (une fois, avec leur bloc), ou sont entrees dans la chaine du contrat actif USDC');
 }

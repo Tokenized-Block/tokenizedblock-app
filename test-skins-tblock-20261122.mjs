@@ -24,6 +24,8 @@ import { PHRASE_JEUX_VAULT as PHRASE_JEUX } from './v3-live.js';
 import * as V3L from './v3-live.js';
 import * as FR from './frais-risques.js';
 import { SKINS_TBLOCK_DEPLOIEMENT } from './skins-tblock-deploiement.js';
+/* 2026-11-23 (switch V4): the skins on sale are BlockSkinsTB2 (K of the holders vault V4 pack), address and block from the receipts record */
+import { ADDRESSES_PACK_V4, PACK_V4_DEPLOYE } from './economie-v4-pack-deploye.js';
 import { readdirSync, copyFileSync } from 'node:fs';
 import { BLOCKSKINS_LUS, BLOCKSKINS_SUITE, BLOCKSKINS } from './blockskins-actif.js';
 import { selecteur } from './encodeur.js';
@@ -39,27 +41,33 @@ const adrMot = (a) => a.slice(2).toLowerCase().padStart(64, '0');
 /* ── (A) live: the switch set from the creation receipt ── */
 console.log('(A) SKINS_TBLOCK_ADDRESS = the deployed BlockSkinsTB');
 /* copied from the creation receipt of tx 0xd8c652196cb29c28d252897a34d88ceea0647cdc226cf9c0664098cf1728d214 (status 1) */
-const LIVE = '0xf98df878edadd5eaeb44fe1ac335fed75ed7bb20', LIVE_BLOC = 60754899;
+/* 2026-11-23: that BlockSkinsTB is RETIRED from sale (still read); the one on sale is K of the V4 pack, imported from its receipts record */
+const RETIRE = '0xf98df878edadd5eaeb44fe1ac335fed75ed7bb20', RETIRE_BLOC = 60754899;
+const LIVE = ADDRESSES_PACK_V4.K, LIVE_BLOC = PACK_V4_DEPLOYE.steps.find((e) => e.letter === 'K').block;
+t('the retired contract and block are the ones skins-tblock.js keeps reading', STB.SKINS_TBLOCK_RETIRE === RETIRE && STB.SKINS_TBLOCK_RETIRE_BLOCK === RETIRE_BLOC
+  && /^0x[0-9a-f]{40}$/.test(LIVE) && LIVE !== RETIRE && Number.isSafeInteger(LIVE_BLOC) && LIVE_BLOC > RETIRE_BLOC);
 const PAYE = 'Skins are paid in TBLOCK; a resale or an auction is in TBLOCK too.';
 t('the switch is the receipt address and block', STB.SKINS_TBLOCK_ADDRESS === LIVE && STB.SKINS_TBLOCK_BLOCK === LIVE_BLOC,
   JSON.stringify([STB.SKINS_TBLOCK_ADDRESS, STB.SKINS_TBLOCK_BLOCK]));
 t('active: the deployed contract (any case) is the TBLOCK skins, no other contract is', STB.skinsTblockActif() === true && STB.estSkinsTblock(LIVE) === true
-  && STB.estSkinsTblock(LIVE.toUpperCase().replace('0X', '0x')) === true && STB.estSkinsTblock(BLOCKSKINS) === false && STB.estSkinsTblock(FAKE) === false);
+  && STB.estSkinsTblock(LIVE.toUpperCase().replace('0X', '0x')) === true && STB.estSkinsTblock(BLOCKSKINS) === false && STB.estSkinsTblock(FAKE) === false && STB.estSkinsTblock(RETIRE) === false);
 t('with adr = null every helper is inert (the earlier state, still reachable)', STB.skinsTblockActif(null) === false && STB.estSkinsTblock(LIVE, null) === false
   && STB.phraseJeuxAvecSkins(PHRASE_JEUX, false) === PHRASE_JEUX && STB.phrasePaiementSkin(false) === '');
 const jeuLive = STB.phraseJeuxAvecSkins(PHRASE_JEUX);
 t('the play sentence: "a skin" leaves the list, the TBLOCK sentence is added', jeuLive === STB.phraseJeuxAvecSkins(PHRASE_JEUX, true) && jeuLive !== PHRASE_JEUX
-  && !/\ba skin\b/.test(jeuLive) && jeuLive.endsWith(' Skins are paid in TBLOCK and do not count as play.') && STB.phrasePaiementSkin() === PAYE, jeuLive);
+  && !/\ba skin\b/.test(jeuLive) && jeuLive.endsWith(' A skin counts for the holders vault this week.') && STB.phrasePaiementSkin() === PAYE, jeuLive);
 const avant = { lus: ['0xa', '0xb'], suite: [{ contrat: '0xa', bloc: 1 }, { contrat: '0xb', bloc: 2 }] };
 const vif = STB.listesAvecSkinsTblock(avant.lus, avant.suite);
-t('the TBLOCK skins come last in both lists, with their receipt block', vif.lus.join() === '0xa,0xb,' + LIVE && vif.suite.length === 3
-  && JSON.stringify(vif.suite.slice(0, 2)) === JSON.stringify(avant.suite) && vif.suite[2].contrat === LIVE && vif.suite[2].bloc === LIVE_BLOC, JSON.stringify(vif));
+t('the TBLOCK skins come last in both lists, with their receipt block, the retired one just before', vif.lus.join() === '0xa,0xb,' + RETIRE + ',' + LIVE && vif.suite.length === 4
+  && JSON.stringify(vif.suite.slice(0, 2)) === JSON.stringify(avant.suite) && vif.suite[2].contrat === RETIRE && vif.suite[2].bloc === RETIRE_BLOC
+  && vif.suite[3].contrat === LIVE && vif.suite[3].bloc === LIVE_BLOC, JSON.stringify(vif));
 t('with adr = null the contract lists are unchanged', JSON.stringify(STB.listesAvecSkinsTblock(avant.lus, avant.suite, null, null)) === JSON.stringify(avant));
 const nLive = BLOCKSKINS_LUS.filter((x) => x === LIVE).length;
 t('blockskins-actif reads the TBLOCK skins LAST, once, with its block; the USDC active contract just before it, unchanged',
   nLive === 1 && BLOCKSKINS_LUS.length === BLOCKSKINS_SUITE.length && BLOCKSKINS_LUS[BLOCKSKINS_LUS.length - 1] === LIVE
   && BLOCKSKINS_SUITE[BLOCKSKINS_SUITE.length - 1].contrat === LIVE && BLOCKSKINS_SUITE[BLOCKSKINS_SUITE.length - 1].bloc === LIVE_BLOC
-  && BLOCKSKINS_LUS[BLOCKSKINS_LUS.length - 2] === BLOCKSKINS && BLOCKSKINS !== LIVE, JSON.stringify(BLOCKSKINS_LUS));
+  && BLOCKSKINS_LUS[BLOCKSKINS_LUS.length - 2] === RETIRE && BLOCKSKINS_SUITE[BLOCKSKINS_SUITE.length - 2].bloc === RETIRE_BLOC
+  && BLOCKSKINS_LUS[BLOCKSKINS_LUS.length - 3] === BLOCKSKINS && BLOCKSKINS !== LIVE, JSON.stringify(BLOCKSKINS_LUS));
 const avantTb = { lus: BLOCKSKINS_LUS.slice(0, -1), suite: BLOCKSKINS_SUITE.slice(0, -1) };
 t('blockskins-actif = the earlier lists + listesAvecSkinsTblock (no other change), and never twice', avantTb.lus.every((x, i) => BLOCKSKINS_SUITE[i].contrat === x)
   && JSON.stringify(STB.listesAvecSkinsTblock(avantTb.lus, avantTb.suite)) === JSON.stringify({ lus: BLOCKSKINS_LUS, suite: BLOCKSKINS_SUITE })
@@ -100,6 +108,7 @@ const charger = async (s) => {
   try {
     writeFileSync(join(dir, 'skins-tblock.js'), s);
     writeFileSync(join(dir, 'v3-live.js'), lire('v3-live.js'));
+    writeFileSync(join(dir, 'economie-v4-pack-deploye.js'), lire('economie-v4-pack-deploye.js'));
     writeFileSync(join(dir, 'guide-tour.js'), lire('guide-tour.js'));
     return { S: await import(pathToFileURL(join(dir, 'skins-tblock.js')).href), G: await import(pathToFileURL(join(dir, 'guide-tour.js')).href) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -126,8 +135,8 @@ for (const p of ['Every game counts as play for the holders vault this week: a h
   t('play sentence without "a skin": ' + q, !/\ba skin\b/.test(q) && q.includes('a Game of Life Block entry'));
 }
 const l1 = S1.listesAvecSkinsTblock(avant.lus, avant.suite);
-t('fake copy: the TBLOCK skins come last in both lists, with their block', l1.lus.join() === '0xa,0xb,' + FAKE && l1.suite[2].contrat === FAKE && l1.suite[2].bloc === 60700000);
-t('never twice', S1.listesAvecSkinsTblock(l1.lus, l1.suite).lus.length === 3);
+t('fake copy: the TBLOCK skins come last in both lists, with their block', l1.lus.join() === '0xa,0xb,' + RETIRE + ',' + FAKE && l1.suite[3].contrat === FAKE && l1.suite[3].bloc === 60700000);
+t('never twice', S1.listesAvecSkinsTblock(l1.lus, l1.suite).lus.length === 4);
 const lReel = S1.listesAvecSkinsTblock(avantTb.lus, avantTb.suite);
 t('on the real earlier lists: earlier contracts kept in order, then the new one', lReel.lus.slice(0, -1).join() === avantTb.lus.join() && lReel.lus[lReel.lus.length - 1] === FAKE);
 
@@ -139,11 +148,16 @@ t('maxTblock = the quote shown (default)', STB.maxTblockMint(QUOTE) === QUOTE);
 t('maxTblock with a stated +0.5 %', STB.maxTblockMint(QUOTE, 50n) === (QUOTE * 10050n) / 10000n);
 let thr = false; try { STB.maxTblockMint(0n); } catch (_) { thr = true; } t('no quote = no mint', thr);
 const RECETTE = 0x123456789n;
+/* 2026-11-23 (switch V4): the app's mint batch caps at the quote + 2 % (MARGE_MINT_BPS); the contract still pulls only what is due */
+const CAP = (QUOTE * 10200n) / 10000n;
+t('the mint margin is 2 %', STB.MARGE_MINT_BPS === 200n && STB.maxTblockMint(QUOTE, STB.MARGE_MINT_BPS) === CAP);
 const pm = STB.appelsMintTb({ contrat: K, tblock: TB, block: BLOCK, recette: RECETTE, quote: QUOTE, autorise: 0n });
-t('mint batch: exact approve then mint', pm.appels.length === 2 && pm.maxTblock === QUOTE);
-t('approve(skins, maxTblock) on TBLOCK, exact', pm.appels[0].to === TB && pm.appels[0].data === '0x095ea7b3' + adrMot(K) + mot(QUOTE) && pm.appels[0].value === '0x0');
-t('mint(block, recipe, maxTblock) raw data', pm.appels[1].to === K && pm.appels[1].data === '0x7fe7adfc' + adrMot(BLOCK) + mot(RECETTE) + mot(QUOTE), pm.appels[1].data);
-t('allowance already covering: the mint alone', STB.appelsMintTb({ contrat: K, tblock: TB, block: BLOCK, recette: RECETTE, quote: QUOTE, autorise: QUOTE }).appels.length === 1);
+t('mint batch: exact approve then mint, capped at the quote + 2 %', pm.appels.length === 2 && pm.maxTblock === CAP);
+t('approve(skins, maxTblock) on TBLOCK, exact', pm.appels[0].to === TB && pm.appels[0].data === '0x095ea7b3' + adrMot(K) + mot(CAP) && pm.appels[0].value === '0x0');
+t('mint(block, recipe, maxTblock) raw data', pm.appels[1].to === K && pm.appels[1].data === '0x7fe7adfc' + adrMot(BLOCK) + mot(RECETTE) + mot(CAP), pm.appels[1].data);
+t('allowance already covering: the mint alone', STB.appelsMintTb({ contrat: K, tblock: TB, block: BLOCK, recette: RECETTE, quote: QUOTE, autorise: CAP }).appels.length === 1
+  && STB.appelsMintTb({ contrat: K, tblock: TB, block: BLOCK, recette: RECETTE, quote: QUOTE, autorise: QUOTE }).appels.length === 2);
+t('a stated margin of 0 still gives the quote itself', STB.appelsMintTb({ contrat: K, tblock: TB, block: BLOCK, recette: RECETTE, quote: QUOTE, slackBps: 0n }).maxTblock === QUOTE);
 const pz = STB.appelsMintTb({ contrat: K, tblock: TB, block: BLOCK, recette: RECETTE, quote: QUOTE, remiseAZero: true });
 t('optional approve(0) after the mint', pz.appels.length === 3 && pz.appels[2].data === '0x095ea7b3' + adrMot(K) + mot(0n) && pz.appels[2].remiseA0 === true);
 const SELLER = '0x2222222222222222222222222222222222222222', BIDDER = '0x3333333333333333333333333333333333333333';
@@ -207,7 +221,8 @@ t('AboveYourCap is read by call', /price moved/.test(STB.messageErreurTb('0x3997
 /* ── (E) selectors ── */
 console.log('(E) selectors against the compiled ABI');
 let abi = null;
-try { abi = JSON.parse(readFileSync('D:/tmp/forge-skins-tblock/out/BlockSkinsTB.sol/BlockSkinsTB.json', 'utf8')); } catch (e) { abi = null; }
+/* 2026-11-23: SKINS_TB_ABI may point at BlockSkinsTB2 (the V4 pack's skins: the same selectors) */
+try { abi = JSON.parse(readFileSync(process.env.SKINS_TB_ABI || 'D:/tmp/forge-skins-tblock/out/BlockSkinsTB.sol/BlockSkinsTB.json', 'utf8')); } catch (e) { abi = null; }
 t('the compiled ABI was read', !!(abi && abi.methodIdentifiers));
 if (abi) {
   const sigs = { mint: 'mint(address,uint64,uint256)', buy: 'buy(uint256,uint64,uint256)', bid: 'bid(uint256,uint64,uint256)', listingOf: 'listingOf(uint256)',
@@ -248,7 +263,9 @@ t('the guarded uses in functions benches run alone', app.includes("const enTb = 
   && app.includes('const bcDevisesSkin = () => bc.devisesSkin || DEVISES_SKIN;'));
 t('SKIN_TB is declared before its top-level uses (no TDZ)', iDecl > 0 && iUse.every((i) => i > iDecl), JSON.stringify([iDecl, ...iUse]));
 t('the actif module adds the TBLOCK skins to the read lists', lire('blockskins-actif.js').includes('listesAvecSkinsTblock(LUS_AVANT_TB, SUITE_AVANT_TB)'));
-t('skins-tblock.js imports nothing (it loads on fly-brain.html and life-block/ through guide-tour.js)', !/^\s*import\s/m.test(src));
+/* 2026-11-23: it imports ONE pure module, the V4 receipts record (it loads on fly-brain.html and life-block/ through /tour-*.js, from the root) */
+t('skins-tblock.js imports only the V4 receipts record, which imports nothing and is served', (src.match(/^\s*import\s/gm) || []).length === 1
+  && src.includes("from './economie-v4-pack-deploye.js';") && !/^\s*import\s/m.test(lire('economie-v4-pack-deploye.js')) && srv.includes("'economie-v4-pack-deploye.js'"));
 
 /* ── (G) 2026-11-22: every other screen that described a skin as paid in USDC, or as play for the holders vault ── */
 console.log('(G) the fees page, what counts as play, the holders page, the help sheet');
@@ -267,7 +284,7 @@ t('Skin row: 10% to TokenizedBlock, 90% to the holders vault', row.includes(' 10
 t('Skin row: resale and auction in TBLOCK, 10% of each sale', row.includes('A resale (fixed price or auction) is in TBLOCK too: the contract takes 10% of each sale for TokenizedBlock; the seller gets the rest.'), row);
 t('Skin row: no USDC, no router, nothing bought on a pool', !/USDC/i.test(row) && !/router/i.test(row) && !/buys TBLOCK/.test(row), row);
 t('Skin row: nothing is burned, earlier skins stay owned, not a play', row.includes('Nothing is burned.') && row.includes('Skins minted earlier stay yours, each on its own contract and market.')
-  && row.endsWith('A skin mint does not count as play for the holders vault.'), row);
+  && row.endsWith('A skin counts for the holders vault this week.'), row);
 t('Skin row: the cap and the price age', row.includes('the contract never takes more than that amount; a mint is refused while that price is more than 6 hours old.'), row);
 t('the page has no USDC skin row left', !/Skin 1 USDC/.test(page) && !/Skin 10 USDC/.test(page) && (html.match(/<th scope="row">Skin<\/th>/g) || []).length === 1);
 const note = (h) => (h.match(/<p class="note source">[^]*?<\/p>/) || [''])[0];
@@ -292,12 +309,13 @@ t('skinsTb null: the Skin row of before (USDC through the router), its contract 
   && note(sans).includes('/address/' + BLOCKSKINS + '"') && !note(sans).includes(LIVE) && pageS.includes('TAM art and skin payments buy TBLOCK in the same transaction') && pageS.includes('TAM art and skin mints bought'), rowS);
 t('skinsTblockDepuis: null without an address; the record\'s own arguments with one; a record without an argument throws',
   FR.skinsTblockDepuis(null) === null && FR.skinsTblockDepuis(FAKE).adresse === FAKE && FR.skinsTblockDepuis(FAKE).feeBps === 1000n
-  && FR.skinsTblockDepuis(LIVE, undefined, FAKE).versVault === false && FR.skinsTblockDepuis(LIVE, undefined, param('dest')).versVault === true
-  && (() => { try { FR.skinsTblockDepuis(LIVE, { parametres: SKINS_TBLOCK_DEPLOIEMENT.parametres.filter((p) => p.nom !== 'feeBps') }); return false; } catch (e) { return /feeBps/.test(e.message); } })());
+  && FR.skinsTblockDepuis(RETIRE, undefined, FAKE).versVault === false && FR.skinsTblockDepuis(RETIRE, undefined, param('dest')).versVault === true
+  && FR.skinsTblockDepuis(LIVE, undefined, FAKE).versVault === true && FR.skinsTblockDepuis(LIVE).adresse === LIVE
+  && (() => { try { FR.skinsTblockDepuis(RETIRE, { parametres: SKINS_TBLOCK_DEPLOIEMENT.parametres.filter((p) => p.nom !== 'feeBps') }); return false; } catch (e) { return /feeBps/.test(e.message); } })());
 t('texteSkinFrais refuses a share above 100 % and a price age that is not whole seconds', [{ usdE18: 1n, feeBps: 10001n }, { usdE18: 10n ** 18n, feeBps: 1000n, maxPriceAgeS: 0 }, { usdE18: 0n, feeBps: 1000n }]
   .every((a) => { try { STB.texteSkinFrais(a); return false; } catch (_) { return true; } }));
 /* what counts as play: v3-live.js is the one source of app.html, holders.html, the claim and lock cards */
-const SUF = 'Skins are paid in TBLOCK and do not count as play.';
+const SUF = 'A skin counts for the holders vault this week.';
 t('PHRASE_JEUX (the one every screen shows) = the vault\'s sentence without "a skin" + the TBLOCK sentence, said once', V3L.PHRASE_JEUX === jeuLive && V3L.PHRASE_JEUX.endsWith(' ' + SUF)
   && V3L.PHRASE_JEUX.split(SUF).length === 2 && STB.phraseJeuxAvecSkins(V3L.PHRASE_JEUX, true) === V3L.PHRASE_JEUX && STB.SKINS_PAS_UN_JEU === SUF, V3L.PHRASE_JEUX);
 t('the vault\'s own sentence still lists a skin (the probe of the line above)', /\ba skin\b/.test(V3L.PHRASE_JEUX_VAULT));
@@ -324,11 +342,12 @@ t('card 9 of the guide still says it once (guide-tour.js adjusts an already adju
 }
 /* the holders page line */
 const HL = STB.ligneSkinHolders({ usdE18: 10n ** 18n, feeBps: 1000n, vault: true });
-t('holders line: $1, 10% / 90% to the holders vault, not a play', HL === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps, 10% for TokenizedBlock and 90% for the holders vault; a skin mint does not count as play', HL);
-t('holders line: figures not read are left out; a destination that is not the vault is not named one', STB.ligneSkinHolders() === 'a skin is paid in TBLOCK; a skin mint does not count as play'
-  && STB.ligneSkinHolders({ usdE18: 10n ** 18n }) === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps; a skin mint does not count as play'
-  && STB.ligneSkinHolders({ feeBps: 1000n, vault: false }) === 'a skin is paid in TBLOCK, 10% for TokenizedBlock and 90% for the address fixed in the skins contract; a skin mint does not count as play'
-  && STB.ligneSkinHolders({ usdE18: 0n, feeBps: 20000n }) === 'a skin is paid in TBLOCK; a skin mint does not count as play');
+const CPT = '; a skin counts for the holders vault this week';
+t('holders line: $1, 10% / 90% to the holders vault, counts for the vault', HL === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps, 10% for TokenizedBlock and 90% for the holders vault' + CPT, HL);
+t('holders line: figures not read are left out; a destination that is not the vault is not named one', STB.ligneSkinHolders() === 'a skin is paid in TBLOCK' + CPT
+  && STB.ligneSkinHolders({ usdE18: 10n ** 18n }) === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps' + CPT
+  && STB.ligneSkinHolders({ feeBps: 1000n, vault: false }) === 'a skin is paid in TBLOCK, 10% for TokenizedBlock and 90% for the address fixed in the skins contract' + CPT
+  && STB.ligneSkinHolders({ usdE18: 0n, feeBps: 20000n }) === 'a skin is paid in TBLOCK' + CPT);
 const hol = lire('holders.html');
 t('holders.html: the line follows the switch, its figures are read on the skins contract, the line of before is kept', hol.includes("import * as STB from './skins-tblock.js';")
   && hol.includes('R && STB.skinsTblockActif() ?') && hol.includes('STB.ligneSkinHolders(R.skinTb || {})') && hol.includes('tbLit(STB.SEL_TB.MINT_USD_E18), tbLit(STB.SEL_TB.FEE_BPS), tbLit(STB.SEL_TB.DEST)')

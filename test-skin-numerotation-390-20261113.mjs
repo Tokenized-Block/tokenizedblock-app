@@ -33,7 +33,7 @@ import { PACK_ECONOMIE_V2_DEPLOYE } from './economie-v2-pack-deploye.js';
 import { SKINS_SPIN_DEPLOIEMENT } from './skins-spin-deploiement.js';
 /* 2026-11-19 (V3 live): Skins V3 (K) is the newest contract of the suite; the 1 USDC Skins becomes an older one (N read at K's creation) */
 import { ADRESSES_PACK_V3, PACK_V3_DEPLOYE } from './economie-v3-pack-deploye.js';
-import { SKINS_TBLOCK_ADDRESS, SKINS_TBLOCK_BLOCK, skinsTblockActif } from './skins-tblock.js';
+import { SKINS_TBLOCK_ADDRESS, SKINS_TBLOCK_BLOCK, SKINS_TBLOCK_RETIRE, SKINS_TBLOCK_RETIRE_BLOCK, skinsTblockActif } from './skins-tblock.js';
 
 let n = 0, rouges = 0;
 const vu = (c, m) => { if (c) { n++; console.log('  ok  ' + m); } else { rouges++; console.log('  RED ' + m); } };
@@ -54,18 +54,21 @@ const ATTENDU = [{ contrat: bas(V1.adresse), bloc: V1.blocDeploiement }, { contr
   { contrat: bas(ADRESSES_PACK_V3.K), bloc: K3.bloc }];
 /* 2026-11-22 (the TBLOCK skins are live, skins-tblock.js): BlockSkinsTB is the newest contract of the suite, with the block of its creation
  *   receipt; Skins V3 becomes an older one (its N read at BlockSkinsTB's creation). A (pure) keeps the five-contract suite it was written on. */
-const SUITE_ATTENDUE = skinsTblockActif() ? [...ATTENDU, { contrat: bas(SKINS_TBLOCK_ADDRESS), bloc: SKINS_TBLOCK_BLOCK }] : ATTENDU;
+/* 2026-11-23 (switch V4): the skins on sale are BlockSkinsTB2 (K of the V4 pack); the BlockSkinsTB of 2026-11-22 is retired from sale and
+ *   read just before it (its N read at BlockSkinsTB2's creation) */
+const SUITE_ATTENDUE = skinsTblockActif() ? [...ATTENDU, { contrat: bas(SKINS_TBLOCK_RETIRE), bloc: SKINS_TBLOCK_RETIRE_BLOCK }, { contrat: bas(SKINS_TBLOCK_ADDRESS), bloc: SKINS_TBLOCK_BLOCK }] : ATTENDU;
 const SUITE = BS.BLOCKSKINS_SUITE;
 vu(Array.isArray(SUITE) && JSON.stringify(SUITE) === JSON.stringify(SUITE_ATTENDUE) && SUITE_ATTENDUE.every((x) => /^0x[0-9a-f]{40}$/.test(x.contrat) && Number.isSafeInteger(x.bloc))
-  && (!skinsTblockActif() || (SUITE.length === 6 && SUITE[5].bloc > SUITE[4].bloc)),
-  'R BLOCKSKINS_SUITE = v1, v2, the pack Skins, the 1 USDC Skins, Skins V3' + (skinsTblockActif() ? ', the TBLOCK skins' : '') + ' (oldest first), with their records\' creation blocks');
+  && (!skinsTblockActif() || (SUITE.length === 7 && SUITE[5].bloc > SUITE[4].bloc && SUITE[6].bloc > SUITE[5].bloc)),
+  'R BLOCKSKINS_SUITE = v1, v2, the pack Skins, the 1 USDC Skins, Skins V3' + (skinsTblockActif() ? ', the retired TBLOCK skins, the TBLOCK skins on sale' : '') + ' (oldest first), with their records\' creation blocks');
 vu(Array.isArray(SUITE) && JSON.stringify(SUITE.map((x) => x.contrat)) === JSON.stringify(BS.BLOCKSKINS_LUS), 'R the suite is the list lireSkins reads, in the same order');
 const [C1, C2, CS, CU, CK] = ATTENDU.map((x) => x.contrat);
-const CTB = SUITE_ATTENDUE.length > 5 ? SUITE_ATTENDUE[5].contrat : null;
+const CTB = SUITE_ATTENDUE.length > 5 ? SUITE_ATTENDUE[5].contrat : null, CT4 = SUITE_ATTENDUE.length > 6 ? SUITE_ATTENDUE[6].contrat : null;
 const MESURE = [0, 1, 0, 1]; /* the 1 USDC Skins had minted 1 skin when Skins V3 was created */
 /* B reads the whole suite: + Skins V3's count at BlockSkinsTB's creation, measured 2026-11-22 (eth_call totalSupply at block 60,754,899
  *   on mainnet.base.org: 0; 0 at latest too) */
-const MESURE_B = CTB ? [...MESURE, 0] : MESURE;
+/* + the retired BlockSkinsTB's count at BlockSkinsTB2's creation: 0 on this simulated chain (not measured on mainnet: not proven) */
+const MESURE_B = CTB ? [...MESURE, 0, ...(CT4 ? [0] : [])] : MESURE;
 
 /* ── A. pure naming ── */
 const casA = (nom) => {
@@ -103,7 +106,7 @@ const page = (c, depuis, combien, total) => {
   return '0x' + mot(32) + mot(ids.length) + ids.map((k) => mot(k) + adrMot(DETENTEUR[c] || '0x' + '2'.repeat(40)) + adrMot(UNIT) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0) + mot(0)).join('');
 };
 /* the chain: totalSupply at 'latest' and at a block (a contract created at B has no code below B: '0x') */
-const chaine = ({ latest = { [C1]: 0, [C2]: 1, [CS]: 0, [CU]: 1, [CK]: 0, ...(CTB ? { [CTB]: 0 } : {}) }, histo = null, panne = new Set() } = {}) => {
+const chaine = ({ latest = { [C1]: 0, [C2]: 1, [CS]: 0, [CU]: 1, [CK]: 0, ...(CTB ? { [CTB]: 0 } : {}), ...(CT4 ? { [CT4]: 0 } : {}) }, histo = null, panne = new Set() } = {}) => {
   const appels = [];
   const rpc = async (m, p) => {
     const to = bas(p[0].to), data = String(p[0].data), tag = p[1];
@@ -115,7 +118,7 @@ const chaine = ({ latest = { [C1]: 0, [C2]: 1, [CS]: 0, [CU]: 1, [CK]: 0, ...(CT
       if (b < cree) return '0x';
       if (histo && histo[to] !== undefined) return histo[to];
       /* the real history: v2 minted its token 1 before the pack went live ; the 1 USDC Skins minted after its creation ; Skins V3 0 */
-      const h = { [C1]: 0, [C2]: b >= 52500000 ? 1 : 0, [CS]: 0, [CU]: b >= 56683736 ? 1 : 0, [CK]: 0, ...(CTB ? { [CTB]: 0 } : {}) };
+      const h = { [C1]: 0, [C2]: b >= 52500000 ? 1 : 0, [CS]: 0, [CU]: b >= 56683736 ? 1 : 0, [CK]: 0, ...(CTB ? { [CTB]: 0 } : {}), ...(CT4 ? { [CT4]: 0 } : {}) };
       return '0x' + mot(h[to]);
     }
     if (data.startsWith('0x' + BS.appelPage(1, 1).slice(2, 10))) { const depuis = Number(BigInt('0x' + data.slice(10, 74))), combien = Number(BigInt('0x' + data.slice(74, 138))); return page(to, depuis, combien, latest[to]); }
@@ -154,7 +157,10 @@ const casB = async (M) => {
     && M.cleSkin(un) !== M.cleSkin(v2) && JSON.stringify(M.comptesSkinsLus()) === JSON.stringify(MESURE_B) && M.nomSkin({ contrat: CU, tokenId: 3n }).numero !== 3
     /* the newest contract keeps counting after the 2 skins before it: token 3 = Skin #5; with the TBLOCK skins live that is BlockSkinsTB,
      *   and a Skins V3 token above its N (0) gets no number, named by its contract */
-    && (CTB ? M.nomSkin({ contrat: CTB, tokenId: 3n }) === 'Skin #5' && M.nomSkin({ contrat: CK, tokenId: 3n }) === 'Skin token 3 of 0x6038…7e49'
+    /* 2026-11-23: the newest is BlockSkinsTB2; the retired BlockSkinsTB's token 3 (above its N, 0) is named by its contract */
+    && (CT4 ? M.nomSkin({ contrat: CT4, tokenId: 3n }) === 'Skin #5' && M.nomSkin({ contrat: CTB, tokenId: 3n }) === 'Skin token 3 of ' + CTB.slice(0, 6) + '…' + CTB.slice(-4)
+        && M.nomSkin({ contrat: CK, tokenId: 3n }) === 'Skin token 3 of 0x6038…7e49'
+      : CTB ? M.nomSkin({ contrat: CTB, tokenId: 3n }) === 'Skin #5' && M.nomSkin({ contrat: CK, tokenId: 3n }) === 'Skin token 3 of 0x6038…7e49'
       : M.nomSkin({ contrat: CK, tokenId: 3n }) === 'Skin #5'));
   return r;
 };

@@ -4004,7 +4004,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game637" hidden>Build <code>20261109-game637</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game638" hidden>Build <code>20261109-game638</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4640,6 +4640,8 @@ details[open] > summary::before{transform:rotate(90deg)}
               <span class="note" id="payerSeul">Pay with: USDC</span>
               <!-- 2026-11-19: BlockSlotsV3 only (hidden otherwise): the spin's USDC buys TBLOCK through the payment router -->
               <span class="note" id="slotsPayeV3" hidden></span>
+              <!-- 2026-11-23: the holders vault V4 slots: pay in TBLOCK, or USDC swapped to TBLOCK in the same wallet batch -->
+              <label class="note" id="payerV4Lab" hidden>Pay with <select id="payerV4" aria-label="Pay the spin with"><option value="TBLOCK">TBLOCK</option><option value="USDC">USDC</option></select></label>
               <p class="note" id="payerNote" hidden></p>
               <!-- 2026-10-25 (Phil : « on ne peut payer qu en USDC et NVDAc ; le reste possible n est pas montre ») : TOUTE la liste
                    misable, repliee. Chaque jeton qui n est PAS une option ouverte du selecteur y est grise, jamais choisissable (ce n est
@@ -4711,6 +4713,7 @@ details[open] > summary::before{transform:rotate(90deg)}
           <!-- BLOCKROLLS (Phil 20:30 : roll 0,50 USDC, gain fixe) : ce bouton et le Week pass n apparaissent QUE quand /api/tirage sert
                rolls.contrat ; leurs textes viennent des prix servis. Sans contrat : rien (pas de bouton mort). -->
           <button type="button" class="bouton" id="jourRollPaye" hidden>Roll for real</button>
+          <label class="note" id="payerV4RollLab" hidden>Pay with <select id="payerV4Roll" aria-label="Pay the roll with"><option value="TBLOCK">TBLOCK</option><option value="USDC">USDC</option></select></label>
           <!-- Phil (19:40) : « une loop de games » — 5 rolls d affilee, score cumule ; montre seulement avec un wallet -->
           <button type="button" class="bouton sec" id="jourAuto" hidden>Auto-roll ×5</button>
           <!-- 2026-10-18 (revue adverse) : un roll PAYE dont le flux s est arrete avant le settle se regle ICI (rolls-en-attente.js) -->
@@ -5752,6 +5755,7 @@ import * as ECO from './economie.js'; /* holders economy, FIRST contracts: their
 import { PHRASE_JEUX, JEU_UN, JEU_HEBDO, JEU_V2 } from './v3-live.js'; /* 2026-11-19: what counts as play, one source (flips with the V3 switch) */
 import * as STB from './skins-tblock.js'; /* 2026-11-22: skins paid in TBLOCK — inert while STB.SKINS_TBLOCK_ADDRESS is null */
 import { VAULT_V3 as STB_VAULT_V3 } from './economie-v3.js'; /* to name the holders vault when it is the TBLOCK skins' destination */
+import * as JV4 from './jeux-v4.js'; /* 2026-11-23: the holders vault V4 games (skins K, rolls R, slots S), addresses from the receipts record */
 import * as EP from './economie-pack.js'; /* 2026-11-12: the live economy pack — Hearts, the payment router, TAM art, Skins, the vault, the lock rewards */
 /* 2026-11-19: the Week pass window (passWindow, seconds) of the BlockRolls sheet — said on the pass tile and before a pass is bought */
 import { BLOCKROLLS_DEPLOIEMENT as BR_FICHE } from './blockrolls-deploiement.js';
@@ -6142,7 +6146,49 @@ let rollsCfg = null;
  *   through the TBLOCK pay router (+30 % gas on the pay, never in a wallet batch), a win is a SHARE of a TBLOCK pot, the settle window is
  *   the contract's (8000 blocks). The week pass is never offered. The record the planners use is the app's own copy of the generated
  *   record, and ONLY when the served game, port and price are that record's (otherwise nothing is planned). */
-const rollsV3 = () => !!(rollsCfg && rollsCfg.version === 3);
+const rollsV3 = () => !!(rollsCfg && (rollsCfg.version === 3 || rollsCfg.version === 4));
+/* ══ 2026-11-23: version 4 = BlockRollsTB / BlockSlotsTB of the holders vault V4 (jeux-v4.js): the PLAYER pays TBLOCK with one transferFrom
+ *   — $0.50 at the hearts' stored price, read on chain (rollPrice() / spinPrice()), a cap of +2 %, an exact approve — or USDC swapped to
+ *   TBLOCK in the SAME wallet batch (the app's planner, /api/jeux-v4/swap-usdc, minimum out >= the cap). Like V3: no pass, a share of a
+ *   TBLOCK pot, 8000 blocks to settle (the keeper settles; "Settle" lets the player do it himself). */
+const rollsV4 = () => !!(rollsCfg && rollsCfg.version === 4);
+const PAYER_V4_CLE = 'tb.payerV4';
+const payerV4 = () => { try { return localStorage.getItem(PAYER_V4_CLE) === JV4.PAY_WITH_USDC ? JV4.PAY_WITH_USDC : JV4.PAY_WITH_TBLOCK; } catch (_) { return JV4.PAY_WITH_TBLOCK; } };
+function poserPayerV4(id, visible) {
+  const s = $('#' + id); if (!s) return;
+  s.value = payerV4();
+  const l = s.closest('label'); if (l) l.hidden = !visible;
+  if (!s.dataset.lie) { s.dataset.lie = '1'; s.addEventListener('change', () => { try { localStorage.setItem(PAYER_V4_CLE, s.value === JV4.PAY_WITH_USDC ? JV4.PAY_WITH_USDC : JV4.PAY_WITH_TBLOCK); } catch (_) { /* private mode */ } for (const k of ['payerV4', 'payerV4Roll']) { const o = $('#' + k); if (o) o.value = payerV4(); } }); }
+}
+const usdV4Texte = (x) => '$' + usdcTexte(x) + ' in TBLOCK';
+let phraseV4 = '';
+/* the plan of n V4 rolls / spins: TBLOCK direct, or the USDC batch. Not ready = a sentence, nothing asked (null). */
+async function planJeuV4App({ genre, jeu, n, guesses = null, dit }) {
+  const non = genre === 'roll' ? 'Not rolled' : 'Not spun';
+  if (!JV4.offertALaVente(jeu, [STB.SKINS_TBLOCK_RETIRE])) { dit(non + ': the game served is not the one this page knows. Reload the page. Nothing was asked.'); return null; }
+  let c = null; try { c = compte; } catch (_) { c = null; }
+  if (!/^0x[0-9a-fA-F]{40}$/.test(String(c || ''))) { dit(non + ': connect a wallet first. Nothing was asked.'); return null; }
+  const moi = String(c).toLowerCase(), tb = String(EP.TBLOCK).toLowerCase(), m64 = (a) => a.slice(2).toLowerCase().padStart(64, '0');
+  let unit = null, solde = null, autorise = null;
+  try { unit = EP.word(await rpc('eth_call', [{ to: jeu, data: '0x' + (genre === 'roll' ? JV4.SEL_V4.rollPrice : JV4.SEL_V4.spinPrice) }, 'latest'])); } catch (_) { unit = null; }
+  if (unit === null || unit <= 0n) { dit(non + ': the TBLOCK price kept by the hearts contract is not fresh right now, so the game refuses every play. Nothing was asked.'); return null; }
+  try { solde = EP.word(await rpc('eth_call', [{ to: tb, data: '0x' + JV4.SEL_V4.balanceOf + m64(moi) }, 'latest'])); } catch (_) { solde = null; }
+  try { autorise = EP.word(await rpc('eth_call', [{ to: tb, data: '0x' + JV4.SEL_V4.allowance + m64(moi) + m64(jeu) }, 'latest'])); } catch (_) { autorise = null; }
+  const usdc = payerV4() === JV4.PAY_WITH_USDC;
+  if (!usdc && (solde === null || autorise === null)) { dit(non + ': your TBLOCK balance or allowance could not be read. Nothing was asked.'); return null; }
+  const pj = JV4.planJeuTblock({ genre, jeu, tblock: tb, unit, n, guesses, autorise: usdc ? 0n : autorise, solde: usdc ? null : solde });
+  if (pj.etat !== 'PRET') { dit(non + ': ' + pj.pourquoi + (pj.sansFonds ? ' (choose "Pay with USDC" to swap USDC for it in the same batch)' : '') + '. Nothing was asked.'); return null; }
+  const p = JV4.partage(pj.due, n), t = SV3.tblockTexte;
+  const qui = (n > 1 ? n + ' ' + genre + 's × $0.50' : 'One ' + genre + ': $0.50') + ' in TBLOCK at the price the hearts contract keeps = ' + t(pj.due) + ' TBLOCK (never more than ' + t(pj.cap) + '): '
+    + t(p.fee) + ' to TokenizedBlock, ' + t(p.pot) + ' to the ' + (genre === 'roll' ? 'roll' : 'slots') + ' pot, ' + t(p.vault) + ' to the holders vault. ';
+  if (!usdc) { phraseV4 = qui + 'Sign ' + pj.appels.length + ' step' + (pj.appels.length > 1 ? 's' : '') + ' in your wallet…'; return { etat: 'PRET', appels: pj.appels }; }
+  let sw = null;
+  try { sw = await fetch('/api/jeux-v4/swap-usdc?cap=' + pj.cap.toString() + '&compte=' + moi, { cache: 'no-store', signal: AbortSignal.timeout(45000) }).then((x) => x.json()); } catch (_) { sw = null; }
+  const pu = JV4.planJeuUsdc({ planSwap: sw && sw.etat === 'PRET' ? { ...sw, resume: sw.resume } : sw, planJeu: pj, tblock: tb });
+  if (pu.etat !== 'PRET') { dit(non + ': the USDC to TBLOCK swap is not ready (' + String(pu.pourquoi || '').slice(0, 140) + '). Nothing was asked.'); return null; }
+  phraseV4 = qui + 'Your ' + (pu.usdc !== null ? usdcTexte(pu.usdc) + ' ' : '') + 'USDC first buys at least ' + t(pu.swapAuMoins) + ' TBLOCK on its pool, in the same batch; the game then takes exactly its price and what is left stays in your wallet. If the pool moves more than that before you sign, nothing is paid. Sign in your wallet…';
+  return { etat: 'PRET', appels: pu.appels, exigeAtomique: true };
+}
 const fenetreRolls = () => (rollsV3() && Number.isSafeInteger(rollsCfg.fenetre) && rollsCfg.fenetre >= 3 ? rollsCfg.fenetre : FENETRE_ROLLS);
 const rollsMontant = (x) => (rollsV3() ? SV3.tblockTexte(x) + ' TBLOCK' : usdcTexte(x) + ' USDC');
 function rollsRecV3() {
@@ -6154,6 +6200,7 @@ function rollsRecV3() {
 /* N router rolls on N guesses: a FRESH quote of ONE roll's swapped USDC, less 1 %, never under the router's floor (read now); the deadline
  *   from the chain's clock. Not ready = a sentence, nothing asked (null). */
 async function planRollsV3App(guesses, dit) {
+  if (rollsV4()) return planJeuV4App({ genre: 'roll', jeu: String(rollsCfg.contrat).toLowerCase(), n: guesses.length, guesses, dit });
   const rec = rollsRecV3();
   if (!rec) { dit('Not rolled: the roll game served is not the one this page knows. Reload the page. Nothing was asked.'); return null; }
   const spend = EP.usdcEchange(BigInt(rec.rollPrice), rec.devBps);
@@ -6168,6 +6215,7 @@ async function planRollsV3App(guesses, dit) {
 }
 /* the sentence before a router roll is signed: price, where it goes, the pot read now and what a 5/5 would win from it */
 function phraseAvantRollV3(n, pot) {
+  if (rollsV4()) return phraseV4 + (pot === null ? '' : ' The roll pot holds ' + SV3.tblockTexte(pot) + ' TBLOCK: a 5/5 wins ' + (Number(rollsCfg.partsBps[5]) / 100) + '% of it.');
   const p = BigInt(rollsCfg.prixRoll), dev = (p * BigInt(rollsCfg.devBps)) / 10000n;
   const g5 = pot === null ? null : RV3.gainV3(RV3.ROLLS_V3, pot, 5);
   return (n > 1 ? n + ' rolls × ' + usdcTexte(p) + ' USDC = ' + usdcTexte(p * BigInt(n)) + ' USDC' : 'Roll ' + usdcTexte(p) + ' USDC') + ': ' + usdcTexte(dev * BigInt(n))
@@ -6180,6 +6228,14 @@ let sParBlocApp = null;
 /* attendre un bloc : une lecture de la tete par temps de bloc (250 ms - 2 s), pendant ~180 s au plus — comme avant Denim (90 x 2 s) */
 const pasAttente = () => pasAttenteBlocMs(sParBlocApp);
 const toursAttente = () => Math.ceil(180000 / pasAttente());
+/* the V4 roll rule in plain words, from the served figures */
+function texteRegleRollsV4(r) {
+  const pc = (b) => (Number(b) / 100) + '%';
+  return 'Roll: each roll draws a new face for you; the block after next draws its face; traits in common, out of 5. A roll costs ' + usdV4Texte(r.prixRoll)
+    + ' at the price the hearts contract keeps, paid from your wallet (or with USDC swapped to TBLOCK in the same batch): ' + pc(r.devBps) + ' to TokenizedBlock, then '
+    + pc(r.potShareBps) + ' of the rest to the roll pot and the rest to the holders vault. A win is a share of the pot when it is settled: 5/5 ' + pc(r.partsBps[5]) + ', 4/5 '
+    + pc(r.partsBps[4]) + ', 3/5 ' + pc(r.partsBps[3]) + ', 2/5 ' + pc(r.partsBps[2]) + '. A roll can be settled for ' + r.fenetre + ' blocks after its block; anyone can settle it, you too.';
+}
 function poserBoutonsRolls(t, c) {
   const bp = $('#jourRollPaye'), bd = $('#jourPass'), e = $('#rollsEtat');
   if (t && t.ok === true) { const s = t.tempsDeBloc ? Number(t.tempsDeBloc.sParBloc) : NaN; sParBlocApp = Number.isFinite(s) && s > 0 ? s : null; }
@@ -6193,7 +6249,7 @@ function poserBoutonsRolls(t, c) {
   if (rollsV3()) {
     /* 2026-11-20 (router rolls): "win up to" = the 5/5 share of the TBLOCK pot read now; no pass tile is ever painted */
     const g5 = rollsCfg.pot != null ? RV3.gainV3(RV3.ROLLS_V3, rollsCfg.pot, 5) : null;
-    if ($('#jbRoll') && $('#jbRoll').textContent === '⚄') jb('jbRollTxt', usdcTexte(rollsCfg.prixRoll) + ' USDC' + (g5 !== null && g5 > 0n ? ' · win up to ' + SV3.tblockTexte(g5) + ' TBLOCK (the pot now)' : ''));
+    if ($('#jbRoll') && $('#jbRoll').textContent === '⚄') jb('jbRollTxt', (rollsV4() ? usdV4Texte(rollsCfg.prixRoll) : usdcTexte(rollsCfg.prixRoll) + ' USDC') + (g5 !== null && g5 > 0n ? ' · win up to ' + SV3.tblockTexte(g5) + ' TBLOCK (the pot now)' : ''));
   } else if (rollsCfg) {
     /* game367: "win up to" is what the contract can pay NOW — the prize, capped by the pot read (BlockRolls pays min(prize, pot)) */
     const gm = Rg.gainMaxReel(rollsCfg, rollsCfg.pot);
@@ -6201,14 +6257,16 @@ function poserBoutonsRolls(t, c) {
     /* 2026-11-19 (Phil: "there is still the mention of ticket"): the pass tile says what the contract gives (rolls, its window), no ticket */
     jb('jbPass', usdcTexte(rollsCfg.prixPass) + ' USDC'); jb('jbPassTxt', HV.textePassSemaine({ rolls: rollsCfg.passRolls, fenetreS: PASS_FENETRE_S }).tuile);
   }
-  if (on) { bp.textContent = 'Roll · ' + usdcTexte(rollsCfg.prixRoll) + ' USDC'; if (!rollsV3()) bd.textContent = 'Week pass · ' + usdcTexte(rollsCfg.prixPass) + ' USDC'; }
+  if (on) { bp.textContent = 'Roll · ' + (rollsV4() ? usdV4Texte(rollsCfg.prixRoll) : usdcTexte(rollsCfg.prixRoll) + ' USDC'); if (!rollsV3()) bd.textContent = 'Week pass · ' + usdcTexte(rollsCfg.prixPass) + ' USDC'; }
+  poserPayerV4('payerV4Roll', on && rollsV4());
   /* 2026-10-24 (revue 3) : un lien froid #game/roll tape avant /api/tirage : le focus attendu arrive sur le roll visible (paye ou d entrainement) */
   try { jeuReprendreFocus(); } catch (_) { /* hors de la page (banc) */ }
   /* Auto-roll : avec le contrat, 5 rolls REELS (sur le pass s il est actif, sinon payes) — son texte le dit avant le clic */
   const ba = $('#jourAuto');
-  if (ba) ba.textContent = on ? (rollsV3() ? 'Auto-roll ×5 · ' : 'Auto-roll ×5 · pass or ') + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC' : 'Auto-roll ×5';
+  if (ba) ba.textContent = on ? (rollsV4() ? 'Auto-roll ×5 · ' + usdV4Texte(BigInt(rollsCfg.prixRoll) * 5n) : (rollsV3() ? 'Auto-roll ×5 · ' : 'Auto-roll ×5 · pass or ') + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC') : 'Auto-roll ×5';
   const rg = $('#regleRolls');
-  if (rg && rollsV3()) rg.textContent = RV3.texteRegleRollsV3(RV3.ROLLS_V3, usdcTexte) + (rollsCfg.pot != null ? ' The roll pot holds ' + SV3.tblockTexte(rollsCfg.pot) + ' TBLOCK at the last read.' : '');
+  if (rg && rollsV4()) rg.textContent = texteRegleRollsV4(rollsCfg) + (rollsCfg.pot != null ? ' The roll pot holds ' + SV3.tblockTexte(rollsCfg.pot) + ' TBLOCK at the last read.' : '');
+  else if (rg && rollsV3()) rg.textContent = RV3.texteRegleRollsV3(RV3.ROLLS_V3, usdcTexte) + (rollsCfg.pot != null ? ' The roll pot holds ' + SV3.tblockTexte(rollsCfg.pot) + ' TBLOCK at the last read.' : '');
   else if (rg && rollsCfg) rg.textContent = 'Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll costs '
     + usdcTexte(rollsCfg.prixRoll) + ' USDC and a winning score pays from the roll pot the prize set by the current rules, read live ('
     + (Rg.texteGains(rollsCfg, usdcTexte) || Rg.PHRASE_GAINS_NON_LUS.toLowerCase()) + ') — never more than the pot holds'
@@ -6604,8 +6662,8 @@ async function lireSoldesPayer(moi) {
 function payerActions(c) {
   const a = [];
   /* 2026-11-20: a router roll (V3) is paid in USDC through the router only — never a token swap first (like a V3 spin) */
-  if (rollsCfg && c && rollsCfg.version !== 3) a.push({ nom: 'Roll', usdc: BigInt(rollsCfg.prixRoll) }, { nom: 'Auto-roll ×5', usdc: BigInt(rollsCfg.prixRoll) * 5n }, { nom: 'Week pass', usdc: BigInt(rollsCfg.prixPass) });
-  try { if (c && slotsCfg.j && slotsContrat(slotsCfg.j) && slotsCfg.j.version !== 3) a.push({ nom: 'Spin', usdc: BigInt(slotsCfg.j.prixSpin) }); } catch (_) { /* slots non lus */ }
+  if (rollsCfg && c && rollsCfg.version !== 3 && rollsCfg.version !== 4) a.push({ nom: 'Roll', usdc: BigInt(rollsCfg.prixRoll) }, { nom: 'Auto-roll ×5', usdc: BigInt(rollsCfg.prixRoll) * 5n }, { nom: 'Week pass', usdc: BigInt(rollsCfg.prixPass) });
+  try { if (c && slotsCfg.j && slotsContrat(slotsCfg.j) && slotsCfg.j.version !== 3 && slotsCfg.j.version !== 4) a.push({ nom: 'Spin', usdc: BigInt(slotsCfg.j.prixSpin) }); } catch (_) { /* slots non lus */ }
   return a;
 }
 /* le jeton choisi (sa ligne servie), ou null = USDC */
@@ -6693,7 +6751,7 @@ function rendrePayerTous(moi, taille) {
   if (!z || !titre || !ul || !tn) return;
   /* sans wallet, payerActions ne rend aucun geste : la taille montree est alors le prix du Roll, sinon celui du Spin (lecture seule) */
   if (!taille && !moi) {
-    try { if (rollsCfg && rollsCfg.version !== 3) taille = BigInt(rollsCfg.prixRoll); } catch (_) { taille = null; }
+    try { if (rollsCfg && rollsCfg.version !== 3 && rollsCfg.version !== 4) taille = BigInt(rollsCfg.prixRoll); } catch (_) { taille = null; }
     try { if (!taille && slotsCfg.j && slotsContrat(slotsCfg.j)) taille = BigInt(slotsCfg.j.prixSpin); } catch (_) { taille = null; }
   }
   const toutes = taille ? payerListees() : [];
@@ -8912,7 +8970,7 @@ async function bjTour() {
     if (t && t.ok === true && t.tempsDeBloc) { const s = Number(t.tempsDeBloc.sParBloc); if (Number.isFinite(s) && s > 0) sParBlocApp = s; }
     let rolls = null;
     /* 2026-11-20: the block brain proposes no router roll (V3): its planner builds classic USDC rolls only; the keeper settles V3 winners */
-    if (rc && bj.rolls && rc.version !== 3) {
+    if (rc && bj.rolls && rc.version !== 3 && rc.version !== 4) {
       const contrat = String(rc.contrat).toLowerCase();
       let bloc = null, pass = null, pot = null, guess = null;
       try { bloc = parseInt(await rpc('eth_blockNumber', []), 16); } catch (_) { bloc = null; }
@@ -9310,7 +9368,9 @@ const slotsContrat = (j) => (j && j.ok && /^0x[0-9a-f]{40}$/.test(String(j.contr
 /* ══ 2026-11-19 (owner-approved): BlockSlotsV3 — /api/slots version 3 = the router slots: a spin is 0.50 USDC paid THROUGH the TBLOCK payment
  *   router (its dev part in USDC, the rest BUYS TBLOCK: part stays in the pot, the rest goes to the holders vault), the pot is TBLOCK, a
  *   win is a SHARE of the pot (shareBps by points), never "short", no Accept. Without version 3 every line below is the live Spin's, unchanged. */
-const slotsV3 = (j = slotsCfg.j) => !!(j && j.ok && j.version === 3 && Array.isArray(j.shareBps) && j.shareBps.length === 16);
+const slotsV3 = (j = slotsCfg.j) => !!(j && j.ok && (j.version === 3 || j.version === 4) && Array.isArray(j.shareBps) && j.shareBps.length === 16);
+/* 2026-11-23: version 4 = BlockSlotsTB (holders vault V4): paid in TBLOCK, or USDC swapped in the same batch (planJeuV4App) */
+const slotsV4 = (j = slotsCfg.j) => !!(j && j.ok && j.version === 4);
 const slotsFmt = (x) => (slotsV3() ? SV3.tblockTexte(x) : Slots.usdcPrecis(x));
 const slotsUnite = () => (slotsV3() ? 'TBLOCK' : 'USDC');
 /* the V3 record as slots-v3-pay.js reads it, BUILT from /api/slots (served only once read on chain) — never typed here */
@@ -9448,7 +9508,9 @@ async function peindreTextesSlotsV3(j, pot, prix, reg, msB, contrat) {
     + 'Points also add up as a running total kept on chain; they pay nothing on their own — each spin is paid its own share.';
   if (rgPayer) rgPayer.textContent = 'This machine takes USDC only, through the TBLOCK payment router: your wallet approves exactly the spin price to the router, and the router buys the TBLOCK in the same transaction (at least a fresh quote less 1%, or nothing is paid). Prizes are paid in TBLOCK. '
     + 'The "Pay with" choice still pays the classic roll (its own fold, "Other ways to play: classic roll") and the Week pass.';
-  const pl = $('#slotsPayeV3'); if (pl) { pl.textContent = SV3.textePayerAvec(rec); pl.hidden = false; }
+  if (slotsV4(j) && rgPayer) rgPayer.textContent = 'A spin costs $0.50 in TBLOCK at the price the hearts contract keeps, paid from your wallet: your wallet approves exactly that TBLOCK (+2% at most if the price moves) and the machine takes it in one transfer. Pay with USDC swaps USDC to TBLOCK first, in the same batch.';
+  const pl = $('#slotsPayeV3'); if (pl) { pl.textContent = slotsV4(j) ? JV4.textePayerAvecV4(payerV4()) : SV3.textePayerAvec(rec); pl.hidden = false; }
+  poserPayerV4('payerV4', slotsV4(j));
   const f = $('#slotsFondsV3'), bF = $('#slotsFondsBouton'), ouvert = etatV3.wired === true; if (f) f.hidden = !ouvert; if (bF) bF.hidden = !ouvert;
   const idle = Number(j.sweepIdleS);
   if (rg && pot === 0n && etatV3.lastPaidAt !== null && etatV3.maintenant !== null && Number.isSafeInteger(idle) && idle > 0 && etatV3.maintenant >= etatV3.lastPaidAt + idle)
@@ -9526,7 +9588,7 @@ async function spinsEnAttenteSlots(contrat, moi, j, tete) {
   const tr = Slots.trancheSpun({ scanne: slotsCfg.scanne, tete, blocDeploiement: j.bloc });
   if (tr) {
     /* 2026-11-19 (V3, an 8000-block window): the first read goes back over the whole window, in slices of Slots.PLAGE_LOGS blocks */
-    const fenS = j && j.version === 3 && Number.isSafeInteger(j.fenetre) ? j.fenetre : null;
+    const fenS = j && (j.version === 3 || j.version === 4) && Number.isSafeInteger(j.fenetre) ? j.fenetre : null;
     const de0 = fenS && slotsCfg.scanne === null ? Math.max(Number(j.bloc) || 0, tete - fenS - Slots.DELAI_CIBLE - 40) : tr.de;
     const logs = [];
     for (let a = Math.min(de0, tr.de); a <= tr.jusqua; a += Slots.PLAGE_LOGS) logs.push(...(await rpc('eth_getLogs', [Slots.filtreSpunDe({ contrat, joueur: moi, de: a, jusqua: Math.min(tr.jusqua, a + Slots.PLAGE_LOGS - 1) })]) || []));
@@ -9722,7 +9784,7 @@ async function peindreSlotsUneFois(force = false) {
   placerRegleSlots(!!moi);
   const bS = $('#slotsSpin'), bR = $('#slotsRegler'), bA = $('#slotsAccepter'), etat = $('#slotsEtat'), mien = $('#slotsMoi');
   /* 2026-10-24 (Phil : « un clic ») : LE bouton du jeu, toujours la avec un contrat servi — sans wallet il connecte (connecterPourSpin) */
-  bS.textContent = moi ? 'Spin · ' + usdcTexte(prix) + ' USDC' : 'Connect a wallet to spin';
+  bS.textContent = moi ? 'Spin · ' + (slotsV4(j) ? usdV4Texte(prix) : usdcTexte(prix) + ' USDC') : 'Connect a wallet to spin';
   bS.hidden = false; bS.disabled = slotsCfg.enCours;
   /* 2026-10-24 (revue 3) : un lien froid #game/slots (ou la tuile) tape avant /api/slots : le focus attendu arrive maintenant sur Spin */
   try { jeuReprendreFocus(); } catch (_) { /* hors de la page (banc) */ }
@@ -9823,6 +9885,7 @@ async function peindreSlotsUneFois(force = false) {
  *   with minOut = a FRESH quote of the USDC the router swaps, less 1 %, never under the router's own floor (read now); the deadline from the
  *   chain's clock; the pay() carries +30 % gas headroom (slots-v3-pay.js). Not ready = a sentence, nothing asked. */
 async function planSpinV3(j, dit) {
+  if (slotsV4(j)) { const p = await planJeuV4App({ genre: 'spin', jeu: String(slotsContrat(j)).toLowerCase(), n: 1, dit }); if (p) dit(phraseV4); return p; }
   const rec = slotsRecV3(j), prix = BigInt(j.prixSpin);
   const spend = EP.usdcEchange(prix, rec.devBps), dev = prix - spend;
   let q = null; try { q = await fetch('/api/tblock/devis-routeur?montant=' + spend.toString(), { cache: 'no-store', signal: AbortSignal.timeout(30000) }).then((x) => x.json()); } catch (_) { q = null; }
@@ -9866,7 +9929,7 @@ async function slotsAgir(quoi) {
   if (!contrat || !c || slotsCfg.enCours) return;
   const moi = String(c).toLowerCase(), dit = (t) => { etat.textContent = t; };
   /* 2026-11-19: V3 read from the served answer here (benches run slotsAgir alone); its amounts in TBLOCK, the live Spin's in USDC */
-  const v3 = !!(j && j.ok && j.version === 3), fmtA = v3 ? SV3.tblockTexte : Slots.usdcPrecis, uniteA = v3 ? 'TBLOCK' : 'USDC';
+  const v3 = !!(j && j.ok && (j.version === 3 || j.version === 4)), fmtA = v3 ? SV3.tblockTexte : Slots.usdcPrecis, uniteA = v3 ? 'TBLOCK' : 'USDC';
   const BOUTONS = ['#slotsSpin', '#slotsRegler', '#slotsAccepter'];
   slotsCfg.enCours = true; BOUTONS.forEach((s) => { const b = $(s); if (b) b.disabled = true; });
   try {
@@ -32370,10 +32433,10 @@ async function bcCommandeGame() {
   } else bcEtape(m, jv.jeu);
   /* le pot : LU sur le contrat quand il est servi ; sinon dit « practice » — jamais un chiffre invente */
   const rc = t.rolls && t.rolls.contrat ? t.rolls : null;
-  if (rc && rc.version === 3) {
+  if (rc && (rc.version === 3 || rc.version === 4)) {
     /* 2026-11-20: the router rolls — the rule, the pot read now (TBLOCK); never a pass line (the pass is not offered) */
     let pot = null; try { pot = lireUint(await rpc('eth_call', [{ to: rc.contrat, data: appelPot() }, 'latest'])); } catch (_) { pot = null; }
-    bcEtape(m, RV3.texteRegleRollsV3(RV3.ROLLS_V3, usdcTexte) + ' Up to 10 rolls in one go. The roll pot holds ' + (pot === null ? '(not read)' : SV3.tblockTexte(pot) + ' TBLOCK') + '.');
+    bcEtape(m, (rc.version === 4 ? texteRegleRollsV4(rc) : RV3.texteRegleRollsV3(RV3.ROLLS_V3, usdcTexte)) + ' Up to 10 rolls in one go. The roll pot holds ' + (pot === null ? '(not read)' : SV3.tblockTexte(pot) + ' TBLOCK') + '.');
   } else if (rc) {
     let pot = null; try { pot = lireUint(await rpc('eth_call', [{ to: rc.contrat, data: appelPot() }, 'latest'])); } catch (_) { pot = null; }
     /* Phil 2026-10-18 15:45 : « le brain donne mauvaise info » — dire en une ligne COMMENT on gagne et COMBIEN, lu sur la fiche + le pot lu */
@@ -36272,6 +36335,17 @@ async function bcCommandeSpin() {
   if (slotsCfg.enCours) { bcEtape(m, 'Your wallet is already open for a spin: confirm or reject it there. Nothing new was asked.'); bcTerminer('spin', m); return; }
   const prix = BigInt(j.prixSpin);
   /* 2026-11-19 (V3): the router slots — its rule and its two steps; the quote is read when the spin button is pressed (slotsAgir) */
+  if (j && j.ok && j.version === 4) {
+    bcEtape(m, 'A spin costs ' + usdV4Texte(prix) + ' at the price the hearts contract keeps: 10% to TokenizedBlock, then half of the rest to the slots pot and half to the holders vault. The points of a spin pick its share of the pot.');
+    bcEtape(m, JV4.textePayerAvecV4(payerV4()) + '. The exact TBLOCK amount is read on chain when you press Spin.');
+    bcBoutons(m, [['Spin · ' + usdV4Texte(prix) + ' — sign in your wallet', async () => {
+      await slotsAgir('spin');
+      bcBoutons(m, []);
+      const e = $('#slotsEtat'); if (e && e.textContent) bcEtape(m, e.textContent);
+      bcSuivreSpin(m);
+    }], ['Dismiss', () => { bcBoutons(m, []); bcEtape(m, 'Dismissed — nothing was sent.'); bcTerminer('spin', m); }, true]]);
+    return;
+  }
   if (j && j.ok && j.version === 3) {
     const rec = slotsRecV3(j);
     bcEtape(m, SV3.texteRegle(rec) || 'A spin costs ' + usdcTexte(prix) + ' USDC.');
@@ -38127,10 +38201,10 @@ async function bcMintSkinTblock(s) {
     try { plan = STB.appelsMintTb({ contrat: K, tblock: tb, block: a, recette: packRecette(recette), quote, autorise }); }
     catch (e) { bcEtape(m, 'This skin could not be prepared: ' + String((e && e.message) || e).slice(0, 120), 'non'); return; }
     const fee = (quote * feeBps) / 10000n, reste = quote - fee;
-    const ou = dest === String(STB_VAULT_V3 || '').toLowerCase() ? 'the holders vault' : 'the address ' + displayShort(dest) + ' engraved in the skins contract';
+    const ou = dest === String(JV4.VAULT_V4 || '').toLowerCase() || dest === String(STB_VAULT_V3 || '').toLowerCase() ? 'the holders vault' : 'the address ' + displayShort(dest) + ' engraved in the skins contract';
     bcEtape(m, STB.prixMintTexte({ usdE18, quote }) + ' at the TBLOCK price stored on chain: ' + STB.tblockTexte(fee) + ' TBLOCK (' + (Number(feeBps) / 100) + ' %) to TokenizedBlock, '
       + STB.tblockTexte(reste) + ' TBLOCK to ' + ou + '. You never pay more than ' + STB.tblockTexte(plan.maxTblock) + ' TBLOCK: if the price moves first, the mint pays less or stops with nothing paid. '
-      + 'The skin is minted to your wallet, bound to this block on chain: you wear it, and you can sell it or auction it in TBLOCK. A skin mint does not count as play for the holders vault.');
+      + 'The skin is minted to your wallet, bound to this block on chain: you wear it, and you can sell it or auction it in TBLOCK. ' + (dest === String(JV4.VAULT_V4 || '').toLowerCase() ? STB.SKINS_PAS_UN_JEU : 'A skin mint does not count as play for the holders vault.'));
     bcBoutons(m, [['Sign ' + plan.appels.length + ' step' + (plan.appels.length > 1 ? 's' : '') + ' in my wallet', async () => {
       const r = await bcSigner(m, plan.appels, 'skin_mint');
       if (!r.ok) {

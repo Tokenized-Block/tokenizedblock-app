@@ -4,15 +4,26 @@
  * ⛔ ONE switch: SKINS_TBLOCK_ADDRESS. While it is null (the contract is not on chain yet) NOTHING in the app changes: every helper below
  *   answers "inactive" and every caller keeps today's path. It is set (with SKINS_TBLOCK_BLOCK, the creation block of its receipt) only
  *   after the owner's own wallet deployed the contract and its immutables were read back (DEPLOY.md of the contract project).
- * Pure: no import, no network, nothing signed. The page reads the chain and its wallet signs. Selectors are checked against the
+ * Pure: one import (the receipts record), no network, nothing signed. The page reads the chain and its wallet signs. Selectors are checked against the
  *   compiled ABI by test-skins-tblock-20261122.mjs. */
 
-/** the deployed BlockSkinsTB, lowercase, or null (not deployed: the app keeps its earlier skins contracts unchanged) */
-/*   2026-11-22: deployed by the owner (tx 0xd8c652196cb29c28d252897a34d88ceea0647cdc226cf9c0664098cf1728d214, status 1), address and block
- *   copied from its receipt; every line of the deploy page's read-back (skins-tblock-deployer.js verifierRelecture) read OK on chain. */
-export const SKINS_TBLOCK_ADDRESS = '0xf98df878edadd5eaeb44fe1ac335fed75ed7bb20';
-/** the block of its creation receipt (the app-wide skin numbering counts the previous contract's skins up to it), or null */
-export const SKINS_TBLOCK_BLOCK = 60754899;
+/* 2026-11-23 (MISSION FOR GROK #2): skins are SOLD on BlockSkinsTB2 (K of the holders vault V4 pack): the same calls and selectors as
+ *   BlockSkinsTB (mint / list / buy / bid / startAuction / settle), $1 in TBLOCK at the hearts' stored price, 90 % of the mint to the
+ *   holders vault V4, which records it as play: "A skin counts for the holders vault this week." Its address and block are IMPORTED from
+ *   the receipts record (economie-v4-pack-deploye.js, 2 KB, pure), never typed. The BlockSkinsTB of 2026-11-22 is RETIRED FROM SALE but
+ *   stays read (its skins, listings and auctions): SKINS_TBLOCK_RETIRE, read just before K. */
+import { ADDRESSES_PACK_V4, PACK_V4_DEPLOYE } from './economie-v4-pack-deploye.js';
+
+/** the TBLOCK skins contract ON SALE, lowercase, or null (null: the app keeps its earlier skins contracts unchanged) */
+export const SKINS_TBLOCK_ADDRESS = ADDRESSES_PACK_V4.K;
+/** the block of its creation receipt (the app-wide skin numbering counts the previous contracts' skins up to it), or null */
+export const SKINS_TBLOCK_BLOCK = PACK_V4_DEPLOYE.steps.find((e) => e.letter === 'K').block;
+/** BlockSkinsTB (2026-11-22, deployed by the owner, tx 0xd8c652196cb29c28d252897a34d88ceea0647cdc226cf9c0664098cf1728d214, address and
+ *  block copied from its receipt then): retired from sale, still read */
+export const SKINS_TBLOCK_RETIRE = '0xf98df878edadd5eaeb44fe1ac335fed75ed7bb20';
+export const SKINS_TBLOCK_RETIRE_BLOCK = 60754899;
+/** the cap of a mint: the quote read now + 2 % (the contract still pulls only what is due) */
+export const MARGE_MINT_BPS = 200n;
 /** TBLOCK has 18 decimals (the contract only takes TBLOCK) */
 export const TBLOCK_DEC = 18;
 
@@ -46,7 +57,10 @@ export function listesAvecSkinsTblock(lus, suite, adr = SKINS_TBLOCK_ADDRESS, bl
   const L = Array.from(lus || []), S = Array.from(suite || []);
   if (!skinsTblockActif(adr) || L.includes(bas(adr))) return { lus: L, suite: S };
   const b = Number.isSafeInteger(bloc) && bloc > 0 ? bloc : null;
-  return { lus: [...L, bas(adr)], suite: [...S, Object.freeze({ contrat: bas(adr), bloc: b })] };
+  /* 2026-11-23: the retired BlockSkinsTB just before the one on sale (its skins keep their numbers and their market) */
+  const r = bas(SKINS_TBLOCK_RETIRE), avecR = bas(adr) !== r && !L.includes(r);
+  return { lus: [...L, ...(avecR ? [r] : []), bas(adr)],
+    suite: [...S, ...(avecR ? [Object.freeze({ contrat: r, bloc: SKINS_TBLOCK_RETIRE_BLOCK })] : []), Object.freeze({ contrat: bas(adr), bloc: b })] };
 }
 
 /* ── amounts as the screen writes them ── */
@@ -99,7 +113,7 @@ export function appelMintTb(contrat, block, recette, maxTblock, nom = 'Mint this
 }
 /** the mint batch: an exact approve when the allowance does not cover maxTblock, then the mint. `remiseAZero` appends approve(0)
  *  (a price that rose leaves maxTblock - due approved; it cannot be pulled by anyone else, this only tidies it). */
-export function appelsMintTb({ contrat, tblock, block, recette, quote, autorise = 0n, slackBps = 0n, remiseAZero = false }) {
+export function appelsMintTb({ contrat, tblock, block, recette, quote, autorise = 0n, slackBps = MARGE_MINT_BPS, remiseAZero = false }) {
   const maxTblock = maxTblockMint(quote, slackBps);
   const out = [];
   if (BigInt(autorise) < maxTblock) out.push(appelApprouverTb(tblock, contrat, maxTblock, 'Allow the skins market to take at most ' + tblockTexte(maxTblock) + ' TBLOCK'));
@@ -204,7 +218,8 @@ export function phraseJeuxAvecSkins(phrase, actif = skinsTblockActif()) {
   return (sans + ' ' + SKINS_PAS_UN_JEU).trim();
 }
 /** the sentence added to "what counts as play" once the TBLOCK skins are live */
-export const SKINS_PAS_UN_JEU = 'Skins are paid in TBLOCK and do not count as play.';
+/*   2026-11-23: a skin minted on BlockSkinsTB2 counts for the holders vault V4 (it is still not a game of the games list) */
+export const SKINS_PAS_UN_JEU = 'A skin counts for the holders vault this week.';
 /** a list of plays ('a TAM art', 'a skin', … or 'TAM art', 'skins', …) without its skin entry once the TBLOCK skins are live (the
  *  holders vault does not count a skin minted there: SPEC.md 6). Inactive: the same list. */
 export function jeuxSansSkins(liste, actif = skinsTblockActif()) {
@@ -224,7 +239,7 @@ export function ligneSkinHolders({ usdE18 = null, feeBps = null, vault = false }
   try { if (feeBps !== null && feeBps !== undefined) { f = BigInt(feeBps); pctBpsTb(f); } } catch (_) { f = null; }
   return 'a skin is paid in TBLOCK' + (usd ? ': $' + usd + ' at the price the hearts contract keeps' : '')
     + (f !== null ? ', ' + pctBpsTb(f) + ' for TokenizedBlock and ' + pctBpsTb(10000n - f) + ' for ' + (vault ? 'the holders vault' : 'the address fixed in the skins contract') : '')
-    + '; a skin mint does not count as play';
+    + '; a skin counts for the holders vault this week';
 }
 /** how a skin mint and a skin sale are paid on the TBLOCK skins, for the fees page. feeBps = FEE_BPS of the contract (the same share
  *  of a mint and of a sale); `vault` = true when the contract's destination is the holders vault (else it is not named as such);
@@ -238,5 +253,5 @@ export function texteSkinFrais({ usdE18, feeBps, vault = true, maxPriceAgeS = nu
     + (ageTxt ? '; a mint is refused while that price is more than ' + ageTxt + ' old' : '') + '. '
     + pctBpsTb(f) + ' of the TBLOCK goes to TokenizedBlock, ' + pctBpsTb(10000n - f) + ' to ' + (vault ? 'the holders vault' : 'the address fixed in the skins contract') + '. Nothing is burned. '
     + 'A resale (fixed price or auction) is in TBLOCK too: the contract takes ' + pctBpsTb(f) + ' of each sale for TokenizedBlock; the seller gets the rest. '
-    + 'Skins minted earlier stay yours, each on its own contract and market. A skin mint does not count as play for the holders vault.';
+    + 'Skins minted earlier stay yours, each on its own contract and market. A skin counts for the holders vault this week.';
 }

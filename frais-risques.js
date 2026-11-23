@@ -28,6 +28,7 @@ import { BLOCKSKINS_ACTIF } from './blockskins-actif.js';
 import { SKINS_TBLOCK_ADDRESS, skinsTblockActif, prixSkinFrais, texteSkinFrais } from './skins-tblock.js';
 import { SKINS_TBLOCK_DEPLOIEMENT } from './skins-tblock-deploiement.js';
 import { VAULT_V3 as VAULT_V3_ADR } from './economie-v3.js';
+import { SKINS_V4 as SKINS_V4_FR, PARAMS_V4 } from './jeux-v4.js';
 /* 2026-11-12 (the economy pack is live): its rules come from the frozen pack record (configs) and from the generated constants of the very
  *   sources that record hashes (frais-contrats.js); the addresses from the deployment record (economie-pack.js). Never typed. */
 import { PACK_ECONOMIE_V2 } from './economie-v2-pack-deploiement.js';
@@ -89,6 +90,11 @@ const MI = FRAIS_CONTRATS.BlockMissionsV3, SK = SKUN ? FRAIS_CONTRATS.BlockSkins
  *  one throws: never a default). versVault = the 90 % destination IS the holders vault of the app (else the page does not name it so). */
 export function skinsTblockDepuis(adr = SKINS_TBLOCK_ADDRESS, rec = SKINS_TBLOCK_DEPLOIEMENT, vault = VAULT_V3_ADR) {
   if (!skinsTblockActif(adr)) return null;
+  /* 2026-11-23: the skins on sale are BlockSkinsTB2 (holders vault V4): its figures are the frozen pack's (jeux-v4.js PARAMS_V4, checked
+   *   equal to the record by test-switch-v4-20261123.mjs); its 90 % goes to the vault V4 (constructor DEST = V) */
+  if (String(adr).toLowerCase() === SKINS_V4_FR) {
+    return Object.freeze({ adresse: SKINS_V4_FR, usdE18: PARAMS_V4.skinsMintUsdE18, feeBps: PARAMS_V4.skinsFeeBps, maxPriceAgeS: PARAMS_V4.gameMaxPriceAge, versVault: true });
+  }
   const p = (nom) => { const x = rec.parametres.find((y) => y.nom === nom); if (!x) throw new Error('the TBLOCK skins record carries no ' + nom); return String(x.valeur); };
   return Object.freeze({ adresse: String(adr).toLowerCase(), usdE18: BigInt(p('mintUsdE18')), feeBps: BigInt(p('feeBps')), maxPriceAgeS: Number(p('maxPriceAge')),
     versVault: ADR.test(String(vault || '')) && p('dest').toLowerCase() === String(vault).toLowerCase() });

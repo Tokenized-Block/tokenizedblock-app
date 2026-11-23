@@ -82,7 +82,8 @@ vu(e0.length === 0, 'A/B/C on rolls-v3-pay.js: ' + (e0.join(' | ') || 'all green
 /* A: the page (2026-11-20: wired behind /api/tirage version 3) */
 vu(/<span class="note" id="payerSeul">Pay with: USDC<\/span>/.test(APP), 'A: app.html still shows "Pay with: USDC" in #payerSeul (a roll is paid in USDC)');
 vu(/import \* as RV3 from '\.\/rolls-v3-pay\.js';/.test(APP), 'A: app.html imports rolls-v3-pay.js');
-vu(APP.includes('const rollsV3 = () => !!(rollsCfg && rollsCfg.version === 3);') && APP.includes('const plan = RV3.planRollsV3({ d: rec, guesses, devis: q.devis, plancher, maintenantSec: t0 });'), 'A: the app plans router rolls only on a served version 3');
+/* 2026-11-23 (switch V4): the router path also carries version 4 (the V4 rolls), which planRollsV3App hands to the V4 planner */
+vu(APP.includes('const rollsV3 = () => !!(rollsCfg && (rollsCfg.version === 3 || rollsCfg.version === 4));') && APP.includes('const rollsV4 = () => !!(rollsCfg && rollsCfg.version === 4);') && APP.includes('const plan = RV3.planRollsV3({ d: rec, guesses, devis: q.devis, plancher, maintenantSec: t0 });'), 'A: the app plans router rolls only on a served version 3');
 
 const MUT = [
   ['router copy shown without a deploy', 'return deploiementValide(d) ? PAY_WITH_ROUTER : PAY_WITH_TODAY;', 'return PAY_WITH_ROUTER;'],

@@ -131,10 +131,12 @@ vu(eB.length === 0, 'B on rolls-v3-pay.js: ' + (eB.join(' | ') || 'all green'));
 /* ---------------------------------------------------------------- C */
 const SRV = lire('serveur-web.js');
 vu(V3L.ROLLS_SPINS_V3_LIVE === true && RV.ROLLS_V3_DEPLOIEMENT !== null && (await import('./slots-v3-deploiement.js')).SLOTS_V3_DEPLOIEMENT !== null, 'C: the switch is ON and both records exist');
-vu(SRV.includes('const rollsV3Servi = () => (ROLLS_V3 && sondeRollsV3.etat === \'OK\' ? ROLLS_V3 : null);') && SRV.includes('const rollsServi = !v3R ? rolls : { version: 3, contrat: v3R.contrat,')
+vu(SRV.includes('const rollsV3Servi = () => (ROLLS_V3 && sondeRollsV3.etat === \'OK\' ? ROLLS_V3 : null);') /* 2026-11-23 (switch V4): the V4 rolls come first once probed; else this V3 branch, unchanged */
+  && SRV.includes("const rollsServi = jeuxV4Servis() ? { version: 4, contrat: JV4.ROLLS_V4,") && SRV.includes(': !v3R ? rolls : { version: 3, contrat: v3R.contrat,')
   && SRV.includes('seuilVolumeUsd: SEUIL_VOLUME_JOUR_USD, veille, rolls: rollsServi,'), 'C: /api/tirage serves the router rolls only once the probe read them OK, else the live BlockRolls');
 vu(SRV.includes('prixRoll: v3R.rollPrice, prixPass: null, passRolls: null,'), 'C: the served router rolls carry no pass (never offered)');
-vu(SRV.includes('...REGLEUR_SLOTS_V3, ...REGLEUR_ROLLS_V3 });') && SRV.includes('rollsV3: { contrat: ROLLS_V3.contrat, bloc: ROLLS_V3.bloc, fenetre: ROLLS_V3.fenetre,')
+/* 2026-11-23 (switch V4): the keeper's rolls slot follows the V4 rolls once the switch is on (the V3 config stays, used without it) */
+vu(SRV.includes('...(REGLEUR_SLOTS_V4 || REGLEUR_SLOTS_V3), ...(REGLEUR_ROLLS_V4 || REGLEUR_ROLLS_V3) });') && SRV.includes('rollsV3: { contrat: ROLLS_V3.contrat, bloc: ROLLS_V3.bloc, fenetre: ROLLS_V3.fenetre,')
   && SRV.includes("rollsJoues: { contrat: contratRollsKeeper,"), 'C: the keeper settles the V3 rolls in their window AND the live BlockRolls leftovers');
 vu(SRV.includes("rollsV3: ok(ROLLS_V3 && ROLLS_V3.contrat)") && SRV.includes("const adresses = [c.rolls, c.rollsV3, c.skins, c.duels, c.missions].filter(Boolean);"), 'C: the journal reads the V3 game (TBLOCK payouts)');
 vu(SRV.includes("if (ROLLS_V3) await crediterVolumeRollsDe(ROLLS_V3.contrat, ROLLS_V3.bloc, 'rollsV3Scan');"), 'C: the day volume scan reads the V3 rolls too');

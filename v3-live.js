@@ -11,7 +11,9 @@ export const V3_LIVE = true;
  *  chain (contracts/noter-deploiement-jeux-v3.mjs): true. */
 export const ROLLS_SPINS_V3_LIVE = true;
 
-/* 2026-11-22: skins are minted on the TBLOCK skins contract once skins-tblock.js names it, and the holders vault does not count a skin
+/* 2026-11-23: skins are now sold on BlockSkinsTB2 (holders vault V4): a skin COUNTS for the holders vault, but it is not a game of the
+ *   games list — phraseJeuxAvecSkins takes "a skin" out of the list and adds "A skin counts for the holders vault this week."
+ * 2026-11-22: skins are minted on the TBLOCK skins contract once skins-tblock.js names it, and the holders vault does not count a skin
  *   minted there (its game list is fixed). While that switch is null, every sentence below is exactly the one of before; once set,
  *   "a skin" leaves every list of what counts as play. skins-tblock.js is pure and imports nothing. */
 import { skinsTblockActif, phraseJeuxAvecSkins, jeuxSansSkins } from './skins-tblock.js';

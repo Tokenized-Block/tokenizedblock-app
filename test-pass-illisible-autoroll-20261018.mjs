@@ -43,5 +43,6 @@ vu(!/practice/i.test(lot), 'autoRollLot ne parle jamais de practice');
 /* (4) */
 const pb = tranche('function poserBoutonsRolls(', 'async function envoyerAppels(');
 /* 2026-11-20 (BlockRollsV3) : sur les rolls du routeur, aucun pass n est offert : le bouton ne dit plus « pass or » — CHANGEMENT VOULU */
-vu(pb.includes("ba.textContent = on ? (rollsV3() ? 'Auto-roll ×5 · ' : 'Auto-roll ×5 · pass or ') + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC' : 'Auto-roll ×5';"), 'le bouton Auto-roll dit le prix (servi) avant le clic (sans « pass » sur les rolls du routeur)');
+/* 2026-11-23 (switch V4): on the V4 rolls (version 4) the price is said in dollars of TBLOCK ($0.50 each), never a pass */
+vu(pb.includes("ba.textContent = on ? (rollsV4() ? 'Auto-roll ×5 · ' + usdV4Texte(BigInt(rollsCfg.prixRoll) * 5n) : (rollsV3() ? 'Auto-roll ×5 · ' : 'Auto-roll ×5 · pass or ') + usdcTexte(BigInt(rollsCfg.prixRoll) * 5n) + ' USDC') : 'Auto-roll ×5';"), 'le bouton Auto-roll dit le prix (servi) avant le clic (sans « pass » sur les rolls du routeur)');
 console.log('ok pass-illisible-autoroll - ' + n + ' assertions ; NE PROUVE PAS un vrai wallet');
