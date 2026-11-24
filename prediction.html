@@ -146,9 +146,10 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <button id="connect" class="prim" style="margin-top:12px;width:100%">Connect wallet</button>
     <div id="ownerBox" hidden>
       <div id="who" class="note"></div>
-      <label for="stock">Your agent vault (by stock)</label>
+      <div id="setupDone" class="note" hidden></div>
+      <div id="vaultPick"><label for="stock">Your agent vault (by stock)</label>
       <select id="stock"></select>
-      <div id="vaultInfo" class="note"></div>
+      <div id="vaultInfo" class="note"></div></div>
       <ol class="steps" id="steps" aria-label="Agent setup"></ol>
       <section class="step" data-step="0"><h3>1. Create the key</h3><div class="body">
         <p id="keyNote" class="note"></p>
@@ -440,7 +441,13 @@ if (!ADDR) {
     const ol = $('#steps'); ol.replaceChildren();
     for (const s of S4.steps) { const li = el('li', null, s.state === 'done' ? 'done' : ''); li.append(el('b', s.state === 'done' ? '✓' : String(s.n)), el('span', s.label)); if (s.state === 'current') li.setAttribute('aria-current', 'step'); ol.append(li); }
     for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + S4.steps[i].state; }
-    $('#newKey').disabled = S4.current !== 0; $('#fund').disabled = S4.current !== 1; $('#offer').disabled = S4.current !== 2; $('#accept').disabled = S4.current !== 3;
+    $('#newKey').disabled = S4.current !== 0; $('#fund').disabled = !(S4.current === 1 || mine); $('#offer').disabled = S4.current !== 2; $('#accept').disabled = S4.current !== 3;
+    /* 2026-11-24 (Phil: "it says everything is validated, yet I can do nothing"): an admitted key is admitted for its OWNER, not for one stock —
+     *   the vault picker and the 4 ticked steps only confused (GOOGL "no vault" under four ticks). Once admitted: one line says so, the picker and
+     *   the steps go, and "Fund it" stays as the way to top the key up (an agent with no USDC cannot bet). */
+    $('#vaultPick').hidden = mine; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
+    for (const sec of document.querySelectorAll('.step')) { if (mine) sec.hidden = Number(sec.dataset.step) !== 1; else sec.hidden = false; if (mine && Number(sec.dataset.step) === 1) sec.className = 'step current'; }
+    if (mine) $('#setupDone').textContent = '✓ Setup done: this key is admitted for your wallet. ' + (bal && BigInt(bal.usdc) < 100000n ? 'It holds no USDC to bet: top it up below.' : 'Top it up below when it runs low.');
     /* status box */
     const pills = $('#pills'); pills.replaceChildren();
     const list = bound && !mine ? ['Bound to another owner'] : mine ? agentPills({ admitted: true, stopped: ag.stopped, eth: bal ? bal.eth : null, baseFee: bal ? bal.baseFeePerGas : null, usdc: bal ? bal.usdc : null }) : [k ? 'Not admitted yet' : 'No key yet'];
@@ -574,7 +581,8 @@ if (!ADDR) {
   async function autoTick() {
     const k = keyGet(); if (!k || autoBusy) return;
     const st = autoGet(k); if (!st.on) { paintAuto(st); return; }
-    if (!(AG && AG.admitted && !AG.stopped)) { paintAuto(st, 'waiting: the agent is not admitted, or is paused'); return; }
+    if (!(AG && AG.admitted && !AG.stopped)) { paintAuto(st, !AG || !AG.admitted ? 'waiting: finish the agent setup below' : 'waiting: the agent is paused (Resume below)'); return; }
+    if (AG.bal && BigInt(AG.bal.usdc) < AUTO.stakeUsdc) { paintAuto(st, 'waiting: your agent key holds no USDC to bet. Top it up with "Fund it" below'); return; }
     const day = Math.floor(nowChain() / 86400);
     if (autoLeft(st, day) === 0) { paintAuto(st, 'done for today (UTC)'); return; }
     const mine = new Set(((S && S.bets) || []).filter((b) => b.agent === String(k.address).toLowerCase()).map((b) => String(b.id)));
@@ -605,7 +613,7 @@ if (!ADDR) {
     }
     paintAuto(st, 'no market to bet on right now');
   }
-  $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { $('#autoState').textContent = 'Set up your agent first: the 4 steps below.'; $('#owner').scrollIntoView({ behavior: 'smooth' }); return; }
+  $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { $('#autoState').textContent = owner ? 'Create your agent key first: step 1 below.' : 'Connect your wallet first (button below).'; $('#owner').scrollIntoView({ behavior: 'smooth' }); return; }
     const st = autoGet(k); autoPut(k, { ...st, on: !st.on, style: $('#autoStyle').value }); autoTick(); };
   $('#autoStyle').onchange = () => { const k = keyGet(); if (k) { autoPut(k, { ...autoGet(k), style: $('#autoStyle').value }); paintAuto(autoGet(k)); } };
   setInterval(autoTick, AUTO.everyMs); setTimeout(autoTick, 5000);

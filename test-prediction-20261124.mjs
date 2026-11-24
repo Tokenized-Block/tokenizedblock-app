@@ -552,7 +552,9 @@ t('page: the question first, in local time; the live price or "price not read"; 
   /question\(r\.sym, r\.strike, at\(r\.obsEnd\) \+ ' \(your local time\)'\)/.test(ph) && /price not read/.test(ph) && /Result = the 1-hour average price\. If the sources disagree, everyone is refunded\./.test(ph) && /fetch\('\/api\/fly\/price\/' \+ st/.test(ph));
 t('page: the 4 steps tick from chain reads (key in this browser, balances, offeredAgent, agents); only the current step\'s button is enabled',
   /setupSteps\(\{ hasKey: !!k, eth: bal \? BigInt\(bal\.eth\) : 0n, usdc: bal \? BigInt\(bal\.usdc\) : 0n, offered, admitted: mine \}\)/.test(ph) && /read\.offeredAgent\(k\.address, owner\)/.test(ph)
-  && /\$\('#newKey'\)\.disabled = S4\.current !== 0; \$\('#fund'\)\.disabled = S4\.current !== 1; \$\('#offer'\)\.disabled = S4\.current !== 2; \$\('#accept'\)\.disabled = S4\.current !== 3;/.test(ph)
+  && ph.includes("$('#newKey').disabled = S4.current !== 0; $('#fund').disabled = !(S4.current === 1 || mine); $('#offer').disabled = S4.current !== 2; $('#accept').disabled = S4.current !== 3;")
+  /* 2026-11-24: once admitted, the picker and the ticks go, "Fund it" stays to top the key up */
+  && ph.includes("$('#vaultPick').hidden = mine; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
   && ['1. Create the key', '2. Fund it', '3. Admit with caps', '4. The key accepts'].every((s) => ph.includes('<h3>' + s + '</h3>')));
 t('page: the funding step still sends 0.00005 ETH then the chosen USDC to the key, from the owner\'s wallet (USDC from the record)', /const GAS_ETH = 50000000000000n;/.test(ph) && ph.indexOf('GAS_ETH.toString(16)') < ph.indexOf("const usdc = String(PREDICTION_V1.usdc).toLowerCase();") && /'0xa9059cbb' \+ k\.address/.test(ph));
 const adv = ph.slice(ph.indexOf('<details class="adv">'), ph.indexOf('</details>', ph.indexOf('<details class="adv">')));
