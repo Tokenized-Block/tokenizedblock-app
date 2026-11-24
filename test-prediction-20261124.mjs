@@ -575,6 +575,9 @@ t('page: "Your agent\'s bets" filters by this browser\'s key or the owner, text 
   t('negative witness: the band test really bites (a mutant without the band would bet at $100.10)', P(100.1, 'follow') === null); }
 t('page: auto-bet goes through betFlow (same contract checks as a tap), one market per tick, never twice on a market, counted before sending',
   /await betFlow\(c, AUTO\.stakeUsdc\)/.test(ph) && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.indexOf('autoPut(k, { ...st, day, n })') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc)') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
+t('page: one-page layout — auto-bet first (before the markets), markets in a tile grid, the hand bet folded, the short question in the tile',
+  ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && /#open\{display:grid;grid-template-columns:repeat\(auto-fill,minmax\(230px,1fr\)\)/.test(ph)
+  && /el\('details', null, 'betbox'\); box\.append\(el\('summary', 'Bet by hand'\)\)/.test(ph) && ph.includes("q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

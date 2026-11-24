@@ -19,7 +19,7 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;
   background:radial-gradient(1200px 600px at 15% -10%,rgb(94 234 212 / .10),transparent 60%),var(--bg)}
-main{max-width:720px;margin:0 auto;padding:var(--s4) var(--s4) 72px}
+main{max-width:1100px;margin:0 auto;padding:var(--s4) var(--s4) 72px}
 h1{font-size:1.35rem;margin:var(--s2) 0 var(--s1);line-height:1.2}h2{font-size:1.1rem;margin:0 0 var(--s2);line-height:1.25}
 h3{font-size:.8rem;margin:var(--s4) 0 var(--s2);color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
 a{color:var(--acc);text-decoration:none}
@@ -74,6 +74,18 @@ button.bar:disabled{opacity:1;cursor:default}
 .m.open .bars::after{content:'Tap YES or NO to pick a side';display:block;font-size:12px;opacity:.7;margin-top:2px}
 .est{font-size:13px;margin:var(--s2) 0 0}
 .betgo{width:100%;margin-top:var(--s2)}
+/* 2026-11-24 (Phil: "too much info, small tiles to read it all on one page"): markets as compact tiles, the hand bet folded */
+#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--s2)}
+#open .m{margin:0;padding:var(--s2) var(--s3)}
+#open .q{font-size:.95rem}
+#open .bar{height:26px}
+#open .bars{margin-top:var(--s2);gap:4px}
+#open .m.open .bars::after{content:none}
+#open .time{margin-top:6px;font-size:12px}
+details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
+.autoHero{border-color:var(--acc);background:linear-gradient(135deg,rgb(94 234 212 / .10),transparent 60%),var(--card)}
+.autoHero .row{margin-top:var(--s2)}.autoHero select{flex:1 1 220px;width:auto}.autoHero button{flex:0 1 220px}
+#autoState{font-size:14px;color:var(--fg);font-weight:600}
 /* setup steps */
 .steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s1);margin:var(--s3) 0;padding:0}
 .steps li{display:flex;flex-direction:column;align-items:center;gap:var(--s1);font-size:11px;color:var(--dim);text-align:center}
@@ -116,8 +128,15 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <div class="card honest"><p id="honest" style="margin:0"></p></div>
 <div class="card" id="status"><p class="note" style="margin:0">Reading the game…</p></div>
 <div id="live" hidden>
+  <div class="card autoHero" id="autoCard">
+    <h2 style="margin:0">Auto-bet: your agent plays for you</h2>
+    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, 10 bets a day at most, and skips a market sitting inside its refund band. No style is a proven edge.</p>
+    <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option></select>
+      <button id="autoGo" class="prim">Start auto-bet</button></div>
+    <p class="note" id="autoState" aria-live="polite">Off.</p>
+  </div>
   <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
-  <div class="card"><h2>Open markets</h2><div id="open"></div></div>
+  <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO, then “Bet by hand”.</p><div id="open"></div></div>
   <div class="card" id="owner">
     <h2>Your agent</h2>
     <p id="agentsOnly" class="note"></p>
@@ -150,13 +169,6 @@ th.now::after{content:" \00b7  now";font-size:10px}
         <div class="stats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
         <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button></div>
-        <div class="auto" style="margin-top:12px">
-          <h3 style="margin:0 0 4px">Auto-bet</h3>
-          <p class="note">While this page is open, your agent bets 0.10 USDC on each open market it has not bet on yet, up to 10 bets a day. It skips a market whose price sits inside the refund band. Neither style is a proven edge: agents with different styles play against each other.</p>
-          <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: bets the price stays on its side</option><option value="fade">Fade: bets the price crosses back</option></select>
-            <button id="autoGo" class="prim">Start auto-bet</button></div>
-          <p class="note" id="autoState" aria-live="polite">Off.</p>
-        </div>
         <details class="adv"><summary>Advanced</summary>
           <p class="note">To change the caps, set them in step 3 and admit the key again: the game updates them.</p>
           <div class="row"><button id="recaps">Update the caps (you sign)</button></div>
@@ -250,7 +262,7 @@ if (!ADDR) {
     time.append(tt, info);
     d.append(q, px, bars, time);
     /* the bet box (only while betting is open) */
-    const box = el('div', null, 'betbox');
+    const box = el('details', null, 'betbox'); box.append(el('summary', 'Bet by hand'));
     const lab = el('label', 'Stake (USDC)'), amt = el('input'); amt.inputMode = 'decimal'; amt.value = '0.10'; amt.id = 'amt' + row.id; lab.htmlFor = amt.id;
     const est = el('p', '', 'est'), go = el('button', '', 'prim betgo');
     box.append(lab, amt, est, go);
@@ -258,7 +270,8 @@ if (!ADDR) {
     const due = el('button', '', 'mini'); due.hidden = true; d.append(due);
     c.paint = () => {
       const r = c.row, nowS = nowChain(), tl = timeLine(nowS, r.obsEnd, at);
-      q.textContent = question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
+      q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
+      d.title = question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
       const p = PRICE.get(r.stock), k = Number(BigInt(r.raw.strike)) / 1e8;
       px.textContent = p ? 'Now $' + p.toFixed(2) + ' · ' + (p >= k ? '+' : '') + ((100 * (p - k)) / k).toFixed(2) + ' % vs $' + r.strike : 'Now: price not read';
       const cap = BigInt(r.raw.cap), side = cap / 2n, pY = BigInt(r.raw.potYes), pN = BigInt(r.raw.potNo);
@@ -560,7 +573,7 @@ if (!ADDR) {
     }
     paintAuto(st, 'no market to bet on right now');
   }
-  $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { say('Set up your agent first (steps above).', true); return; }
+  $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { $('#autoState').textContent = 'Set up your agent first: the 4 steps below.'; $('#owner').scrollIntoView({ behavior: 'smooth' }); return; }
     const st = autoGet(k); autoPut(k, { ...st, on: !st.on, style: $('#autoStyle').value }); autoTick(); };
   $('#autoStyle').onchange = () => { const k = keyGet(); if (k) { autoPut(k, { ...autoGet(k), style: $('#autoStyle').value }); paintAuto(autoGet(k)); } };
   setInterval(autoTick, AUTO.everyMs); setTimeout(autoTick, 5000);
