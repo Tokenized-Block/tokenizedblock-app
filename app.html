@@ -4004,7 +4004,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game658" hidden>Build <code>20261109-game658</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game659" hidden>Build <code>20261109-game659</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -6165,7 +6165,8 @@ function poserPayerV4(id, visible) {
   const s = $('#' + id); if (!s) return;
   s.value = payerV4();
   const l = s.closest('label'); if (l) l.hidden = !visible;
-  if (!s.dataset.lie) { s.dataset.lie = '1'; s.addEventListener('change', () => { try { localStorage.setItem(PAYER_V4_CLE, s.value === JV4.PAY_WITH_USDC ? JV4.PAY_WITH_USDC : JV4.PAY_WITH_TBLOCK); } catch (_) { /* private mode */ } for (const k of ['payerV4', 'payerV4Roll']) { const o = $('#' + k); if (o) o.value = payerV4(); } }); }
+  if (!s.dataset.lie) { s.dataset.lie = '1'; s.addEventListener('change', () => { try { localStorage.setItem(PAYER_V4_CLE, s.value === JV4.PAY_WITH_USDC ? JV4.PAY_WITH_USDC : JV4.PAY_WITH_TBLOCK); } catch (_) { /* private mode */ } for (const k of ['payerV4', 'payerV4Roll']) { const o = $('#' + k); if (o) o.value = payerV4(); }
+    const pl = $('#slotsPayeV3'); if (pl && payerV4Actif) pl.textContent = JV4.textePayerAvecV4(payerV4()); /* the line follows the choice at once */ }); }
 }
 const usdV4Texte = (x) => '$' + usdcTexte(x) + ' in TBLOCK';
 let phraseV4 = '';
@@ -6681,9 +6682,11 @@ function jetonChoisi() {
   if (!payer.ouvertes.has(payer.choix)) return null;
   return payerListees().find((l) => l.jeton === payer.choix) || null;
 }
+let payerV4Actif = false; /* 2026-11-24 (Phil: "Pay with: USDC" shown next to "Pay with TBLOCK"): the V4 games have their OWN choice */
 function rendrePayerAvec(moi, actions) {
   const lab = $('#payerLab'), sel = $('#payerJeton'), seul = $('#payerSeul'), note = $('#payerNote');
   if (!lab || !sel || !seul || !note) return;
+  if (payerV4Actif) { lab.hidden = true; sel.hidden = true; seul.hidden = true; return; } /* the V4 selector (TBLOCK, or USDC swapped to TBLOCK) is the only one */
   const base = actions.find((a) => a.nom === 'Roll') || actions.find((a) => a.nom === 'Spin') || null;
   const taille = base ? base.usdc : null;
   const tenues = moi && taille ? payerListees().filter((l) => { const s = payer.soldes.get(l.jeton); return s != null && s > 0n && payer.dec.has(l.jeton); }) : [];
@@ -9522,6 +9525,7 @@ async function peindreTextesSlotsV3(j, pot, prix, reg, msB, contrat) {
   if (slotsV4(j) && rgPayer) rgPayer.textContent = 'A spin costs $0.50 in TBLOCK at the price the hearts contract keeps, paid from your wallet: your wallet approves exactly that TBLOCK (+2% at most if the price moves) and the machine takes it in one transfer. Pay with USDC swaps USDC to TBLOCK first, in the same batch.';
   const pl = $('#slotsPayeV3'); if (pl) { pl.textContent = slotsV4(j) ? JV4.textePayerAvecV4(payerV4()) : SV3.textePayerAvec(rec); pl.hidden = false; }
   poserPayerV4('payerV4', slotsV4(j));
+  payerV4Actif = !!slotsV4(j); if (payerV4Actif) for (const id of ['payerSeul', 'payerLab', 'payerJeton']) { const x = $('#' + id); if (x) x.hidden = true; }
   const f = $('#slotsFondsV3'), bF = $('#slotsFondsBouton'), ouvert = etatV3.wired === true; if (f) f.hidden = !ouvert; if (bF) bF.hidden = !ouvert;
   const idle = Number(j.sweepIdleS);
   if (rg && pot === 0n && etatV3.lastPaidAt !== null && etatV3.maintenant !== null && Number.isSafeInteger(idle) && idle > 0 && etatV3.maintenant >= etatV3.lastPaidAt + idle)
