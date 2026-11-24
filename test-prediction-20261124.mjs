@@ -162,6 +162,8 @@ const stubChain = ({ markets, logs, head = 1000 }) => {
       if (d === G.SEL.marketCount) return '0x' + w(markets.length);
       if (d === G.SEL.paused) return '0x' + w(0);
       if (d.startsWith(G.SEL.market)) return enc(markets[Number(BigInt('0x' + d.slice(10)))]);
+      /* 2026-11-24 (UX): assetInfo(i) -> (stock, feed, capOff, capSession, capLong); the stock = 0xb2..0i */
+      if (d.startsWith(G.SEL.assetInfo)) { const i = Number(BigInt('0x' + d.slice(10))); return '0x' + aw('0xb2' + '0'.repeat(36) + String(i).padStart(2, '0')) + w(0) + w(1) + w(2) + w(3); }
     }
     throw new Error('unexpected ' + m);
   };
@@ -175,6 +177,10 @@ const stubChain = ({ markets, logs, head = 1000 }) => {
   const rd = G.createReader({ address: CON, fromBlock: 1, rpc: s.rpc, syms: ['GOOGL', 'AAPL'], now: () => clock, logWindow: 400, windowsPerCall: 10 });
   const v = await rd.read();
   t('reader: open = 1, history = 1, leaderboard A1 +1.85, market 1 due "settle", logs read to the head', v.deployed && v.open.length === 1 && v.history.length === 1 && v.leaderboard[0].pnl === '1.85' && v.due.length === 1 && v.due[0].action === 'settle' && v.complete === true, v);
+  const o0 = v.open[0];
+  t('reader (UX): the open row carries the stock READ by assetInfo(1), the raw pots / cap / K as decimal strings, obsEnd, mode and kind indexes',
+    o0.stock === '0xb2' + '0'.repeat(36) + '01' && o0.raw.potYes === '1000000' && o0.raw.potNo === '1000000' && o0.raw.cap === '44000000' && o0.raw.strike === '2300000000'
+    && o0.obsEnd === M.obsEnd && o0.closesAt === M.obsEnd - 3600 && o0.modeIdx === 1 && o0.kindIdx === 0 && s.seen.methods.filter((m) => m === 'eth_call').length === 5 /* marketCount, paused, market 0, market 1, assetInfo 1 */, o0);
   const n1 = s.seen.n; await rd.read();
   t('reader: a second read within 30 s costs no RPC call (cache)', s.seen.n === n1);
   clock = 31000; await rd.read();
@@ -183,6 +189,109 @@ const stubChain = ({ markets, logs, head = 1000 }) => {
   const rd2 = G.createReader({ address: CON, fromBlock: 1, rpc: s2.rpc, logWindow: 100, windowsPerCall: 1000, budget: 20 });
   const v2 = await rd2.read();
   t('reader: the read budget caps one refresh (20 calls), says "incomplete"', s2.seen.n === 20 && v2.complete === false);
+}
+
+/* ===================== (B2) the page's payout estimate, steps, countdown (2026-11-24, UX) ===================== */
+console.log('(B2) payout estimate = the contract; steps; countdown');
+/* the contract, transcribed line by line from PredictionMarketV1.sol settle() (l. 430-441) and payoutOf() (l. 478-488) */
+const refSettle = (pot, p, strike, mode) => {
+  if (pot[0] === 0n || pot[1] === 0n) return { state: 3, why: 'ONE_SIDED' };
+  if (p === strike) return { state: 3, why: 'TIE' };
+  const dist = p > strike ? p - strike : strike - p, band = mode === 0 ? 25n : 51n;
+  if (dist * 10000n <= strike * band) return { state: 3, why: 'DEAD_BAND' };
+  const outcome = p > strike ? 1 : 2, fee = ((pot[0] + pot[1]) * 300n) / 10000n;
+  if (pot[2 - outcome] <= fee) return { state: 3, why: 'LOSER_POT_TOO_SMALL' };
+  return { state: 2, outcome, fee };
+};
+const refPayout = (m, st, claimedStake = 0n, paid = 0n) => {
+  if (m.state === 3) return st[0] + st[1];
+  const w = m.outcome - 1, total = m.pot[0] + m.pot[1];
+  if (claimedStake + st[w] === m.pot[w]) return total - m.fee - paid;
+  return (st[w] * (total - m.fee)) / m.pot[w];
+};
+const K0 = 15721000000n; /* $157.21 */
+const winPrice = (side) => (side === 0 ? K0 * 2n : K0 / 2n); /* far outside the dead band */
+{
+  const e = G.estimatePayout({ pot: [0n, 100000n], cap: 12000000n, side: 0, amount: 100000n });
+  t('estimate: 0.10 on YES against 0.10 on NO -> about 0.19 back (0.20 - 3 % fee = 0.194), and the sentence says so',
+    e.ok && e.win.get === 194000n && e.win.fee === 6000n && e.lose.get === 0n && /^If you bet 0\.10 on YES and YES wins, you get about 0\.19 USDC \(\+0\.09\)\. If NO wins, you lose 0\.10 USDC\.$/.test(G.payoutText(e, 0, 100000n)), [e, G.payoutText(e, 0, 100000n)]);
+  const one = G.estimatePayout({ pot: [100000n, 0n], cap: 12000000n, side: 0, amount: 100000n });
+  t('estimate: nobody on the other side = ONE_SIDED, the stake comes back, said in words', one.ok && one.win.refund === 'ONE_SIDED' && one.win.get === 100000n && /Nobody is on NO yet/.test(G.payoutText(one, 0, 100000n)));
+  const small = G.estimatePayout({ pot: [10000000n, 200000n], cap: 44000000n, side: 0, amount: 100000n });
+  t('estimate: losing pot not larger than the 3 % fee = LOSER_POT_TOO_SMALL refund (10.1 vs 0.2: fee 0.309)', small.ok && small.win.refund === 'LOSER_POT_TOO_SMALL' && small.win.get === 100000n && /too small to pay the 3 % fee/.test(G.payoutText(small, 0, 100000n)));
+  t('estimate: the per-side limit is cap / 2, as bet() checks it ((pot + amount) x 2 > cap refused; exactly half passes)',
+    !G.estimatePayout({ pot: [5900000n, 0n], cap: 12000000n, side: 0, amount: 200000n }).ok && G.estimatePayout({ pot: [5900000n, 0n], cap: 12000000n, side: 0, amount: 100000n }).ok
+    && /side is full \(each side holds at most 6\.00 USDC\)/.test(G.estimatePayout({ pot: [5900000n, 0n], cap: 12000000n, side: 0, amount: 200000n }).why));
+  t('estimate: below 0.10 or no side refused', !G.estimatePayout({ pot: [0n, 0n], cap: 1n << 40n, side: 0, amount: 99999n }).ok && !G.estimatePayout({ pot: [0n, 0n], cap: 1n << 40n, side: 2, amount: 100000n }).ok);
+  /* 400 seeded cases: the estimate = what the transcribed contract pays this key after settle, on both outcomes */
+  let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return BigInt(seed % n); };
+  const bad = [];
+  for (let i = 0; i < 400; i++) {
+    const cap = 1000000n + rnd(99000000), pot = [rnd(3) === 0n ? 0n : rnd(Number(cap / 2n)), rnd(3) === 0n ? 0n : rnd(Number(cap / 2n))], side = Number(rnd(2)), amount = 100000n + rnd(5000000);
+    const mine = [rnd(4) === 0n ? rnd(300000) : 0n, 0n];
+    const potIn = [pot[0] + mine[0], pot[1]];
+    const e = G.estimatePayout({ pot: potIn, cap, side, amount, myStake: mine });
+    const fits = (potIn[side] + amount) * 2n <= cap;
+    if (e.ok !== fits) { bad.push({ i, why: 'fit', e, fits }); continue; }
+    if (!fits) continue;
+    const after = [...potIn]; after[side] += amount; const st = [...mine]; st[side] += amount;
+    for (const [wins, got] of [[side, e.win.get], [1 - side, e.lose.get]]) {
+      const r = refSettle(after, winPrice(wins), K0, 1), m = { ...r, pot: after };
+      /* this key claims first (the last-winner dust is tested apart below); holding the whole winning pot, it takes total - fee */
+      const p = refPayout(m, st);
+      if (p !== got) bad.push({ i, wins, p, got, after, st, r });
+    }
+  }
+  t('estimate = the contract on 400 seeded pots / sides / stakes (fits the side limit exactly like bet(); payout like settle() + payoutOf(), both outcomes)', bad.length === 0, bad.slice(0, 3));
+  /* the last winner takes the dust: the estimate (pro-rata, rounded down) is never above the contract and at most 1 unit per winner below */
+  const pot3 = [1000001n, 333333n], fee3 = ((pot3[0] + pot3[1]) * 300n) / 10000n, m3 = { state: 2, outcome: 1, fee: fee3, pot: pot3 };
+  const w1 = [333334n, 0n], w2 = [333333n, 0n], w3 = [333334n, 0n];
+  const p1 = refPayout(m3, w1, 0n, 0n), p2 = refPayout(m3, w2, w1[0], p1), p3 = refPayout(m3, w3, w1[0] + w2[0], p1 + p2);
+  const pro = (s) => G.payoutFor(s, pot3, { winner: 0, fee: fee3 });
+  t('last winner: the contract pays out exactly total - fee; the estimate is the pro-rata floor (equal for all but the last, at most 2 units under for the last)',
+    p1 + p2 + p3 === pot3[0] + pot3[1] - fee3 && pro(w1) === p1 && pro(w2) === p2 && p3 - pro(w3) >= 0n && p3 - pro(w3) <= 2n, { p1, p2, p3, e3: pro(w3) });
+  /* the refund band said on screen = settle()'s own band (strict >): K + d refunds, K + d + 1 settles */
+  const d1 = (K0 * 51n) / 10000n;
+  t('dead band: K +/- 0.51 % in session (0.25 % pool only), and the text names that band', refSettle([1n, 1n], K0 + d1, K0, 1).why === 'DEAD_BAND' && refSettle([1000000n, 1000000n], K0 + d1 + 1n, K0, 1).state === 2
+    && refSettle([1n, 1n], K0 + (K0 * 25n) / 10000n, K0, 0).why === 'DEAD_BAND' && G.DEAD_BAND_BPS[0] === 25n && G.DEAD_BAND_BPS[1] === 51n
+    && G.deadBandText(K0, 1) === 'Everyone is refunded if the result ends within 0.51 % of $157.21 (between about $156.40 and $158.01).', G.deadBandText(K0, 1));
+}
+/* the countdown, in the viewer's time (here a UTC writer, so the test does not depend on the machine's zone) */
+{
+  const hm = (s) => new Date(s * 1000).toISOString().slice(11, 16), OE = 1795536000; /* 2026-11-24 16:00 UTC */
+  t('countdown: "Bets close in 41 min · result at 16:00" 41 minutes before the close', G.timeLine(OE - 3600 - 41 * 60, OE, hm).text === 'Bets close in 41 min · result at 16:00' && G.timeLine(OE - 3600 - 41 * 60, OE, hm).betting === true, G.timeLine(OE - 3600 - 41 * 60, OE, hm));
+  t('countdown: closed exactly at obsEnd - 1 h (as bet() refuses), then due, then expired after 30 min', G.timeLine(OE - 3600, OE, hm).text === 'Bets closed · result at 16:00 (in 1 h 00 min)' && G.timeLine(OE - 3600, OE, hm).betting === false
+    && /anyone can settle it now/.test(G.timeLine(OE + 1, OE, hm).text) && /anyone can settle/.test(G.timeLine(OE + 1800, OE, hm).text) && /refund it now/.test(G.timeLine(OE + 1801, OE, hm).text));
+  t('durations: under 1 min / 41 min / 2 h 05 min / 1 d 3 h', G.fmtDur(59) === 'under 1 min' && G.fmtDur(41 * 60 + 5) === '41 min' && G.fmtDur(2 * 3600 + 5 * 60) === '2 h 05 min' && G.fmtDur(86400 + 3 * 3600 + 7) === '1 d 3 h');
+  t('question first: "Will NVDA end above $157.21 at 16:00 (your local time)?"', G.question('NVDA', '157.21', '16:00 (your local time)') === 'Will NVDA end above $157.21 at 16:00 (your local time)?');
+}
+/* the 4 setup steps, ticked from chain state */
+{
+  const cur = (o) => G.setupSteps(o).current, sts = (o) => G.setupSteps(o).steps.map((s) => s.state).join(',');
+  t('steps: no key -> step 1 current, the rest todo', cur({}) === 0 && sts({}) === 'current,todo,todo,todo');
+  t('steps: key, no ETH/USDC -> step 2 current, step 1 done', cur({ hasKey: true }) === 1 && sts({ hasKey: true }) === 'done,current,todo,todo');
+  t('steps: ETH only (no USDC) is not funded yet', cur({ hasKey: true, eth: 5n, usdc: 0n }) === 1);
+  t('steps: funded -> step 3 current; offered -> step 4 current; admitted -> all done (4)', cur({ hasKey: true, eth: 5n, usdc: 1n }) === 2 && cur({ hasKey: true, eth: 5n, usdc: 1n, offered: true }) === 3
+    && cur({ hasKey: true, eth: 0n, usdc: 0n, admitted: true }) === 4 && sts({ hasKey: true, admitted: true }) === 'done,done,done,done');
+  t('steps: only ONE current step at a time; a step done out of order shows done, not current', sts({ hasKey: true, offered: true }) === 'done,current,done,todo' && G.setupSteps({ hasKey: true, offered: true }).steps.filter((s) => s.state === 'current').length === 1);
+  t('steps: the labels', G.SETUP_STEPS.join('|') === 'Create the key|Fund it|Admit with caps|The key accepts');
+}
+/* gas left, pills, the cap column in use, names */
+{
+  const g = G.gasLeft({ eth: 50000000000000n, baseFee: 5000000n });
+  t('gas: 0.00005 ETH at 0.005 gwei base fee = about 55 actions of ~150 k gas; not "needs gas"', g.actions === 55 && g.needsGas === false, g);
+  t('gas: needs gas below one send (150 k x 1.3 at 2 x base fee + priority)', G.gasLeft({ eth: 2144999999999n, baseFee: 5000000n }).needsGas === true && G.gasLeft({ eth: 2145000000000n, baseFee: 5000000n }).needsGas === false);
+  const P0 = { admitted: true, stopped: false, eth: 50000000000000n, baseFee: 5000000n, usdc: 2000000n };
+  t('pills: Ready / Paused / Needs gas / Needs USDC; none while not admitted', G.agentPills(P0).join() === 'Ready' && G.agentPills({ ...P0, stopped: true }).join() === 'Paused'
+    && G.agentPills({ ...P0, eth: 0n }).join() === 'Needs gas' && G.agentPills({ ...P0, usdc: 99999n }).join() === 'Needs USDC' && G.agentPills({ ...P0, admitted: false }).length === 0
+    && G.agentPills({ ...P0, stopped: true, eth: 0n, usdc: 0n }).join() === 'Paused,Needs gas,Needs USDC');
+  t('cap column in use = the nearest hourly market\'s own mode (Pool + Chainlink = Session); none without an hourly market',
+    G.activeCapColumn([{ kindIdx: 1, modeIdx: 1, obsEnd: 5 }, { kindIdx: 0, modeIdx: 1, obsEnd: 9 }, { kindIdx: 0, modeIdx: 0, obsEnd: 20 }]) === 'session'
+    && G.activeCapColumn([{ kindIdx: 0, modeIdx: 0, obsEnd: 9 }]) === 'night' && G.activeCapColumn([{ kindIdx: 1, modeIdx: 1, obsEnd: 9 }]) === null);
+  const names = new Map([[A1, { name: 'Red Block', sym: 'RED', block: '0x' + 'b2'.repeat(20), mode: 'block' }]]);
+  t('leaderboard name: the block\'s name (and face) when the public agent list knows the agent, else the short address',
+    G.agentLabel(A1, names).text === 'Red Block' && G.agentLabel(A1, names).block === '0x' + 'b2'.repeat(20) && G.agentLabel(A2, names).text === '0xa2a2…a2a2' && G.agentLabel(A2, names).known === false);
+  t('receipts: the page waits 10 minutes (was 2), every 3 s (20 polls a minute, under the receipt route\'s 60)', G.RECEIPT_WAIT_MS === 600000 && G.RECEIPT_EVERY_MS === 3000);
 }
 
 /* ===================== (C) settle trigger ===================== */
@@ -425,6 +534,33 @@ t('page: no internal names on screen', !/PredictionMarketV1|keeper|V1\b/.test(ph
 t('page: every server value goes through textContent (no innerHTML)', !/innerHTML/.test(ph));
 t('page: the agent key never leaves the browser (only signed bytes are posted)', !ph.split('\n').some((l) => /fetch\(/.test(l) && /k\.key|\.key\b/.test(l)) && /signTx\(\{[^}]*\}, k\.key\)/.test(ph));
 t('page: USDC approve is the exact stake (approveNeeded), before the bet', ph.indexOf('approveNeeded(allow, amount)') > 0 && ph.indexOf('approveNeeded(allow, amount)') < ph.indexOf('data.bet(id, side, amount)'));
+/* 2026-11-24 (UX redesign) */
+const flow = ph.slice(ph.indexOf('async function betFlow('), ph.indexOf("$('#claim').onclick"));
+t('page: the contract\'s own checks (betRefusals) run BEFORE the bet is signed; the bet goes through agentSign (the game-only relay)',
+  flow.indexOf('betRefusals(') > 0 && flow.indexOf('betRefusals(') < flow.indexOf('approveNeeded(') && flow.indexOf('approveNeeded(') < flow.indexOf('agentSign(ADDR, data.bet(id, side, amount))')
+  && /if \(ko\.length\) throw/.test(flow) && flow.indexOf('if (ko.length) throw') < flow.indexOf('agentSign(ADDR, data.bet'));
+const signer = ph.slice(ph.indexOf('async function agentSign('), ph.indexOf('async function waitReceipt('));
+t('page: the agent key\'s signed bytes go ONLY to /api/prediction/relay (one POST), and the relay\'s hash must be the signed one', (signer.match(/fetch\(/g) || []).length === 2 /* the gas estimate (no key, no bytes) and the relay */
+  && /fetch\('\/api\/prediction\/relay'/.test(signer) && !/\/api\/fly\/relay/.test(ph) && /r\.hash\)\.toLowerCase\(\) !== s\.hash\.toLowerCase\(\)/.test(signer));
+t('page: a bet shows its Basescan link as soon as the relay took it, waits up to 10 minutes, then re-reads that market on chain so the bar moves',
+  flow.indexOf("say('Bet sent: ") > 0 && flow.indexOf("say('Bet sent: ") < flow.indexOf('await waitReceipt(h)') && /, false, h\);/.test(flow.slice(flow.indexOf("say('Bet sent: "), flow.indexOf('await waitReceipt(h)')))
+  && flow.indexOf('await refreshMarket(c)') > flow.indexOf('await waitReceipt(h)') && /const end = Date\.now\(\) \+ RECEIPT_WAIT_MS/.test(ph) && !/no receipt after 2 minutes/.test(ph)
+  && /a\.href = 'https:\/\/basescan\.org\/tx\/' \+ String\(hash\)\.toLowerCase\(\)/.test(ph) && /\/\^0x\[0-9a-f\]\{64\}\$\/\.test\(String\(hash\)\.toLowerCase\(\)\)/.test(ph));
+t('page: the bet button says "Bet 0.10 USDC on YES" (amount and side from the card), the estimate is estimatePayout + payoutText', /go\.textContent = 'Bet ' \+ \(a === null \? '\?' : fmtUsdc\(a\)\) \+ ' USDC on ' \+ \(c\.side === 0 \? 'YES' : 'NO'\)/.test(ph)
+  && /estimatePayout\(\{ pot: \[pY, pN\], cap, side: c\.side, amount: a \}\)/.test(ph) && /payoutText\(e, c\.side, a\)/.test(ph));
+t('page: the question first, in local time; the live price or "price not read"; the (i) says the 1-hour average and the refund on disagreement',
+  /question\(r\.sym, r\.strike, at\(r\.obsEnd\) \+ ' \(your local time\)'\)/.test(ph) && /price not read/.test(ph) && /Result = the 1-hour average price\. If the sources disagree, everyone is refunded\./.test(ph) && /fetch\('\/api\/fly\/price\/' \+ st/.test(ph));
+t('page: the 4 steps tick from chain reads (key in this browser, balances, offeredAgent, agents); only the current step\'s button is enabled',
+  /setupSteps\(\{ hasKey: !!k, eth: bal \? BigInt\(bal\.eth\) : 0n, usdc: bal \? BigInt\(bal\.usdc\) : 0n, offered, admitted: mine \}\)/.test(ph) && /read\.offeredAgent\(k\.address, owner\)/.test(ph)
+  && /\$\('#newKey'\)\.disabled = S4\.current !== 0; \$\('#fund'\)\.disabled = S4\.current !== 1; \$\('#offer'\)\.disabled = S4\.current !== 2; \$\('#accept'\)\.disabled = S4\.current !== 3;/.test(ph)
+  && ['1. Create the key', '2. Fund it', '3. Admit with caps', '4. The key accepts'].every((s) => ph.includes('<h3>' + s + '</h3>')));
+t('page: the funding step still sends 0.00005 ETH then the chosen USDC to the key, from the owner\'s wallet (USDC from the record)', /const GAS_ETH = 50000000000000n;/.test(ph) && ph.indexOf('GAS_ETH.toString(16)') < ph.indexOf("const usdc = String(PREDICTION_V1.usdc).toLowerCase();") && /'0xa9059cbb' \+ k\.address/.test(ph));
+const adv = ph.slice(ph.indexOf('<details class="adv">'), ph.indexOf('</details>', ph.indexOf('<details class="adv">')));
+t('page: "Export the agent key" only under Advanced, after a red warning', adv.indexOf('class="redbox">Anyone who has this key can take what it holds') > 0 && adv.indexOf('id="exportKey"') > adv.indexOf('redbox') && (ph.match(/id="exportKey"/g) || []).length === 1);
+t('page: the status box has the pills, the gas left in actions, the USDC held, the short key with a copy button', /agentPills\(\{ admitted: true/.test(ph) && /'about ' \+ g\.actions \+ ' actions'/.test(ph) && /id="copyKey"/.test(ph) && /navigator\.clipboard\.writeText\(k\.address\)/.test(ph) && /shortAddr\(k\.address\)/.test(ph));
+t('page: leaderboard says "pending" (never "no result yet"); caps headers Night / Session / Day-Week with the column in use marked',
+  /'pending'/.test(ph) && !/no result yet/.test(ph) && /\['night', 'Night'\], \['session', 'Session'\], \['long', 'Day-Week'\]/.test(ph) && /capsTable\(activeCapColumn\(r\.open\)\)/.test(ph));
+t('page: the honest lines stay ("You can lose what your agent stakes", "not a prediction you can count on")', /You can lose what your agent stakes/.test(G.COPY.honest) && /a strategy tournament between agents, not a prediction you can count on/i.test(G.COPY.honest) && /\$\('#honest'\)\.textContent = COPY\.honest/.test(ph));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

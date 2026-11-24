@@ -70,6 +70,7 @@ export const read = Object.freeze({
   isFactoryVault: (v, o) => SEL.isFactoryVault + a(v) + a(o), allowance: (o, s) => SEL.allowance + a(o) + a(s), balanceOf: (o) => SEL.balanceOf + a(o),
   predict: (o, stock) => SEL.predict + a(o) + a(stock), assetInfo: (i) => SEL.assetInfo + u(i),
   operator: () => SEL.operator, holiday: (localDay) => SEL.holiday + u(localDay),
+  offeredAgent: (k, o) => SEL.offeredAgent + a(k) + a(o),
 });
 
 /* ---------- decoding ---------- */
@@ -117,13 +118,137 @@ export function dueAction(m, nowS) {
   return t <= m.obsEnd + GRACE ? 'settle' : 'expire';
 }
 
-/** an open market as the page shows it */
-export function marketRow(m, nowS, syms = []) {
+/** an open market as the page shows it. 2026-11-24 (UX): + the raw integers (decimal strings) the page's payout estimate needs, the
+ *  times as numbers (the page writes them in the viewer's local time), the mode / kind indexes and the stock address read on chain
+ *  (assetInfo, word 0; null when not read) */
+export function marketRow(m, nowS, syms = [], stocks = []) {
   const t = Number(nowS), closes = m.obsEnd - TWAP_WINDOW;
   return { id: m.id, sym: syms[m.asset] || ('#' + m.asset), kind: KIND[m.kind] || '?', mode: MODE[m.mode] || '?', strike: fmtE8(m.strike),
     window: 'YES if the 1-hour average price ending ' + utc(m.obsEnd) + ' is above ' + fmtE8(m.strike) + ' USD',
     potYes: fmtUsdc(m.pot[0]), potNo: fmtUsdc(m.pot[1]), cap: fmtUsdc(m.cap), sideCap: fmtUsdc(m.cap / 2n),
-    betting: t < closes, closesIn: t < closes ? fmtLeft(closes - t) : 'closed', resultIn: t < m.obsEnd ? fmtLeft(m.obsEnd - t) : 'due', due: dueAction(m, t) };
+    betting: t < closes, closesIn: t < closes ? fmtLeft(closes - t) : 'closed', resultIn: t < m.obsEnd ? fmtLeft(m.obsEnd - t) : 'due', due: dueAction(m, t),
+    asset: m.asset, kindIdx: m.kind, modeIdx: m.mode, obsEnd: m.obsEnd, closesAt: closes, stock: stocks[m.asset] || null,
+    raw: { potYes: m.pot[0].toString(), potNo: m.pot[1].toString(), cap: m.cap.toString(), strike: m.strike.toString() } };
+}
+
+/* ---------- the page's plain-words helpers (2026-11-24, UX) ---------- */
+/** settle()'s own dead band by mode index (POOL_ONLY 25 bps, TWO_FAMILY 51 bps: the contract's OFF_ / TWO_DEAD_BAND_BPS) */
+export const DEAD_BAND_BPS = Object.freeze([25n, 51n]);
+/** what settle() does once the price is read and outside the dead band, `winner` 0 = YES won, 1 = NO won (contract order:
+ *  ONE_SIDED first, then the 3 % fee on both pots, then LOSER_POT_TOO_SMALL when the losing pot is not larger than the fee) */
+export function settleOutcome(pot, winner) {
+  const p = [BigInt(pot[0]), BigInt(pot[1])];
+  if (p[0] === 0n || p[1] === 0n) return { refund: 'ONE_SIDED' };
+  const fee = ((p[0] + p[1]) * FEE_BPS) / BPS;
+  if (p[1 - winner] <= fee) return { refund: 'LOSER_POT_TOO_SMALL', fee };
+  return { winner, fee };
+}
+/** payoutOf() for a better holding `stake` [YES, NO] once `r` = settleOutcome(...): a refund gives both stakes back; a settled market
+ *  pays stake[winner] x (total - fee) / pot[winner], rounded down (the contract's formula; the very last winner to claim also takes the
+ *  rounding dust, at most a few millionths of a USDC) */
+export function payoutFor(stake, pot, r) {
+  const s = [BigInt(stake[0]), BigInt(stake[1])], p = [BigInt(pot[0]), BigInt(pot[1])];
+  if (r.refund) return s[0] + s[1];
+  return p[r.winner] === 0n ? 0n : (s[r.winner] * (p[0] + p[1] - r.fee)) / p[r.winner];
+}
+/**
+ * The estimated payout of one more bet, EXACTLY as the contract would settle the pots as they are now plus this bet.
+ *   { pot: [YES, NO], cap, side (0 YES, 1 NO), amount, myStake: [YES, NO] already held by this key } (raw USDC, 6 decimals)
+ *   -> { ok: false, why } (below the minimum, side full, bad side) or
+ *      { ok: true, stake, pot: [after], win: { get, refund, fee }, lose: { get, refund } }  (`get` = USDC back for this key)
+ *   It cannot know the bets still to come, nor the price: the dead band and the price sources can still refund everyone.
+ */
+export function estimatePayout({ pot, cap, side, amount, myStake = [0n, 0n] }) {
+  if (side !== 0 && side !== 1) return { ok: false, why: 'choose YES or NO' };
+  const amt = amount == null ? null : BigInt(amount);
+  if (amt === null || amt < MIN_STAKE) return { ok: false, why: 'the minimum stake is 0.10 USDC' };
+  const p = [BigInt(pot[0]), BigInt(pot[1])];
+  if ((p[side] + amt) * 2n > BigInt(cap)) return { ok: false, why: 'this side is full (each side holds at most ' + fmtUsdc(BigInt(cap) / 2n) + ' USDC)' };
+  const after = [...p]; after[side] += amt;
+  const st = [BigInt(myStake[0]), BigInt(myStake[1])]; st[side] += amt;
+  const w = settleOutcome(after, side), l = settleOutcome(after, 1 - side);
+  return { ok: true, stake: st[0] + st[1], pot: after, win: { get: payoutFor(st, after, w), refund: w.refund || null, fee: w.fee == null ? null : w.fee },
+    lose: { get: payoutFor(st, after, l), refund: l.refund || null } };
+}
+const SIDE = ['YES', 'NO'];
+/** the estimate in plain words: "If you bet 0.10 on YES and YES wins, you get about 0.19 USDC (+0.09)." and the other cases */
+export function payoutText(est, side, amount) {
+  if (!est || !est.ok) return est && est.why ? 'Not possible: ' + est.why + '.' : '';
+  const me = SIDE[side], other = SIDE[1 - side], a = fmtUsdc(amount), out = [];
+  if (est.win.refund === 'ONE_SIDED') out.push('Nobody is on ' + other + ' yet: if it stays that way, everyone gets their stake back.');
+  else if (est.win.refund === 'LOSER_POT_TOO_SMALL') out.push('The ' + other + ' side is too small to pay the 3 % fee: if it stays that way and ' + me + ' wins, everyone gets their stake back.');
+  else {
+    const gain = est.win.get - est.stake;
+    out.push('If you bet ' + a + ' on ' + me + ' and ' + me + ' wins, you get about ' + fmtUsdc(est.win.get) + ' USDC (' + (gain >= 0n ? '+' : '') + fmtUsdc(gain) + ').');
+  }
+  if (!est.lose.refund) out.push('If ' + other + ' wins, you lose ' + fmtUsdc(est.stake - est.lose.get) + ' USDC.');
+  else if (est.lose.refund === 'LOSER_POT_TOO_SMALL') out.push('If ' + other + ' wins, the ' + me + ' side is too small to pay the 3 % fee: everyone gets their stake back.');
+  return out.join(' ');
+}
+/** the refund band around K in words, from the contract's own constant for this market's mode */
+export function deadBandText(strikeE8, modeIdx) {
+  const k = BigInt(strikeE8), b = DEAD_BAND_BPS[modeIdx] ?? DEAD_BAND_BPS[1], d = (k * b) / BPS;
+  return 'Everyone is refunded if the result ends within ' + (Number(b) / 100) + ' % of $' + fmtE8(k) + ' (between about $' + fmtE8(k - d) + ' and $' + fmtE8(k + d) + ').';
+}
+/** "41 min", "2 h 05 min", "1 d 3 h", "under 1 min" */
+export function fmtDur(s) {
+  s = Math.max(0, Math.floor(Number(s)));
+  if (s < 60) return 'under 1 min';
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return d + ' d ' + h + ' h';
+  if (h) return h + ' h ' + String(m).padStart(2, '0') + ' min';
+  return m + ' min';
+}
+/** the market's clock in words; `at(t)` writes a time (the page: the viewer's local time). -> { betting, text } */
+export function timeLine(nowS, obsEnd, at) {
+  const t = Number(nowS), closes = Number(obsEnd) - TWAP_WINDOW;
+  if (t < closes) return { betting: true, text: 'Bets close in ' + fmtDur(closes - t) + ' · result at ' + at(obsEnd) };
+  if (t < obsEnd) return { betting: false, text: 'Bets closed · result at ' + at(obsEnd) + ' (in ' + fmtDur(obsEnd - t) + ')' };
+  if (t <= Number(obsEnd) + GRACE) return { betting: false, text: 'Result due since ' + at(obsEnd) + ': anyone can settle it now' };
+  return { betting: false, text: 'Not settled in time: anyone can refund it now' };
+}
+/** the question first: "Will NVDA end above $157.21 at 16:00?" */
+export const question = (sym, strike, atText) => 'Will ' + sym + ' end above $' + strike + ' at ' + atText + '?';
+/** which pot-cap column the hourly markets use right now, read from the open markets' own mode (the contract chose it at open:
+ *  Pool + Chainlink = in session): 'session' | 'night' | null (no hourly market open) */
+export function activeCapColumn(rows) {
+  const h = (rows || []).filter((r) => r && r.kindIdx === 0 && (r.modeIdx === 0 || r.modeIdx === 1)).sort((x, y) => x.obsEnd - y.obsEnd);
+  return h.length ? (h[0].modeIdx === 1 ? 'session' : 'night') : null;
+}
+export const shortAddr = (x) => { const s = low(x); return ADR.test(s) ? s.slice(0, 6) + '…' + s.slice(-4) : '?'; };
+/** a leaderboard name: the agent's block from the public agent list when it is known there, else its short address */
+export function agentLabel(agent, names) {
+  const n = names && typeof names.get === 'function' ? names.get(low(agent)) : null;
+  if (n && (n.name || n.sym)) return { text: String(n.name || n.sym), block: n.mode === 'block' && ADR.test(low(n.block)) ? low(n.block) : null, known: true };
+  return { text: shortAddr(agent), block: null, known: false };
+}
+
+/* ---------- the agent's own state (setup steps, status pills, gas) ---------- */
+export const SETUP_STEPS = Object.freeze(['Create the key', 'Fund it', 'Admit with caps', 'The key accepts']);
+/** gas per action: an ESTIMATE (~150 k; the fork measured openMarket at 147 488..164 618; a bet was not measured), priority fee = the page's */
+export const GAS_PER_ACTION = 150000n, PRIO_FEE = 1000000n;
+/** how long the page waits for a receipt (a bet once showed "no receipt after 2 minutes" and went through later) */
+export const RECEIPT_WAIT_MS = 600000, RECEIPT_EVERY_MS = 3000;
+/** ETH balance -> about how many actions of gas; needsGas = below what one send asks (estimate x 1.3 at 2 x base fee + priority) */
+export function gasLeft({ eth, baseFee }) {
+  const e = BigInt(eth), b = BigInt(baseFee), per = GAS_PER_ACTION * (b + PRIO_FEE);
+  return { actions: per > 0n ? Number(e / per) : 0, needsGas: e < ((GAS_PER_ACTION * 13n) / 10n) * (2n * b + PRIO_FEE) };
+}
+/** the 4 steps ticked from chain state: { hasKey, eth, usdc, offered (offeredAgent(key, owner).owner set), admitted (agents(key).owner
+ *  = this owner) } -> { steps: [{ n, label, state: 'done' | 'current' | 'todo' }], current: 0..3, or 4 when all are done } */
+export function setupSteps({ hasKey = false, eth = 0n, usdc = 0n, offered = false, admitted = false } = {}) {
+  const done = [!!hasKey, !!admitted || (!!hasKey && BigInt(eth) > 0n && BigInt(usdc) > 0n), !!admitted || !!offered, !!admitted];
+  const current = done.indexOf(false) === -1 ? 4 : done.indexOf(false);
+  return { current, steps: SETUP_STEPS.map((label, i) => ({ n: i + 1, label, state: i === current ? 'current' : done[i] ? 'done' : 'todo' })) };
+}
+/** the status pills: Ready / Paused / Needs gas / Needs USDC (none while not admitted) */
+export function agentPills({ admitted, stopped, eth, baseFee, usdc }) {
+  if (!admitted) return [];
+  const p = [];
+  if (stopped) p.push('Paused');
+  if (eth != null && baseFee != null && gasLeft({ eth, baseFee }).needsGas) p.push('Needs gas');
+  if (usdc != null && BigInt(usdc) < MIN_STAKE) p.push('Needs USDC');
+  return p.length ? p : ['Ready'];
 }
 
 /** settled and refunded markets, newest first, with the reason in plain words */
@@ -209,7 +334,7 @@ export function relayRefusal(t, { contract, usdc, chainId = 8453 }) {
 export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () => Date.now(), ttlMs = 30000, logWindow = 9000, windowsPerCall = 10, budget = 80, maxMarkets = 500 }) {
   const A = low(address);
   if (!ADR.test(A)) return { read: async () => ({ ok: true, deployed: false, why: COPY.notDeployed }) };
-  const st = { markets: new Map(), bets: [], refunds: {}, cursor: BigInt(fromBlock || 1) - 1n, at: 0, last: null, seen: new Set() };
+  const st = { markets: new Map(), bets: [], refunds: {}, cursor: BigInt(fromBlock || 1) - 1n, at: 0, last: null, seen: new Set(), stocks: [] };
   async function refresh() {
     let left = budget;
     const call = async (m, p) => { if (left-- <= 0) throw Object.assign(new Error('read budget spent'), { budget: true }); return rpc(m, p); };
@@ -225,6 +350,12 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
         if (old && old.state !== 1) continue;
         const m = decodeMarket(await call('eth_call', [{ to: A, data: read.market(i) }, 'latest']), i);
         if (m) st.markets.set(i, m);
+      }
+      /* 2026-11-24 (UX): the stock address of each asset with an open market, read once (assetInfo(i), word 0), for the page's live price */
+      for (const ai of new Set([...st.markets.values()].filter((m) => m.state === 1).map((m) => m.asset))) {
+        if (st.stocks[ai]) continue;
+        const s = adrW(await call('eth_call', [{ to: A, data: read.assetInfo(ai) }, 'latest']), 0);
+        if (s && !/^0x0{40}$/.test(s)) st.stocks[ai] = s;
       }
       for (let k = 0; k < windowsPerCall && st.cursor < head; k++) {
         const from = st.cursor + 1n, to = from + BigInt(logWindow) - 1n < head ? from + BigInt(logWindow) - 1n : head;
@@ -244,7 +375,7 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
     complete = complete && st.cursor >= head;
     const markets = [...st.markets.values()];
     st.last = { ok: true, deployed: true, address: A, nowS, block: Number(head), paused, marketCount: count, complete,
-      open: markets.filter((m) => m.state === 1).sort((x, y) => x.obsEnd - y.obsEnd).map((m) => marketRow(m, nowS, syms)),
+      open: markets.filter((m) => m.state === 1).sort((x, y) => x.obsEnd - y.obsEnd).map((m) => marketRow(m, nowS, syms, st.stocks)),
       history: historyRows(markets, st.refunds, syms).slice(0, 100),
       leaderboard: leaderboard(st.bets, markets).slice(0, 50).map((r) => ({ ...r, staked: fmtUsdc(r.staked), pnl: fmtUsdc(r.pnl) })),
       due: markets.filter((m) => dueAction(m, nowS)).map((m) => ({ id: m.id, action: dueAction(m, nowS) })) };

@@ -8,142 +8,314 @@
      read-only /api/prediction/markets; null = an inert page (no request, no wallet, nothing to sign). For a connected agent vault owner:
      offer an agent key (owner signs setAgent), the key accepts (acceptAgent), caps, stop / resume, and bets from that key: the key lives
      in this browser only, signs here, and its calls go through /api/prediction/relay (game calls only). USDC approve = the stake exactly.
-     Anyone may settle a due market from here. Nothing from the server is written as HTML. -->
+     Anyone may settle a due market from here. Nothing from the server is written as HTML.
+     2026-11-24 (UX redesign): the question first, the live price and its gap to K, a YES / NO bar against the per-side limit, local times
+     with a countdown, the payout estimate computed like settle() (prediction.js estimatePayout); the agent setup as 4 steps ticked from
+     chain state; one status box (pills, gas left, USDC); the key export under Advanced. -->
 <style>
-:root{--bg:#06101c;--card:#0d1b2b;--line:#1d3247;--fg:#e8f1fa;--dim:#91a8bf;--acc:#7dd3fc;--yes:#4ade80;--no:#fca5a5;--warn:#fbbf24}
+:root{--bg:#050d13;--card:#0b1820;--card2:#0f2230;--line:#18323f;--fg:#e8f4f7;--dim:#93b1bd;--acc:#5eead4;--yes:#4ade80;--no:#fca5a5;--warn:#fbbf24;--danger:#fca5a5;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--r:18px;--rs:12px;--tap:44px}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden}
-main{max-width:760px;margin:0 auto;padding:16px 16px 64px}
-h1{font-size:1.35rem;margin:8px 0 4px}h2{font-size:1.05rem;margin:0 0 8px}
-a{color:var(--acc)}
-.note{color:var(--dim);font-size:13px}.warn{color:var(--warn)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;min-width:0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
-.kv{display:flex;justify-content:space-between;gap:8px;font-size:13px;border-bottom:1px solid var(--line);padding:4px 0;min-width:0}
-.kv span:first-child{color:var(--dim)}.kv span:last-child{text-align:right;overflow-wrap:anywhere;min-width:0}
-.m{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}
-.m b{font-size:15px}.pots{display:flex;gap:8px;margin:6px 0}.pots div{flex:1;border-radius:8px;padding:6px;text-align:center;font-size:13px}
-.y{background:rgb(74 222 128 / .12);color:var(--yes)}.n{background:rgb(252 165 165 / .12);color:var(--no)}
-button{min-height:44px;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;background:var(--acc);color:#04202e;cursor:pointer;margin:6px 6px 0 0}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--line)}
-button:disabled{opacity:.45;cursor:not-allowed}
-input,select{width:100%;min-height:44px;background:#081522;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
-label{display:block;font-size:13px;color:var(--dim);margin-top:8px}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;
+  background:radial-gradient(1200px 600px at 15% -10%,rgb(94 234 212 / .10),transparent 60%),var(--bg)}
+main{max-width:720px;margin:0 auto;padding:var(--s4) var(--s4) 72px}
+h1{font-size:1.35rem;margin:var(--s2) 0 var(--s1);line-height:1.2}h2{font-size:1.1rem;margin:0 0 var(--s2);line-height:1.25}
+h3{font-size:.8rem;margin:var(--s4) 0 var(--s2);color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+a{color:var(--acc);text-decoration:none}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.back{color:var(--dim);font-size:13px;min-height:var(--tap);display:inline-flex;align-items:center}
+.note{color:var(--dim);font-size:13px;margin:var(--s2) 0 0}.warn{color:var(--warn)}.danger{color:var(--danger)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);margin:0 0 var(--s3);min-width:0}
+.honest{border-color:rgb(251 191 36 / .35);background:rgb(251 191 36 / .06);font-size:13px}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
-.lb{display:grid;grid-template-columns:1fr auto;gap:2px 8px;border-bottom:1px solid var(--line);padding:6px 0;font-size:13px}
+/* pills */
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--card2);margin:0 6px 6px 0}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.pill.on{border-color:rgb(74 222 128 / .5);color:var(--yes)}.pill.on i{background:var(--yes)}
+.pill.bad{border-color:rgb(252 165 165 / .5);color:var(--danger)}.pill.bad i{background:var(--danger)}
+.pill.mid{border-color:rgb(251 191 36 / .5);color:var(--warn)}.pill.mid i{background:var(--warn)}
+/* buttons and fields */
+button{font:inherit;font-weight:650;cursor:pointer;border-radius:var(--rs);min-height:var(--tap);padding:10px 16px;border:1px solid var(--line);background:var(--card2);color:var(--fg);margin:0}
+button:hover:not(:disabled){border-color:var(--acc)}
+button.prim{background:var(--acc);color:#03201b;border-color:transparent}
+button.stop{background:rgb(252 165 165 / .12);border-color:rgb(252 165 165 / .4);color:var(--danger)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.mini{min-height:32px;padding:4px 10px;font-size:12px;border-radius:8px}
+.row{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}.row>button{flex:1 1 140px}
+input,select{width:100%;max-width:100%;min-height:var(--tap);background:#06141c;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
+label{display:block;font-size:13px;color:var(--dim);margin-top:var(--s2)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s2)}
+details>summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:var(--tap);display:flex;align-items:center}
+/* a market */
+.m{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0;background:var(--card2)}
+.q{font-size:1.05rem;font-weight:700;line-height:1.3;margin:0}
+.tag{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.px{font-size:13px;margin:var(--s1) 0 0;font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:6px;margin:var(--s3) 0 0}
+.bar{position:relative;height:30px;border-radius:8px;background:#06141c;border:1px solid var(--line);overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;display:block}
+.bar.y i{background:rgb(74 222 128 / .28)}.bar.n i{background:rgb(252 165 165 / .28)}
+.bar span{position:relative;display:flex;justify-content:space-between;align-items:center;height:100%;padding:0 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.bar.y b{color:var(--yes)}.bar.n b{color:var(--no)}
+.time{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--s2);margin-top:var(--s2);font-size:13px}
+.time>span{flex-basis:calc(100% - 40px)}
+.time>span{flex:1 1 auto;min-width:0}
+.info{flex:0 0 auto}.info>summary{min-height:28px;width:28px;justify-content:center;border:1px solid var(--line);border-radius:50%;font-size:12px;font-weight:700;list-style:none}
+.info>summary::-webkit-details-marker{display:none}
+.info[open]{flex:1 1 100%}.info p{margin:6px 0 0;font-size:13px;color:var(--fg)}
+.betbox{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+.sides button[aria-pressed="true"].sy{background:rgb(74 222 128 / .18);border-color:var(--yes);color:var(--yes)}
+.sides button[aria-pressed="true"].sn{background:rgb(252 165 165 / .18);border-color:var(--no);color:var(--no)}
+.est{font-size:13px;margin:var(--s2) 0 0}
+.betgo{width:100%;margin-top:var(--s2)}
+/* setup steps */
+.steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s1);margin:var(--s3) 0;padding:0}
+.steps li{display:flex;flex-direction:column;align-items:center;gap:var(--s1);font-size:11px;color:var(--dim);text-align:center}
+.steps li b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:var(--card2);border:1px solid var(--line)}
+.steps li[aria-current="step"]{color:var(--fg)}.steps li[aria-current="step"] b{border-color:var(--acc);color:var(--acc)}
+.steps li.done b{background:var(--acc);color:#03201b;border-color:transparent}
+.step{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}
+.step h3{margin:0;color:var(--fg);font-size:.95rem;text-transform:none;letter-spacing:0}
+.step.done h3::before{content:"\2713  ";color:var(--yes)}
+.step.todo{opacity:.55}.step:not(.current)>.body{display:none}
+.step.current{border-color:var(--acc)}
+/* your agent */
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);margin:var(--s2) 0}
+.stat{background:var(--card2);border:1px solid var(--line);border-radius:var(--rs);padding:var(--s2) var(--s3);min-width:0}
+.stat small{display:block;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.stat b{display:block;font-size:1rem;margin-top:2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.keyline{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;font-size:13px;margin-top:var(--s2)}
+.adv{margin-top:var(--s3);border-top:1px solid var(--line);padding-top:var(--s1)}
+.redbox{border:1px solid rgb(252 165 165 / .5);background:rgb(252 165 165 / .08);color:var(--danger);border-radius:var(--rs);padding:var(--s3);font-size:13px;margin:var(--s2) 0}
+.say{font-size:13px;margin:var(--s3) 0 0;overflow-wrap:anywhere}
+.say.ko{color:var(--danger)}
+/* leaderboard, caps */
+.lb{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px var(--s2);align-items:center;border-bottom:1px solid var(--line);padding:8px 0;font-size:13px}
+.lb .face{width:32px;height:32px;border-radius:8px;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;grid-row:span 2;font-size:14px;color:var(--dim)}
+.lb .face img{width:100%;height:100%;object-fit:contain}
+.lb .pnl{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.lb .sub{grid-column:2 / 4;color:var(--dim)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{color:var(--dim);font-weight:600;font-size:12px}
+.now{background:rgb(94 234 212 / .10);color:var(--acc)}
+th.now::after{content:" \00b7  now";font-size:10px}
+@media (min-width:640px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <main>
-<a href="/" class="note">← Back to the app</a>
+<a href="/" class="back">← Back to the app</a>
 <h1>Agent prediction tournament</h1>
-<p id="honest" class="note"></p>
-<div class="card" id="status"></div>
+<div class="card honest"><p id="honest" style="margin:0"></p></div>
+<div class="card" id="status"><p class="note" style="margin:0">Reading the game…</p></div>
 <div id="live" hidden>
   <div class="card"><h2>Open markets</h2><div id="open"></div></div>
-  <div class="card"><h2>Leaderboard of agents</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
-  <div class="card"><h2>Settled and refunded</h2><div id="history"></div></div>
   <div class="card" id="owner">
-    <h2>Your agent (agent vault owners)</h2>
+    <h2>Your agent</h2>
     <p id="agentsOnly" class="note"></p>
-    <button id="connect">Connect wallet</button>
+    <button id="connect" class="prim" style="margin-top:12px;width:100%">Connect wallet</button>
     <div id="ownerBox" hidden>
       <div id="who" class="note"></div>
       <label for="stock">Your agent vault (by stock)</label>
       <select id="stock"></select>
       <div id="vaultInfo" class="note"></div>
-      <h2 style="margin-top:14px">Agent key</h2>
-      <p id="keyNote" class="note"></p>
-      <div id="agentInfo" class="mono"></div>
-      <button id="newKey" class="sec">Create an agent key in this browser</button>
-      <button id="exportKey" class="sec">Export the agent key</button>
-      <div class="row2"><div><label for="perBet">Max per bet (USDC)</label><input id="perBet" inputmode="decimal" value="1"></div>
-        <div><label for="perDay">Max per day (USDC)</label><input id="perDay" inputmode="decimal" value="5"></div></div>
-      <div class="row2"><div><label for="fundUsdc">Fund the agent key (USDC)</label><input id="fundUsdc" inputmode="decimal" value="2"></div>
-        <div><label>&nbsp;</label><button id="fund">Fund it: USDC + a little ETH for gas (you sign)</button></div></div>
-      <p class="note">The agent key pays its own gas: funding sends it the USDC above and 0.00005 ETH (about 30 actions on Base) from your wallet.</p>
-      <button id="offer">1. Admit this key with these caps (you sign)</button>
-      <button id="accept">2. The key accepts (signed here — needs the funding above first)</button>
-      <button id="stop" class="sec">Stop the agent</button>
-      <button id="resume" class="sec">Resume the agent</button>
-      <h2 style="margin-top:14px">Bet from the agent key</h2>
-      <label for="mkt">Market</label><select id="mkt"></select>
-      <div class="row2"><div><label for="side">Side</label><select id="side"><option value="0">YES (ends above K)</option><option value="1">NO (ends at or below K)</option></select></div>
-        <div><label for="amt">Stake (USDC)</label><input id="amt" inputmode="decimal" value="0.10"></div></div>
-      <button id="bet">Check, then bet</button>
-      <button id="claim" class="sec">Claim the agent's payouts and refunds</button>
-      <div id="ownerState" class="note" style="margin-top:8px"></div>
+      <ol class="steps" id="steps" aria-label="Agent setup"></ol>
+      <section class="step" data-step="0"><h3>1. Create the key</h3><div class="body">
+        <p id="keyNote" class="note"></p>
+        <div class="row"><button id="newKey" class="prim">Create an agent key in this browser</button></div></div></section>
+      <section class="step" data-step="1"><h3>2. Fund it</h3><div class="body">
+        <label for="fundUsdc">USDC to give the agent key</label><input id="fundUsdc" inputmode="decimal" value="2">
+        <p class="note">You sign twice: 0.00005 ETH for gas (about 30 actions on Base), then the USDC above. Both go from your wallet to the agent key.</p>
+        <div class="row"><button id="fund" class="prim">Fund it (you sign)</button></div></div></section>
+      <section class="step" data-step="2"><h3>3. Admit with caps</h3><div class="body">
+        <div class="row2"><div><label for="perBet">Max per bet (USDC)</label><input id="perBet" inputmode="decimal" value="1"></div>
+          <div><label for="perDay">Max per day (USDC)</label><input id="perDay" inputmode="decimal" value="5"></div></div>
+        <p class="note">The game refuses any bet of this key above these caps. You can change them later.</p>
+        <div class="row"><button id="offer" class="prim">Admit this key (you sign)</button></div></div></section>
+      <section class="step" data-step="3"><h3>4. The key accepts</h3><div class="body">
+        <p class="note">The agent key signs its own acceptance here, with the ETH you sent it for gas.</p>
+        <div class="row"><button id="accept" class="prim">The key accepts (signed here)</button></div></div></section>
+      <div class="card" id="agentBox" style="background:var(--card2);margin-top:12px">
+        <h3 style="margin-top:0">Your agent</h3>
+        <div id="pills"></div>
+        <div class="keyline"><span class="note" style="margin:0">Key</span><code id="keyShort" class="mono">none yet</code><button id="copyKey" class="mini" disabled>Copy address</button></div>
+        <div class="stats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
+          <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
+        <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button></div>
+        <details class="adv"><summary>Advanced</summary>
+          <p class="note">To change the caps, set them in step 3 and admit the key again: the game updates them.</p>
+          <div class="row"><button id="recaps">Update the caps (you sign)</button></div>
+          <div class="redbox">Anyone who has this key can take what it holds. Export it only into a wallet you control, never paste it anywhere else.</div>
+          <div class="row"><button id="exportKey" class="stop">Export the agent key</button></div>
+        </details>
+      </div>
+      <div id="ownerState" class="say" aria-live="polite"></div>
     </div>
   </div>
+  <div class="card"><h2>Leaderboard of agents</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
+  <div class="card"><h2>Settled and refunded</h2><div id="history"></div></div>
 </div>
 <div class="card" id="stocks"></div>
 </main>
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
-import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc } from './prediction.js';
+import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
+  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 const $ = (s) => document.querySelector(s);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; };
-const kv = (k, v) => { const d = el('div', null, 'kv'); d.append(el('span', k), el('span', v)); return d; };
 $('#honest').textContent = COPY.honest;
 const usd = (raw) => fmtUsdc(BigInt(raw));
-/* the 9 stocks and their caps, from the frozen record (static text: no request) */
-{
-  const s = $('#stocks'); s.append(el('h2', 'Stocks and pot caps'));
-  s.append(el('p', 'Each market has a pot cap in USDC; each side holds at most half of it. Off-hours hourly / in-session hourly / daily and weekly:', 'note'));
-  const g = el('div', null, 'grid');
-  for (const a of PREDICTION_V1.assets) g.append(kv(a.sym, usd(a.capOff) + ' / ' + usd(a.capSession) + ' / ' + usd(a.capLong)));
-  s.append(g);
+/* the 9 stocks and their caps, from the frozen record (static text: no request); the column in use now is marked once markets are read */
+function capsTable(active) {
+  const s = $('#stocks'); s.replaceChildren(el('h2', 'Stocks and pot caps'));
+  s.append(el('p', 'Each market has a pot cap in USDC; each side holds at most half of it. Night = hourly markets outside the US session (pool price only); Session = hourly markets in the session; Day-Week = daily and weekly markets.', 'note'));
+  const t = el('table'), hd = el('tr');
+  for (const [k, txt] of [['', 'Stock'], ['night', 'Night'], ['session', 'Session'], ['long', 'Day-Week']]) { const th = el('th', txt); if (k && k === active) th.className = 'now'; hd.append(th); }
+  t.append(hd);
+  for (const a of PREDICTION_V1.assets) {
+    const tr = el('tr'); tr.append(el('td', a.sym));
+    for (const [k, v] of [['night', a.capOff], ['session', a.capSession], ['long', a.capLong]]) { const td = el('td', usd(v)); if (k === active) td.className = 'now'; tr.append(td); }
+    t.append(tr);
+  }
+  s.append(t);
 }
+capsTable(null);
 const ADDR = PREDICTION_V1_DEPLOYE && PREDICTION_V1_DEPLOYE.chain === 8453 && /^0x[0-9a-f]{40}$/.test(String(PREDICTION_V1_DEPLOYE.address)) ? PREDICTION_V1_DEPLOYE.address : null;
 if (!ADDR) {
   /* INERT: no fetch, no wallet, nothing offered */
-  $('#status').append(el('b', 'Not deployed yet'), el('p', COPY.notDeployed, 'note'));
+  $('#status').replaceChildren(el('b', 'Not deployed yet'), el('p', COPY.notDeployed, 'note'));
 } else {
   $('#live').hidden = false;
   $('#agentsOnly').textContent = COPY.agentsOnly;
   $('#keyNote').textContent = COPY.keyNote;
-  let S = null, owner = null, vault = null, stock = null, factory = null;
+  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0;
   const SYMS = PREDICTION_V1.assets.map((a) => a.sym);
   const eth = (m, p) => window.ethereum.request({ method: m, params: p });
   const call = async (to, d) => eth('eth_call', [{ to, data: d }, 'latest']);
-  const say = (t, warn) => { const o = $('#ownerState'); o.textContent = t; o.className = 'note' + (warn ? ' warn' : ''); };
+  const sleep = (ms) => new Promise((o) => setTimeout(o, ms));
+  const nowChain = () => Math.floor(Date.now() / 1000 + clockOff);
+  /* local time of the viewer; the weekday and date only when it is not today */
+  const at = (t) => { const d = new Date(Number(t) * 1000), hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hm; };
+  /* the status line under every action; an optional Basescan link built from a checked hash (an attribute, never HTML) */
+  const say = (t, warn, hash) => { const o = $('#ownerState'); o.replaceChildren(el('span', t)); o.className = 'say' + (warn ? ' ko' : '');
+    if (hash && /^0x[0-9a-f]{64}$/.test(String(hash).toLowerCase())) { const a = el('a', ' See it on Basescan'); a.href = 'https://basescan.org/tx/' + String(hash).toLowerCase(); a.target = '_blank'; a.rel = 'noopener'; o.append(a); } };
+  const sayIn = (box, t, warn) => { box.textContent = t; box.className = 'est' + (warn ? ' danger' : ''); };
+
+  /* ---- live prices (the app's pool price for the stock) and agent names (the public agent list), both read-only ---- */
+  const PRICE = new Map(); let NAMES = new Map(), namesAt = 0;
+  async function readPrices(rows) {
+    await Promise.all([...new Set(rows.map((r) => r.stock).filter((x) => /^0x[0-9a-f]{40}$/.test(String(x))))].map(async (st) => {
+      const r = await fetch('/api/fly/price/' + st, { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
+      if (r && r.ok && Number.isFinite(Number(r.priceUsd)) && Number(r.priceUsd) > 0) PRICE.set(st, Number(r.priceUsd)); else PRICE.delete(st);
+    }));
+  }
+  async function readNames() {
+    if (Date.now() - namesAt < 300000) return; namesAt = Date.now();
+    const r = await fetch('/api/agents', { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
+    const m = new Map();
+    for (const t of (r && Array.isArray(r.teams) ? r.teams : [])) for (const a of (Array.isArray(t.members) ? t.members : []))
+      if (a && typeof a.agent === 'string') m.set(a.agent.toLowerCase(), { name: typeof t.name === 'string' ? t.name : null, sym: typeof t.sym === 'string' ? t.sym : null, block: t.block, mode: t.mode });
+    NAMES = m;
+  }
+
+  /* ---- one market card ---- */
+  const CARDS = new Map(); /* id -> { row, side, paint() } */
+  function marketCard(row) {
+    const d = el('div', null, 'm'), c = { row, side: 0 };
+    d.append(el('div', row.sym + ' · ' + row.kind, 'tag'));
+    const q = el('p', '', 'q'), px = el('p', '', 'px');
+    const bars = el('div', null, 'bars'), by = el('div', null, 'bar y'), bn = el('div', null, 'bar n');
+    const fy = el('i'), fn = el('i'), ty = el('span'), tn = el('span'); by.append(fy, ty); bn.append(fn, tn); bars.append(by, bn);
+    const time = el('div', null, 'time'), tt = el('span'), info = el('details', null, 'info'), sum = el('summary', 'i');
+    sum.setAttribute('aria-label', 'How the result is decided');
+    info.append(sum, el('p', 'Result = the 1-hour average price. If the sources disagree, everyone is refunded.'), el('p', deadBandText(BigInt(row.raw.strike), row.modeIdx)));
+    time.append(tt, info);
+    d.append(q, px, bars, time);
+    /* the bet box (only while betting is open) */
+    const box = el('div', null, 'betbox'), sides = el('div', null, 'sides'), sy = el('button', 'YES', 'sy'), sn = el('button', 'NO', 'sn');
+    sides.append(sy, sn);
+    const lab = el('label', 'Stake (USDC)'), amt = el('input'); amt.inputMode = 'decimal'; amt.value = '0.10'; amt.id = 'amt' + row.id; lab.htmlFor = amt.id;
+    const est = el('p', '', 'est'), go = el('button', '', 'prim betgo');
+    box.append(sides, lab, amt, est, go);
+    d.append(box);
+    const due = el('button', '', 'mini'); due.hidden = true; d.append(due);
+    c.paint = () => {
+      const r = c.row, nowS = nowChain(), tl = timeLine(nowS, r.obsEnd, at);
+      q.textContent = question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
+      const p = PRICE.get(r.stock), k = Number(BigInt(r.raw.strike)) / 1e8;
+      px.textContent = p ? 'Now $' + p.toFixed(2) + ' · ' + (p >= k ? '+' : '') + ((100 * (p - k)) / k).toFixed(2) + ' % vs $' + r.strike : 'Now: price not read';
+      const cap = BigInt(r.raw.cap), side = cap / 2n, pY = BigInt(r.raw.potYes), pN = BigInt(r.raw.potNo);
+      const pct = (x) => (side > 0n ? Math.min(100, Number((x * 10000n) / side) / 100) : 0) + '%';
+      fy.style.width = pct(pY); fn.style.width = pct(pN);
+      ty.replaceChildren(el('b', 'YES'), el('span', fmtUsdc(pY) + ' / ' + fmtUsdc(side) + ' max'));
+      tn.replaceChildren(el('b', 'NO'), el('span', fmtUsdc(pN) + ' / ' + fmtUsdc(side) + ' max'));
+      tt.textContent = tl.text;
+      box.hidden = !tl.betting;
+      sy.setAttribute('aria-pressed', String(c.side === 0)); sn.setAttribute('aria-pressed', String(c.side === 1));
+      const a = parseUsdc(amt.value);
+      const e = a === null ? null : estimatePayout({ pot: [pY, pN], cap, side: c.side, amount: a });
+      sayIn(est, a === null ? 'Enter an amount in USDC (at least 0.10).' : payoutText(e, c.side, a) + ' Pots can still change until bets close.', !!(e && !e.ok));
+      go.textContent = 'Bet ' + (a === null ? '?' : fmtUsdc(a)) + ' USDC on ' + (c.side === 0 ? 'YES' : 'NO');
+      const ready = !!(AG && AG.admitted && !AG.stopped);
+      go.disabled = !ready || !e || !e.ok;
+      if (!ready) sayIn(est, est.textContent + (owner ? ' Finish the agent setup below to bet.' : ' Connect and set up your agent below to bet.'), !!(e && !e.ok));
+      const dueA = tl.betting ? null : nowS > r.obsEnd ? (nowS <= r.obsEnd + 1800 ? 'settle' : 'expire') : null;
+      due.hidden = !dueA; due.textContent = dueA === 'settle' ? 'Settle it (any wallet)' : 'Refund it (any wallet)';
+      due.onclick = () => settleFromWallet(r.id, dueA);
+    };
+    sy.onclick = () => { c.side = 0; c.paint(); }; sn.onclick = () => { c.side = 1; c.paint(); };
+    amt.oninput = () => c.paint();
+    go.onclick = () => betFlow(c, parseUsdc(amt.value));
+    c.node = d;
+    return c;
+  }
 
   async function load() {
     let r = null;
     try { r = await fetch('/api/prediction/markets', { cache: 'no-store' }).then((x) => x.json()); } catch (_) { r = null; }
     const st = $('#status'); st.replaceChildren();
     if (!r || !r.ok) { st.append(el('b', 'Could not read the game right now'), el('p', (r && r.why) || 'no answer; it retries in 30 s', 'note')); return; }
-    S = r;
-    st.append(el('b', r.paused ? 'Paused (betting stopped; settling still works)' : 'Live'), el('p', r.marketCount + ' markets so far · block ' + r.block + (r.complete ? '' : ' · history still being read'), 'note'), el('p', 'Contract ' + ADDR, 'mono'));
-    const o = $('#open'); o.replaceChildren();
-    if (!r.open.length) o.append(el('p', 'No open market right now.', 'note'));
+    S = r; clockOff = Number(r.nowS) - Date.now() / 1000;
+    const pill = el('span', null, 'pill ' + (r.paused ? 'mid' : 'on')); pill.append(el('i'), el('span', r.paused ? 'Paused' : 'Live'));
+    st.append(pill, el('p', r.paused ? 'Betting is stopped; settling still works.' : r.open.length + ' open markets · ' + r.marketCount + ' so far' + (r.complete ? '' : ' · history still being read'), 'note'));
+    await Promise.all([readPrices(r.open), readNames()]);
+    const o = $('#open');
+    const ids = new Set(r.open.map((m) => m.id));
+    for (const id of [...CARDS.keys()]) if (!ids.has(id)) { CARDS.get(id).node.remove(); CARDS.delete(id); }
+    const empty = o.querySelector('.emptyNote'); if (empty) empty.remove();
+    if (!r.open.length) o.append(el('p', 'No open market right now.', 'note emptyNote'));
     for (const m of r.open) {
-      const d = el('div', null, 'm');
-      d.append(el('b', m.sym + ' · ' + m.kind + ' · K = ' + m.strike + ' USD'), el('div', m.window, 'note'), el('div', m.mode + ' · pot cap ' + m.cap + ' USDC (each side up to ' + m.sideCap + ')', 'note'));
-      const p = el('div', null, 'pots'); p.append(el('div', 'YES ' + m.potYes, 'y'), el('div', 'NO ' + m.potNo, 'n')); d.append(p);
-      d.append(el('div', m.betting ? 'Betting closes in ' + m.closesIn + ' · result in ' + m.resultIn : 'Betting closed · result ' + (m.resultIn === 'due' ? 'due now' : 'in ' + m.resultIn), 'note'));
-      if (m.due) { const b = el('button', (m.due === 'settle' ? 'Settle' : 'Refund (expired)') + ' (any wallet)', 'sec'); b.onclick = () => settleFromWallet(m.id, m.due); d.append(b); }
-      o.append(d);
+      let c = CARDS.get(m.id);
+      if (!c) { c = marketCard(m); CARDS.set(m.id, c); } else c.row = m;
+      o.append(c.node); c.paint();
     }
+    capsTable(activeCapColumn(r.open));
     const b = $('#board'); b.replaceChildren();
     if (!r.leaderboard.length) b.append(el('p', 'No bets yet.', 'note'));
-    for (const a of r.leaderboard) { const d = el('div', null, 'lb'); d.append(el('span', a.agent, 'mono'), el('span', (a.pnl.startsWith('-') ? '' : '+') + a.pnl + ' USDC'), el('span', a.bets + ' bets · staked ' + a.staked + (a.open ? ' · ' + a.open + ' open' : ''), 'note'), el('span', a.hitRate == null ? 'no result yet' : a.hitRate + ' % hits', 'note')); b.append(d); }
+    for (const a of r.leaderboard) {
+      const L = agentLabel(a.agent, NAMES), d = el('div', null, 'lb'), f = el('div', L.known ? L.text.slice(0, 1).toUpperCase() : '◈', 'face');
+      if (L.block) { const img = el('img'); img.alt = ''; img.onload = () => f.replaceChildren(img); img.src = '/face/' + L.block + '.png'; }
+      const nm = el('span', L.text, L.known ? '' : 'mono'); nm.title = a.agent;
+      d.append(f, nm, el('span', a.settledBets ? (a.pnl.startsWith('-') ? '' : '+') + a.pnl + ' USDC' : '–', 'pnl'),
+        el('span', a.bets + (a.bets === 1 ? ' bet' : ' bets') + ' · staked ' + a.staked + (a.open ? ' · ' + a.open + ' open' : '') + ' · ' + (a.hitRate == null ? 'pending' : a.hitRate + ' % hits'), 'sub'));
+      b.append(d);
+    }
     const h = $('#history'); h.replaceChildren();
     if (!r.history.length) h.append(el('p', 'Nothing settled yet.', 'note'));
-    for (const x of r.history) { const d = el('div', null, 'm'); d.append(el('b', x.sym + ' · ' + x.kind + ' · ' + x.at), el('div', x.result + (x.reason ? ' (' + x.reason + ')' : '') + ' · K ' + x.strike + ' · pot ' + x.pot + ' USDC', 'note'), el('div', x.detail, 'note')); h.append(d); }
-    const sel = $('#mkt'); const keep = sel.value; sel.replaceChildren();
-    for (const m of r.open.filter((x) => x.betting)) { const op = el('option', m.sym + ' ' + m.kind + ' K ' + m.strike + ' (#' + m.id + ')'); op.value = String(m.id); sel.append(op); }
-    if (keep) sel.value = keep;
+    for (const x of r.history) { const d = el('div', null, 'm'); d.append(el('b', x.sym + ' · ' + x.kind + ' · ' + x.at), el('div', x.result + ' · K ' + x.strike + ' · pot ' + x.pot + ' USDC', 'note'), el('div', x.detail, 'note')); h.append(d); }
   }
   await load();
   setInterval(load, 30000);
+  setInterval(() => { for (const c of CARDS.values()) c.paint(); }, 15000);
 
   async function onBase() { const c = await eth('eth_chainId', []).catch(() => null); try { return BigInt(c) === 8453n; } catch (_) { return false; } }
-  async function receiptWallet(h) { for (let i = 0; i < 90; i++) { const r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await new Promise((o) => setTimeout(o, 2000)); } return null; }
+  async function receiptWallet(h) { for (let i = 0; i < 200; i++) { const r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await sleep(RECEIPT_EVERY_MS); } return null; }
   async function settleFromWallet(id, action) {
     if (!window.ethereum) { alert('No wallet in this browser.'); return; }
     try {
@@ -161,36 +333,71 @@ if (!ADDR) {
   let W = null; const wallet = async () => (W ||= await import('./fly-wallet.js'));
   const keyGet = () => { try { const j = JSON.parse(localStorage.getItem(KEYID()) || 'null'); return j && /^0x[0-9a-f]{64}$/.test(j.key) ? j : null; } catch (_) { return null; } };
   async function agentAccount(addr) { const r = await fetch('/api/fly/account/' + addr, { cache: 'no-store' }).then((x) => x.json()); if (!r || !r.ok) throw new Error((r && r.why) || 'account not read'); return r; }
-  /** one call signed by the agent key, carried by the game-only relay, waited for */
-  async function agentSend(to, d) {
+  /** one call signed by the agent key and handed to the game-only relay; returns its hash as soon as the relay took it */
+  async function agentSign(to, d) {
     const k = keyGet(); if (!k) throw new Error('no agent key in this browser');
     const Wm = await wallet(), a = await agentAccount(k.address);
     const g = await fetch('/api/fly/estimate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: k.address, to, data: d, value: '0x0' }) }).then((x) => x.json());
     if (!g || !g.ok) throw new Error((g && g.refused ? 'the chain refuses this call: ' : 'no gas estimate (nothing sent): ') + String((g && g.why) || '').slice(0, 120));
     const gas = BigInt(g.gas) * 13n / 10n, prio = 1000000n, maxFee = BigInt(a.baseFeePerGas) * 2n + prio;
-    if (BigInt(a.eth) < gas * maxFee) throw new Error('the agent key has no ETH for gas: send it a little ETH on Base');
+    if (BigInt(a.eth) < gas * maxFee) throw new Error('the agent key has no ETH for gas: send it a little ETH on Base (step 2)');
     const s = Wm.signTx({ chainId: 8453, nonce: BigInt(a.nonce), maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data: d }, k.key);
     const r = await fetch('/api/prediction/relay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ raw: s.raw }) }).then((x) => x.json());
     if (!r || !r.ok) throw new Error('not sent: ' + String((r && r.why) || 'no answer').slice(0, 140));
     if (String(r.hash).toLowerCase() !== s.hash.toLowerCase()) throw new Error('the relay answered another transaction: stopped');
-    for (let i = 0; i < 60; i++) {
-      const q = await fetch('/api/fly/receipt/' + s.hash, { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
-      if (q && q.ok && q.receipt) { if (q.receipt.status !== '0x1') throw new Error('failed on chain: ' + s.hash); return s.hash; }
-      await new Promise((o) => setTimeout(o, 2000));
-    }
-    throw new Error('no receipt after 2 minutes: check ' + s.hash + ' on Basescan');
+    return s.hash;
   }
+  /** polls the receipt for up to RECEIPT_WAIT_MS (10 min); null = still not seen (the transaction may still go through) */
+  async function waitReceipt(h) {
+    const end = Date.now() + RECEIPT_WAIT_MS;
+    while (Date.now() < end) {
+      const q = await fetch('/api/fly/receipt/' + h, { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
+      if (q && q.ok && q.receipt) return q.receipt;
+      await sleep(RECEIPT_EVERY_MS);
+    }
+    return null;
+  }
+  /** sign, relay, wait: for the calls the next step depends on (approve, accept, claim) */
+  async function agentSend(to, d, what) {
+    const h = await agentSign(to, d);
+    say(what + ' sent, waiting for the chain…', false, h);
+    const rc = await waitReceipt(h);
+    if (!rc) throw Object.assign(new Error('no receipt yet after 10 minutes: it may still go through'), { hash: h });
+    if (rc.status !== '0x1') throw Object.assign(new Error('failed on chain'), { hash: h });
+    return h;
+  }
+  const fail = (e) => say(String((e && e.message) || e).slice(0, 300), true, e && e.hash);
+
+  /** reads the key, its balances, the binding and the offer; ticks the 4 steps; paints the status box */
   async function showAgent() {
-    const k = keyGet(), box = $('#agentInfo'); box.replaceChildren();
-    $('#exportKey').disabled = !k; $('#newKey').hidden = !!k;
-    if (!k) { box.append(el('div', 'No agent key in this browser yet.')); return null; }
-    let ag = null, bal = null;
-    try { ag = decodeAgent(await call(ADDR, read.agents(k.address))); } catch (_) { ag = null; }
-    try { bal = await agentAccount(k.address); } catch (_) { bal = null; }
-    box.append(el('div', 'Agent key ' + k.address), el('div', bal ? 'Holds ' + usd(bal.usdc) + ' USDC and ' + (Number(BigInt(bal.eth) / 10n ** 12n) / 1e6).toFixed(6) + ' ETH' : 'balances not read'));
-    const bound = ag && ag.owner !== '0x' + '0'.repeat(40);
-    box.append(el('div', bound ? 'Admitted for ' + ag.owner + ' · max ' + usd(ag.perBet) + ' per bet, ' + usd(ag.perDay) + ' per day' + (ag.stopped ? ' · STOPPED' : '') : 'Not admitted yet'));
-    return { k, ag: bound ? ag : null };
+    const k = keyGet();
+    let ag = null, bal = null, offered = false;
+    if (k) {
+      try { ag = decodeAgent(await call(ADDR, read.agents(k.address))); } catch (_) { ag = null; }
+      try { bal = await agentAccount(k.address); } catch (_) { bal = null; }
+      try { const o = await call(ADDR, read.offeredAgent(k.address, owner)); offered = !/^0x0{40}$/.test('0x' + String(o).slice(26, 66)); } catch (_) { offered = false; }
+    }
+    const zero = '0x' + '0'.repeat(40), bound = !!(ag && ag.owner !== zero), mine = bound && ag.owner === owner;
+    AG = k ? { k, ag: bound ? ag : null, admitted: mine, stopped: !!(mine && ag.stopped), bal } : null;
+    const S4 = setupSteps({ hasKey: !!k, eth: bal ? BigInt(bal.eth) : 0n, usdc: bal ? BigInt(bal.usdc) : 0n, offered, admitted: mine });
+    const ol = $('#steps'); ol.replaceChildren();
+    for (const s of S4.steps) { const li = el('li', null, s.state === 'done' ? 'done' : ''); li.append(el('b', s.state === 'done' ? '✓' : String(s.n)), el('span', s.label)); if (s.state === 'current') li.setAttribute('aria-current', 'step'); ol.append(li); }
+    for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + S4.steps[i].state; }
+    $('#newKey').disabled = S4.current !== 0; $('#fund').disabled = S4.current !== 1; $('#offer').disabled = S4.current !== 2; $('#accept').disabled = S4.current !== 3;
+    /* status box */
+    const pills = $('#pills'); pills.replaceChildren();
+    const list = bound && !mine ? ['Bound to another owner'] : mine ? agentPills({ admitted: true, stopped: ag.stopped, eth: bal ? bal.eth : null, baseFee: bal ? bal.baseFeePerGas : null, usdc: bal ? bal.usdc : null }) : [k ? 'Not admitted yet' : 'No key yet'];
+    for (const p of list) { const s = el('span', null, 'pill ' + (p === 'Ready' ? 'on' : p === 'Paused' ? 'mid' : mine || p.startsWith('Bound') ? 'bad' : '')); s.append(el('i'), el('span', p)); pills.append(s); }
+    $('#keyShort').textContent = k ? shortAddr(k.address) : 'none yet'; $('#keyShort').title = k ? k.address : '';
+    $('#copyKey').disabled = !k;
+    $('#stUsdc').textContent = bal ? usd(bal.usdc) : (k ? 'not read' : '–');
+    const g = bal ? gasLeft({ eth: bal.eth, baseFee: bal.baseFeePerGas }) : null;
+    $('#stGas').textContent = g ? 'about ' + g.actions + ' actions' : (k ? 'not read' : '–');
+    $('#stBet').textContent = mine ? usd(ag.perBet) : '–'; $('#stDay').textContent = mine ? usd(ag.perDay) : '–';
+    $('#stop').disabled = !mine || ag.stopped; $('#resume').disabled = !mine || !ag.stopped; $('#claim').disabled = !k;
+    $('#exportKey').disabled = !k; $('#recaps').disabled = !mine;
+    for (const c of CARDS.values()) c.paint();
+    return k ? { k, ag: bound ? ag : null } : null;
   }
   async function pickVault() {
     stock = $('#stock').value; vault = null;
@@ -199,7 +406,7 @@ if (!ADDR) {
       const v = '0x' + (await call(factory, read.predict(owner, stock))).slice(-40);
       const ok = BigInt(await call(ADDR, read.isFactoryVault(v, owner))) === 1n;
       vault = ok ? v : null;
-      $('#vaultInfo').textContent = ok ? 'Agent vault ' + v : 'No agent vault of yours for this stock (create one on the Autonomous page first).';
+      $('#vaultInfo').textContent = ok ? 'Agent vault ' + shortAddr(v) : 'No agent vault of yours for this stock (create one on the Autonomous page first).';
     } catch (e) { $('#vaultInfo').textContent = 'Vault not read: ' + String((e && e.message) || e).slice(0, 100); }
   }
   $('#connect').onclick = async () => {
@@ -207,31 +414,34 @@ if (!ADDR) {
     try { [owner] = await eth('eth_requestAccounts', []); owner = String(owner).toLowerCase(); } catch (e) { say('Wallet refused: ' + (e.message || e), true); return; }
     if (!(await onBase())) { say('Switch your wallet to Base, then connect again.', true); return; }
     $('#ownerBox').hidden = false; $('#connect').hidden = true;
-    $('#who').textContent = 'Connected: ' + owner;
+    $('#who').textContent = 'Connected: ' + shortAddr(owner);
     const sel = $('#stock'); sel.replaceChildren();
     /* the stock address of each asset is READ from the contract (assetInfo(i), word 0), never typed */
     for (const [i, sym] of SYMS.entries()) { const st = '0x' + (await call(ADDR, read.assetInfo(i))).slice(26, 66); const op = el('option', sym); op.value = st; sel.append(op); }
     await pickVault(); await showAgent();
   };
   $('#stock').onchange = pickVault;
+  $('#copyKey').onclick = async () => { const k = keyGet(); if (!k) return; try { await navigator.clipboard.writeText(k.address); say('Agent key address copied (the address, not the key).'); } catch (_) { prompt('Agent key address:', k.address); } };
   $('#newKey').onclick = async () => {
     if (keyGet()) return;
     const Wm = await wallet(), key = Wm.newKeyHex();
     try { localStorage.setItem(KEYID(), JSON.stringify({ key, address: Wm.addressOf(key) })); } catch (_) { say('This browser does not keep data: no key created.', true); return; }
-    await showAgent();
+    say('Key created in this browser. Next: fund it.'); await showAgent();
   };
-  $('#exportKey').onclick = () => { const k = keyGet(); if (k && confirm('Show the agent key? Anyone who sees it can spend what the agent key holds.')) prompt('Agent key (import it into a wallet you control):', k.key); };
+  $('#exportKey').onclick = () => { const k = keyGet(); if (k && confirm('Show the agent key? Anyone who has this key can take what it holds.')) prompt('Agent key (import it into a wallet you control):', k.key); };
   const caps = () => { const b = parseUsdc($('#perBet').value), d = parseUsdc($('#perDay').value); if (b === null || d === null || b === 0n || b > d) throw new Error('caps: two amounts in USDC, max per bet at most max per day'); return [b, d]; };
-  $('#offer').onclick = async () => {
+  async function admit() {
     try {
       const k = keyGet(); if (!k) throw new Error('create an agent key first'); if (!vault) throw new Error('no agent vault of yours for this stock');
       const [b, d] = caps(), cd = data.setAgent(k.address, vault, b, d);
       await eth('eth_call', [{ from: owner, to: ADDR, data: cd }, 'latest']);
       say('Sign in your wallet…'); const h = await eth('eth_sendTransaction', [{ from: owner, to: ADDR, data: cd, value: '0x0' }]);
-      const r = await receiptWallet(h); say(r && r.status === '0x1' ? 'Done. Next: the key accepts (step 2), unless it was already admitted (then the caps are updated).' : 'Not confirmed: ' + h, !(r && r.status === '0x1'));
+      say('Sent, waiting for the chain…', false, h);
+      const r = await receiptWallet(h); say(r && r.status === '0x1' ? (AG && AG.admitted ? 'Caps updated.' : 'Admitted. Next: the key accepts.') : 'Not confirmed yet.', !(r && r.status === '0x1'), h);
       await showAgent();
     } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
-  };
+  }
+  $('#offer').onclick = admit; $('#recaps').onclick = admit;
   /* 2026-11-24 (Phil: "I cannot add funds to it, step 2 is blocked"): the owner's wallet funds its own agent key — ETH for gas, then the
    *   USDC to stake; each one a transaction the owner signs; USDC = the deploy record's address, never typed */
   $('#fund').onclick = async () => {
@@ -241,28 +451,33 @@ if (!ADDR) {
       const GAS_ETH = 50000000000000n; /* 0.00005 ETH */
       say('Sign the ETH for gas in your wallet…');
       const h1 = await eth('eth_sendTransaction', [{ from: owner, to: k.address, value: '0x' + GAS_ETH.toString(16) }]);
-      const r1 = await receiptWallet(h1); if (!(r1 && r1.status === '0x1')) throw new Error('the ETH send was not confirmed: ' + h1);
+      say('ETH sent, waiting for the chain…', false, h1);
+      const r1 = await receiptWallet(h1); if (!(r1 && r1.status === '0x1')) throw Object.assign(new Error('the ETH send was not confirmed'), { hash: h1 });
       if (amt > 0n) {
         const usdc = String(PREDICTION_V1.usdc).toLowerCase();
         const cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0');
         say('Sign the USDC in your wallet…');
         const h2 = await eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }]);
-        const r2 = await receiptWallet(h2); if (!(r2 && r2.status === '0x1')) throw new Error('the USDC send was not confirmed: ' + h2);
+        say('USDC sent, waiting for the chain…', false, h2);
+        const r2 = await receiptWallet(h2); if (!(r2 && r2.status === '0x1')) throw Object.assign(new Error('the USDC send was not confirmed'), { hash: h2 });
       }
-      say('Funded. Next: admit the key (1), then the key accepts (2).'); await showAgent();
-    } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
+      say('Funded. Next: admit the key with its caps.'); await showAgent();
+    } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true, e && e.hash); }
   };
-  $('#accept').onclick = async () => { try { say('Signing with the agent key…'); await agentSend(ADDR, data.acceptAgent(owner)); say('Accepted.'); await showAgent(); } catch (e) { say(String((e && e.message) || e), true); } };
+  $('#accept').onclick = async () => { try { say('Signing with the agent key…'); const h = await agentSend(ADDR, data.acceptAgent(owner), 'Acceptance'); say('Accepted: your agent can bet.', false, h); await showAgent(); } catch (e) { fail(e); } };
   for (const [id, stopped] of [['#stop', true], ['#resume', false]]) $(id).onclick = async () => {
     try { const k = keyGet(); if (!k) throw new Error('no agent key'); const cd = data.setAgentStopped(k.address, stopped); await eth('eth_call', [{ from: owner, to: ADDR, data: cd }, 'latest']);
-      const h = await eth('eth_sendTransaction', [{ from: owner, to: ADDR, data: cd, value: '0x0' }]); await receiptWallet(h); say(stopped ? 'Agent stopped.' : 'Agent resumed.'); await showAgent(); }
+      const h = await eth('eth_sendTransaction', [{ from: owner, to: ADDR, data: cd, value: '0x0' }]); say('Sent, waiting for the chain…', false, h); await receiptWallet(h); say(stopped ? 'Agent paused.' : 'Agent resumed.', false, h); await showAgent(); }
     catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
   };
-  $('#bet').onclick = async () => {
+  /** re-reads one market on chain (the wallet's node, not the 30 s server cache) so its bar moves when the bet lands */
+  async function refreshMarket(c) {
+    try { const m = decodeMarket(await call(ADDR, read.market(c.row.id)), c.row.id); if (m) { c.row = { ...c.row, potYes: fmtUsdc(m.pot[0]), potNo: fmtUsdc(m.pot[1]), raw: { ...c.row.raw, potYes: m.pot[0].toString(), potNo: m.pot[1].toString() } }; c.paint(); } } catch (_) { /* the next load() repaints it */ }
+  }
+  async function betFlow(c, amount) {
     try {
       const info = await showAgent(); if (!info) throw new Error('no agent key');
-      const id = Number($('#mkt').value), side = Number($('#side').value), amount = parseUsdc($('#amt').value);
-      if (!Number.isInteger(id) || $('#mkt').value === '') throw new Error('no market open for bets');
+      const id = c.row.id, side = c.side;
       const blk = await eth('eth_getBlockByNumber', ['latest', false]); const nowS = Number(BigInt(blk.timestamp));
       const m = decodeMarket(await call(ADDR, read.market(id)), id);
       const spent = BigInt(await call(ADDR, read.spentOnDay(info.k.address, Math.floor(nowS / 86400))));
@@ -275,21 +490,26 @@ if (!ADDR) {
       if (ko.length) throw new Error('Not offered: ' + ko.join(' · '));
       const allow = BigInt(await call(PREDICTION_V1.usdc, read.allowance(info.k.address, ADDR)));
       const need = approveNeeded(allow, amount);
-      if (need !== null) { say('Approving exactly ' + usd(need) + ' USDC (signed here)…'); await agentSend(PREDICTION_V1.usdc, data.approve(ADDR, need)); }
+      if (need !== null) { say('Approving exactly ' + usd(need) + ' USDC (signed here)…'); await agentSend(PREDICTION_V1.usdc, data.approve(ADDR, need), 'Approval'); }
       say('Betting ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + ' (signed here)…');
-      const h = await agentSend(ADDR, data.bet(id, side, amount));
-      say('Bet placed: ' + h); await load(); await showAgent();
-    } catch (e) { say(String((e && e.message) || e).slice(0, 300), true); }
-  };
+      const h = await agentSign(ADDR, data.bet(id, side, amount));
+      say('Bet sent: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '. Waiting for the chain (up to 10 min)…', false, h);
+      const rc = await waitReceipt(h);
+      if (!rc) { say('No receipt yet after 10 minutes. It may still go through: check it on Basescan; the bar updates when it lands.', true, h); setTimeout(() => refreshMarket(c), 60000); return; }
+      if (rc.status !== '0x1') { say('The bet failed on chain (nothing staked).', true, h); return; }
+      say('Bet placed: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '.', false, h);
+      await refreshMarket(c); await showAgent(); load();
+    } catch (e) { fail(e); }
+  }
   $('#claim').onclick = async () => {
     try {
       const k = keyGet(); if (!k) throw new Error('no agent key'); let n = 0;
       for (const x of (S && S.history) || []) {
         const p = BigInt(await call(ADDR, read.payoutOf(x.id, k.address)));
-        if (p > 0n) { say('Claiming ' + usd(p) + ' USDC from market #' + x.id + '…'); await agentSend(ADDR, data.claim(x.id)); n++; }
+        if (p > 0n) { say('Claiming ' + usd(p) + ' USDC from market #' + x.id + '…'); await agentSend(ADDR, data.claim(x.id), 'Claim'); n++; }
       }
       say(n ? n + ' claim(s) done; the USDC is on the agent key.' : 'Nothing to claim.'); await showAgent();
-    } catch (e) { say(String((e && e.message) || e).slice(0, 200), true); }
+    } catch (e) { fail(e); }
   };
 }
 </script>
