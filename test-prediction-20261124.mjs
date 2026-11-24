@@ -571,12 +571,12 @@ t('page: "Your agent\'s bets" filters by this browser\'s key or the owner, text 
   t('autoPick: follow above K -> YES, below -> NO; fade the reverse', P(101, 'follow') === 0 && P(99, 'follow') === 1 && P(101, 'fade') === 1 && P(99, 'fade') === 0);
   t('autoPick: inside the refund band -> skip (25 bps off-hours, 51 bps two-family)', P(100.2, 'follow') === null && P(100.3, 'follow') === 0 && P(100.4, 'follow', 1) === null && P(100.6, 'follow', 1) === 0);
   t('autoPick: no price, no style -> skip (never a default side)', P(undefined, 'follow') === null && P(NaN, 'fade') === null && P(101, 'x') === null && P(0, 'follow') === null);
-  t('autoLeft: 10 a day, a new UTC day resets, a bad record counts as 0 used', G.autoLeft({ day: 5, n: 3 }, 5) === 7 && G.autoLeft({ day: 4, n: 10 }, 5) === 10 && G.autoLeft({ day: 5, n: 12 }, 5) === 0 && G.autoLeft(null, 5) === 10 && G.AUTO.stakeUsdc === 100000n && G.AUTO.perDay === 10);
+  t('autoLeft: 50 a day (= 5 USDC, the default key cap), a new UTC day resets, a bad record counts as 0 used', G.autoLeft({ day: 5, n: 3 }, 5) === 47 && G.autoLeft({ day: 4, n: 50 }, 5) === 50 && G.autoLeft({ day: 5, n: 60 }, 5) === 0 && G.autoLeft(null, 5) === 50 && G.AUTO.stakeUsdc === 100000n && G.AUTO.perDay === 50 && G.AUTO.stakeUsdc * BigInt(G.AUTO.perDay) === 5000000n);
   t('negative witness: the band test really bites (a mutant without the band would bet at $100.10)', P(100.1, 'follow') === null); }
-t('page: auto-bet goes through betFlow (same contract checks as a tap), one market per tick, never twice on a market, counted before sending',
-  /await betFlow\(c, AUTO\.stakeUsdc\)/.test(ph) && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.indexOf('autoPut(k, { ...st, day, n })') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc)') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
+t('page: auto-bet goes through betFlow (same contract checks as a tap), one market per tick, never twice on a market, counted only when it landed',
+  /await betFlow\(c, AUTO\.stakeUsdc\)/.test(ph) && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.includes('if (await betFlow(c, AUTO.stakeUsdc)) { const s2 = autoGet(k)') && ph.includes('return true; /* the auto-bet counts only a bet that landed */') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
 t('page: one-page layout — auto-bet first (before the markets), markets in a tile grid, the hand bet folded, the short question in the tile',
-  ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && /#open\{display:grid;grid-template-columns:repeat\(auto-fill,minmax\(230px,1fr\)\)/.test(ph)
+  ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('div', null, 'stock'\)/.test(ph) && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
   && /el\('details', null, 'betbox'\); box\.append\(el\('summary', 'Bet by hand'\)\)/.test(ph) && ph.includes("q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

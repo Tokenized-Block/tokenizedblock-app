@@ -75,7 +75,12 @@ button.bar:disabled{opacity:1;cursor:default}
 .est{font-size:13px;margin:var(--s2) 0 0}
 .betgo{width:100%;margin-top:var(--s2)}
 /* 2026-11-24 (Phil: "too much info, small tiles to read it all on one page"): markets as compact tiles, the hand bet folded */
-#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--s2)}
+/* 2026-11-24 (Phil: "by stock, then hour / day, YES and NO — simpler than a big table"): one block per stock, its markets side by side */
+#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr));gap:var(--s3)}
+.stock{border:1px solid var(--line);border-radius:var(--r);padding:var(--s2) var(--s3) var(--s3);background:var(--card);min-width:0}
+.stock>h3{margin:0 0 var(--s2);color:var(--fg);font-size:1rem;text-transform:none;letter-spacing:0;display:flex;justify-content:space-between;gap:var(--s2)}
+.stock>h3 small{color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums}
+.srows{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:var(--s2)}
 #open .m{margin:0;padding:var(--s2) var(--s3)}
 #open .q{font-size:.95rem}
 #open .bar{height:26px}
@@ -130,7 +135,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <div id="live" hidden>
   <div class="card autoHero" id="autoCard">
     <h2 style="margin:0">Auto-bet: your agent plays for you</h2>
-    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, 10 bets a day at most, and skips a market sitting inside its refund band. No style is a proven edge.</p>
+    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, 50 bets a day at most (your key's daily cap still applies), and skips a market sitting inside its refund band. No style is a proven edge.</p>
     <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option></select>
       <button id="autoGo" class="prim">Start auto-bet</button></div>
     <p class="note" id="autoState" aria-live="polite">Off.</p>
@@ -252,7 +257,7 @@ if (!ADDR) {
   const CARDS = new Map(); /* id -> { row, side, paint() } */
   function marketCard(row) {
     const d = el('div', null, 'm'), c = { row, side: 0 };
-    d.append(el('div', row.sym + ' · ' + row.kind, 'tag'));
+    d.append(el('div', row.kind, 'tag')); /* the stock is the block's title */
     const q = el('p', '', 'q'), px = el('p', '', 'px');
     const bars = el('div', null, 'bars'), by = el('button', null, 'bar y'), bn = el('button', null, 'bar n');
     const fy = el('i'), fn = el('i'), ty = el('span'), tn = el('span'); by.append(fy, ty); bn.append(fn, tn); bars.append(by, bn);
@@ -273,12 +278,12 @@ if (!ADDR) {
       q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
       d.title = question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
       const p = PRICE.get(r.stock), k = Number(BigInt(r.raw.strike)) / 1e8;
-      px.textContent = p ? 'Now $' + p.toFixed(2) + ' · ' + (p >= k ? '+' : '') + ((100 * (p - k)) / k).toFixed(2) + ' % vs $' + r.strike : 'Now: price not read';
+      px.textContent = p ? (p >= k ? '▲ ' : '▼ ') + (p >= k ? '+' : '') + ((100 * (p - k)) / k).toFixed(2) + ' % vs the line' : 'price not read'; /* the live price is in the stock's title */
       const cap = BigInt(r.raw.cap), side = cap / 2n, pY = BigInt(r.raw.potYes), pN = BigInt(r.raw.potNo);
       const pct = (x) => (side > 0n ? Math.min(100, Number((x * 10000n) / side) / 100) : 0) + '%';
       fy.style.width = pct(pY); fn.style.width = pct(pN);
-      ty.replaceChildren(el('b', 'YES'), el('span', fmtUsdc(pY) + ' / ' + fmtUsdc(side) + ' max'));
-      tn.replaceChildren(el('b', 'NO'), el('span', fmtUsdc(pN) + ' / ' + fmtUsdc(side) + ' max'));
+      ty.replaceChildren(el('b', 'YES'), el('span', fmtUsdc(pY))); tn.replaceChildren(el('b', 'NO'), el('span', fmtUsdc(pN)));
+      by.title = 'YES pot ' + fmtUsdc(pY) + ' of ' + fmtUsdc(side) + ' USDC max'; bn.title = 'NO pot ' + fmtUsdc(pN) + ' of ' + fmtUsdc(side) + ' USDC max';
       tt.textContent = tl.text;
       box.hidden = !tl.betting; d.classList.toggle('open', !!tl.betting); by.disabled = bn.disabled = !tl.betting;
       by.setAttribute('aria-pressed', String(!!tl.betting && c.side === 0)); bn.setAttribute('aria-pressed', String(!!tl.betting && c.side === 1));
@@ -314,11 +319,22 @@ if (!ADDR) {
     for (const id of [...CARDS.keys()]) if (!ids.has(id)) { CARDS.get(id).node.remove(); CARDS.delete(id); }
     const empty = o.querySelector('.emptyNote'); if (empty) empty.remove();
     if (!r.open.length) o.append(el('p', 'No open market right now.', 'note emptyNote'));
-    for (const m of r.open) {
-      let c = CARDS.get(m.id);
-      if (!c) { c = marketCard(m); CARDS.set(m.id, c); } else c.row = m;
-      o.append(c.node); c.paint();
+    /* one block per stock (A to Z), its markets Hourly -> Daily -> Weekly, soonest first; the card nodes are reused (an open "Bet by hand" stays open) */
+    const groups = new Map(); for (const m of r.open) { if (!groups.has(m.sym)) groups.set(m.sym, []); groups.get(m.sym).push(m); }
+    const blocks = [];
+    for (const [sym, list] of [...groups].sort((x, y) => x[0].localeCompare(y[0]))) {
+      const g = el('div', null, 'stock'), h = el('h3', sym), p = PRICE.get(list[0].stock);
+      h.append(el('small', p ? 'now $' + p.toFixed(2) : 'price not read')); g.append(h);
+      const rows = el('div', null, 'srows');
+      for (const m of list.sort((a, b) => a.kindIdx - b.kindIdx || a.obsEnd - b.obsEnd)) {
+        let c = CARDS.get(m.id);
+        if (!c) { c = marketCard(m); CARDS.set(m.id, c); } else c.row = m;
+        rows.append(c.node); c.paint();
+      }
+      g.append(rows); blocks.push(g);
     }
+    o.replaceChildren(...blocks);
+    if (!r.open.length) o.append(el('p', 'No open market right now.', 'note emptyNote'));
     capsTable(activeCapColumn(r.open));
     /* 2026-11-24 (Phil): the bets of THIS browser's agent key, or of the connected owner — open ones with when the result comes, settled
      *   ones with their result (text only, from the server's reading of the contract's events) */
@@ -537,7 +553,9 @@ if (!ADDR) {
       if (rc.status !== '0x1') { say('The bet failed on chain (nothing staked).', true, h); return; }
       say('Bet placed: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '.', false, h);
       await refreshMarket(c); await showAgent(); load();
+      return true; /* the auto-bet counts only a bet that landed */
     } catch (e) { fail(e); }
+    return false;
   }
   /* ---- auto-bet (page open): one market at a time, through betFlow (the same checks as a tap), never twice on a market ---- */
   const AUTO_ID = (k) => 'prediction-auto-v1:' + String(k.address).toLowerCase();
@@ -566,9 +584,10 @@ if (!ADDR) {
       const e = estimatePayout({ pot: [BigInt(r.raw.potYes), BigInt(r.raw.potNo)], cap: BigInt(r.raw.cap), side: pick.side, amount: AUTO.stakeUsdc });
       if (!e || !e.ok) { tried.add(id); continue; }
       tried.add(id); autoBusy = true;
-      const n = st.day === day ? (Number(st.n) || 0) + 1 : 1; autoPut(k, { ...st, day, n });
-      paintAuto({ ...st, day, n }, 'betting ' + (pick.side === 0 ? 'YES' : 'NO') + ' on ' + r.sym + ' ' + r.kind);
-      try { c.side = pick.side; c.paint(); await betFlow(c, AUTO.stakeUsdc); } finally { autoBusy = false; }
+      paintAuto(st, 'betting ' + (pick.side === 0 ? 'YES' : 'NO') + ' on ' + r.sym + ' ' + r.kind);
+      try { c.side = pick.side; c.paint();
+        if (await betFlow(c, AUTO.stakeUsdc)) { const s2 = autoGet(k), n = Number(s2.day) === day ? (Number(s2.n) || 0) + 1 : 1; autoPut(k, { ...s2, day, n }); }
+      } finally { autoBusy = false; }
       paintAuto(autoGet(k)); return; /* one bet per tick */
     }
     paintAuto(st, 'no market to bet on right now');

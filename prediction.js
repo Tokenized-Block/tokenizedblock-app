@@ -192,7 +192,7 @@ export function deadBandText(strikeE8, modeIdx) {
 }
 /* 2026-11-24 (Phil: "agents should bet on their own"): the page-open auto-bet. Two styles so markets get BOTH sides
  *   (one rule for everyone = one-sided markets = everyone refunded). Neither style is a proven edge: it is a tournament. */
-export const AUTO = Object.freeze({ stakeUsdc: 100000n /* 0.10 USDC, the contract's minimum */, perDay: 10, minLeftS: 120, everyMs: 60000 });
+export const AUTO = Object.freeze({ stakeUsdc: 100000n /* 0.10 USDC, the contract's minimum */, perDay: 50 /* 2026-11-24 (Phil: "raise the limit"): 50 x 0.10 = 5 USDC, the default "Max per day" the owner signs for the key */, minLeftS: 120, everyMs: 60000 });
 /** the side an auto-betting agent takes on one market, or null (with why) when it sits this one out.
  *  price: the stock's live USD price (number); strikeE8: K; modeIdx: the market's mode (its dead band); style: 'follow' | 'fade'.
  *  follow = bets the price stays on the side of K it is on now; fade = bets it crosses back. Inside the dead band now = skip
