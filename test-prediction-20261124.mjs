@@ -578,12 +578,15 @@ t('page: "Your agent\'s bets" filters by this browser\'s key or the owner, text 
     B(0n, 100000n) === 0 && B(100000n, 0n) === 1 && B(300000n, 500000n) === 0 && B(0n, 0n) === null && B(200000n, 200000n) === null);
   t('balance: still skips inside the refund band and without a price', B(0n, 100000n, 100.1) === null && B(0n, 100000n, NaN) === null); }
 t('page: auto-bet goes through betFlow (same contract checks as a tap), one market per tick, never twice on a market, counted only when it landed',
-  /await betFlow\(c, AUTO\.stakeUsdc\)/.test(ph) && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.includes('if (await betFlow(c, AUTO.stakeUsdc)) { const s2 = autoGet(k)') && ph.includes('return true; /* the auto-bet counts only a bet that landed */') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
+  ph.includes('await betFlow(c, AUTO.stakeUsdc, pick.side)') && !ph.includes('c.side = pick.side') && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.includes('if (await betFlow(c, AUTO.stakeUsdc, pick.side)) { const s2 = autoGet(k)') && ph.includes('return true; /* the auto-bet counts only a bet that landed */') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
 t('page: one-page layout — auto-bet first (before the markets), markets in a tile grid, the hand bet folded, the short question in the tile',
   ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('div', null, 'stock'\)/.test(ph) && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
   && ph.indexOf('id="owner"') < ph.indexOf('id="autoCard"') && ph.indexOf('id="autoCard"') < ph.indexOf('id="myBetsCard"') /* 2026-11-24: ONE agent interface at the top, auto-bet inside it */
   && ph.includes("c = { row, side: null }") && ph.includes("box.hidden = !tl.betting || c.side === null") && !/'summary', 'i'/.test(ph) /* no side pre-picked, no per-tile "i" */
   && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
+t('auto-bet (Grok review): the chain is asked whether this key already staked on the market before a bet; a 12-min lock keeps two tabs apart; released after',
+  ph.includes('read.stakeOf(r.id, k.address)') && ph.indexOf('read.stakeOf(r.id, k.address)') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side)')
+  && ph.includes('Date.now() - Number(lk.at) < 720000') && ph.includes('localStorage.removeItem(LOCK)') && ph.includes("catch (_) { paintAuto(st, 'could not read its stake on this market: skipped'); continue; }"));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

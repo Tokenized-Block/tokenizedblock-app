@@ -531,10 +531,10 @@ if (!ADDR) {
   async function refreshMarket(c) {
     try { const m = decodeMarket(await call(ADDR, read.market(c.row.id)), c.row.id); if (m) { c.row = { ...c.row, potYes: fmtUsdc(m.pot[0]), potNo: fmtUsdc(m.pot[1]), raw: { ...c.row.raw, potYes: m.pot[0].toString(), potNo: m.pot[1].toString() } }; c.paint(); } } catch (_) { /* the next load() repaints it */ }
   }
-  async function betFlow(c, amount) {
+  async function betFlow(c, amount, sideOverride = null) {
     try {
       const info = await showAgent(); if (!info) throw new Error('no agent key');
-      const id = c.row.id, side = c.side;
+      const id = c.row.id, side = sideOverride === null ? c.side : sideOverride; /* the auto-bet passes its side: the card's hand choice stays the user's */
       const blk = await eth('eth_getBlockByNumber', ['latest', false]); const nowS = Number(BigInt(blk.timestamp));
       const m = decodeMarket(await call(ADDR, read.market(id)), id);
       const spent = BigInt(await call(ADDR, read.spentOnDay(info.k.address, Math.floor(nowS / 86400))));
@@ -586,11 +586,21 @@ if (!ADDR) {
       if (pick.side === null) continue;
       const e = estimatePayout({ pot: [BigInt(r.raw.potYes), BigInt(r.raw.potNo)], cap: BigInt(r.raw.cap), side: pick.side, amount: AUTO.stakeUsdc });
       if (!e || !e.ok) { tried.add(id); continue; }
-      tried.add(id); autoBusy = true;
+      tried.add(id);
+      /* Grok review 2026-11-24: the contract ADDS a second bet of the same agent (either side), so the page must not place one. The chain says
+       *   whether this key already staked here (covers a reload before the index caught up), and a lock shared by this browser's tabs (12 min,
+       *   longer than a receipt wait) keeps two open tabs from betting at the same time. */
+      const LOCK = 'prediction-auto-lock:' + String(k.address).toLowerCase();
+      let lk = null; try { lk = JSON.parse(localStorage.getItem(LOCK) || 'null'); } catch (_) { lk = null; }
+      if (lk && Date.now() - Number(lk.at) < 720000) { paintAuto(st, 'another tab of this browser is betting'); return; }
+      try { const sk = await call(ADDR, read.stakeOf(r.id, k.address)); if (BigInt('0x' + sk.slice(2, 66)) + BigInt('0x' + sk.slice(66, 130)) > 0n) continue; }
+      catch (_) { paintAuto(st, 'could not read its stake on this market: skipped'); continue; }
+      try { localStorage.setItem(LOCK, JSON.stringify({ at: Date.now() })); } catch (_) { /* no storage: one tab only */ }
+      autoBusy = true;
       paintAuto(st, 'betting ' + (pick.side === 0 ? 'YES' : 'NO') + ' on ' + r.sym + ' ' + r.kind);
-      try { c.side = pick.side; c.paint();
-        if (await betFlow(c, AUTO.stakeUsdc)) { const s2 = autoGet(k), n = Number(s2.day) === day ? (Number(s2.n) || 0) + 1 : 1; autoPut(k, { ...s2, day, n }); }
-      } finally { autoBusy = false; }
+      try {
+        if (await betFlow(c, AUTO.stakeUsdc, pick.side)) { const s2 = autoGet(k), n = Number(s2.day) === day ? (Number(s2.n) || 0) + 1 : 1; autoPut(k, { ...s2, day, n }); }
+      } finally { autoBusy = false; try { localStorage.removeItem(LOCK); } catch (_) { /* nothing */ } }
       paintAuto(autoGet(k)); return; /* one bet per tick */
     }
     paintAuto(st, 'no market to bet on right now');
