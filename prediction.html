@@ -139,7 +139,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <div class="autoHero" id="autoCard" style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin-top:var(--s3)">
     <h3 style="margin:0;color:var(--fg)">Auto-bet: your agent plays for you</h3>
     <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, 50 bets a day at most (your key's daily cap still applies), and skips a market sitting inside its refund band. No style is a proven edge.</p>
-    <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option></select>
+    <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option><option value="balance">Balance: takes the side nobody is on (faces another agent)</option></select>
       <button id="autoGo" class="prim">Start auto-bet</button></div>
     <p class="note" id="autoState" aria-live="polite">Off.</p>
     </div>
@@ -567,9 +567,9 @@ if (!ADDR) {
   const tried = new Set(); let autoBusy = false;
   function paintAuto(st, msg) {
     $('#autoGo').textContent = st.on ? 'Stop auto-bet' : 'Start auto-bet';
-    if (st.style === 'follow' || st.style === 'fade') $('#autoStyle').value = st.style;
+    if (['follow', 'fade', 'balance'].includes(st.style)) $('#autoStyle').value = st.style;
     const left = autoLeft(st, Math.floor(nowChain() / 86400));
-    $('#autoState').textContent = st.on ? 'On (' + (st.style === 'fade' ? 'Fade' : 'Follow') + ') · ' + left + ' of ' + AUTO.perDay + ' bets left today' + (msg ? ' · ' + msg : '') : 'Off.';
+    $('#autoState').textContent = st.on ? 'On (' + ({ fade: 'Fade', balance: 'Balance' }[st.style] || 'Follow') + ') · ' + left + ' of ' + AUTO.perDay + ' bets left today' + (msg ? ' · ' + msg : '') : 'Off.';
   }
   async function autoTick() {
     const k = keyGet(); if (!k || autoBusy) return;
@@ -582,7 +582,7 @@ if (!ADDR) {
     for (const c of [...CARDS.values()].sort((x, y) => x.row.closesAt - y.row.closesAt)) {
       const r = c.row, id = String(r.id);
       if (mine.has(id) || tried.has(id) || !(r.closesAt - nowS > AUTO.minLeftS)) continue;
-      const pick = autoPick({ price: PRICE.get(r.stock), strikeE8: r.raw.strike, modeIdx: r.modeIdx, style: st.style });
+      const pick = autoPick({ price: PRICE.get(r.stock), strikeE8: r.raw.strike, modeIdx: r.modeIdx, style: st.style, potYes: BigInt(r.raw.potYes), potNo: BigInt(r.raw.potNo) });
       if (pick.side === null) continue;
       const e = estimatePayout({ pot: [BigInt(r.raw.potYes), BigInt(r.raw.potNo)], cap: BigInt(r.raw.cap), side: pick.side, amount: AUTO.stakeUsdc });
       if (!e || !e.ok) { tried.add(id); continue; }

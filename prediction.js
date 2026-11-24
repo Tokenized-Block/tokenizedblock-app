@@ -197,12 +197,15 @@ export const AUTO = Object.freeze({ stakeUsdc: 100000n /* 0.10 USDC, the contrac
  *  price: the stock's live USD price (number); strikeE8: K; modeIdx: the market's mode (its dead band); style: 'follow' | 'fade'.
  *  follow = bets the price stays on the side of K it is on now; fade = bets it crosses back. Inside the dead band now = skip
  *  (the likely outcome is a refund, the bet would only lock the stake). */
-export function autoPick({ price, strikeE8, modeIdx, style }) {
-  if (style !== 'follow' && style !== 'fade') return { side: null, why: 'no style' };
+export function autoPick({ price, strikeE8, modeIdx, style, potYes = 0n, potNo = 0n }) {
+  if (style !== 'follow' && style !== 'fade' && style !== 'balance') return { side: null, why: 'no style' };
   const p = Number(price), k = Number(BigInt(strikeE8)) / 1e8;
   if (!(Number.isFinite(p) && p > 0 && k > 0)) return { side: null, why: 'price not read' };
   const bps = Number(DEAD_BAND_BPS[modeIdx] ?? DEAD_BAND_BPS[1]);
   if (Math.abs(p - k) * 10000 < bps * k) return { side: null, why: 'inside the refund band' };
+  /* 2026-11-24 (Phil: "agents in pairs, one against the other"): balance = take the side with the SMALLER pot, so a lone bet gets
+   *   an opponent; equal pots (nobody yet) = wait: a balance agent never opens a market alone */
+  if (style === 'balance') { const y = BigInt(potYes), n = BigInt(potNo); return y === n ? { side: null, why: 'nobody to face yet' } : { side: y < n ? 0 : 1, why: null }; }
   const above = p > k;
   return { side: style === 'follow' ? (above ? 0 : 1) : (above ? 1 : 0), why: null };
 }
