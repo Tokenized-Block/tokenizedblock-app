@@ -174,7 +174,9 @@ th.now::after{content:" \00b7  now";font-size:10px}
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
         <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button><button id="withdraw">Withdraw to my wallet</button></div>
         <details class="adv"><summary>Advanced</summary>
-          <p class="note">To change the caps, set them in step 3 and admit the key again: the game updates them.</p>
+          <p class="note">Change this agent's caps: the game refuses any bet above them. Your wallet signs; nothing is moved.</p>
+          <div class="row2"><div><label for="capBet">Max per bet (USDC)</label><input id="capBet" inputmode="decimal"></div>
+            <div><label for="capDay">Max per day (USDC)</label><input id="capDay" inputmode="decimal"></div></div>
           <div class="row"><button id="recaps">Update the caps (you sign)</button></div>
           <div class="redbox">Anyone who has this key can take what it holds. Export it only into a wallet you control, never paste it anywhere else.</div>
           <div class="row"><button id="exportKey" class="stop">Export the agent key</button></div>
@@ -474,6 +476,7 @@ if (!ADDR) {
     const g = bal ? gasLeft({ eth: bal.eth, baseFee: bal.baseFeePerGas }) : null;
     $('#stGas').textContent = g ? 'about ' + g.actions + ' actions' : (k ? 'not read' : '–');
     $('#stBet').textContent = mine ? usd(ag.perBet) : '–'; $('#stDay').textContent = mine ? usd(ag.perDay) : '–';
+    if (mine && document.activeElement !== $('#capBet') && document.activeElement !== $('#capDay')) { $('#capBet').value = usd(ag.perBet); $('#capDay').value = usd(ag.perDay); }
     $('#stop').disabled = !mine || ag.stopped; $('#resume').disabled = !mine || !ag.stopped; $('#claim').disabled = !k; $('#withdraw').disabled = !mine;
     $('#exportKey').disabled = !k; $('#recaps').disabled = !mine;
     for (const c of CARDS.values()) c.paint();
@@ -526,7 +529,10 @@ if (!ADDR) {
       await showAgent();
     } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
   }
-  $('#offer').onclick = admit; $('#recaps').onclick = admit;
+  $('#offer').onclick = admit;
+  /* 2026-11-24 (Phil: "update the caps only changes the bet from 0.1 to 1"): step 3 is hidden once admitted, so its unseen defaults were sent.
+   *   The caps now have their own two fields here, filled from the chain; they are copied into step 3's fields, then the same admit() call. */
+  $('#recaps').onclick = () => { $('#perBet').value = $('#capBet').value; $('#perDay').value = $('#capDay').value; return admit(); };
   /* 2026-11-24 (Phil: "I cannot add funds to it, step 2 is blocked"): the owner's wallet funds its own agent key — ETH for gas, then the
    *   USDC to stake; each one a transaction the owner signs; USDC = the deploy record's address, never typed */
   $('#fund').onclick = async () => {
