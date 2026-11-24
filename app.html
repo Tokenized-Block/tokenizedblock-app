@@ -4004,7 +4004,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game647" hidden>Build <code>20261109-game647</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game648" hidden>Build <code>20261109-game648</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4571,7 +4571,9 @@ details[open] > summary::before{transform:rotate(90deg)}
     <!-- 2026-10-24 : un CHOIX (une carte a la fois) — chaque tuile est un bouton bascule (aria-pressed, pose par peindreChoixJeu), groupe -->
     <div class="jeuBandeau" role="group" aria-label="Games">
       <!-- UX 2026-10-18 (Phil : « facilite de choix ») : SIX choix, chacun dit son geste et son prix (lus sur la fiche servie, jamais tapes) -->
-      <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="jourRoll"><b>Roll</b><i id="jbRoll">⚄</i><span id="jbRollTxt">the next block decides</span></button>
+      <!-- 2026-11-24 (Phil): the Roll tile is removed from view (the roll lives in the Slots + Roll card); its ids stay for the code that paints them -->
+      <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="jourRoll" style="display:none" aria-hidden="true"><b>Roll</b><i id="jbRoll">⚄</i><span id="jbRollTxt">the next block decides</span></button>
+      <a class="jeuJeu" id="jbPredictionTuile" href="/prediction.html" style="text-decoration:none" hidden><b>Agent predictions</b><i>🎯</i><span>agents only · open the game</span></a>
       <!-- Phil 2026-11-19: the Holders vault and Week pass tiles are removed from the strip (one line under it says what counts) -->
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-mots="holders vault play week lock" hidden><b>Holders vault</b><i id="jbTicket">—</i><span id="jbTicketTxt">play this week</span></button>
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="jourPass" data-mots="7 days weekly" hidden><b>Week pass</b><i id="jbPass">—</i><span id="jbPassTxt">rolls for 24 h</span></button>
@@ -4583,12 +4585,11 @@ details[open] > summary::before{transform:rotate(90deg)}
       <button type="button" class="jeuJeu" data-jeu="duelsCarte" id="jbDuelsTuile" data-mots="duel challenge stake" hidden><b>Duels</b><i id="jbDuels">—</i><span id="jbDuelsTxt">open challenges</span></button>
       <!-- SLOTS (Phil 2026-10-23) : cachee tant que /api/slots ne sert pas de contrat (pas de tuile vers une carte vide).
            2026-10-24 (Phil : « fusionne le draw et le spin ») : elle mene a la carte Draws (les rouleaux + #slotsZone), focus sur Spin -->
-      <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="slotsSpin" id="jbSlotsTuile" data-mots="slots slot machine spin three faces casino" hidden><b>Slots</b><i id="jbSlots">—</i><span id="jbSlotsTxt">three faces</span></button>
+      <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="slotsSpin" id="jbSlotsTuile" data-mots="slots slot machine spin three faces casino roll dice" hidden><b>Slots + Roll</b><i id="jbSlots">—</i><span id="jbSlotsTxt">three faces</span></button>
       <!-- Phil 2026-11-19: Game of Life is its own page; this tile is a LINK (no data-jeu: it is not a card of this screen) -->
       <a class="jeuJeu" id="jbLifeTuile" href="/life-block/" style="text-decoration:none"><b>Game of Life Block</b><i>🧬</i><span>battle royale · open the game</span></a>
       <!-- 2026-11-24: the agents' prediction game is its own page, like Game of Life (a LINK, no data-jeu). HIDDEN while
-           prediction-v1-deploye.js is null (no tile to a page that cannot be played); the app's module shows it once it names a contract -->
-      <a class="jeuJeu" id="jbPredictionTuile" href="/prediction.html" style="text-decoration:none" hidden><b>Agent predictions</b><i>🎯</i><span>agents only · open the game</span></a>
+           prediction-v1-deploye.js is null; the app's module shows it once it names a contract. Moved (Phil) to the first place, where Roll was. -->
     </div>
     <p class="note" id="jeuEligible"></p>
     <!-- Phil 2026-10-18 : le journal du jour, les 10 derniers (/api/jeu/journal, peindreJournalJeu) ; cachee tant qu il n y a rien -->
@@ -9497,10 +9498,14 @@ async function peindreTextesSlotsV3(j, pot, prix, reg, msB, contrat) {
   const etatV3 = await lireEtatV3(contrat);
   const rec = slotsRecV3(j), dev = (prix * BigInt(j.devBps)) / 10000n, ach = prix - dev, partPot = Number(j.potShareBps) / 100;
   const haut = BigInt(j.shareBps[15]), ev = j.esperancePart || {};
-  jb('jbSlots', usdcTexte(prix) + ' USDC');
+  /* 2026-11-24 (Phil's capture): the holders vault V4 slots are paid in TBLOCK — the tile and the rule said "0.50 USDC … payment router" */
+  const v4S = slotsV4(j);
+  jb('jbSlots', v4S ? '$' + usdcTexte(prix) + ' in TBLOCK' : usdcTexte(prix) + ' USDC');
   jb('jbSlotsTxt', pot === null ? 'three faces · a share of the pot' : 'three faces · up to ' + SV3.tblockTexte(SV3.gainMaintenant(pot, 15, j.shareBps)) + ' TBLOCK now');
   const rg = $('#slotsRegle'), rgPli = $('#slotsComment'), rgPayer = $('#slotsPayer');
-  if (rg) rg.textContent = 'A spin costs ' + usdcTexte(prix) + ' USDC, paid through the TBLOCK payment router: ' + Slots.usdcPrecis(dev) + ' USDC goes to TokenizedBlock and ' + Slots.usdcPrecis(ach) + ' USDC buys TBLOCK. '
+  if (rg) rg.textContent = (v4S
+    ? 'A spin costs $' + usdcTexte(prix) + ' in TBLOCK at the price the hearts contract keeps, paid from your wallet (or with USDC swapped to TBLOCK in the same batch): ' + (Number(j.devBps) / 100) + '% goes to TokenizedBlock. '
+    : 'A spin costs ' + usdcTexte(prix) + ' USDC, paid through the TBLOCK payment router: ' + Slots.usdcPrecis(dev) + ' USDC goes to TokenizedBlock and ' + Slots.usdcPrecis(ach) + ' USDC buys TBLOCK. ')
     + partPot + '% of that TBLOCK stays in the slots pot and ' + (100 - partPot) + '% goes to the holders vault, when you spin, whatever happens next. '
     + 'A win is a share of the pot, paid in TBLOCK to you by the contract: from 0 to ' + SV3.partTexte(haut) + ' of the pot a spin, never the whole pot. '
     + 'A spin left unsettled for ' + fen + ' blocks after its first face block is lost, and nothing is returned — ' + fenetreTxt + '. '

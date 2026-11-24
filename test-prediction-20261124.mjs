@@ -387,7 +387,10 @@ console.log('(F) market opener');
   /* navigation */
   const app = lire('app.html');
   t('app navigation: an "Agent predictions" tile linking /prediction.html, in the game strip like Game of Life, HIDDEN in the markup; shown only when the deployed record names a Base contract',
-    /<a class="jeuJeu" id="jbPredictionTuile" href="\/prediction\.html"[^>]* hidden><b>Agent predictions<\/b>/.test(app) && app.indexOf('id="jbPredictionTuile"') > app.indexOf('id="jbLifeTuile"')
+    /<a class="jeuJeu" id="jbPredictionTuile" href="\/prediction\.html"[^>]* hidden><b>Agent predictions<\/b>/.test(app)
+    /* 2026-11-24 (Phil): the tile takes the FIRST place of the strip, where the Roll tile was (now display:none) */
+    && app.indexOf('id="jbPredictionTuile"') < app.indexOf('id="jbLifeTuile"') && app.indexOf('id="jbPredictionTuile"') > app.indexOf('data-focus="jourRoll"')
+    && (app.match(/id="jbPredictionTuile"/g) || []).length === 1
     && /import \{ PREDICTION_V1_DEPLOYE \} from '\.\/prediction-v1-deploye\.js';/.test(app) && /PREDICTION_V1_DEPLOYE\.chain === 8453 && \/\^0x\[0-9a-f\]\{40\}\$\/\.test\(String\(PREDICTION_V1_DEPLOYE\.address\)\)\) t\.hidden = false;/.test(app));
 }
 

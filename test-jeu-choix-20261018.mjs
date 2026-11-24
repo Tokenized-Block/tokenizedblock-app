@@ -13,7 +13,7 @@ const band = app.slice(b0, b1);
 const tuiles = [...band.matchAll(/<button[^>]*data-jeu="([^"]+)"[^>]*><b>([^<]+)<\/b>/g)].map((m) => [m[1], m[2]]);
 /* 2026-10-18 : + Duels, 7e tuile, CACHEE tant que /api/duels ne sert pas de contrat */
 /* 2026-10-23 : + Slots, 8e tuile, CACHEE tant que /api/slots ne sert pas de contrat (data-slots="1" -> 4 colonnes, 2 sur telephone) */
-vu(JSON.stringify(tuiles.map((t) => t[1])) === JSON.stringify(['Roll', 'Holders vault' /* 2026-11-19 (Phil): was "Ticket" */, 'Week pass', 'Its brain', 'Skins', 'Missions', 'Duels', 'Slots']), 'huit choix dans l ordre (lus : ' + tuiles.map((t) => t[1]).join(', ') + ')');
+vu(JSON.stringify(tuiles.map((t) => t[1])) === JSON.stringify(['Roll', 'Holders vault' /* 2026-11-19 (Phil): was "Ticket" */, 'Week pass', 'Its brain', 'Skins', 'Missions', 'Duels', 'Slots + Roll' /* 2026-11-24 (Phil): the roll lives in the Slots + Roll card; the Roll tile stays in the markup, display:none */]), 'huit choix dans l ordre (lus : ' + tuiles.map((t) => t[1]).join(', ') + ')');
 /* 2026-10-24 (UN JEU A LA FOIS) : « 2 colonnes sur telephone » est remplace par UNE rangee qui defile de cote (<= 600 px) — ce banc
  *   affirmait l ancienne grille ; il affirme la rangee (le selecteur [data-slots="1"] repete dans le media, sinon 4 colonnes a 375 px) */
 /* 2026-10-24 (Phil : « fusionne le draw et le spin ») : la tuile Slots mene a la carte Draws (data-jeu="tirCarte", focus Spin) — ce banc
