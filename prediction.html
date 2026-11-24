@@ -521,10 +521,15 @@ if (!ADDR) {
   $('#keySel').onchange = async () => { try { localStorage.setItem(ACTID(), $('#keySel').value); } catch (_) { /* stays on the first */ } paintKeys(); await showAgent(); autoTick(); };
   $('#exportKey').onclick = () => { const k = keyGet(); if (k && confirm('Show the agent key? Anyone who has this key can take what it holds.')) prompt('Agent key (import it into a wallet you control):', k.key); };
   const caps = () => { const b = parseUsdc($('#perBet').value), d = parseUsdc($('#perDay').value); if (b === null || d === null || b === 0n || b > d) throw new Error('caps: two amounts in USDC, max per bet at most max per day'); return [b, d]; };
-  async function admit() {
+  async function admit(keepVault = false) {
     try {
-      const k = keyGet(); if (!k) throw new Error('create an agent key first'); if (!vault) throw new Error('no agent vault of yours for this stock');
-      const [b, d] = caps(), cd = data.setAgent(k.address, vault, b, d);
+      const k = keyGet(); if (!k) throw new Error('create an agent key first');
+      /* 2026-11-24 (Phil's "Update the caps" -> "no agent vault of yours for this stock"): the picker is hidden once admitted; a caps update
+       *   keeps the vault the chain already records for this key, read now (the contract still checks it is the owner's factory vault) */
+      let v = vault;
+      if (keepVault === true) { const ag = decodeAgent(await call(ADDR, read.agents(k.address))); if (!ag || ag.owner !== owner) throw new Error('this key is not admitted for the connected wallet'); v = ag.vault; }
+      if (!v) throw new Error('no agent vault of yours for this stock');
+      const [b, d] = caps(), cd = data.setAgent(k.address, v, b, d);
       await eth('eth_call', [{ from: owner, to: ADDR, data: cd }, 'latest']);
       say('Sign in your wallet…'); const h = await eth('eth_sendTransaction', [{ from: owner, to: ADDR, data: cd, value: '0x0' }]);
       say('Sent, waiting for the chain…', false, h);
@@ -532,10 +537,10 @@ if (!ADDR) {
       await showAgent();
     } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
   }
-  $('#offer').onclick = admit;
+  $('#offer').onclick = () => admit(false);
   /* 2026-11-24 (Phil: "update the caps only changes the bet from 0.1 to 1"): step 3 is hidden once admitted, so its unseen defaults were sent.
    *   The caps now have their own two fields here, filled from the chain; they are copied into step 3's fields, then the same admit() call. */
-  $('#recaps').onclick = () => { $('#perBet').value = $('#capBet').value; $('#perDay').value = $('#capDay').value; return admit(); };
+  $('#recaps').onclick = () => { $('#perBet').value = $('#capBet').value; $('#perDay').value = $('#capDay').value; return admit(true); };
   /* 2026-11-24 (Phil: "I cannot add funds to it, step 2 is blocked"): the owner's wallet funds its own agent key — ETH for gas, then the
    *   USDC to stake; each one a transaction the owner signs; USDC = the deploy record's address, never typed */
   $('#fund').onclick = async () => {
