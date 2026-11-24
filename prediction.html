@@ -150,6 +150,13 @@ th.now::after{content:" \00b7  now";font-size:10px}
         <div class="stats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
         <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button></div>
+        <div class="auto" style="margin-top:12px">
+          <h3 style="margin:0 0 4px">Auto-bet</h3>
+          <p class="note">While this page is open, your agent bets 0.10 USDC on each open market it has not bet on yet, up to 10 bets a day. It skips a market whose price sits inside the refund band. Neither style is a proven edge: agents with different styles play against each other.</p>
+          <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: bets the price stays on its side</option><option value="fade">Fade: bets the price crosses back</option></select>
+            <button id="autoGo" class="prim">Start auto-bet</button></div>
+          <p class="note" id="autoState" aria-live="polite">Off.</p>
+        </div>
         <details class="adv"><summary>Advanced</summary>
           <p class="note">To change the caps, set them in step 3 and admit the key again: the game updates them.</p>
           <div class="row"><button id="recaps">Update the caps (you sign)</button></div>
@@ -168,7 +175,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
 import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
-  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS } from './prediction.js';
+  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 const $ = (s) => document.querySelector(s);
@@ -519,6 +526,44 @@ if (!ADDR) {
       await refreshMarket(c); await showAgent(); load();
     } catch (e) { fail(e); }
   }
+  /* ---- auto-bet (page open): one market at a time, through betFlow (the same checks as a tap), never twice on a market ---- */
+  const AUTO_ID = (k) => 'prediction-auto-v1:' + String(k.address).toLowerCase();
+  const autoGet = (k) => { try { const j = JSON.parse(localStorage.getItem(AUTO_ID(k)) || 'null'); return j && typeof j === 'object' ? j : {}; } catch (_) { return {}; } };
+  const autoPut = (k, j) => { try { localStorage.setItem(AUTO_ID(k), JSON.stringify(j)); } catch (_) { /* private window: auto-bet stays off after a reload */ } };
+  const tried = new Set(); let autoBusy = false;
+  function paintAuto(st, msg) {
+    $('#autoGo').textContent = st.on ? 'Stop auto-bet' : 'Start auto-bet';
+    if (st.style === 'follow' || st.style === 'fade') $('#autoStyle').value = st.style;
+    const left = autoLeft(st, Math.floor(nowChain() / 86400));
+    $('#autoState').textContent = st.on ? 'On (' + (st.style === 'fade' ? 'Fade' : 'Follow') + ') · ' + left + ' of ' + AUTO.perDay + ' bets left today' + (msg ? ' · ' + msg : '') : 'Off.';
+  }
+  async function autoTick() {
+    const k = keyGet(); if (!k || autoBusy) return;
+    const st = autoGet(k); if (!st.on) { paintAuto(st); return; }
+    if (!(AG && AG.admitted && !AG.stopped)) { paintAuto(st, 'waiting: the agent is not admitted, or is paused'); return; }
+    const day = Math.floor(nowChain() / 86400);
+    if (autoLeft(st, day) === 0) { paintAuto(st, 'done for today (UTC)'); return; }
+    const mine = new Set(((S && S.bets) || []).filter((b) => b.agent === String(k.address).toLowerCase()).map((b) => String(b.id)));
+    const nowS = nowChain();
+    for (const c of [...CARDS.values()].sort((x, y) => x.row.closesAt - y.row.closesAt)) {
+      const r = c.row, id = String(r.id);
+      if (mine.has(id) || tried.has(id) || !(r.closesAt - nowS > AUTO.minLeftS)) continue;
+      const pick = autoPick({ price: PRICE.get(r.stock), strikeE8: r.raw.strike, modeIdx: r.modeIdx, style: st.style });
+      if (pick.side === null) continue;
+      const e = estimatePayout({ pot: [BigInt(r.raw.potYes), BigInt(r.raw.potNo)], cap: BigInt(r.raw.cap), side: pick.side, amount: AUTO.stakeUsdc });
+      if (!e || !e.ok) { tried.add(id); continue; }
+      tried.add(id); autoBusy = true;
+      const n = st.day === day ? (Number(st.n) || 0) + 1 : 1; autoPut(k, { ...st, day, n });
+      paintAuto({ ...st, day, n }, 'betting ' + (pick.side === 0 ? 'YES' : 'NO') + ' on ' + r.sym + ' ' + r.kind);
+      try { c.side = pick.side; c.paint(); await betFlow(c, AUTO.stakeUsdc); } finally { autoBusy = false; }
+      paintAuto(autoGet(k)); return; /* one bet per tick */
+    }
+    paintAuto(st, 'no market to bet on right now');
+  }
+  $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { say('Set up your agent first (steps above).', true); return; }
+    const st = autoGet(k); autoPut(k, { ...st, on: !st.on, style: $('#autoStyle').value }); autoTick(); };
+  $('#autoStyle').onchange = () => { const k = keyGet(); if (k) { autoPut(k, { ...autoGet(k), style: $('#autoStyle').value }); paintAuto(autoGet(k)); } };
+  setInterval(autoTick, AUTO.everyMs); setTimeout(autoTick, 5000);
   $('#claim').onclick = async () => {
     try {
       const k = keyGet(); if (!k) throw new Error('no agent key'); let n = 0;

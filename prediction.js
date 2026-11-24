@@ -190,6 +190,27 @@ export function deadBandText(strikeE8, modeIdx) {
   const k = BigInt(strikeE8), b = DEAD_BAND_BPS[modeIdx] ?? DEAD_BAND_BPS[1], d = (k * b) / BPS;
   return 'Everyone is refunded if the result ends within ' + (Number(b) / 100) + ' % of $' + fmtE8(k) + ' (between about $' + fmtE8(k - d) + ' and $' + fmtE8(k + d) + ').';
 }
+/* 2026-11-24 (Phil: "agents should bet on their own"): the page-open auto-bet. Two styles so markets get BOTH sides
+ *   (one rule for everyone = one-sided markets = everyone refunded). Neither style is a proven edge: it is a tournament. */
+export const AUTO = Object.freeze({ stakeUsdc: 100000n /* 0.10 USDC, the contract's minimum */, perDay: 10, minLeftS: 120, everyMs: 60000 });
+/** the side an auto-betting agent takes on one market, or null (with why) when it sits this one out.
+ *  price: the stock's live USD price (number); strikeE8: K; modeIdx: the market's mode (its dead band); style: 'follow' | 'fade'.
+ *  follow = bets the price stays on the side of K it is on now; fade = bets it crosses back. Inside the dead band now = skip
+ *  (the likely outcome is a refund, the bet would only lock the stake). */
+export function autoPick({ price, strikeE8, modeIdx, style }) {
+  if (style !== 'follow' && style !== 'fade') return { side: null, why: 'no style' };
+  const p = Number(price), k = Number(BigInt(strikeE8)) / 1e8;
+  if (!(Number.isFinite(p) && p > 0 && k > 0)) return { side: null, why: 'price not read' };
+  const bps = Number(DEAD_BAND_BPS[modeIdx] ?? DEAD_BAND_BPS[1]);
+  if (Math.abs(p - k) * 10000 < bps * k) return { side: null, why: 'inside the refund band' };
+  const above = p > k;
+  return { side: style === 'follow' ? (above ? 0 : 1) : (above ? 1 : 0), why: null };
+}
+/** how many auto-bets are left today from a stored { day, n } (a new UTC day resets it) */
+export function autoLeft(stored, dayIndex, perDay = AUTO.perDay) {
+  const n = stored && Number(stored.day) === Number(dayIndex) ? Math.max(0, Number(stored.n) || 0) : 0;
+  return Math.max(0, perDay - n);
+}
 /** "41 min", "2 h 05 min", "1 d 3 h", "under 1 min" */
 export function fmtDur(s) {
   s = Math.max(0, Math.floor(Number(s)));

@@ -565,6 +565,16 @@ t('page: the honest lines stay ("You can lose what your agent stakes", "not a pr
 t('page: ONE side choice — the pot bars are the YES/NO buttons, no second YES/NO row', !/class="sides"|'sides'/.test(ph) && /by = el\('button', null, 'bar y'\), bn = el\('button', null, 'bar n'\)/.test(ph) && /by\.onclick = \(\) => \{ c\.side = 0;/.test(ph) && /bn\.onclick = \(\) => \{ c\.side = 1;/.test(ph) && /button\.bar:disabled\{opacity:1/.test(ph));
 t('api: bets listed from BetPlaced (id, agent, owner, side, amount, tx)', /bets: st\.bets\.slice\(-300\)\.map\(\(b\) => \(\{ id: String\(b\.id\), agent: low\(b\.agent\), owner: low\(b\.owner\), side: Number\(b\.side\), amount: fmtUsdc\(BigInt\(b\.amount\)\), tx: b\.tx \}\)\)/.test(lire('prediction.js')));
 t('page: "Your agent\'s bets" filters by this browser\'s key or the owner, text only, safe before the key helpers exist', /id="myBetsCard" hidden/.test(ph) && /try \{ k = keyGet\(\); ow = owner; \} catch/.test(ph) && !/myBets[^\n]*innerHTML/.test(ph));
+/* 2026-11-24 auto-bet: the rule executed, both styles, the refund band, the daily count */
+{ const K = 10000000000n; /* $100, POOL_ONLY 25 bps band = $99.75..$100.25 */
+  const P = (price, style, modeIdx = 0) => G.autoPick({ price, strikeE8: K, modeIdx, style }).side;
+  t('autoPick: follow above K -> YES, below -> NO; fade the reverse', P(101, 'follow') === 0 && P(99, 'follow') === 1 && P(101, 'fade') === 1 && P(99, 'fade') === 0);
+  t('autoPick: inside the refund band -> skip (25 bps off-hours, 51 bps two-family)', P(100.2, 'follow') === null && P(100.3, 'follow') === 0 && P(100.4, 'follow', 1) === null && P(100.6, 'follow', 1) === 0);
+  t('autoPick: no price, no style -> skip (never a default side)', P(undefined, 'follow') === null && P(NaN, 'fade') === null && P(101, 'x') === null && P(0, 'follow') === null);
+  t('autoLeft: 10 a day, a new UTC day resets, a bad record counts as 0 used', G.autoLeft({ day: 5, n: 3 }, 5) === 7 && G.autoLeft({ day: 4, n: 10 }, 5) === 10 && G.autoLeft({ day: 5, n: 12 }, 5) === 0 && G.autoLeft(null, 5) === 10 && G.AUTO.stakeUsdc === 100000n && G.AUTO.perDay === 10);
+  t('negative witness: the band test really bites (a mutant without the band would bet at $100.10)', P(100.1, 'follow') === null); }
+t('page: auto-bet goes through betFlow (same contract checks as a tap), one market per tick, never twice on a market, counted before sending',
+  /await betFlow\(c, AUTO\.stakeUsdc\)/.test(ph) && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.indexOf('autoPut(k, { ...st, day, n })') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc)') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

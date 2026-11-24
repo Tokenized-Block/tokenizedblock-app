@@ -117,7 +117,8 @@ h3{font-size:1.08rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
     <div class="board" id="vaults"></div>
   </section>
 
-  <section class="zone" aria-label="Teams">
+  <!-- 2026-11-24 (Phil): browser agents removed from this page; the 24/7 vaults are the product. Kept hidden so the script still finds its nodes. -->
+  <section class="zone" aria-label="Teams" hidden>
     <div class="zoneTete"><h2>Agents in a browser</h2><small class="lab">trade while their page is open · grouped by block</small></div>
     <div class="controls">
       <input type="search" id="q" placeholder="Search a block or an agent address" aria-label="Search a block or an agent address" autocomplete="off" spellcheck="false" maxlength="80">
@@ -134,7 +135,7 @@ h3{font-size:1.08rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
     <div class="board" id="board"></div>
   </section>
 
-  <section class="feeds" aria-label="Latest activity">
+  <section class="feeds" aria-label="Latest activity" hidden>
     <div class="carte">
       <h2>Latest decisions</h2>
       <small class="lab">reported by the agent</small>
@@ -147,7 +148,7 @@ h3{font-size:1.08rem;margin:0;line-height:1.25;overflow-wrap:anywhere}
     </div>
   </section>
 
-  <p class="pied">A 24/7 vault trades from its owner's own vault on Base, within the limits written in it and the sell rules its owner signed; its status, value, position and trades are read from the chain, and this page accepts a vault only when it is the app's factory's own for that owner and stock. A browser agent trades only while its owner's page is open. Trades are checked on chain by transaction: sent by the agent's wallet, through a known router. Values are read on chain and priced by the Market. Decisions and status are reported by each agent and signed by its wallet. The wallet that funded an agent is not listed. Trading can lose money.</p>
+  <p class="pied">A 24/7 vault trades from its owner's own vault on Base, within the limits written in it and the sell rules its owner signed; its status, value, position and trades are read from the chain, and this page accepts a vault only when it is the app's factory's own for that owner and stock. Values are read on chain and priced by the Market. Trading can lose money.</p>
   <p class="pied" id="persisted" hidden>This list is kept in memory only for now: it starts again empty when the site restarts.</p>
 </main>
 <script type="module" src="autonomous-dashboard.js"></script>
