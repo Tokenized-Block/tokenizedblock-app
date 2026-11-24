@@ -65,9 +65,13 @@ details>summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:var(--
 .info>summary::-webkit-details-marker{display:none}
 .info[open]{flex:1 1 100%}.info p{margin:6px 0 0;font-size:13px;color:var(--fg)}
 .betbox{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
-.sides{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
-.sides button[aria-pressed="true"].sy{background:rgb(74 222 128 / .18);border-color:var(--yes);color:var(--yes)}
-.sides button[aria-pressed="true"].sn{background:rgb(252 165 165 / .18);border-color:var(--no);color:var(--no)}
+/* 2026-11-24 (Phil: "YES/NO shown twice"): the pot bars ARE the side choice while betting is open */
+button.bar{width:100%;margin:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:default}
+button.bar:disabled{opacity:1;cursor:default}
+.m.open button.bar{cursor:pointer}
+.m.open button.bar[aria-pressed="true"].y{border-color:var(--yes);box-shadow:0 0 0 1px var(--yes)}
+.m.open button.bar[aria-pressed="true"].n{border-color:var(--no);box-shadow:0 0 0 1px var(--no)}
+.m.open .bars::after{content:'Tap YES or NO to pick a side';display:block;font-size:12px;opacity:.7;margin-top:2px}
 .est{font-size:13px;margin:var(--s2) 0 0}
 .betgo{width:100%;margin-top:var(--s2)}
 /* setup steps */
@@ -112,6 +116,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <div class="card honest"><p id="honest" style="margin:0"></p></div>
 <div class="card" id="status"><p class="note" style="margin:0">Reading the game…</p></div>
 <div id="live" hidden>
+  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
   <div class="card"><h2>Open markets</h2><div id="open"></div></div>
   <div class="card" id="owner">
     <h2>Your agent</h2>
@@ -230,7 +235,7 @@ if (!ADDR) {
     const d = el('div', null, 'm'), c = { row, side: 0 };
     d.append(el('div', row.sym + ' · ' + row.kind, 'tag'));
     const q = el('p', '', 'q'), px = el('p', '', 'px');
-    const bars = el('div', null, 'bars'), by = el('div', null, 'bar y'), bn = el('div', null, 'bar n');
+    const bars = el('div', null, 'bars'), by = el('button', null, 'bar y'), bn = el('button', null, 'bar n');
     const fy = el('i'), fn = el('i'), ty = el('span'), tn = el('span'); by.append(fy, ty); bn.append(fn, tn); bars.append(by, bn);
     const time = el('div', null, 'time'), tt = el('span'), info = el('details', null, 'info'), sum = el('summary', 'i');
     sum.setAttribute('aria-label', 'How the result is decided');
@@ -238,11 +243,10 @@ if (!ADDR) {
     time.append(tt, info);
     d.append(q, px, bars, time);
     /* the bet box (only while betting is open) */
-    const box = el('div', null, 'betbox'), sides = el('div', null, 'sides'), sy = el('button', 'YES', 'sy'), sn = el('button', 'NO', 'sn');
-    sides.append(sy, sn);
+    const box = el('div', null, 'betbox');
     const lab = el('label', 'Stake (USDC)'), amt = el('input'); amt.inputMode = 'decimal'; amt.value = '0.10'; amt.id = 'amt' + row.id; lab.htmlFor = amt.id;
     const est = el('p', '', 'est'), go = el('button', '', 'prim betgo');
-    box.append(sides, lab, amt, est, go);
+    box.append(lab, amt, est, go);
     d.append(box);
     const due = el('button', '', 'mini'); due.hidden = true; d.append(due);
     c.paint = () => {
@@ -256,8 +260,8 @@ if (!ADDR) {
       ty.replaceChildren(el('b', 'YES'), el('span', fmtUsdc(pY) + ' / ' + fmtUsdc(side) + ' max'));
       tn.replaceChildren(el('b', 'NO'), el('span', fmtUsdc(pN) + ' / ' + fmtUsdc(side) + ' max'));
       tt.textContent = tl.text;
-      box.hidden = !tl.betting;
-      sy.setAttribute('aria-pressed', String(c.side === 0)); sn.setAttribute('aria-pressed', String(c.side === 1));
+      box.hidden = !tl.betting; d.classList.toggle('open', !!tl.betting); by.disabled = bn.disabled = !tl.betting;
+      by.setAttribute('aria-pressed', String(!!tl.betting && c.side === 0)); bn.setAttribute('aria-pressed', String(!!tl.betting && c.side === 1));
       const a = parseUsdc(amt.value);
       const e = a === null ? null : estimatePayout({ pot: [pY, pN], cap, side: c.side, amount: a });
       sayIn(est, a === null ? 'Enter an amount in USDC (at least 0.10).' : payoutText(e, c.side, a) + ' Pots can still change until bets close.', !!(e && !e.ok));
@@ -269,7 +273,7 @@ if (!ADDR) {
       due.hidden = !dueA; due.textContent = dueA === 'settle' ? 'Settle it (any wallet)' : 'Refund it (any wallet)';
       due.onclick = () => settleFromWallet(r.id, dueA);
     };
-    sy.onclick = () => { c.side = 0; c.paint(); }; sn.onclick = () => { c.side = 1; c.paint(); };
+    by.onclick = () => { c.side = 0; c.paint(); }; bn.onclick = () => { c.side = 1; c.paint(); };
     amt.oninput = () => c.paint();
     go.onclick = () => betFlow(c, parseUsdc(amt.value));
     c.node = d;
@@ -296,6 +300,20 @@ if (!ADDR) {
       o.append(c.node); c.paint();
     }
     capsTable(activeCapColumn(r.open));
+    /* 2026-11-24 (Phil): the bets of THIS browser's agent key, or of the connected owner — open ones with when the result comes, settled
+     *   ones with their result (text only, from the server's reading of the contract's events) */
+    { let k = null, ow = null; try { k = keyGet(); ow = owner; } catch { /* the first paint runs before the key helpers exist; later paints have them */ }
+      const mine = (r.bets || []).filter((x) => (k && x.agent === String(k.address).toLowerCase()) || (ow && x.owner === String(ow).toLowerCase()));
+      const box = $('#myBets'); box.replaceChildren(); $('#myBetsCard').hidden = !mine.length;
+      for (const x of mine.slice().reverse()) {
+        const o = (r.open || []).find((m) => String(m.id) === x.id), h = (r.history || []).find((m) => String(m.id) === x.id);
+        const m = o || h, sym = m ? (m.sym || m.stock || 'market #' + x.id) : 'market #' + x.id, cote = x.side === 0 ? 'YES' : 'NO';
+        const quoi = sym + ' · ' + cote + ' · ' + x.amount + ' USDC';
+        const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result')) : h ? String(h.result || h.reason || 'settled') : 'reading…';
+        const ligne = el('div', '', 'note'); ligne.append(el('b', quoi), document.createTextNode(' — ' + etat + ' '));
+        if (/^0x[0-9a-f]{64}$/.test(String(x.tx))) { const a = el('a', 'tx ↗'); a.href = 'https://basescan.org/tx/' + x.tx; a.target = '_blank'; a.rel = 'noopener'; ligne.append(a); }
+        box.append(ligne);
+      } }
     const b = $('#board'); b.replaceChildren();
     if (!r.leaderboard.length) b.append(el('p', 'No bets yet.', 'note'));
     for (const a of r.leaderboard) {

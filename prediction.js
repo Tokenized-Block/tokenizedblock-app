@@ -378,6 +378,8 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
       open: markets.filter((m) => m.state === 1).sort((x, y) => x.obsEnd - y.obsEnd).map((m) => marketRow(m, nowS, syms, st.stocks)),
       history: historyRows(markets, st.refunds, syms).slice(0, 100),
       leaderboard: leaderboard(st.bets, markets).slice(0, 50).map((r) => ({ ...r, staked: fmtUsdc(r.staked), pnl: fmtUsdc(r.pnl) })),
+      /* 2026-11-24 (Phil: "show the bet in progress"): each bet from the contract's own BetPlaced events, for the page's "Your agent's bets" */
+      bets: st.bets.slice(-300).map((b) => ({ id: String(b.id), agent: low(b.agent), owner: low(b.owner), side: Number(b.side), amount: fmtUsdc(BigInt(b.amount)), tx: b.tx })),
       due: markets.filter((m) => dueAction(m, nowS)).map((m) => ({ id: m.id, action: dueAction(m, nowS) })) };
     st.at = now();
     return st.last;
