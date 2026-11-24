@@ -237,7 +237,7 @@ export function ligneSkinHolders({ usdE18 = null, feeBps = null, vault = false }
   let usd = null, f = null;
   try { if (usdE18 !== null && usdE18 !== undefined) usd = usdTexteE18(usdE18); } catch (_) { usd = null; }
   try { if (feeBps !== null && feeBps !== undefined) { f = BigInt(feeBps); pctBpsTb(f); } } catch (_) { f = null; }
-  return 'a skin is paid in TBLOCK' + (usd ? ': $' + usd + ' at the price the hearts contract keeps' : '')
+  return 'a skin is paid in TBLOCK' + (usd ? ': $' + usd + ' at the on-chain TBLOCK price' : '')
     + (f !== null ? ', ' + pctBpsTb(f) + ' for TokenizedBlock and ' + pctBpsTb(10000n - f) + ' for ' + (vault ? 'the holders vault' : 'the address fixed in the skins contract') : '')
     + '; a skin counts for the holders vault this week';
 }
@@ -249,7 +249,7 @@ export function texteSkinFrais({ usdE18, feeBps, vault = true, maxPriceAgeS = nu
   const age = maxPriceAgeS === null || maxPriceAgeS === undefined ? null : Number(maxPriceAgeS);
   if (age !== null && !(Number.isSafeInteger(age) && age > 0)) throw new Error('the price age is whole seconds above zero');
   const ageTxt = age === null ? '' : age % 3600 === 0 ? (age / 3600) + ' hour' + (age === 3600 ? '' : 's') : age + ' seconds';
-  return 'Paid in TBLOCK from your wallet: ' + usd + ' at the price the hearts contract keeps. The app shows the TBLOCK amount before you sign, and the contract never takes more than that amount'
+  return 'Paid in TBLOCK from your wallet: ' + usd + ' at the on-chain TBLOCK price. The app shows the TBLOCK amount before you sign, and the contract never takes more than that amount'
     + (ageTxt ? '; a mint is refused while that price is more than ' + ageTxt + ' old' : '') + '. '
     + pctBpsTb(f) + ' of the TBLOCK goes to TokenizedBlock, ' + pctBpsTb(10000n - f) + ' to ' + (vault ? 'the holders vault' : 'the address fixed in the skins contract') + '. Nothing is burned. '
     + 'A resale (fixed price or auction) is in TBLOCK too: the contract takes ' + pctBpsTb(f) + ' of each sale for TokenizedBlock; the seller gets the rest. '

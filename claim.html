@@ -244,7 +244,7 @@ function peindre() {
     for (const s of [...(deux ? L.v3.semaines : []), ...L.v.semaines]) {
       const st = CV.etatSemaine(s, L);
       const box = mk('div', 'periode'); box.dataset.semaine = String(s.e); box.dataset.vault = s.vault || '';
-      const quoi = !deux ? '' : s.vault === CV.V3 ? ' · games' : ' · hearts';
+      const quoi = !deux ? '' : s.vault === CV.V3 ? ' · games: TAM art and Life' : ' · hearts ♥';
       const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + s.e + quoi), pastille(st.cle)); box.append(haut);
       box.append(mk('p', null, st.texte));
       if (s.epoque && s.epoque.closed) box.append(mk('p', 'note', 'Closed ' + CV.minute(s.epoque.closedAt) + ' · claim window ends ' + (st.finFenetre === undefined || st.finFenetre === null ? CV.NON_LU : CV.minute(st.finFenetre))
@@ -322,7 +322,7 @@ function peindre() {
     for (const gs of gsTous) {
       const st = CV.etatGarantie(gs, L);
       const box = mk('div', 'periode');
-      const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + gs.e + (CV.G_V2 ? (gs.garantie === CV.G_V2 ? ' · hearts' : ' · games') : '')), pastille(st.cle)); box.append(haut);
+      const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + gs.e + (CV.G_V2 ? (gs.garantie === CV.G_V2 ? ' · hearts ♥' : ' · games: TAM art and Life') : '')), pastille(st.cle)); box.append(haut);
       box.append(mk('p', null, st.texte));
       if (st.cle === 'A_RECLAMER') box.append(bouton('Claim ' + CV.montant(st.attendu), () => CV.planClaimGarantie(L, gs.e, wallet, gs.garantie)));
       if (st.cle === 'NON_COUVERT' && typeof st.manque === 'bigint' && st.manque > 0n) {

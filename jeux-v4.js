@@ -311,7 +311,7 @@ export const PAY_WITH_USDC = 'USDC';
 export const PAY_WITH_OPTIONS = Object.freeze([PAY_WITH_TBLOCK, PAY_WITH_USDC]);
 export function textePayerAvecV4(choix = PAY_WITH_TBLOCK) {
   return choix === PAY_WITH_USDC ? 'Pay with USDC · one batch: your USDC buys TBLOCK, then the game takes exactly its price in TBLOCK'
-    : 'Pay with TBLOCK · from your wallet, at the price the hearts contract keeps';
+    : 'Pay with TBLOCK · from your wallet, at the on-chain TBLOCK price';
 }
 
 /** the server / page probe: the game must answer wired() = true, TBLOCK() = the pack's TBLOCK, SETTLE_WINDOW() = 8000 (skins: no window) */

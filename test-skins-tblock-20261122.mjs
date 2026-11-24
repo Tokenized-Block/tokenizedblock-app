@@ -279,7 +279,7 @@ const html = FR.rendre(C, null), page = texte(html);
 const rang = (h) => (h.match(/<tr><th scope="row">Skin<\/th>[^]*?<\/tr>/) || [''])[0];
 const row = texte(rang(html)).trim();
 t('the Skin row was found (the probe reads something)', row.length > 200, row);
-t('Skin row: "$1 of TBLOCK", paid in TBLOCK at the hearts\' price', row.startsWith('Skin $1 of TBLOCK Paid in TBLOCK from your wallet: $1 at the price the hearts contract keeps.'), row);
+t('Skin row: "$1 of TBLOCK", paid in TBLOCK at the hearts\' price', row.startsWith('Skin $1 of TBLOCK Paid in TBLOCK from your wallet: $1 at the on-chain TBLOCK price.'), row);
 t('Skin row: 10% to TokenizedBlock, 90% to the holders vault', row.includes(' 10% of the TBLOCK goes to TokenizedBlock, 90% to the holders vault. '), row);
 t('Skin row: resale and auction in TBLOCK, 10% of each sale', row.includes('A resale (fixed price or auction) is in TBLOCK too: the contract takes 10% of each sale for TokenizedBlock; the seller gets the rest.'), row);
 t('Skin row: no USDC, no router, nothing bought on a pool', !/USDC/i.test(row) && !/router/i.test(row) && !/buys TBLOCK/.test(row), row);
@@ -343,9 +343,9 @@ t('card 9 of the guide still says it once (guide-tour.js adjusts an already adju
 /* the holders page line */
 const HL = STB.ligneSkinHolders({ usdE18: 10n ** 18n, feeBps: 1000n, vault: true });
 const CPT = '; a skin counts for the holders vault this week';
-t('holders line: $1, 10% / 90% to the holders vault, counts for the vault', HL === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps, 10% for TokenizedBlock and 90% for the holders vault' + CPT, HL);
+t('holders line: $1, 10% / 90% to the holders vault, counts for the vault', HL === 'a skin is paid in TBLOCK: $1 at the on-chain TBLOCK price, 10% for TokenizedBlock and 90% for the holders vault' + CPT, HL);
 t('holders line: figures not read are left out; a destination that is not the vault is not named one', STB.ligneSkinHolders() === 'a skin is paid in TBLOCK' + CPT
-  && STB.ligneSkinHolders({ usdE18: 10n ** 18n }) === 'a skin is paid in TBLOCK: $1 at the price the hearts contract keeps' + CPT
+  && STB.ligneSkinHolders({ usdE18: 10n ** 18n }) === 'a skin is paid in TBLOCK: $1 at the on-chain TBLOCK price' + CPT
   && STB.ligneSkinHolders({ feeBps: 1000n, vault: false }) === 'a skin is paid in TBLOCK, 10% for TokenizedBlock and 90% for the address fixed in the skins contract' + CPT
   && STB.ligneSkinHolders({ usdE18: 0n, feeBps: 20000n }) === 'a skin is paid in TBLOCK' + CPT);
 const hol = lire('holders.html');

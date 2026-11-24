@@ -3688,7 +3688,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <p class="note" id="wRangRegle"></p>
       </div>
       <!-- game356 (Grok's Wallet card plan): how the vault works, folded; the hold amounts are READ from the frozen deploy data -->
-      <div class="wCoeurs" id="wVaultHow"><p class="sous">TBLOCK set aside for the players. Each week it pays them back part of what they put in — hearts ♥ and TAM art — never more than they put in. <span class="skinVaultAide">Every TAM art and skin mint, and the Spin's dev share, send the TBLOCK they buy here.</span></p><div class="note" id="wVaultComment"></div></div>
+      <div class="wCoeurs" id="wVaultHow"><p class="sous">TBLOCK set aside for the players. Each week it can pay them back part of what they put in — hearts ♥ and TAM art — never more than they put in, and a week can pay nothing. <span class="skinVaultAide">Every TAM art and skin mint, and the Spin's dev share, send the TBLOCK they buy here.</span></p><div class="note" id="wVaultComment"></div></div>
       <!-- game386 (Phil 2026-11-12: "a page that sticks to claim and details"): the claims of this wallet, week by week and month by month, and
            the rules in words, on claim.html; the block contest keeps its own link (Create, fees and why TBLOCK) -->
       <a class="bouton sec" href="/claim.html" style="display:inline-block;margin-top:8px">Claim and details</a>
@@ -4004,7 +4004,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game659" hidden>Build <code>20261109-game659</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game660" hidden>Build <code>20261109-game660</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4808,7 +4808,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <details class="bjLimites" style="margin-top:6px">
         <summary class="note" id="bjResume" style="cursor:pointer">Limits</summary>
         <div class="bjReglages">
-          <label class="champ">Budget (USDC)<input id="bjBudget" inputmode="decimal" value="5"></label>
+          <label class="champ">Budget ($)<input id="bjBudget" inputmode="decimal" value="5"></label>
           <label class="champ">Max rolls per hour<input id="bjMaxH" inputmode="numeric" value="6"></label>
           <label class="champ" hidden>Max skin bid (USDC)<input id="bjMaxSkin" inputmode="decimal" value="2"></label>
           <!-- DUELS (Phil 2026-10-18) : la mise d un duel du brain, en USDC, jamais au-dessus (brain-jeu.js maxDuelStakeUsdc). Cache tant que
@@ -6179,7 +6179,7 @@ async function planJeuV4App({ genre, jeu, n, guesses = null, dit }) {
   const moi = String(c).toLowerCase(), tb = String(EP.TBLOCK).toLowerCase(), m64 = (a) => a.slice(2).toLowerCase().padStart(64, '0');
   let unit = null, solde = null, autorise = null;
   try { unit = EP.word(await rpc('eth_call', [{ to: jeu, data: '0x' + (genre === 'roll' ? JV4.SEL_V4.rollPrice : JV4.SEL_V4.spinPrice) }, 'latest'])); } catch (_) { unit = null; }
-  if (unit === null || unit <= 0n) { dit(non + ': the TBLOCK price kept by the hearts contract is not fresh right now, so the game refuses every play. Nothing was asked.'); return null; }
+  if (unit === null || unit <= 0n) { dit(non + ': the on-chain TBLOCK price is not fresh right now, so the game refuses every play. Nothing was asked.'); return null; }
   try { solde = EP.word(await rpc('eth_call', [{ to: tb, data: '0x' + JV4.SEL_V4.balanceOf + m64(moi) }, 'latest'])); } catch (_) { solde = null; }
   try { autorise = EP.word(await rpc('eth_call', [{ to: tb, data: '0x' + JV4.SEL_V4.allowance + m64(moi) + m64(jeu) }, 'latest'])); } catch (_) { autorise = null; }
   const usdc = payerV4() === JV4.PAY_WITH_USDC;
@@ -6187,7 +6187,7 @@ async function planJeuV4App({ genre, jeu, n, guesses = null, dit }) {
   const pj = JV4.planJeuTblock({ genre, jeu, tblock: tb, unit, n, guesses, autorise: usdc ? 0n : autorise, solde: usdc ? null : solde });
   if (pj.etat !== 'PRET') { dit(non + ': ' + pj.pourquoi + (pj.sansFonds ? ' (choose "Pay with USDC" to swap USDC for it in the same batch)' : '') + '. Nothing was asked.'); return null; }
   const p = JV4.partage(pj.due, n), t = SV3.tblockTexte;
-  const qui = (n > 1 ? n + ' ' + genre + 's × $0.50' : 'One ' + genre + ': $0.50') + ' in TBLOCK at the price the hearts contract keeps = ' + t(pj.due) + ' TBLOCK (never more than ' + t(pj.cap) + '): '
+  const qui = (n > 1 ? n + ' ' + genre + 's × $0.50' : 'One ' + genre + ': $0.50') + ' in TBLOCK at the on-chain TBLOCK price = ' + t(pj.due) + ' TBLOCK (never more than ' + t(pj.cap) + '): '
     + t(p.fee) + ' to TokenizedBlock, ' + t(p.pot) + ' to the ' + (genre === 'roll' ? 'roll' : 'slots') + ' pot, ' + t(p.vault) + ' to the holders vault. ';
   if (!usdc) { phraseV4 = qui + 'Sign ' + pj.appels.length + ' step' + (pj.appels.length > 1 ? 's' : '') + ' in your wallet…'; return { etat: 'PRET', appels: pj.appels }; }
   let sw = null;
@@ -6240,7 +6240,7 @@ const toursAttente = () => Math.ceil(180000 / pasAttente());
 function texteRegleRollsV4(r) {
   const pc = (b) => (Number(b) / 100) + '%';
   return 'Roll: each roll draws a new face for you; the block after next draws its face; traits in common, out of 5. A roll costs ' + usdV4Texte(r.prixRoll)
-    + ' at the price the hearts contract keeps, paid from your wallet (or with USDC swapped to TBLOCK in the same batch): ' + pc(r.devBps) + ' to TokenizedBlock, then '
+    + ' at the on-chain TBLOCK price, paid from your wallet (or with USDC swapped to TBLOCK in the same batch): ' + pc(r.devBps) + ' to TokenizedBlock, then '
     + pc(r.potShareBps) + ' of the rest to the roll pot and the rest to the holders vault. A win is a share of the pot when it is settled: 5/5 ' + pc(r.partsBps[5]) + ', 4/5 '
     + pc(r.partsBps[4]) + ', 3/5 ' + pc(r.partsBps[3]) + ', 2/5 ' + pc(r.partsBps[2]) + '. A roll can be settled for ' + r.fenetre + ' blocks after its block; anyone can settle it, you too.';
 }
@@ -9507,7 +9507,7 @@ async function peindreTextesSlotsV3(j, pot, prix, reg, msB, contrat) {
   jb('jbSlotsTxt', pot === null ? 'three faces · a share of the pot' : 'three faces · up to ' + SV3.tblockTexte(SV3.gainMaintenant(pot, 15, j.shareBps)) + ' TBLOCK now');
   const rg = $('#slotsRegle'), rgPli = $('#slotsComment'), rgPayer = $('#slotsPayer');
   if (rg) rg.textContent = (v4S
-    ? 'A spin costs $' + usdcTexte(prix) + ' in TBLOCK at the price the hearts contract keeps, paid from your wallet (or with USDC swapped to TBLOCK in the same batch): ' + (Number(j.devBps) / 100) + '% goes to TokenizedBlock. '
+    ? 'A spin costs $' + usdcTexte(prix) + ' in TBLOCK at the on-chain TBLOCK price, paid from your wallet (or with USDC swapped to TBLOCK in the same batch): ' + (Number(j.devBps) / 100) + '% goes to TokenizedBlock. '
     : 'A spin costs ' + usdcTexte(prix) + ' USDC, paid through the TBLOCK payment router: ' + Slots.usdcPrecis(dev) + ' USDC goes to TokenizedBlock and ' + Slots.usdcPrecis(ach) + ' USDC buys TBLOCK. ')
     + partPot + '% of that TBLOCK stays in the slots pot and ' + (100 - partPot) + '% goes to the holders vault, when you spin, whatever happens next. '
     + 'A win is a share of the pot, paid in TBLOCK to you by the contract: from 0 to ' + SV3.partTexte(haut) + ' of the pot a spin, never the whole pot. '
@@ -9518,11 +9518,11 @@ async function peindreTextesSlotsV3(j, pot, prix, reg, msB, contrat) {
   if (rgPli) rgPli.textContent = 'Three different blocks give a spin its three faces, one each: the blocks ' + blocsV3.slice(0, -1).join(', ') + ' and ' + blocsV3[blocsV3.length - 1] + ' blocks after the spin. For each trait, all three the same scores 3, two the same scores 1. '
     + 'The points of a spin pick its share of the pot in the table below. '
     + (Number.isFinite(Number(ev.probGainBps)) ? Slots.pourcentTexte(ev.probGainBps) + '% of spins get a share of the pot; what a share is worth depends on the pot and on the TBLOCK price. ' : '')
-    + (partMoy !== null ? 'On average a settled spin wins ' + partMoy.toFixed(4) + '% of the pot' + (pot === null ? '' : ' — ' + tbSlots((pot * BigInt(ev.partBpsMillioniemes)) / 10000000000n) + ' at the pot read now') + '. ' : '')
+    + (partMoy !== null ? 'Past average (not a promise): a settled spin has won ' + partMoy.toFixed(4) + '% of the pot' + (pot === null ? '' : ' — ' + tbSlots((pot * BigInt(ev.partBpsMillioniemes)) / 10000000000n) + ' at the pot read now') + '. ' : '')
     + 'Points also add up as a running total kept on chain; they pay nothing on their own — each spin is paid its own share.';
   if (rgPayer) rgPayer.textContent = 'This machine takes USDC only, through the TBLOCK payment router: your wallet approves exactly the spin price to the router, and the router buys the TBLOCK in the same transaction (at least a fresh quote less 1%, or nothing is paid). Prizes are paid in TBLOCK. '
     + 'The "Pay with" choice still pays the classic roll (its own fold, "Other ways to play: classic roll") and the Week pass.';
-  if (slotsV4(j) && rgPayer) rgPayer.textContent = 'A spin costs $0.50 in TBLOCK at the price the hearts contract keeps, paid from your wallet: your wallet approves exactly that TBLOCK (+2% at most if the price moves) and the machine takes it in one transfer. Pay with USDC swaps USDC to TBLOCK first, in the same batch.';
+  if (slotsV4(j) && rgPayer) rgPayer.textContent = 'A spin costs $0.50 in TBLOCK at the on-chain TBLOCK price, paid from your wallet: your wallet approves exactly that TBLOCK (+2% at most if the price moves) and the machine takes it in one transfer. Pay with USDC swaps USDC to TBLOCK first, in the same batch.';
   const pl = $('#slotsPayeV3'); if (pl) { pl.textContent = slotsV4(j) ? JV4.textePayerAvecV4(payerV4()) : SV3.textePayerAvec(rec); pl.hidden = false; }
   poserPayerV4('payerV4', slotsV4(j));
   payerV4Actif = !!slotsV4(j); if (payerV4Actif) for (const id of ['payerSeul', 'payerLab', 'payerJeton']) { const x = $('#' + id); if (x) x.hidden = true; }
@@ -36356,7 +36356,7 @@ async function bcCommandeSpin() {
   const prix = BigInt(j.prixSpin);
   /* 2026-11-19 (V3): the router slots — its rule and its two steps; the quote is read when the spin button is pressed (slotsAgir) */
   if (j && j.ok && j.version === 4) {
-    bcEtape(m, 'A spin costs ' + usdV4Texte(prix) + ' at the price the hearts contract keeps: 10% to TokenizedBlock, then half of the rest to the slots pot and half to the holders vault. The points of a spin pick its share of the pot.');
+    bcEtape(m, 'A spin costs ' + usdV4Texte(prix) + ' at the on-chain TBLOCK price: 10% to TokenizedBlock, then half of the rest to the slots pot and half to the holders vault. The points of a spin pick its share of the pot.');
     bcEtape(m, JV4.textePayerAvecV4(payerV4()) + '. The exact TBLOCK amount is read on chain when you press Spin.');
     bcBoutons(m, [['Spin · ' + usdV4Texte(prix) + ' — sign in your wallet', async () => {
       await slotsAgir('spin');

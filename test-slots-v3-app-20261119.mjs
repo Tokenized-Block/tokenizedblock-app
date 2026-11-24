@@ -122,7 +122,7 @@ async function verifier(bloc) {
   v(T('jbSlots') === '0.5 USDC' && T('jbSlotsTxt') === 'three faces · up to 500 TBLOCK now', 'A: the tile says the top share of the pot in TBLOCK (' + T('jbSlotsTxt') + ')');
   v(/paid through the TBLOCK payment router: 0\.05 USDC goes to TokenizedBlock and 0\.45 USDC buys TBLOCK\. 50% of that TBLOCK stays in the slots pot and 50% goes to the holders vault/.test(T('slotsRegle')), 'A: the rule says where the USDC goes (' + T('slotsRegle').slice(0, 160) + ')');
   v(/from 0 to 50% of the pot a spin, never the whole pot/.test(T('slotsRegle')) && !/fixed prize/.test(T('slotsRegle')), 'A: a win is a share, never a fixed prize');
-  v(/21\.06% of spins get a share of the pot/.test(T('slotsComment')) && /On average a settled spin wins 0\.2560% of the pot — 2\.56 TBLOCK \(under \$0\.01\) at the pot read now/.test(T('slotsComment')), 'A: the fold says the odds and the average share, computed (' + T('slotsComment').slice(-260) + ')');
+  v(/21\.06% of spins get a share of the pot/.test(T('slotsComment')) && /Past average \(not a promise\): a settled spin has won 0\.2560% of the pot — 2\.56 TBLOCK \(under \$0\.01\) at the pot read now/.test(T('slotsComment')), 'A: the fold says the odds and the average share, computed (' + T('slotsComment').slice(-260) + ')');
   const rows = a.dom.lignesTable();
   v(rows.length === 16 && rows[3][2] === '0.5%' && rows[3][3] === '5 TBLOCK' && rows[15][2] === '50%' && rows[15][3] === '500 TBLOCK' && rows[14][1] === 'impossible', 'A: 16 rows: share and wins now (' + JSON.stringify(rows[3]) + ')');
   v(a.dom.ths.map((t) => t.textContent).join('|') === 'Points|Chance|Share of the pot|Wins now', 'A: the table header says shares');

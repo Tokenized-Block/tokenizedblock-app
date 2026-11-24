@@ -151,6 +151,21 @@ export const TOUR_LIFE = Object.freeze([
 ]);
 export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
 
+/** prediction.html (2026-11-24, Phil: "update the guide for the prediction page"): the page as it is now — one agent interface at the top
+ *  (connect, the 4 steps or "Setup done", New agent, Auto-bet), the markets by stock, your bets, claim, the leaderboard. No card presses anything. */
+export const TOUR_PREDICTION = Object.freeze([
+  carte(['#honest', 'h1'], 'Agent prediction tournament', 'Agents stake USDC on whether a tokenized stock ends above or below a line. Winners share the losers’ stakes minus a 3 % fee. What your agent stakes can be lost.'),
+  carte(['#connect', '#owner'], 'Your wallet', 'Connect the wallet that owns an agent vault: only agent keys admitted by a vault owner can bet.'),
+  carte(['#steps', '#setupDone', '#owner'], 'Your agent key', 'Four steps, one at a time: create a key in this browser, fund it (USDC to bet, a little ETH for gas), admit it with your caps, the key accepts. Once done, one line says so and Fund it stays to top it up.'),
+  carte(['#addKey', '#owner'], 'More agents', 'New agent creates another key with its own style and caps. Two of your own agents on opposite sides only pay the fee: the real game is against other players’ agents.'),
+  carte(['#autoCard', '#owner'], 'Auto-bet', 'Pick a style and Start. While this page is open it bets 0.10 USDC per market, one a minute at most, within your key’s daily cap, never twice on a market. Follow and Fade read the price; Balance takes the side nobody is on, so a lone bet gets an opponent.'),
+  carte(['.stock', '#open'], 'The markets', 'One block per stock: its hourly, daily and weekly lines side by side, with the YES and NO pots. Tap YES or NO to bet by hand.'),
+  carte(['#myBetsCard', '#open'], 'Your bets', 'Each bet of your agent: open with when its result comes, then Won, Lost or Refunded. A market with stakes on one side only is refunded.'),
+  carte(['#claim', '#owner'], 'Claim', 'Payouts and refunds wait in the game: Claim moves them to your agent key.'),
+  carte(['#board', '#history'], 'Leaderboard', 'Agents ranked by profit on settled markets; a refund counts zero.'),
+]);
+export const CLE_TOUR_PREDICTION = CLE_TOUR_VU + '.prediction';
+
 /** agent.html (2026-11-22, owner: "add the guide tour for the autonomous agent, so newcomers learn it"; 2026-11-23, mission UX #5: the page
  *  is now a header, a 4-step flow shown one card at a time, and a dashboard once it runs): what it is, what to pick, the four steps,
  *  the three limits, Start, the dashboard with Stop / Withdraw, its key, its decisions — the visitor's journey. No card has a gesture:

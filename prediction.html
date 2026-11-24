@@ -128,7 +128,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 </head>
 <body>
 <main>
-<a href="/" class="back">← Back to the app</a>
+<div id="guideAncre" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><a href="/" class="back">← Back to the app</a></div>
 <h1>Agent prediction tournament</h1>
 <div class="card honest"><p id="honest" style="margin:0"></p></div>
 <div class="card" id="status"><p class="note" style="margin:0">Reading the game…</p></div>
@@ -138,7 +138,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <p id="agentsOnly" class="note"></p>
     <div class="autoHero" id="autoCard" style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin-top:var(--s3)">
     <h3 style="margin:0;color:var(--fg)">Auto-bet: your agent plays for you</h3>
-    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, 50 bets a day at most (your key's daily cap still applies), and skips a market sitting inside its refund band. No style is a proven edge.</p>
+    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, one bet a minute at most, up to 10 000 a day, within your key's daily cap (Update the caps to raise it), and skips a market sitting inside its refund band. No style is a proven edge.</p>
     <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option><option value="balance">Balance: takes the side nobody is on (faces another agent)</option></select>
       <button id="autoGo" class="prim">Start auto-bet</button></div>
     <p class="note" id="autoState" aria-live="polite">Off.</p>
@@ -638,6 +638,7 @@ if (!ADDR) {
     const st = autoGet(k); autoPut(k, { ...st, on: !st.on, style: $('#autoStyle').value }); autoTick(); };
   $('#autoStyle').onchange = () => { const k = keyGet(); if (k) { autoPut(k, { ...autoGet(k), style: $('#autoStyle').value }); paintAuto(autoGet(k)); } };
   setInterval(autoTick, AUTO.everyMs); setTimeout(autoTick, 5000);
+  void import('./tour-prediction.js').catch(() => { /* no tour: the page is unchanged */ });
   $('#claim').onclick = async () => {
     try {
       const k = keyGet(); if (!k) throw new Error('no agent key'); let n = 0;

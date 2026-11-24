@@ -430,7 +430,7 @@ export function rendre(C, live) {
     ligne('Message to a block', usdc(C.message.usdc) + ' or ' + fmtTb(C.message.tblock) + ' TBLOCK', 'One transfer to TokenizedBlock with your message attached: a fee, not a buyback; nothing comes back.'),
     /* 2026-11-12: the hearts of the pack (BlockLikesV2): a dollar price at the contract's kept price, a hold LOCKED, not in the wallet */
     pk ? ligne('Heart (+1)', usdE18(pk.coeur.usd) + ' of TBLOCK', 'Burned from your wallet (sent to the dead address): the TBLOCK you pay is never refunded. The TBLOCK amount is ' + usdE18(pk.coeur.usd)
-      + ' at the price the hearts contract keeps: a keeper key writes it, at most ' + (pk.coeur.intervalleS === 3600 ? 'once an hour' : 'once every ' + heures(pk.coeur.intervalleS)) + ' and by at most ' + pctBps(pk.coeur.pasBps) + ' a write, within fixed bounds. '
+      + ' at the on-chain TBLOCK price: a keeper key writes it, at most ' + (pk.coeur.intervalleS === 3600 ? 'once an hour' : 'once every ' + heures(pk.coeur.intervalleS)) + ' and by at most ' + pctBps(pk.coeur.pasBps) + ' a write, within fixed bounds. '
       + 'A heart needs ' + usdE18(pk.coeur.garde) + ' of TBLOCK locked (at that price); paying never touches the lock. It counts as play for the holders vault.')
       : ligne('Heart (+1)', fmtTb(C.coeur.prix) + ' TBLOCK', 'Sent to the dead address (burned): the TBLOCK you pay is never refunded. '
       + (C.coeur.rabaisBps != null ? 'Separately, after each week the holders vault may pay that week\'s heart players a share of its free TBLOCK: each player at most ' + pctBps(C.coeur.rabaisBps)

@@ -7041,6 +7041,8 @@ const SERVIS = [
   'tour-fly.js', 'tour-life.js',
   /* 2026-11-22: the tour of agent.html (loaded by agent-page.js); no apostrophe in a comment of this list: a test reads it by quotes */
   'tour-agent.js',
+  /* 2026-11-24: the tour of prediction.html (loaded by the page, never awaited) */
+  'tour-prediction.js',
   /* 2026-10-04 : le panneau de commande (telecommande MCP) — ses modules sont ceux de l app, deja servis */
   'panel.html',
   /* 2026-10-04 : le minimum du createur, lu et rendu depuis la page du block (importe par app.html : absent d ici = 404 = app morte) */
