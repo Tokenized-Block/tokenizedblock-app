@@ -169,7 +169,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <div class="card" id="agentBox" style="background:var(--card2);margin-top:12px">
         <h3 style="margin-top:0">Your agent</h3>
         <div id="pills"></div>
-        <div class="keyline"><span class="note" style="margin:0">Key</span><code id="keyShort" class="mono">none yet</code><button id="copyKey" class="mini" disabled>Copy address</button></div>
+        <div class="keyline"><span class="note" style="margin:0">Key</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">none yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="addKey" class="mini" disabled>+ New agent</button></div>
         <div class="stats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
         <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button></div>
@@ -389,7 +389,22 @@ if (!ADDR) {
   /* ---- the agent key: this browser only ---- */
   const KEYID = () => 'prediction-agent-v1:' + owner;
   let W = null; const wallet = async () => (W ||= await import('./fly-wallet.js'));
-  const keyGet = () => { try { const j = JSON.parse(localStorage.getItem(KEYID()) || 'null'); return j && /^0x[0-9a-f]{64}$/.test(j.key) ? j : null; } catch (_) { return null; } };
+  /* 2026-11-24 (Phil: "each user can create as many keys as they want"): the contract already admits any number of keys per owner; the page kept
+   *   ONE. A list per owner (the first, older single key is read into it, never deleted), and the active one is what every action uses. */
+  const LISTID = () => 'prediction-agents-v1:' + owner, ACTID = () => 'prediction-agent-active-v1:' + owner;
+  const okKey = (j) => !!(j && typeof j.key === 'string' && /^0x[0-9a-f]{64}$/.test(j.key) && /^0x[0-9a-f]{40}$/.test(String(j.address)));
+  const keysAll = () => {
+    let l = []; try { l = JSON.parse(localStorage.getItem(LISTID()) || '[]'); } catch (_) { l = []; }
+    l = Array.isArray(l) ? l.filter(okKey) : [];
+    if (!l.length) { try { const j = JSON.parse(localStorage.getItem(KEYID()) || 'null'); if (okKey(j)) l = [j]; } catch (_) { /* no older key */ } }
+    return l;
+  };
+  const keyGet = () => { const l = keysAll(); if (!l.length) return null; let i = 0; try { i = Number(localStorage.getItem(ACTID())) || 0; } catch (_) { i = 0; } return l[Math.min(Math.max(0, i), l.length - 1)]; };
+  function paintKeys() {
+    const sel = $('#keySel'), l = owner ? keysAll() : [], act = keyGet(); sel.replaceChildren();
+    l.forEach((j, i) => { const o = el('option', 'Agent ' + (i + 1) + ' · ' + shortAddr(j.address)); o.value = String(i); if (act && j.address === act.address) o.selected = true; sel.append(o); });
+    sel.hidden = l.length < 2; $('#addKey').disabled = !owner || !l.length;
+  }
   async function agentAccount(addr) { const r = await fetch('/api/fly/account/' + addr, { cache: 'no-store' }).then((x) => x.json()); if (!r || !r.ok) throw new Error((r && r.why) || 'account not read'); return r; }
   /** one call signed by the agent key and handed to the game-only relay; returns its hash as soon as the relay took it */
   async function agentSign(to, d) {
@@ -452,6 +467,7 @@ if (!ADDR) {
     const pills = $('#pills'); pills.replaceChildren();
     const list = bound && !mine ? ['Bound to another owner'] : mine ? agentPills({ admitted: true, stopped: ag.stopped, eth: bal ? bal.eth : null, baseFee: bal ? bal.baseFeePerGas : null, usdc: bal ? bal.usdc : null }) : [k ? 'Not admitted yet' : 'No key yet'];
     for (const p of list) { const s = el('span', null, 'pill ' + (p === 'Ready' ? 'on' : p === 'Paused' ? 'mid' : mine || p.startsWith('Bound') ? 'bad' : '')); s.append(el('i'), el('span', p)); pills.append(s); }
+    paintKeys();
     $('#keyShort').textContent = k ? shortAddr(k.address) : 'none yet'; $('#keyShort').title = k ? k.address : '';
     $('#copyKey').disabled = !k;
     $('#stUsdc').textContent = bal ? usd(bal.usdc) : (k ? 'not read' : '–');
@@ -486,12 +502,17 @@ if (!ADDR) {
   };
   $('#stock').onchange = pickVault;
   $('#copyKey').onclick = async () => { const k = keyGet(); if (!k) return; try { await navigator.clipboard.writeText(k.address); say('Agent key address copied (the address, not the key).'); } catch (_) { prompt('Agent key address:', k.address); } };
-  $('#newKey').onclick = async () => {
-    if (keyGet()) return;
-    const Wm = await wallet(), key = Wm.newKeyHex();
-    try { localStorage.setItem(KEYID(), JSON.stringify({ key, address: Wm.addressOf(key) })); } catch (_) { say('This browser does not keep data: no key created.', true); return; }
-    say('Key created in this browser. Next: fund it.'); await showAgent();
-  };
+  async function addKeyFlow() {
+    if (!owner) { say('Connect your wallet first.', true); return; }
+    const Wm = await wallet(), key = Wm.newKeyHex(), l = keysAll();
+    l.push({ key, address: Wm.addressOf(key) });
+    try { localStorage.setItem(LISTID(), JSON.stringify(l)); localStorage.setItem(ACTID(), String(l.length - 1)); } catch (_) { say('This browser does not keep data: no key created.', true); return; }
+    say('Agent ' + l.length + ' created in this browser. Next: fund it, then admit it (the steps below). Two of your own agents on opposite sides bet against each other: you only pay the fee.');
+    paintKeys(); await showAgent(); autoTick();
+  }
+  $('#newKey').onclick = () => { if (!keyGet()) addKeyFlow(); };
+  $('#addKey').onclick = addKeyFlow;
+  $('#keySel').onchange = async () => { try { localStorage.setItem(ACTID(), $('#keySel').value); } catch (_) { /* stays on the first */ } paintKeys(); await showAgent(); autoTick(); };
   $('#exportKey').onclick = () => { const k = keyGet(); if (k && confirm('Show the agent key? Anyone who has this key can take what it holds.')) prompt('Agent key (import it into a wallet you control):', k.key); };
   const caps = () => { const b = parseUsdc($('#perBet').value), d = parseUsdc($('#perDay').value); if (b === null || d === null || b === 0n || b > d) throw new Error('caps: two amounts in USDC, max per bet at most max per day'); return [b, d]; };
   async function admit() {

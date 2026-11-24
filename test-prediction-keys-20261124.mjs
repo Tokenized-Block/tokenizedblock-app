@@ -1,0 +1,22 @@
+/* test-prediction-keys-20261124.mjs - many agent keys per owner (Phil 2026-11-24): the page's key-list code, EXECUTED on a fake storage. NE PROUVE PAS the rendering. */
+import { readFileSync } from 'node:fs';
+const ph = readFileSync(new URL('./prediction.html', import.meta.url), 'utf8');
+const a = ph.indexOf("  const LISTID = () =>"), b = ph.indexOf("  function paintKeys()");
+const src = ph.slice(a, b);
+const store = new Map(); globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+let owner = '0xowner'; const KEYID = () => 'prediction-agent-v1:' + owner;
+const f = new Function('owner', 'KEYID', 'localStorage', src + '; return { keysAll, keyGet, LISTID, ACTID };');
+const K = (n) => ({ key: '0x' + String(n).repeat(64).slice(0, 64), address: '0x' + String(n).repeat(40).slice(0, 40) });
+let ok = 0, ko = 0; const t = (m, c) => { c ? ok++ : (ko++, console.log('KO', m)); };
+let h = f(owner, KEYID, localStorage);
+t('no key -> null', h.keyGet() === null && h.keysAll().length === 0);
+store.set(KEYID(), JSON.stringify(K(1)));
+t('older single key is read into the list', h.keysAll().length === 1 && h.keyGet().address === K(1).address);
+store.set(h.LISTID(), JSON.stringify([K(1), K(2), K(3)])); store.set(h.ACTID(), '2');
+t('three keys, the active one is the third', h.keysAll().length === 3 && h.keyGet().address === K(3).address);
+store.set(h.ACTID(), '9'); t('active index past the end -> the last', h.keyGet().address === K(3).address);
+store.set(h.ACTID(), '-4'); t('negative index -> the first', h.keyGet().address === K(1).address);
+store.set(h.LISTID(), JSON.stringify([K(1), { key: 'bad', address: '0x1' }, null])); t('a broken record is dropped, never used', h.keysAll().length === 1);
+store.set(h.LISTID(), '{not json'); t('a broken list falls back to the older single key', h.keysAll().length === 1 && h.keyGet().address === K(1).address);
+const h2 = f('0xother', () => 'prediction-agent-v1:0xother', localStorage); t('another wallet sees none of these keys', h2.keyGet() === null);
+console.log(ok + ' ok, ' + ko + ' KO'); process.exit(ko ? 1 : 0);
