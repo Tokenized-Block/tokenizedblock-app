@@ -1,0 +1,167 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Deploy the prediction game</title>
+<!--
+  PredictionMarketV1 (agents-only YES/NO game on tokenized stocks), REVIEW 2 build. Two phases, every signature by a human wallet:
+  (a) the 54 ring calls increaseObservationCardinalityNext (permissionless, any wallet), IN ORDER, slot0 re-read after each;
+  (b) once every ring reads 5401 (re-read live): the creation from prediction-v1-deploiement.js, from the OWNER wallet, at its live
+      nonce, after: chain 8453, wallet = owner, no code at the wallet, no pending transaction, sha256 of the bytes = the frozen one
+      (recomputed in this page), the predicted address is empty. After: tx.from, creation, signed bytes, nonce, address.
+  Then: node contracts/noter-deploiement-prediction-v1.mjs <tx> writes prediction-v1-deploye.js. This page never signs.
+-->
+<style>
+:root{--bg:#050d24;--card:#0f1d3d;--line:#1e2f57;--fg:#e9f0ff;--dim:#8ba0c9;--or:#f7a318;--ok:#3ecf8e;--ko:#ff6b6b}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:16px;overflow-wrap:anywhere}
+main{max-width:760px;margin:0 auto}h1{font-size:19px}h2{font-size:15px;margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+.k{color:var(--dim);flex:0 0 170px;font-size:12px}.v{flex:1;font-size:12px;word-break:break-all;min-width:0}
+@media (max-width:560px){.row{flex-direction:column;gap:2px}.k{flex:none}}
+button{width:100%;background:var(--or);color:#20160a;border:0;border-radius:8px;padding:14px;font:inherit;font-weight:700;margin-top:10px;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}.note{color:var(--dim);font-size:12px}
+a{color:var(--or);word-break:break-all}.warn{color:var(--ko);font-weight:700}
+.ln{font-size:12px;padding:2px 0}.ln.ok{color:var(--ok)}.ln.ko{color:var(--ko)}
+</style>
+<main>
+<h1>Deploy the prediction game (Base)</h1>
+<p class="note">A strategy tournament between agents on tokenized stocks, paid in USDC. Two phases. First, 54 transactions (any wallet)
+grow the price history of the 9 stock pools to 5,401 slots, so the game can read a one-hour average price. Then ONE transaction from
+the owner wallet creates the contract. Nothing is sent without your wallet showing it to you first.</p>
+<div class="card" id="rec"><span class="note">Loading the frozen record…</span></div>
+<div class="card">
+  <button id="connect" disabled>Connect wallet</button>
+  <div id="who" class="note" style="margin-top:10px"></div>
+</div>
+<div class="card">
+  <h2>Phase 1: price history of the 9 pools (any wallet)</h2>
+  <div id="rings"></div>
+  <button id="ring" disabled>Sign the next step</button>
+  <div id="ringState" class="note" style="margin-top:10px"></div>
+</div>
+<div class="card">
+  <h2>Phase 2: create the contract (owner wallet only)</h2>
+  <div id="checks"></div>
+  <button id="create" disabled>Check, then create</button>
+  <div id="createState" class="note" style="margin-top:10px"></div>
+</div>
+</main>
+<script type="module">
+import { recordIntegrity, sha256Bytes, readRings, nextRingCall, ringProgress, ringCallChecks, creationChecks, checkCreationTx, CARDINALITY_TARGET, FROZEN_CREATION_SHA256 } from './prediction-deployer.js';
+const $ = (s) => document.querySelector(s);
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const row = (k, v) => '<div class="row"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>';
+const link = (h) => '<a href="https://basescan.org/tx/' + esc(h) + '" target="_blank" rel="noopener">' + esc(h) + '</a>';
+const warn = (s) => '<span class="warn">' + esc(s) + '</span>';
+const line = (l) => '<div class="ln ' + (l.ok ? 'ok' : 'ko') + '">' + (l.ok ? 'ok ' : 'KO ') + esc(l.what) + (l.seen ? ' · ' + esc(l.seen) : '') + '</div>';
+let D = null, DONE = null, acct = null, intact = false, sha = null;
+try { ({ PREDICTION_V1: D } = await import('./prediction-v1-deploiement.js')); } catch (_) { D = null; }
+try { ({ PREDICTION_V1_DEPLOYE: DONE } = await import('./prediction-v1-deploye.js')); } catch (_) { DONE = null; }
+const rpc = (method, params) => window.ethereum.request({ method, params });
+const usd = (raw) => (Number(raw) / 1e6).toFixed(0);
+
+if (!D) $('#rec').innerHTML = warn('No deploy record here: nothing can be signed.');
+else {
+  const bad = recordIntegrity(D);
+  sha = await sha256Bytes(D.creation).catch(() => null);
+  intact = !bad.length && sha === FROZEN_CREATION_SHA256;
+  $('#rec').innerHTML = '<h2>Frozen record</h2>'
+    + (DONE ? row('already deployed', DONE.address + ' (tx ' + DONE.tx + ')') : '')
+    + row('integrity', bad.length ? 'MISMATCH: ' + bad.join(', ') : 'OK')
+    + row('creation sha256 (frozen)', FROZEN_CREATION_SHA256)
+    + row('creation sha256 (this page)', sha ? sha + (sha === FROZEN_CREATION_SHA256 ? ' · match' : ' · MISMATCH') : 'not computed')
+    + row('creation size', D.creationBytes + ' bytes')
+    + row('owner = fee recipient (only wallet allowed in phase 2)', D.owner)
+    + row('USDC · agent vault factory', D.usdc + ' · ' + D.vaultFactory)
+    + row('stocks and pot caps (USDC: off-hours / in session / daily-weekly)', D.assets.map((a) => a.sym + ' ' + usd(a.capOff) + '/' + usd(a.capSession) + '/' + usd(a.capLong)).join(' · '))
+    + row('source', 'source sha256 ' + D.source.sourceSha256 + ' · ' + D.source.review + ' · generated ' + D.generatedAt);
+  $('#connect').disabled = !intact;
+  if (!intact) $('#ringState').innerHTML = warn('Nothing is offered: the record is not intact.');
+}
+
+let rings = {};
+function drawRings() {
+  $('#rings').innerHTML = D.assets.map((a) => { const r = rings[a.pool]; return row(a.sym + ' ' + a.pool, r ? 'next ' + r.next + ' / ' + CARDINALITY_TARGET + ' · in use ' + r.cardinality : 'not read'); }).join('')
+    + row('progress', ringProgress(D, rings) + ' / ' + D.cardinality.calls.length + ' steps reached on chain');
+}
+async function refresh() {
+  rings = await readRings(D, rpc);
+  drawRings();
+  const n = nextRingCall(D, rings);
+  const chainId = await rpc('eth_chainId', []).catch(() => null);
+  if (n.unread) { $('#ring').disabled = true; $('#ringState').innerHTML = warn(n.unread + ': ring not read, retry.'); }
+  else if (n.done) { $('#ring').disabled = true; $('#ringState').textContent = 'Every ring is at ' + CARDINALITY_TARGET + '. Markets can open once each ring has filled once (it fills with trades over time).'; }
+  else {
+    const ko = ringCallChecks(D, { chainId, rings, k: n.k });
+    $('#ring').disabled = ko.length > 0;
+    $('#ring').textContent = 'Step ' + (n.k + 1) + ' / 54: ' + n.call.sym + ' ' + n.current + ' → ' + n.call.newCardinalityNext + ' (sign in the wallet)';
+    $('#ringState').innerHTML = ko.length ? warn(ko.join(' · ')) : 'Ready. About ' + n.call.gasLocalFork.toLocaleString('en-US') + ' gas (local fork estimate); the node estimates it again right before you sign.';
+  }
+  $('#create').disabled = !(n.done && !DONE);
+  if (DONE) $('#createState').textContent = 'Already deployed at ' + DONE.address + '.';
+  else if (!n.done) $('#createState').textContent = 'Waits for phase 1: every ring must read ' + CARDINALITY_TARGET + '.';
+  return n;
+}
+async function receipt(h) {
+  for (let i = 0; i < 120; i++) { const r = await rpc('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await new Promise((o) => setTimeout(o, 2000)); }
+  return null;
+}
+$('#connect').onclick = async () => {
+  if (!window.ethereum) { $('#who').textContent = 'No wallet in this browser.'; return; }
+  try { [acct] = await rpc('eth_requestAccounts', []); acct = String(acct).toLowerCase(); } catch (e) { $('#who').textContent = 'Wallet refused: ' + (e.message || e); return; }
+  $('#who').textContent = 'Connected: ' + acct + (acct === D.owner ? ' (the owner)' : ' (not the owner: phase 1 only)');
+  await refresh();
+};
+$('#ring').onclick = async () => {
+  $('#ring').disabled = true;
+  const [now] = await rpc('eth_accounts', []).catch(() => []);
+  if (String(now || '').toLowerCase() !== acct) { $('#ringState').innerHTML = warn('The wallet account changed: connect again.'); return; }
+  const n = await refresh(); /* fresh rings right before the wallet opens */
+  if (n.done || n.unread) return;
+  const chainId = await rpc('eth_chainId', []).catch(() => null);
+  const ko = ringCallChecks(D, { chainId, rings, k: n.k });
+  if (ko.length) { $('#ringState').innerHTML = warn(ko.join(' · ')); return; }
+  try { await rpc('eth_estimateGas', [{ from: acct, to: n.call.pool, data: n.call.data, value: '0x0' }]); }
+  catch (e) { $('#ringState').innerHTML = warn('The node could not estimate this step (do not sign): ' + (e.message || e)); $('#ring').disabled = false; return; }
+  let h;
+  try { h = await rpc('eth_sendTransaction', [{ from: acct, to: n.call.pool, data: n.call.data, value: '0x0' }]); }
+  catch (e) { $('#ringState').textContent = 'Not sent: ' + (e.message || e); $('#ring').disabled = false; return; }
+  $('#ringState').innerHTML = 'Sent: ' + link(h) + ' · waiting for the receipt…';
+  const rc = await receipt(h);
+  if (!rc) { $('#ringState').innerHTML += '<br>' + warn('No receipt yet: check Basescan, then reload.'); return; }
+  if (String(rc.status) !== '0x1') { $('#ringState').innerHTML = warn('Failed on chain: ') + link(h); return; }
+  const after = (await readRings(D, rpc))[n.call.pool];
+  if (!after || after.next < n.call.newCardinalityNext) { $('#ringState').innerHTML = warn(n.call.sym + ' reads ' + (after ? after.next : 'nothing') + ' after the step, expected ' + n.call.newCardinalityNext + ': STOP.'); return; }
+  await refresh();
+  $('#ringState').innerHTML = esc(n.call.sym + ' now reads ' + after.next + '. ') + $('#ringState').innerHTML;
+};
+$('#create').onclick = async () => {
+  $('#create').disabled = true;
+  const [now] = await rpc('eth_accounts', []).catch(() => []);
+  const account = String(now || '').toLowerCase();
+  const n = await refresh();
+  if (!n.done || DONE) return;
+  const [chainId, accountCode, nonceLatest, noncePending, sha2] = await Promise.all([rpc('eth_chainId', []).catch(() => null), rpc('eth_getCode', [account, 'latest']).catch(() => null),
+    rpc('eth_getTransactionCount', [account, 'latest']).catch(() => null), rpc('eth_getTransactionCount', [account, 'pending']).catch(() => null), sha256Bytes(D.creation).catch(() => null)]);
+  let c = creationChecks(D, { chainId, account, accountCode, nonceLatest, noncePending, sha: sha2, rings, predictedCode: null });
+  const predictedCode = c.predicted ? await rpc('eth_getCode', [c.predicted, 'latest']).catch(() => null) : null;
+  c = creationChecks(D, { chainId, account, accountCode, nonceLatest, noncePending, sha: sha2, rings, predictedCode });
+  let gas = null;
+  if (c.ok) { try { gas = BigInt(await rpc('eth_estimateGas', [{ from: account, data: D.creation }])); } catch (e) { c.lines.push({ ok: false, what: 'Gas estimate of the creation', seen: String(e.message || e).slice(0, 140) }); c.ok = false; } }
+  if (gas !== null) c.lines.push({ ok: true, what: 'Gas estimate of the creation', seen: gas.toString() + ' gas' });
+  $('#checks').innerHTML = c.lines.map(line).join('');
+  if (!c.ok) { $('#createState').innerHTML = warn('Nothing sent: a check failed.'); $('#create').disabled = false; return; }
+  let h;
+  try { h = await rpc('eth_sendTransaction', [{ from: account, data: D.creation, nonce: '0x' + c.nonce.toString(16), value: '0x0' }]); }
+  catch (e) { $('#createState').textContent = 'Not sent: ' + (e.message || e); $('#create').disabled = false; return; }
+  $('#createState').innerHTML = 'Sent: ' + link(h) + ' · waiting for the receipt…';
+  const rc = await receipt(h);
+  if (!rc) { $('#createState').innerHTML += '<br>' + warn('No receipt yet: check Basescan.'); return; }
+  const tx = await rpc('eth_getTransactionByHash', [h]).catch(() => null);
+  const ko = checkCreationTx(D, tx, rc, c.nonce);
+  if (ko.length) { $('#createState').innerHTML = warn('STOP: ' + ko.join(' · ')) + '<br>' + link(h); return; }
+  $('#createState').innerHTML = 'Created at ' + esc(rc.contractAddress) + ' · ' + link(h) + '<br>Next, from a terminal (reads it on two nodes, then writes the record the game reads):<br>node contracts/noter-deploiement-prediction-v1.mjs ' + esc(h);
+};
+</script>

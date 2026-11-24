@@ -229,6 +229,12 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
 import { creerIndexAgentVault, creerKeeperAgentVault, lirePourPage as lireAgentVaultPourPage } from './keeper-agentvault.js';
 import { creerStoreStrategie } from './agent-vault-strategie.js';
+/* 2026-11-24: the prediction game (PredictionMarketV1, agents only). PREDICTION_V1_DEPLOYE null = nothing below runs: the reader answers
+ *   "not deployed", the settle trigger is OFF, the relay refuses everything. */
+import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
+import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
+import { createReader as creerLecteurPrediction, relayRefusal as refusRelaisPrediction } from './prediction.js';
+import { creerKeeperPrediction } from './prediction-keeper.js';
 /* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
  *   what this server reads on chain for it. Pure module; the wiring (file, timer, routes) is below, beside the fly's. */
 import { createAgentRegistry } from './agent-registry.js';
@@ -6482,6 +6488,20 @@ const keeperClose = ESSAI_SRV.actif
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 if (keeperClose.demarrer()) console.log('[close-keeper] on, keeper ' + keeperClose.etat().adresse);
 else console.log('[close-keeper] off: ' + keeperClose.etat().pourquoi);
+/* 2026-11-24: the prediction game. Its reader (cached, bounded reads) serves /api/prediction/markets; its settle trigger calls ONLY
+ *   settle(uint256) / expire(uint256) (public), from the SAME gas-only key and lock as the close keeper, and only when that key is set.
+ *   PREDICTION_V1_DEPLOYE null = no reader, no keeper. */
+const PREDICTION_ADR = PREDICTION_V1_DEPLOYE && PREDICTION_V1_DEPLOYE.chain === 8453 ? String(PREDICTION_V1_DEPLOYE.address || '').toLowerCase() : null;
+const lecteurPrediction = creerLecteurPrediction({ address: PREDICTION_ADR, fromBlock: PREDICTION_V1_DEPLOYE ? PREDICTION_V1_DEPLOYE.block : 0, rpc: rpcServeur,
+  syms: PREDICTION_V1.assets.map((x) => x.sym) });
+const keeperPrediction = ESSAI_SRV.actif
+  ? creerKeeperPrediction({ desactive: 'trial mode (ESSAI): the prediction keeper never runs against a trial node' })
+  : creerKeeperPrediction({ cle: process.env.BUYBACK_KEEPER_KEY || null, contrat: PREDICTION_ADR, chaine: 8453,
+    keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
+    lireMarches: async () => { await lecteurPrediction.read(); return lecteurPrediction.markets(); },
+    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
+if (keeperPrediction.demarrer()) console.log('[prediction-keeper] on, keeper ' + keeperPrediction.etat().adresse);
+else console.log('[prediction-keeper] off: ' + keeperPrediction.etat().pourquoi);
 /* game430 (Phil 2026-11-16: "le prix doit etre a jour ... ca doit suivre le cours"): the hearts' TBLOCK price follows the market. Same
  *   gas-only key, same lock; it only ever sends setPrice(uint256) to the hearts contract, and only if that key IS the hearts' keeper()
  *   read on chain. The market = a fresh exact quote of $1 USDC -> TBLOCK on the pay router's route (the lowest of the last 15 min). */
@@ -7224,6 +7244,9 @@ const SERVIS = [
   'deployer-pack-v3.html', 'pack-v3.js', 'economie-v3-pack-deploiement.js', 'hearts-contest-deploiement.js',
   /* 2026-11-23: the holders vault V4 game pack signing page (the owner signs from the V3 pack wallet; record frozen from one build) */
   'deployer-pack-v4.html', 'pack-v4.js', 'economie-v4-pack-deploiement.js',
+  /* 2026-11-24: the prediction game: its deploy page (not indexed), the frozen record, the deployed record (null until noted), the pure
+   *   modules, the game page */
+  'deployer-prediction-v1.html', 'prediction-deployer.js', 'prediction-v1-deploiement.js', 'prediction-v1-deploye.js', 'prediction.html', 'prediction.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
   'deployer-skins-tblock.html', 'skins-tblock-deploiement.js', 'skins-tblock-deployer.js',
   /* 2026-11-22: the agent vault factory (AgentVaultFactory) deploy page: its frozen creation code + admitted arguments (generated), its pure checks */
@@ -7717,6 +7740,7 @@ function traiterRequete(req, res) {
       'Disallow: /deployer-lp-lock.html', /* 2026-11-15: a deploy page, served, not indexed */
       'Disallow: /deployer-guarantee.html', 'Disallow: /deployer-pack-v3.html', /* 2026-11-18: a deploy page, served, not indexed */
       'Disallow: /deployer-pack-v4.html', /* 2026-11-23: a deploy page, served, not indexed */
+      'Disallow: /deployer-prediction-v1.html', /* 2026-11-24: a deploy page, served, not indexed */
       'Disallow: /deployer-skins-tblock.html', /* 2026-11-22: a deploy page, served, not indexed */
       'Disallow: /deployer-agent-vault.html', /* 2026-11-22: a deploy page, served, not indexed */
       'Disallow: /api/', '', 'Sitemap: https://tokenizedblock.space/sitemap.xml', ''].join('\n'));
@@ -8787,6 +8811,30 @@ function traiterRequete(req, res) {
     const m = marcheAgents(), a = REGISTRE_AGENTS.agent(adr, { names: m.names, prices: m.prices, now: Date.now() });
     if (!a) { send(404, { ok: false, why: 'not registered' }); return; }
     send(200, { ok: true, agent: a });
+    return;
+  }
+  /* 2026-11-24: the prediction game. /markets is read-only (the cached reader: open markets, history with reasons, leaderboard from the
+   *   contract's events); /relay carries ONLY the agent key's own game calls (bet, acceptAgent, claim, settle, expire to the game; USDC
+   *   approve to the game), value 0, Base. Not deployed = /markets says so and /relay refuses everything. */
+  if (chemin === '/api/prediction/markets' || chemin === '/api/prediction/relay') {
+    const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
+    const relay = chemin === '/api/prediction/relay';
+    if (req.method !== (relay ? 'POST' : 'GET')) { send(405, { ok: false, why: (relay ? 'POST' : 'GET') + ' only' }); return; }
+    if (!budgetMouche(req, relay ? 'relay' : 'account')) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute' }); return; }
+    if (!relay) {
+      lecteurPrediction.read().then((r) => send(200, r)).catch((e) => send(200, { ok: false, deployed: !!PREDICTION_ADR, why: 'the chain was not read: ' + String((e && e.message) || e).slice(0, 120) }));
+      return;
+    }
+    if (!PREDICTION_ADR) { send(403, { ok: false, why: 'the prediction game is not deployed' }); return; }
+    lireCorpsMouche(req, 16 * 1024).then(async (b) => {
+      if (!b || typeof b.raw !== 'string') { send(400, { ok: false, why: 'body: {raw: "0x02..."}' }); return; }
+      let t; try { t = parseTx(b.raw); } catch (e) { send(400, { ok: false, why: 'not a signed type-2 transaction: ' + String(e.message).slice(0, 80) }); return; }
+      const refus = refusRelaisPrediction(t, { contract: PREDICTION_ADR, usdc: USDC_BASE, chainId: 8453 });
+      if (refus) { send(403, { ok: false, why: refus }); return; }
+      const hash = keccak256HexSrv(t.bytes);
+      try { await rpcServeur('eth_sendRawTransaction', [b.raw]); send(200, { ok: true, hash }); }
+      catch (e) { const m = String((e && e.message) || e); if (/already known|known transaction/i.test(m)) send(200, { ok: true, hash, already: true }); else send(200, { ok: false, hash, why: m.slice(0, 160) }); }
+    }).catch((e) => send(200, { ok: false, why: String((e && e.message) || e).slice(0, 160) }));
     return;
   }
   if (chemin.startsWith('/api/fly/account/') || chemin === '/api/fly/estimate' || chemin === '/api/fly/relay' || chemin.startsWith('/api/fly/receipt/')) {
@@ -10538,6 +10586,7 @@ function traiterRequete(req, res) {
       buybackKeeper: keeperBuyback.etat(),
       spinDevKeeper: keeperSpinDev.etat(),
       closeKeeper: keeperClose.etat(),
+      predictionKeeper: keeperPrediction.etat(),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),
       finaleResolver: keeperFinale.etat(),
