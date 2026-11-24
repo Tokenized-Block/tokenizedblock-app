@@ -172,7 +172,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
         <div class="keyline"><span class="note" style="margin:0">Key</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">none yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="addKey" class="mini" disabled>+ New agent</button></div>
         <div class="stats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
-        <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button></div>
+        <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button><button id="withdraw">Withdraw to my wallet</button></div>
         <details class="adv"><summary>Advanced</summary>
           <p class="note">To change the caps, set them in step 3 and admit the key again: the game updates them.</p>
           <div class="row"><button id="recaps">Update the caps (you sign)</button></div>
@@ -474,7 +474,7 @@ if (!ADDR) {
     const g = bal ? gasLeft({ eth: bal.eth, baseFee: bal.baseFeePerGas }) : null;
     $('#stGas').textContent = g ? 'about ' + g.actions + ' actions' : (k ? 'not read' : '–');
     $('#stBet').textContent = mine ? usd(ag.perBet) : '–'; $('#stDay').textContent = mine ? usd(ag.perDay) : '–';
-    $('#stop').disabled = !mine || ag.stopped; $('#resume').disabled = !mine || !ag.stopped; $('#claim').disabled = !k;
+    $('#stop').disabled = !mine || ag.stopped; $('#resume').disabled = !mine || !ag.stopped; $('#claim').disabled = !k; $('#withdraw').disabled = !mine;
     $('#exportKey').disabled = !k; $('#recaps').disabled = !mine;
     for (const c of CARDS.values()) c.paint();
     return k ? { k, ag: bound ? ag : null } : null;
@@ -639,6 +639,37 @@ if (!ADDR) {
   $('#autoStyle').onchange = () => { const k = keyGet(); if (k) { autoPut(k, { ...autoGet(k), style: $('#autoStyle').value }); paintAuto(autoGet(k)); } };
   setInterval(autoTick, AUTO.everyMs); setTimeout(autoTick, 5000);
   void import('./tour-prediction.js').catch(() => { /* no tour: the page is unchanged */ });
+  /* 2026-11-24 (Phil: "no withdraw?"): everything the agent key holds goes back to the wallet that OWNS it (the contract's record, read
+   *   first) — all its USDC, then its ETH less the gas of that send. Signed by the key in this browser, carried by the fly relay, which takes
+   *   only a USDC / stock transfer or a plain ETH send (fly-relay.js). The key stays admitted: fund it again to play. */
+  async function withdrawFlow() {
+    const k = keyGet(); if (!k) throw new Error('no agent key');
+    if (!owner) throw new Error('connect your wallet first');
+    const ag = decodeAgent(await call(ADDR, read.agents(k.address)));
+    if (!ag || ag.owner !== owner) throw new Error('this key is not admitted for the connected wallet: nothing is sent');
+    if (!confirm('Send everything this agent key holds (USDC, then its ETH less gas) to your wallet ' + shortAddr(owner) + '?')) return;
+    const Wm = await wallet(), pad = (x) => BigInt(x).toString(16).padStart(64, '0');
+    const sendRaw = async (to, d, value, gasFixed = null) => {
+      const a = await agentAccount(k.address), prio = 1000000n, maxFee = BigInt(a.baseFeePerGas) * 2n + prio;
+      let gas = gasFixed;
+      if (gas === null) { const g = await fetch('/api/fly/estimate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: k.address, to, data: d, value: '0x' + value.toString(16) }) }).then((x) => x.json());
+        if (!g || !g.ok) throw new Error('no gas estimate (nothing sent): ' + String((g && g.why) || '').slice(0, 120)); gas = BigInt(g.gas) * 13n / 10n; }
+      const s = Wm.signTx({ chainId: 8453, nonce: BigInt(a.nonce), maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value, data: d }, k.key);
+      const r = await fetch('/api/fly/relay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ raw: s.raw }) }).then((x) => x.json());
+      if (!r || !r.ok) throw new Error('not sent: ' + String((r && r.why) || 'no answer').slice(0, 140));
+      if (String(r.hash).toLowerCase() !== s.hash.toLowerCase()) throw new Error('the relay answered another transaction: stopped');
+      const rc = await waitReceipt(s.hash); if (!rc || rc.status !== '0x1') throw Object.assign(new Error(rc ? 'failed on chain' : 'no receipt yet after 10 minutes: it may still go through'), { hash: s.hash });
+      return s.hash;
+    };
+    let a = await agentAccount(k.address); const usdcBal = BigInt(a.usdc);
+    if (usdcBal > 0n) { say('Sending ' + usd(usdcBal) + ' USDC to your wallet…'); const h = await sendRaw(PREDICTION_V1.usdc, '0xa9059cbb' + pad(owner) + pad(usdcBal), 0n); say(usd(usdcBal) + ' USDC sent to your wallet.', false, h); }
+    a = await agentAccount(k.address);
+    const fee = 21000n * (BigInt(a.baseFeePerGas) * 2n + 1000000n), left = BigInt(a.eth) - fee;
+    if (left > 0n) { const h = await sendRaw(owner, '0x', left, 21000n); say((usdcBal > 0n ? usd(usdcBal) + ' USDC and ' : '') + 'the ETH left (less gas) sent to your wallet.', false, h); }
+    else if (usdcBal === 0n) say('This agent key holds nothing to withdraw.');
+    await showAgent();
+  }
+  $('#withdraw').onclick = () => withdrawFlow().catch(fail);
   $('#claim').onclick = async () => {
     try {
       const k = keyGet(); if (!k) throw new Error('no agent key'); let n = 0;
