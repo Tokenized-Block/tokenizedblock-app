@@ -562,7 +562,7 @@ t('page: leaderboard says "pending" (never "no result yet"); caps headers Night 
   /'pending'/.test(ph) && !/no result yet/.test(ph) && /\['night', 'Night'\], \['session', 'Session'\], \['long', 'Day-Week'\]/.test(ph) && /capsTable\(activeCapColumn\(r\.open\)\)/.test(ph));
 t('page: the honest lines stay ("You can lose what your agent stakes", "not a prediction you can count on")', /You can lose what your agent stakes/.test(G.COPY.honest) && /a strategy tournament between agents, not a prediction you can count on/i.test(G.COPY.honest) && /\$\('#honest'\)\.textContent = COPY\.honest/.test(ph));
 /* 2026-11-24 (Phil: "YES/NO shown twice" + "show the bet in progress") */
-t('page: ONE side choice — the pot bars are the YES/NO buttons, no second YES/NO row', !/class="sides"|'sides'/.test(ph) && /by = el\('button', null, 'bar y'\), bn = el\('button', null, 'bar n'\)/.test(ph) && /by\.onclick = \(\) => \{ c\.side = 0;/.test(ph) && /bn\.onclick = \(\) => \{ c\.side = 1;/.test(ph) && /button\.bar:disabled\{opacity:1/.test(ph));
+t('page: ONE side choice — the pot bars are the YES/NO buttons, no second YES/NO row', !/class="sides"|'sides'/.test(ph) && /by = el\('button', null, 'bar y'\), bn = el\('button', null, 'bar n'\)/.test(ph) && ph.includes('by.onclick = () => { c.side = c.side === 0 ? null : 0;') && ph.includes('bn.onclick = () => { c.side = c.side === 1 ? null : 1;') && /button\.bar:disabled\{opacity:1/.test(ph));
 t('api: bets listed from BetPlaced (id, agent, owner, side, amount, tx)', /bets: st\.bets\.slice\(-300\)\.map\(\(b\) => \(\{ id: String\(b\.id\), agent: low\(b\.agent\), owner: low\(b\.owner\), side: Number\(b\.side\), amount: fmtUsdc\(BigInt\(b\.amount\)\), tx: b\.tx \}\)\)/.test(lire('prediction.js')));
 t('page: "Your agent\'s bets" filters by this browser\'s key or the owner, text only, safe before the key helpers exist', /id="myBetsCard" hidden/.test(ph) && /try \{ k = keyGet\(\); ow = owner; \} catch/.test(ph) && !/myBets[^\n]*innerHTML/.test(ph));
 /* 2026-11-24 auto-bet: the rule executed, both styles, the refund band, the daily count */
@@ -577,7 +577,9 @@ t('page: auto-bet goes through betFlow (same contract checks as a tap), one mark
   /await betFlow\(c, AUTO\.stakeUsdc\)/.test(ph) && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.includes('if (await betFlow(c, AUTO.stakeUsdc)) { const s2 = autoGet(k)') && ph.includes('return true; /* the auto-bet counts only a bet that landed */') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
 t('page: one-page layout — auto-bet first (before the markets), markets in a tile grid, the hand bet folded, the short question in the tile',
   ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('div', null, 'stock'\)/.test(ph) && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
-  && /el\('details', null, 'betbox'\); box\.append\(el\('summary', 'Bet by hand'\)\)/.test(ph) && ph.includes("q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
+  && ph.indexOf('id="owner"') < ph.indexOf('id="autoCard"') && ph.indexOf('id="autoCard"') < ph.indexOf('id="myBetsCard"') /* 2026-11-24: ONE agent interface at the top, auto-bet inside it */
+  && ph.includes("c = { row, side: null }") && ph.includes("box.hidden = !tl.betting || c.side === null") && !/'summary', 'i'/.test(ph) /* no side pre-picked, no per-tile "i" */
+  && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

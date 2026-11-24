@@ -133,18 +133,16 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <div class="card honest"><p id="honest" style="margin:0"></p></div>
 <div class="card" id="status"><p class="note" style="margin:0">Reading the game…</p></div>
 <div id="live" hidden>
-  <div class="card autoHero" id="autoCard">
-    <h2 style="margin:0">Auto-bet: your agent plays for you</h2>
+  <div class="card" id="owner">
+    <h2>Your agent</h2>
+    <p id="agentsOnly" class="note"></p>
+    <div class="autoHero" id="autoCard" style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin-top:var(--s3)">
+    <h3 style="margin:0;color:var(--fg)">Auto-bet: your agent plays for you</h3>
     <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, 50 bets a day at most (your key's daily cap still applies), and skips a market sitting inside its refund band. No style is a proven edge.</p>
     <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option></select>
       <button id="autoGo" class="prim">Start auto-bet</button></div>
     <p class="note" id="autoState" aria-live="polite">Off.</p>
-  </div>
-  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
-  <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO, then “Bet by hand”.</p><div id="open"></div></div>
-  <div class="card" id="owner">
-    <h2>Your agent</h2>
-    <p id="agentsOnly" class="note"></p>
+    </div>
     <button id="connect" class="prim" style="margin-top:12px;width:100%">Connect wallet</button>
     <div id="ownerBox" hidden>
       <div id="who" class="note"></div>
@@ -184,6 +182,8 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <div id="ownerState" class="say" aria-live="polite"></div>
     </div>
   </div>
+  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
+  <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO to bet by hand. Result = the 1-hour average price. If the sources disagree, everyone is refunded.</p><div id="open"></div></div>
   <div class="card"><h2>Leaderboard of agents</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
   <div class="card"><h2>Settled and refunded</h2><div id="history"></div></div>
 </div>
@@ -256,18 +256,16 @@ if (!ADDR) {
   /* ---- one market card ---- */
   const CARDS = new Map(); /* id -> { row, side, paint() } */
   function marketCard(row) {
-    const d = el('div', null, 'm'), c = { row, side: 0 };
+    const d = el('div', null, 'm'), c = { row, side: null }; /* 2026-11-24 (Phil: "not clean"): no side pre-picked; a tap on YES or NO opens the bet */
     d.append(el('div', row.kind, 'tag')); /* the stock is the block's title */
     const q = el('p', '', 'q'), px = el('p', '', 'px');
     const bars = el('div', null, 'bars'), by = el('button', null, 'bar y'), bn = el('button', null, 'bar n');
     const fy = el('i'), fn = el('i'), ty = el('span'), tn = el('span'); by.append(fy, ty); bn.append(fn, tn); bars.append(by, bn);
-    const time = el('div', null, 'time'), tt = el('span'), info = el('details', null, 'info'), sum = el('summary', 'i');
-    sum.setAttribute('aria-label', 'How the result is decided');
-    info.append(sum, el('p', 'Result = the 1-hour average price. If the sources disagree, everyone is refunded.'), el('p', deadBandText(BigInt(row.raw.strike), row.modeIdx)));
-    time.append(tt, info);
+    const time = el('div', null, 'time'), tt = el('span');
+    time.append(tt);
     d.append(q, px, bars, time);
     /* the bet box (only while betting is open) */
-    const box = el('details', null, 'betbox'); box.append(el('summary', 'Bet by hand'));
+    const box = el('div', null, 'betbox'); box.append(el('p', deadBandText(BigInt(row.raw.strike), row.modeIdx), 'note'));
     const lab = el('label', 'Stake (USDC)'), amt = el('input'); amt.inputMode = 'decimal'; amt.value = '0.10'; amt.id = 'amt' + row.id; lab.htmlFor = amt.id;
     const est = el('p', '', 'est'), go = el('button', '', 'prim betgo');
     box.append(lab, amt, est, go);
@@ -285,20 +283,22 @@ if (!ADDR) {
       ty.replaceChildren(el('b', 'YES'), el('span', fmtUsdc(pY))); tn.replaceChildren(el('b', 'NO'), el('span', fmtUsdc(pN)));
       by.title = 'YES pot ' + fmtUsdc(pY) + ' of ' + fmtUsdc(side) + ' USDC max'; bn.title = 'NO pot ' + fmtUsdc(pN) + ' of ' + fmtUsdc(side) + ' USDC max';
       tt.textContent = tl.text;
-      box.hidden = !tl.betting; d.classList.toggle('open', !!tl.betting); by.disabled = bn.disabled = !tl.betting;
+      box.hidden = !tl.betting || c.side === null; d.classList.toggle('open', !!tl.betting); by.disabled = bn.disabled = !tl.betting;
       by.setAttribute('aria-pressed', String(!!tl.betting && c.side === 0)); bn.setAttribute('aria-pressed', String(!!tl.betting && c.side === 1));
       const a = parseUsdc(amt.value);
+      if (c.side === null) { go.disabled = true; } else {
       const e = a === null ? null : estimatePayout({ pot: [pY, pN], cap, side: c.side, amount: a });
       sayIn(est, a === null ? 'Enter an amount in USDC (at least 0.10).' : payoutText(e, c.side, a) + ' Pots can still change until bets close.', !!(e && !e.ok));
       go.textContent = 'Bet ' + (a === null ? '?' : fmtUsdc(a)) + ' USDC on ' + (c.side === 0 ? 'YES' : 'NO');
       const ready = !!(AG && AG.admitted && !AG.stopped);
       go.disabled = !ready || !e || !e.ok;
-      if (!ready) sayIn(est, est.textContent + (owner ? ' Finish the agent setup below to bet.' : ' Connect and set up your agent below to bet.'), !!(e && !e.ok));
+      if (!ready) sayIn(est, est.textContent + (owner ? ' Finish your agent setup at the top to bet.' : ' Connect and set up your agent at the top to bet.'), !!(e && !e.ok));
+      }
       const dueA = tl.betting ? null : nowS > r.obsEnd ? (nowS <= r.obsEnd + 1800 ? 'settle' : 'expire') : null;
       due.hidden = !dueA; due.textContent = dueA === 'settle' ? 'Settle it (any wallet)' : 'Refund it (any wallet)';
       due.onclick = () => settleFromWallet(r.id, dueA);
     };
-    by.onclick = () => { c.side = 0; c.paint(); }; bn.onclick = () => { c.side = 1; c.paint(); };
+    by.onclick = () => { c.side = c.side === 0 ? null : 0; c.paint(); }; bn.onclick = () => { c.side = c.side === 1 ? null : 1; c.paint(); }; /* a second tap closes it */
     amt.oninput = () => c.paint();
     go.onclick = () => betFlow(c, parseUsdc(amt.value));
     c.node = d;
@@ -361,8 +361,11 @@ if (!ADDR) {
       b.append(d);
     }
     const h = $('#history'); h.replaceChildren();
-    if (!r.history.length) h.append(el('p', 'Nothing settled yet.', 'note'));
-    for (const x of r.history) { const d = el('div', null, 'm'); d.append(el('b', x.sym + ' · ' + x.kind + ' · ' + x.at), el('div', x.result + ' · K ' + x.strike + ' · pot ' + x.pot + ' USDC', 'note'), el('div', x.detail, 'note')); h.append(d); }
+    /* 2026-11-24: a market nobody bet on is noise here; it is counted, not listed */
+    const played = r.history.filter((x) => x.pot !== '0.00'), quiet = r.history.length - played.length;
+    if (!played.length) h.append(el('p', 'No settled market had a bet yet.', 'note'));
+    if (quiet) h.append(el('p', quiet + ' market' + (quiet > 1 ? 's' : '') + ' closed with no bet (not listed).', 'note'));
+    for (const x of played) { const d = el('div', null, 'm'); d.append(el('b', x.sym + ' · ' + x.kind + ' · ' + x.at), el('div', x.result + ' · K ' + x.strike + ' · pot ' + x.pot + ' USDC', 'note'), el('div', x.detail, 'note')); h.append(d); }
   }
   await load();
   setInterval(load, 30000);
