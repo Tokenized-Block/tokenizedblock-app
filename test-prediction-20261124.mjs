@@ -73,7 +73,9 @@ t('recorder: nodes disagree -> refused', !noteDeploy({ rec: D, hash: tx0.hash, v
 t('recorder: owner() read back is not the record owner -> refused', !noteDeploy({ rec: D, hash: tx0.hash, views: [1, 2].map(() => ({ ...view, reads: { ...readsOk, 'owner()': '0x' + w(1) } })) }).ok);
 t('recorder: assetCount() != 9 -> refused', !noteDeploy({ rec: D, hash: tx0.hash, views: [1, 2].map(() => ({ ...view, reads: { ...readsOk, 'assetCount()': '0x' + w(8) } })) }).ok);
 t('recorder: one node only -> refused', !noteDeploy({ rec: D, hash: tx0.hash, views: [view] }).ok);
-t('recorder: writes over the null record, unchanged on the same text, NEVER over a different record', decision(lire('prediction-v1-deploye.js'), note.text).wrote === true
+t('recorder: writes over the null record, unchanged on the same text, NEVER over a different record', /* 2026-11-24: the tree's record is now the LIVE one (deployed by the owner): the null-record case is the record as it was before */
+  decision('/* prediction-v1-deploye.js - GENERATED */\nexport const PREDICTION_V1_DEPLOYE = null;\n', note.text).wrote === true
+  && decision(lire('prediction-v1-deploye.js'), note.text).wrote === false
   && decision(note.text, note.text).wrote === false && decision(recordText({ ...note.record, address: '0x' + '4'.repeat(40) }), note.text).wrote === false);
 t('recorder reads the five getters', GETTERS.length === 5);
 /* the page: the order of checks before each send */
@@ -406,7 +408,10 @@ t('/sante publishes the keeper state', /predictionKeeper: keeperPrediction\.etat
 
 /* ===================== (E) null record = inert ===================== */
 console.log('(E) nothing runs while the record is null');
-t('the deployed record is null in this tree', PREDICTION_V1_DEPLOYE === null);
+/* 2026-11-24: deployed by the owner (tx 0x064d656c…a8a800, block 61664573): the record names the live contract on Base; the inert
+ *   branch is still proven below on a null record */
+t('the deployed record names the live contract on Base 8453 (from the receipt, generated)', !!PREDICTION_V1_DEPLOYE && PREDICTION_V1_DEPLOYE.chain === 8453
+  && /^0x[0-9a-f]{40}$/.test(PREDICTION_V1_DEPLOYE.address) && /^0x[0-9a-f]{64}$/.test(PREDICTION_V1_DEPLOYE.tx));
 const ph = lire('prediction.html');
 const inert = ph.slice(ph.indexOf('if (!ADDR) {'), ph.indexOf('} else {', ph.indexOf('if (!ADDR) {')));
 const before = ph.slice(0, ph.indexOf('if (!ADDR) {'));
