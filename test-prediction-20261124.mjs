@@ -541,7 +541,10 @@ t('page: the contract\'s own checks (betRefusals) run BEFORE the bet is signed; 
   && /if \(ko\.length\) throw/.test(flow) && flow.indexOf('if (ko.length) throw') < flow.indexOf('agentSign(ADDR, data.bet'));
 const signer = ph.slice(ph.indexOf('async function agentSign('), ph.indexOf('async function waitReceipt('));
 t('page: the agent key\'s signed bytes go ONLY to /api/prediction/relay (one POST), and the relay\'s hash must be the signed one', (signer.match(/fetch\(/g) || []).length === 2 /* the gas estimate (no key, no bytes) and the relay */
-  && /fetch\('\/api\/prediction\/relay'/.test(signer) && !/\/api\/fly\/relay/.test(ph) && /r\.hash\)\.toLowerCase\(\) !== s\.hash\.toLowerCase\(\)/.test(signer));
+  && /fetch\('\/api\/prediction\/relay'/.test(signer) && /r\.hash\)\.toLowerCase\(\) !== s\.hash\.toLowerCase\(\)/.test(signer)
+  /* 2026-11-24 (Phil: "no withdraw?"): the ONE other path is the withdraw, to the owner the contract records, through the fly relay (USDC transfer / plain ETH send only) */
+  && ph.split("'/api/fly/relay'").length === 2 && ph.indexOf("'/api/fly/relay'") > ph.indexOf('async function withdrawFlow()') && ph.includes("if (!ag || ag.owner !== owner) throw new Error('this key is not admitted for the connected wallet: nothing is sent');")
+  && ph.includes("'0xa9059cbb' + pad(owner) + pad(usdcBal)") && ph.includes('await sendRaw(owner, ') );
 t('page: a bet shows its Basescan link as soon as the relay took it, waits up to 10 minutes, then re-reads that market on chain so the bar moves',
   flow.indexOf("say('Bet sent: ") > 0 && flow.indexOf("say('Bet sent: ") < flow.indexOf('await waitReceipt(h)') && /, false, h\);/.test(flow.slice(flow.indexOf("say('Bet sent: "), flow.indexOf('await waitReceipt(h)')))
   && flow.indexOf('await refreshMarket(c)') > flow.indexOf('await waitReceipt(h)') && /const end = Date\.now\(\) \+ RECEIPT_WAIT_MS/.test(ph) && !/no receipt after 2 minutes/.test(ph)
