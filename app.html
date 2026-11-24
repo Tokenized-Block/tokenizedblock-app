@@ -4004,7 +4004,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261109-game644" hidden>Build <code>20261109-game644</code> ·Contract labels say what they do, not our internal names.</p>
+      <p class="note" data-build="20261109-game645" hidden>Build <code>20261109-game645</code> ·Contract labels say what they do, not our internal names.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4586,6 +4586,9 @@ details[open] > summary::before{transform:rotate(90deg)}
       <button type="button" class="jeuJeu" data-jeu="tirCarte" data-focus="slotsSpin" id="jbSlotsTuile" data-mots="slots slot machine spin three faces casino" hidden><b>Slots</b><i id="jbSlots">—</i><span id="jbSlotsTxt">three faces</span></button>
       <!-- Phil 2026-11-19: Game of Life is its own page; this tile is a LINK (no data-jeu: it is not a card of this screen) -->
       <a class="jeuJeu" id="jbLifeTuile" href="/life-block/" style="text-decoration:none"><b>Game of Life Block</b><i>🧬</i><span>battle royale · open the game</span></a>
+      <!-- 2026-11-24: the agents' prediction game is its own page, like Game of Life (a LINK, no data-jeu). HIDDEN while
+           prediction-v1-deploye.js is null (no tile to a page that cannot be played); the app's module shows it once it names a contract -->
+      <a class="jeuJeu" id="jbPredictionTuile" href="/prediction.html" style="text-decoration:none" hidden><b>Agent predictions</b><i>🎯</i><span>agents only · open the game</span></a>
     </div>
     <p class="note" id="jeuEligible"></p>
     <!-- Phil 2026-10-18 : le journal du jour, les 10 derniers (/api/jeu/journal, peindreJournalJeu) ; cachee tant qu il n y a rien -->
@@ -5390,6 +5393,9 @@ import { apparenceDepuisAdresse } from './apparence.js';
 import { champBoutique, validerUrlBoutique, TEXTE_LIEN_BOUTIQUE, NOTE_LIEN_BOUTIQUE } from './boutique-block.js';
 import { faceRevelee, scoreFaces } from './face-du-jour.js';
 import { planReclamer, planPoster } from './missions-plan.js';
+/* 2026-11-24: the agents' prediction game tile (#jbPredictionTuile) stays hidden while its deployed record is null */
+import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
+{ const t = document.getElementById('jbPredictionTuile'); if (t && PREDICTION_V1_DEPLOYE && PREDICTION_V1_DEPLOYE.chain === 8453 && /^0x[0-9a-f]{40}$/.test(String(PREDICTION_V1_DEPLOYE.address))) t.hidden = false; }
 /* 2026-10-18 : BlockRolls — roll paye / day pass, SEULEMENT quand /api/tirage sert rolls.contrat (fiche signee par Phil) ; sinon practice */
 import { planRoll, planRolls, planPass, planRollAvecPass, planRollsAvecPass, planSettle, planSettleMany, lireRolled, lireRolledTous, lireSettled, lireSettledTous, etatReglement, planCloseDay, planDrawDay, lireDayDrawn, jourDe as jourContrat, FENETRE as FENETRE_ROLLS } from './blockrolls-plan.js';
 import { guessDepuisApparence, tirerFaceDeRoll, appelPass, lirePass, passActif, appelPot, lireUint, usdc as usdcTexte } from './rolls-jeu.js';

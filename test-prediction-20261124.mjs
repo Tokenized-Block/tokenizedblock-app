@@ -200,7 +200,8 @@ const okTx = { to: CON, data: G.data.settle(1), value: 0n, chainId: 8453, gas: 1
 const thr = (o) => { try { K.verifierEnvoi({ ...okTx, ...o }, { contrat: CON, chainId: 8453 }); return false; } catch (_) { return true; } };
 t('verifierEnvoi: settle / expire pass; bet, claim, other destination, value, chain, gas cap, fee cap refused',
   !thr({}) && !thr({ data: G.data.expire(1) }) && thr({ data: G.data.bet(1, 0, 1) }) && thr({ data: G.data.claim(1) }) && thr({ to: USDC }) && thr({ value: 1n }) && thr({ chainId: 1 }) && thr({ gas: 900001n }) && thr({ maxFeePerGas: 2000000001n }));
-t('budget: refuses the 61st send of a day and a fee above 0.002 ETH a day', K.budgetOk({ envois: 60, wei: 0n }, 1n) !== null && K.budgetOk({ envois: 0, wei: 1999999999999999n }, 2n) !== null && K.budgetOk({ envois: 0, wei: 0n }, 1n) === null);
+t('budget (settle + open share it): refuses the 501st send of a day and a fee above 0.005 ETH a day', K.BORNES_DEFAUT.envoisParJour === 500 && K.BORNES_DEFAUT.weiParJour === 5000000000000000n
+  && K.budgetOk({ envois: 500, wei: 0n }, 1n) !== null && K.budgetOk({ envois: 499, wei: 0n }, 1n) === null && K.budgetOk({ envois: 0, wei: 4999999999999999n }, 2n) !== null && K.budgetOk({ envois: 0, wei: 0n }, 1n) === null);
 {
   let chainState = 1, sent = [], receipt = null;
   const now = M.obsEnd + 60;
@@ -232,6 +233,160 @@ t('budget: refuses the 61st send of a day and a fee above 0.002 ETH a day', K.bu
   t('a market the chain already settled (stale cache): nothing sent', r4.fait === false && sent.length === 0);
   const st = kp.etat();
   t('the published state: address and counters, never the key', st.adresse === KADR && st.compteurs.envois === 1 && st.compteurs.inclus === 1 && !JSON.stringify(st).includes(KEY.slice(2)));
+}
+
+/* ===================== (F) market opener ===================== */
+console.log('(F) market opener');
+{
+  const U = (s) => Date.parse(s) / 1000;
+  const noH = () => false;
+  /* the calendar, ported from NYCalendar.sol / PredictionMarketV1.sol (the fork banc compares it with the deployed contract) */
+  t('calendar: November = EST (UTC-5), July = EDT (UTC-4); DST ends 2026-11-01 06:00 UTC', !K.isDST(U('2026-11-24T12:00:00Z')) && K.isDST(U('2026-07-15T12:00:00Z')) && K.isDST(U('2026-11-01T05:59:59Z')) && !K.isDST(U('2026-11-01T06:00:00Z')));
+  t('calendar: Tue 24 Nov session = 14:30..21:00 UTC (close excluded); 09:30 EDT in July = 13:30 UTC; Saturday never',
+    !K.inSession(U('2026-11-24T14:29:59Z'), noH) && K.inSession(U('2026-11-24T14:30:00Z'), noH) && K.inSession(U('2026-11-24T20:59:59Z'), noH) && !K.inSession(U('2026-11-24T21:00:00Z'), noH)
+    && K.inSession(U('2026-07-15T13:30:00Z'), noH) && !K.inSession(U('2026-11-28T16:00:00Z'), noH));
+  const DLY = K.KIND_ID.DAILY, WKY = K.KIND_ID.WEEKLY;
+  t('calendar: daily = a close (Tue 21:00 UTC) or a reopen after a closed day (Mon 14:30 UTC); Tue 14:30 UTC is not',
+    K.isValidLongSettle(U('2026-11-24T21:00:00Z'), DLY, noH) && K.isValidLongSettle(U('2026-11-30T14:30:00Z'), DLY, noH) && !K.isValidLongSettle(U('2026-11-24T14:30:00Z'), DLY, noH) && !K.isValidLongSettle(U('2026-11-28T21:00:00Z'), DLY, noH));
+  t('calendar: weekly = a Friday close or a reopen; a Tuesday close is not', K.isValidLongSettle(U('2026-11-27T21:00:00Z'), WKY, noH) && K.isValidLongSettle(U('2026-11-30T14:30:00Z'), WKY, noH) && !K.isValidLongSettle(U('2026-11-24T21:00:00Z'), WKY, noH));
+  const thanks = K.localDay(U('2026-11-26T17:00:00Z'));
+  const fer = (d) => d === thanks;
+  t('calendar: with Thu 26 Nov set as holiday on chain, Fri 27 Nov 14:30 UTC becomes a valid daily reopen and Thu has no session',
+    K.isValidLongSettle(U('2026-11-27T14:30:00Z'), DLY, fer) && !K.isValidLongSettle(U('2026-11-27T14:30:00Z'), DLY, noH) && !K.inSession(U('2026-11-26T16:00:00Z'), fer));
+  /* the schedule */
+  const actifs = D.assets.map((a, i) => ({ id: i, feed: a.feed, capOff: BigInt(a.capOff), capSession: BigInt(a.capSession), capLong: BigInt(a.capLong) }));
+  const now0 = U('2026-11-24T09:29:14Z'); /* 04:29 New York: off-hours */
+  const p0 = K.planOuvertures({ nowS: now0, actifs });
+  const hourly = p0.filter((o) => o.kind === 0), daily = p0.filter((o) => o.kind === 1), weekly = p0.filter((o) => o.kind === 2);
+  t('schedule off-hours (09:29 UTC): 9 hourly at 11:00 UTC POOL_ONLY with the off-hours cap, 9 daily at the Tue close 21:00 UTC, 9 weekly at the Fri close; ordered by obsEnd',
+    p0.length === 27 && hourly.length === 9 && hourly.every((o) => o.obsEnd === U('2026-11-24T11:00:00Z') && o.mode === 0 && o.cap === actifs[o.assetId].capOff)
+    && daily.every((o) => o.obsEnd === U('2026-11-24T21:00:00Z') && o.mode === 1 && o.cap === actifs[o.assetId].capLong) && weekly.every((o) => o.obsEnd === U('2026-11-27T21:00:00Z'))
+    && p0.every((o, i) => i === 0 || p0[i - 1].obsEnd <= o.obsEnd), p0.slice(0, 2));
+  t('schedule: the hourly target keeps >= 15 min of betting (10:44 -> 12:00, 10:46 -> 13:00) and is a whole hour within 1 day',
+    K.planOuvertures({ nowS: U('2026-11-24T10:44:00Z'), actifs })[0].obsEnd === U('2026-11-24T12:00:00Z') && K.planOuvertures({ nowS: U('2026-11-24T10:46:00Z'), actifs })[0].obsEnd === U('2026-11-24T13:00:00Z'));
+  const ps = K.planOuvertures({ nowS: U('2026-11-24T14:00:00Z'), actifs }).filter((o) => o.kind === 0);
+  t('schedule in session (14:00 UTC): hourly at 16:00 UTC is TWO_FAMILY with the session cap', ps.length === 9 && ps.every((o) => o.obsEnd === U('2026-11-24T16:00:00Z') && o.mode === 1 && o.cap === actifs[o.assetId].capSession));
+  t('schedule: after the Tue close (21:30 UTC) the next daily is Wed 21:00 UTC; weekly still Fri',
+    K.planOuvertures({ nowS: U('2026-11-24T21:30:00Z'), actifs }).find((o) => o.kind === 1).obsEnd === U('2026-11-25T21:00:00Z'));
+  t('schedule: Saturday noon -> daily and weekly at the Monday reopen 14:30 UTC', ['1', '2'].every((k) => K.planOuvertures({ nowS: U('2026-11-28T12:00:00Z'), actifs }).find((o) => o.kind === Number(k)).obsEnd === U('2026-11-30T14:30:00Z')));
+  const ex = new Set([K.cleOuverture(0, 0, U('2026-11-24T11:00:00Z')), K.cleOuverture(3, 1, U('2026-11-24T21:00:00Z'))]);
+  const p1 = K.planOuvertures({ nowS: now0, actifs, existants: ex });
+  t('no duplicate: an existing (asset, kind, obsEnd) is not planned again, the others are', p1.length === 25 && !p1.some((o) => (o.assetId === 0 && o.kind === 0) || (o.assetId === 3 && o.kind === 1)));
+  const a2 = actifs.map((a, i) => (i === 1 ? { ...a, capOff: 0n } : i === 2 ? { ...a, feed: '0x' + '0'.repeat(40) } : a));
+  const p2 = K.planOuvertures({ nowS: now0, actifs: a2 }), p2s = K.planOuvertures({ nowS: U('2026-11-24T14:00:00Z'), actifs: a2 });
+  t('caps > 0 only: a zero off-hours cap = no off-hours hourly; no feed = no daily / weekly / session hourly, but the off-hours hourly (pool only) still opens',
+    !p2.some((o) => o.assetId === 1 && o.kind === 0) && p2.some((o) => o.assetId === 1 && o.kind === 1) && p2.some((o) => o.assetId === 2 && o.kind === 0) && !p2.some((o) => o.assetId === 2 && o.kind > 0) && !p2s.some((o) => o.assetId === 2));
+  /* never sets K: three words, exactly as planned */
+  const od = G.data.openMarket(4, 1, U('2026-11-24T21:00:00Z'));
+  t('openMarket data: selector + 3 words (asset, kind, obsEnd), no price word; selector = the compiled one', od.length === 10 + 64 * 3 && od.slice(10) === w(4) + w(1) + w(U('2026-11-24T21:00:00Z'))
+    && (!existsSync(outJson) || G.SEL.openMarket === '0x' + JSON.parse(readFileSync(outJson, 'utf8')).methodIdentifiers['openMarket(uint256,uint8,uint256)'])
+    && (!existsSync(outJson) || G.SEL.operator === '0x' + JSON.parse(readFileSync(outJson, 'utf8')).methodIdentifiers['operator()']));
+  const plan0 = { assetId: 4, kind: 1, obsEnd: U('2026-11-24T21:00:00Z') };
+  const thrO = (o, ouv) => { try { K.verifierEnvoi({ ...okTx, ...o }, { contrat: CON, chainId: 8453, ouverture: ouv }); return false; } catch (_) { return true; } };
+  t('verifierEnvoi: the planned openMarket passes; with a 4th word (a K), another asset, or no plan it is refused BEFORE signing',
+    !thrO({ data: od }, plan0) && thrO({ data: od + w(2300000000n) }, plan0) && thrO({ data: od }, { ...plan0, assetId: 5 }) && thrO({ data: od }, null));
+  /* the keeper round: OFF unless operator() == keeper; opens one market; never twice */
+  const mkChain = ({ op, marketsOnChain = [], refuse = () => false, now }) => {
+    const s = { sent: [], receipt: null, calls: [], marketsOnChain };
+    s.rpc = async (m, p) => {
+      s.calls.push(m);
+      if (m === 'eth_chainId') return '0x2105';
+      if (m === 'eth_getBlockByNumber') return { timestamp: '0x' + now.toString(16), baseFeePerGas: '0x989680', number: '0x10' };
+      if (m === 'eth_call') {
+        const d = p[0].data;
+        if (d === G.SEL.operator) return '0x' + aw(op);
+        if (d === G.SEL.marketCount) return '0x' + w(s.marketsOnChain.length);
+        if (d.startsWith(G.SEL.market)) return enc(s.marketsOnChain[Number(BigInt('0x' + d.slice(10)))]);
+        if (d === G.SEL.assetCount) return '0x' + w(9);
+        if (d.startsWith(G.SEL.assetInfo)) { const i = Number(BigInt('0x' + d.slice(10))); const a = D.assets[i]; return '0x' + aw('0x' + 'b2'.repeat(20)) + aw(a.feed) + w(a.capOff) + w(a.capSession) + w(a.capLong); }
+        if (d.startsWith(G.SEL.holiday)) return '0x' + w(0);
+        if (d.startsWith(G.SEL.openMarket)) { (s.sims ||= []).push(d); if (refuse(d)) throw new Error('execution reverted: NoPrice(5)'); return '0x' + w(s.marketsOnChain.length); }
+        return '0x';
+      }
+      if (m === 'eth_estimateGas') { if (p[0].data.startsWith(G.SEL.openMarket) && refuse(p[0].data)) throw new Error('execution reverted'); return '0x3d090'; }
+      if (m === 'eth_maxPriorityFeePerGas') return '0x1';
+      if (m === 'eth_getTransactionCount') return '0x5';
+      if (m === 'eth_sendRawTransaction') { s.sent.push(p[0]); return '0x' + 'e'.repeat(64); }
+      if (m === 'eth_getTransactionReceipt') return s.receipt;
+      throw new Error('unexpected ' + m);
+    };
+    return s;
+  };
+  {
+    const ch = mkChain({ op: '0x' + '9'.repeat(40), now: now0 });
+    const kp = K.creerKeeperPrediction({ cle: KEY, contrat: CON, keeperAttendu: KADR, rpc: ch.rpc, lireMarches: async () => [] });
+    const r = await kp.tour();
+    t('OFF while operator() is not the keeper: nothing sent, the state says why, no openMarket simulated', r.fait === false && ch.sent.length === 0 && kp.etat().ouvreur.etat === 'OFF' && /not this keeper/.test(kp.etat().ouvreur.pourquoi)
+      && !ch.calls.includes('eth_estimateGas'), kp.etat().ouvreur);
+  }
+  {
+    const ch = mkChain({ op: KADR, now: now0 });
+    const kp = K.creerKeeperPrediction({ cle: KEY, contrat: CON, keeperAttendu: KADR, rpc: ch.rpc, lireMarches: async () => [], ouvrir: false });
+    const r = await kp.tour();
+    t('OFF when the server disables the opener (ouvrir: false), even with operator() = keeper', r.fait === false && ch.sent.length === 0 && kp.etat().ouvreur.etat === 'OFF');
+  }
+  t('OFF while the deployed record is null: the opener says so, zero RPC calls', /not deployed/.test(K.creerKeeperPrediction({ cle: KEY, contrat: null, keeperAttendu: KADR, rpc: countRpc, lireMarches: async () => [] }).etat().ouvreur.pourquoi));
+  {
+    const H11 = U('2026-11-24T11:00:00Z');
+    const onChain = [mk({ id: 0, asset: 0, kind: 0, obsEnd: H11, state: 1 })]; /* the reader has not seen it yet: only the chain has */
+    const ch = mkChain({ op: KADR, now: now0, marketsOnChain: onChain });
+    const kp = K.creerKeeperPrediction({ cle: KEY, contrat: CON, keeperAttendu: KADR, rpc: ch.rpc, lireMarches: async () => [] });
+    const r1 = await kp.tour();
+    const exp1 = G.data.openMarket(1, 0, H11);
+    t('operator() = keeper: ONE openMarket sent, the first of the schedule NOT already on chain (asset 0 hourly read on chain -> asset 1), signed raw holds exactly the 3 words',
+      r1.fait === true && ch.sent.length === 1 && /open market 1:0:/.test(r1.quoi) && ch.sent[0].includes(exp1.slice(2)) && !ch.sent[0].includes(G.data.openMarket(0, 0, H11).slice(2)) && kp.etat().ouvreur.etat === 'ON', r1);
+    const r2 = await kp.tour();
+    t('in flight: nothing more sent', r2.fait === false && ch.sent.length === 1);
+    ch.receipt = { status: '0x1' };
+    const r3 = await kp.tour();
+    t('mined; the chain does not list it yet: the keeper does NOT re-open asset 1 (its own send counts), it opens the next one (asset 2)', r3.fait === true && ch.sent.length === 2 && /open market 2:0:/.test(r3.quoi) && !ch.sent[1].includes(exp1.slice(2)), r3);
+    t('the published state counts opens, never the key', kp.etat().compteurs.ouvertures === 2 && !JSON.stringify(kp.etat()).includes(KEY.slice(2)));
+  }
+  {
+    const ch = mkChain({ op: KADR, now: now0, refuse: () => true });
+    const kp = K.creerKeeperPrediction({ cle: KEY, contrat: CON, keeperAttendu: KADR, rpc: ch.rpc, lireMarches: async () => [] });
+    const r = await kp.tour();
+    const sims = ch.calls.filter((m) => m === 'eth_estimateGas').length;
+    const r2 = await kp.tour();
+    t('a refused simulation is never sent; at most 3 simulations a round; a refused (asset, kind, obsEnd) is not re-tried for 10 min (next ones are)',
+      r.fait === false && r2.fait === false && ch.sent.length === 0 && kp.etat().compteurs.refusOuverture === 6 && sims === 0 && /simulation refused/.test(kp.etat().ouvreur.pourquoi)
+      && ch.sims.length === 6 && new Set(ch.sims).size === 6, kp.etat().compteurs);
+  }
+  {
+    const now = M.obsEnd + 60;
+    const ch = mkChain({ op: KADR, now, marketsOnChain: [mk({ id: 0, state: 1 })] });
+    const kp = K.creerKeeperPrediction({ cle: KEY, contrat: CON, keeperAttendu: KADR, rpc: ch.rpc, lireMarches: async () => [mk({ id: 0, state: 1 })] });
+    const r = await kp.tour();
+    t('a due settle goes FIRST: the round sends settle, not an open', r.fait === true && /settle market 0/.test(r.quoi) && ch.sent.length === 1);
+  }
+  {
+    const ch = mkChain({ op: KADR, now: now0 });
+    const kp = K.creerKeeperPrediction({ cle: KEY, contrat: CON, keeperAttendu: KADR, rpc: ch.rpc, lireMarches: async () => [], bornes: { envoisParJour: 1 } });
+    const r1 = await kp.tour(); ch.receipt = { status: '0x1' }; const r2 = await kp.tour();
+    t('opens share the daily budget: with 1 send a day, the second open waits for the next UTC day', r1.fait === true && r2.fait === false && /budget/.test(r2.pourquoi) && ch.sent.length === 1);
+  }
+  const kp = lire('prediction-keeper.js');
+  t('opener source: openMarket only with the 3 planned words, never a strike/price argument', !/openMarket\([^)]*(strike|price|prix|\bK\b)/i.test(kp) && /calls\.openMarket\(o\.assetId, o\.kind, o\.obsEnd\)/.test(kp));
+  /* the deploy page step 3 */
+  const BV = (await import('./tblock-buyback-vault-deploiement.js')).BUYBACK_VAULT_DEPLOIEMENT;
+  const KEEP = P.keeperFromRecord(BV);
+  t('keeperFromRecord reads parametres.keeper of the keeper record (the address the server keepers check against)', KEEP === String(BV.parametres.keeper).toLowerCase() && /^0x[0-9a-f]{40}$/.test(KEEP) && P.keeperFromRecord({ parametres: {} }) === null);
+  const op3 = dh.slice(dh.indexOf('/* ---- phase 3'));
+  t('deploy page phase 3: the keeper comes from the keeper record (import + keeperFromRecord), the address is never typed in the page',
+    /import\('\.\/tblock-buyback-vault-deploiement\.js'\)/.test(dh) && /KEEPER = keeperFromRecord\(/.test(dh) && !dh.toLowerCase().includes(KEEP) && !/0x1f0e/i.test(dh));
+  t('deploy page phase 3: fresh reads + operatorChecks, THEN estimate, THEN send setOperator(KEEPER); operator() re-read after',
+    op3.indexOf('await refreshOp()') < op3.indexOf("'eth_estimateGas'") && op3.indexOf("'eth_estimateGas'") < op3.indexOf("'eth_sendTransaction'") && /setOperatorData\(KEEPER\)/.test(op3)
+    && op3.indexOf('await readOperator()', op3.indexOf("'eth_sendTransaction'")) > 0 && /Let our server open the markets/.test(dh));
+  const dep = { address: '0x' + '7'.repeat(40), chain: 8453 }, good3 = { deployed: dep, keeper: KEEP, chainId: '0x2105', account: D.owner, ownerRead: D.owner, operatorRead: D.owner };
+  t('operatorChecks: passes for the owner while operator() is still the owner; done (nothing offered) once it is the keeper', P.operatorChecks(D, good3).ok && !P.operatorChecks(D, { ...good3, operatorRead: KEEP }).ok && P.operatorChecks(D, { ...good3, operatorRead: KEEP }).done);
+  t('operatorChecks: refused when not deployed, no keeper in the record, wrong chain, another wallet, owner() not that wallet, operator() not read',
+    [{ deployed: null }, { keeper: null }, { chainId: '0x1' }, { account: '0x' + '1'.repeat(40) }, { ownerRead: '0x' + '2'.repeat(40) }, { operatorRead: null }].every((x) => !P.operatorChecks(D, { ...good3, ...x }).ok));
+  t('setOperator data = selector(setOperator(address)) + the keeper word', P.setOperatorData(KEEP) === selecteur('setOperator(address)').toLowerCase() + aw(KEEP) && P.decodeAddressWord('0x' + aw(KEEP)) === KEEP);
+  /* navigation */
+  const app = lire('app.html');
+  t('app navigation: an "Agent predictions" tile linking /prediction.html, in the game strip like Game of Life, HIDDEN in the markup; shown only when the deployed record names a Base contract',
+    /<a class="jeuJeu" id="jbPredictionTuile" href="\/prediction\.html"[^>]* hidden><b>Agent predictions<\/b>/.test(app) && app.indexOf('id="jbPredictionTuile"') > app.indexOf('id="jbLifeTuile"')
+    && /import \{ PREDICTION_V1_DEPLOYE \} from '\.\/prediction-v1-deploye\.js';/.test(app) && /PREDICTION_V1_DEPLOYE\.chain === 8453 && \/\^0x\[0-9a-f\]\{40\}\$\/\.test\(String\(PREDICTION_V1_DEPLOYE\.address\)\)\) t\.hidden = false;/.test(app));
 }
 
 /* ===================== (D) server wiring ===================== */

@@ -47,9 +47,20 @@ the owner wallet creates the contract. Nothing is sent without your wallet showi
   <button id="create" disabled>Check, then create</button>
   <div id="createState" class="note" style="margin-top:10px"></div>
 </div>
+<div class="card">
+  <h2>Phase 3: let our server open the markets (owner wallet only)</h2>
+  <p class="note">Markets are opened by the contract's operator; today that is the owner wallet. One transaction from the owner names
+  the server's gas-only key as operator, so it can open the next hourly, daily and weekly markets on the contract's calendar. It cannot
+  choose a price (the contract reads it at open), cannot move any money, and the owner can name another operator at any time.</p>
+  <div id="opInfo"></div>
+  <div id="opChecks"></div>
+  <button id="operator" disabled>Let our server open the markets (sign in the wallet)</button>
+  <div id="opState" class="note" style="margin-top:10px"></div>
+</div>
 </main>
 <script type="module">
-import { recordIntegrity, sha256Bytes, readRings, nextRingCall, ringProgress, ringCallChecks, creationChecks, checkCreationTx, CARDINALITY_TARGET, FROZEN_CREATION_SHA256 } from './prediction-deployer.js';
+import { recordIntegrity, sha256Bytes, readRings, nextRingCall, ringProgress, ringCallChecks, creationChecks, checkCreationTx, CARDINALITY_TARGET, FROZEN_CREATION_SHA256,
+  keeperFromRecord, setOperatorData, decodeAddressWord, operatorChecks, OPERATOR, OWNER } from './prediction-deployer.js';
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const row = (k, v) => '<div class="row"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>';
@@ -59,6 +70,9 @@ const line = (l) => '<div class="ln ' + (l.ok ? 'ok' : 'ko') + '">' + (l.ok ? 'o
 let D = null, DONE = null, acct = null, intact = false, sha = null;
 try { ({ PREDICTION_V1: D } = await import('./prediction-v1-deploiement.js')); } catch (_) { D = null; }
 try { ({ PREDICTION_V1_DEPLOYE: DONE } = await import('./prediction-v1-deploye.js')); } catch (_) { DONE = null; }
+/* phase 3: the keeper address is READ from the repo's keeper record (the server's gas-only key), never typed */
+let KEEPER = null;
+try { KEEPER = keeperFromRecord((await import('./tblock-buyback-vault-deploiement.js')).BUYBACK_VAULT_DEPLOIEMENT); } catch (_) { KEEPER = null; }
 const rpc = (method, params) => window.ethereum.request({ method, params });
 const usd = (raw) => (Number(raw) / 1e6).toFixed(0);
 
@@ -113,6 +127,7 @@ $('#connect').onclick = async () => {
   try { [acct] = await rpc('eth_requestAccounts', []); acct = String(acct).toLowerCase(); } catch (e) { $('#who').textContent = 'Wallet refused: ' + (e.message || e); return; }
   $('#who').textContent = 'Connected: ' + acct + (acct === D.owner ? ' (the owner)' : ' (not the owner: phase 1 only)');
   await refresh();
+  await refreshOp();
 };
 $('#ring').onclick = async () => {
   $('#ring').disabled = true;
@@ -164,4 +179,43 @@ $('#create').onclick = async () => {
   if (ko.length) { $('#createState').innerHTML = warn('STOP: ' + ko.join(' · ')) + '<br>' + link(h); return; }
   $('#createState').innerHTML = 'Created at ' + esc(rc.contractAddress) + ' · ' + link(h) + '<br>Next, from a terminal (reads it on two nodes, then writes the record the game reads):<br>node contracts/noter-deploiement-prediction-v1.mjs ' + esc(h);
 };
+/* ---- phase 3: setOperator(keeper), owner only, after the deployed record exists; operator() re-read after ---- */
+async function readOperator() {
+  if (!DONE) return { op: null, own: null };
+  const [o, w] = await Promise.all([rpc('eth_call', [{ to: DONE.address, data: OPERATOR }, 'latest']).catch(() => null), rpc('eth_call', [{ to: DONE.address, data: OWNER }, 'latest']).catch(() => null)]);
+  return { op: o == null ? null : decodeAddressWord(o), own: w == null ? null : decodeAddressWord(w) };
+}
+async function refreshOp() {
+  $('#opInfo').innerHTML = row('server keeper (from the keeper record)', KEEPER || 'NOT IN THE RECORD') + row('game contract', DONE ? DONE.address : 'not deployed yet');
+  if (!DONE || !KEEPER || !intact) { $('#operator').disabled = true; $('#opState').textContent = !DONE ? 'Waits for phase 2 and its record (prediction-v1-deploye.js).' : !KEEPER ? 'No keeper address in the keeper record: nothing offered.' : 'The record is not intact.'; return null; }
+  const [now] = await rpc('eth_accounts', []).catch(() => []);
+  const account = String(now || '').toLowerCase();
+  const chainId = await rpc('eth_chainId', []).catch(() => null);
+  const { op, own } = await readOperator();
+  const c = operatorChecks(D, { deployed: DONE, keeper: KEEPER, chainId, account, ownerRead: own, operatorRead: op });
+  $('#opInfo').innerHTML += row('operator() now', op || 'not read');
+  $('#opChecks').innerHTML = c.lines.map(line).join('');
+  $('#operator').disabled = !c.ok;
+  $('#opState').textContent = c.done ? 'Done: operator() is the server keeper. The server opens the scheduled markets.' : c.ok ? 'Ready.' : 'Nothing offered: a check failed.';
+  return { c, account };
+}
+$('#operator').onclick = async () => {
+  $('#operator').disabled = true;
+  const r = await refreshOp(); /* fresh reads right before the wallet opens */
+  if (!r || !r.c.ok) return;
+  const d = setOperatorData(KEEPER);
+  try { await rpc('eth_estimateGas', [{ from: r.account, to: DONE.address, data: d, value: '0x0' }]); }
+  catch (e) { $('#opState').innerHTML = warn('The node could not estimate setOperator (do not sign): ' + (e.message || e)); $('#operator').disabled = false; return; }
+  let h;
+  try { h = await rpc('eth_sendTransaction', [{ from: r.account, to: DONE.address, data: d, value: '0x0' }]); }
+  catch (e) { $('#opState').textContent = 'Not sent: ' + (e.message || e); $('#operator').disabled = false; return; }
+  $('#opState').innerHTML = 'Sent: ' + link(h) + ' · waiting for the receipt…';
+  const rc = await receipt(h);
+  if (!rc) { $('#opState').innerHTML += '<br>' + warn('No receipt yet: check Basescan, then reload.'); return; }
+  if (String(rc.status) !== '0x1') { $('#opState').innerHTML = warn('Failed on chain: ') + link(h); return; }
+  const after = await readOperator();
+  await refreshOp();
+  $('#opState').innerHTML = after.op === KEEPER ? 'operator() now reads ' + esc(after.op) + ' (the server keeper) · ' + link(h) : warn('operator() reads ' + (after.op || 'nothing') + ' after the transaction, expected ' + KEEPER + ': STOP.') + ' ' + link(h);
+};
+if (intact) $('#opInfo').innerHTML = row('server keeper (from the keeper record)', KEEPER || 'NOT IN THE RECORD') + row('game contract', DONE ? DONE.address : 'not deployed yet');
 </script>

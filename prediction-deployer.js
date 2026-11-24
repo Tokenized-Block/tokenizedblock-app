@@ -130,6 +130,34 @@ export function creationChecks(rec, { chainId, account, accountCode, nonceLatest
   return { ok: lines.every((l) => l.ok), lines, nonce: nOk ? BigInt(nonceLatest) : null, predicted };
 }
 
+/* ---------- phase 3 (2026-11-24): the owner lets the server's gas-only keeper open the markets: setOperator(keeper) ---------- */
+export const SET_OPERATOR = selecteur('setOperator(address)').toLowerCase();
+export const OPERATOR = selecteur('operator()').toLowerCase();
+export const OWNER = selecteur('owner()').toLowerCase();
+/** the keeper address, READ from the repo's own keeper record (tblock-buyback-vault-deploiement.js, parametres.keeper: the same
+ *  gas-only key the server's keepers use), never typed. null when the record does not name a plain address. */
+export function keeperFromRecord(keeperRec) {
+  const k = low(keeperRec && keeperRec.parametres && keeperRec.parametres.keeper);
+  return ADR.test(k) && !/^0x0{40}$/.test(k) ? k : null;
+}
+export const setOperatorData = (keeper) => { if (!ADR.test(low(keeper))) throw new Error('not an address'); return SET_OPERATOR + low(keeper).slice(2).padStart(64, '0'); };
+/** one 32-byte address word -> address | null */
+export function decodeAddressWord(hex) { const h = low(hex).replace(/^0x/, ''); return h.length === 64 && /^[0-9a-f]+$/.test(h) && /^0{24}/.test(h) ? '0x' + h.slice(24) : null; }
+/** before setOperator (all live reads given): { ok, lines, done } — done = operator() already IS the keeper (nothing to sign) */
+export function operatorChecks(rec, { deployed, keeper, chainId, account, ownerRead, operatorRead }) {
+  const lines = [];
+  const t = (ok, what, seen = '') => { lines.push({ ok: !!ok, what, seen: String(seen) }); return !!ok; };
+  let base = false; try { base = BigInt(chainId) === BigInt(CHAIN); } catch (_) { base = false; }
+  t(deployed && ADR.test(low(deployed.address)) && deployed.chain === CHAIN, 'The game is deployed (prediction-v1-deploye.js)', deployed ? deployed.address : 'not deployed');
+  t(!!keeper, 'The keeper address comes from the keeper record (not typed)', keeper || 'not in the record');
+  t(base, 'Network is Base (8453)', chainId == null ? 'not read' : String(chainId));
+  t(low(account) === low(rec.owner), 'Connected wallet is the owner ' + rec.owner, account || 'not connected');
+  t(ownerRead && low(ownerRead) === low(rec.owner), 'owner() read on the contract is that wallet', ownerRead || 'not read');
+  const done = !!(keeper && operatorRead && low(operatorRead) === keeper);
+  t(operatorRead != null, 'operator() read on the contract', operatorRead || 'not read');
+  return { ok: lines.every((l) => l.ok) && !done, lines, done };
+}
+
 /** after the creation: [] = the chain holds exactly what was shown */
 export function checkCreationTx(rec, tx, rc, expectedNonce) {
   const ko = [];

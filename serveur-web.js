@@ -6490,6 +6490,8 @@ if (keeperClose.demarrer()) console.log('[close-keeper] on, keeper ' + keeperClo
 else console.log('[close-keeper] off: ' + keeperClose.etat().pourquoi);
 /* 2026-11-24: the prediction game. Its reader (cached, bounded reads) serves /api/prediction/markets; its settle trigger calls ONLY
  *   settle(uint256) / expire(uint256) (public), from the SAME gas-only key and lock as the close keeper, and only when that key is set.
+ *   Its market opener sends openMarket(asset, kind, obsEnd) (no price: the contract reads K) ONLY while the contract's operator() is
+ *   that same keeper address (the owner signs setOperator on deployer-prediction-v1.html); settle and open share one daily budget.
  *   PREDICTION_V1_DEPLOYE null = no reader, no keeper. */
 const PREDICTION_ADR = PREDICTION_V1_DEPLOYE && PREDICTION_V1_DEPLOYE.chain === 8453 ? String(PREDICTION_V1_DEPLOYE.address || '').toLowerCase() : null;
 const lecteurPrediction = creerLecteurPrediction({ address: PREDICTION_ADR, fromBlock: PREDICTION_V1_DEPLOYE ? PREDICTION_V1_DEPLOYE.block : 0, rpc: rpcServeur,

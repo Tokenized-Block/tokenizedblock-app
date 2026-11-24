@@ -1,5 +1,8 @@
-/* prediction-keeper.js -- the server's SETTLE TRIGGER for the prediction game (PredictionMarketV1). settle(id) and expire(id) are
- *   PUBLIC: anyone may call them (the page offers them to any wallet); this keeper only saves players the wait.
+/* prediction-keeper.js -- the server's SETTLE TRIGGER and MARKET OPENER for the prediction game (PredictionMarketV1). settle(id) and
+ *   expire(id) are PUBLIC: anyone may call them (the page offers them to any wallet); this keeper only saves players the wait.
+ *   openMarket(assetId, kind, obsEnd) is operator-only: the opener runs only while the contract's operator() IS this keeper's address
+ *   (the owner signs setOperator(keeper) on the deploy page). The opener never sets a price: openMarket takes no K, the contract reads
+ *   it on chain at open (current pool TWAP off-hours, Chainlink + pool midpoint otherwise).
  * WHAT IT DOES, AND NOTHING ELSE:
  *   - NOTHING while the deploy record is null (no address), in trial mode, without a key, or with a key whose address is not the
  *     gas-only keeper named by the caller. The key comes from process.env in the server, and its value is never shown, logged or
@@ -7,22 +10,107 @@
  *   - WITH it: every `intervalleMs`, the markets the server's reader holds; for each OPEN market whose obsEnd has passed (dueAction:
  *     settle in the 30 min after obsEnd, expire after), it RE-READS market(id) on chain, SIMULATES the call from the key's address,
  *     and sends ONE transaction per round at most, only if the simulation passes. A refused simulation is "not yet", never a failure.
- *   - ONLY EVER settle(uint256) or expire(uint256) to the game contract, value 0, chain 8453, gas <= gasMaxParTx, fee <= maxFeeWei
- *     (verifierEnvoi throws BEFORE the signature otherwise).
- *   - NO DOUBLE SEND: a market with a transaction in flight or already mined by this keeper is never sent again; one in flight at a time.
- *   - BUDGET: at most `envoisParJour` sends and `weiParJour` of fees (gas x maxFee, the worst case) per UTC day; then it waits for the
- *     next day. STOP after `echecsMax` failures in a row (a mined revert, a refused send, a tx never included), until a restart.
+ *   - OPENER, only when nothing is due to settle and operator() == the keeper (read each round): per asset and kind, the NEXT market of
+ *     the contract's calendar (planOuvertures below: hourly = the next whole hour with >= 15 min of betting, POOL_ONLY off-hours /
+ *     TWO_FAMILY when its hour touches the cash session; daily = the next US close (16:00 New York) or reopen (09:30 after a closed
+ *     day); weekly = the next reopen after a closure or Friday close), only for a type whose cap read on chain (assetInfo) is > 0 and,
+ *     for the two-family types, only for an asset with a feed. Never when a market for that (asset, kind, obsEnd) exists (the reader's
+ *     markets + the markets after them re-read on chain + this keeper's own sends). Simulated before sending, like settle.
+ *   - ONLY EVER settle(uint256), expire(uint256) or openMarket(uint256,uint8,uint256) to the game contract, value 0, chain 8453,
+ *     gas <= gasMaxParTx, fee <= maxFeeWei (verifierEnvoi throws BEFORE the signature otherwise; an openMarket must be exactly the
+ *     planned three words).
+ *   - NO DOUBLE SEND: a market (or an opening) with a transaction in flight or already mined by this keeper is never sent again; one
+ *     transaction in flight at a time.
+ *   - BUDGET (settle and open share it): at most `envoisParJour` sends and `weiParJour` of fees (gas x maxFee, the worst case) per UTC
+ *     day; then it waits for the next day. STOP after `echecsMax` failures in a row (a mined revert, a refused send, a tx never
+ *     included), until a restart.
  *   - The same key runs the other keepers: every send goes through `exclusif` (their shared lock), so no nonce is taken twice. */
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
-import { SEL, data as calls, read, decodeMarket, dueAction } from './prediction.js';
+import { SEL, data as calls, read, decodeMarket, dueAction, TWAP_WINDOW } from './prediction.js';
 
+/* 2026-11-24 opener budget (numbers in the BUILD report of this change): at most 9 assets x 24 hourly + 9 daily + 9 weekly = 234 opens
+ *   and as many settles/expires a UTC day = 468 sends; 500 leaves a margin. Fees: gas x maxFee per send is counted at the worst case;
+ *   Each send is counted at gas x maxFee, maxFee = 2 x base fee + priority (Base read 2026-11-24: base ~0.005 gwei, so ~0.011 gwei);
+ *   openMarket measured 147,488-212,141 gas on the fork, x 1.2 margin ~ 255,000 gas -> ~2.8e12 wei a send, 500 sends ~ 0.0014 ETH:
+ *   weiParJour = 0.005 ETH leaves room for a base fee ~3.5 x higher before the opener pauses for the day (L1 data fees not counted).
+ *   One send per round at 120 s = at most 720 sends a day, above 468. */
 export const BORNES_DEFAUT = Object.freeze({ intervalleMs: 120000, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
-  echecsMax: 3, inclusionMaxMs: 120000, envoisParJour: 60, weiParJour: 2000000000000000n /* 0.002 ETH */ });
+  echecsMax: 3, inclusionMaxMs: 120000, envoisParJour: 500, weiParJour: 5000000000000000n /* 0.005 ETH */, simulationsOuvertureParTour: 3 });
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 const msg = (e) => String((e && e.message) || e).slice(0, 200);
+const mot = (hex, i) => { const m = low(hex).replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 && /^[0-9a-f]+$/.test(m) ? BigInt('0x' + m) : null; };
+
+/* ---------- the contract's calendar (NYCalendar.sol + PredictionMarketV1.sol, ported 1:1; the fork banc compares it with the chain) ---------- */
+export const KIND_ID = Object.freeze({ HOURLY: 0, DAILY: 1, WEEKLY: 2 });
+export const MAX_LEAD = Object.freeze({ 0: 86400, 1: 4 * 86400, 2: 10 * 86400 });
+export const HOLIDAY_NOTICE = 11 * 86400;
+export const MIN_PARIS_S = 900; /* the opener's own choice: a market it opens leaves at least 15 min of betting (contract: > 0) */
+const DAY = 86400, OPEN_SEC = 34200, CLOSE_SEC = 57600, fl = Math.floor;
+function daysFromCivil(y, m, d) {
+  if (m <= 2) y -= 1;
+  const era = fl(y / 400), yoe = y - era * 400, mp = m > 2 ? m - 3 : m + 9, doy = fl((153 * mp + 2) / 5) + d - 1;
+  return era * 146097 + yoe * 365 + fl(yoe / 4) - fl(yoe / 100) + doy - 719468;
+}
+function yearOfDays(z) {
+  z += 719468;
+  const era = fl(z / 146097), doe = z - era * 146097, yoe = fl((doe - fl(doe / 1460) + fl(doe / 36524) - fl(doe / 146096)) / 365);
+  let y = yoe + era * 400;
+  const doy = doe - (365 * yoe + fl(yoe / 4) - fl(yoe / 100)), mp = fl((5 * doy + 2) / 153), m = mp < 10 ? mp + 3 : mp - 9;
+  if (m <= 2) y += 1;
+  return y;
+}
+export const weekday = (dayNum) => (dayNum + 4) % 7;
+const nthSunday = (y, m, n) => { const d1 = daysFromCivil(y, m, 1); return d1 + ((7 - weekday(d1)) % 7) + 7 * (n - 1); };
+export function isDST(ts) { const y = yearOfDays(fl(ts / DAY)); return ts >= nthSunday(y, 3, 2) * DAY + 7 * 3600 && ts < nthSunday(y, 11, 1) * DAY + 6 * 3600; }
+export const toLocal = (ts) => ts - (isDST(ts) ? 4 : 5) * 3600;
+export const localDay = (ts) => fl(toLocal(ts) / DAY);
+export function fromLocal(day, sec) { const l = day * DAY + sec, u4 = l + 4 * 3600; return isDST(u4) ? u4 : l + 5 * 3600; }
+const isWeekend = (d) => { const x = weekday(d); return x === 0 || x === 6; };
+/** ferie(localDay) -> true when the contract's holiday(localDay) is set */
+export const isTradingDay = (d, ferie) => !isWeekend(d) && !ferie(d);
+export function inSession(ts, ferie) { const l = toLocal(ts), d = fl(l / DAY), s = l % DAY; return isTradingDay(d, ferie) && s >= OPEN_SEC && s < CLOSE_SEC; }
+export const windowTouchesSession = (start, end, ferie) => inSession(start, ferie) || inSession(end - 1, ferie);
+export function isValidLongSettle(ts, kind, ferie) {
+  const l = toLocal(ts), d = fl(l / DAY), s = l % DAY;
+  if (!isTradingDay(d, ferie)) return false;
+  const reopen = s === OPEN_SEC && !isTradingDay(d - 1, ferie), close = s === CLOSE_SEC;
+  return kind === KIND_ID.DAILY ? close || reopen : reopen || (close && weekday(d) === 5);
+}
+/** the first daily / weekly settle time with at least TWAP_WINDOW + minParis to go and within the contract's lead, or null */
+export function prochainLong(nowS, kind, ferie, minParis = MIN_PARIS_S) {
+  const d0 = localDay(nowS);
+  for (let d = d0; d <= d0 + 11; d++) for (const s of [OPEN_SEC, CLOSE_SEC]) {
+    const t = fromLocal(d, s), lead = t - nowS;
+    if (lead < TWAP_WINDOW + minParis || lead > MAX_LEAD[kind]) continue;
+    if (isValidLongSettle(t, kind, ferie)) return t;
+  }
+  return null;
+}
+export const cleOuverture = (assetId, kind, obsEnd) => assetId + ':' + kind + ':' + obsEnd;
+
+/** pure: the markets the opener should open now, in order (obsEnd, kind, asset), minus those that exist.
+ *  actifs = [{ id, feed, capOff, capSession, capLong }] as read on chain (assetInfo); existants = Set of cleOuverture(...) */
+export function planOuvertures({ nowS, actifs, ferie = () => false, existants = new Set(), minParis = MIN_PARIS_S }) {
+  const out = [];
+  const h = Math.ceil((nowS + TWAP_WINDOW + minParis) / 3600) * 3600;
+  const deux = windowTouchesSession(h - TWAP_WINDOW, h, ferie);
+  const fins = [[KIND_ID.HOURLY, h], [KIND_ID.DAILY, prochainLong(nowS, KIND_ID.DAILY, ferie, minParis)], [KIND_ID.WEEKLY, prochainLong(nowS, KIND_ID.WEEKLY, ferie, minParis)]];
+  for (const [kind, obsEnd] of fins) {
+    if (obsEnd === null) continue;
+    for (const a of actifs) {
+      const deuxFamilles = kind !== KIND_ID.HOURLY || deux;
+      const cap = kind === KIND_ID.HOURLY ? (deux ? a.capSession : a.capOff) : a.capLong;
+      if (!(BigInt(cap || 0) > 0n)) continue;
+      if (deuxFamilles && (!ADR.test(low(a.feed)) || /^0x0{40}$/.test(low(a.feed)))) continue; /* no Chainlink feed: no two-family market */
+      if (existants.has(cleOuverture(a.id, kind, obsEnd))) continue;
+      out.push({ assetId: a.id, kind, obsEnd, mode: deuxFamilles ? 1 : 0, cap: BigInt(cap) });
+    }
+  }
+  return out.sort((x, y) => x.obsEnd - y.obsEnd || x.kind - y.kind || x.assetId - y.assetId);
+}
 
 /** pure: the due markets, oldest obsEnd first, minus the ones this keeper already sent (in flight or mined) */
 export function deciderPrediction({ markets, nowS, envoyes = new Set() }) {
@@ -30,11 +118,18 @@ export function deciderPrediction({ markets, nowS, envoyes = new Set() }) {
     .map((m) => ({ id: m.id, action: dueAction(m, nowS) }));
 }
 
-/** throws BEFORE any signature unless tx is exactly settle(uint256) / expire(uint256) to the game, value 0, within the caps */
-export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT }) {
+/** throws BEFORE any signature unless tx is exactly settle(uint256) / expire(uint256), or openMarket(uint256,uint8,uint256) equal to
+ *  `ouverture` word for word, to the game, value 0, within the caps */
+export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT, ouverture = null }) {
   const d = low(tx.data);
   if (low(tx.to) !== low(contrat)) throw new Error('prediction keeper: destination is not the game contract');
-  if (!((d.startsWith(SEL.settle) || d.startsWith(SEL.expire)) && d.length === 10 + 64)) throw new Error('prediction keeper: only settle(uint256) or expire(uint256) is ever sent');
+  const regle = (d.startsWith(SEL.settle) || d.startsWith(SEL.expire)) && d.length === 10 + 64;
+  const ouvre = d.startsWith(SEL.openMarket);
+  if (!regle && !ouvre) throw new Error('prediction keeper: only settle(uint256), expire(uint256) or openMarket(uint256,uint8,uint256) is ever sent');
+  if (ouvre) {
+    if (!ouverture) throw new Error('prediction keeper: an openMarket is only sent for a planned opening');
+    if (d !== calls.openMarket(ouverture.assetId, ouverture.kind, ouverture.obsEnd)) throw new Error('prediction keeper: openMarket must be exactly (asset, kind, obsEnd) as planned, nothing else');
+  }
   if (BigInt(tx.value || 0) !== 0n) throw new Error('prediction keeper: value must be 0');
   if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('prediction keeper: wrong chain');
   if (BigInt(tx.gas) > BigInt(bornes.gasMaxParTx)) throw new Error('prediction keeper: gas above the cap');
@@ -50,12 +145,12 @@ export function budgetOk(jour, coutWei, bornes = BORNES_DEFAUT) {
 }
 
 export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 8453, keeperAttendu = null, lireMarches = null, rpc = null, rpcEnvoi = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null } = {}) {
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
-  const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
+  const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null, ouvreur: { etat: 'OFF', pourquoi } }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
   if (desactive) return off(String(desactive));
   const C = ADR.test(low(contrat)) ? low(contrat) : null;
-  if (!C) return off('the prediction game is not deployed: nothing is settled');
+  if (!C) return off('the prediction game is not deployed: nothing is settled or opened');
   if (!cle) return off('no keeper key is set: the server settles nothing (anyone may settle from the page)');
   if (!ADR.test(low(keeperAttendu))) return off('no gas-only keeper address is named: nothing is settled');
   if (typeof rpc !== 'function' || typeof lireMarches !== 'function') return off('no RPC reader');
@@ -65,7 +160,10 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
   const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
   const chainId = Number(chaine);
   const st = { etat: 'ON', adresse: moi, contrat: C, chaineVue: false, enVol: null, echecsSuite: 0, arret: null, envoyes: new Set(), jour: { jour: null, envois: 0, wei: 0n },
-    compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0 }, attente: null, dernier: null, erreurs: [] };
+    compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0, ouvertures: 0, refusOuverture: 0 },
+    attente: null, dernier: null, erreurs: [],
+    ouvreur: { etat: 'OFF', pourquoi: ouvrir ? 'operator() not read yet' : 'disabled by the server', operateur: null, prochain: null } };
+  const caches = { actifs: null, actifsA: 0, feries: new Map(), refus: new Map() };
   let minuteur = null, enCours = false;
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[prediction-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= bornes.echecsMax) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
@@ -80,6 +178,101 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     st.enVol = null;
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi }; journal('[prediction-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     else { st.compteurs.reverts += 1; echec('tx ' + v.hash + ' reverted on chain (' + v.quoi + ')'); }
+  }
+
+  /** price, budget, sign, send ONE call already simulated (estime = its gas estimate). null = not sent and why in { pourquoi } */
+  async function envoyerUn({ data, quoi, cleEnvoi, base, estime, ouverture = null }) {
+    let prio = 0n;
+    try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
+    if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
+    if (base + prio > BigInt(bornes.maxFeeWei)) return { fait: false, pourquoi: 'gas price above the cap' };
+    const maxFee = 2n * base + prio > BigInt(bornes.maxFeeWei) ? BigInt(bornes.maxFeeWei) : 2n * base + prio;
+    const gas = (estime * 12n) / 10n;
+    const b = budgetOk(st.jour, gas * maxFee, bornes);
+    if (b) { st.compteurs.budget += 1; st.attente = b; return { fait: false, pourquoi: b }; }
+    return await exclusif(async () => {
+      const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
+      const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: C, value: 0n, data };
+      verifierEnvoi(tx, { contrat: C, chainId, bornes, ouverture });
+      const signe = signerEip1559(tx, cle);
+      if (low(signe.de) !== moi) throw new Error('prediction keeper: the signature does not recover the keeper address');
+      try { await envoi('eth_sendRawTransaction', [signe.brut]); }
+      catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
+      st.envoyes.add(cleEnvoi);
+      st.jour.envois += 1; st.jour.wei += gas * maxFee;
+      st.enVol = { hash: signe.hash, quoi, a: maintenant() };
+      st.compteurs.envois += 1;
+      if (ouverture) st.compteurs.ouvertures += 1;
+      return { fait: true, hash: signe.hash, quoi };
+    });
+  }
+
+  /* ---------- opener reads ---------- */
+  async function lireActifs(ts) {
+    if (caches.actifs && ts - caches.actifsA < 600) return caches.actifs;
+    const n = Number(mot(await rpc('eth_call', [{ to: C, data: SEL.assetCount }, 'latest']), 0) ?? 0n);
+    const out = [];
+    for (let i = 0; i < n && i < 32; i++) {
+      const h = await rpc('eth_call', [{ to: C, data: read.assetInfo(i) }, 'latest']);
+      const f = mot(h, 1), co = mot(h, 2), cs = mot(h, 3), cl = mot(h, 4);
+      if (f === null || co === null || cs === null || cl === null) throw new Error('assetInfo(' + i + ') not read');
+      out.push({ id: i, feed: '0x' + f.toString(16).padStart(40, '0'), capOff: co, capSession: cs, capLong: cl });
+    }
+    caches.actifs = out; caches.actifsA = ts;
+    return out;
+  }
+  /** holiday(d) for the days the calendar can touch; a day within HOLIDAY_NOTICE is frozen on chain (cached for good), others 10 min */
+  async function lireFeries(ts) {
+    const d0 = localDay(ts);
+    for (let d = d0 - 1; d <= d0 + 11; d++) {
+      const c = caches.feries.get(d);
+      if (c && (c.fige || ts - c.a < 600)) continue;
+      const v = mot(await rpc('eth_call', [{ to: C, data: read.holiday(d) }, 'latest']), 0);
+      if (v === null) throw new Error('holiday(' + d + ') not read');
+      caches.feries.set(d, { v: v === 1n, a: ts, fige: d * DAY < toLocal(ts) + HOLIDAY_NOTICE });
+    }
+    return (d) => { const c = caches.feries.get(d); if (!c) throw new Error('holiday(' + d + ') not read'); return c.v; };
+  }
+
+  async function ouvrirUn(ts, base, marches) {
+    if (!ouvrir) { st.ouvreur = { ...st.ouvreur, etat: 'OFF', pourquoi: 'disabled by the server' }; return { fait: false, pourquoi: 'nothing to settle' }; }
+    const op = mot(await rpc('eth_call', [{ to: C, data: read.operator() }, 'latest']), 0);
+    const opA = op === null ? null : '0x' + op.toString(16).padStart(40, '0');
+    if (opA !== moi) {
+      st.ouvreur = { ...st.ouvreur, etat: 'OFF', operateur: opA, pourquoi: opA === null ? 'operator() not read: nothing is opened' : 'operator() is ' + opA + ', not this keeper: the server opens nothing (the owner signs setOperator on the deploy page)' };
+      return { fait: false, pourquoi: 'nothing to settle' };
+    }
+    st.ouvreur = { ...st.ouvreur, etat: 'ON', operateur: opA, pourquoi: null };
+    /* what exists: the reader's markets, then every market after them re-read on chain (bounded), then this keeper's own opens */
+    const connus = new Map(marches.map((m) => [m.id, m]));
+    const count = Number(mot(await rpc('eth_call', [{ to: C, data: SEL.marketCount }, 'latest']), 0) ?? -1n);
+    if (count < 0) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'marketCount not read' }; }
+    const maxConnu = connus.size ? Math.max(...connus.keys()) : -1;
+    if (count - (maxConnu + 1) > 40) { st.ouvreur.pourquoi = 'the markets are not all read yet: nothing is opened'; return { fait: false, pourquoi: st.ouvreur.pourquoi }; }
+    for (let i = maxConnu + 1; i < count; i++) {
+      const m = decodeMarket(await rpc('eth_call', [{ to: C, data: read.market(i) }, 'latest']), i);
+      if (!m) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'market ' + i + ' not read: nothing is opened' }; }
+      connus.set(i, m);
+    }
+    const existants = new Set([...connus.values()].map((m) => cleOuverture(m.asset, m.kind, m.obsEnd)));
+    for (const k of st.envoyes) if (k.startsWith('open:')) existants.add(k.slice(5));
+    let actifs, ferie;
+    try { actifs = await lireActifs(ts); ferie = await lireFeries(ts); } catch (e) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'calendar not read: ' + msg(e).slice(0, 80) }; }
+    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants });
+    st.ouvreur.prochain = plan.length ? plan.length + ' market(s) to open, first ' + cleOuverture(plan[0].assetId, plan[0].kind, plan[0].obsEnd) : 'every scheduled market is open';
+    let essais = 0;
+    for (const o of plan) {
+      const k = cleOuverture(o.assetId, o.kind, o.obsEnd);
+      const r = caches.refus.get(k);
+      if (r && ts - r < 600) continue; /* refused by the chain less than 10 min ago (a stale feed, say): retried later, not every round */
+      if (essais++ >= bornes.simulationsOuvertureParTour) break;
+      const data = calls.openMarket(o.assetId, o.kind, o.obsEnd);
+      let estime;
+      try { await rpc('eth_call', [{ from: moi, to: C, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: C, data }])); }
+      catch (e) { caches.refus.set(k, ts); st.compteurs.refusOuverture += 1; st.ouvreur.pourquoi = 'open ' + k + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
+      return await envoyerUn({ data, quoi: 'open market ' + k + ' (asset:kind:obsEnd)', cleEnvoi: 'open:' + k, base, estime, ouverture: o });
+    }
+    return { fait: false, pourquoi: 'nothing to settle or open' };
   }
 
   async function tour() {
@@ -100,7 +293,8 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
       let marches;
       try { marches = await lireMarches(); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('markets not read: ' + msg(e)); return { fait: false, pourquoi: 'markets not read' }; }
-      const dus = deciderPrediction({ markets: Array.isArray(marches) ? marches : [], nowS: ts, envoyes: st.envoyes });
+      marches = Array.isArray(marches) ? marches : [];
+      const dus = deciderPrediction({ markets: marches, nowS: ts, envoyes: st.envoyes });
       st.attente = dus.length ? dus.length + ' market(s) due' : 'nothing due';
       for (const k of dus) {
         /* the chain decides, not the cache: re-read market(id) right before */
@@ -114,31 +308,10 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
         let estime;
         try { await rpc('eth_call', [{ from: moi, to: C, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: C, data }])); }
         catch (e) { st.compteurs.refusSimulation += 1; st.attente = 'market ' + k.id + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
-        let prio = 0n;
-        try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
-        if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
-        if (base + prio > BigInt(bornes.maxFeeWei)) return { fait: false, pourquoi: 'gas price above the cap' };
-        const maxFee = 2n * base + prio > BigInt(bornes.maxFeeWei) ? BigInt(bornes.maxFeeWei) : 2n * base + prio;
-        const gas = (estime * 12n) / 10n;
-        const b = budgetOk(st.jour, gas * maxFee, bornes);
-        if (b) { st.compteurs.budget += 1; st.attente = b; return { fait: false, pourquoi: b }; }
-        const quoi = action + ' market ' + k.id;
-        return await exclusif(async () => {
-          const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
-          const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: C, value: 0n, data };
-          verifierEnvoi(tx, { contrat: C, chainId, bornes });
-          const signe = signerEip1559(tx, cle);
-          if (low(signe.de) !== moi) throw new Error('prediction keeper: the signature does not recover the keeper address');
-          try { await envoi('eth_sendRawTransaction', [signe.brut]); }
-          catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
-          st.envoyes.add(k.id + ':' + action);
-          st.jour.envois += 1; st.jour.wei += gas * maxFee;
-          st.enVol = { hash: signe.hash, quoi, a: maintenant() };
-          st.compteurs.envois += 1;
-          return { fait: true, hash: signe.hash, quoi };
-        });
+        return await envoyerUn({ data, quoi: action + ' market ' + k.id, cleEnvoi: k.id + ':' + action, base, estime });
       }
-      return { fait: false, pourquoi: 'nothing to settle' };
+      /* nothing to settle in this round: the opener (only while operator() is this keeper) */
+      return await ouvrirUn(ts, base, marches);
     } catch (e) { erreur('round failed: ' + msg(e)); return { fait: false, pourquoi: 'round failed' }; }
     finally { enCours = false; }
   }
@@ -146,7 +319,8 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
   return {
     /** the state the server may publish: never the key */
     etat: () => ({ etat: st.etat, adresse: st.adresse, contrat: st.contrat, enVol: st.enVol ? { ...st.enVol } : null, echecsSuite: st.echecsSuite, arret: st.arret,
-      jour: { ...st.jour, wei: st.jour.wei.toString() }, compteurs: { ...st.compteurs }, attente: st.attente, dernier: st.dernier ? { ...st.dernier } : null, erreurs: st.erreurs.slice() }),
+      jour: { ...st.jour, wei: st.jour.wei.toString() }, compteurs: { ...st.compteurs }, attente: st.attente, dernier: st.dernier ? { ...st.dernier } : null, erreurs: st.erreurs.slice(),
+      ouvreur: { ...st.ouvreur } }),
     tour,
     demarrer() {
       const boucle = async () => { await tour(); if (st.etat === 'ON') { minuteur = setTimeout(boucle, bornes.intervalleMs); minuteur.unref?.(); } };

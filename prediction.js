@@ -34,6 +34,8 @@ const SIGS = {
   bet: 'bet(uint256,uint8,uint256)', settle: 'settle(uint256)', expire: 'expire(uint256)', claim: 'claim(uint256)',
   approve: 'approve(address,uint256)', allowance: 'allowance(address,address)', balanceOf: 'balanceOf(address)', predict: 'predict(address,address)',
   assetInfo: 'assetInfo(uint256)',
+  /* 2026-11-24: the market opener (prediction-keeper.js) and the deploy page's operator step */
+  openMarket: 'openMarket(uint256,uint8,uint256)', operator: 'operator()', setOperator: 'setOperator(address)', holiday: 'holiday(uint256)',
 };
 export const SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const TOPIC = Object.freeze({
@@ -58,12 +60,16 @@ export const data = Object.freeze({
   bet: (id, side, amount) => { if (side !== 0 && side !== 1) throw new Error('side is 0 (YES) or 1 (NO)'); return SEL.bet + u(id) + u(side) + u(amount); },
   settle: (id) => SEL.settle + u(id), expire: (id) => SEL.expire + u(id), claim: (id) => SEL.claim + u(id),
   approve: (spender, amount) => SEL.approve + a(spender) + u(amount),
+  /** three words only (asset, kind, obsEnd): K is not an argument, the contract reads it on chain at open */
+  openMarket: (assetId, kind, obsEnd) => { if (![0, 1, 2].includes(kind)) throw new Error('kind is 0 (hourly), 1 (daily) or 2 (weekly)'); return SEL.openMarket + u(assetId) + u(kind) + u(obsEnd); },
+  setOperator: (op) => SEL.setOperator + a(op),
 });
 export const read = Object.freeze({
   market: (id) => SEL.market + u(id), agents: (k) => SEL.agents + a(k), spentOnDay: (k, day) => SEL.spentOnDay + a(k) + u(day),
   ownerSideOf: (id, o) => SEL.ownerSideOf + u(id) + a(o), stakeOf: (id, k) => SEL.stakeOf + u(id) + a(k), payoutOf: (id, k) => SEL.payoutOf + u(id) + a(k),
   isFactoryVault: (v, o) => SEL.isFactoryVault + a(v) + a(o), allowance: (o, s) => SEL.allowance + a(o) + a(s), balanceOf: (o) => SEL.balanceOf + a(o),
   predict: (o, stock) => SEL.predict + a(o) + a(stock), assetInfo: (i) => SEL.assetInfo + u(i),
+  operator: () => SEL.operator, holiday: (localDay) => SEL.holiday + u(localDay),
 });
 
 /* ---------- decoding ---------- */
