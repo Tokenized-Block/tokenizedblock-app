@@ -61,8 +61,11 @@ label{display:block;font-size:13px;color:var(--dim);margin-top:8px}
       <button id="exportKey" class="sec">Export the agent key</button>
       <div class="row2"><div><label for="perBet">Max per bet (USDC)</label><input id="perBet" inputmode="decimal" value="1"></div>
         <div><label for="perDay">Max per day (USDC)</label><input id="perDay" inputmode="decimal" value="5"></div></div>
+      <div class="row2"><div><label for="fundUsdc">Fund the agent key (USDC)</label><input id="fundUsdc" inputmode="decimal" value="2"></div>
+        <div><label>&nbsp;</label><button id="fund">Fund it: USDC + a little ETH for gas (you sign)</button></div></div>
+      <p class="note">The agent key pays its own gas: funding sends it the USDC above and 0.00005 ETH (about 30 actions on Base) from your wallet.</p>
       <button id="offer">1. Admit this key with these caps (you sign)</button>
-      <button id="accept">2. The key accepts (signed here)</button>
+      <button id="accept">2. The key accepts (signed here — needs the funding above first)</button>
       <button id="stop" class="sec">Stop the agent</button>
       <button id="resume" class="sec">Resume the agent</button>
       <h2 style="margin-top:14px">Bet from the agent key</h2>
@@ -227,6 +230,26 @@ if (!ADDR) {
       say('Sign in your wallet…'); const h = await eth('eth_sendTransaction', [{ from: owner, to: ADDR, data: cd, value: '0x0' }]);
       const r = await receiptWallet(h); say(r && r.status === '0x1' ? 'Done. Next: the key accepts (step 2), unless it was already admitted (then the caps are updated).' : 'Not confirmed: ' + h, !(r && r.status === '0x1'));
       await showAgent();
+    } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
+  };
+  /* 2026-11-24 (Phil: "I cannot add funds to it, step 2 is blocked"): the owner's wallet funds its own agent key — ETH for gas, then the
+   *   USDC to stake; each one a transaction the owner signs; USDC = the deploy record's address, never typed */
+  $('#fund').onclick = async () => {
+    try {
+      const k = keyGet(); if (!k) throw new Error('create an agent key first');
+      const amt = parseUsdc($('#fundUsdc').value); if (amt === null) throw new Error('enter an amount in USDC');
+      const GAS_ETH = 50000000000000n; /* 0.00005 ETH */
+      say('Sign the ETH for gas in your wallet…');
+      const h1 = await eth('eth_sendTransaction', [{ from: owner, to: k.address, value: '0x' + GAS_ETH.toString(16) }]);
+      const r1 = await receiptWallet(h1); if (!(r1 && r1.status === '0x1')) throw new Error('the ETH send was not confirmed: ' + h1);
+      if (amt > 0n) {
+        const usdc = String(PREDICTION_V1.usdc).toLowerCase();
+        const cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0');
+        say('Sign the USDC in your wallet…');
+        const h2 = await eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }]);
+        const r2 = await receiptWallet(h2); if (!(r2 && r2.status === '0x1')) throw new Error('the USDC send was not confirmed: ' + h2);
+      }
+      say('Funded. Next: admit the key (1), then the key accepts (2).'); await showAgent();
     } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
   };
   $('#accept').onclick = async () => { try { say('Signing with the agent key…'); await agentSend(ADDR, data.acceptAgent(owner)); say('Accepted.'); await showAgent(); } catch (e) { say(String((e && e.message) || e), true); } };
