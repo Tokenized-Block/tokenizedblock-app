@@ -15,3 +15,7 @@ tools/
 # 2026-11-16 (game439): the film and its poster are served by jsDelivr (Tokenized-Block/tokenizedblock-media@v1), not by this server: 9 MB fewer
 film.mp4
 film-poster.jpg
+# 2026-11-24 (game650-652: five uploads timed out, Railway FAILED with no build): the review screenshots are served by no page and read by
+# no server code (checked: no .html/.js outside the benches names them). 13.2 MB fewer per upload.
+prediction-shots/
+ux-shots/
