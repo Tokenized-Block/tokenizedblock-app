@@ -537,7 +537,7 @@ t('page: USDC approve is the exact stake (approveNeeded), before the bet', ph.in
 /* 2026-11-24 (UX redesign) */
 const flow = ph.slice(ph.indexOf('async function betFlow('), ph.indexOf("$('#claim').onclick"));
 t('page: the contract\'s own checks (betRefusals) run BEFORE the bet is signed; the bet goes through agentSign (the game-only relay)',
-  flow.indexOf('betRefusals(') > 0 && flow.indexOf('betRefusals(') < flow.indexOf('approveNeeded(') && flow.indexOf('approveNeeded(') < flow.indexOf('agentSign(ADDR, data.bet(id, side, amount))')
+  flow.indexOf('betRefusals(') > 0 && flow.indexOf('betRefusals(') < flow.indexOf('approveNeeded(') && flow.indexOf('approveNeeded(') < flow.indexOf('agentSign(ADDR, data.bet(id, side, amount), kk)')
   && /if \(ko\.length\) throw/.test(flow) && flow.indexOf('if (ko.length) throw') < flow.indexOf('agentSign(ADDR, data.bet'));
 const signer = ph.slice(ph.indexOf('async function agentSign('), ph.indexOf('async function waitReceipt('));
 t('page: the agent key\'s signed bytes go ONLY to /api/prediction/relay (one POST), and the relay\'s hash must be the signed one', (signer.match(/fetch\(/g) || []).length === 2 /* the gas estimate (no key, no bytes) and the relay */
@@ -546,7 +546,7 @@ t('page: the agent key\'s signed bytes go ONLY to /api/prediction/relay (one POS
   && ph.split("'/api/fly/relay'").length === 2 && ph.indexOf("'/api/fly/relay'") > ph.indexOf('async function withdrawFlow()') && ph.includes("ag.owner !== owner) throw new Error('this key is admitted for another wallet: nothing is sent');")
   && ph.includes("'0xa9059cbb' + pad(owner) + pad(usdcBal)") && ph.includes('await sendRaw(owner, ') );
 t('page: a bet shows its Basescan link as soon as the relay took it, waits up to 10 minutes, then re-reads that market on chain so the bar moves',
-  flow.indexOf("say('Bet sent: ") > 0 && flow.indexOf("say('Bet sent: ") < flow.indexOf('await waitReceipt(h)') && /, false, h\);/.test(flow.slice(flow.indexOf("say('Bet sent: "), flow.indexOf('await waitReceipt(h)')))
+  flow.indexOf("say(who + 'Bet sent: ") > 0 && flow.indexOf("say(who + 'Bet sent: ") < flow.indexOf('await waitReceipt(h)') && /, false, h\);/.test(flow.slice(flow.indexOf("say(who + 'Bet sent: "), flow.indexOf('await waitReceipt(h)')))
   && flow.indexOf('await refreshMarket(c)') > flow.indexOf('await waitReceipt(h)') && /const end = Date\.now\(\) \+ RECEIPT_WAIT_MS/.test(ph) && !/no receipt after 2 minutes/.test(ph)
   && /a\.href = 'https:\/\/basescan\.org\/tx\/' \+ String\(hash\)\.toLowerCase\(\)/.test(ph) && /\/\^0x\[0-9a-f\]\{64\}\$\/\.test\(String\(hash\)\.toLowerCase\(\)\)/.test(ph));
 t('page: the bet button says "Bet 0.10 USDC on YES" (amount and side from the card), the estimate is estimatePayout + payoutText', /go\.textContent = 'Bet ' \+ \(a === null \? '\?' : fmtUsdc\(a\)\) \+ ' USDC on ' \+ \(c\.side === 0 \? 'YES' : 'NO'\)/.test(ph)
@@ -554,10 +554,10 @@ t('page: the bet button says "Bet 0.10 USDC on YES" (amount and side from the ca
 t('page: the question first, in local time; the live price or "price not read"; the (i) says the 1-hour average and the refund on disagreement',
   /question\(r\.sym, r\.strike, at\(r\.obsEnd\) \+ ' \(your local time\)'\)/.test(ph) && /price not read/.test(ph) && /Result = the 1-hour average price\. If the sources disagree, everyone is refunded\./.test(ph) && /fetch\('\/api\/fly\/price\/' \+ st/.test(ph));
 t('page: the 4 steps tick from chain reads (key in this browser, balances, offeredAgent, agents); only the current step\'s button is enabled',
-  /setupSteps\(\{ hasKey: !!k, eth: bal \? BigInt\(bal\.eth\) : 0n, usdc: bal \? BigInt\(bal\.usdc\) : 0n, offered, admitted: mine \}\)/.test(ph) && /read\.offeredAgent\(k\.address, owner\)/.test(ph)
-  && /* 2026-11-25: plus "|| noVault" (step 0: no step before a vault exists) */ ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !(S4.current === 1 || mine) || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;")
+  ph.includes('setupSteps({ hasKey: usable, eth: ethW, usdc: usdcW, offered, admitted: mine })') && /read\.offeredAgent\(k\.address, owner\)/.test(ph)
+  && /* 2026-11-25: plus "|| noVault" (step 0: no step before a vault exists) */ ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;")
   /* 2026-11-24: once admitted, the picker and the ticks go, "Fund it" stays to top the key up */
-  && ph.includes("$('#vaultPick').hidden = mine; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
+  && ph.includes("$('#vaultPick').hidden = mine || noVault; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
   && ['1. Create the key', '2. Fund it', '3. Admit with caps', '4. The key accepts'].every((s) => ph.includes('<h3>' + s + '</h3>')));
 t('page: the funding step still sends 0.00005 ETH then the chosen USDC to the key, from the owner\'s wallet (USDC from the record)', /const GAS_ETH = 50000000000000n;/.test(ph) && ph.indexOf('GAS_ETH.toString(16)') < ph.indexOf("const usdc = String(PREDICTION_V1.usdc).toLowerCase();") && /'0xa9059cbb' \+ k\.address/.test(ph));
 const adv = ph.slice(ph.indexOf('<details class="adv">'), ph.indexOf('</details>', ph.indexOf('<details class="adv">')));
@@ -583,25 +583,25 @@ t('page: "Your agent\'s bets" filters by this browser\'s key or the owner, text 
     B(0n, 100000n) === 0 && B(100000n, 0n) === 1 && B(300000n, 500000n) === 0 && B(0n, 0n) === null && B(200000n, 200000n) === null);
   t('balance: still skips inside the refund band and without a price', B(0n, 100000n, 100.1) === null && B(0n, 100000n, NaN) === null); }
 t('page: auto-bet goes through betFlow (same contract checks as a tap), one market per tick, never twice on a market, counted only when it landed',
-  ph.includes('await betFlow(c, AUTO.stakeUsdc, pick.side)') && !ph.includes('c.side = pick.side') && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.includes('if (await betFlow(c, AUTO.stakeUsdc, pick.side)) { const s2 = autoGet(k)') && ph.includes('return true; /* the auto-bet counts only a bet that landed */') && /if \(!\(AG && AG\.admitted && !AG\.stopped\)\)/.test(ph));
+  ph.includes('await betFlow(c, AUTO.stakeUsdc, pick.side, k)') && !ph.includes('c.side = pick.side') && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.includes('if (await betFlow(c, AUTO.stakeUsdc, pick.side, k)) { const s2 = autoGet(k)') && ph.includes('return true; /* the auto-bet counts only a bet that landed */') && /if \(!\(info\.admitted && !info\.stopped\)\)/.test(ph));
 t('page: one-page layout — auto-bet first (before the markets), markets in a tile grid, the hand bet folded, the short question in the tile',
   ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('div', null, 'stock'\)/.test(ph) && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
   && ph.indexOf('id="owner"') < ph.indexOf('id="autoCard"') && ph.indexOf('id="autoCard"') < ph.indexOf('id="myBetsCard"') /* 2026-11-24: ONE agent interface at the top, auto-bet inside it */
   && ph.includes("c = { row, side: null }") && ph.includes("box.hidden = !tl.betting || c.side === null") && !/'summary', 'i'/.test(ph) /* no side pre-picked, no per-tile "i" */
   && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
 t('auto-bet (Grok review): the chain is asked whether this key already staked on the market before a bet; a 12-min lock keeps two tabs apart; released after',
-  ph.includes('read.stakeOf(r.id, k.address)') && ph.indexOf('read.stakeOf(r.id, k.address)') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side)')
-  && ph.includes('Date.now() - Number(lk.at) < 720000') && ph.includes('localStorage.removeItem(LOCK)') && ph.includes("catch (_) { paintAuto(st, 'could not read its stake on this market: skipped'); continue; }"));
+  ph.includes('read.stakeOf(r.id, k.address)') && ph.indexOf('read.stakeOf(r.id, k.address)') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side, k)')
+  && ph.includes('Date.now() - Number(lk.at) < 720000') && ph.includes('localStorage.removeItem(LOCK)') && ph.includes("catch (_) { note(k, st, 'could not read its stake on this market: skipped'); continue; }"));
 
 /* 2026-11-25 step 0: the agent vault is created inside the setup, with the Autonomous page's own call */
 { const AV = await import('./agent-vault.js'), AD = await import('./agent-vault-deploiement.js'), PA = await import('./pools-actions-aerodrome.js');
   const pg = lire('agent-vault-page.js');
   const D0 = AV.VAULT_PANEL_DEFAULTS, cp = AV.capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
   const st0 = AD.AGENT_VAULT_STOCKS[0], cd = cp.caps && AV.calldata.create(st0, PA.POOLS_ACTIONS_AERODROME.get(st0).tickSpacing, cp.caps);
-  t('step 0: shown only to a wallet with no vault, steps 1-4 disabled until one exists, the old "Autonomous page first" line is gone',
+  t('step 0: shown while a game stock has no vault of this wallet, steps 1-4 disabled until one exists, the old "Autonomous page first" line is gone',
     ph.includes('<h3>0. Your agent vault</h3>') && ph.includes('Create my agent vault (you sign)') && ph.indexOf('id="vaultStep"') < ph.indexOf('data-step="0"')
-    && ph.includes("$('#vaultStep').hidden = mine || anyVault || !owner") && ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault") && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault")
-    && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault") && ph.includes('|| mine) || noVault') && !ph.includes('create one on the Autonomous page first') && !ph.includes('Create one first on the Autonomous page'));
+    && ph.includes("$('#vaultStep').hidden = !owner || !$('#vaultStock').options.length;") && ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault") && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault")
+    && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault") && ph.includes("$('#fund').disabled = !usable || noVault") && !ph.includes('create one on the Autonomous page first') && !ph.includes('Create one first on the Autonomous page'));
   t('step 0: the call is the factory create() the Autonomous page sends (same calldata builder, pool table tick spacing, the panel starting caps), to the factory the game reads (VAULT_FACTORY) = the app record',
     pg.includes('calldata.create(stock, tickSpacing, caps)') && ph.includes("import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js'") && ph.includes('VC.create(s, p.tickSpacing, caps)')
     && ph.includes("factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);") && ph.includes('String(factory).toLowerCase() !== String(AGENT_VAULT_FACTORY).toLowerCase()')
@@ -612,6 +612,26 @@ t('auto-bet (Grok review): the chain is asked whether this key already staked on
   t('step 0: chain read first (predict + code: never a second create), then eth_call, then the owner wallet sends it (value 0), receipt, then pickVault()',
     iRead > 0 && iRead < iCall && iCall < iSend && iSend < iRc && iRc < iPick && ph.split('to: factory, data: cd').length === 3, { iRead, iCall, iSend, iRc, iPick });
 }
+
+/* 2026-11-25 lot 2: every On key bets, per (vault, key) steps, more vaults, step-0 UI fixes */
+t('lot 2: every key whose auto-bet is On ticks (keysAll), each in its own run (busy per address) with its own chain state (keyInfo), not only the menu key',
+  ph.includes('for (const k of keysAll()) if (autoGet(k).on) void autoTickKey(k);') && ph.includes('busy.add(a); try { await autoTickOne(k); } finally { busy.delete(a); }') && ph.includes('const info = await keyInfo(k);')
+  && !ph.includes('autoBusy') && ph.includes('const nowS = nowChain(), tried = triedOf(k);') && ph.includes("const note = (k, st, msg) => { if (isActive(k)) paintAuto(st, msg); };"));
+t('lot 2: per-key lock then per-key stakeOf before the bet; betFlow / agentSign / agentSend take the key; the side is an argument (the card side is never overwritten)',
+  (() => { const b = ph.slice(ph.indexOf('async function autoTickOne(k)')), iL = b.indexOf("'prediction-auto-lock:' + String(k.address).toLowerCase()"), iS = b.indexOf('read.stakeOf(r.id, k.address)'), iB = b.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side, k)'); return iL > 0 && iL < iS && iS < iB; })()
+  && ph.includes('async function betFlow(c, amount, sideOverride = null, kk = null)') && ph.includes('const info = kk ? await keyInfo(kk) : await showAgent();') && ph.includes("data.approve(ADDR, need), 'Approval', kk)") && ph.includes('agentSign(ADDR, data.bet(id, side, amount), kk)')
+  && ph.includes('async function agentSign(to, d, kk = null) {') && ph.includes('const k = kk || keyGet();') && ph.includes('const h = await agentSign(to, d, kk);') && !ph.includes('c.side = pick.side') && ph.includes('side = sideOverride === null ? c.side : sideOverride'));
+t('lot 2 (Phil, AAPL showed Fund done): steps per (vault, key) from chain: funded = the key ETH + USDC read through the wallet, the offer only for THIS vault, a key bound elsewhere carries no tick; the stock picker re-reads the steps',
+  ph.includes("ethW = BigInt(await eth('eth_getBalance', [k.address, 'latest']))") && ph.includes('usdcW = BigInt(await call(PREDICTION_V1.usdc, read.balanceOf(k.address)))') && ph.includes('offered = !!(o && o.owner === owner && (!vault || o.vault === vault))')
+  && ph.includes('const usable = !!k && !(bound && !mine);') && ph.includes("$('#stock').onchange = async () => { await pickVault(); await showAgent(); };") && !ph.includes('hasKey: !!k, eth: bal ?')
+  && (() => { const a = G.setupSteps({ hasKey: false, eth: 10n, usdc: 10n }), b = G.setupSteps({ hasKey: true, eth: 0n, usdc: 0n }); return a.current === 0 && a.steps[1].state !== 'done' && b.current === 1 && b.steps[1].state === 'current'; })());
+t('lot 2: Fund it usable for any key of this wallet (not only at step 2), Top up after setup, a link to add USDC to the vault (the Autonomous page deposit, no new call)',
+  ph.includes("$('#fund').disabled = !usable || noVault;") && ph.includes("$('#topUp').disabled = !mine;") && ph.includes('<p id="vaultDeposit" class="note" hidden><a href="/agent.html">') && ph.includes("$('#vaultDeposit').hidden = !(vault || mine);"));
+t('lot 2: step 0 also offers more vaults (the stocks with none yet); every stock is read under "Reading your vaults…"; a new vault leaves the list',
+  ph.includes("$('#vaultInfo').textContent = 'Reading your vaults…';") && ph.includes('!have.has(a)') && ph.includes("'0. Another agent vault (optional)'") && ph.includes('HAVE.add(s); fillVaultStocks(HAVE);') && ph.indexOf("'Reading your vaults…'") < ph.indexOf('fillVaultStocks(have);'));
+t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step 1 note, Import disabled, auto-bet points to step 0, Autonomous page linked, the create mark expires after 10 min',
+  ph.includes("$('#vaultPick').hidden = mine || noVault;") && ph.includes("z.append(el('b', '0'), el('span', 'Vault')); z.setAttribute('aria-current', 'step'); ol.prepend(z);") && ph.includes("'Create your vault in step 0 first.'") && ph.includes("$('#importKey').disabled = noVault;")
+  && ph.includes("'Create your agent vault first: step 0 below.'") && ph.includes('<a href="/agent.html">Autonomous page</a>') && !ph.includes('(an agent key is admitted by a vault owner)') && ph.includes('Your agent needs a vault of yours first') && ph.includes('sent = at > 0 && Date.now() - at < 600000'));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

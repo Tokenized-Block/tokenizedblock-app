@@ -92,7 +92,7 @@ details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
 .autoHero .row{margin-top:var(--s2)}.autoHero select{flex:1 1 220px;width:auto}.autoHero button{flex:0 1 220px}
 #autoState{font-size:14px;color:var(--fg);font-weight:600}
 /* setup steps */
-.steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s1);margin:var(--s3) 0;padding:0}
+.steps{list-style:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--s1);margin:var(--s3) 0;padding:0}
 .steps li{display:flex;flex-direction:column;align-items:center;gap:var(--s1);font-size:11px;color:var(--dim);text-align:center}
 .steps li b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:var(--card2);border:1px solid var(--line)}
 .steps li[aria-current="step"]{color:var(--fg)}.steps li[aria-current="step"] b{border-color:var(--acc);color:var(--acc)}
@@ -148,12 +148,13 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <div id="ownerBox" hidden>
       <div id="who" class="note"></div>
       <div id="setupDone" class="note" hidden></div>
+      <p id="vaultDeposit" class="note" hidden><a href="/agent.html">Add USDC to your agent vault on the Autonomous page</a></p>
       <div id="vaultPick"><label for="stock">Your agent vault (by stock)</label>
       <select id="stock"></select>
       <div id="vaultInfo" class="note"></div></div>
       <ol class="steps" id="steps" aria-label="Agent setup"></ol>
       <section id="vaultStep" hidden><h3>0. Your agent vault</h3><div class="body">
-        <p class="note">Your agent key needs a vault of yours to be admitted. Pick a stock and create it: you pay only the gas, no funds move. It stays idle until you deposit and start it on the Autonomous page.</p>
+        <p class="note">Your agent key needs a vault of yours to be admitted. Pick a stock and create it: you pay only the gas, no funds move. It stays idle until you deposit and start it on the <a href="/agent.html">Autonomous page</a>.</p>
         <label for="vaultStock">Stock</label><select id="vaultStock"></select>
         <div class="row"><button id="createVault" class="prim">Create my agent vault (you sign)</button></div></div></section>
       <section class="step" data-step="0"><h3>1. Create the key</h3><div class="body">
@@ -233,7 +234,7 @@ if (!ADDR) {
   $('#live').hidden = false;
   $('#agentsOnly').textContent = COPY.agentsOnly;
   $('#keyNote').textContent = COPY.keyNote;
-  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0, anyVault = false;
+  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0, anyVault = false, HAVE = new Set();
   const SYMS = PREDICTION_V1.assets.map((a) => a.sym);
   const eth = (m, p) => window.ethereum.request({ method: m, params: p });
   const call = async (to, d) => eth('eth_call', [{ to, data: d }, 'latest']);
@@ -417,8 +418,8 @@ if (!ADDR) {
   }
   async function agentAccount(addr) { const r = await fetch('/api/fly/account/' + addr, { cache: 'no-store' }).then((x) => x.json()); if (!r || !r.ok) throw new Error((r && r.why) || 'account not read'); return r; }
   /** one call signed by the agent key and handed to the game-only relay; returns its hash as soon as the relay took it */
-  async function agentSign(to, d) {
-    const k = keyGet(); if (!k) throw new Error('no agent key in this browser');
+  async function agentSign(to, d, kk = null) {
+    const k = kk || keyGet(); if (!k) throw new Error('no agent key in this browser');
     const Wm = await wallet(), a = await agentAccount(k.address);
     const g = await fetch('/api/fly/estimate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: k.address, to, data: d, value: '0x0' }) }).then((x) => x.json());
     if (!g || !g.ok) throw new Error((g && g.refused ? 'the chain refuses this call: ' : 'no gas estimate (nothing sent): ') + String((g && g.why) || '').slice(0, 120));
@@ -441,8 +442,8 @@ if (!ADDR) {
     return null;
   }
   /** sign, relay, wait: for the calls the next step depends on (approve, accept, claim) */
-  async function agentSend(to, d, what) {
-    const h = await agentSign(to, d);
+  async function agentSend(to, d, what, kk = null) {
+    const h = await agentSign(to, d, kk);
     say(what + ' sent, waiting for the chain…', false, h);
     const rc = await waitReceipt(h);
     if (!rc) throw Object.assign(new Error('no receipt yet after 10 minutes: it may still go through'), { hash: h });
@@ -455,24 +456,32 @@ if (!ADDR) {
   let topUpOpen = false;
   async function showAgent() {
     const k = keyGet();
-    let ag = null, bal = null, offered = false;
+    let ag = null, bal = null, offered = false, ethW = 0n, usdcW = 0n;
     if (k) {
       try { ag = decodeAgent(await call(ADDR, read.agents(k.address))); } catch (_) { ag = null; }
       try { bal = await agentAccount(k.address); } catch (_) { bal = null; }
-      try { const o = await call(ADDR, read.offeredAgent(k.address, owner)); offered = !/^0x0{40}$/.test('0x' + String(o).slice(26, 66)); } catch (_) { offered = false; }
+      /* 2026-11-25 (Phil: AAPL showed Fund done although he never funded): the steps are per (vault, key) and read on chain — the offer must be
+       *   for THIS vault, the key's ETH and USDC are read through the wallet; a key bound to another wallet carries no tick here */
+      try { const o = decodeAgent(await call(ADDR, read.offeredAgent(k.address, owner))); offered = !!(o && o.owner === owner && (!vault || o.vault === vault)); } catch (_) { offered = false; }
+      try { ethW = BigInt(await eth('eth_getBalance', [k.address, 'latest'])); usdcW = BigInt(await call(PREDICTION_V1.usdc, read.balanceOf(k.address))); } catch (_) { ethW = 0n; usdcW = 0n; }
     }
     const zero = '0x' + '0'.repeat(40), bound = !!(ag && ag.owner !== zero), mine = bound && ag.owner === owner;
     AG = k ? { k, ag: bound ? ag : null, admitted: mine, stopped: !!(mine && ag.stopped), bal } : null;
-    const S4 = setupSteps({ hasKey: !!k, eth: bal ? BigInt(bal.eth) : 0n, usdc: bal ? BigInt(bal.usdc) : 0n, offered, admitted: mine });
+    const usable = !!k && !(bound && !mine);
+    const S4 = setupSteps({ hasKey: usable, eth: ethW, usdc: usdcW, offered, admitted: mine });
+    const noVault = !anyVault && !mine;
     const ol = $('#steps'); ol.replaceChildren();
     for (const s of S4.steps) { const li = el('li', null, s.state === 'done' ? 'done' : ''); li.append(el('b', s.state === 'done' ? '✓' : String(s.n)), el('span', s.label)); if (s.state === 'current') li.setAttribute('aria-current', 'step'); ol.append(li); }
-    for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + S4.steps[i].state; }
-    const noVault = !anyVault && !mine; $('#vaultStep').hidden = mine || anyVault || !owner;
-    $('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !(S4.current === 1 || mine) || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;
+    /* no vault yet: a circle 0 is the current one, nothing below it is */
+    if (noVault) { for (const li of ol.children) li.removeAttribute('aria-current'); const z = el('li'); z.append(el('b', '0'), el('span', 'Vault')); z.setAttribute('aria-current', 'step'); ol.prepend(z); }
+    for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + (noVault ? 'todo' : S4.steps[i].state); }
+    $('#vaultStep').hidden = !owner || !$('#vaultStock').options.length; $('#vaultStep').querySelector('h3').textContent = noVault ? '0. Your agent vault' : '0. Another agent vault (optional)';
+    $('#keyNote').textContent = noVault ? 'Create your vault in step 0 first.' : COPY.keyNote; $('#importKey').disabled = noVault; $('#vaultDeposit').hidden = !(vault || mine);
+    $('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;
     /* 2026-11-24 (Phil: "it says everything is validated, yet I can do nothing"): an admitted key is admitted for its OWNER, not for one stock —
      *   the vault picker and the 4 ticked steps only confused (GOOGL "no vault" under four ticks). Once admitted: one line says so, the picker and
      *   the steps go, and "Fund it" stays as the way to top the key up (an agent with no USDC cannot bet). */
-    $('#vaultPick').hidden = mine; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
+    $('#vaultPick').hidden = mine || noVault; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
     /* 2026-11-24 (Phil: "Fund it stays there although my agents are set"): once admitted every step folds; Top up opens the Fund step on demand */
     for (const sec of document.querySelectorAll('.step')) { const st = Number(sec.dataset.step); if (mine) { sec.hidden = !(st === 1 && topUpOpen); if (st === 1) sec.className = 'step current'; } else sec.hidden = false; }
     $('#topUp').disabled = !mine; $('#topUp').textContent = topUpOpen ? 'Close top up' : 'Top up';
@@ -493,6 +502,11 @@ if (!ADDR) {
     $('#exportKey').disabled = !k; $('#recaps').disabled = !mine;
     for (const c of CARDS.values()) c.paint();
     return k ? { k, ag: bound ? ag : null } : null;
+  }
+  /** step 0's stocks: the game's stocks the vault factory admits (agent-vault-deploiement.js, with a pool table entry) that have no vault of this wallet yet */
+  function fillVaultStocks(have) {
+    HAVE = have; const vs = $('#vaultStock'); vs.replaceChildren();
+    for (const op of [...$('#stock').options]) { const a = String(op.value).toLowerCase(); if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a)) { const o = el('option', op.textContent); o.value = a; vs.append(o); } }
   }
   async function pickVault() {
     stock = $('#stock').value; vault = null;
@@ -526,15 +540,16 @@ if (!ADDR) {
     for (const [i, sym] of SYMS.entries()) { const st = '0x' + (await call(ADDR, read.assetInfo(i))).slice(26, 66); const op = el('option', sym); op.value = st; sel.append(op); }
     /* 2026-11-24 (Phil, another wallet in Brave: "Admit fails"): admitting needs an agent vault of THIS wallet. The picker now lands on the
      *   first stock where the wallet has one; with none at all, it says so at once, with the way to make one, instead of failing at Admit. */
-    await pickVault();
-    if (!vault) for (const op of [...sel.options]) { sel.value = op.value; await pickVault(); if (vault) break; }
-    if (!vault) { sel.selectedIndex = 0; await pickVault(); $('#vaultInfo').textContent = 'This wallet has no agent vault yet: create one in step 0 below (an agent key is admitted by a vault owner).'; }
-    /* step 0's stocks: the game's stocks the vault factory admits (agent-vault-deploiement.js), each with its pool table entry */
-    const vs = $('#vaultStock'); vs.replaceChildren();
-    for (const op of [...sel.options]) { const a = String(op.value).toLowerCase(); if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a)) { const o = el('option', op.textContent); o.value = a; vs.append(o); } }
+    /* 2026-11-25 (lot 2): every stock is read (said while it runs), so step 0 can offer the stocks that have no vault yet */
+    $('#vaultInfo').textContent = 'Reading your vaults…';
+    const have = new Set(); let first = null;
+    for (const op of [...sel.options]) { sel.value = op.value; await pickVault(); if (vault) { have.add(String(op.value).toLowerCase()); if (first === null) first = op.value; } }
+    if (sel.options.length) { sel.value = first !== null ? first : sel.options[0].value; await pickVault(); }
+    if (!vault) $('#vaultInfo').textContent = 'This wallet has no agent vault yet. Your agent needs a vault of yours first: create one in step 0 below.';
+    fillVaultStocks(have);
     await showAgent();
   };
-  $('#stock').onchange = pickVault;
+  $('#stock').onchange = async () => { await pickVault(); await showAgent(); };
   $('#copyKey').onclick = async () => { const k = keyGet(); if (!k) return; try { await navigator.clipboard.writeText(k.address); say('Agent key address copied (the address, not the key).'); } catch (_) { prompt('Agent key address:', k.address); } };
   async function addKeyFlow() {
     if (!owner) { say('Connect your wallet first.', true); return; }
@@ -617,8 +632,8 @@ if (!ADDR) {
       const c = await vaultSurChaine({ request: eth, factory, owner, stock: s });
       if (c.existe === null) throw new Error(c.why);
       const mark = 'agent-vault-create-v1-' + c.vault;
-      let sent = false; try { sent = !!localStorage.getItem(mark); } catch (_) { sent = false; }
-      if (!c.existe && sent) throw new Error('a creation was already sent from this browser: wait a minute, then press again (nothing more sent)');
+      let sent = false; try { const at = Number(localStorage.getItem(mark)); sent = at > 0 && Date.now() - at < 600000; } catch (_) { sent = false; } /* a mark older than 10 min (no receipt, no code on chain) is let go */
+      if (!c.existe && sent) throw new Error('a creation was already sent from this browser: wait up to 10 minutes, then press again (nothing more sent)');
       if (!c.existe) {
         const D0 = VAULT_PANEL_DEFAULTS;
         const { caps } = capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
@@ -634,6 +649,7 @@ if (!ADDR) {
         if (r && r.status !== '0x1') { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } }
         if (!(r && r.status === '0x1')) throw Object.assign(new Error('the vault creation was not confirmed'), { hash: h });
       }
+      HAVE.add(s); fillVaultStocks(HAVE);
       $('#stock').value = s; await pickVault();
       if (!vault) throw new Error('your vault is not read yet: wait a minute, then press again (no second creation is sent)');
       say('Your agent vault is ready. Next: step 1.'); await showAgent();
@@ -650,9 +666,18 @@ if (!ADDR) {
   async function refreshMarket(c) {
     try { const m = decodeMarket(await call(ADDR, read.market(c.row.id)), c.row.id); if (m) { c.row = { ...c.row, potYes: fmtUsdc(m.pot[0]), potNo: fmtUsdc(m.pot[1]), raw: { ...c.row.raw, potYes: m.pot[0].toString(), potNo: m.pot[1].toString() } }; c.paint(); } } catch (_) { /* the next load() repaints it */ }
   }
-  async function betFlow(c, amount, sideOverride = null) {
+  /** one key's own chain state (lot 2: the auto-bet runs every key whose auto is On, not only the one picked in the menu) */
+  async function keyInfo(k) {
+    let ag = null, bal = null;
+    try { ag = decodeAgent(await call(ADDR, read.agents(k.address))); } catch (_) { ag = null; }
+    try { bal = await agentAccount(k.address); } catch (_) { bal = null; }
+    const zero = '0x' + '0'.repeat(40), bound = !!(ag && ag.owner !== zero), mine = bound && ag.owner === owner;
+    return { k, ag: bound ? ag : null, admitted: mine, stopped: !!(mine && ag.stopped), bal };
+  }
+  async function betFlow(c, amount, sideOverride = null, kk = null) {
     try {
-      const info = await showAgent(); if (!info) throw new Error('no agent key');
+      const info = kk ? await keyInfo(kk) : await showAgent(); if (!info) throw new Error('no agent key');
+      const who = kk ? 'Agent ' + shortAddr(kk.address) + ': ' : '';
       const id = c.row.id, side = sideOverride === null ? c.side : sideOverride; /* the auto-bet passes its side: the card's hand choice stays the user's */
       const blk = await eth('eth_getBlockByNumber', ['latest', false]); const nowS = Number(BigInt(blk.timestamp));
       const m = decodeMarket(await call(ADDR, read.market(id)), id);
@@ -666,14 +691,14 @@ if (!ADDR) {
       if (ko.length) throw new Error('Not offered: ' + ko.join(' · '));
       const allow = BigInt(await call(PREDICTION_V1.usdc, read.allowance(info.k.address, ADDR)));
       const need = approveNeeded(allow, amount);
-      if (need !== null) { say('Approving exactly ' + usd(need) + ' USDC (signed here)…'); await agentSend(PREDICTION_V1.usdc, data.approve(ADDR, need), 'Approval'); }
-      say('Betting ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + ' (signed here)…');
-      const h = await agentSign(ADDR, data.bet(id, side, amount));
-      say('Bet sent: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '. Waiting for the chain (up to 10 min)…', false, h);
+      if (need !== null) { say('Approving exactly ' + usd(need) + ' USDC (signed here)…'); await agentSend(PREDICTION_V1.usdc, data.approve(ADDR, need), 'Approval', kk); }
+      say(who + 'Betting ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + ' (signed here)…');
+      const h = await agentSign(ADDR, data.bet(id, side, amount), kk);
+      say(who + 'Bet sent: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '. Waiting for the chain (up to 10 min)…', false, h);
       const rc = await waitReceipt(h);
       if (!rc) { say('No receipt yet after 10 minutes. It may still go through: check it on Basescan; the bar updates when it lands.', true, h); setTimeout(() => refreshMarket(c), 60000); return; }
       if (rc.status !== '0x1') { say('The bet failed on chain (nothing staked).', true, h); return; }
-      say('Bet placed: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '.', false, h);
+      say(who + 'Bet placed: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '.', false, h);
       await refreshMarket(c); await showAgent(); load();
       return true; /* the auto-bet counts only a bet that landed */
     } catch (e) { fail(e); }
@@ -683,22 +708,38 @@ if (!ADDR) {
   const AUTO_ID = (k) => 'prediction-auto-v1:' + String(k.address).toLowerCase();
   const autoGet = (k) => { try { const j = JSON.parse(localStorage.getItem(AUTO_ID(k)) || 'null'); return j && typeof j === 'object' ? j : {}; } catch (_) { return {}; } };
   const autoPut = (k, j) => { try { localStorage.setItem(AUTO_ID(k), JSON.stringify(j)); } catch (_) { /* private window: auto-bet stays off after a reload */ } };
-  const tried = new Set(); let autoBusy = false;
+  /* 2026-11-25 (lot 2): EVERY key of this wallet whose auto-bet is On runs, each with its own style, day count, tried markets, tab lock
+   *   (prediction-auto-lock:<address>) and on-chain stakeOf read; a key is never ticked twice at once (busy). The line under the button is the
+   *   key picked in the menu, with how many keys run in all. */
+  const tried = new Map(), busy = new Set();
+  const triedOf = (k) => { const a = String(k.address).toLowerCase(); if (!tried.has(a)) tried.set(a, new Set()); return tried.get(a); };
+  const isActive = (k) => { const a = keyGet(); return !!a && a.address === k.address; };
+  const note = (k, st, msg) => { if (isActive(k)) paintAuto(st, msg); };
   function paintAuto(st, msg) {
     $('#autoGo').textContent = st.on ? 'Stop auto-bet' : 'Start auto-bet';
     if (['follow', 'fade', 'balance'].includes(st.style)) $('#autoStyle').value = st.style;
     const left = autoLeft(st, Math.floor(nowChain() / 86400));
-    $('#autoState').textContent = st.on ? 'On (' + ({ fade: 'Fade', balance: 'Balance' }[st.style] || 'Follow') + ') · ' + left + ' of ' + AUTO.perDay + ' bets left today' + (msg ? ' · ' + msg : '') : 'Off.';
+    const nOn = owner ? keysAll().filter((x) => autoGet(x).on).length : 0, all = nOn > 1 || (nOn === 1 && !st.on) ? ' · ' + nOn + ' agent' + (nOn > 1 ? 's' : '') + ' on auto-bet in this browser' : '';
+    $('#autoState').textContent = (st.on ? 'On (' + ({ fade: 'Fade', balance: 'Balance' }[st.style] || 'Follow') + ') · ' + left + ' of ' + AUTO.perDay + ' bets left today' + (msg ? ' · ' + msg : '') : 'Off.') + all;
   }
   async function autoTick() {
-    const k = keyGet(); if (!k || autoBusy) return;
-    const st = autoGet(k); if (!st.on) { paintAuto(st); return; }
-    if (!(AG && AG.admitted && !AG.stopped)) { paintAuto(st, !AG || !AG.admitted ? 'waiting: finish the agent setup below' : 'waiting: the agent is paused (Resume below)'); return; }
-    if (AG.bal && BigInt(AG.bal.usdc) < AUTO.stakeUsdc) { paintAuto(st, 'waiting: your agent key holds no USDC to bet. Top it up with "Fund it" below'); return; }
+    if (!owner) return;
+    for (const k of keysAll()) if (autoGet(k).on) void autoTickKey(k);
+    const a = keyGet(); if (a && !autoGet(a).on) paintAuto(autoGet(a));
+  }
+  async function autoTickKey(k) {
+    const a = String(k.address).toLowerCase(); if (busy.has(a)) return;
+    busy.add(a); try { await autoTickOne(k); } finally { busy.delete(a); }
+  }
+  async function autoTickOne(k) {
+    const st = autoGet(k); if (!st.on) return;
+    const info = await keyInfo(k);
+    if (!(info.admitted && !info.stopped)) { note(k, st, !info.admitted ? 'waiting: finish the agent setup below' : 'waiting: the agent is paused (Resume below)'); return; }
+    if (info.bal && BigInt(info.bal.usdc) < AUTO.stakeUsdc) { note(k, st, 'waiting: your agent key holds no USDC to bet. Top it up with "Fund it" below'); return; }
     const day = Math.floor(nowChain() / 86400);
-    if (autoLeft(st, day) === 0) { paintAuto(st, 'done for today (UTC)'); return; }
+    if (autoLeft(st, day) === 0) { note(k, st, 'done for today (UTC)'); return; }
     const mine = new Set(((S && S.bets) || []).filter((b) => b.agent === String(k.address).toLowerCase()).map((b) => String(b.id)));
-    const nowS = nowChain();
+    const nowS = nowChain(), tried = triedOf(k);
     for (const c of [...CARDS.values()].sort((x, y) => x.row.closesAt - y.row.closesAt)) {
       const r = c.row, id = String(r.id);
       if (mine.has(id) || tried.has(id) || !(r.closesAt - nowS > AUTO.minLeftS)) continue;
@@ -712,20 +753,19 @@ if (!ADDR) {
        *   longer than a receipt wait) keeps two open tabs from betting at the same time. */
       const LOCK = 'prediction-auto-lock:' + String(k.address).toLowerCase();
       let lk = null; try { lk = JSON.parse(localStorage.getItem(LOCK) || 'null'); } catch (_) { lk = null; }
-      if (lk && Date.now() - Number(lk.at) < 720000) { paintAuto(st, 'another tab of this browser is betting'); return; }
+      if (lk && Date.now() - Number(lk.at) < 720000) { note(k, st, 'another tab of this browser is betting with this key'); return; }
       try { const sk = await call(ADDR, read.stakeOf(r.id, k.address)); if (BigInt('0x' + sk.slice(2, 66)) + BigInt('0x' + sk.slice(66, 130)) > 0n) continue; }
-      catch (_) { paintAuto(st, 'could not read its stake on this market: skipped'); continue; }
+      catch (_) { note(k, st, 'could not read its stake on this market: skipped'); continue; }
       try { localStorage.setItem(LOCK, JSON.stringify({ at: Date.now() })); } catch (_) { /* no storage: one tab only */ }
-      autoBusy = true;
-      paintAuto(st, 'betting ' + (pick.side === 0 ? 'YES' : 'NO') + ' on ' + r.sym + ' ' + r.kind);
+      note(k, st, 'betting ' + (pick.side === 0 ? 'YES' : 'NO') + ' on ' + r.sym + ' ' + r.kind);
       try {
-        if (await betFlow(c, AUTO.stakeUsdc, pick.side)) { const s2 = autoGet(k), n = Number(s2.day) === day ? (Number(s2.n) || 0) + 1 : 1; autoPut(k, { ...s2, day, n }); }
-      } finally { autoBusy = false; try { localStorage.removeItem(LOCK); } catch (_) { /* nothing */ } }
-      paintAuto(autoGet(k)); return; /* one bet per tick */
+        if (await betFlow(c, AUTO.stakeUsdc, pick.side, k)) { const s2 = autoGet(k), n = Number(s2.day) === day ? (Number(s2.n) || 0) + 1 : 1; autoPut(k, { ...s2, day, n }); }
+      } finally { try { localStorage.removeItem(LOCK); } catch (_) { /* nothing */ } }
+      note(k, autoGet(k)); return; /* one bet per tick */
     }
-    paintAuto(st, 'no market to bet on right now');
+    note(k, st, 'no market to bet on right now');
   }
-  $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { $('#autoState').textContent = owner ? 'Create your agent key first: step 1 below.' : 'Connect your wallet first (button below).'; $('#owner').scrollIntoView({ behavior: 'smooth' }); return; }
+  $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { $('#autoState').textContent = owner ? (anyVault ? 'Create your agent key first: step 1 below.' : 'Create your agent vault first: step 0 below.') : 'Connect your wallet first (button below).'; $('#owner').scrollIntoView({ behavior: 'smooth' }); return; }
     const st = autoGet(k); autoPut(k, { ...st, on: !st.on, style: $('#autoStyle').value }); autoTick(); };
   $('#autoStyle').onchange = () => { const k = keyGet(); if (k) { autoPut(k, { ...autoGet(k), style: $('#autoStyle').value }); paintAuto(autoGet(k)); } };
   setInterval(autoTick, AUTO.everyMs); setTimeout(autoTick, 5000);
