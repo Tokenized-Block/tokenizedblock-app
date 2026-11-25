@@ -235,6 +235,12 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <p id="bvPauseNote" class="note"></p>
       <div class="row"><button id="bvRevoke">Stop the server</button></div>
       <p id="bvRevokeNote" class="note"></p>
+      <details id="bvLimitsBox"><summary>Change limits</summary>
+        <p class="note">Your wallet signs; no USDC moves. Per day is at most 100 USDC (written in the vault contract).</p>
+        <label for="bvNewPerBet">Max per bet (USDC)</label><input id="bvNewPerBet" inputmode="decimal">
+        <label for="bvNewPerDay">Max per day (USDC, up to 100)</label><input id="bvNewPerDay" inputmode="decimal">
+        <button id="bvSetLimits" style="margin-top:8px;width:100%">Save limits</button>
+      </details>
       <details id="bvStyleBox"><summary>Change the style</summary>
         <div class="row"><select id="bvStyle" aria-label="Style"><option value="1">Follow</option><option value="2">Fade</option><option value="3">Balance</option></select><button id="bvSetStyle">Save style</button></div>
       </details>

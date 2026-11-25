@@ -7,7 +7,7 @@ import { data, read, approveNeeded, parseUsdc, fmtUsdc, decodeAgent, RECEIPT_WAI
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
-import { bvData, bvRead, factoryFromEnv, capsCheck, decodeWord, decodeAddress, HARD_DAY_CAP, bvErrorText, bvReadTag, bvSettled, bvVaultFromReceipt, bvVaultBets, bvView } from './betvault.js';
+import { bvData, bvRead, factoryFromEnv, capsCheck, decodeWord, decodeAddress, HARD_DAY_CAP, bvErrorText, bvReadTag, bvSettled, bvVaultFromReceipt, bvVaultBets, bvView, bvLimitsPlan } from './betvault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const ZERO = '0x' + '0'.repeat(40);
@@ -91,7 +91,8 @@ async function main() {
         call(found, bvRead.perBet()), call(found, bvRead.perDay()), call(found, bvRead.leftToday()), call(USDC, read.balanceOf(found)), call(MARKET, read.agents(found))]);
       const a = decodeAgent(ag);
       return { vault: found, keeper: low(decodeAddress(k)), paused: decodeWord(p) === 1n, style: Number(decodeWord(s) ?? 0n), perBet: decodeWord(b) ?? 0n, perDay: decodeWord(d) ?? 0n,
-        left: decodeWord(left) ?? 0n, bal: decodeWord(bal) ?? 0n, admitted: !!a && low(a.owner) === owner, stopped: !!(a && a.stopped) };
+        left: decodeWord(left) ?? 0n, bal: decodeWord(bal) ?? 0n, admitted: !!a && low(a.owner) === owner, stopped: !!(a && a.stopped),
+        agentVault: a && a.vault ? low(a.vault) : null, agentPerBet: a ? a.perBet : null, agentPerDay: a ? a.perDay : null };
     } finally { tag = 'latest'; }
   }
   /** read the chain and show the right state: no vault -> setup (step 1); vault -> dashboard. expect = what our last transaction wrote:
@@ -109,6 +110,7 @@ async function main() {
     for (const [k, v] of view.rows) { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = k; a.className = 'note'; const b = document.createElement('td'); b.textContent = v; b.style.textAlign = 'right'; tr.append(a, b); rows.append(tr); }
     const nx = $('#bvNext'); nx.textContent = view.next; nx.hidden = !view.next;
     $('#bvStyle').value = String(cur.style || 1);
+    if (!$('#bvLimitsBox').open) { $('#bvNewPerBet').value = fmtUsdc(cur.perBet); $('#bvNewPerDay').value = fmtUsdc(cur.perDay); }
     $('#bvPause').textContent = view.pauseLabel; $('#bvPause').className = cur.paused ? 'prim' : '';
     $('#bvPauseNote').textContent = view.pauseNote;
     $('#bvRevoke').textContent = view.keeperLabel; $('#bvRevokeNote').textContent = view.keeperNote;
@@ -159,6 +161,17 @@ async function main() {
     return { bal: before + amt };
   });
   $('#bvWithdraw').onclick = act(async () => { await send(vault, bvData.withdrawAll(), 'Withdraw everything to your wallet'); say('Withdrawn to your wallet.'); return { bal: 0n }; });
+  $('#bvSetLimits').onclick = act(async () => {
+    const perBet = usdcIn('#bvNewPerBet'), perDay = usdcIn('#bvNewPerDay');
+    const plan = bvLimitsPlan(cur, perBet, perDay);
+    if (plan.why) throw new Error(plan.why);
+    const n = (plan.vault ? 1 : 0) + (plan.market ? 1 : 0); let i = 0;
+    if (plan.vault) await send(vault, bvData.setCaps(perBet, perDay, cur.style), (n > 1 ? ++i + '/' + n + ' ' : '') + 'Vault limits');
+    if (plan.market) await send(MARKET, data.setAgent(vault, cur.agentVault, perBet, perDay), (n > 1 ? ++i + '/' + n + ' ' : '') + 'Game limits for your agent');
+    $('#bvLimitsBox').open = false;
+    say('Limits saved: at most ' + fmtUsdc(perBet) + ' USDC a bet, ' + fmtUsdc(perDay) + ' a day.');
+    return { perBet, perDay };
+  });
   $('#bvSetStyle').onclick = act(async () => {
     const style = Number($('#bvStyle').value);
     const why = capsCheck({ perBet: cur.perBet, perDay: cur.perDay, style });

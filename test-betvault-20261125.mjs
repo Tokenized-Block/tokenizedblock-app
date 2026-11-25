@@ -260,5 +260,21 @@ t('page: reload keeps the dashboard (eth_accounts, no popup)', /eth_accounts/.te
 t('page: renders through bvView; restart in the game uses setAgentStopped(vault, false)', /bvView\(/.test(J2) && /data\.setAgentStopped\(vault, false\)/.test(J2));
 t('card: status rows, a deposit step, Resume wording, style change folded away', /id="bvRows"/.test(H2) && /id="bvNext"/.test(H2) && /id="bvGameRestart"/.test(H2) && /<details[^>]*id="bvStyleBox"/.test(H2) && /Step 1 of 2/.test(H2));
 
+/* ===================== (H) change limits (Phil t1024u, game687: "manque juste change de max per bet") ===================== */
+console.log('(H) change limits');
+const AV = '0x' + '12'.repeat(20);
+const curL = { perBet: 500000n, perDay: 10000000n, style: 2, agentVault: AV, agentPerBet: 500000n, agentPerDay: 10000000n };
+const pl = typeof B.bvLimitsPlan === 'function' ? B.bvLimitsPlan(curL, 2000000n, 20000000n) : null;
+t('limits: raise both -> vault setCaps (style kept) then the game caps (setAgent, same agent vault)', !!pl && !pl.why && pl.vault === true && pl.market === true, pl);
+const pl2 = typeof B.bvLimitsPlan === 'function' ? B.bvLimitsPlan({ ...curL, agentPerBet: 2000000n, agentPerDay: 20000000n }, 2000000n, 20000000n) : null;
+t('limits: game caps already equal -> one signature (vault only)', !!pl2 && pl2.vault === true && pl2.market === false, pl2);
+t('limits: unchanged -> nothing to sign', typeof B.bvLimitsPlan === 'function' && /unchanged/.test(B.bvLimitsPlan(curL, 500000n, 10000000n).why || ''));
+t('limits: per day above 100 USDC refused before any signature (hard cap)', typeof B.bvLimitsPlan === 'function' && /100 USDC/.test(B.bvLimitsPlan(curL, 1000000n, 101000000n).why || ''));
+t('limits: per bet above per day refused', typeof B.bvLimitsPlan === 'function' && /exceed/.test(B.bvLimitsPlan(curL, 30000000n, 20000000n).why || ''));
+t('limits: no agent vault known -> refused (the game caps cannot be set)', typeof B.bvLimitsPlan === 'function' && !!B.bvLimitsPlan({ ...curL, agentVault: null, agentPerBet: 0n, agentPerDay: 0n }, 2000000n, 20000000n).why);
+const J3 = lire('betvault-page.js'), H3 = lire('prediction.html');
+t('page: Change limits sends setCaps(perBet, perDay, cur.style) and setAgent(vault, cur.agentVault, ...), expects the new caps', /bvLimitsPlan\(/.test(J3) && /bvData\.setCaps\(perBet, perDay, cur\.style\)/.test(J3) && /data\.setAgent\(vault, cur\.agentVault, perBet, perDay\)/.test(J3) && /return \{ perBet, perDay \}/.test(J3));
+t('card: a "Change limits" section next to Change the style', /<details[^>]*id="bvLimitsBox"><summary>Change limits<\/summary>/.test(H3) && /id="bvNewPerBet"/.test(H3) && /id="bvNewPerDay"/.test(H3) && /id="bvSetLimits"/.test(H3));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

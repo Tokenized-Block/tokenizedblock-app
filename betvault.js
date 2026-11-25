@@ -175,3 +175,16 @@ export function bvView(cur, keeper) {
     gameRestart: !!cur.stopped,
   };
 }
+
+/** Change limits (Phil t1024u): the vault caps (setCaps, style kept; the contract refuses > 100 USDC a day) and the game's caps for this agent
+ *  (setAgent by its owner, same agent vault) bound every bet together, so both move. -> { why } or { vault, market } = which to sign */
+export function bvLimitsPlan(cur, perBet, perDay) {
+  const b = BigInt(perBet), d = BigInt(perDay);
+  const why = capsCheck({ perBet: b, perDay: d, style: cur.style });
+  if (why) return { why };
+  const market = cur.agentPerBet !== b || cur.agentPerDay !== d;
+  const vault = cur.perBet !== b || cur.perDay !== d;
+  if (!vault && !market) return { why: 'limits unchanged' };
+  if (market && (!ADR.test(low(cur.agentVault)) || low(cur.agentVault) === ZERO)) return { why: 'the game caps cannot be changed: agent vault unknown' };
+  return { vault, market };
+}
