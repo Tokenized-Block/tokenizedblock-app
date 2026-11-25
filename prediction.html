@@ -148,7 +148,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <div id="ownerBox" hidden>
       <div id="who" class="note"></div>
       <div id="setupDone" class="note" hidden></div>
-      <p id="vaultDeposit" class="note" hidden><a href="/agent.html">Add USDC to your agent vault on the Autonomous page</a></p>
+      <p id="vaultDeposit" class="note" hidden><button id="vaultDepositGo" class="mini">Add USDC (agent or vault)</button> · <a href="/agent.html">Start 24/7 on the Autonomous page</a></p>
       <div id="vaultPick"><label for="stock">Your agent vault (by stock)</label>
       <select id="stock"></select>
       <div id="vaultInfo" class="note"></div></div>
@@ -180,10 +180,17 @@ th.now::after{content:" \00b7  now";font-size:10px}
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
         <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button><button id="topUp">Top up</button><button id="withdraw">Withdraw to my wallet</button></div>
         <div id="topUpBox" hidden style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0">
+          <p class="note" style="margin-top:0">Agent USDC pays for bets in this game. Vault USDC is for 24/7 stock trading.</p>
+          <h3 style="margin:0">Add USDC to this agent</h3>
           <div class="row2"><div><label for="topUsdc">USDC to add</label><input id="topUsdc" inputmode="decimal" value="2"></div>
             <div><label for="topEth">ETH for gas (0 to skip)</label><input id="topEth" inputmode="decimal" value="0"></div></div>
           <p class="note">From your wallet to this agent key, on Base. You sign each transfer, for the exact amounts above.</p>
-          <div class="row"><button id="topUpGo" class="prim">Add to my agent (you sign)</button></div>
+          <div class="row"><button id="topUpGo" class="prim">Add USDC to this agent (you sign)</button></div>
+          <div id="vaultFund" hidden><h3 style="margin:var(--s3) 0 0">Deposit USDC into my agent vault</h3>
+            <div class="row2"><div><label for="vaultFundSel">Vault</label><select id="vaultFundSel"></select></div>
+              <div><label for="vaultFundAmt">USDC to deposit</label><input id="vaultFundAmt" inputmode="decimal" value="10"></div></div>
+            <p class="note">The same deposit as the Autonomous page: an approval for this exact amount if needed, then the deposit. You sign each one. <a href="/agent.html">Start 24/7 on the Autonomous page</a>.</p>
+            <div class="row"><button id="vaultFundGo" class="prim">Deposit into my vault (you sign)</button></div></div>
           <p class="note" id="topUpState" aria-live="polite"></p></div>
         <details class="adv"><summary>Advanced</summary>
           <p class="note">Change this agent's caps: the game refuses any bet above them. Your wallet signs; nothing is moved.</p>
@@ -210,7 +217,7 @@ import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveN
   timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
-import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
+import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS, USDC_VAULT } from './agent-vault.js';
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
 import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 const $ = (s) => document.querySelector(s);
@@ -490,12 +497,15 @@ if (!ADDR) {
     $('#vaultPick').hidden = mine || noVault; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
     /* 2026-11-24 (Phil: "Fund it stays there although my agents are set"): once admitted every step folds; Top up opens the Fund step on demand */
     for (const sec of document.querySelectorAll('.step')) { const st = Number(sec.dataset.step); if (mine) sec.hidden = true; else sec.hidden = false; } /* 2026-11-25: after setup, Top up has its own panel (#topUpBox) */
-    $('#topUp').disabled = !mine; $('#topUp').textContent = topUpOpen ? 'Close top up' : 'Top up'; $('#topUpBox').hidden = !(mine && topUpOpen);
+    $('#topUp').disabled = !mine; $('#topUp').textContent = topUpOpen ? 'Close top up' : 'Top up'; $('#topUpBox').hidden = !(topUpOpen && (mine || !!vault)); $('#vaultFund').hidden = !HAVE.size;
     if (mine) $('#setupDone').textContent = '✓ Setup done: this key is admitted for your wallet.' + (bal && BigInt(bal.usdc) < 100000n ? ' It holds no USDC to bet: press Top up.' : '');
     /* status box */
     const pills = $('#pills'); pills.replaceChildren();
     const list = bound && !mine ? ['Bound to another owner'] : mine ? agentPills({ admitted: true, stopped: ag.stopped, eth: bal ? bal.eth : null, baseFee: bal ? bal.baseFeePerGas : null, usdc: bal ? bal.usdc : null }) : [k ? 'Not admitted yet' : 'No key yet'];
-    for (const p of list) { const s = el('span', null, 'pill ' + (p === 'Ready' ? 'on' : p === 'Paused' ? 'mid' : mine || p.startsWith('Bound') ? 'bad' : '')); s.append(el('i'), el('span', p)); pills.append(s); }
+    for (const p of list) { const s = el('span', null, 'pill ' + (p === 'Ready' ? 'on' : p === 'Paused' ? 'mid' : mine || p.startsWith('Bound') ? 'bad' : '')); s.append(el('i'), el('span', p));
+      /* 2026-11-25 lot 7 (Phil: a shortcut on NEEDS USDC): the badge opens the in-page Fund panel */
+      if (p === 'Needs USDC') { s.setAttribute('role', 'button'); s.tabIndex = 0; s.title = 'Add USDC'; s.style.cursor = 'pointer'; s.onclick = () => openTopUp(true); s.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') openTopUp(true); }; }
+      pills.append(s); }
     paintKeys();
     $('#keyShort').textContent = k ? shortAddr(k.address) : 'none yet'; $('#keyShort').title = k ? k.address : '';
     $('#copyKey').disabled = !k;
@@ -512,6 +522,9 @@ if (!ADDR) {
   /** step 0's stocks: the game's stocks the vault factory admits (agent-vault-deploiement.js, with a pool table entry) that have no vault of this wallet yet */
   function fillVaultStocks(have) {
     HAVE = have; const vs = $('#vaultStock'); vs.replaceChildren();
+    /* lot 7: the vaults this wallet has, for the in-page deposit */
+    const vf = $('#vaultFundSel'); vf.replaceChildren();
+    for (const op of [...$('#stock').options]) { const a = String(op.value).toLowerCase(); if (have.has(a)) { const o = el('option', op.textContent); o.value = a; vf.append(o); } }
     for (const op of [...$('#stock').options]) { const a = String(op.value).toLowerCase(); if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a)) { const o = el('option', op.textContent); o.value = a; vs.append(o); } }
   }
   async function pickVault() {
@@ -814,9 +827,48 @@ if (!ADDR) {
    *   one: no forced gas send); the wallet must be on Base and hold the USDC (read first); each transfer is simulated (eth_call), then the
    *   owner's wallet signs it; every outcome is said in the panel itself. */
   const parseEth = (x) => { const m = /^\s*(\d{1,4})(?:[.,](\d{1,18}))?\s*$/.exec(String(x == null ? '' : x)); return m ? BigInt(m[1]) * 1000000000000000000n + BigInt((m[2] || '').padEnd(18, '0')) : null; };
-  $('#topUp').onclick = async () => { topUpOpen = !topUpOpen; $('#topUpState').textContent = '';
+  async function openTopUp(open) { topUpOpen = !!open; $('#topUpState').textContent = '';
     if (topUpOpen) { const g = AG && AG.bal ? gasLeft({ eth: AG.bal.eth, baseFee: AG.bal.baseFeePerGas }) : null; $('#topEth').value = g && g.needsGas ? '0.00005' : '0'; }
-    await showAgent(); if (topUpOpen) $('#topUpBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    await showAgent(); if (topUpOpen) $('#topUpBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  $('#topUp').onclick = () => openTopUp(!topUpOpen);
+  $('#vaultDepositGo').onclick = () => openTopUp(true);
+  /* 2026-11-25 lot 7 (Phil: "going back to the Autonomous page to fund is annoying"): the vault deposit, in this page, with the Autonomous
+   *   page's OWN calls (agent-vault-page.js deposer: calldata.approve(vault, the exact amount) only when the allowance is short, then
+   *   calldata.deposit(amount); USDC_VAULT; value 0). The vault is one of this wallet's (predict + code on chain, isFactoryVault for this
+   *   owner); the owner holds the USDC (read first); each call is simulated (eth_call) then signed by the owner wallet; said in the panel. */
+  $('#vaultFundGo').onclick = async () => {
+    const b = $('#vaultFundGo'), box = $('#topUpState');
+    const out = (t, warn, h) => { box.replaceChildren(el('span', t)); box.className = 'note' + (warn ? ' ko' : '');
+      if (h && /^0x[0-9a-f]{64}$/.test(String(h).toLowerCase())) { const a = el('a', ' See it on Basescan'); a.href = 'https://basescan.org/tx/' + String(h).toLowerCase(); a.target = '_blank'; a.rel = 'noopener'; box.append(a); } };
+    const send = async (to, data, what) => {
+      await eth('eth_call', [{ from: owner, to, data, value: '0x0' }, 'latest']);
+      out('Sign the ' + what + ' in your wallet…');
+      const h = await eth('eth_sendTransaction', [{ from: owner, to, data, value: '0x0' }]);
+      out(what + ' sent, waiting for the chain…', false, h);
+      const r = await receiptWallet(h); if (!(r && r.status === '0x1')) throw Object.assign(new Error('the ' + what + ' was not confirmed'), { hash: h });
+      return h;
+    };
+    b.disabled = true;
+    try {
+      if (!owner) throw new Error('connect your wallet first');
+      if (!(await onBase())) throw new Error('your wallet is not on Base: switch it to Base, then press again');
+      const s = String($('#vaultFundSel').value).toLowerCase(), sym = ($('#vaultFundSel').selectedOptions[0] || {}).textContent || '';
+      if (!HAVE.has(s)) throw new Error('pick one of your vaults');
+      const amt = parseUsdc($('#vaultFundAmt').value); if (amt === null || amt === 0n) throw new Error('enter an amount in USDC');
+      factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);
+      if (String(factory).toLowerCase() !== String(AGENT_VAULT_FACTORY).toLowerCase()) throw new Error('the game reads another vault factory than the app: nothing sent');
+      const c = await vaultSurChaine({ request: eth, factory, owner, stock: s });
+      if (c.existe !== true) throw new Error(c.why || 'this vault is not on chain yet: nothing sent');
+      if (BigInt(await call(ADDR, read.isFactoryVault(c.vault, owner))) !== 1n) throw new Error('this vault is not one of yours: nothing sent');
+      const have = BigInt(await call(USDC_VAULT, VC.balanceOf(owner)));
+      if (have < amt) throw new Error('your wallet holds ' + usd(have) + ' USDC on Base, less than ' + usd(amt) + ': nothing sent');
+      const allow = BigInt(await call(USDC_VAULT, VC.allowance(owner, c.vault)));
+      if (allow < amt) await send(USDC_VAULT, VC.approve(c.vault, amt), 'USDC approval (exactly ' + usd(amt) + ')');
+      const h = await send(c.vault, VC.deposit(amt), 'deposit of ' + usd(amt) + ' USDC');
+      out('Deposited ' + usd(amt) + ' USDC into your ' + sym + ' vault. Start 24/7 trading on the Autonomous page.', false, h);
+    } catch (e) { out('Not sent: ' + String((e && e.message) || e).slice(0, 160), true, e && e.hash); }
+    finally { b.disabled = false; }
+  };
   $('#topUpGo').onclick = async () => {
     const b = $('#topUpGo'), box = $('#topUpState');
     const out = (t, warn, h) => { box.replaceChildren(el('span', t)); box.className = 'note' + (warn ? ' ko' : '');

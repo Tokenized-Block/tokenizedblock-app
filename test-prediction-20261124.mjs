@@ -603,7 +603,7 @@ t('auto-bet (Grok review): the chain is asked whether this key already staked on
     && ph.includes("$('#vaultStep').hidden = !owner || !$('#vaultStock').options.length;") && ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault") && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault")
     && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault") && ph.includes("$('#fund').disabled = !usable || noVault") && !ph.includes('create one on the Autonomous page first') && !ph.includes('Create one first on the Autonomous page'));
   t('step 0: the call is the factory create() the Autonomous page sends (same calldata builder, pool table tick spacing, the panel starting caps), to the factory the game reads (VAULT_FACTORY) = the app record',
-    pg.includes('calldata.create(stock, tickSpacing, caps)') && ph.includes("import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js'") && ph.includes('VC.create(s, p.tickSpacing, caps)')
+    pg.includes('calldata.create(stock, tickSpacing, caps)') && ph.includes("import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS, USDC_VAULT } from './agent-vault.js'") && ph.includes('VC.create(s, p.tickSpacing, caps)')
     && ph.includes("factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);") && ph.includes('String(factory).toLowerCase() !== String(AGENT_VAULT_FACTORY).toLowerCase()')
     && AV.SEL.create === selecteur('create(address,int24,(uint128,uint128,uint16,uint16,uint16,uint32,uint32))').toLowerCase() && !!cd && cd.startsWith(AV.SEL.create) && cd.length === 10 + 64 * 9
     && AD.AGENT_VAULT_STOCKS.every((s) => PA.POOLS_ACTIONS_AERODROME.has(s)), { cdLen: cd && cd.length });
@@ -626,7 +626,7 @@ t('lot 2 (Phil, AAPL showed Fund done): steps per (vault, key) from chain: funde
   && ph.includes('const usable = !!k && !(bound && !mine);') && ph.includes("$('#stock').onchange = async () => { await pickVault(); await showAgent(); };") && !ph.includes('hasKey: !!k, eth: bal ?')
   && (() => { const a = G.setupSteps({ hasKey: false, eth: 10n, usdc: 10n }), b = G.setupSteps({ hasKey: true, eth: 0n, usdc: 0n }); return a.current === 0 && a.steps[1].state !== 'done' && b.current === 1 && b.steps[1].state === 'current'; })());
 t('lot 2: Fund it usable for any key of this wallet (not only at step 2), Top up after setup, a link to add USDC to the vault (the Autonomous page deposit, no new call)',
-  ph.includes("$('#fund').disabled = !usable || noVault;") && ph.includes("$('#topUp').disabled = !mine;") && ph.includes('<p id="vaultDeposit" class="note" hidden><a href="/agent.html">') && ph.includes("$('#vaultDeposit').hidden = !(vault || mine);"));
+  ph.includes("$('#fund').disabled = !usable || noVault;") && ph.includes("$('#topUp').disabled = !mine;") && ph.includes('<p id="vaultDeposit" class="note" hidden><button id="vaultDepositGo" class="mini">Add USDC (agent or vault)</button> · <a href="/agent.html">Start 24/7 on the Autonomous page</a></p>') && ph.includes("$('#vaultDeposit').hidden = !(vault || mine);"));
 t('lot 2: step 0 also offers more vaults (the stocks with none yet); every stock is read under "Reading your vaults…"; a new vault leaves the list',
   ph.includes("$('#vaultInfo').textContent = 'Reading your vaults…';") && ph.includes('!have.has(a)') && ph.includes("'0. Another agent vault (optional)'") && ph.includes('HAVE.add(s); fillVaultStocks(HAVE);') && ph.indexOf("'Reading your vaults…'") < ph.indexOf('fillVaultStocks(have);'));
 t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step 1 note, Import disabled, auto-bet points to step 0, Autonomous page linked, the create mark expires after 10 min',
@@ -646,12 +646,26 @@ t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step
 { const tb = ph.slice(ph.indexOf("$('#topUpGo').onclick"), ph.indexOf("$('#topUpGo').onclick") + 4000);
   const iBal = tb.indexOf('read.balanceOf(owner)'), iSim = tb.indexOf("eth('eth_call', [{ from: owner, to: usdc, data: cd, value: '0x0' }, 'latest'])"), iUsd = tb.indexOf("eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }])");
   t('Top up: its own panel next to the button (USDC + ETH, 0 skips), opened by Top up, shown only once admitted; the hidden Fund step is not used after setup',
-    ph.includes('<div id="topUpBox" hidden') && ph.includes('<label for="topUsdc">USDC to add</label>') && ph.includes('<label for="topEth">ETH for gas (0 to skip)</label>') && ph.includes('Add to my agent (you sign)')
-    && ph.includes("$('#topUpBox').hidden = !(mine && topUpOpen);") && ph.includes("if (mine) sec.hidden = true; else sec.hidden = false; }") && !ph.includes("scrollIntoView({ behavior: 'smooth', block: 'center' }); };\n  void") && ph.includes("$('#topUpBox').scrollIntoView("));
+    ph.includes('<div id="topUpBox" hidden') && ph.includes('<label for="topUsdc">USDC to add</label>') && ph.includes('<label for="topEth">ETH for gas (0 to skip)</label>') && ph.includes('Add USDC to this agent (you sign)')
+    && ph.includes("$('#topUpBox').hidden = !(topUpOpen && (mine || !!vault));") && ph.includes("if (mine) sec.hidden = true; else sec.hidden = false; }") && !ph.includes("scrollIntoView({ behavior: 'smooth', block: 'center' }); };\n  void") && ph.includes("$('#topUpBox').scrollIntoView("));
   t('Top up: on Base, the owner holds the USDC (read first), the transfer to THIS key is simulated then signed by the owner wallet, exact amounts, ETH only if asked, every outcome said in the panel',
     tb.includes('if (!(await onBase()))') && iBal > 0 && iBal < iSim && iSim < iUsd && tb.includes("cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0')")
     && tb.includes('if (wei > 0n) {') && tb.includes("[{ from: owner, to: k.address, value: '0x' + wei.toString(16) }]") && tb.includes("const b = $('#topUpGo'), box = $('#topUpState');") && tb.includes("out('Not sent: '")
     && G.parseUsdc('2') === 2000000n && G.parseUsdc('0') === 0n, { iBal, iSim, iUsd }); }
+
+/* 2026-11-25 lot 7: NEEDS USDC opens the in-page Fund panel; the vault deposit is the Autonomous page's own */
+{ const AV = await import('./agent-vault.js'), pg = lire('agent-vault-page.js');
+  const vb = ph.slice(ph.indexOf("$('#vaultFundGo').onclick"), ph.indexOf("$('#vaultFundGo').onclick") + 4200);
+  const iAl = vb.indexOf('VC.allowance(owner, c.vault)'), iAp = vb.indexOf("if (allow < amt) await send(USDC_VAULT, VC.approve(c.vault, amt)"), iDe = vb.indexOf('await send(c.vault, VC.deposit(amt)');
+  const sb = vb.slice(vb.indexOf('const send = async'), vb.indexOf('b.disabled = true;'));
+  t('lot 7: the NEEDS USDC badge is a button that opens the Fund panel (same as Top up); the Autonomous link is replaced by an in-page button, a small link stays for 24/7',
+    ph.includes("if (p === 'Needs USDC') { s.setAttribute('role', 'button');") && ph.includes('s.onclick = () => openTopUp(true);') && ph.includes("$('#topUp').onclick = () => openTopUp(!topUpOpen);") && ph.includes("$('#vaultDepositGo').onclick = () => openTopUp(true);")
+    && !ph.includes('Add USDC to your agent vault on the Autonomous page') && ph.includes('Agent USDC pays for bets in this game. Vault USDC is for 24/7 stock trading.'));
+  t('lot 7: the vault deposit = the Autonomous page builders (calldata.approve exact amount only if the allowance is short, then calldata.deposit), USDC_VAULT, to one of this wallet vaults',
+    pg.includes('calldata.approve(st.p4.vault, montant)') && pg.includes('calldata.deposit(montant)') && iAl > 0 && iAl < iAp && iAp < iDe && vb.includes("if (BigInt(await call(ADDR, read.isFactoryVault(c.vault, owner))) !== 1n)") && vb.includes('if (c.existe !== true)')
+    && vb.includes('VC.balanceOf(owner)') && AV.calldata.approve('0x' + '11'.repeat(20), 5000000n) === AV.SEL.approve + '11'.repeat(20).padStart(64, '0') + (5000000n).toString(16).padStart(64, '0') && AV.calldata.deposit(5000000n).startsWith(AV.SEL.deposit), { iAl, iAp, iDe });
+  t('lot 7: each vault call is simulated (eth_call) before the owner wallet sends it, value 0, receipt waited, said in the panel with Basescan',
+    sb.indexOf("eth('eth_call', [{ from: owner, to, data, value: '0x0' }, 'latest'])") > 0 && sb.indexOf("eth('eth_call'") < sb.indexOf("eth('eth_sendTransaction', [{ from: owner, to, data, value: '0x0' }])") && sb.includes('receiptWallet(h)') && vb.includes("const b = $('#vaultFundGo'), box = $('#topUpState');") && vb.includes("'https://basescan.org/tx/'")); }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
