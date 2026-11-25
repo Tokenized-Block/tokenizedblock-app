@@ -489,5 +489,6 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
       return running;
     },
     markets: () => [...st.markets.values()],
+    paris: () => st.bets.slice(), /* lot 17: the BetPlaced events read so far (with their block), for the opener's hourly choice */
   };
 }

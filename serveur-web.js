@@ -234,7 +234,7 @@ import { creerStoreStrategie } from './agent-vault-strategie.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { createReader as creerLecteurPrediction, relayRefusal as refusRelaisPrediction } from './prediction.js';
-import { creerKeeperPrediction, VEDETTES_HORAIRES as K_VEDETTES } from './prediction-keeper.js';
+import { creerKeeperPrediction } from './prediction-keeper.js';
 /* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
  *   what this server reads on chain for it. Pure module; the wiring (file, timer, routes) is below, beside the fly's. */
 import { createAgentRegistry } from './agent-registry.js';
@@ -6501,8 +6501,8 @@ const keeperPrediction = ESSAI_SRV.actif
   : creerKeeperPrediction({ cle: process.env.BUYBACK_KEEPER_KEY || null, contrat: PREDICTION_ADR, chaine: 8453,
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
     lireMarches: async () => { await lecteurPrediction.read(); return lecteurPrediction.markets(); },
-    /* lot 16 (Phil GO 19:52): hourly markets only for the featured stocks (prediction-keeper.js VEDETTES_HORAIRES); daily and weekly for all */
-    horaires: K_VEDETTES.map((s) => PREDICTION_V1.assets.findIndex((x) => x.sym === s)).filter((i) => i >= 0),
+    /* lot 16/17 (Phil t1008u): hourly markets only for the most played stocks of the last 24 h, computed by the keeper from the reader's bets */
+    horaires: async () => { const r = await lecteurPrediction.read(); if (!r || !r.ok || !r.complete) return 'attendre'; return { bets: lecteurPrediction.paris(), markets: lecteurPrediction.markets(), head: Number(r.block) }; },
     rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 if (keeperPrediction.demarrer()) console.log('[prediction-keeper] on, keeper ' + keeperPrediction.etat().adresse);
 else console.log('[prediction-keeper] off: ' + keeperPrediction.etat().pourquoi);

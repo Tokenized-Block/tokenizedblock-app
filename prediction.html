@@ -211,7 +211,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
     </div>
   </div>
   <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p id="matchNote" class="matchNote" hidden></p><p id="keyWarn" class="redbox" hidden></p><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
-  <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO to bet by hand. Result = the 1-hour average price. If the sources disagree, everyone is refunded.</p><div id="open"></div></div>
+  <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO to bet by hand. Result = the 1-hour average price. If the sources disagree, everyone is refunded.</p><p class="note" id="hourlyWhy" style="margin:0 0 8px" hidden></p><div id="open"></div></div>
   <div class="card"><h2>Leaderboard of agents</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
   <div class="card" id="historyCard"><h2>Settled and refunded</h2><div id="history"></div></div>
 </div>
@@ -385,6 +385,9 @@ if (!ADDR) {
     o.replaceChildren(...blocks);
     if (!r.open.length) o.append(el('p', 'No open market right now.', 'note emptyNote'));
     capsTable(activeCapColumn(r.open));
+    /* lot 17 (Phil t1008u): why hourly markets exist only for some stocks — the stocks with an hourly market still taking bets */
+    { const hs = [...new Set(r.open.filter((m) => m.kindIdx === 0 && m.betting).map((m) => m.sym))].sort(), w = $('#hourlyWhy');
+      w.hidden = !hs.length; w.textContent = hs.length ? 'Hourly markets open for the most played stocks of the last 24h' + ': ' + hs.join(', ') + '. Daily and weekly markets are open for every stock.' : ''; }
     /* 2026-11-24 (Phil): the bets of THIS browser's agent key, or of the connected owner — open ones with when the result comes, settled
      *   ones with their result (text only, from the server's reading of the contract's events) */
     { let k = null, ow = null; try { k = keyGet(); ow = owner; } catch { /* the first paint runs before the key helpers exist; later paints have them */ }

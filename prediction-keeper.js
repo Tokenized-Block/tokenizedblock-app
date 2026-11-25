@@ -93,10 +93,25 @@ export const cleOuverture = (assetId, kind, obsEnd) => assetId + ':' + kind + ':
 
 /** pure: the markets the opener should open now, in order (obsEnd, kind, asset), minus those that exist.
  *  actifs = [{ id, feed, capOff, capSession, capLong }] as read on chain (assetInfo); existants = Set of cleOuverture(...) */
-/* 2026-11-25 lot 16 (Phil GO 19:52, "fewer markets so agents meet"): hourly markets only for the most-played stocks, read from the bets on
- *   2026-11-25 (GOOGL 9 bets / 3 agents, AMZN 8 / 3, SNDK 8 / 2; next NVDA 6). Daily and weekly stay for every stock. Markets already open
- *   settle as before (the opener only decides what it opens next). horaires = asset ids allowed hourly; null = every asset (as before). */
-export const VEDETTES_HORAIRES = Object.freeze(['GOOGL', 'AMZN', 'SNDK']);
+/* 2026-11-25 lot 16 (Phil GO 19:52, "fewer markets so agents meet") + lot 17 (Phil t1008u: "why only GOOGL, AMZN, SNDK?"): hourly markets
+ *   only for the most played stocks of the LAST 24 H, computed each round from the bets read on chain (choisirHoraires), never a fixed list.
+ *   Daily and weekly stay for every stock; markets already open settle as before. horaires = asset ids allowed hourly; null = every asset. */
+export const HORAIRES_N = 3, HORAIRES_MIN = 2, FENETRE_BLOCS = 432000; /* 24 h at Base's 0.2 s blocks (measured 2026-11-25); the keeper measures it (blocsParJour) */
+/** pure: the asset ids opened hourly = top HORAIRES_N of the bets in the last 24 h (distinct agents, then bets, then asset id), at least
+ *  HORAIRES_MIN (a quiet day is filled from the lowest asset ids, so a new player always has an hourly market) */
+export function choisirHoraires({ bets = [], markets = [], head, actifs = [], n = HORAIRES_N, min = HORAIRES_MIN, fenetre = FENETRE_BLOCS }) {
+  const assetDe = new Map(markets.map((m) => [Number(m.id), Number(m.asset)])), sc = new Map();
+  const elig = new Set(actifs.filter((a) => BigInt(a.capOff || 0) > 0n || BigInt(a.capSession || 0) > 0n).map((a) => Number(a.id)));
+  for (const b of bets) {
+    let blk = null; try { blk = Number(BigInt(b.block)); } catch (_) { blk = null; }
+    if (blk === null || !(blk >= Number(head) - fenetre)) continue;
+    const a = assetDe.get(Number(b.id)); if (a === undefined || !elig.has(a)) continue;
+    const x = sc.get(a) || { a, ag: new Set(), n: 0 }; x.ag.add(String(b.agent).toLowerCase()); x.n += 1; sc.set(a, x);
+  }
+  const top = [...sc.values()].sort((x, y) => y.ag.size - x.ag.size || y.n - x.n || x.a - y.a).slice(0, n).map((x) => x.a);
+  for (const a of [...elig].sort((x, y) => x - y)) { if (top.length >= min) break; if (!top.includes(a)) top.push(a); }
+  return top;
+}
 export function planOuvertures({ nowS, actifs, ferie = () => false, existants = new Set(), minParis = MIN_PARIS_S, horaires = null }) {
   const H = Array.isArray(horaires) ? new Set(horaires.map(Number)) : null;
   const out = [];
@@ -151,7 +166,7 @@ export function budgetOk(jour, coutWei, bornes = BORNES_DEFAUT) {
 }
 
 export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 8453, keeperAttendu = null, lireMarches = null, rpc = null, rpcEnvoi = null,
-  horaires = null /* lot 16: asset ids opened hourly; null = all */, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true } = {}) {
+  horaires = null /* lot 16/17: asset ids opened hourly, or a reader of the recent bets (choisirHoraires); null = all */, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null, ouvreur: { etat: 'OFF', pourquoi } }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
   if (desactive) return off(String(desactive));
@@ -240,6 +255,16 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     return (d) => { const c = caches.feries.get(d); if (!c) throw new Error('holiday(' + d + ') not read'); return c.v; };
   }
 
+  /** lot 17: how many blocks make 24 h, measured on chain (the block 100 000 back and its timestamp), kept 1 h */
+  async function blocsParJour(ts, head) {
+    if (caches.bpj && ts - caches.bpjA < 3600) return caches.bpj;
+    if (!(head > 100000)) return null;
+    const b = await rpc('eth_getBlockByNumber', ['0x' + (head - 100000).toString(16), false]);
+    const dt = b && b.timestamp ? ts - Number(BigInt(b.timestamp)) : 0;
+    const v = dt > 0 ? Math.round((100000 * 86400) / dt) : null;
+    if (v) { caches.bpj = v; caches.bpjA = ts; }
+    return v;
+  }
   async function ouvrirUn(ts, base, marches) {
     if (!ouvrir) { st.ouvreur = { ...st.ouvreur, etat: 'OFF', pourquoi: 'disabled by the server' }; return { fait: false, pourquoi: 'nothing to settle' }; }
     const op = mot(await rpc('eth_call', [{ to: C, data: read.operator() }, 'latest']), 0);
@@ -264,7 +289,17 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     for (const k of st.envoyes) if (k.startsWith('open:')) existants.add(k.slice(5));
     let actifs, ferie;
     try { actifs = await lireActifs(ts); ferie = await lireFeries(ts); } catch (e) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'calendar not read: ' + msg(e).slice(0, 80) }; }
-    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires });
+    /* lot 17: the hourly stocks of this round. A reader: 'attendre' (not fully read) = the last good list (none yet: no hourly this round);
+     *   { bets, markets, head } = computed; anything else or an error = null = every stock, as before lot 16 */
+    let hor = Array.isArray(horaires) ? horaires : null;
+    if (typeof horaires === 'function') {
+      let d = null; try { d = await horaires(ts); } catch (_) { d = null; }
+      if (d === 'attendre') hor = caches.horaires || [];
+      else if (d && Array.isArray(d.bets)) { const fen = await blocsParJour(ts, Number(d.head)).catch(() => null); hor = choisirHoraires({ ...d, actifs, ...(fen ? { fenetre: fen } : {}) }); caches.horaires = hor; }
+      else hor = null;
+    }
+    st.ouvreur.horaires = hor === null ? 'every stock (activity not read)' : hor.length ? 'assets ' + hor.join(', ') : 'none this round (activity still being read)';
+    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor });
     st.ouvreur.prochain = plan.length ? plan.length + ' market(s) to open, first ' + cleOuverture(plan[0].assetId, plan[0].kind, plan[0].obsEnd) : 'every scheduled market is open';
     let essais = 0;
     for (const o of plan) {

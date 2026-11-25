@@ -756,14 +756,31 @@ t('lot 15 page: matched line + new-match title/banner (seen once visible), the b
     && ls({ kindIdx: 1, modeIdx: 1, checks: [false] }) === false && ls({ kindIdx: 0, modeIdx: 1, checks: [null, true] }) === false);
   t('lot 16 (3): chainlinkAt(uint256,uint256) is the contract\'s own view, read only', G.SEL.chainlinkAt === selecteur('chainlinkAt(uint256,uint256)').toLowerCase() && G.read.chainlinkAt(2, 16) === G.SEL.chainlinkAt + (2).toString(16).padStart(64, '0') + (16).toString(16).padStart(64, '0'));
   const U2 = (x) => Math.floor(Date.parse(x) / 1000), act = D.assets.map((a, i) => ({ id: i, feed: a.feed, capOff: BigInt(a.capOff), capSession: BigInt(a.capSession), capLong: BigInt(a.capLong) }));
-  const ids = (K.VEDETTES_HORAIRES || []).map((sym) => D.assets.findIndex((a) => a.sym === sym));
+  const ids = [0, 2, 4]; /* lot 17: the list is computed (choisirHoraires); planOuvertures still takes asset ids */
   const pv = K.planOuvertures({ nowS: U2('2026-11-24T09:29:14Z'), actifs: act, horaires: ids }), pAll = K.planOuvertures({ nowS: U2('2026-11-24T09:29:14Z'), actifs: act });
   t('lot 16 (2): hourly markets only for the 3 most-played stocks (GOOGL, AMZN, SNDK, read from the bets on 2026-11-25); daily and weekly for all; no list = all (as before)',
-    (K.VEDETTES_HORAIRES || []).join() === 'GOOGL,AMZN,SNDK' && ids.every((i) => i >= 0) && pv.filter((o) => o.kind === 0).map((o) => o.assetId).sort().join() === ids.slice().sort().join()
+    K.VEDETTES_HORAIRES === undefined && pv.filter((o) => o.kind === 0).map((o) => o.assetId).sort().join() === ids.slice().sort().join()
     && pv.filter((o) => o.kind === 1).length === D.assets.length && pv.filter((o) => o.kind === 2).length === D.assets.length && pAll.filter((o) => o.kind === 0).length === D.assets.length); }
 t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStale (Chainlink read now, -30 min, -60 min, cached 5 min); the server keeper gets the featured hourly list',
   ph.includes('matchFirst(') && ph.includes('likelyStale(') && ph.includes('read.chainlinkAt(') && ph.includes("'Chainlink price was late in the last hour: hourly skipped'")
-  && /horaires: K_VEDETTES\.map\(\(s\) => PREDICTION_V1\.assets\.findIndex\(\(x\) => x\.sym === s\)\)\.filter\(\(i\) => i >= 0\)/.test(lire('serveur-web.js')) && lire('prediction-keeper.js').includes('const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires });'));
+  && lire('prediction-keeper.js').includes('const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor });'));
+
+/* 2026-11-25 lot 17 (Phil t1008u: "why only GOOGL, AMZN, SNDK?"): the hourly stocks come from the last 24 h on chain, not a fixed list */
+{ const act = D.assets.map((a, i) => ({ id: i, feed: a.feed, capOff: BigInt(a.capOff), capSession: BigInt(a.capSession), capLong: BigInt(a.capLong) }));
+  const mk = [{ id: 1, asset: 5 }, { id: 2, asset: 6 }, { id: 3, asset: 7 }, { id: 4, asset: 8 }, { id: 5, asset: 3 }];
+  const b = (id, agent, block) => ({ id, agent: '0x' + agent.repeat(40), block: '0x' + block.toString(16) });
+  const head = 100000, old = head - 43201;
+  const bets = [b(1, 'a', head - 10), b(1, 'b', head - 10), b(1, 'c', head - 9), b(2, 'a', head - 5), b(2, 'a', head - 5), b(2, 'a', head - 4), b(3, 'a', head - 3), b(3, 'b', head - 3), b(4, 'a', head - 2), b(5, 'a', old), b(5, 'b', old), b(5, 'c', old), b(5, 'd', old)];
+  const ch = typeof K.choisirHoraires === 'function' ? K.choisirHoraires : () => null;
+  t('lot 17: hourly stocks = top 3 of the last 24 h (a window in blocks) by distinct agents, then bets, then asset id; an older burst does not count; 24 h is MEASURED in blocks on chain (Base blocks are 0.2 s)',
+    JSON.stringify(ch({ bets, markets: mk, head, actifs: act, fenetre: 43200 })) === '[5,7,6]' && K.FENETRE_BLOCS === 432000 && lire('prediction-keeper.js').includes('const fen = await blocsParJour(ts, Number(d.head))'), JSON.stringify(ch({ bets, markets: mk, head, actifs: act, fenetre: 43200 })));
+  t('lot 17: always at least 2 hourly stocks so a new player has one (quiet day: filled from the lowest asset ids); n and min are small',
+    JSON.stringify(ch({ bets: [], markets: mk, head, actifs: act })) === '[0,1]' && JSON.stringify(ch({ bets: [b(4, 'a', head - 1)], markets: mk, head, actifs: act })) === '[8,0]' && K.HORAIRES_N === 3 && K.HORAIRES_MIN === 2);
+  const kp = lire('prediction-keeper.js'), sw = lire('serveur-web.js');
+  t('lot 17 keeper/server: horaires may be a reader; unreadable = every stock (as before lot 16), reader not complete = the last good list (none yet: no hourly this round), the choice shown in /sante',
+    kp.includes("if (d === 'attendre') hor = caches.horaires || [];") && kp.includes('hor = choisirHoraires({ ...d, actifs, ...(fen ? { fenetre: fen } : {}) }); caches.horaires = hor; }') && kp.includes('else hor = null;')
+    && kp.includes('st.ouvreur.horaires = hor === null ?') && sw.includes("if (!r || !r.ok || !r.complete) return 'attendre';") && sw.includes('bets: lecteurPrediction.paris()') && lire('prediction.js').includes('paris: () => st.bets.slice(),') && !sw.includes('K_VEDETTES'));
+  t('lot 17 page: one line says why hourly markets exist only for some stocks', ph.includes('<p class="note" id="hourlyWhy"') && ph.includes("'Hourly markets open for the most played stocks of the last 24h'")); }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
