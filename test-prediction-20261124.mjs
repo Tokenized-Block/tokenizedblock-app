@@ -642,5 +642,16 @@ t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step
   t('lot 5 tour: step 0 named, Top up, every On agent bets, the emptier side; no old "owns an agent vault" rule',
     gt.includes('Step 0 creates your agent vault if you have none.') && gt.includes('every agent set to On bets 0.10 USDC') && gt.includes('Balance takes the emptier side') && !gt.includes('Connect the wallet that owns an agent vault') && !gt.includes('Fund it stays to top it up')); }
 
+/* 2026-11-25 fix Top up (Phil live: admitted key, 0 USDC, could not add USDC) */
+{ const tb = ph.slice(ph.indexOf("$('#topUpGo').onclick"), ph.indexOf("$('#topUpGo').onclick") + 4000);
+  const iBal = tb.indexOf('read.balanceOf(owner)'), iSim = tb.indexOf("eth('eth_call', [{ from: owner, to: usdc, data: cd, value: '0x0' }, 'latest'])"), iUsd = tb.indexOf("eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }])");
+  t('Top up: its own panel next to the button (USDC + ETH, 0 skips), opened by Top up, shown only once admitted; the hidden Fund step is not used after setup',
+    ph.includes('<div id="topUpBox" hidden') && ph.includes('<label for="topUsdc">USDC to add</label>') && ph.includes('<label for="topEth">ETH for gas (0 to skip)</label>') && ph.includes('Add to my agent (you sign)')
+    && ph.includes("$('#topUpBox').hidden = !(mine && topUpOpen);") && ph.includes("if (mine) sec.hidden = true; else sec.hidden = false; }") && !ph.includes("scrollIntoView({ behavior: 'smooth', block: 'center' }); };\n  void") && ph.includes("$('#topUpBox').scrollIntoView("));
+  t('Top up: on Base, the owner holds the USDC (read first), the transfer to THIS key is simulated then signed by the owner wallet, exact amounts, ETH only if asked, every outcome said in the panel',
+    tb.includes('if (!(await onBase()))') && iBal > 0 && iBal < iSim && iSim < iUsd && tb.includes("cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0')")
+    && tb.includes('if (wei > 0n) {') && tb.includes("[{ from: owner, to: k.address, value: '0x' + wei.toString(16) }]") && tb.includes("const b = $('#topUpGo'), box = $('#topUpState');") && tb.includes("out('Not sent: '")
+    && G.parseUsdc('2') === 2000000n && G.parseUsdc('0') === 0n, { iBal, iSim, iUsd }); }
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
