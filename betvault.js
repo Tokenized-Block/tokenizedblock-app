@@ -4,7 +4,7 @@
  *   creates it and it accepts; the keeper can only placeBet within the vault's caps (<= 100 USDC per UTC day); the owner withdraws anytime.
  *   Used by betvault-keeper.js (server) and betvault-page.js (prediction.html). No key, no signature here. */
 import { selecteur, topic } from './keccak.js';
-import { autoPick, TWAP_WINDOW, MIN_STAKE, OWNER_SIDE_BPS, BPS } from './prediction.js';
+import { autoPick, TWAP_WINDOW, MIN_STAKE, OWNER_SIDE_BPS, BPS, fmtUsdc } from './prediction.js';
 
 const SIGS = {
   /* factory */
@@ -121,4 +121,57 @@ export function planBet({ vault: v, me, market: m, nowS, priceE8, stake = [0n, 0
   const amount = min(BigInt(v.perBet), BigInt(v.leftToday), BigInt(v.agentPerBet ?? v.perBet), BigInt(v.agentLeft ?? v.leftToday), sideRoom, ownerRoom);
   if (amount < MIN_STAKE) return { skip: 'no room left (caps or pot)' };
   return { side: s, amount };
+}
+
+/* ---------- the page card's states (Phil's live test 2026-11-25, game685: after create the dashboard looked like the setup again, and
+ *   after Pause no Resume showed: a re-read through the wallet right after the receipt can come from a node that has not seen that block) ---------- */
+/** the block tag to read at: the wallet node's head once it has reached the last receipt's block (minBlock), else null = wait */
+export function bvReadTag(headHex, minBlock = 0n) {
+  if (!/^0x[0-9a-f]+$/i.test(String(headHex || ''))) return null;
+  const h = BigInt(headHex);
+  return h >= BigInt(minBlock) ? '0x' + h.toString(16) : null;
+}
+/** the read shows what the last transaction wrote: every key of expect equals cur's (no expect = settled) */
+export function bvSettled(cur, expect) {
+  if (!expect) return true;
+  return Object.keys(expect).every((k) => (cur && typeof cur[k] === 'string' ? low(cur[k]) === low(expect[k]) : cur && cur[k] === expect[k]));
+}
+/** the vault this owner just created, from the create receipt's VaultCreated (emitted by the factory), or null */
+export function bvVaultFromReceipt(r, factory, owner) {
+  for (const l of (r && Array.isArray(r.logs) ? r.logs : [])) {
+    if (low(l.address) !== low(factory)) continue;
+    const e = decodeVaultCreated(l);
+    if (e && low(e.owner) === low(owner) && ADR.test(low(e.vault))) return low(e.vault);
+  }
+  return null;
+}
+/** this vault's bets in the /api/prediction/markets feed: { count, last: newest first (at most 5) } */
+export function bvVaultBets(bets, vault) {
+  const mine = (Array.isArray(bets) ? bets : []).filter((b) => b && low(b.agent) === low(vault));
+  return { count: mine.length, last: mine.slice(-5).reverse() };
+}
+const STYLE_WORDS = ['none', 'Follow: the price stays on its side', 'Fade: the price crosses back', 'Balance: takes the emptier side'];
+/** what the dashboard shows for a vault that exists: status, the rows, the next step, and each button's label and note */
+export function bvView(cur, keeper) {
+  const on = !!keeper && low(cur.keeper) === low(keeper);
+  const status = !cur.admitted ? 'not admitted' : cur.stopped ? 'stopped in the game' : cur.paused ? 'paused' : on ? 'running' : 'server stopped';
+  const statusText = {
+    running: 'Running 24/7: the server bets for you within your caps, even with this page closed.',
+    paused: 'Paused: no bet is placed. Press Resume betting to start again.',
+    'server stopped': 'Server stopped: it cannot bet from your vault. Press Let the server bet again to restart.',
+    'stopped in the game': 'Stopped in the game: the game refuses its bets. Press Restart in the game to allow them again.',
+    'not admitted': 'Not admitted in the game yet: the game refuses its bets.',
+  }[status];
+  const needDeposit = BigInt(cur.bal || 0n) === 0n;
+  const rows = [['Status', status], ['In the vault', fmtUsdc(cur.bal) + ' USDC'], ['Left today', fmtUsdc(cur.left) + ' of ' + fmtUsdc(cur.perDay) + ' USDC'],
+    ['Max per bet', fmtUsdc(cur.perBet) + ' USDC'], ['Style', STYLE_WORDS[cur.style] || 'none']];
+  return {
+    status, statusText, rows, needDeposit,
+    next: needDeposit ? 'Step 2 of 2: deposit USDC so your agent can bet (it bets nothing while the vault is empty).' : '',
+    pauseLabel: cur.paused ? 'Resume betting' : 'Pause betting',
+    pauseNote: cur.paused ? 'Your agent is paused. Resume betting starts it again.' : 'Pause stops new bets; you can resume any time.',
+    keeperLabel: on ? 'Stop the server' : 'Let the server bet again',
+    keeperNote: on ? 'Stop the server removes its right to bet from your vault. You can undo it: Let the server bet again.' : 'The server cannot bet from your vault now. Let the server bet again gives it back that right.',
+    gameRestart: !!cur.stopped,
+  };
 }

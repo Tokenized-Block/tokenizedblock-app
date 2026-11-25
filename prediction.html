@@ -219,17 +219,25 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <p id="bvState" class="note" aria-live="polite"></p>
     <p class="note"><a id="bvLink" target="_blank" rel="noopener" hidden>See your vault on Basescan</a></p>
     <div id="bvCreate" hidden>
-      <label for="bvPerBet">One bet at most (USDC)</label><input id="bvPerBet" inputmode="decimal" value="1.00">
-      <label for="bvPerDay">Per day at most (USDC, up to 100)</label><input id="bvPerDay" inputmode="decimal" value="10.00">
+      <p class="note"><b>Step 1 of 2 · limits and style.</b> These are limits, not a deposit: no USDC moves now. Then 2 signatures create your agent. Step 2 (after creation): deposit USDC.</p>
+      <label for="bvPerBet">Limit: one bet at most (USDC)</label><input id="bvPerBet" inputmode="decimal" value="1.00">
+      <label for="bvPerDay">Limit: per day at most (USDC, up to 100)</label><input id="bvPerDay" inputmode="decimal" value="10.00">
       <label for="bvStyleNew">Style</label><select id="bvStyleNew"><option value="1">Follow: the price stays on its side</option><option value="2">Fade: the price crosses back</option><option value="3">Balance: takes the emptier side</option></select>
-      <button id="bvMake" class="prim" style="margin-top:8px;width:100%">Create my 24/7 agent (2 signatures)</button>
+      <button id="bvMake" class="prim" style="margin-top:8px;width:100%">Create my 24/7 agent (2 signatures, no USDC moves)</button>
     </div>
     <div id="bvManage" hidden>
+      <table class="bvRows" id="bvRows" style="width:100%;border-collapse:collapse;margin:4px 0 8px"></table>
+      <p id="bvBets" class="note"></p>
+      <p id="bvNext" class="note" hidden style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s2)"></p>
       <label for="bvAmt">Amount (USDC)</label><input id="bvAmt" inputmode="decimal" value="10.00">
       <div class="row"><button id="bvDeposit" class="prim">Deposit</button><button id="bvWithdraw">Withdraw all</button></div>
-      <label for="bvStyle">Style</label>
-      <div class="row"><select id="bvStyle"><option value="1">Follow</option><option value="2">Fade</option><option value="3">Balance</option></select><button id="bvSetStyle">Save style</button></div>
-      <div class="row"><button id="bvPause">Pause</button><button id="bvRevoke">Stop the server</button></div>
+      <div class="row"><button id="bvPause">Pause betting</button><button id="bvGameRestart" hidden>Restart in the game</button></div>
+      <p id="bvPauseNote" class="note"></p>
+      <div class="row"><button id="bvRevoke">Stop the server</button></div>
+      <p id="bvRevokeNote" class="note"></p>
+      <details id="bvStyleBox"><summary>Change the style</summary>
+        <div class="row"><select id="bvStyle" aria-label="Style"><option value="1">Follow</option><option value="2">Fade</option><option value="3">Balance</option></select><button id="bvSetStyle">Save style</button></div>
+      </details>
     </div>
     <p id="bvSay" class="say" aria-live="polite"></p>
   </div>

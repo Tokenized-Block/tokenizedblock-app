@@ -230,5 +230,35 @@ t('no HTML from data (no innerHTML), no address written as text', !/innerHTML/.t
 t('vault errors are shown as words (selectors from the contract: NotOwner 0x30cd7471, BadAmount 0x749b5939, PerDayCap 0x50b21cf2, NotKeeper 0xf512b278)', typeof B.bvErrorText === 'function' && /nothing to move/.test(B.bvErrorText('execution reverted: custom error 0x749b5939') || '') && /owner/.test(B.bvErrorText('reverted 0x30cd7471') || '') && /daily cap/.test(B.bvErrorText('0x50b21cf2') || '') && /keeper/.test(B.bvErrorText('0xf512b278') || '') && B.bvErrorText('custom error 0x12345678') === null);
 t('the page translates refusals and says done after the receipt', /bvErrorText\(/.test(J) && /await receipt\(h\);\s*say\(label \+ ': done\.'\)/.test(J));
 
+/* ===================== (G) the card's states (Phil's live test 2026-11-25, game685) ===================== */
+/* found live: after create the dashboard showed the same inputs again (amount, style) with no clear "your agent exists" summary, and after
+ *   Pause the button did not offer Resume (the re-read right after the receipt can come from a wallet node that has not seen the block yet) */
+console.log('(G) card states');
+t('read tag: wait while the wallet node is behind the last receipt, then read AT the newest block', typeof B.bvReadTag === 'function' && B.bvReadTag('0x10', 0n) === '0x10' && B.bvReadTag('0x10', 0x12n) === null && B.bvReadTag('0x12', 0x12n) === '0x12' && B.bvReadTag('0x20', 0x12n) === '0x20' && B.bvReadTag('junk', 0n) === null);
+const cs0 = { keeper: KP, paused: false, style: 2, perBet: 500000n, perDay: 10000000n, left: 10000000n, bal: 0n, admitted: true, stopped: false };
+const vRun = typeof B.bvView === 'function' ? B.bvView({ ...cs0, bal: 5000000n }, KP) : null;
+t('view: running -> status running 24/7, button "Pause betting", no deposit step', !!vRun && vRun.status === 'running' && vRun.pauseLabel === 'Pause betting' && vRun.needDeposit === false, vRun);
+const vPau = typeof B.bvView === 'function' ? B.bvView({ ...cs0, paused: true }, KP) : null;
+t('view: paused -> status paused, button "Resume betting" and says how to restart', !!vPau && vPau.status === 'paused' && vPau.pauseLabel === 'Resume betting' && /Resume betting/.test(vPau.statusText), vPau);
+t('view: empty vault -> the next step is the deposit (step 2 of 2)', !!vPau && vPau.needDeposit === true && /deposit/i.test(vPau.next || ''), vPau);
+const vOff = typeof B.bvView === 'function' ? B.bvView({ ...cs0, keeper: '0x' + '0'.repeat(40) }, KP) : null;
+t('view: server stopped -> "Let the server bet again" (reversible, said in words)', !!vOff && vOff.status === 'server stopped' && vOff.keeperLabel === 'Let the server bet again' && /again/.test(vOff.keeperNote), vOff);
+t('view: server on -> "Stop the server" says it can be undone', !!vRun && vRun.keeperLabel === 'Stop the server' && /undo|again/i.test(vRun.keeperNote), vRun);
+const vGame = typeof B.bvView === 'function' ? B.bvView({ ...cs0, stopped: true }, KP) : null;
+t('view: stopped in the game -> offers "Restart in the game"', !!vGame && vGame.status === 'stopped in the game' && vGame.gameRestart === true && vRun.gameRestart === false, vGame);
+t('view: rows show balance, left today, caps and style in words', !!vRun && vRun.rows.some((r) => r[0] === 'In the vault' && r[1] === '5.00 USDC') && vRun.rows.some((r) => r[0] === 'Style' && /Fade/.test(r[1])) && vRun.rows.some((r) => r[0] === 'Left today'), vRun && vRun.rows);
+t('settled: the read must show what the last transaction wrote', typeof B.bvSettled === 'function' && B.bvSettled({ ...cs0, paused: true }, { paused: true }) && !B.bvSettled(cs0, { paused: true }) && B.bvSettled(cs0, null) && B.bvSettled(cs0, {}));
+t('vault from the create receipt (VaultCreated of this owner, from the factory)', typeof B.bvVaultFromReceipt === 'function' && B.bvVaultFromReceipt({ logs: [{ address: F, topics: [B.BV_TOPIC.VaultCreated, '0x' + aw(O), '0x' + aw(V)], data: '0x' + aw(KP) + w(1) + w(2) + w(1) }] }, F, O) === V && B.bvVaultFromReceipt({ logs: [{ address: MK, topics: [B.BV_TOPIC.VaultCreated, '0x' + aw(O), '0x' + aw(V)], data: '0x' + aw(KP) + w(1) + w(2) + w(1) }] }, F, O) === null && B.bvVaultFromReceipt(null, F, O) === null);
+t('bets of this vault from the markets feed', typeof B.bvVaultBets === 'function' && B.bvVaultBets([{ agent: V, amount: '0.10', side: 0, id: '3' }, { agent: O, amount: '1', side: 1, id: '3' }, { agent: V.toUpperCase().replace('0X', '0x'), amount: '0.20', side: 1, id: '4' }], V).count === 2 && B.bvVaultBets(null, V).count === 0);
+const J2 = lire('betvault-page.js'), H2 = lire('prediction.html');
+t('page: a send returns its receipt and remembers its block; reads wait for that block (no stale re-read)', /minBlock = /.test(J2) && /bvReadTag\(/.test(J2) && /return r;\s*\}/.test(J2) && /eth_blockNumber/.test(J2));
+t('page: after create the vault comes from the receipt and the dashboard waits for it (never the setup again)', /bvVaultFromReceipt\(/.test(J2) && /return \{ vault: made \}/.test(J2));
+t('page: pause / resume expect the new state', /refresh\(\{ paused: !was \}\)|expect: \{ paused/.test(J2) || /\{ paused: !was \}/.test(J2));
+/* found by the card e2e on the fork with a lagging wallet node: approve went through, then the deposit simulation read 'latest' before the approve -> 'transfer failed' */
+t('page: the simulation before a send also waits for the block of the last receipt (approve then deposit)', /async function simulate\([^)]*\) \{[^}]*await freshTag\(\)/.test(J2));
+t('page: reload keeps the dashboard (eth_accounts, no popup)', /eth_accounts/.test(J2));
+t('page: renders through bvView; restart in the game uses setAgentStopped(vault, false)', /bvView\(/.test(J2) && /data\.setAgentStopped\(vault, false\)/.test(J2));
+t('card: status rows, a deposit step, Resume wording, style change folded away', /id="bvRows"/.test(H2) && /id="bvNext"/.test(H2) && /id="bvGameRestart"/.test(H2) && /<details[^>]*id="bvStyleBox"/.test(H2) && /Step 1 of 2/.test(H2));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
