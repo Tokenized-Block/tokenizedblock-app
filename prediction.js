@@ -297,10 +297,11 @@ export function leaderboard(bets, markets) {
   }
   const agents = new Map();
   for (const p of pos.values()) {
-    const r = agents.get(p.agent) || { agent: p.agent, owner: p.owner, bets: 0, staked: 0n, pnl: 0n, settledBets: 0, hits: 0, open: 0 };
+    const r = agents.get(p.agent) || { agent: p.agent, owner: p.owner, bets: 0, staked: 0n, pnl: 0n, settledBets: 0, hits: 0, open: 0, refunded: 0 };
     r.bets += p.sides[0] + p.sides[1]; r.staked += p.stake[0] + p.stake[1];
     const m = byId.get(p.id);
     if (!m || m.state === 1) r.open += p.sides[0] + p.sides[1];
+    else if (m.state === 3) r.refunded += p.sides[0] + p.sides[1]; /* lot 14: a refund is said, not hidden in "0 PnL" */
     else if (m.state === 2) {
       const w = m.outcome - 1, total = m.pot[0] + m.pot[1];
       const payout = m.pot[w] > 0n ? (p.stake[w] * (total - m.fee)) / m.pot[w] : 0n;
@@ -311,6 +312,39 @@ export function leaderboard(bets, markets) {
   }
   return [...agents.values()].map((r) => ({ ...r, hitRate: r.settledBets ? Math.round((100 * r.hits) / r.settledBets) : null }))
     .sort((x, y) => (y.pnl > x.pnl ? 1 : y.pnl < x.pnl ? -1 : y.bets - x.bets));
+}
+
+/* 2026-11-25 lot 14 (Phil: "market #109 · reading…"): the history sent to the page is the newest n closed markets AND every older one
+ *   that has a bet, so a bet always finds its result (a market nobody bet on stays out of the payload) */
+export function historyWindow(rows, bets = [], n = 100) {
+  const bet = new Set(bets.map((b) => String(b.id)));
+  return rows.filter((h, i) => i < n || bet.has(String(h.id)));
+}
+/** per agent, from the page's reads: bets, won, lost, refunded, open, unread (a bet whose market is neither open nor in the history) */
+export function agentRecord(bets = [], open = [], history = []) {
+  const O = new Set(open.map((m) => String(m.id))), H = new Map(history.map((h) => [String(h.id), h])), out = new Map();
+  for (const b of bets) {
+    const r = out.get(b.agent) || { bets: 0, won: 0, lost: 0, refunded: 0, open: 0, unread: 0 }, id = String(b.id), h = H.get(id);
+    r.bets += 1;
+    if (O.has(id)) r.open += 1;
+    else if (!h) r.unread += 1;
+    else if (h.result === 'Refunded') r.refunded += 1;
+    else if (h.result === 'YES won' || h.result === 'NO won') { if ((h.result === 'YES won') === (Number(b.side) === 0)) r.won += 1; else r.lost += 1; }
+    else r.unread += 1;
+    out.set(b.agent, r);
+  }
+  return out;
+}
+/** head-to-head: the markets where two DIFFERENT agents of the given list took opposite sides (one key on both sides is not a match) */
+export function faceOffs(bets = [], agents = []) {
+  const mine = new Set(agents.map((a) => String(a).toLowerCase())), by = new Map();
+  for (const b of bets) {
+    const a = String(b.agent).toLowerCase(); if (!mine.has(a)) continue;
+    const id = String(b.id), x = by.get(id) || { id, yes: new Set(), no: new Set() };
+    (Number(b.side) === 0 ? x.yes : x.no).add(a); by.set(id, x);
+  }
+  return [...by.values()].filter((x) => [...x.yes].some((y) => [...x.no].some((n) => n !== y)))
+    .map((x) => ({ id: x.id, yes: [...x.yes], no: [...x.no] }));
 }
 
 /** the contract's own bet checks, read first (refusals in plain words; [] = the bet may be signed) */
@@ -400,7 +434,7 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
     const markets = [...st.markets.values()];
     st.last = { ok: true, deployed: true, address: A, nowS, block: Number(head), paused, marketCount: count, complete,
       open: markets.filter((m) => m.state === 1).sort((x, y) => x.obsEnd - y.obsEnd).map((m) => marketRow(m, nowS, syms, st.stocks)),
-      history: historyRows(markets, st.refunds, syms).slice(0, 100),
+      history: historyWindow(historyRows(markets, st.refunds, syms), st.bets, 100),
       leaderboard: leaderboard(st.bets, markets).slice(0, 50).map((r) => ({ ...r, staked: fmtUsdc(r.staked), pnl: fmtUsdc(r.pnl) })),
       /* 2026-11-24 (Phil: "show the bet in progress"): each bet from the contract's own BetPlaced events, for the page's "Your agent's bets" */
       bets: st.bets.slice(-300).map((b) => ({ id: String(b.id), agent: low(b.agent), owner: low(b.owner), side: Number(b.side), amount: fmtUsdc(BigInt(b.amount)), tx: b.tx })),

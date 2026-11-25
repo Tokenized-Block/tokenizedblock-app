@@ -708,5 +708,26 @@ t('lot 13 P1-9: step 0 says what the vault is for in prediction (proof, no money
   ph.includes('<p class="note">Your vault proves the agent is yours. No money goes in for prediction. Pick a stock and create it: you pay only the gas. It can also trade that stock 24/7, later, on the <a href="/agent.html">Autonomous page</a>.</p>'));
 t('lot 13 P2-10: small buttons are full tap targets', ph.includes('button.mini{min-height:var(--tap);'));
 
+/* 2026-11-25 lot 14 (Phil t1006u: "market #109 · reading…", mostly NO, mostly Refunded) */
+{ const A = '0x' + 'a'.repeat(40), B = '0x' + 'b'.repeat(40), C = '0x' + 'c'.repeat(40);
+  const rows = Array.from({ length: 150 }, (_, i) => ({ id: 150 - i, result: 'Refunded', reason: 'ONE_SIDED' }));
+  const bets = [{ id: '3', agent: A, side: 1 }, { id: '149', agent: B, side: 0 }];
+  const w = typeof G.historyWindow === 'function' ? G.historyWindow(rows, bets, 100) : [];
+  t('lot 14 (c): the history keeps the newest 100 AND every older market someone bet on (no more "reading…" for #109/#111)',
+    w.length === 101 && w.some((h) => h.id === 3) && !w.some((h) => h.id === 4) && w[0].id === 150);
+  const open = [{ id: 10 }], hist = [{ id: 1, result: 'YES won' }, { id: 2, result: 'NO won' }, { id: 3, result: 'Refunded', reason: 'ONE_SIDED' }];
+  const bb = [{ id: '1', agent: A, side: 0 }, { id: '2', agent: A, side: 0 }, { id: '3', agent: A, side: 1 }, { id: '10', agent: A, side: 1 }, { id: '99', agent: A, side: 1 }, { id: '1', agent: B, side: 1 }];
+  const rec = typeof G.agentRecord === 'function' ? G.agentRecord(bb, open, hist) : new Map();
+  const ra = rec.get && rec.get(A), rb = rec.get && rec.get(B);
+  t('lot 14: each agent\'s record from the reads: won / lost / refunded / open / not read',
+    !!ra && ra.bets === 5 && ra.won === 1 && ra.lost === 1 && ra.refunded === 1 && ra.open === 1 && ra.unread === 1 && !!rb && rb.lost === 1 && rb.won === 0);
+  const fo = typeof G.faceOffs === 'function' ? G.faceOffs([{ id: '7', agent: A, side: 0 }, { id: '7', agent: B, side: 1 }, { id: '8', agent: A, side: 0 }, { id: '8', agent: A, side: 1 }, { id: '9', agent: A, side: 0 }, { id: '9', agent: C, side: 1 }], [A, B]) : [];
+  t('lot 14: head-to-head = markets where two of MY agents took opposite sides (one key on both sides is not a match; a stranger is not mine)',
+    fo.length === 1 && fo[0].id === '7' && fo[0].yes.join() === A && fo[0].no.join() === B);
+  const lb2 = G.leaderboard([{ id: 5, agent: A, owner: B, side: 0, amount: 100000n }], [{ id: 5, state: 3, pot: [100000n, 0n], fee: 0n }]);
+  t('lot 14: the leaderboard counts refunded bets per agent', lb2[0].refunded === 1 && lb2[0].open === 0); }
+t('lot 14 page: "Your agent\'s bets" says each agent\'s record, the head-to-head of my agents, a refund says why, an unread one says so; the board shows refunds',
+  ph.includes('agentRecord(') && ph.includes('faceOffs(') && ph.includes("'Refunded: nobody took the other side'") && ph.includes("'result not read yet'") && !ph.includes(": 'reading…';") && ph.includes("' refunded'") && /historyWindow\(historyRows\(markets, st\.refunds, syms\), st\.bets, 100\)/.test(lire('prediction.js')));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

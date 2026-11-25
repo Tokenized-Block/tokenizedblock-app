@@ -219,7 +219,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
 import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
-  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft } from './prediction.js';
+  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, faceOffs } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
@@ -371,11 +371,15 @@ if (!ADDR) {
     { let k = null, ow = null; try { k = keyGet(); ow = owner; } catch { /* the first paint runs before the key helpers exist; later paints have them */ }
       const mine = (r.bets || []).filter((x) => (k && x.agent === String(k.address).toLowerCase()) || (ow && x.owner === String(ow).toLowerCase()));
       const box = $('#myBets'); box.replaceChildren(); $('#myBetsCard').hidden = !mine.length;
+      /* lot 14 (Phil: mostly NO, mostly Refunded): each agent's record first, then whether two of your agents met on opposite sides */
+      for (const [ag, x] of agentRecord(mine, r.open || [], r.history || [])) box.append(el('p', 'Agent ' + shortAddr(ag) + ': ' + x.bets + ' bets · ' + x.won + ' won · ' + x.lost + ' lost · ' + x.refunded + ' refunded · ' + x.open + ' open' + (x.unread ? ' · ' + x.unread + ' not read yet' : ''), 'note'));
+      { const ags = [...new Set(mine.map((x) => x.agent))], fo = faceOffs(mine, ags);
+        if (ags.length > 1) box.append(el('p', fo.length ? 'Your agents faced each other on ' + fo.length + ' market' + (fo.length > 1 ? 's' : '') + ' (opposite sides): #' + fo.map((x) => x.id).join(', #') + '.' : 'Your agents have not faced each other yet: a match needs two of them on opposite sides of the same market.', 'note')); }
       for (const x of mine.slice().reverse()) {
         const o = (r.open || []).find((m) => String(m.id) === x.id), h = (r.history || []).find((m) => String(m.id) === x.id);
         const m = o || h, sym = m ? (m.sym || m.stock || 'market #' + x.id) : 'market #' + x.id, cote = x.side === 0 ? 'YES' : 'NO';
         const quoi = 'Agent ' + shortAddr(x.agent) + ' · ' + sym + ' · ' + cote + ' · ' + x.amount + ' USDC';
-        const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result')) : h ? String(h.result || h.reason || 'settled') : 'reading…';
+        const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result')) : h ? (h.result === 'Refunded' && h.reason === 'ONE_SIDED' ? 'Refunded: nobody took the other side' : String(h.result || h.reason || 'settled')) : 'result not read yet';
         const ligne = el('div', '', 'note'); ligne.append(el('b', quoi), document.createTextNode(' — ' + etat + ' '));
         if (/^0x[0-9a-f]{64}$/.test(String(x.tx))) { const a = el('a', 'tx ↗'); a.href = 'https://basescan.org/tx/' + x.tx; a.target = '_blank'; a.rel = 'noopener'; ligne.append(a); }
         box.append(ligne);
@@ -391,7 +395,7 @@ if (!ADDR) {
       if (L.block) { const img = el('img'); img.alt = ''; img.onload = () => f.replaceChildren(img); img.src = '/face/' + L.block + '.png'; }
       const nm = el('span', L.text + (here.has(String(a.agent).toLowerCase()) ? ' · your agent in this browser' : ow2 && String(a.owner).toLowerCase() === ow2 ? ' · your agent, key in another browser' : ''), L.known ? '' : 'mono'); nm.title = a.agent;
       d.append(f, nm, el('span', a.settledBets ? (a.pnl.startsWith('-') ? '' : '+') + a.pnl + ' USDC' : '–', 'pnl'),
-        el('span', a.bets + (a.bets === 1 ? ' bet' : ' bets') + ' · staked ' + a.staked + (a.open ? ' · ' + a.open + ' open' : '') + ' · ' + (a.hitRate == null ? 'pending' : a.hitRate + ' % hits'), 'sub'));
+        el('span', a.bets + (a.bets === 1 ? ' bet' : ' bets') + ' · staked ' + a.staked + (a.open ? ' · ' + a.open + ' open' : '') + ' · ' + (a.hitRate == null ? 'pending' : a.hitRate + ' % hits') + (a.refunded ? ' · ' + a.refunded + ' refunded' : ''), 'sub'));
       b.append(d);
     }
     const h = $('#history'); h.replaceChildren();
