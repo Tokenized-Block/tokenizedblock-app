@@ -99,6 +99,7 @@ details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
 .steps li.done b{background:var(--acc);color:#03201b;border-color:transparent}
 .step{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}
 .step h3{margin:0;color:var(--fg);font-size:.95rem;text-transform:none;letter-spacing:0}
+#vaultStep{border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}#vaultStep h3{margin:0;color:var(--fg);font-size:.95rem}
 .step.done h3::before{content:"\2713  ";color:var(--yes)}
 .step.todo{opacity:.55}.step:not(.current)>.body{display:none}
 .step.current{border-color:var(--acc)}
@@ -151,6 +152,10 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <select id="stock"></select>
       <div id="vaultInfo" class="note"></div></div>
       <ol class="steps" id="steps" aria-label="Agent setup"></ol>
+      <section id="vaultStep" hidden><h3>0. Your agent vault</h3><div class="body">
+        <p class="note">Your agent key needs a vault of yours to be admitted. Pick a stock and create it: you pay only the gas, no funds move. It stays idle until you deposit and start it on the Autonomous page.</p>
+        <label for="vaultStock">Stock</label><select id="vaultStock"></select>
+        <div class="row"><button id="createVault" class="prim">Create my agent vault (you sign)</button></div></div></section>
       <section class="step" data-step="0"><h3>1. Create the key</h3><div class="body">
         <p id="keyNote" class="note"></p>
         <div class="row"><button id="newKey" class="prim">Create an agent key in this browser</button></div></div></section>
@@ -198,6 +203,9 @@ import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveN
   timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
+import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
+import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
+import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 const $ = (s) => document.querySelector(s);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; };
 $('#honest').textContent = COPY.honest;
@@ -225,7 +233,7 @@ if (!ADDR) {
   $('#live').hidden = false;
   $('#agentsOnly').textContent = COPY.agentsOnly;
   $('#keyNote').textContent = COPY.keyNote;
-  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0;
+  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0, anyVault = false;
   const SYMS = PREDICTION_V1.assets.map((a) => a.sym);
   const eth = (m, p) => window.ethereum.request({ method: m, params: p });
   const call = async (to, d) => eth('eth_call', [{ to, data: d }, 'latest']);
@@ -459,7 +467,8 @@ if (!ADDR) {
     const ol = $('#steps'); ol.replaceChildren();
     for (const s of S4.steps) { const li = el('li', null, s.state === 'done' ? 'done' : ''); li.append(el('b', s.state === 'done' ? '✓' : String(s.n)), el('span', s.label)); if (s.state === 'current') li.setAttribute('aria-current', 'step'); ol.append(li); }
     for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + S4.steps[i].state; }
-    $('#newKey').disabled = S4.current !== 0; $('#fund').disabled = !(S4.current === 1 || mine); $('#offer').disabled = S4.current !== 2; $('#accept').disabled = S4.current !== 3;
+    const noVault = !anyVault && !mine; $('#vaultStep').hidden = mine || anyVault || !owner;
+    $('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !(S4.current === 1 || mine) || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;
     /* 2026-11-24 (Phil: "it says everything is validated, yet I can do nothing"): an admitted key is admitted for its OWNER, not for one stock —
      *   the vault picker and the 4 ticked steps only confused (GOOGL "no vault" under four ticks). Once admitted: one line says so, the picker and
      *   the steps go, and "Fund it" stays as the way to top the key up (an agent with no USDC cannot bet). */
@@ -492,7 +501,8 @@ if (!ADDR) {
       const v = '0x' + (await call(factory, read.predict(owner, stock))).slice(-40);
       const ok = BigInt(await call(ADDR, read.isFactoryVault(v, owner))) === 1n;
       vault = ok ? v : null;
-      $('#vaultInfo').textContent = ok ? 'Agent vault ' + shortAddr(v) : 'No agent vault of yours for this stock (create one on the Autonomous page first).';
+      if (ok) anyVault = true;
+      $('#vaultInfo').textContent = ok ? 'Agent vault ' + shortAddr(v) : anyVault ? 'No agent vault of yours for this stock: pick one where you have it.' : 'No agent vault of yours yet: create one in step 0 below.';
     } catch (e) { $('#vaultInfo').textContent = 'Vault not read: ' + String((e && e.message) || e).slice(0, 100); }
   }
   $('#connect').onclick = async () => {
@@ -518,7 +528,10 @@ if (!ADDR) {
      *   first stock where the wallet has one; with none at all, it says so at once, with the way to make one, instead of failing at Admit. */
     await pickVault();
     if (!vault) for (const op of [...sel.options]) { sel.value = op.value; await pickVault(); if (vault) break; }
-    if (!vault) { sel.selectedIndex = 0; await pickVault(); $('#vaultInfo').textContent = 'This wallet has no agent vault yet: an agent key is admitted by a vault owner. Create one first on the Autonomous page (/agent.html), then come back.'; }
+    if (!vault) { sel.selectedIndex = 0; await pickVault(); $('#vaultInfo').textContent = 'This wallet has no agent vault yet: create one in step 0 below (an agent key is admitted by a vault owner).'; }
+    /* step 0's stocks: the game's stocks the vault factory admits (agent-vault-deploiement.js), each with its pool table entry */
+    const vs = $('#vaultStock'); vs.replaceChildren();
+    for (const op of [...sel.options]) { const a = String(op.value).toLowerCase(); if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a)) { const o = el('option', op.textContent); o.value = a; vs.append(o); } }
     await showAgent();
   };
   $('#stock').onchange = pickVault;
@@ -588,6 +601,44 @@ if (!ADDR) {
       }
       say('Funded. Next: admit the key with its caps.'); await showAgent();
     } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true, e && e.hash); }
+  };
+  /* 2026-11-25 (Phil's test: a wallet with no agent vault got stuck at Admit, setAgent requires isFactoryVault): step 0 creates the vault
+   *   here with the SAME call as the Autonomous page (agent-vault-page.js creerUneFois: factory.create(stock, the pool table's tick spacing,
+   *   the panel's starting caps), value 0, no approval). The factory is the one this contract reads (VAULT_FACTORY) and must equal the app's
+   *   record. The chain is read first (predict + code, the same localStorage mark: never a second create), the call is simulated (eth_call),
+   *   then the owner's wallet signs it. The vault starts Idle: no funds move until a deposit on the Autonomous page. */
+  $('#createVault').onclick = async () => {
+    const b = $('#createVault'); b.disabled = true;
+    try {
+      const s = String($('#vaultStock').value).toLowerCase(), p = POOLS_ACTIONS_AERODROME.get(s);
+      if (!AGENT_VAULT_STOCKS.includes(s) || !p) throw new Error('pick a stock first');
+      factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);
+      if (String(factory).toLowerCase() !== String(AGENT_VAULT_FACTORY).toLowerCase()) throw new Error('the game reads another vault factory than the app: nothing sent');
+      const c = await vaultSurChaine({ request: eth, factory, owner, stock: s });
+      if (c.existe === null) throw new Error(c.why);
+      const mark = 'agent-vault-create-v1-' + c.vault;
+      let sent = false; try { sent = !!localStorage.getItem(mark); } catch (_) { sent = false; }
+      if (!c.existe && sent) throw new Error('a creation was already sent from this browser: wait a minute, then press again (nothing more sent)');
+      if (!c.existe) {
+        const D0 = VAULT_PANEL_DEFAULTS;
+        const { caps } = capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
+        if (!caps) throw new Error('no starting limits: nothing sent');
+        const cd = VC.create(s, p.tickSpacing, caps);
+        await eth('eth_call', [{ from: owner, to: factory, data: cd, value: '0x0' }, 'latest']);
+        say('Sign the vault creation in your wallet…');
+        try { localStorage.setItem(mark, String(Date.now())); } catch (_) { /* this page still sends it once */ }
+        let h = null;
+        try { h = await eth('eth_sendTransaction', [{ from: owner, to: factory, data: cd, value: '0x0' }]); } catch (e) { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } throw e; }
+        say('Vault creation sent, waiting for the chain…', false, h);
+        const r = await receiptWallet(h);
+        if (r && r.status !== '0x1') { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } }
+        if (!(r && r.status === '0x1')) throw Object.assign(new Error('the vault creation was not confirmed'), { hash: h });
+      }
+      $('#stock').value = s; await pickVault();
+      if (!vault) throw new Error('your vault is not read yet: wait a minute, then press again (no second creation is sent)');
+      say('Your agent vault is ready. Next: step 1.'); await showAgent();
+    } catch (e) { say('Not done: ' + String((e && e.message) || e).slice(0, 160), true, e && e.hash); }
+    finally { b.disabled = false; }
   };
   $('#accept').onclick = async () => { try { say('Signing with the agent key…'); const h = await agentSend(ADDR, data.acceptAgent(owner), 'Acceptance'); say('Accepted: your agent can bet.', false, h); await showAgent(); } catch (e) { fail(e); } };
   for (const [id, stopped] of [['#stop', true], ['#resume', false]]) $(id).onclick = async () => {

@@ -555,7 +555,7 @@ t('page: the question first, in local time; the live price or "price not read"; 
   /question\(r\.sym, r\.strike, at\(r\.obsEnd\) \+ ' \(your local time\)'\)/.test(ph) && /price not read/.test(ph) && /Result = the 1-hour average price\. If the sources disagree, everyone is refunded\./.test(ph) && /fetch\('\/api\/fly\/price\/' \+ st/.test(ph));
 t('page: the 4 steps tick from chain reads (key in this browser, balances, offeredAgent, agents); only the current step\'s button is enabled',
   /setupSteps\(\{ hasKey: !!k, eth: bal \? BigInt\(bal\.eth\) : 0n, usdc: bal \? BigInt\(bal\.usdc\) : 0n, offered, admitted: mine \}\)/.test(ph) && /read\.offeredAgent\(k\.address, owner\)/.test(ph)
-  && ph.includes("$('#newKey').disabled = S4.current !== 0; $('#fund').disabled = !(S4.current === 1 || mine); $('#offer').disabled = S4.current !== 2; $('#accept').disabled = S4.current !== 3;")
+  && /* 2026-11-25: plus "|| noVault" (step 0: no step before a vault exists) */ ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !(S4.current === 1 || mine) || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;")
   /* 2026-11-24: once admitted, the picker and the ticks go, "Fund it" stays to top the key up */
   && ph.includes("$('#vaultPick').hidden = mine; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
   && ['1. Create the key', '2. Fund it', '3. Admit with caps', '4. The key accepts'].every((s) => ph.includes('<h3>' + s + '</h3>')));
@@ -592,6 +592,26 @@ t('page: one-page layout — auto-bet first (before the markets), markets in a t
 t('auto-bet (Grok review): the chain is asked whether this key already staked on the market before a bet; a 12-min lock keeps two tabs apart; released after',
   ph.includes('read.stakeOf(r.id, k.address)') && ph.indexOf('read.stakeOf(r.id, k.address)') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side)')
   && ph.includes('Date.now() - Number(lk.at) < 720000') && ph.includes('localStorage.removeItem(LOCK)') && ph.includes("catch (_) { paintAuto(st, 'could not read its stake on this market: skipped'); continue; }"));
+
+/* 2026-11-25 step 0: the agent vault is created inside the setup, with the Autonomous page's own call */
+{ const AV = await import('./agent-vault.js'), AD = await import('./agent-vault-deploiement.js'), PA = await import('./pools-actions-aerodrome.js');
+  const pg = lire('agent-vault-page.js');
+  const D0 = AV.VAULT_PANEL_DEFAULTS, cp = AV.capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
+  const st0 = AD.AGENT_VAULT_STOCKS[0], cd = cp.caps && AV.calldata.create(st0, PA.POOLS_ACTIONS_AERODROME.get(st0).tickSpacing, cp.caps);
+  t('step 0: shown only to a wallet with no vault, steps 1-4 disabled until one exists, the old "Autonomous page first" line is gone',
+    ph.includes('<h3>0. Your agent vault</h3>') && ph.includes('Create my agent vault (you sign)') && ph.indexOf('id="vaultStep"') < ph.indexOf('data-step="0"')
+    && ph.includes("$('#vaultStep').hidden = mine || anyVault || !owner") && ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault") && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault")
+    && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault") && ph.includes('|| mine) || noVault') && !ph.includes('create one on the Autonomous page first') && !ph.includes('Create one first on the Autonomous page'));
+  t('step 0: the call is the factory create() the Autonomous page sends (same calldata builder, pool table tick spacing, the panel starting caps), to the factory the game reads (VAULT_FACTORY) = the app record',
+    pg.includes('calldata.create(stock, tickSpacing, caps)') && ph.includes("import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js'") && ph.includes('VC.create(s, p.tickSpacing, caps)')
+    && ph.includes("factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);") && ph.includes('String(factory).toLowerCase() !== String(AGENT_VAULT_FACTORY).toLowerCase()')
+    && AV.SEL.create === selecteur('create(address,int24,(uint128,uint128,uint16,uint16,uint16,uint32,uint32))').toLowerCase() && !!cd && cd.startsWith(AV.SEL.create) && cd.length === 10 + 64 * 9
+    && AD.AGENT_VAULT_STOCKS.every((s) => PA.POOLS_ACTIONS_AERODROME.has(s)), { cdLen: cd && cd.length });
+  const iRead = ph.indexOf('vaultSurChaine({ request: eth, factory, owner, stock: s })'), iCall = ph.indexOf("eth('eth_call', [{ from: owner, to: factory, data: cd, value: '0x0' }, 'latest'])"),
+    iSend = ph.indexOf("eth('eth_sendTransaction', [{ from: owner, to: factory, data: cd, value: '0x0' }])"), iPick = ph.indexOf("$('#stock').value = s; await pickVault();"), iRc = ph.indexOf('receiptWallet(h)', iSend);
+  t('step 0: chain read first (predict + code: never a second create), then eth_call, then the owner wallet sends it (value 0), receipt, then pickVault()',
+    iRead > 0 && iRead < iCall && iCall < iSend && iSend < iRc && iRc < iPick && ph.split('to: factory, data: cd').length === 3, { iRead, iCall, iSend, iRc, iPick });
+}
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
