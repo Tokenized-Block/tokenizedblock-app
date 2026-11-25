@@ -235,6 +235,10 @@ import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { createReader as creerLecteurPrediction, relayRefusal as refusRelaisPrediction } from './prediction.js';
 import { creerKeeperPrediction } from './prediction-keeper.js';
+/* 2026-11-25 (Phil: "oui, plafond de 100 usdc par jour"): the 24/7 BetVault keeper (D:\tmp\forge-betvault, NOT DEPLOYED). Env-gated: without
+ *   BETVAULT_FACTORY nothing below is created (no keeper, no route). */
+import { creerKeeperBetVault } from './betvault-keeper.js';
+import { factoryFromEnv } from './betvault.js';
 /* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
  *   what this server reads on chain for it. Pure module; the wiring (file, timer, routes) is below, beside the fly's. */
 import { createAgentRegistry } from './agent-registry.js';
@@ -6504,6 +6508,17 @@ const keeperPrediction = ESSAI_SRV.actif
     rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
 if (keeperPrediction.demarrer()) console.log('[prediction-keeper] on, keeper ' + keeperPrediction.etat().adresse);
 else console.log('[prediction-keeper] off: ' + keeperPrediction.etat().pourquoi);
+/* 2026-11-25: the 24/7 BetVault keeper. BETVAULT_FACTORY absent (or malformed) = null: no keeper, no RPC call, no route, the page card stays
+ *   hidden. Same gas-only key and lock as the prediction keeper; it only sends placeBet to a vault naming it as keeper, or claimFor to the game. */
+const BETVAULT_FACTORY_ADR = factoryFromEnv(process.env.BETVAULT_FACTORY);
+const keeperBetVault = BETVAULT_FACTORY_ADR && !ESSAI_SRV.actif
+  ? creerKeeperBetVault({ cle: process.env.BUYBACK_KEEPER_KEY || null, factory: BETVAULT_FACTORY_ADR, factoryBlock: Number(process.env.BETVAULT_FACTORY_BLOCK || 0), marche: PREDICTION_ADR, chaine: 8453,
+    keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
+    lireMarches: async () => { await lecteurPrediction.read(); return lecteurPrediction.markets(); },
+    lireParis: async () => { const r = await lecteurPrediction.read(); return r && Array.isArray(r.bets) ? r.bets : []; },
+    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
+  : null;
+if (keeperBetVault) console.log(keeperBetVault.demarrer() ? '[betvault-keeper] on, keeper ' + keeperBetVault.etat().adresse : '[betvault-keeper] off: ' + keeperBetVault.etat().pourquoi);
 /* game430 (Phil 2026-11-16: "le prix doit etre a jour ... ca doit suivre le cours"): the hearts' TBLOCK price follows the market. Same
  *   gas-only key, same lock; it only ever sends setPrice(uint256) to the hearts contract, and only if that key IS the hearts' keeper()
  *   read on chain. The market = a fresh exact quote of $1 USDC -> TBLOCK on the pay router's route (the lowest of the last 15 min). */
@@ -8820,6 +8835,14 @@ function traiterRequete(req, res) {
   /* 2026-11-24: the prediction game. /markets is read-only (the cached reader: open markets, history with reasons, leaderboard from the
    *   contract's events); /relay carries ONLY the agent key's own game calls (bet, acceptAgent, claim, settle, expire to the game; USDC
    *   approve to the game), value 0, Base. Not deployed = /markets says so and /relay refuses everything. */
+  /* 2026-11-25: the 24/7 BetVault card's config (factory, the keeper address to name in create, the hard daily cap). Answers only while
+   *   BETVAULT_FACTORY is set; otherwise the request falls through as before and the page keeps the card hidden. */
+  if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {
+    res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    const k = keeperBetVault ? keeperBetVault.etat() : null;
+    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : null, hardDayCap: '100000000', keeperState: k ? k.etat : 'OFF' } : { ok: false, why: 'GET only' }));
+    return;
+  }
   if (chemin === '/api/prediction/markets' || chemin === '/api/prediction/relay') {
     const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
     const relay = chemin === '/api/prediction/relay';
@@ -10591,6 +10614,8 @@ function traiterRequete(req, res) {
       spinDevKeeper: keeperSpinDev.etat(),
       closeKeeper: keeperClose.etat(),
       predictionKeeper: keeperPrediction.etat(),
+      /* 2026-11-25: the 24/7 BetVault keeper (absent while BETVAULT_FACTORY is not set); never the key */
+      ...(keeperBetVault ? { betVaultKeeper: keeperBetVault.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),
       finaleResolver: keeperFinale.etat(),

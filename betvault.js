@@ -1,0 +1,114 @@
+/* betvault.js -- PURE (browser and Node): the 24/7 BetVault (D:\tmp\forge-betvault, NOT DEPLOYED, NOT AUDITED) -- selectors computed from
+ *   their signatures (keccak.js, never typed), unsigned calldata, the caps rules, the env gate and planBet (the side and amount the keeper
+ *   may bet for one vault on one market). The vault IS the agent key in PredictionMarketV1: the owner offers it (setAgent), the factory
+ *   creates it and it accepts; the keeper can only placeBet within the vault's caps (<= 100 USDC per UTC day); the owner withdraws anytime.
+ *   Used by betvault-keeper.js (server) and betvault-page.js (prediction.html). No key, no signature here. */
+import { selecteur, topic } from './keccak.js';
+import { autoPick, TWAP_WINDOW, MIN_STAKE, OWNER_SIDE_BPS, BPS } from './prediction.js';
+
+const SIGS = {
+  /* factory */
+  create: 'create(address,uint64,uint64,uint8)', vaultOf: 'vaultOf(address)', predict: 'predict(address)',
+  /* vault */
+  placeBet: 'placeBet(uint256,uint8,uint256)', deposit: 'deposit(uint256)', withdraw: 'withdraw(uint256)', withdrawAll: 'withdrawAll()',
+  setPaused: 'setPaused(bool)', setKeeper: 'setKeeper(address)', setCaps: 'setCaps(uint64,uint64,uint8)', acceptAgent: 'acceptAgent()',
+  keeper: 'keeper()', paused: 'paused()', style: 'style()', perBet: 'perBet()', perDay: 'perDay()', leftToday: 'leftToday()', OWNER: 'OWNER()',
+  /* game (not in prediction.js) */
+  claimFor: 'claimFor(uint256,address)', poolPriceAt: 'poolPriceAt(uint256,uint256)', twoFamilyAt: 'twoFamilyAt(uint256,uint256)',
+};
+export const BV_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
+export const BV_TOPIC = Object.freeze({ VaultCreated: topic('VaultCreated(address,address,address,uint64,uint64,uint8)').toLowerCase() });
+
+export const HARD_DAY_CAP = 100000000n; /* BetVault.HARD_DAY_CAP: 100 USDC per UTC day (Phil 2026-11-25) */
+export const STYLES = Object.freeze(['none', 'follow', 'fade', 'balance']);
+export const MIN_LEFT_S = 120; /* like AUTO.minLeftS: no bet in the last 2 minutes before betting closes */
+
+const ADR = /^0x[0-9a-f]{40}$/;
+const ZERO = '0x' + '0'.repeat(40);
+const low = (x) => String(x == null ? '' : x).toLowerCase();
+const h0 = (x) => low(x).replace(/^0x/, '');
+const u = (n) => { const v = BigInt(n); if (v < 0n) throw new Error('negative'); return v.toString(16).padStart(64, '0'); };
+const a = (x) => { if (!ADR.test(low(x))) throw new Error('not an address: ' + x); return h0(x).padStart(64, '0'); };
+const word = (hex, i) => { const m = h0(hex).slice(64 * i, 64 * (i + 1)); return m.length === 64 && /^[0-9a-f]+$/.test(m) ? BigInt('0x' + m) : null; };
+const adrW = (hex, i) => { const v = word(hex, i); return v === null ? null : '0x' + v.toString(16).padStart(40, '0'); };
+const min = (...xs) => xs.reduce((m, x) => (x < m ? x : m));
+
+/** the env gate: BETVAULT_FACTORY as a lowercase address, or null (absent, malformed or zero = the whole feature is off) */
+export function factoryFromEnv(v) {
+  const s = low(v).trim();
+  return ADR.test(s) && s !== ZERO ? s : null;
+}
+
+/** null = acceptable caps, else why (the contract's own rules + the game's 0.10 USDC minimum stake) */
+export function capsCheck({ perBet, perDay, style }) {
+  const b = BigInt(perBet), d = BigInt(perDay);
+  if (d > HARD_DAY_CAP) return 'the daily cap is at most 100 USDC';
+  if (b > d) return 'one bet cannot exceed the daily cap';
+  if (b < MIN_STAKE) return 'one bet is at least 0.10 USDC (the game minimum)';
+  if (!Number.isInteger(Number(style)) || Number(style) < 0 || Number(style) > 3) return 'unknown style';
+  return null;
+}
+
+/* ---------- unsigned calls ---------- */
+export const bvData = Object.freeze({
+  create: (keeper, perBet, perDay, style) => BV_SEL.create + a(keeper) + u(perBet) + u(perDay) + u(style),
+  deposit: (amount) => BV_SEL.deposit + u(amount),
+  withdraw: (amount) => BV_SEL.withdraw + u(amount),
+  withdrawAll: () => BV_SEL.withdrawAll,
+  setPaused: (p) => BV_SEL.setPaused + u(p ? 1 : 0),
+  setKeeper: (k) => BV_SEL.setKeeper + a(k),
+  setCaps: (perBet, perDay, style) => BV_SEL.setCaps + u(perBet) + u(perDay) + u(style),
+  acceptAgent: () => BV_SEL.acceptAgent,
+  placeBet: (id, side, amount) => {
+    if (side !== 0 && side !== 1) throw new Error('side is 0 (YES) or 1 (NO)');
+    if (BigInt(amount) <= 0n) throw new Error('amount must be > 0');
+    return BV_SEL.placeBet + u(id) + u(side) + u(amount);
+  },
+  claimFor: (id, better) => BV_SEL.claimFor + u(id) + a(better),
+});
+export const bvRead = Object.freeze({
+  vaultOf: (o) => BV_SEL.vaultOf + a(o), predict: (o) => BV_SEL.predict + a(o),
+  keeper: () => BV_SEL.keeper, paused: () => BV_SEL.paused, style: () => BV_SEL.style, perBet: () => BV_SEL.perBet, perDay: () => BV_SEL.perDay,
+  leftToday: () => BV_SEL.leftToday, owner: () => BV_SEL.OWNER,
+  poolPriceAt: (assetId, t) => BV_SEL.poolPriceAt + u(assetId) + u(t), twoFamilyAt: (assetId, t) => BV_SEL.twoFamilyAt + u(assetId) + u(t),
+});
+
+/* ---------- decoding ---------- */
+export const decodeWord = (hex) => word(hex, 0);
+export const decodeAddress = (hex) => adrW(hex, 0);
+/** poolPriceAt / twoFamilyAt -> price e8, or null when ok = false */
+export function decodePrice(hex) { const ok = word(hex, 0), p = word(hex, 1); return ok === 1n && p !== null && p > 0n ? p : null; }
+/** VaultCreated(owner indexed, vault indexed, keeper, perBet, perDay, style) -> object, or null */
+export function decodeVaultCreated(l) {
+  const t = (l && Array.isArray(l.topics) ? l.topics : []).map(low);
+  if (t[0] !== BV_TOPIC.VaultCreated || t.length !== 3) return null;
+  const k = adrW(l.data, 0), b = word(l.data, 1), d = word(l.data, 2), s = word(l.data, 3);
+  if (k === null || b === null || d === null || s === null) return null;
+  return { owner: '0x' + t[1].slice(26), vault: '0x' + t[2].slice(26), keeper: k, perBet: b, perDay: d, style: Number(s), block: l.blockNumber };
+}
+
+/** the keeper's decision for ONE vault on ONE market: { side, amount } or { skip: why }.
+ *  vault: { keeper, paused, style, perBet, leftToday, admitted, stopped, agentPerBet, agentLeft } (read on chain right before);
+ *  market: decoded market(id); priceE8: the game's own price now (poolPriceAt / twoFamilyAt), null when not read;
+ *  stake: the vault's [YES, NO] stake on this market; ownerSide: its owner's [YES, NO] on this market.
+ *  amount = min(vault perBet, vault left today, market agent perBet, market agent left today, side room (cap/2), owner room (25 % of cap)). */
+export function planBet({ vault: v, me, market: m, nowS, priceE8, stake = [0n, 0n], ownerSide = [0n, 0n] }) {
+  if (!v || low(v.keeper) !== low(me)) return { skip: 'not this keeper' };
+  if (v.paused) return { skip: 'paused by its owner' };
+  if (!v.admitted) return { skip: 'not admitted in the game' };
+  if (v.stopped) return { skip: 'stopped in the game by its owner' };
+  const style = STYLES[Number(v.style)];
+  if (!style || style === 'none') return { skip: 'no style' };
+  if (!m || m.state !== 1) return { skip: 'market not open' };
+  if (Number(nowS) >= Number(m.obsEnd) - TWAP_WINDOW - MIN_LEFT_S) return { skip: 'betting closed' };
+  if (BigInt(stake[0]) + BigInt(stake[1]) > 0n) return { skip: 'already bet on this market' };
+  if (priceE8 === null || priceE8 === undefined) return { skip: 'price not read' };
+  const pick = autoPick({ price: Number(BigInt(priceE8)) / 1e8, strikeE8: m.strike, modeIdx: m.mode, style, potYes: m.pot[0], potNo: m.pot[1] });
+  if (pick.side === null) return { skip: pick.why };
+  const s = pick.side, cap = BigInt(m.cap);
+  const sideRoom = cap / 2n - BigInt(m.pot[s]);
+  const ownerRoom = (cap * OWNER_SIDE_BPS) / BPS - BigInt(ownerSide[s]);
+  const amount = min(BigInt(v.perBet), BigInt(v.leftToday), BigInt(v.agentPerBet ?? v.perBet), BigInt(v.agentLeft ?? v.leftToday), sideRoom, ownerRoom);
+  if (amount < MIN_STAKE) return { skip: 'no room left (caps or pot)' };
+  return { side: s, amount };
+}

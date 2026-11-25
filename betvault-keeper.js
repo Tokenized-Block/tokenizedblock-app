@@ -1,0 +1,219 @@
+/* betvault-keeper.js -- the server's 24/7 BetVault keeper (D:\tmp\forge-betvault, NOT DEPLOYED). Env-gated: without BETVAULT_FACTORY
+ *   (or with a malformed one) it is OFF and makes ZERO RPC calls. It reuses the prediction keeper's key, lock, gas bounds and daily budget
+ *   rules (prediction-keeper.js BORNES_DEFAUT / budgetOk), and the page's auto-bet rule (prediction.js autoPick via betvault.js planBet).
+ * What it ever sends (verifierEnvoiBetVault throws BEFORE the signature otherwise), value 0, chain 8453, gas/fee within the caps:
+ *   - placeBet(id, side, amount) to a BetVault found in the factory's VaultCreated logs whose keeper() IS this key, exactly as planned;
+ *   - claimFor(id, vault) to the game, for such a vault, when payoutOf(id, vault) > 0 (the game pays the vault, never this key).
+ * It never moves a player's USDC anywhere else: the vault itself only lets the keeper bet within its caps (<= 100 USDC per UTC day).
+ * Each send: the chain is re-read right before, simulated (eth_call + estimateGas from the keeper address), one send per round. */
+import { adresseDe } from './signeur-secp256k1.js';
+import { signerEip1559 } from './tx-eip1559.js';
+import { SEL, read, decodeMarket, decodeAgent, MIN_STAKE } from './prediction.js';
+import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
+import { BV_SEL, BV_TOPIC, bvData, bvRead, factoryFromEnv, decodeWord, decodeAddress, decodePrice, decodeVaultCreated, planBet } from './betvault.js';
+
+const ADR = /^0x[0-9a-f]{40}$/;
+const low = (x) => String(x == null ? '' : x).toLowerCase();
+const msg = (e) => String((e && e.message) || e);
+const w = (hex, i) => { const m = low(hex).replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
+
+/** throws BEFORE any signature unless tx is exactly the planned call: placeBet(prevu) to a known vault, or claimFor(id, known vault) to
+ *  the game; value 0, the chain, gas and fee within the prediction keeper's caps */
+export function verifierEnvoiBetVault(tx, { vaults, marche, chainId, bornes = BORNES_DEFAUT, prevu }) {
+  const d = low(tx.data), to = low(tx.to);
+  if (!prevu) throw new Error('betvault keeper: only a planned call is ever sent');
+  if (d.startsWith(BV_SEL.placeBet)) {
+    if (prevu.kind !== 'bet' || to !== low(prevu.vault) || !vaults.has(to)) throw new Error('betvault keeper: placeBet only to a known vault, as planned');
+    if (d !== bvData.placeBet(prevu.id, prevu.side, prevu.amount)) throw new Error('betvault keeper: placeBet must be exactly (id, side, amount) as planned');
+  } else if (d.startsWith(BV_SEL.claimFor)) {
+    if (prevu.kind !== 'claim' || to !== low(marche) || !vaults.has(low(prevu.vault))) throw new Error('betvault keeper: claimFor only to the game, for a known vault');
+    if (d !== bvData.claimFor(prevu.id, prevu.vault)) throw new Error('betvault keeper: claimFor must be exactly (id, vault) as planned');
+  } else throw new Error('betvault keeper: only placeBet(uint256,uint8,uint256) or claimFor(uint256,address) is ever sent');
+  if (BigInt(tx.value || 0) !== 0n) throw new Error('betvault keeper: value must be 0');
+  if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('betvault keeper: wrong chain');
+  if (BigInt(tx.gas) > BigInt(bornes.gasMaxParTx)) throw new Error('betvault keeper: gas above the cap');
+  if (BigInt(tx.maxFeePerGas) > BigInt(bornes.maxFeeWei)) throw new Error('betvault keeper: fee above the cap');
+  return true;
+}
+
+export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle = null, keeperAttendu = null, marche = null, chaine = 8453, rpc = null, rpcEnvoi = null,
+  lireMarches = null, lireParis = async () => [], journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null,
+  pasLogs = 9000, fenetresParTour = 10, simulationsParTour = 6, maxVaults = 200 } = {}) {
+  const bornes = { ...BORNES_DEFAUT, ...bIn };
+  const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
+  if (desactive) return off(String(desactive));
+  const FAC = factoryFromEnv(factory);
+  if (!FAC) return off('BETVAULT_FACTORY is not set: the 24/7 BetVault keeper is off (no-op)');
+  const C = ADR.test(low(marche)) ? low(marche) : null;
+  if (!C) return off('the prediction game is not deployed: no BetVault is served');
+  if (!Number.isInteger(Number(factoryBlock)) || Number(factoryBlock) <= 0) return off('BETVAULT_FACTORY_BLOCK is not set: VaultCreated is never read from block 0');
+  if (!cle) return off('no keeper key is set: no BetVault bet is placed');
+  if (!ADR.test(low(keeperAttendu))) return off('no gas-only keeper address is named');
+  if (typeof rpc !== 'function' || typeof lireMarches !== 'function') return off('no RPC reader');
+  let moi;
+  try { moi = low(adresseDe(cle)); } catch (_) { return off('the keeper key is malformed (its value is never shown)'); }
+  if (moi !== low(keeperAttendu)) return off('the keeper key is not the gas-only keeper ' + low(keeperAttendu));
+  const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
+  const chainId = Number(chaine);
+  const vaults = new Map(); /* vault -> owner (only vaults created with THIS keeper; keeper() is re-read before each bet) */
+  const st = { etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null,
+    envoyes: new Set(), jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [],
+    compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0, paris: 0, claims: 0 } };
+  let minuteur = null, enCours = false;
+  const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[betvault-keeper] ' + t); };
+  const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
+  const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+
+  async function suivre() {
+    const v = st.enVol;
+    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
+    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
+    st.enVol = null;
+    if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi }; journal('[betvault-keeper] done ' + v.quoi + ', tx ' + v.hash); }
+    else { st.compteurs.reverts += 1; echec('tx ' + v.hash + ' reverted on chain (' + v.quoi + ')'); }
+  }
+
+  async function envoyerUn({ to, data, quoi, cleEnvoi, base, prevu }) {
+    let estime;
+    try { await rpc('eth_call', [{ from: moi, to, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to, data }])); }
+    catch (e) { st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80); return null; }
+    let prio = 0n;
+    try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
+    if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
+    if (base + prio > BigInt(bornes.maxFeeWei)) return { fait: false, pourquoi: 'gas price above the cap' };
+    const maxFee = 2n * base + prio > BigInt(bornes.maxFeeWei) ? BigInt(bornes.maxFeeWei) : 2n * base + prio;
+    const gas = (estime * 12n) / 10n;
+    const b = budgetOk(st.jour, gas * maxFee, bornes);
+    if (b) { st.compteurs.budget += 1; st.attente = b; return { fait: false, pourquoi: b }; }
+    return await exclusif(async () => {
+      const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
+      const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data };
+      verifierEnvoiBetVault(tx, { vaults: new Set(vaults.keys()), marche: C, chainId, bornes, prevu });
+      const signe = signerEip1559(tx, cle);
+      if (low(signe.de) !== moi) throw new Error('betvault keeper: the signature does not recover the keeper address');
+      try { await envoi('eth_sendRawTransaction', [signe.brut]); }
+      catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
+      st.envoyes.add(cleEnvoi);
+      st.jour.envois += 1; st.jour.wei += gas * maxFee;
+      st.enVol = { hash: signe.hash, quoi, a: maintenant() };
+      st.compteurs.envois += 1;
+      if (prevu.kind === 'bet') st.compteurs.paris += 1; else st.compteurs.claims += 1;
+      return { fait: true, hash: signe.hash, quoi };
+    });
+  }
+
+  /** VaultCreated from the cursor, bounded windows per round; only vaults naming THIS keeper are kept */
+  async function decouvrir(head) {
+    for (let n = 0; n < fenetresParTour && st.curseur <= head; n++) {
+      const to = Math.min(head, st.curseur + pasLogs - 1);
+      const logs = await rpc('eth_getLogs', [{ address: FAC, topics: [BV_TOPIC.VaultCreated], fromBlock: '0x' + st.curseur.toString(16), toBlock: '0x' + to.toString(16) }]);
+      for (const l of Array.isArray(logs) ? logs : []) {
+        const v = decodeVaultCreated(l);
+        if (v && low(v.keeper) === moi && vaults.size < maxVaults) vaults.set(low(v.vault), low(v.owner));
+      }
+      st.curseur = to + 1;
+    }
+  }
+
+  async function lireVault(v, owner, ts) {
+    const [k, p, s, b, d, left, ag, spent] = await Promise.all([call(v, bvRead.keeper()), call(v, bvRead.paused()), call(v, bvRead.style()), call(v, bvRead.perBet()),
+      call(v, bvRead.perDay()), call(v, bvRead.leftToday()), call(C, read.agents(v)), call(C, read.spentOnDay(v, Math.floor(ts / 86400)))]);
+    const a = decodeAgent(ag);
+    const admitted = !!a && low(a.owner) === owner;
+    const sp = decodeWord(spent) ?? 0n;
+    return { address: v, owner, keeper: decodeAddress(k), paused: decodeWord(p) === 1n, style: Number(decodeWord(s) ?? 0n), perBet: decodeWord(b) ?? 0n,
+      perDay: decodeWord(d) ?? 0n, leftToday: decodeWord(left) ?? 0n, admitted, stopped: !!(a && a.stopped),
+      agentPerBet: a ? a.perBet : 0n, agentLeft: a && a.perDay > sp ? a.perDay - sp : 0n };
+  }
+
+  /** a payout waiting for one of our vaults on a settled / refunded market -> claimFor (never twice) */
+  async function reclamer(base, marches) {
+    const fini = new Set(marches.filter((m) => m && (m.state === 2 || m.state === 3)).map((m) => Number(m.id)));
+    let paris = [];
+    try { paris = await lireParis(); } catch (_) { paris = []; }
+    const vus = new Set();
+    for (const p of Array.isArray(paris) ? paris : []) {
+      const v = low(p.agent), id = Number(p.id);
+      if (!vaults.has(v) || !fini.has(id) || vus.has(id + ':' + v) || st.envoyes.has('claim:' + id + ':' + v)) continue;
+      vus.add(id + ':' + v);
+      const due = w(await call(C, read.payoutOf(id, v)).catch(() => '0x'), 0);
+      if (!due || due <= 0n) continue;
+      const r = await envoyerUn({ to: C, data: bvData.claimFor(id, v), quoi: 'claim market ' + id + ' for vault ' + v, cleEnvoi: 'claim:' + id + ':' + v, base, prevu: { kind: 'claim', id, vault: v } });
+      if (r) return r;
+    }
+    return null;
+  }
+
+  async function parier(ts, base, marches) {
+    const ouverts = marches.filter((m) => m && m.state === 1).sort((x, y) => Number(x.obsEnd) - Number(y.obsEnd) || Number(x.id) - Number(y.id));
+    const etats = new Map();
+    let essais = 0;
+    for (const m0 of ouverts) {
+      for (const [v, owner] of vaults) {
+        if (st.envoyes.has('bet:' + m0.id + ':' + v)) continue;
+        if (!etats.has(v)) { try { etats.set(v, await lireVault(v, owner, ts)); } catch (_) { st.compteurs.lecturesRatees += 1; etats.set(v, null); } }
+        const vs = etats.get(v);
+        if (!vs || vs.keeper !== moi || vs.paused || !vs.admitted || vs.stopped || vs.style === 0 || vs.leftToday < MIN_STAKE) continue;
+        /* the chain decides, not the cache: re-read market(id), the vault's stake, its owner's side and the game's own price */
+        let m, stake, os, price;
+        try {
+          m = decodeMarket(await call(C, read.market(m0.id)), m0.id);
+          if (!m) throw new Error('market');
+          const [sk, o, pr] = await Promise.all([call(C, read.stakeOf(m.id, v)), call(C, read.ownerSideOf(m.id, owner)),
+            call(C, m.mode === 0 ? bvRead.poolPriceAt(m.asset, ts) : bvRead.twoFamilyAt(m.asset, ts))]);
+          stake = [w(sk, 0) ?? 0n, w(sk, 1) ?? 0n]; os = [w(o, 0) ?? 0n, w(o, 1) ?? 0n]; price = decodePrice(pr);
+        } catch (_) { st.compteurs.lecturesRatees += 1; continue; }
+        const plan = planBet({ vault: vs, me: moi, market: m, nowS: ts, priceE8: price, stake, ownerSide: os });
+        if (plan.skip) continue;
+        if (essais++ >= simulationsParTour) return { fait: false, pourquoi: 'simulation budget of this round used' };
+        const prevu = { kind: 'bet', vault: v, id: m.id, side: plan.side, amount: plan.amount };
+        const r = await envoyerUn({ to: v, data: bvData.placeBet(m.id, plan.side, plan.amount), quoi: 'bet market ' + m.id + ' ' + (plan.side === 0 ? 'YES' : 'NO') + ' ' + plan.amount + ' from vault ' + v,
+          cleEnvoi: 'bet:' + m.id + ':' + v, base, prevu });
+        if (r) return r;
+      }
+    }
+    return { fait: false, pourquoi: 'nothing to bet' };
+  }
+
+  async function tour() {
+    if (st.etat !== 'ON') return { fait: false, pourquoi: st.arret ? st.arret.pourquoi : st.etat };
+    if (enCours) return { fait: false, pourquoi: 'a round is running' };
+    enCours = true; st.compteurs.tours += 1;
+    try {
+      if (!st.chaineVue) {
+        const id = await rpc('eth_chainId', []);
+        if (BigInt(id) !== BigInt(chainId)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: 'the node serves chain ' + BigInt(id) + ', expected ' + chainId + ': stopped' }; erreur(st.arret.pourquoi); return { fait: false, pourquoi: st.arret.pourquoi }; }
+        st.chaineVue = true;
+      }
+      if (st.enVol) { await suivre(); if (st.enVol || st.etat !== 'ON') return { fait: false, pourquoi: st.enVol ? 'waiting for the transaction in flight' : st.etat }; }
+      const bloc = await rpc('eth_getBlockByNumber', ['latest', false]);
+      const ts = bloc && bloc.timestamp ? Number(BigInt(bloc.timestamp)) : null, base = bloc && bloc.baseFeePerGas ? BigInt(bloc.baseFeePerGas) : null;
+      const head = bloc && bloc.number ? Number(BigInt(bloc.number)) : null;
+      if (ts === null || base === null || head === null) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'head not read' }; }
+      const jour = Math.floor(ts / 86400);
+      if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
+      try { await decouvrir(head); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('VaultCreated not read: ' + msg(e).slice(0, 80)); }
+      if (!vaults.size) { st.attente = 'no BetVault names this keeper yet'; return { fait: false, pourquoi: st.attente }; }
+      let marches;
+      try { marches = await lireMarches(); } catch (e) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'markets not read' }; }
+      marches = Array.isArray(marches) ? marches : [];
+      const c = await reclamer(base, marches);
+      if (c) return c;
+      const r = await parier(ts, base, marches);
+      st.attente = r.pourquoi || null;
+      return r;
+    } catch (e) {
+      echec('round failed: ' + msg(e).slice(0, 120));
+      return { fait: false, pourquoi: 'round failed' };
+    } finally { enCours = false; }
+  }
+
+  return {
+    etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, vaults: vaults.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
+      arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
+      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5) }),
+    tour,
+    demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },
+    arreter: () => { if (minuteur) clearInterval(minuteur); minuteur = null; },
+  };
+}

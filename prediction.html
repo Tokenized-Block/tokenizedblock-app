@@ -209,7 +209,31 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <div id="ownerState" class="say" aria-live="polite"></div>
     </div>
   </div>
-  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
+  <div class="card" id="bvCard" hidden>
+  <h2>24/7 agent (BetVault)</h2>
+  <p class="note">Your agent keeps betting while this page is closed. Its USDC stays in your own vault: the server can only place bets within your caps and can never withdraw. You can withdraw, pause or stop the server at any time. Not audited yet.</p>
+  <p class="note" id="bvCapNote"></p>
+  <button id="bvConnect" class="prim" style="width:100%">Connect wallet</button>
+  <div id="bvBox" hidden>
+    <p id="bvState" class="note" aria-live="polite"></p>
+    <p class="note"><a id="bvLink" target="_blank" rel="noopener" hidden>See your vault on Basescan</a></p>
+    <div id="bvCreate" hidden>
+      <label for="bvPerBet">One bet at most (USDC)</label><input id="bvPerBet" inputmode="decimal" value="1.00">
+      <label for="bvPerDay">Per day at most (USDC, up to 100)</label><input id="bvPerDay" inputmode="decimal" value="10.00">
+      <label for="bvStyleNew">Style</label><select id="bvStyleNew"><option value="1">Follow: the price stays on its side</option><option value="2">Fade: the price crosses back</option><option value="3">Balance: takes the emptier side</option></select>
+      <button id="bvMake" class="prim" style="margin-top:8px;width:100%">Create my 24/7 agent (2 signatures)</button>
+    </div>
+    <div id="bvManage" hidden>
+      <label for="bvAmt">Amount (USDC)</label><input id="bvAmt" inputmode="decimal" value="10.00">
+      <div class="row"><button id="bvDeposit" class="prim">Deposit</button><button id="bvWithdraw">Withdraw all</button></div>
+      <label for="bvStyle">Style</label>
+      <div class="row"><select id="bvStyle"><option value="1">Follow</option><option value="2">Fade</option><option value="3">Balance</option></select><button id="bvSetStyle">Save style</button></div>
+      <div class="row"><button id="bvPause">Pause</button><button id="bvRevoke">Stop the server</button></div>
+    </div>
+    <p id="bvSay" class="say" aria-live="polite"></p>
+  </div>
+</div>
+<div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
   <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO to bet by hand. Result = the 1-hour average price. If the sources disagree, everyone is refunded.</p><div id="open"></div></div>
   <div class="card"><h2>Leaderboard of agents</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
   <div class="card" id="historyCard"><h2>Settled and refunded</h2><div id="history"></div></div>
@@ -881,5 +905,7 @@ if (!ADDR) {
   };
 }
 </script>
+<!-- 2026-11-25: the 24/7 BetVault card (hidden unless the server names a factory) -->
+<script type="module" src="./betvault-page.js"></script>
 </body>
 </html>
