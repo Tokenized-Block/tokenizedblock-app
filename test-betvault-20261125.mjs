@@ -1,0 +1,234 @@
+/* test-betvault-20261125.mjs -- the 24/7 BetVault (D:\tmp\forge-betvault, NOT DEPLOYED), app side:
+ *   (A) betvault.js pure: selectors computed from signatures, calldata, caps rules, the env gate;
+ *   (B) planBet: the side and amount the keeper may bet for one vault on one market (or why it skips);
+ *   (C) verifierEnvoiBetVault: only the planned placeBet to a known vault, or claimFor(id, known vault) to the game;
+ *   (D) the keeper: OFF (zero RPC calls) without BETVAULT_FACTORY / key / block; ON: discovers vaults, simulates, sends ONE placeBet,
+ *       claims a payout after a settle, never twice; budget and caps from prediction-keeper.js;
+ *   (E) the server wiring (env-gated, same key and lock as the prediction keeper); (F) the page card (hidden without a factory).
+ * DOES NOT PROVE: a real deploy, a real bet on Base (see the forge fork tests), the look in a browser. */
+import { readFileSync } from 'node:fs';
+import { selecteur, topic } from './keccak.js';
+import { adresseDe } from './signeur-secp256k1.js';
+import * as G from './prediction.js';
+import * as PK from './prediction-keeper.js';
+import * as B from './betvault.js';
+import * as K from './betvault-keeper.js';
+
+let ok = 0, ko = 0;
+const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + JSON.stringify(d, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).slice(0, 300) : '')); } };
+const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
+const w = (n) => BigInt(n).toString(16).padStart(64, '0');
+const aw = (a) => a.slice(2).toLowerCase().padStart(64, '0');
+const thrown = (f) => { try { f(); return false; } catch (_) { return true; } };
+
+/* ===================== (A) pure ===================== */
+console.log('(A) betvault.js');
+t('placeBet selector = keccak(placeBet(uint256,uint8,uint256))', B.BV_SEL.placeBet === selecteur('placeBet(uint256,uint8,uint256)').toLowerCase());
+t('create selector = keccak(create(address,uint64,uint64,uint8))', B.BV_SEL.create === selecteur('create(address,uint64,uint64,uint8)').toLowerCase());
+t('claimFor selector = keccak(claimFor(uint256,address))', B.BV_SEL.claimFor === selecteur('claimFor(uint256,address)').toLowerCase());
+t('VaultCreated topic computed', B.BV_TOPIC.VaultCreated === topic('VaultCreated(address,address,address,uint64,uint64,uint8)').toLowerCase());
+const V = '0x' + 'ab'.repeat(20), O = '0x' + 'cd'.repeat(20), KP = '0x' + 'ef'.repeat(20), MK = '0x' + '77'.repeat(20), F = '0x' + '66'.repeat(20);
+t('placeBet calldata = sel + id + side + amount', B.bvData.placeBet(5, 1, 2500000n) === B.BV_SEL.placeBet + w(5) + w(1) + w(2500000));
+t('placeBet refuses side 2 and amount 0', thrown(() => B.bvData.placeBet(1, 2, 1n)) && thrown(() => B.bvData.placeBet(1, 0, 0n)));
+t('create calldata = sel + keeper + perBet + perDay + style', B.bvData.create(KP, 5000000n, 20000000n, 1) === B.BV_SEL.create + aw(KP) + w(5000000) + w(20000000) + w(1));
+t('claimFor calldata = sel + id + better', B.bvData.claimFor(9, V) === B.BV_SEL.claimFor + w(9) + aw(V));
+t('withdrawAll / setPaused / setKeeper(0) calldata', B.bvData.withdrawAll() === B.BV_SEL.withdrawAll && B.bvData.setPaused(true) === B.BV_SEL.setPaused + w(1)
+  && B.bvData.setKeeper('0x' + '0'.repeat(40)) === B.BV_SEL.setKeeper + w(0));
+t('HARD_DAY_CAP = 100 USDC (the contract constant), styles none/follow/fade/balance', B.HARD_DAY_CAP === 100000000n && B.STYLES.join() === 'none,follow,fade,balance');
+t('capsCheck: perDay <= 100 USDC, perBet <= perDay, perBet >= 0.10, style 0..3', B.capsCheck({ perBet: 5000000n, perDay: 20000000n, style: 1 }) === null
+  && B.capsCheck({ perBet: 1000000n, perDay: 100000001n, style: 1 }) !== null && B.capsCheck({ perBet: 30000000n, perDay: 20000000n, style: 1 }) !== null
+  && B.capsCheck({ perBet: 99999n, perDay: 20000000n, style: 1 }) !== null && B.capsCheck({ perBet: 1000000n, perDay: 2000000n, style: 4 }) !== null);
+t('factoryFromEnv: an address (lowercased) or null; absent / garbage / zero = null', B.factoryFromEnv(F.toUpperCase().replace('0X', '0x')) === F && B.factoryFromEnv(undefined) === null
+  && B.factoryFromEnv('') === null && B.factoryFromEnv('0x123') === null && B.factoryFromEnv('0x' + '0'.repeat(40)) === null);
+{
+  const log = { topics: [B.BV_TOPIC.VaultCreated, '0x' + aw(O), '0x' + aw(V)], data: '0x' + aw(KP) + w(5000000) + w(20000000) + w(2) };
+  const d = B.decodeVaultCreated(log);
+  t('decodeVaultCreated: owner, vault, keeper, caps, style', d && d.owner === O && d.vault === V && d.keeper === KP && d.perBet === 5000000n && d.style === 2, d);
+  t('decodeVaultCreated: another topic = null', B.decodeVaultCreated({ ...log, topics: ['0x' + '1'.repeat(64), ...log.topics.slice(1)] }) === null);
+}
+
+/* ===================== (B) planBet ===================== */
+console.log('(B) planBet');
+const NOW = 1795627902, END = (Math.floor(NOW / 3600) + 3) * 3600;
+const mkt = (o = {}) => ({ id: 3, asset: 0, kind: 0, mode: 0, state: 1, outcome: 0, obsEnd: END, cap: 5000000n, strike: 10000000000n, pot: [0n, 0n], ...o });
+const vs = (o = {}) => ({ address: V, owner: O, keeper: KP, paused: false, style: 1, perBet: 5000000n, perDay: 20000000n, leftToday: 20000000n, admitted: true, stopped: false,
+  agentPerBet: 5000000n, agentLeft: 20000000n, ...o });
+const pb = (o = {}) => B.planBet({ vault: vs(o.v), me: KP, market: mkt(o.m), nowS: o.now ?? NOW, priceE8: 'price' in o ? o.price : 10100000000n, stake: o.stake ?? [0n, 0n], ownerSide: o.os ?? [0n, 0n] });
+t('follow, price above K: YES, amount = min(perBet, left, side room, owner room) = cap/4 = 1.25', pb().side === 0 && pb().amount === 1250000n, pb());
+t('fade, price above K: NO', pb({ v: { style: 2 } }).side === 1);
+t('style none: skip', pb({ v: { style: 0 } }).skip !== undefined);
+t('not this keeper / paused / not admitted / stopped: skip', pb({ v: { keeper: '0x' + '9'.repeat(40) } }).skip && pb({ v: { paused: true } }).skip && pb({ v: { admitted: false } }).skip && pb({ v: { stopped: true } }).skip);
+t('betting closed (obsEnd - 1 h - 2 min): skip', pb({ now: END - 3600 - 60 }).skip !== undefined && pb({ now: END - 3600 - 200 }).side === 0);
+t('already bet on this market: skip', pb({ stake: [100000n, 0n] }).skip !== undefined);
+t('inside the refund band: skip', pb({ price: 10002000000n }).skip !== undefined);
+t('price not read: skip', pb({ price: null }).skip !== undefined);
+t('left today 0.05 < minimum stake: skip', pb({ v: { leftToday: 50000n } }).skip !== undefined);
+t('left today 0.30 caps the amount', pb({ v: { leftToday: 300000n } }).amount === 300000n);
+t('market agent caps cap the amount too', pb({ v: { agentLeft: 200000n } }).amount === 200000n && pb({ v: { agentPerBet: 150000n } }).amount === 150000n);
+t('side room: pot YES 2.40 of cap 5 -> room 0.10', pb({ m: { pot: [2400000n, 0n] } }).amount === 100000n);
+t('owner room used: skip', pb({ os: [1250000n, 0n] }).skip !== undefined);
+t('market not open: skip', pb({ m: { state: 2 } }).skip !== undefined);
+
+/* ===================== (C) verifierEnvoiBetVault ===================== */
+console.log('(C) verifierEnvoiBetVault');
+const vaults = new Set([V]);
+const prevuBet = { kind: 'bet', vault: V, id: 3, side: 0, amount: 1250000n };
+const okBet = { to: V, data: B.bvData.placeBet(3, 0, 1250000n), value: 0n, chainId: 8453, gas: 300000n, maxFeePerGas: 1000n };
+const ve = (tx, prevu = prevuBet) => { try { return K.verifierEnvoiBetVault(tx, { vaults, marche: MK, chainId: 8453, prevu }); } catch (_) { return false; } };
+t('the planned placeBet to a known vault passes', ve(okBet) === true);
+t('another amount / side / market than planned: refused', !ve({ ...okBet, data: B.bvData.placeBet(3, 0, 1250001n) }) && !ve({ ...okBet, data: B.bvData.placeBet(3, 1, 1250000n) }) && !ve({ ...okBet, data: B.bvData.placeBet(4, 0, 1250000n) }));
+t('an unknown vault: refused', !ve({ ...okBet, to: '0x' + '12'.repeat(20) }, { ...prevuBet, vault: '0x' + '12'.repeat(20) }));
+t('withdrawAll / setKeeper / approve to the vault: refused', !ve({ ...okBet, data: B.bvData.withdrawAll() }) && !ve({ ...okBet, data: B.bvData.setKeeper(KP) }) && !ve({ ...okBet, data: G.data.approve(KP, 1n) }));
+t('value, chain, gas cap, fee cap: refused (same bounds as the prediction keeper)', !ve({ ...okBet, value: 1n }) && !ve({ ...okBet, chainId: 1 })
+  && !ve({ ...okBet, gas: PK.BORNES_DEFAUT.gasMaxParTx + 1n }) && !ve({ ...okBet, maxFeePerGas: PK.BORNES_DEFAUT.maxFeeWei + 1n }));
+const prevuClaim = { kind: 'claim', vault: V, id: 3 };
+t('claimFor(id, known vault) to the game passes; to a vault, or for an unknown better: refused', ve({ ...okBet, to: MK, data: B.bvData.claimFor(3, V) }, prevuClaim) === true
+  && !ve({ ...okBet, to: V, data: B.bvData.claimFor(3, V) }, prevuClaim) && !ve({ ...okBet, to: MK, data: B.bvData.claimFor(3, KP) }, { kind: 'claim', vault: KP, id: 3 }));
+t('a bet / settle straight to the game: refused', !ve({ ...okBet, to: MK, data: G.data.bet(3, 0, 1250000n) }) && !ve({ ...okBet, to: MK, data: G.data.settle(3) }));
+
+/* ===================== (D) keeper ===================== */
+console.log('(D) keeper');
+const KEY = '0x' + '42'.repeat(32), KADR = adresseDe(KEY).toLowerCase();
+let rpcCalls = 0; const countRpc = async () => { rpcCalls++; throw new Error('no'); };
+const base = { cle: KEY, keeperAttendu: KADR, marche: MK, factory: F, factoryBlock: 100, rpc: countRpc, lireMarches: async () => [], lireParis: async () => [] };
+t('OFF without BETVAULT_FACTORY (absent = no-op), zero RPC calls', /BETVAULT_FACTORY/.test(K.creerKeeperBetVault({ ...base, factory: undefined }).etat().pourquoi) && rpcCalls === 0);
+t('OFF with a malformed factory', K.creerKeeperBetVault({ ...base, factory: '0x12' }).etat().etat === 'OFF');
+t('OFF without a key / without the factory block / with a key that is not the keeper', /key/.test(K.creerKeeperBetVault({ ...base, cle: null }).etat().pourquoi)
+  && /BLOCK/.test(K.creerKeeperBetVault({ ...base, factoryBlock: null }).etat().pourquoi) && K.creerKeeperBetVault({ ...base, keeperAttendu: '0x' + '9'.repeat(40) }).etat().etat === 'OFF');
+t('OFF in trial mode; an OFF keeper never starts', K.creerKeeperBetVault({ desactive: 'trial' }).etat().etat === 'OFF' && K.creerKeeperBetVault({ ...base, factory: null }).demarrer() === false && rpcCalls === 0);
+{
+  /* a fake chain: one vault created for O with this keeper; one open market; the vault admitted; price above K */
+  const st = { sent: [], receipt: null, mstate: 1, payout: 0n, stake: [0n, 0n], logsAsked: 0 };
+  const word = (hex, i) => hex.slice(10 + 64 * i, 10 + 64 * (i + 1));
+  const mkWords = () => '0x' + [0, 0, 0, st.mstate, st.mstate === 2 ? 1 : 0, 1, END, 5000000, 10000000000, 0, 0, 0, 0, 0, 0].map(w).join('');
+  const rpc = async (m, p) => {
+    if (m === 'eth_chainId') return '0x2105';
+    if (m === 'eth_getBlockByNumber') return { timestamp: '0x' + NOW.toString(16), baseFeePerGas: '0x3b9aca0', number: '0x' + (200).toString(16) };
+    if (m === 'eth_getLogs') { st.logsAsked++; return low(p[0].address) === F && p[0].topics[0] === B.BV_TOPIC.VaultCreated
+      ? [{ topics: [B.BV_TOPIC.VaultCreated, '0x' + aw(O), '0x' + aw(V)], data: '0x' + aw(KADR) + w(5000000) + w(20000000) + w(1), blockNumber: '0x96' }] : []; }
+    if (m === 'eth_call') {
+      const { to, data: d } = p[0];
+      if (low(to) === V) {
+        if (d === B.bvRead.keeper()) return '0x' + aw(KADR);
+        if (d === B.bvRead.paused()) return '0x' + w(0);
+        if (d === B.bvRead.style()) return '0x' + w(1);
+        if (d === B.bvRead.perBet()) return '0x' + w(5000000);
+        if (d === B.bvRead.perDay()) return '0x' + w(20000000);
+        if (d === B.bvRead.leftToday()) return '0x' + w(20000000);
+        if (d.startsWith(B.BV_SEL.placeBet)) return '0x';
+      }
+      if (low(to) === MK) {
+        if (d.startsWith(G.SEL.market)) return mkWords();
+        if (d.startsWith(G.SEL.agents)) return '0x' + aw(O) + aw(F) + w(5000000) + w(20000000) + w(0);
+        if (d.startsWith(G.SEL.spentOnDay)) return '0x' + w(0);
+        if (d.startsWith(G.SEL.stakeOf)) return '0x' + w(st.stake[0]) + w(st.stake[1]);
+        if (d.startsWith(G.SEL.ownerSideOf)) return '0x' + w(0) + w(0);
+        if (d.startsWith(B.BV_SEL.poolPriceAt) || d.startsWith(B.BV_SEL.twoFamilyAt)) return '0x' + w(1) + w(10100000000n) + w(0);
+        if (d.startsWith(G.SEL.payoutOf)) return '0x' + w(st.payout);
+        if (d.startsWith(B.BV_SEL.claimFor)) return '0x' + w(st.payout);
+      }
+      throw new Error('unexpected call ' + to + ' ' + d.slice(0, 10));
+    }
+    if (m === 'eth_estimateGas') return '0x30d40';
+    if (m === 'eth_maxPriorityFeePerGas') return '0x1';
+    if (m === 'eth_getTransactionCount') return '0x5';
+    if (m === 'eth_sendRawTransaction') { st.sent.push(p[0]); return '0x' + 'e'.repeat(64); }
+    if (m === 'eth_getTransactionReceipt') return st.receipt;
+    throw new Error('unexpected ' + m);
+  };
+  const low = (x) => String(x).toLowerCase();
+  const markets = [{ id: 3, asset: 0, kind: 0, mode: 0, state: 1, obsEnd: END, cap: 5000000n, strike: 10000000000n, pot: [0n, 0n] }];
+  let paris = [];
+  const kp = K.creerKeeperBetVault({ ...base, rpc, lireMarches: async () => markets, lireParis: async () => paris });
+  t('ON with a factory, its block, the keeper key', kp.etat().etat === 'ON' && kp.etat().adresse === KADR, kp.etat());
+  const r1 = await kp.tour();
+  t('tour 1: the vault is discovered from VaultCreated and ONE placeBet(3, YES, 1.25) is sent to it', r1.fait === true && st.sent.length === 1 && kp.etat().vaults === 1 && /bet market 3/.test(r1.quoi), { r1, e: kp.etat() });
+  const r2 = await kp.tour();
+  t('tour 2 (in flight): nothing sent', r2.fait === false && st.sent.length === 1);
+  st.receipt = { status: '0x1' }; st.stake = [1250000n, 0n];
+  const r3 = await kp.tour();
+  t('tour 3 (mined, the vault has a stake): no second bet on the same market', r3.fait === false && st.sent.length === 1, r3);
+  /* the market settles, YES won: the vault has a payout; the reader saw the vault's bet */
+  st.mstate = 2; st.payout = 2425000n; markets[0].state = 2; paris = [{ id: '3', agent: V, owner: O, side: 0 }];
+  const r4 = await kp.tour();
+  t('after the settle: claimFor(3, vault) is sent to the game', r4.fait === true && st.sent.length === 2 && /claim market 3/.test(r4.quoi), r4);
+  st.payout = 0n;
+  const r5 = await kp.tour(); const r6 = await kp.tour();
+  t('the claim is never sent twice', st.sent.length === 2, { r5, r6 });
+  const e = kp.etat();
+  t('the published state: address, vault count, counters; never the key', e.compteurs.envois === 2 && !JSON.stringify(e, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).includes(KEY.slice(2)));
+}
+
+{
+  /* second-pass review 2026-11-25 (griefing): an owner who pauses / withdraws / revokes between the keeper's simulation and the inclusion
+   *   makes the bet revert. 5 such reverts in a row used to stop the keeper for EVERY vault. Now a reverted bet quarantines only that vault
+   *   for the UTC day and does not count toward the global stop. */
+  const st = { sent: [], receipt: null };
+  const mk = (id) => '0x' + [0, 0, 0, 1, 0, 1, END, 5000000, 10000000000, 0, 0, 0, 0, 0, 0].map(w).join('');
+  const low = (x) => String(x).toLowerCase();
+  const rpc = async (m, p) => {
+    if (m === 'eth_chainId') return '0x2105';
+    if (m === 'eth_getBlockByNumber') return { timestamp: '0x' + NOW.toString(16), baseFeePerGas: '0x3b9aca0', number: '0x' + (200).toString(16) };
+    if (m === 'eth_getLogs') return low(p[0].address) === F ? [{ topics: [B.BV_TOPIC.VaultCreated, '0x' + aw(O), '0x' + aw(V)], data: '0x' + aw(KADR) + w(5000000) + w(20000000) + w(1), blockNumber: '0x96' }] : [];
+    if (m === 'eth_call') {
+      const { to, data: d } = p[0];
+      if (low(to) === V) {
+        if (d === B.bvRead.keeper()) return '0x' + aw(KADR);
+        if (d === B.bvRead.paused()) return '0x' + w(0);
+        if (d === B.bvRead.style()) return '0x' + w(1);
+        if (d === B.bvRead.perBet() || d === B.bvRead.perDay() || d === B.bvRead.leftToday()) return '0x' + w(d === B.bvRead.perBet() ? 5000000 : 20000000);
+        if (d.startsWith(B.BV_SEL.placeBet)) return '0x';
+      }
+      if (low(to) === MK) {
+        if (d.startsWith(G.SEL.market)) return mk();
+        if (d.startsWith(G.SEL.agents)) return '0x' + aw(O) + aw(F) + w(5000000) + w(20000000) + w(0);
+        if (d.startsWith(G.SEL.spentOnDay) || d.startsWith(G.SEL.payoutOf)) return '0x' + w(0);
+        if (d.startsWith(G.SEL.stakeOf) || d.startsWith(G.SEL.ownerSideOf)) return '0x' + w(0) + w(0);
+        if (d.startsWith(B.BV_SEL.poolPriceAt) || d.startsWith(B.BV_SEL.twoFamilyAt)) return '0x' + w(1) + w(10100000000n) + w(0);
+      }
+      throw new Error('unexpected call ' + to + ' ' + d.slice(0, 10));
+    }
+    if (m === 'eth_estimateGas') return '0x30d40';
+    if (m === 'eth_maxPriorityFeePerGas') return '0x1';
+    if (m === 'eth_getTransactionCount') return '0x' + (5 + st.sent.length).toString(16);
+    if (m === 'eth_sendRawTransaction') { st.sent.push(p[0]); return '0x' + (st.sent.length.toString(16)).padStart(64, 'e'); }
+    if (m === 'eth_getTransactionReceipt') return st.receipt;
+    throw new Error('unexpected ' + m);
+  };
+  const markets = [3, 4, 5, 6, 7, 8].map((id) => ({ id, asset: 0, kind: 0, mode: 0, state: 1, obsEnd: END, cap: 5000000n, strike: 10000000000n, pot: [0n, 0n] }));
+  const kq = K.creerKeeperBetVault({ ...base, rpc, lireMarches: async () => markets, lireParis: async () => [] });
+  const q1 = await kq.tour();
+  st.receipt = { status: '0x0' };
+  const q2 = await kq.tour(); const q3 = await kq.tour();
+  const e = kq.etat();
+  t('a reverted bet quarantines that vault for the day: no stop, no failure streak, no other bet from it today',
+    q1.fait === true && e.etat === 'ON' && e.echecsSuite === 0 && e.compteurs.reverts === 1 && e.quarantaine === 1 && st.sent.length === 1 && q2.fait === false && q3.fait === false, { q1, q2, q3, e });
+}
+
+/* ===================== (E) server ===================== */
+console.log('(E) server wiring');
+const S = lire('serveur-web.js');
+t('the keeper is created only from process.env.BETVAULT_FACTORY (absent = null, nothing runs)', /factoryFromEnv\(process\.env\.BETVAULT_FACTORY\)/.test(S) && /BETVAULT_FACTORY_ADR\s*&&\s*!ESSAI_SRV\.actif/.test(S));
+t('same key name and lock as the prediction keeper (BUYBACK_KEEPER_KEY, verrouCleKeeper), never .env read', /creerKeeperBetVault\(\{[^}]*cle: process\.env\.BUYBACK_KEEPER_KEY/.test(S) && /creerKeeperBetVault\([\s\S]{0,900}exclusif: verrouCleKeeper/.test(S) && !/readFileSync\([^)]*\.env/.test(S));
+t('the read route answers only while the factory is set', /BETVAULT_FACTORY_ADR && chemin === '\/api\/prediction\/betvault'/.test(S));
+t('/sante shows the keeper state only when present', /\.\.\.\(keeperBetVault \? \{ betVaultKeeper: keeperBetVault\.etat\(\) \} : \{\}\)/.test(S));
+/* found by the fork preview 2026-11-25: the card's modules were 404 (not in the static list), so the card never showed */
+t('the page modules are served: betvault.js and betvault-page.js are in the static list', /'betvault\.js'/.test(S) && /'betvault-page\.js'/.test(S));
+t('the fork-preview keeper address (BETVAULT_ESSAI_KEEPER) is honoured only in trial mode (TB_RPC_TEST)', /const BETVAULT_ESSAI_KEEPER = ESSAI_SRV\.actif && /.test(S) && /k\.etat === 'ON' \? k\.adresse : BETVAULT_ESSAI_KEEPER/.test(S));
+
+/* ===================== (F) page ===================== */
+console.log('(F) page');
+const H = lire('prediction.html'), J = lire('betvault-page.js');
+t('the 24/7 card is in the page, hidden by default, and its script is loaded', /<div class="card" id="bvCard" hidden>/.test(H) && /<script type="module" src=".\/betvault-page.js"><\/script>/.test(H));
+t('the card stays hidden unless the server names a factory (no factory = return before any wallet call)', /if \(!cfg \|\| !cfg\.factory\) return;/.test(J) && J.indexOf('if (!cfg || !cfg.factory) return;') < J.indexOf('eth_requestAccounts'));
+t('create = offer (setAgent to the predicted vault) then factory create', /data\.setAgent\(pred/.test(J) && /bvData\.create\(/.test(J));
+t('deposit: approve the exact amount only when the allowance is short, then deposit', /approveNeeded\(/.test(J) && /bvData\.deposit\(/.test(J));
+t('withdraw, pause, revoke, style are offered', /bvData\.withdrawAll\(\)/.test(J) && /bvData\.setPaused\(/.test(J) && /bvData\.setKeeper\(ZERO\)/.test(J) && /bvData\.setCaps\(/.test(J));
+t('every send is simulated first (eth_call from the owner)', (J.match(/await simulate\(/g) || []).length >= 1 && /async function send\([\s\S]{0,300}await simulate\(/.test(J));
+t('no HTML from data (no innerHTML), no address written as text', !/innerHTML/.test(J));
+/* found by the fork preview 2026-11-25: a refused simulation showed 'custom error 0x749b5939', and a finished action kept 'sent, waiting for the chain' */
+t('vault errors are shown as words (selectors from the contract: NotOwner 0x30cd7471, BadAmount 0x749b5939, PerDayCap 0x50b21cf2, NotKeeper 0xf512b278)', typeof B.bvErrorText === 'function' && /nothing to move/.test(B.bvErrorText('execution reverted: custom error 0x749b5939') || '') && /owner/.test(B.bvErrorText('reverted 0x30cd7471') || '') && /daily cap/.test(B.bvErrorText('0x50b21cf2') || '') && /keeper/.test(B.bvErrorText('0xf512b278') || '') && B.bvErrorText('custom error 0x12345678') === null);
+t('the page translates refusals and says done after the receipt', /bvErrorText\(/.test(J) && /await receipt\(h\);\s*say\(label \+ ': done\.'\)/.test(J));
+
+console.log('\n' + ok + ' ok, ' + ko + ' KO');
+process.exit(ko ? 1 : 0);
