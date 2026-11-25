@@ -177,6 +177,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
         <h3 style="margin-top:0">Your agent</h3>
         <div id="pills"></div>
         <div class="keyline"><span class="note" style="margin:0">Key</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">none yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="addKey" class="mini" disabled>+ New agent</button><button id="importKey" class="mini">Import a key</button></div>
+        <p class="note" id="keyCount" style="margin:0"></p>
         <div class="stats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
         <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button><button id="topUp">Top up</button><button id="withdraw">Withdraw to my wallet</button></div>
@@ -366,7 +367,7 @@ if (!ADDR) {
       for (const x of mine.slice().reverse()) {
         const o = (r.open || []).find((m) => String(m.id) === x.id), h = (r.history || []).find((m) => String(m.id) === x.id);
         const m = o || h, sym = m ? (m.sym || m.stock || 'market #' + x.id) : 'market #' + x.id, cote = x.side === 0 ? 'YES' : 'NO';
-        const quoi = sym + ' · ' + cote + ' · ' + x.amount + ' USDC';
+        const quoi = 'Agent ' + shortAddr(x.agent) + ' · ' + sym + ' · ' + cote + ' · ' + x.amount + ' USDC';
         const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result')) : h ? String(h.result || h.reason || 'settled') : 'reading…';
         const ligne = el('div', '', 'note'); ligne.append(el('b', quoi), document.createTextNode(' — ' + etat + ' '));
         if (/^0x[0-9a-f]{64}$/.test(String(x.tx))) { const a = el('a', 'tx ↗'); a.href = 'https://basescan.org/tx/' + x.tx; a.target = '_blank'; a.rel = 'noopener'; ligne.append(a); }
@@ -374,10 +375,14 @@ if (!ADDR) {
       } }
     const b = $('#board'); b.replaceChildren();
     if (!r.leaderboard.length) b.append(el('p', 'No bets yet.', 'note'));
+    /* lot 10 (Phil: two browsers both "showed" 0x2bb5…): a key lives in ONE browser; the board says which agent is this browser's and which is
+     *   yours from another browser (same wallet, key not here), so an agent seen here is never taken for this browser's key */
+    let here = new Set(), ow2 = null;
+    try { here = new Set((owner ? keysAll() : []).map((j) => String(j.address).toLowerCase())); ow2 = owner ? String(owner).toLowerCase() : null; } catch { /* the first paint runs before the key helpers exist */ }
     for (const a of r.leaderboard) {
       const L = agentLabel(a.agent, NAMES), d = el('div', null, 'lb'), f = el('div', L.known ? L.text.slice(0, 1).toUpperCase() : '◈', 'face');
       if (L.block) { const img = el('img'); img.alt = ''; img.onload = () => f.replaceChildren(img); img.src = '/face/' + L.block + '.png'; }
-      const nm = el('span', L.text, L.known ? '' : 'mono'); nm.title = a.agent;
+      const nm = el('span', L.text + (here.has(String(a.agent).toLowerCase()) ? ' · your agent in this browser' : ow2 && String(a.owner).toLowerCase() === ow2 ? ' · your agent, key in another browser' : ''), L.known ? '' : 'mono'); nm.title = a.agent;
       d.append(f, nm, el('span', a.settledBets ? (a.pnl.startsWith('-') ? '' : '+') + a.pnl + ' USDC' : '–', 'pnl'),
         el('span', a.bets + (a.bets === 1 ? ' bet' : ' bets') + ' · staked ' + a.staked + (a.open ? ' · ' + a.open + ' open' : '') + ' · ' + (a.hitRate == null ? 'pending' : a.hitRate + ' % hits'), 'sub'));
       b.append(d);
@@ -426,6 +431,7 @@ if (!ADDR) {
     const sty = (j) => { try { const x = JSON.parse(localStorage.getItem('prediction-auto-v1:' + String(j.address).toLowerCase()) || 'null'); return x && x.on ? ' · ' + ({ fade: 'Fade', balance: 'Balance' }[x.style] || 'Follow') : ''; } catch (_) { return ''; } };
     l.forEach((j, i) => { const o = el('option', 'Agent ' + (i + 1) + ' · ' + shortAddr(j.address) + sty(j)); o.value = String(i); if (act && j.address === act.address) o.selected = true; sel.append(o); });
     sel.hidden = l.length < 2; $('#addKey').disabled = !owner || !l.length;
+    $('#keyCount').textContent = owner ? (l.length ? l.length + (l.length === 1 ? ' agent' : ' agents') + ' in this browser for ' + shortAddr(owner) + '. Another browser keeps its own keys.' : '') : '';
   }
   async function agentAccount(addr) { const r = await fetch('/api/fly/account/' + addr, { cache: 'no-store' }).then((x) => x.json()); if (!r || !r.ok) throw new Error((r && r.why) || 'account not read'); return r; }
   /** one call signed by the agent key and handed to the game-only relay; returns its hash as soon as the relay took it */

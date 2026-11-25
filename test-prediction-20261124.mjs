@@ -671,5 +671,13 @@ t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step
   t('lot 7: step 0 shows only in the new-agent flow (+ New agent or no vault) and goes once the vault is created', ph.includes("!(noVault || newFlow)") && ph.includes("$('#addKey').onclick = async () => { newFlow = true;") && ph.includes("HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);"));
   t('lot 7: step 0 lists every factory-admitted stock (AGENT_VAULT_STOCKS), not only the game markets, still without the stocks that have a vault', ph.includes("for (const a0 of AGENT_VAULT_STOCKS) { const a = String(a0).toLowerCase(); if (POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))") && !ph.includes("if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))")); }
 
+/* 2026-11-25 lot 10 (Phil: two browsers, both "show" 0x2bb5…): keys are random and per browser; the page must say which agent is THIS browser's */
+t('lot 10: a new agent key is random (secp256k1 randomSecretKey), kept per browser and per wallet; no key comes from the chain, the server or a signature',
+  lire('fly-wallet.js').includes('export function newKeyHex() { return hexOf(secp256k1.utils.randomSecretKey()); }') && ph.includes("const LISTID = () => 'prediction-agents-v1:' + owner") && !/personal_sign|signTypedData/.test(ph));
+t('lot 10: the leaderboard and Your bets name each agent and say if its key is in THIS browser or is your agent from another browser',
+  ph.includes("try { here = new Set((owner ? keysAll() : []).map((j) => String(j.address).toLowerCase()));") && ph.includes("' · your agent in this browser'") && ph.includes("' · your agent, key in another browser'") && ph.includes("'Agent ' + shortAddr(x.agent) + ' · '"));
+t('lot 10: the agent box says how many agents this browser holds for the connected wallet (a second browser holds its own)',
+  ph.includes("$('#keyCount').textContent = owner ? (l.length ? l.length + (l.length === 1 ? ' agent' : ' agents') + ' in this browser for ' + shortAddr(owner) + '. Another browser keeps its own keys.' : '') : '';"));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
