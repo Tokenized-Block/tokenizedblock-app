@@ -48,7 +48,7 @@ const carte = APP.slice(iAuto, APP.indexOf('</section>', iAuto));
 t('(A) the card: its title, the list host, the two footer links', carte.includes('<p class="titre">Autonomous</p>') && carte.includes('<div id="wAutoListe"></div>')
   && carte.includes('<a class="bouton sec" href="/agent.html" target="_blank" rel="noopener">Start an agent on another block</a>')
   && carte.includes('<a class="bouton sec" href="/autonomous-dashboard.html" target="_blank" rel="noopener">Autonomous dashboard</a>'));
-t('(A) the Market\'s ghost card links to the Autonomous dashboard', (() => { const i = APP.indexOf('<div class="carte" id="fantomeCarte">'); return i > 0 && APP.slice(i, APP.indexOf('</div>\n\n', i)).includes('<a href="/autonomous-dashboard.html" target="_blank" rel="noopener">Autonomous dashboard</a>'); })());
+t('(A) the Market ghost card is gone (no paper ranking on the app)', !APP.includes('id="fantomeCarte"') && !APP.includes('id="bcFantome"') && !APP.includes('function lireFantome') && !APP.includes('function peindreFantome'));
 t('(A) the Wallet help sentence names the Autonomous section', /d: 'Holders: lock TBLOCK[^\n]*Autonomous: the trading agents you started in this browser[^\n]*' \},/.test(APP));
 const P = painter(APP);
 t('(A) the painter is wired: click on the section, every 60 s, and the storage event for the agents\' saved state', P.includes(`$('#wSeg [data-w="auto"]')`) && /setInterval\(\(\) => \{ void peindreAutoWallet\(\); \}, 60000\);/.test(P) && P.includes("ev.key.startsWith('block-agent-')"));
@@ -201,7 +201,7 @@ const copieHtml = HTML.replace(/<style>[\s\S]*?<\/style>/, '');
 t('(F) forbidden words absent from the dashboard page and its module', cMots(copieHtml) && cMots(JS), (copieHtml + JS).match(INTERDITS) && (copieHtml + JS).match(INTERDITS)[0]);
 t('(F) forbidden words absent from the Wallet card and its painter', cMots(carte) && cMots(P), (carte + P).match(INTERDITS) && (carte + P).match(INTERDITS)[0]);
 t('(F) the three labels are the contract\'s words', JS.includes('verified on chain') && JS.includes('read on chain') && JS.includes('reported by the agent') && P.includes('verified on chain') && P.includes('read on chain'));
-t('(F) the link text and the section label, exactly', (APP.match(/>Autonomous dashboard<\/a>/g) || []).length === 2 && APP.includes('>Autonomous</button>') && P.includes("'Listed on the Autonomous dashboard'"));
+t('(F) the link text and the section label, exactly', (APP.match(/>Autonomous dashboard<\/a>/g) || []).length === 1 && APP.includes('>Autonomous</button>') && P.includes("'Listed on the Autonomous dashboard'"));
 
 /* (G) mutants: each must turn its check red */
 const mutants = [
