@@ -514,7 +514,12 @@ if (!ADDR) {
     const sel = $('#stock'); sel.replaceChildren();
     /* the stock address of each asset is READ from the contract (assetInfo(i), word 0), never typed */
     for (const [i, sym] of SYMS.entries()) { const st = '0x' + (await call(ADDR, read.assetInfo(i))).slice(26, 66); const op = el('option', sym); op.value = st; sel.append(op); }
-    await pickVault(); await showAgent();
+    /* 2026-11-24 (Phil, another wallet in Brave: "Admit fails"): admitting needs an agent vault of THIS wallet. The picker now lands on the
+     *   first stock where the wallet has one; with none at all, it says so at once, with the way to make one, instead of failing at Admit. */
+    await pickVault();
+    if (!vault) for (const op of [...sel.options]) { sel.value = op.value; await pickVault(); if (vault) break; }
+    if (!vault) { sel.selectedIndex = 0; await pickVault(); $('#vaultInfo').textContent = 'This wallet has no agent vault yet: an agent key is admitted by a vault owner. Create one first on the Autonomous page (/agent.html), then come back.'; }
+    await showAgent();
   };
   $('#stock').onchange = pickVault;
   $('#copyKey').onclick = async () => { const k = keyGet(); if (!k) return; try { await navigator.clipboard.writeText(k.address); say('Agent key address copied (the address, not the key).'); } catch (_) { prompt('Agent key address:', k.address); } };
