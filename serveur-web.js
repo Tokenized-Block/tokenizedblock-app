@@ -6511,6 +6511,8 @@ else console.log('[prediction-keeper] off: ' + keeperPrediction.etat().pourquoi)
 /* 2026-11-25: the 24/7 BetVault keeper. BETVAULT_FACTORY absent (or malformed) = null: no keeper, no RPC call, no route, the page card stays
  *   hidden. Same gas-only key and lock as the prediction keeper; it only sends placeBet to a vault naming it as keeper, or claimFor to the game. */
 const BETVAULT_FACTORY_ADR = factoryFromEnv(process.env.BETVAULT_FACTORY);
+/* fork preview only (TB_RPC_TEST set): the keeper address the card names, e.g. an anvil dev account; ignored on Base mainnet */
+const BETVAULT_ESSAI_KEEPER = ESSAI_SRV.actif && /^0x[0-9a-f]{40}$/.test(String(process.env.BETVAULT_ESSAI_KEEPER || '').toLowerCase()) ? String(process.env.BETVAULT_ESSAI_KEEPER).toLowerCase() : null;
 const keeperBetVault = BETVAULT_FACTORY_ADR && !ESSAI_SRV.actif
   ? creerKeeperBetVault({ cle: process.env.BUYBACK_KEEPER_KEY || null, factory: BETVAULT_FACTORY_ADR, factoryBlock: Number(process.env.BETVAULT_FACTORY_BLOCK || 0), marche: PREDICTION_ADR, chaine: 8453,
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
@@ -7266,6 +7268,8 @@ const SERVIS = [
   /* 2026-11-24: the prediction game: its deploy page (not indexed), the frozen record, the deployed record (null until noted), the pure
    *   modules, the game page */
   'deployer-prediction-v1.html', 'prediction-deployer.js', 'prediction-v1-deploiement.js', 'prediction-v1-deploye.js', 'prediction.html', 'prediction.js',
+  /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
+  'betvault.js', 'betvault-page.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
   'deployer-skins-tblock.html', 'skins-tblock-deploiement.js', 'skins-tblock-deployer.js',
   /* 2026-11-22: the agent vault factory (AgentVaultFactory) deploy page: its frozen creation code + admitted arguments (generated), its pure checks */
@@ -8840,7 +8844,7 @@ function traiterRequete(req, res) {
   if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     const k = keeperBetVault ? keeperBetVault.etat() : null;
-    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : null, hardDayCap: '100000000', keeperState: k ? k.etat : 'OFF' } : { ok: false, why: 'GET only' }));
+    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, hardDayCap: '100000000', keeperState: k ? k.etat : BETVAULT_ESSAI_KEEPER ? 'ESSAI' : 'OFF' } : { ok: false, why: 'GET only' }));
     return;
   }
   if (chemin === '/api/prediction/markets' || chemin === '/api/prediction/relay') {

@@ -159,6 +159,52 @@ t('OFF in trial mode; an OFF keeper never starts', K.creerKeeperBetVault({ desac
   t('the published state: address, vault count, counters; never the key', e.compteurs.envois === 2 && !JSON.stringify(e, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).includes(KEY.slice(2)));
 }
 
+{
+  /* second-pass review 2026-11-25 (griefing): an owner who pauses / withdraws / revokes between the keeper's simulation and the inclusion
+   *   makes the bet revert. 5 such reverts in a row used to stop the keeper for EVERY vault. Now a reverted bet quarantines only that vault
+   *   for the UTC day and does not count toward the global stop. */
+  const st = { sent: [], receipt: null };
+  const mk = (id) => '0x' + [0, 0, 0, 1, 0, 1, END, 5000000, 10000000000, 0, 0, 0, 0, 0, 0].map(w).join('');
+  const low = (x) => String(x).toLowerCase();
+  const rpc = async (m, p) => {
+    if (m === 'eth_chainId') return '0x2105';
+    if (m === 'eth_getBlockByNumber') return { timestamp: '0x' + NOW.toString(16), baseFeePerGas: '0x3b9aca0', number: '0x' + (200).toString(16) };
+    if (m === 'eth_getLogs') return low(p[0].address) === F ? [{ topics: [B.BV_TOPIC.VaultCreated, '0x' + aw(O), '0x' + aw(V)], data: '0x' + aw(KADR) + w(5000000) + w(20000000) + w(1), blockNumber: '0x96' }] : [];
+    if (m === 'eth_call') {
+      const { to, data: d } = p[0];
+      if (low(to) === V) {
+        if (d === B.bvRead.keeper()) return '0x' + aw(KADR);
+        if (d === B.bvRead.paused()) return '0x' + w(0);
+        if (d === B.bvRead.style()) return '0x' + w(1);
+        if (d === B.bvRead.perBet() || d === B.bvRead.perDay() || d === B.bvRead.leftToday()) return '0x' + w(d === B.bvRead.perBet() ? 5000000 : 20000000);
+        if (d.startsWith(B.BV_SEL.placeBet)) return '0x';
+      }
+      if (low(to) === MK) {
+        if (d.startsWith(G.SEL.market)) return mk();
+        if (d.startsWith(G.SEL.agents)) return '0x' + aw(O) + aw(F) + w(5000000) + w(20000000) + w(0);
+        if (d.startsWith(G.SEL.spentOnDay) || d.startsWith(G.SEL.payoutOf)) return '0x' + w(0);
+        if (d.startsWith(G.SEL.stakeOf) || d.startsWith(G.SEL.ownerSideOf)) return '0x' + w(0) + w(0);
+        if (d.startsWith(B.BV_SEL.poolPriceAt) || d.startsWith(B.BV_SEL.twoFamilyAt)) return '0x' + w(1) + w(10100000000n) + w(0);
+      }
+      throw new Error('unexpected call ' + to + ' ' + d.slice(0, 10));
+    }
+    if (m === 'eth_estimateGas') return '0x30d40';
+    if (m === 'eth_maxPriorityFeePerGas') return '0x1';
+    if (m === 'eth_getTransactionCount') return '0x' + (5 + st.sent.length).toString(16);
+    if (m === 'eth_sendRawTransaction') { st.sent.push(p[0]); return '0x' + (st.sent.length.toString(16)).padStart(64, 'e'); }
+    if (m === 'eth_getTransactionReceipt') return st.receipt;
+    throw new Error('unexpected ' + m);
+  };
+  const markets = [3, 4, 5, 6, 7, 8].map((id) => ({ id, asset: 0, kind: 0, mode: 0, state: 1, obsEnd: END, cap: 5000000n, strike: 10000000000n, pot: [0n, 0n] }));
+  const kq = K.creerKeeperBetVault({ ...base, rpc, lireMarches: async () => markets, lireParis: async () => [] });
+  const q1 = await kq.tour();
+  st.receipt = { status: '0x0' };
+  const q2 = await kq.tour(); const q3 = await kq.tour();
+  const e = kq.etat();
+  t('a reverted bet quarantines that vault for the day: no stop, no failure streak, no other bet from it today',
+    q1.fait === true && e.etat === 'ON' && e.echecsSuite === 0 && e.compteurs.reverts === 1 && e.quarantaine === 1 && st.sent.length === 1 && q2.fait === false && q3.fait === false, { q1, q2, q3, e });
+}
+
 /* ===================== (E) server ===================== */
 console.log('(E) server wiring');
 const S = lire('serveur-web.js');
@@ -166,6 +212,9 @@ t('the keeper is created only from process.env.BETVAULT_FACTORY (absent = null, 
 t('same key name and lock as the prediction keeper (BUYBACK_KEEPER_KEY, verrouCleKeeper), never .env read', /creerKeeperBetVault\(\{[^}]*cle: process\.env\.BUYBACK_KEEPER_KEY/.test(S) && /creerKeeperBetVault\([\s\S]{0,900}exclusif: verrouCleKeeper/.test(S) && !/readFileSync\([^)]*\.env/.test(S));
 t('the read route answers only while the factory is set', /BETVAULT_FACTORY_ADR && chemin === '\/api\/prediction\/betvault'/.test(S));
 t('/sante shows the keeper state only when present', /\.\.\.\(keeperBetVault \? \{ betVaultKeeper: keeperBetVault\.etat\(\) \} : \{\}\)/.test(S));
+/* found by the fork preview 2026-11-25: the card's modules were 404 (not in the static list), so the card never showed */
+t('the page modules are served: betvault.js and betvault-page.js are in the static list', /'betvault\.js'/.test(S) && /'betvault-page\.js'/.test(S));
+t('the fork-preview keeper address (BETVAULT_ESSAI_KEEPER) is honoured only in trial mode (TB_RPC_TEST)', /const BETVAULT_ESSAI_KEEPER = ESSAI_SRV\.actif && /.test(S) && /k\.etat === 'ON' \? k\.adresse : BETVAULT_ESSAI_KEEPER/.test(S));
 
 /* ===================== (F) page ===================== */
 console.log('(F) page');
@@ -177,6 +226,9 @@ t('deposit: approve the exact amount only when the allowance is short, then depo
 t('withdraw, pause, revoke, style are offered', /bvData\.withdrawAll\(\)/.test(J) && /bvData\.setPaused\(/.test(J) && /bvData\.setKeeper\(ZERO\)/.test(J) && /bvData\.setCaps\(/.test(J));
 t('every send is simulated first (eth_call from the owner)', (J.match(/await simulate\(/g) || []).length >= 1 && /async function send\([\s\S]{0,300}await simulate\(/.test(J));
 t('no HTML from data (no innerHTML), no address written as text', !/innerHTML/.test(J));
+/* found by the fork preview 2026-11-25: a refused simulation showed 'custom error 0x749b5939', and a finished action kept 'sent, waiting for the chain' */
+t('vault errors are shown as words (selectors from the contract: NotOwner 0x30cd7471, BadAmount 0x749b5939, PerDayCap 0x50b21cf2, NotKeeper 0xf512b278)', typeof B.bvErrorText === 'function' && /nothing to move/.test(B.bvErrorText('execution reverted: custom error 0x749b5939') || '') && /owner/.test(B.bvErrorText('reverted 0x30cd7471') || '') && /daily cap/.test(B.bvErrorText('0x50b21cf2') || '') && /keeper/.test(B.bvErrorText('0xf512b278') || '') && B.bvErrorText('custom error 0x12345678') === null);
+t('the page translates refusals and says done after the receipt', /bvErrorText\(/.test(J) && /await receipt\(h\);\s*say\(label \+ ': done\.'\)/.test(J));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

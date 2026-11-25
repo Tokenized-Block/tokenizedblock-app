@@ -57,7 +57,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
   const chainId = Number(chaine);
   const vaults = new Map(); /* vault -> owner (only vaults created with THIS keeper; keeper() is re-read before each bet) */
   const st = { etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null,
-    envoyes: new Set(), jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [],
+    envoyes: new Set(), quarantaine: new Map(), jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [],
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0, paris: 0, claims: 0 } };
   let minuteur = null, enCours = false;
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[betvault-keeper] ' + t); };
@@ -70,6 +70,9 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi }; journal('[betvault-keeper] done ' + v.quoi + ', tx ' + v.hash); }
+    /* a reverted BET is that vault's doing (its owner paused / withdrew / revoked after our simulation): that vault waits for the next UTC
+     *   day and the streak is untouched, so one owner cannot stop the keeper for every vault (second-pass review 2026-11-25) */
+    else if (v.vault) { st.compteurs.reverts += 1; st.quarantaine.set(v.vault, st.jour.jour); erreur('tx ' + v.hash + ' reverted on chain (' + v.quoi + '): vault ' + v.vault + ' skipped until the next UTC day'); }
     else { st.compteurs.reverts += 1; echec('tx ' + v.hash + ' reverted on chain (' + v.quoi + ')'); }
   }
 
@@ -95,7 +98,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
       catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
       st.envoyes.add(cleEnvoi);
       st.jour.envois += 1; st.jour.wei += gas * maxFee;
-      st.enVol = { hash: signe.hash, quoi, a: maintenant() };
+      st.enVol = { hash: signe.hash, quoi, a: maintenant(), vault: prevu.kind === 'bet' ? low(prevu.vault) : null };
       st.compteurs.envois += 1;
       if (prevu.kind === 'bet') st.compteurs.paris += 1; else st.compteurs.claims += 1;
       return { fait: true, hash: signe.hash, quoi };
@@ -150,7 +153,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     let essais = 0;
     for (const m0 of ouverts) {
       for (const [v, owner] of vaults) {
-        if (st.envoyes.has('bet:' + m0.id + ':' + v)) continue;
+        if (st.envoyes.has('bet:' + m0.id + ':' + v) || st.quarantaine.get(v) === st.jour.jour) continue;
         if (!etats.has(v)) { try { etats.set(v, await lireVault(v, owner, ts)); } catch (_) { st.compteurs.lecturesRatees += 1; etats.set(v, null); } }
         const vs = etats.get(v);
         if (!vs || vs.keeper !== moi || vs.paused || !vs.admitted || vs.stopped || vs.style === 0 || vs.leftToday < MIN_STAKE) continue;
@@ -210,7 +213,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
 
   return {
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, vaults: vaults.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
-      arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
+      arret: st.arret, echecsSuite: st.echecsSuite, quarantaine: [...st.quarantaine.values()].filter((j) => j === st.jour.jour).length, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5) }),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },

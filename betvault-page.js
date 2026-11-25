@@ -7,7 +7,7 @@ import { data, read, approveNeeded, parseUsdc, fmtUsdc, decodeAgent, RECEIPT_WAI
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
-import { bvData, bvRead, factoryFromEnv, capsCheck, decodeWord, decodeAddress, STYLES, HARD_DAY_CAP } from './betvault.js';
+import { bvData, bvRead, factoryFromEnv, capsCheck, decodeWord, decodeAddress, STYLES, HARD_DAY_CAP, bvErrorText } from './betvault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const ZERO = '0x' + '0'.repeat(40);
@@ -45,10 +45,11 @@ async function main() {
     const h = await eth('eth_sendTransaction', [{ from: owner, to, data: d, value: '0x0' }]);
     say(label + ': sent, waiting for the chain…');
     await receipt(h);
+    say(label + ': done.');
   }
   const act = (fn) => async () => {
     if (busy) return; busy = true;
-    try { await fn(); await refresh(); } catch (e) { say(String((e && e.message) || e).slice(0, 160), true); } finally { busy = false; }
+    try { await fn(); await refresh(); } catch (e) { const raw = String((e && e.message) || e); say((bvErrorText(raw) || raw).slice(0, 160), true); } finally { busy = false; }
   };
   const usdcIn = (sel) => { const v = parseUsdc($(sel).value); if (v === null || v <= 0n) throw new Error('Enter an amount in USDC, like 10.00'); return v; };
 

@@ -16,6 +16,16 @@ const SIGS = {
   /* game (not in prediction.js) */
   claimFor: 'claimFor(uint256,address)', poolPriceAt: 'poolPriceAt(uint256,uint256)', twoFamilyAt: 'twoFamilyAt(uint256,uint256)',
 };
+/** the vault's and factory's custom errors in words (selectors computed from the Solidity signatures; unknown -> null, the raw text stays) */
+const ERR_WORDS = { 'NotOwner()': 'only the vault owner can do this', 'NotKeeper()': 'only the named server keeper can bet from this vault', 'IsPaused()': 'the vault is paused',
+  'Reentrancy()': 'refused by the reentrancy guard', 'BadConfig()': 'caps or style refused: per bet <= per day <= 100 USDC, and a style', 'BadAmount()': 'nothing to move: the amount is zero or the vault is empty',
+  'PerBetCap()': 'above the per-bet cap of this vault', 'PerDayCap()': 'the daily cap of this vault is reached', 'TransferFailed()': 'the USDC transfer failed (balance or allowance)',
+  'AlreadyCreated()': 'this wallet already has its 24/7 agent' };
+export const BV_ERRORS = Object.freeze(Object.fromEntries(Object.entries(ERR_WORDS).map(([s, t]) => [selecteur(s).toLowerCase(), t])));
+export function bvErrorText(msg) {
+  for (const m of String(msg == null ? '' : msg).toLowerCase().match(/0x[0-9a-f]{8}(?![0-9a-f])/g) || []) if (BV_ERRORS[m]) return BV_ERRORS[m];
+  return null;
+}
 export const BV_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const BV_TOPIC = Object.freeze({ VaultCreated: topic('VaultCreated(address,address,address,uint64,uint64,uint8)').toLowerCase() });
 
