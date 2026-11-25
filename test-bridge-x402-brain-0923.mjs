@@ -213,7 +213,7 @@ const brainEnd = html.indexOf('id="v-bridge"'); // bridge follows? actually wall
  * `id="v-brain"` ne voyait plus la premiere carte de la vue. Elle part maintenant de la fin du panneau — meme phrase, meme carte. */
 const apresPanneau = html.indexOf('</dialog>', html.indexOf('id="bcDialogue"', brainStart));
 assert.ok(apresPanneau > brainStart, 'la fin du panneau de commande est introuvable dans la vue Brain');
-assert.match(html.slice(apresPanneau, apresPanneau + 8000), /signs nothing/i);
+assert.match(html.slice(apresPanneau, apresPanneau + 8000), /never signs anything/i);
 
 const servi = readFileSync('./serveur-web.js', 'utf8');
 assert.match(servi, /x402-pay\.js/);
