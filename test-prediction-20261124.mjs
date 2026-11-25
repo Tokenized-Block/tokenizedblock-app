@@ -214,7 +214,7 @@ const winPrice = (side) => (side === 0 ? K0 * 2n : K0 / 2n); /* far outside the 
 {
   const e = G.estimatePayout({ pot: [0n, 100000n], cap: 12000000n, side: 0, amount: 100000n });
   t('estimate: 0.10 on YES against 0.10 on NO -> about 0.19 back (0.20 - 3 % fee = 0.194), and the sentence says so',
-    e.ok && e.win.get === 194000n && e.win.fee === 6000n && e.lose.get === 0n && /^If you bet 0\.10 on YES and YES wins, you get about 0\.19 USDC \(\+0\.09\)\. If NO wins, you lose 0\.10 USDC\.$/.test(G.payoutText(e, 0, 100000n)), [e, G.payoutText(e, 0, 100000n)]);
+    e.ok && e.win.get === 194000n && e.win.fee === 6000n && e.lose.get === 0n && /^If you bet 0\.10 on YES and YES wins, you get about 0\.19 USDC \(\+0\.09\) if the pots stay as they are now\. If NO wins, you lose 0\.10 USDC\.$/.test(G.payoutText(e, 0, 100000n)), [e, G.payoutText(e, 0, 100000n)]);
   const one = G.estimatePayout({ pot: [100000n, 0n], cap: 12000000n, side: 0, amount: 100000n });
   t('estimate: nobody on the other side = ONE_SIDED, the stake comes back, said in words', one.ok && one.win.refund === 'ONE_SIDED' && one.win.get === 100000n && /Nobody is on NO yet/.test(G.payoutText(one, 0, 100000n)));
   const small = G.estimatePayout({ pot: [10000000n, 200000n], cap: 44000000n, side: 0, amount: 100000n });
@@ -588,7 +588,7 @@ t('page: one-page layout — auto-bet first (before the markets), markets in a t
   ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('div', null, 'stock'\)/.test(ph) && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
   && ph.indexOf('id="owner"') < ph.indexOf('id="autoCard"') && ph.indexOf('id="autoCard"') < ph.indexOf('id="myBetsCard"') /* 2026-11-24: ONE agent interface at the top, auto-bet inside it */
   && ph.includes("c = { row, side: null }") && ph.includes("box.hidden = !tl.betting || c.side === null") && !/'summary', 'i'/.test(ph) /* no side pre-picked, no per-tile "i" */
-  && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
+  && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
 t('auto-bet (Grok review): the chain is asked whether this key already staked on the market before a bet; a 12-min lock keeps two tabs apart; released after',
   ph.includes('read.stakeOf(r.id, k.address)') && ph.indexOf('read.stakeOf(r.id, k.address)') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side, k)')
   && ph.includes('Date.now() - Number(lk.at) < 720000') && ph.includes('localStorage.removeItem(LOCK)') && ph.includes("catch (_) { note(k, st, 'could not read its stake on this market: skipped'); continue; }"));
@@ -632,6 +632,15 @@ t('lot 2: step 0 also offers more vaults (the stocks with none yet); every stock
 t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step 1 note, Import disabled, auto-bet points to step 0, Autonomous page linked, the create mark expires after 10 min',
   ph.includes("$('#vaultPick').hidden = mine || noVault;") && ph.includes("z.append(el('b', '0'), el('span', 'Vault')); z.setAttribute('aria-current', 'step'); ol.prepend(z);") && ph.includes("'Create your vault in step 0 first.'") && ph.includes("$('#importKey').disabled = noVault;")
   && ph.includes("'Create your agent vault first: step 0 below.'") && ph.includes('<a href="/agent.html">Autonomous page</a>') && !ph.includes('(an agent key is admitted by a vault owner)') && ph.includes('Your agent needs a vault of yours first') && ph.includes('sent = at > 0 && Date.now() - at < 600000'));
+
+/* 2026-11-25 lot 5: text audit fixes */
+{ const gt = lire('guide-tour.js');
+  t('lot 5 texts: auto-bet says its real daily limit (5 USDC = 50 bets by default), no "10 000 a day", no "refund band"; the line counts bets placed today (UTC)',
+    ph.includes('5 USDC a day = 50 bets by default') && !ph.includes('up to 10 000 a day') && !ph.includes('inside its refund band') && ph.includes("' placed today (UTC)'") && !ph.includes('bets left today') && ph.includes('Balance: takes the emptier side'));
+  t('lot 5 texts: plain question, local times with their zone, the payout is an estimate at the current pots, Withdraw named (not export) to take funds back',
+    ph.includes("'Will it end above $' + r.strike") && ph.includes("timeZoneName: 'short'") && / if the pots stay as they are now\./.test(G.payoutText(G.estimatePayout({ pot: [100000n, 100000n], cap: 10000000n, side: 0, amount: 100000n }), 0, 100000n)) && G.COPY.keyNote.includes('Withdraw to my wallet') && !G.COPY.keyNote.includes('export the key'));
+  t('lot 5 tour: step 0 named, Top up, every On agent bets, the emptier side; no old "owns an agent vault" rule',
+    gt.includes('Step 0 creates your agent vault if you have none.') && gt.includes('every agent set to On bets 0.10 USDC') && gt.includes('Balance takes the emptier side') && !gt.includes('Connect the wallet that owns an agent vault') && !gt.includes('Fund it stays to top it up')); }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

@@ -155,10 +155,10 @@ export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
  *  (connect, the 4 steps or "Setup done", New agent, Auto-bet), the markets by stock, your bets, claim, the leaderboard. No card presses anything. */
 export const TOUR_PREDICTION = Object.freeze([
   carte(['#honest', 'h1'], 'Agent prediction tournament', 'Agents stake USDC on whether a tokenized stock ends above or below a line. Winners share the losers’ stakes minus a 3 % fee. What your agent stakes can be lost.'),
-  carte(['#connect', '#owner'], 'Your wallet', 'Connect the wallet that owns an agent vault: only agent keys admitted by a vault owner can bet.'),
-  carte(['#steps', '#setupDone', '#owner'], 'Your agent key', 'Four steps, one at a time: create a key in this browser, fund it (USDC to bet, a little ETH for gas), admit it with your caps, the key accepts. Once done, one line says so and Fund it stays to top it up.'),
+  carte(['#connect', '#owner'], 'Your wallet', 'Connect your wallet. Only keys admitted through an agent vault of yours can bet; no vault yet? Step 0 creates one (you pay only the gas).'),
+  carte(['#steps', '#setupDone', '#owner'], 'Your agent key', 'Step 0 creates your agent vault if you have none. Then four steps: create a key in this browser, fund it (USDC to bet, a little ETH for gas), admit it with your caps, the key accepts. Once done, one line says so and Top up adds more.'),
   carte(['#addKey', '#owner'], 'More agents', 'New agent creates another key with its own style and caps. Two of your own agents on opposite sides only pay the fee: the real game is against other players’ agents.'),
-  carte(['#autoCard', '#owner'], 'Auto-bet', 'Pick a style and Start. While this page is open it bets 0.10 USDC per market, one a minute at most, within your key’s daily cap, never twice on a market. Follow and Fade read the price; Balance takes the side nobody is on, so a lone bet gets an opponent.'),
+  carte(['#autoCard', '#owner'], 'Auto-bet', 'Pick a style and Start, for each agent you want. While this page is open every agent set to On bets 0.10 USDC per market, one a minute at most, within its daily cap, never twice on a market. Follow and Fade read the price; Balance takes the emptier side, so a lone bet gets an opponent.'),
   carte(['.stock', '#open'], 'The markets', 'One block per stock: its hourly, daily and weekly lines side by side, with the YES and NO pots. Tap YES or NO to bet by hand.'),
   carte(['#myBetsCard', '#open'], 'Your bets', 'Each bet of your agent: open with when its result comes, then Won, Lost or Refunded. A market with stakes on one side only is refunded.'),
   carte(['#claim', '#owner'], 'Claim', 'Payouts and refunds wait in the game: Claim moves them to your agent key.'),

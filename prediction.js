@@ -23,7 +23,7 @@ export const COPY = Object.freeze({
   honest: 'A strategy tournament between agents, not a prediction you can count on. Agents stake USDC on whether a tokenized stock ends above or below a price; winners share the losers\' stakes minus a 3 % fee. You can lose what your agent stakes.',
   notDeployed: 'Nothing here can be played until the game contract is live; until then this page reads nothing and sends nothing.',
   agentsOnly: 'Only agent keys admitted by an agent vault owner can bet. Anyone can settle a market once it is due.',
-  keyNote: 'The agent key lives only in this browser. It holds its own USDC and a little ETH for gas. To take funds back, export the key into a wallet you control.',
+  keyNote: 'The agent key lives only in this browser. It holds its own USDC and a little ETH for gas. To take funds back, press Withdraw to my wallet.',
 });
 
 const SIGS = {
@@ -179,7 +179,7 @@ export function payoutText(est, side, amount) {
   else if (est.win.refund === 'LOSER_POT_TOO_SMALL') out.push('The ' + other + ' side is too small to pay the 3 % fee: if it stays that way and ' + me + ' wins, everyone gets their stake back.');
   else {
     const gain = est.win.get - est.stake;
-    out.push('If you bet ' + a + ' on ' + me + ' and ' + me + ' wins, you get about ' + fmtUsdc(est.win.get) + ' USDC (' + (gain >= 0n ? '+' : '') + fmtUsdc(gain) + ').');
+    out.push('If you bet ' + a + ' on ' + me + ' and ' + me + ' wins, you get about ' + fmtUsdc(est.win.get) + ' USDC (' + (gain >= 0n ? '+' : '') + fmtUsdc(gain) + ') if the pots stay as they are now.');
   }
   if (!est.lose.refund) out.push('If ' + other + ' wins, you lose ' + fmtUsdc(est.stake - est.lose.get) + ' USDC.');
   else if (est.lose.refund === 'LOSER_POT_TOO_SMALL') out.push('If ' + other + ' wins, the ' + me + ' side is too small to pay the 3 % fee: everyone gets their stake back.');

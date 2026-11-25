@@ -139,8 +139,8 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <p id="agentsOnly" class="note"></p>
     <div class="autoHero" id="autoCard" style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin-top:var(--s3)">
     <h3 style="margin:0;color:var(--fg)">Auto-bet: your agent plays for you</h3>
-    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, one bet a minute at most, up to 10 000 a day, within your key's daily cap (Update the caps to raise it), and skips a market sitting inside its refund band. No style is a proven edge.</p>
-    <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option><option value="balance">Balance: takes the side nobody is on (faces another agent)</option></select>
+    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, one bet a minute at most, until its daily cap is used (5 USDC a day = 50 bets by default; raise it under Advanced), and skips a market whose price sits too close to its line (it would refund everyone). Every agent set to On bets, each with its own style. No style is a proven edge.</p>
+    <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option><option value="balance">Balance: takes the emptier side (faces another agent)</option></select>
       <button id="autoGo" class="prim">Start auto-bet</button></div>
     <p class="note" id="autoState" aria-live="polite">Off.</p>
     </div>
@@ -241,7 +241,7 @@ if (!ADDR) {
   const sleep = (ms) => new Promise((o) => setTimeout(o, ms));
   const nowChain = () => Math.floor(Date.now() / 1000 + clockOff);
   /* local time of the viewer; the weekday and date only when it is not today */
-  const at = (t) => { const d = new Date(Number(t) * 1000), hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const at = (t) => { const d = new Date(Number(t) * 1000), hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
     return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hm; };
   /* the status line under every action; an optional Basescan link built from a checked hash (an attribute, never HTML) */
   const say = (t, warn, hash) => { const o = $('#ownerState'); o.replaceChildren(el('span', t)); o.className = 'say' + (warn ? ' ko' : '');
@@ -285,7 +285,7 @@ if (!ADDR) {
     const due = el('button', '', 'mini'); due.hidden = true; d.append(due);
     c.paint = () => {
       const r = c.row, nowS = nowChain(), tl = timeLine(nowS, r.obsEnd, at);
-      q.textContent = 'Above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
+      q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
       d.title = question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
       const p = PRICE.get(r.stock), k = Number(BigInt(r.raw.strike)) / 1e8;
       px.textContent = p ? (p >= k ? '▲ ' : '▼ ') + (p >= k ? '+' : '') + ((100 * (p - k)) / k).toFixed(2) + ' % vs the line' : 'price not read'; /* the live price is in the stock's title */
@@ -424,7 +424,7 @@ if (!ADDR) {
     const g = await fetch('/api/fly/estimate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: k.address, to, data: d, value: '0x0' }) }).then((x) => x.json());
     if (!g || !g.ok) throw new Error((g && g.refused ? 'the chain refuses this call: ' : 'no gas estimate (nothing sent): ') + String((g && g.why) || '').slice(0, 120));
     const gas = BigInt(g.gas) * 13n / 10n, prio = 1000000n, maxFee = BigInt(a.baseFeePerGas) * 2n + prio;
-    if (BigInt(a.eth) < gas * maxFee) throw new Error('the agent key has no ETH for gas: send it a little ETH on Base (step 2)');
+    if (BigInt(a.eth) < gas * maxFee) throw new Error('the agent key has no ETH for gas: add some with Fund it or Top up');
     const s = Wm.signTx({ chainId: 8453, nonce: BigInt(a.nonce), maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data: d }, k.key);
     const r = await fetch('/api/prediction/relay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ raw: s.raw }) }).then((x) => x.json());
     if (!r || !r.ok) throw new Error('not sent: ' + String((r && r.why) || 'no answer').slice(0, 140));
@@ -718,9 +718,9 @@ if (!ADDR) {
   function paintAuto(st, msg) {
     $('#autoGo').textContent = st.on ? 'Stop auto-bet' : 'Start auto-bet';
     if (['follow', 'fade', 'balance'].includes(st.style)) $('#autoStyle').value = st.style;
-    const left = autoLeft(st, Math.floor(nowChain() / 86400));
+    const placed = AUTO.perDay - autoLeft(st, Math.floor(nowChain() / 86400));
     const nOn = owner ? keysAll().filter((x) => autoGet(x).on).length : 0, all = nOn > 1 || (nOn === 1 && !st.on) ? ' · ' + nOn + ' agent' + (nOn > 1 ? 's' : '') + ' on auto-bet in this browser' : '';
-    $('#autoState').textContent = (st.on ? 'On (' + ({ fade: 'Fade', balance: 'Balance' }[st.style] || 'Follow') + ') · ' + left + ' of ' + AUTO.perDay + ' bets left today' + (msg ? ' · ' + msg : '') : 'Off.') + all;
+    $('#autoState').textContent = (st.on ? 'On (' + ({ fade: 'Fade', balance: 'Balance' }[st.style] || 'Follow') + ') · ' + placed + ' placed today (UTC)' + (msg ? ' · ' + msg : '') : 'Off.') + all;
   }
   async function autoTick() {
     if (!owner) return;
