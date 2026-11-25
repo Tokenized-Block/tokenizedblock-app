@@ -498,7 +498,17 @@ if (!ADDR) {
   $('#connect').onclick = async () => {
     if (!window.ethereum) { say('No wallet in this browser.', true); return; }
     try { [owner] = await eth('eth_requestAccounts', []); owner = String(owner).toLowerCase(); } catch (e) { say('Wallet refused: ' + (e.message || e), true); return; }
-    if (!(await onBase())) { say('Switch your wallet to Base, then connect again.', true); return; }
+    /* 2026-11-24 (Phil, Brave on another device: "connect does nothing"): a wallet on another network stopped here with a line far below the
+     *   button. The page now ASKS the wallet to switch to Base (adding Base if the wallet lacks it); the user approves it in the wallet. */
+    if (!(await onBase())) {
+      try { await eth('wallet_switchEthereumChain', [{ chainId: '0x2105' }]); }
+      catch (e) {
+        if (e && (e.code === 4902 || /unrecognized|not added|unknown chain/i.test(String(e.message)))) {
+          try { await eth('wallet_addEthereumChain', [{ chainId: '0x2105', chainName: 'Base', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'] }]); } catch (_) { /* refused: said below */ }
+        }
+      }
+      if (!(await onBase())) { owner = null; const m = 'Your wallet is not on Base: switch it to Base, then press Connect again.'; say(m, true); $('#autoState').textContent = m; return; }
+    }
     $('#ownerBox').hidden = false; $('#connect').hidden = true;
     $('#who').textContent = 'Connected: ' + shortAddr(owner);
     const sel = $('#stock'); sel.replaceChildren();
