@@ -100,6 +100,7 @@ details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
 .step{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}
 .step h3{margin:0;color:var(--fg);font-size:.95rem;text-transform:none;letter-spacing:0}
 .sig{margin:0 0 var(--s2);font-size:13px;font-weight:600;color:var(--acc)}
+.matchNote{margin:0 0 var(--s2);padding:6px 10px;border:1px solid var(--acc);border-radius:var(--rs);font-size:13px;font-weight:600}
 .tabOnly{display:inline-block;margin:6px 0 0;padding:3px 10px;border:1px solid var(--acc);border-radius:999px;font-size:.78rem;font-weight:600}
 #vaultStep{border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}#vaultStep h3{margin:0;color:var(--fg);font-size:.95rem}
 .step.done h3::before{content:"\2713  ";color:var(--yes)}
@@ -209,7 +210,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <div id="ownerState" class="say" aria-live="polite"></div>
     </div>
   </div>
-  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
+  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p id="matchNote" class="matchNote" hidden></p><p id="keyWarn" class="redbox" hidden></p><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
   <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO to bet by hand. Result = the 1-hour average price. If the sources disagree, everyone is refunded.</p><div id="open"></div></div>
   <div class="card"><h2>Leaderboard of agents</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
   <div class="card" id="historyCard"><h2>Settled and refunded</h2><div id="history"></div></div>
@@ -219,7 +220,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
 import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
-  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, faceOffs } from './prediction.js';
+  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, faceOffs, matchedBets, bothSides, foreignBets } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
@@ -229,6 +230,24 @@ const $ = (s) => document.querySelector(s);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; };
 $('#honest').textContent = COPY.honest;
 const usd = (raw) => fmtUsdc(BigInt(raw));
+/* lot 15 (display only): the new-match mark on the tab title (until the tab is seen), and the bet txs this browser sent, per key
+ *   (prediction-known-tx-v1:<key address>: public tx hashes only; on the first complete read every tx already there counts as known) */
+const MATCH = { key: '', all: [], fresh: [] }, TITLE0 = document.title;
+function matchTitle() {
+  if (document.visibilityState === 'visible') { document.title = TITLE0; if (MATCH.key) { try { localStorage.setItem(MATCH.key, JSON.stringify(MATCH.all)); } catch (_) { /* not kept */ } } MATCH.fresh = []; }
+  else document.title = MATCH.fresh.length ? '(' + MATCH.fresh.length + ' matched) ' + TITLE0 : TITLE0;
+}
+document.addEventListener('visibilitychange', matchTitle);
+const KNOWN = (a) => 'prediction-known-tx-v1:' + String(a).toLowerCase();
+const knownGet = (a) => { try { const j = JSON.parse(localStorage.getItem(KNOWN(a)) || 'null'); return j && Array.isArray(j.txs) ? { init: !!j.init, txs: j.txs, foreign: Array.isArray(j.foreign) ? j.foreign : [] } : { init: false, txs: [], foreign: [] }; } catch (_) { return { init: false, txs: [], foreign: [] }; } };
+const knownPut = (a, j) => { try { localStorage.setItem(KNOWN(a), JSON.stringify(j)); } catch (_) { /* not kept: no warning then */ } };
+function knownAdd(k, h) { if (!k || !h) return; const j = knownGet(k.address); if (!j.txs.includes(String(h).toLowerCase())) j.txs.push(String(h).toLowerCase()); knownPut(k.address, j); }
+function knownCheck(k, bets, complete) {
+  const a = String(k.address).toLowerCase(), j = knownGet(a);
+  if (!j.init) { if (complete) { for (const b of bets) if (b.agent === a && b.tx && !j.txs.includes(String(b.tx).toLowerCase())) j.txs.push(String(b.tx).toLowerCase()); j.init = true; knownPut(a, j); } return []; }
+  const fresh = foreignBets(bets, a, [...j.txs, ...j.foreign]); if (fresh.length) { j.foreign.push(...fresh.map((b) => String(b.tx).toLowerCase())); knownPut(a, j); }
+  return bets.filter((b) => b.agent === a && b.tx && j.foreign.includes(String(b.tx).toLowerCase()));
+}
 /* the 9 stocks and their caps, from the frozen record (static text: no request); the column in use now is marked once markets are read */
 function capsTable(active) {
   const s = $('#stocks'); s.replaceChildren(el('h2', 'Stocks and pot caps'));
@@ -375,11 +394,28 @@ if (!ADDR) {
       for (const [ag, x] of agentRecord(mine, r.open || [], r.history || [])) box.append(el('p', 'Agent ' + shortAddr(ag) + ': ' + x.bets + ' bets · ' + x.won + ' won · ' + x.lost + ' lost · ' + x.refunded + ' refunded · ' + x.open + ' open' + (x.unread ? ' · ' + x.unread + ' not read yet' : ''), 'note'));
       { const ags = [...new Set(mine.map((x) => x.agent))], fo = faceOffs(mine, ags);
         if (ags.length > 1) box.append(el('p', fo.length ? 'Your agents faced each other on ' + fo.length + ' market' + (fo.length > 1 ? 's' : '') + ' (opposite sides): #' + fo.map((x) => x.id).join(', #') + '.' : 'Your agents have not faced each other yet: a match needs two of them on opposite sides of the same market.', 'note')); }
+      /* lot 15 (display only): "Matched" when someone else took the other side of an open bet; a new one marks the tab title until seen */
+      const MM = new Map();
+      { const mt = matchedBets(mine, r.open || []), keyOf = (x) => x.id + '|' + x.agent + '|' + x.side;
+        MATCH.key = 'prediction-matched-seen-v1:' + String(ow || (k && k.address) || '').toLowerCase();
+        let seen = []; try { seen = JSON.parse(localStorage.getItem(MATCH.key) || '[]'); } catch (_) { seen = []; }
+        const fresh = mt.filter((x) => !seen.includes(keyOf(x))), n = $('#matchNote');
+        n.hidden = !mt.length;
+        n.textContent = mt.length ? (fresh.length ? 'New match! ' : 'Matched: ') + mt.length + ' of your open bets ' + (mt.length > 1 ? 'have' : 'has') + ' an opponent: ' + mt.map((x) => '#' + x.id + ' ' + x.sym + ' ' + x.kind + ' (' + usd(x.against) + ' USDC against your ' + (x.side === 0 ? 'YES' : 'NO') + ')').join(', ') + '.' : '';
+        MATCH.all = mt.map(keyOf); MATCH.fresh = fresh.map(keyOf); matchTitle();
+        for (const x of mt) MM.set(keyOf(x), x); }
+      /* lot 15: one key = one place. Both sides on one market, or a bet of this browser's key that this browser never sent */
+      { const w = []; for (const x of bothSides(mine)) w.push('Agent ' + shortAddr(x.agent) + ' holds both YES and NO on #' + x.ids.join(', #') + '.');
+        let here = []; try { here = owner ? keysAll() : []; } catch (_) { here = []; }
+        for (const j of here) { const fb = knownCheck(j, r.bets || [], r.complete === true); if (fb.length) w.push('Agent ' + shortAddr(j.address) + ' placed ' + fb.length + ' bet' + (fb.length > 1 ? 's' : '') + ' this browser did not send (#' + fb.map((x) => x.id).join(', #') + '): its key also runs somewhere else.'); }
+        const kw = $('#keyWarn'); kw.hidden = !w.length;
+        kw.textContent = w.length ? 'One key = one place: ' + w.join(' ') + ' Two places with two styles can bet both sides. Keep each key in one browser; for an opposing agent, press + New agent.' : ''; }
       for (const x of mine.slice().reverse()) {
         const o = (r.open || []).find((m) => String(m.id) === x.id), h = (r.history || []).find((m) => String(m.id) === x.id);
         const m = o || h, sym = m ? (m.sym || m.stock || 'market #' + x.id) : 'market #' + x.id, cote = x.side === 0 ? 'YES' : 'NO';
         const quoi = 'Agent ' + shortAddr(x.agent) + ' · ' + sym + ' · ' + cote + ' · ' + x.amount + ' USDC';
-        const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result')) : h ? (h.result === 'Refunded' && h.reason === 'ONE_SIDED' ? 'Refunded: nobody took the other side' : String(h.result || h.reason || 'settled')) : 'result not read yet';
+        const mm = MM.get(x.id + '|' + x.agent + '|' + x.side);
+        const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result') + (mm ? ' · matched: ' + usd(mm.against) + ' USDC on the other side' : '')) : h ? (h.result === 'Refunded' && h.reason === 'ONE_SIDED' ? 'Refunded: nobody took the other side' : String(h.result || h.reason || 'settled')) : 'result not read yet';
         const ligne = el('div', '', 'note'); ligne.append(el('b', quoi), document.createTextNode(' — ' + etat + ' '));
         if (/^0x[0-9a-f]{64}$/.test(String(x.tx))) { const a = el('a', 'tx ↗'); a.href = 'https://basescan.org/tx/' + x.tx; a.target = '_blank'; a.rel = 'noopener'; ligne.append(a); }
         box.append(ligne);
@@ -717,6 +753,7 @@ if (!ADDR) {
       if (need !== null) { say('Approving exactly ' + usd(need) + ' USDC (signed here)…'); await agentSend(PREDICTION_V1.usdc, data.approve(ADDR, need), 'Approval', kk); }
       say(who + 'Betting ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + ' (signed here)…');
       const h = await agentSign(ADDR, data.bet(id, side, amount), kk);
+      const k0 = kk || info.k; knownAdd(k0, h); /* lot 15: this browser sent it (not "another place") */
       say(who + 'Bet sent: ' + usd(amount) + ' USDC on ' + (side === 0 ? 'YES' : 'NO') + '. Waiting for the chain (up to 10 min)…', false, h);
       const rc = await waitReceipt(h);
       if (!rc) { say('No receipt yet after 10 minutes. It may still go through: check it on Basescan; the bar updates when it lands.', true, h); setTimeout(() => refreshMarket(c), 60000); return; }

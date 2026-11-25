@@ -347,6 +347,33 @@ export function faceOffs(bets = [], agents = []) {
     .map((x) => ({ id: x.id, yes: [...x.yes], no: [...x.no] }));
 }
 
+/* 2026-11-25 lot 15 (display only, nothing moves): "Matched" = someone ELSE staked the other side of an open market this agent bet on */
+export function usdcUnits(v) { const [a, b = ''] = String(v).split('.'); return BigInt(a || '0') * 1000000n + BigInt((b + '000000').slice(0, 6)); }
+export function matchedBets(bets = [], open = []) {
+  const O = new Map(open.map((m) => [String(m.id), m])), own = new Map(), out = [], seen = new Set();
+  for (const b of bets) { const k = b.agent + '|' + b.id + '|' + Number(b.side); own.set(k, (own.get(k) || 0n) + usdcUnits(b.amount)); }
+  for (const b of bets) {
+    const m = O.get(String(b.id)), side = Number(b.side), k = b.agent + '|' + b.id + '|' + side;
+    if (!m || !m.raw || seen.has(k)) continue; seen.add(k);
+    const against = BigInt(side === 0 ? m.raw.potNo : m.raw.potYes) - (own.get(b.agent + '|' + b.id + '|' + (1 - side)) || 0n);
+    if (against > 0n) out.push({ id: String(b.id), agent: b.agent, side, against, sym: m.sym, kind: m.kind });
+  }
+  return out;
+}
+/** one key holding YES and NO on the same market (the same key run with two styles, or from two places) */
+export function bothSides(bets = []) {
+  const by = new Map();
+  for (const b of bets) { const k = b.agent + '|' + b.id, x = by.get(k) || { agent: b.agent, id: String(b.id), s: new Set() }; x.s.add(Number(b.side)); by.set(k, x); }
+  const out = new Map();
+  for (const x of by.values()) if (x.s.size > 1) { const r = out.get(x.agent) || { agent: x.agent, ids: [] }; r.ids.push(x.id); out.set(x.agent, r); }
+  return [...out.values()];
+}
+/** the bets of this key whose transaction this browser never sent (known = the txs this browser sent or had already seen) */
+export function foreignBets(bets = [], agent = '', known = []) {
+  const a = String(agent).toLowerCase(), K = new Set(known.map((t) => String(t).toLowerCase()));
+  return bets.filter((b) => String(b.agent).toLowerCase() === a && b.tx && !K.has(String(b.tx).toLowerCase()));
+}
+
 /** the contract's own bet checks, read first (refusals in plain words; [] = the bet may be signed) */
 export function betRefusals({ market, nowS, side, amount, agent, spentToday, ownerSide, paused = false }) {
   const ko = [];

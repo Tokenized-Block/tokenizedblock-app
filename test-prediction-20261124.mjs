@@ -729,5 +729,21 @@ t('lot 13 P2-10: small buttons are full tap targets', ph.includes('button.mini{m
 t('lot 14 page: "Your agent\'s bets" says each agent\'s record, the head-to-head of my agents, a refund says why, an unread one says so; the board shows refunds',
   ph.includes('agentRecord(') && ph.includes('faceOffs(') && ph.includes("'Refunded: nobody took the other side'") && ph.includes("'result not read yet'") && !ph.includes(": 'reading…';") && ph.includes("' refunded'") && /historyWindow\(historyRows\(markets, st\.refunds, syms\), st\.bets, 100\)/.test(lire('prediction.js')));
 
+/* 2026-11-25 lot 15 (display only): "Matched" notice + one key / one place warnings */
+{ const A = '0x' + 'a'.repeat(40), B = '0x' + 'b'.repeat(40);
+  const open = [{ id: 7, sym: 'AAPL', kind: 'Hourly', raw: { potYes: '100000', potNo: '300000' } }, { id: 8, sym: 'TSLA', kind: 'Daily', raw: { potYes: '100000', potNo: '100000' } }, { id: 9, sym: 'META', kind: 'Daily', raw: { potYes: '100000', potNo: '0' } }];
+  const bets = [{ id: '7', agent: A, side: 0, amount: '0.10' }, { id: '8', agent: A, side: 0, amount: '0.10' }, { id: '8', agent: A, side: 1, amount: '0.10' }, { id: '9', agent: B, side: 0, amount: '0.10' }, { id: '3', agent: A, side: 1, amount: '0.10' }];
+  const mb = typeof G.matchedBets === 'function' ? G.matchedBets(bets, open) : [];
+  t('lot 15: a bet is "matched" when someone ELSE staked the other side of an open market (its own other-side stake does not count)',
+    mb.length === 1 && mb[0].id === '7' && mb[0].agent === A && mb[0].against === 300000n && mb[0].sym === 'AAPL');
+  const bs = typeof G.bothSides === 'function' ? G.bothSides(bets) : [];
+  t('lot 15: one key holding YES and NO on the same market is found', bs.length === 1 && bs[0].agent === A && bs[0].ids.join() === '8');
+  const fb = typeof G.foreignBets === 'function' ? G.foreignBets([{ id: '1', agent: A, tx: '0x01' }, { id: '2', agent: A, tx: '0x02' }, { id: '3', agent: B, tx: '0x03' }], A, ['0x01']) : [];
+  t('lot 15: a bet of this key whose tx this browser never sent is "from another place"', fb.length === 1 && fb[0].tx === '0x02'); }
+t('lot 15 page: matched line + new-match title/banner (seen once visible), the bets line says matched; both-sides and other-place warnings; this browser records its own bet txs; display only',
+  ph.includes('<p id="matchNote" class="matchNote" hidden></p>') && ph.includes('<p id="keyWarn" class="redbox" hidden></p>') && ph.includes('matchedBets(') && ph.includes('bothSides(') && ph.includes('foreignBets(')
+  && ph.includes("'prediction-matched-seen-v1:'") && ph.includes("'prediction-known-tx-v1:'") && ph.includes('knownAdd(k0, h);') && ph.includes("document.addEventListener('visibilitychange'") && ph.includes("' · matched: '")
+  && ph.includes('One key = one place:'));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
