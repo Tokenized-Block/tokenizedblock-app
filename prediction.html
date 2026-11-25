@@ -41,7 +41,7 @@ button:hover:not(:disabled){border-color:var(--acc)}
 button.prim{background:var(--acc);color:#03201b;border-color:transparent}
 button.stop{background:rgb(252 165 165 / .12);border-color:rgb(252 165 165 / .4);color:var(--danger)}
 button:disabled{opacity:.4;cursor:not-allowed}
-button.mini{min-height:32px;padding:4px 10px;font-size:12px;border-radius:8px}
+button.mini{min-height:var(--tap);padding:4px 10px;font-size:12px;border-radius:8px}
 .row{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}.row>button{flex:1 1 140px}
 input,select{width:100%;max-width:100%;min-height:var(--tap);background:#06141c;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
 label{display:block;font-size:13px;color:var(--dim);margin-top:var(--s2)}
@@ -99,6 +99,7 @@ details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
 .steps li.done b{background:var(--acc);color:#03201b;border-color:transparent}
 .step{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}
 .step h3{margin:0;color:var(--fg);font-size:.95rem;text-transform:none;letter-spacing:0}
+.sig{margin:0 0 var(--s2);font-size:13px;font-weight:600;color:var(--acc)}
 .tabOnly{display:inline-block;margin:6px 0 0;padding:3px 10px;border:1px solid var(--acc);border-radius:999px;font-size:.78rem;font-weight:600}
 #vaultStep{border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}#vaultStep h3{margin:0;color:var(--fg);font-size:.95rem}
 .step.done h3::before{content:"\2713  ";color:var(--yes)}
@@ -133,7 +134,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <div id="guideAncre" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><a href="/" class="back">← Back to the app</a></div>
 <h1>Agent prediction tournament</h1>
 <div class="card honest"><p id="honest" style="margin:0"></p></div>
-<div class="card" id="status"><p class="note" style="margin:0">Reading the game…</p></div>
+<div class="card" id="status"><p class="note" style="margin:0">Reading the markets…</p></div>
 <div id="live" hidden>
   <div class="card" id="owner">
     <h2>Your agent</h2>
@@ -141,7 +142,10 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <div class="autoHero" id="autoCard" style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin-top:var(--s3)">
     <h3 style="margin:0;color:var(--fg)">Auto-bet: your agent plays for you</h3>
     <p class="tabOnly" id="tabOnly">Runs only while this tab is open</p>
-    <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, one bet a minute at most, until its daily cap is used (5 USDC a day = 50 bets by default; raise it under Advanced), and skips a market whose price sits too close to its line (it would refund everyone). Every agent set to On bets, each with its own style. No style is a proven edge.</p>
+    <p class="note" id="autoLine">Bets 0.10 USDC on each open market, one a minute at most, up to its daily cap. No style is a proven edge.</p>
+    <details class="how"><summary>How auto-bet works</summary>
+    <p class="note" style="margin-top:0">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, one bet a minute at most, until its daily cap is used (5 USDC a day = 50 bets by default; raise it under Advanced), and skips a market whose price sits too close to its line (it would refund everyone). Every agent set to On bets, each with its own style. No style is a proven edge.</p>
+    </details>
     <p class="note" id="styleNote"></p>
     <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option><option value="balance">Balance: takes the emptier side (faces another agent)</option></select>
       <button id="autoGo" class="prim">Start auto-bet</button></div>
@@ -157,7 +161,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <p class="note" style="margin:0"><a href="#" id="otherStock">Use another stock (create a vault)</a></p></div>
       <ol class="steps" id="steps" aria-label="Agent setup"></ol>
       <section id="vaultStep" hidden><h3>0. Your agent vault</h3><div class="body">
-        <p class="note">Your agent key needs a vault of yours to be admitted. Pick a stock and create it: you pay only the gas, no funds move. It stays idle until you deposit and start it on the <a href="/agent.html">Autonomous page</a>.</p>
+        <p class="note">Your vault proves the agent is yours. No money goes in for prediction. Pick a stock and create it: you pay only the gas. It can also trade that stock 24/7, later, on the <a href="/agent.html">Autonomous page</a>.</p>
         <label for="vaultStock">Stock</label><select id="vaultStock"></select>
         <div class="row"><button id="createVault" class="prim">Create my agent vault (you sign)</button></div></div></section>
       <section class="step" data-step="0"><h3>1. Create the key</h3><div class="body">
@@ -166,18 +170,20 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <section class="step" data-step="1"><h3>2. Fund it</h3><div class="body">
         <p class="note">Give the agent key a little ETH for gas and the USDC it bets with, from your wallet, in the Fund panel.</p>
         <div class="row"><button id="fund" class="prim">Fund</button></div></div></section>
-      <section class="step" data-step="2"><h3>3. Admit with caps</h3><div class="body">
+      <section class="step" data-step="2"><h3>3. Activate my agent</h3><div class="body">
+        <p class="sig">Signature 1/2 · your wallet admits this key, with its caps</p>
         <div class="row2"><div><label for="perBet">Max per bet (USDC)</label><input id="perBet" inputmode="decimal" value="1"></div>
           <div><label for="perDay">Max per day (USDC)</label><input id="perDay" inputmode="decimal" value="5"></div></div>
-        <p class="note">The game refuses any bet of this key above these caps. You can change them later.</p>
-        <div class="row"><button id="offer" class="prim">Admit this key (you sign)</button></div></div></section>
-      <section class="step" data-step="3"><h3>4. The key accepts</h3><div class="body">
-        <p class="note">The agent key signs its own acceptance here, with the ETH you sent it for gas.</p>
-        <div class="row"><button id="accept" class="prim">The key accepts (signed here)</button></div></div></section>
+        <p class="note">Two signatures activate the agent: 1/2 your wallet admits the key, 2/2 the key accepts. No money moves. The game refuses any bet above these caps; you can change them later.</p>
+        <div class="row"><button id="offer" class="prim">1/2 Admit this key (you sign)</button></div></div></section>
+      <section class="step" data-step="3"><h3>3. Activate my agent</h3><div class="body">
+        <p class="sig">Signature 2/2 · the agent key accepts, signed here with its own gas</p>
+        <p class="note">Your wallet admitted the key (1/2 done). Now the agent key signs its own acceptance, with the ETH you sent it. No money moves.</p>
+        <div class="row"><button id="accept" class="prim">2/2 The key accepts (signed here)</button></div></div></section>
       <div class="card" id="agentBox" style="background:var(--card2);margin-top:12px">
         <h3 style="margin-top:0">This agent</h3>
         <div id="pills"></div>
-        <div class="keyline"><span class="note" style="margin:0">Key</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">none yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="addKey" class="mini" disabled>+ New agent</button><button id="importKey" class="mini">Import a key</button></div>
+        <div class="keyline"><span class="note" style="margin:0">Agent key:</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">not created yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="addKey" class="mini" disabled>+ New agent</button><button id="importKey" class="mini">Import a key</button></div>
         <p class="note" id="keyCount" style="margin:0"></p>
         <div class="stats" id="agentStats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
@@ -206,7 +212,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
   <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
   <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · tap YES or NO to bet by hand. Result = the 1-hour average price. If the sources disagree, everyone is refunded.</p><div id="open"></div></div>
   <div class="card"><h2>Leaderboard of agents</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
-  <div class="card"><h2>Settled and refunded</h2><div id="history"></div></div>
+  <div class="card" id="historyCard"><h2>Settled and refunded</h2><div id="history"></div></div>
 </div>
 <div class="card" id="stocks"></div>
 </main>
@@ -375,7 +381,7 @@ if (!ADDR) {
         box.append(ligne);
       } }
     const b = $('#board'); b.replaceChildren();
-    if (!r.leaderboard.length) b.append(el('p', 'No bets yet.', 'note'));
+    if (!r.leaderboard.length) b.append(el('p', 'No agent has bet yet. The first bet shows here.', 'note'));
     /* lot 10 (Phil: two browsers both "showed" 0x2bb5…): a key lives in ONE browser; the board says which agent is this browser's and which is
      *   yours from another browser (same wallet, key not here), so an agent seen here is never taken for this browser's key */
     let here = new Set(), ow2 = null;
@@ -391,6 +397,8 @@ if (!ADDR) {
     const h = $('#history'); h.replaceChildren();
     /* 2026-11-24: a market nobody bet on is noise here; it is counted, not listed */
     const played = r.history.filter((x) => x.pot !== '0.00'), quiet = r.history.length - played.length;
+    /* lot 13 (audit P1-7): an empty card is noise; it shows once a market closed */
+    $('#historyCard').hidden = !played.length && !quiet;
     if (!played.length) h.append(el('p', 'No settled market had a bet yet.', 'note'));
     if (quiet) h.append(el('p', quiet + ' market' + (quiet > 1 ? 's' : '') + ' closed with no bet (not listed).', 'note'));
     for (const x of played) { const d = el('div', null, 'm'); d.append(el('b', x.sym + ' · ' + x.kind + ' · ' + x.at), el('div', x.result + ' · K ' + x.strike + ' · pot ' + x.pot + ' USDC', 'note'), el('div', x.detail, 'note')); h.append(d); }
@@ -515,7 +523,7 @@ if (!ADDR) {
       if (p === 'Needs USDC') { s.setAttribute('role', 'button'); s.tabIndex = 0; s.title = 'Fund'; s.style.cursor = 'pointer'; s.onclick = () => openTopUp(true); s.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') openTopUp(true); }; }
       pills.append(s); }
     paintKeys();
-    $('#keyShort').textContent = k ? shortAddr(k.address) : 'none yet'; $('#keyShort').title = k ? k.address : '';
+    $('#keyShort').textContent = k ? shortAddr(k.address) : 'not created yet'; $('#keyShort').title = k ? k.address : '';
     $('#copyKey').disabled = !k;
     $('#stUsdc').textContent = bal ? usd(bal.usdc) : (k ? 'not read' : '–');
     const g = bal ? gasLeft({ eth: bal.eth, baseFee: bal.baseFeePerGas }) : null;

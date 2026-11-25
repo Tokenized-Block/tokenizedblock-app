@@ -248,7 +248,7 @@ export function agentLabel(agent, names) {
 }
 
 /* ---------- the agent's own state (setup steps, status pills, gas) ---------- */
-export const SETUP_STEPS = Object.freeze(['Create the key', 'Fund it', 'Admit with caps', 'The key accepts']);
+export const SETUP_STEPS = Object.freeze(['Create the key', 'Fund it', 'Activate 1/2: you admit the key', 'Activate 2/2: the key accepts']);
 /** gas per action: an ESTIMATE (~150 k; the fork measured openMarket at 147 488..164 618; a bet was not measured), priority fee = the page's */
 export const GAS_PER_ACTION = 150000n, PRIO_FEE = 1000000n;
 /** how long the page waits for a receipt (a bet once showed "no receipt after 2 minutes" and went through later) */

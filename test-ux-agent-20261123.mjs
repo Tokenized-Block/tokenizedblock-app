@@ -291,5 +291,10 @@ verifier(U0, HTML0);
     ah.includes('<button type="button" id="reglerAgent">Change settings and start again</button>') && ah.includes('<p class="tabOnly" id="tabOnly">Runs only while this tab is open</p>')
     && ux.includes("if ($('tabOnly')) $('tabOnly').hidden = !!etat.coffre;") && ux.includes("const v = vueDe({ ...etat, reglage: ux.reglage });")); }
 
+{ const ah = lire('agent.html');
+  t('lot 13 (P1-8): the measured research sits in a closed "Research" fold; one risk line stays in view',
+    ah.includes('<p class="note" id="stratRisk">It can lose money: every trade pays the pool’s cost, and holding can fall too.</p>') && ah.includes('<details class="research" id="research"><summary>Research: what was measured</summary>')
+    && ah.indexOf('<details class="research"') < ah.indexOf('id="stratNote"') && ah.indexOf('id="stratNote"') < ah.indexOf('</details>', ah.indexOf('<details class="research"'))); }
+
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

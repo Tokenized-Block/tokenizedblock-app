@@ -274,7 +274,7 @@ const winPrice = (side) => (side === 0 ? K0 * 2n : K0 / 2n); /* far outside the 
   t('steps: funded -> step 3 current; offered -> step 4 current; admitted -> all done (4)', cur({ hasKey: true, eth: 5n, usdc: 1n }) === 2 && cur({ hasKey: true, eth: 5n, usdc: 1n, offered: true }) === 3
     && cur({ hasKey: true, eth: 0n, usdc: 0n, admitted: true }) === 4 && sts({ hasKey: true, admitted: true }) === 'done,done,done,done');
   t('steps: only ONE current step at a time; a step done out of order shows done, not current', sts({ hasKey: true, offered: true }) === 'done,current,done,todo' && G.setupSteps({ hasKey: true, offered: true }).steps.filter((s) => s.state === 'current').length === 1);
-  t('steps: the labels', G.SETUP_STEPS.join('|') === 'Create the key|Fund it|Admit with caps|The key accepts');
+  t('steps: the labels', G.SETUP_STEPS.join('|') === 'Create the key|Fund it|Activate 1/2: you admit the key|Activate 2/2: the key accepts');
 }
 /* gas left, pills, the cap column in use, names */
 {
@@ -558,7 +558,7 @@ t('page: the 4 steps tick from chain reads (key in this browser, balances, offer
   && /* 2026-11-25: plus "|| noVault" (step 0: no step before a vault exists) */ ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;")
   /* 2026-11-24: once admitted, the picker and the ticks go, "Fund it" stays to top the key up */
   && ph.includes("$('#vaultPick').hidden = mine || noVault; $('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
-  && ['1. Create the key', '2. Fund it', '3. Admit with caps', '4. The key accepts'].every((s) => ph.includes('<h3>' + s + '</h3>')));
+  && ['1. Create the key', '2. Fund it', '3. Activate my agent'].every((s) => ph.includes('<h3>' + s + '</h3>')));
 t('page (lot 12): the funding step opens the one Fund panel, which sends the chosen USDC to the key from the owner\'s wallet (USDC from the record)', ph.includes("$('#fund').onclick = () => openTopUp(true);") && !ph.includes('GAS_ETH') && ph.includes("const usdc = String(PREDICTION_V1.usdc).toLowerCase(), cd = '0xa9059cbb' + k.address"));
 const adv = ph.slice(ph.indexOf('<details class="adv">'), ph.indexOf('</details>', ph.indexOf('<details class="adv">')));
 t('page: "Export the agent key" only under Advanced, after a red warning', adv.indexOf('class="redbox">Anyone who has this key can take what it holds') > 0 && adv.indexOf('id="exportKey"') > adv.indexOf('redbox') && (ph.match(/id="exportKey"/g) || []).length === 1);
@@ -695,6 +695,18 @@ t('lot 12 P0-1: the setup shows ONLY the current step; auto-bet and the stats ap
 t('lot 12 P0-2: ONE Fund panel: step 2, the Fund button and the NEEDS USDC badge all open it; no second funding form, no duplicate link line',
   ph.includes("$('#fund').onclick = () => openTopUp(true);") && !ph.includes('id="fundUsdc"') && !ph.includes('id="vaultDeposit"') && !ph.includes('vaultDepositGo') && ph.includes("$('#topUp').textContent = topUpOpen ? 'Close' : 'Fund';") && ph.includes("$('#topUp').disabled = !usable;") && ph.includes("s.title = 'Fund';"));
 t('lot 12 P0-4: a visible "Runs only while this tab is open" badge on the auto-bet card', ph.includes('<p class="tabOnly" id="tabOnly">Runs only while this tab is open</p>') && ph.includes('.tabOnly{'));
+
+/* 2026-11-25 lot 13 (audit P1-5..P1-9, P2-10) */
+t('lot 13 P1-5: steps 3 and 4 read as ONE "Activate my agent" step, its two signatures labelled 1/2 (your wallet) and 2/2 (the key), same buttons and calls',
+  (ph.match(/<h3>3\. Activate my agent<\/h3>/g) || []).length === 2 && ph.includes('<p class="sig">Signature 1/2 · your wallet admits this key, with its caps</p>') && ph.includes('<p class="sig">Signature 2/2 · the agent key accepts, signed here with its own gas</p>')
+  && ph.includes('<button id="offer" class="prim">1/2 Admit this key (you sign)</button>') && ph.includes('<button id="accept" class="prim">2/2 The key accepts (signed here)</button>') && !ph.includes('Admit with caps') && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault") && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault"));
+t('lot 13 P1-6: auto-bet says one line; the long rules sit in a closed "How auto-bet works" fold',
+  ph.includes('<p class="note" id="autoLine">Bets 0.10 USDC on each open market, one a minute at most, up to its daily cap. No style is a proven edge.</p>') && ph.includes('<details class="how"><summary>How auto-bet works</summary>') && ph.indexOf('<details class="how">') < ph.indexOf('one bet a minute at most') && ph.indexOf('<details class="how">') > ph.indexOf('id="autoCard"'));
+t('lot 13 P1-7: empty states say something short (no "Keynone yet", a leaderboard line, the settled card hidden when it has nothing)',
+  ph.includes('<span class="note" style="margin:0">Agent key:</span>') && ph.includes("'not created yet'") && !ph.includes('none yet') && ph.includes("'No agent has bet yet. The first bet shows here.'") && ph.includes("$('#historyCard').hidden = !played.length && !quiet;") && ph.includes('<div class="card" id="historyCard">') && ph.includes('Reading the markets…'));
+t('lot 13 P1-9: step 0 says what the vault is for in prediction (proof, no money), the 24/7 use is a link',
+  ph.includes('<p class="note">Your vault proves the agent is yours. No money goes in for prediction. Pick a stock and create it: you pay only the gas. It can also trade that stock 24/7, later, on the <a href="/agent.html">Autonomous page</a>.</p>'));
+t('lot 13 P2-10: small buttons are full tap targets', ph.includes('button.mini{min-height:var(--tap);'));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

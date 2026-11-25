@@ -15,5 +15,6 @@ const f = path.join(os.tmpdir(), 'claim-lot8-check.mjs'); fs.writeFileSync(f, js
 let syn = true; try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch (e) { syn = false; console.log(String(e.stderr)); }
 t('the module script still parses', syn);
 const a = fs.readFileSync(new URL('./app.html', import.meta.url), 'utf8');
-t('build stamp 20261109-game675', a.includes('data-build="20261109-game675"'));
+/* lot 13: the stamp moves with every deploy; read the current one instead of pinning game675 */
+{ const m = a.match(/data-build="(\d{8}-game\d+)"/); t('build stamp present and shown (' + (m ? m[1] : 'none') + ')', !!m && a.includes('<code>' + m[1] + '</code>')); }
 console.log('\n' + ok + ' ok, ' + ko + ' KO'); process.exit(ko ? 1 : 0);

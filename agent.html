@@ -365,7 +365,10 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
       <p class="note" id="stratUne"><b>Buy and hold</b> (fewest trades, lowest cost).</p>
       <p class="note" id="stratAncien" hidden>This agent was made before Buy and hold and keeps its earlier rule (it trades on price moves). A new agent uses Buy and hold.</p>
       <div id="holdZone"><p class="note" id="holdNote">It buys your amount once, in parts of at most your max per trade, then holds. It sells a stock when it is down by “Sell if it drops” or up by “Take profit at”, from the price it paid. After a sale it does not buy again until you press Start.</p></div>
+      <p class="note" id="stratRisk">It can lose money: every trade pays the pool’s cost, and holding can fall too.</p>
+      <details class="research" id="research"><summary>Research: what was measured</summary>
       <p class="note" id="stratNote">On the pools’ own trades in October and November 2026, trading on signals lost more than holding: each trade pays the pool’s cost. No signal tested beat that cost, and the rule that buys a rising stock lost 0.89 % and 1.41 % a trade over the two periods measured. Holding can lose money too: over the same weeks the 10 stocks measured fell about 5 to 9 %.</p>
+      </details>
       <p class="note" id="stratVault" hidden></p>
       <p class="note" id="vRegleSigne" hidden></p>
     </div>
