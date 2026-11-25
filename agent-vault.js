@@ -640,6 +640,8 @@ export const COPY = Object.freeze({
     'A stop halts trading; it does not sell. Stock still held keeps moving with the market.',
     'The limit is measured from the reference price set when you press Start.',
     'A stop is recorded at the next check or trade, not the instant the price crosses it.',
+    /* 2026-11-25 (lot 6): the vault's TWAP check, in player words (it refuses a trade while the pool price is far from its recent average) */
+    'After a sharp move, a sale can wait a few hours (about 3 to 5.5 h) while the price settles: your vault trades only when the pool price is close to its recent average.',
   ]),
   /* ROUND 7 (SPEC P7; REVIEW7 R7-1, R7-3) */
   cadenceDefault: 'Its pace is the one you chose above. A pace faster than one trade an hour is allowed only with a 24 h volume limit no larger than your deposit.',
@@ -664,7 +666,8 @@ export const COPY = Object.freeze({
   ratchet: 'Money you add with Deposit counts toward your loss limit. Taking it back out takes the same amount off the limit, and if the vault is then below its stop-loss it stops again. Top up only with Deposit here. Funds sent straight to the vault address are not counted in your stop-loss, and withdrawing them weakens it.',
   /* REVIEW6 R6-1, repeated next to the withdraw buttons (Phil 2026-11-22): a partial priced withdraw cuts base; withdrawAll sets base to 0 */
   withdrawNote: 'Withdraw USDC or Withdraw stock takes the value you withdraw off your loss limit. If part of it was sent straight to the vault address instead of with Deposit, withdrawing it weakens your stop-loss. Withdraw all empties the vault, so it does not.',
-  server: 'Our server picks when and how much to trade, within your limits. Pause stops it at once; Withdraw all brings everything back to your wallet.',
+  /* 2026-11-25 (lot 6): what the server may do, said plainly: trade() through the vault only (KEEPER_SELECTORS), never a withdraw */
+  server: 'Our server can only trade through your vault, within its limits, following the rules your wallet signed. It can never withdraw, and no AI moves your vault\'s money. Pause stops it at once; Withdraw all brings everything back to your wallet.',
   /* 2026-11-23 (Phil): 24/7 is Buy and hold only; the sell rules the owner's wallet signed, read back from the server */
   holdRules: 'Running 24/7 with Buy and hold: it buys your budget once, then sells everything at -{loss} % (your sell-loss){gain} from the price it paid, and does not buy again until you press Start. Signed by your wallet on {when}.',
   holdGain: ' or +{gain} % (your take-profit)',

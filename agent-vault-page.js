@@ -275,7 +275,7 @@ export function monterVault(deps) {
     say('vLimitesVault', COPY.vaultLimits.replace('{now}', capsSentence(s.caps)) + (cad.caps && cad.check.ok && !sameCaps(cad.caps, s.caps) ? COPY.vaultLimitsDiffer.replace('{panel}', capsSentence(cad.caps)) : ''));
     const serveur = st.keeper && st.keeper.etat === 'ON' && !st.keeper.gasBas;
     const parQui = s.keeper === '0x0000000000000000000000000000000000000000' ? 'no server is allowed to trade it'
-      : ADR.test(String(keeperAttendu || '')) && s.keeper === String(keeperAttendu).toLowerCase() ? (serveur ? 'our server trades it at the pace you set' :'our server is not trading right now' + (st.keeper && st.keeper.gasBas ? ' (it is out of gas)' : '') + ': your money stays in your vault, and you can withdraw at any time')
+      : ADR.test(String(keeperAttendu || '')) && s.keeper === String(keeperAttendu).toLowerCase() ? (serveur ? 'our server applies your signed rules at the pace you set (it can never withdraw)' :'our server is not trading right now' + (st.keeper && st.keeper.gasBas ? ' (it is out of gas)' : '') + ': your money stays in your vault, and you can withdraw at any time')
       : 'another address is allowed to trade it';
     say('vEtat', statut + ' · ' + usd(s.usdcBalance) + ' USDC and ' + parts(s.stockBalance) + ' ' + sym + ' in it · loss limit at $' + usd(lossThreshold(s)) + ' (your reference $' + usd(s.base) + ') · ' + parQui
       + (s.priced ? '' : ' · its value is not measured right now (the pool\'s price did not read)'));
