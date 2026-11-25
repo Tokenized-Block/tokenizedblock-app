@@ -71,6 +71,8 @@ a.bouton{display:inline-flex;align-items:center;text-decoration:none} /* game510
 .periode{margin:10px 0 0;padding:12px 14px;border:1px solid var(--ligne);border-radius:var(--rs);background:rgb(var(--accentRgb) / .04)}
 .periode .haut{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .periode p{margin:4px 0 0;font-size:13.5px;overflow-wrap:anywhere}
+.hvTab{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.hvTab th,.hvTab td{text-align:left;padding:6px 4px;border-top:1px solid var(--ligne);vertical-align:top}.hvTab th{font-weight:600;opacity:.75}.hvTab td .bouton{margin-top:4px}
+.gLigne{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--ligne);font-size:13.5px}
 .ouvre{margin:8px 0 0;padding:10px 12px;border-left:3px solid var(--accent);background:rgb(var(--accentRgb) / .08);border-radius:0 var(--rs) var(--rs) 0;font-size:13.5px}
 details.pli{margin-top:12px}
 details.pli summary{cursor:pointer;font-weight:700;font-size:14px}
@@ -123,13 +125,13 @@ details.pli p{font-size:13px;color:var(--doux);line-height:1.55}
 
   <div class="carte" id="cSemaines">
     <p class="titre">Holders vault · every week</p>
-    <p class="sous" style="margin-bottom:4px">Paid in TBLOCK to the players of each closed week, claimed within the window after the close.</p>
+    <p class="sous" style="margin-bottom:4px">Paid in TBLOCK to the players of each closed week. What it takes to claim: see How a week pays below.</p>
     <div id="semaines"></div>
   </div>
 
   <div class="carte" id="cGarantie" hidden>
     <p class="titre">Price guarantee · every week</p>
-    <p class="sous" style="margin-bottom:4px">On the first day of each week the $15 need is fixed in TBLOCK. If the price then falls and the holders vault refuses your claim, this guarantee pays it after the vault's window, as long as you keep that many TBLOCK locked.</p>
+    <p class="sous" style="margin-bottom:4px">If a price fall makes the holders vault refuse a week you played, this guarantee pays it after the vault's window, while you keep the TBLOCK it fixed on the week's first day locked. One lock covers both games.</p>
     <div id="garantie"></div>
   </div>
 
@@ -146,12 +148,12 @@ details.pli p{font-size:13px;color:var(--doux);line-height:1.55}
   </div>
 
   <div class="carte" id="cDetails">
-    <p class="titre">Details</p>
+    <p class="titre">How a week pays</p>
     <div id="moi"></div>
     <div id="etapes"></div>
     <div id="facteur"></div>
-    <details class="pli" open><summary>Rules · holders vault</summary><p id="regleV"></p></details>
-    <details class="pli"><summary>Rules · monthly lock rewards</summary><p id="regleR"></p></details>
+    <details class="pli"><summary>Rules · holders vault</summary><p id="regleV"></p></details>
+    <details class="pli" id="pliR" hidden><summary>Rules · monthly lock rewards</summary><p id="regleR"></p></details>
     <p class="note" id="contrats"></p>
   </div>
 
@@ -241,24 +243,26 @@ function peindre() {
     /* 2026-11-19 (the games' holders vault is live): the games' weeks (TAM art, skins, Game of Life Block) first, then the hearts' weeks, each
      *   claimed on its own vault (s.vault, read with the week); week numbers are the same clock, so each row says which play it pays */
     const deux = !!(L.v3 && CV.V3);
+    /* lot 8 (Phil: "you say the same thing again, it must be simpler"): one row per week, its sentence only as the row's tooltip */
+    const tab = mk('table', 'hvTab'), tb = mk('tbody'); const th = mk('tr'); for (const h of ['Week', 'Game', 'Played · owed', 'Claim by', 'Status']) th.append(mk('th', null, h));
+    const thead = mk('thead'); thead.append(th); tab.append(thead, tb);
+    let manqueV = 0n;
     for (const s of [...(deux ? L.v3.semaines : []), ...L.v.semaines]) {
       const st = CV.etatSemaine(s, L);
-      const box = mk('div', 'periode'); box.dataset.semaine = String(s.e); box.dataset.vault = s.vault || '';
-      const quoi = !deux ? '' : s.vault === CV.V3 ? ' · games: TAM art and Life' : ' · hearts ♥';
-      const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + s.e + quoi), pastille(st.cle)); box.append(haut);
-      box.append(mk('p', null, st.texte));
-      if (s.epoque && s.epoque.closed) box.append(mk('p', 'note', 'Closed ' + CV.minute(s.epoque.closedAt) + ' · claim window ends ' + (st.finFenetre === undefined || st.finFenetre === null ? CV.NON_LU : CV.minute(st.finFenetre))
-        + ' · played ' + CV.montant(s.jeu) + (s.owed && st.cle !== 'LOCK_REQUIS' ? ' · owed ' + CV.montant(s.owed.share + s.owed.bonus) : '')));
-      /* Phil 2026-11-18 ("je peux pas"): week 0 said "lock needed" and "owed 0" (the vault reads 0 while the lock is short) with no way forward.
-         The row now offers the exact top-up: the app's lock form opens with that amount (whole TBLOCK, rounded up) */
-      if (st.cle === 'LOCK_REQUIS' && L.moi && typeof L.moi.locked === 'bigint' && typeof s.need === 'bigint' && L.moi.locked < s.need) {
-        const UN = 10n ** 18n, n = (s.need - L.moi.locked + UN - 1n) / UN;
-        const a = mk('a', 'bouton', 'Lock ' + n.toLocaleString('en-US') + ' more TBLOCK, then claim here'); a.href = '/#wallet?lock=' + n.toString(); box.append(a);
-      }
-      if (st.cle === 'A_RECLAMER') { semAClaim++; box.append(bouton('Claim ' + CV.montant(st.attendu), () => CV.planClaimSemaine(L, s.e, wallet, s.vault))); }
-      if (st.cle === 'A_FERMER') box.append(bouton('Close week ' + s.e, () => CV.planCloseSemaine(L, s.e, wallet, s.vault), true));
-      sem.push(box);
+      const tr = mk('tr', 'periode'); tr.dataset.semaine = String(s.e); tr.dataset.vault = s.vault || ''; tr.title = st.texte;
+      const ferme = !!(s.epoque && s.epoque.closed);
+      const joue = ferme ? CV.montant(s.jeu) + (s.owed && st.cle !== 'LOCK_REQUIS' ? ' · ' + CV.montant(s.owed.share + s.owed.bonus) : '') : 'running';
+      const fin = !ferme ? 'after the close' : st.finFenetre === undefined || st.finFenetre === null ? CV.NON_LU : CV.minute(st.finFenetre);
+      const etat = mk('td'); etat.append(pastille(st.cle));
+      if (st.cle === 'A_RECLAMER') { semAClaim++; etat.append(' ', bouton('Claim ' + CV.montant(st.attendu), () => CV.planClaimSemaine(L, s.e, wallet, s.vault))); }
+      if (st.cle === 'A_FERMER') etat.append(' ', bouton('Close week ' + s.e, () => CV.planCloseSemaine(L, s.e, wallet, s.vault), true));
+      /* Phil 2026-11-18: a week short of lock offers the exact top-up; lot 8: ONE button for the largest shortfall (the same lock serves every row) */
+      if (st.cle === 'LOCK_REQUIS' && L.moi && typeof L.moi.locked === 'bigint' && typeof s.need === 'bigint' && L.moi.locked < s.need && s.need - L.moi.locked > manqueV) manqueV = s.need - L.moi.locked;
+      tr.append(mk('td', null, 'Week ' + s.e), mk('td', null, !deux ? 'all' : s.vault === CV.V3 ? 'TAM art and Life' : 'hearts ♥'), mk('td', null, joue), mk('td', null, fin), etat);
+      tb.append(tr);
     }
+    if (tb.children.length) sem.push(tab);
+    if (manqueV > 0n) { const UN = 10n ** 18n, n = (manqueV + UN - 1n) / UN; const a = mk('a', 'bouton', 'Lock ' + n.toLocaleString('en-US') + ' more TBLOCK, then claim here'); a.href = '/#wallet?lock=' + n.toString(); sem.push(a); }
     if (!L.v.semaines.length && !(deux && L.v3.semaines.length)) sem.push(mk('p', 'note', 'No week of the holders vault has closed yet.'));
     else if (deux && !L.v3.semaines.length) sem.push(mk('p', 'note', 'Games week ' + (L.v3.start === null || L.v3.start === undefined ? CV.NON_LU : L.v3.start) + ' is the first one the games pay; it closes ' + (L.v3.start === L.v3.semaine ? CV.minute(L.v3.fin) : 'after it ends') + '.'));
   }
@@ -273,7 +277,7 @@ function peindre() {
     for (const m of L.r.mois) {
       const st = CV.etatMois(m, L);
       const box = mk('div', 'periode'); box.dataset.mois = String(m.k);
-      const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Month ' + m.k), pastille(st.cle)); box.append(haut);
+      const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Month ' + m.k), ' ', pastille(st.cle)); box.append(haut);
       box.append(mk('p', null, st.texte));
       box.append(mk('p', 'note', 'Closed ' + CV.minute(m.closedAt) + ' · claim before ' + (st.finFenetre === null ? CV.NON_LU : CV.minute(st.finFenetre))));
       mo.push(box);
@@ -301,7 +305,7 @@ function peindre() {
     if (!L.wallet) { if (!avant) he.push(mk('p', 'note', 'Connect a wallet to see the weeks it can claim.')); continue; }
     for (const x of H.semaines) {
       if (!x.claimable || x.claimable.tblock + x.claimable.wtcoin === 0n) continue;
-      const box = mk('div', 'periode'); const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + x.k + (avant ? ' · earlier rewards' : '')), pastille('A_RECLAMER')); box.append(haut);
+      const box = mk('div', 'periode'); const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + x.k + (avant ? ' · earlier rewards' : '')), ' ', pastille('A_RECLAMER')); box.append(haut);
       box.append(mk('p', null, CV.montant(x.claimable.tblock) + ' + ' + CV.montant(x.claimable.wtcoin, 'wtCOIN', 6))); he.push(box);
     }
     const ph = CV.planClaimHebdo(L, wallet, quel);
@@ -319,18 +323,18 @@ function peindre() {
     else if (!L.g.semaines.length && !(L.g2 && L.g2.ok && L.g2.semaines.length)) ga.push(mk('p', 'note', 'No week is guaranteed yet: each week is guaranteed from its first day on.'));
     /* 2026-11-19: the guarantee of the games' vault (L.g) and the earlier one of the hearts' vault (L.g2), each claimed on its own contract */
     const gsTous = L.wallet ? [...(L.g && L.g.ok ? L.g.semaines : []), ...(L.g2 && L.g2.ok ? L.g2.semaines : [])] : [];
+    let manqueG = 0n; const cette = L.v && L.v.semaine !== null && L.v.semaine !== undefined ? String(L.v.semaine) : null;
     for (const gs of gsTous) {
       const st = CV.etatGarantie(gs, L);
-      const box = mk('div', 'periode');
-      const haut = mk('div', 'haut'); haut.append(mk('b', null, 'Week ' + gs.e + (CV.G_V2 ? (gs.garantie === CV.G_V2 ? ' · hearts ♥' : ' · games: TAM art and Life') : '')), pastille(st.cle)); box.append(haut);
-      box.append(mk('p', null, st.texte));
-      if (st.cle === 'A_RECLAMER') box.append(bouton('Claim ' + CV.montant(st.attendu), () => CV.planClaimGarantie(L, gs.e, wallet, gs.garantie)));
-      if (st.cle === 'NON_COUVERT' && typeof st.manque === 'bigint' && st.manque > 0n) {
-        const n = (st.manque + 10n ** 18n - 1n) / 10n ** 18n;
-        const a = mk('a', 'bouton', 'Lock ' + n.toLocaleString('en-US') + ' more TBLOCK'); a.href = '/#wallet?lock=' + n.toString(); box.append(a);
-      }
+      const box = mk('div', 'gLigne periode'); box.title = st.texte;
+      const g = mk('span'); g.append(mk('b', null, 'Week ' + gs.e), CV.G_V2 ? (gs.garantie === CV.G_V2 ? ' · hearts ♥' : ' · TAM art and Life') : '');
+      if (['A_RECLAMER', 'ATTENTE', 'PAS_FINANCE', 'FENETRE_FINIE'].includes(st.cle)) g.append(mk('span', 'note', ' · ' + st.texte));
+      box.append(g, ' ', pastille(st.cle));
+      if (st.cle === 'A_RECLAMER') box.append(' ', bouton('Claim ' + CV.montant(st.attendu), () => CV.planClaimGarantie(L, gs.e, wallet, gs.garantie)));
+      if (st.cle === 'NON_COUVERT' && typeof st.manque === 'bigint' && st.manque > manqueG && String(gs.e) === cette) manqueG = st.manque;
       ga.push(box);
     }
+    if (manqueG > 0n) { const n = (manqueG + 10n ** 18n - 1n) / 10n ** 18n; const a = mk('a', 'bouton', 'Lock ' + n.toLocaleString('en-US') + ' more TBLOCK (covers both games this week)'); a.href = '/#wallet?lock=' + n.toString(); ga.push(a); }
   }
   $('garantie').replaceChildren(...ga);
 
@@ -346,9 +350,10 @@ function peindre() {
   $('total').replaceChildren(...tot); $('cTotal').hidden = !tot.length;
 
   /* details: this wallet now, the three steps, the factor gauge, the rules in words (all READ) */
-  moi.replaceChildren(...CV.lignesMoi(L).map(([k, v]) => ligne(k, v)));
+  const DEJA = ['This week', 'Your play this week', 'Your lock factor now', 'Your lock'];
+  moi.replaceChildren(...CV.lignesMoi(L).filter(([k]) => !DEJA.includes(k) && !$('cMois').hidden).map(([k, v]) => ligne(k, v)));
   const a = CV.argsEtapes(L);
-  et.replaceChildren(...(a ? [mk('p', 'hvTitreBloc', a.complet ? 'How a week pays: this wallet' : 'How a week pays'), HV.etapes(document, HV.etapesPaiement(a), 'How a week pays')] : [mk('p', 'note', 'The steps of a weekly payment: not read.')]));
+  et.replaceChildren(...(a ? [HV.etapes(document, HV.etapesPaiement(a), 'How a week pays')] : [mk('p', 'note', 'The steps of a weekly payment: not read.')]));
   fa.textContent = '';
   const rg = L.v.regles, fac = L.moi ? L.moi.facteur : undefined;
   if (L.wallet && rg && typeof fac === 'bigint' && rg.MAX_FACTOR > 10000n) {
@@ -358,8 +363,8 @@ function peindre() {
       mk('p', 'hvDetail', 'Your share of a week grows with the dollar value you lock and up to +' + (Number(rg.TIME_BONUS) / 100) + '% more for ' + Math.round(Number(rg.TIME_FULL) / 86400) + ' days left on the lock.'));
     fa.append(bloc);
   }
-  $('regleV').textContent = EP.texteRegleVault(rg) || 'The rules of the holders vault were not read just now.';
-  $('regleR').textContent = CV.texteRegleMois(L.r) || 'The rules of the monthly lock rewards were not read just now.';
+  $('regleV').textContent = (EP.texteRegleVault(rg) || 'The rules of the holders vault were not read just now.').replace(/ To claim a week: [^.]*\. /, ' ');
+  const rR = CV.texteRegleMois(L.r); $('regleR').textContent = rR || ''; $('pliR').hidden = !rR || $('cMois').hidden;
   const c = $('contrats'); c.textContent = 'Contracts on Base: holders vault '; if (CV.V3) c.append(lienScan('address', CV.V3), ' (games) and ', lienScan('address', CV.V), ' (hearts)'); else c.append(lienScan('address', CV.V)); c.append(' · lock rewards ', lienScan('address', CV.R)); if (CV.R2) c.append(' · weekly lock rewards ', lienScan('address', CV.R2)); if (CV.R2_V2) c.append(' and ', lienScan('address', CV.R2_V2)); if (CV.G) c.append(' · price guarantee ', lienScan('address', CV.G)); if (CV.G_V2) c.append(' and ', lienScan('address', CV.G_V2));
 }
 
