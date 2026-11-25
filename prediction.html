@@ -220,7 +220,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
 import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
-  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, faceOffs, matchedBets, bothSides, foreignBets } from './prediction.js';
+  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, faceOffs, matchedBets, bothSides, foreignBets, matchFirst, likelyStale } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
@@ -772,6 +772,14 @@ if (!ADDR) {
    *   (prediction-auto-lock:<address>) and on-chain stakeOf read; a key is never ticked twice at once (busy). The line under the button is the
    *   key picked in the menu, with how many keys run in all. */
   const tried = new Map(), busy = new Set();
+  /* lot 16: the contract's chainlinkAt(asset, t) at now, -30 min, -60 min (true = a round <= 30 min old was in force), per asset, kept 5 min */
+  const CL = new Map();
+  async function clChecks(asset, nowS) {
+    const c = CL.get(asset); if (c && nowS - c.at < 300) return c.v;
+    const v = [];
+    for (const t of [nowS, nowS - 1800, nowS - 3600]) { try { const h = await call(ADDR, read.chainlinkAt(asset, t)); v.push(BigInt('0x' + String(h).slice(2, 66)) === 1n); } catch (_) { v.push(null); } }
+    CL.set(asset, { at: nowS, v }); return v;
+  }
   const triedOf = (k) => { const a = String(k.address).toLowerCase(); if (!tried.has(a)) tried.set(a, new Set()); return tried.get(a); };
   const isActive = (k) => { const a = keyGet(); return !!a && a.address === k.address; };
   const note = (k, st, msg) => { if (isActive(k)) paintAuto(st, msg); };
@@ -803,11 +811,20 @@ if (!ADDR) {
     if (autoLeft(st, day) === 0) { note(k, st, 'done for today (UTC)'); return; }
     const mine = new Set(((S && S.bets) || []).filter((b) => b.agent === String(k.address).toLowerCase()).map((b) => String(b.id)));
     const nowS = nowChain(), tried = triedOf(k);
+    /* lot 16 (Phil GO 19:52): the same filters and the same side as before, then the ORDER: first the markets where someone staked the OTHER
+     *   side (the bet can be matched), soonest first, then the rest soonest first. An hourly Pool + Chainlink market whose Chainlink price was
+     *   too old at a check of the last hour is skipped (likely refunded STALE_ORACLE). Same 0.10 USDC, same caps, same checks in betFlow. */
+    const cands = []; let staleSkipped = 0;
     for (const c of [...CARDS.values()].sort((x, y) => x.row.closesAt - y.row.closesAt)) {
       const r = c.row, id = String(r.id);
       if (mine.has(id) || tried.has(id) || !(r.closesAt - nowS > AUTO.minLeftS)) continue;
-      const pick = autoPick({ price: PRICE.get(r.stock), strikeE8: r.raw.strike, modeIdx: r.modeIdx, style: st.style, potYes: BigInt(r.raw.potYes), potNo: BigInt(r.raw.potNo) });
-      if (pick.side === null) continue;
+      const p0 = autoPick({ price: PRICE.get(r.stock), strikeE8: r.raw.strike, modeIdx: r.modeIdx, style: st.style, potYes: BigInt(r.raw.potYes), potNo: BigInt(r.raw.potNo) });
+      if (p0.side === null) continue;
+      if (likelyStale({ kindIdx: r.kindIdx, modeIdx: r.modeIdx, checks: Number(r.kindIdx) === 0 && Number(r.modeIdx) === 1 ? await clChecks(r.asset, nowS) : [] })) { staleSkipped += 1; continue; }
+      cands.push({ c, row: r, side: p0.side });
+    }
+    for (const cand of matchFirst(cands)) {
+      const c = cand.c, r = cand.row, id = String(r.id), pick = { side: cand.side };
       const e = estimatePayout({ pot: [BigInt(r.raw.potYes), BigInt(r.raw.potNo)], cap: BigInt(r.raw.cap), side: pick.side, amount: AUTO.stakeUsdc });
       if (!e || !e.ok) { tried.add(id); continue; }
       tried.add(id);
@@ -826,7 +843,7 @@ if (!ADDR) {
       } finally { try { localStorage.removeItem(LOCK); } catch (_) { /* nothing */ } }
       note(k, autoGet(k)); return; /* one bet per tick */
     }
-    note(k, st, 'no market to bet on right now');
+    note(k, st, 'no market to bet on right now' + (staleSkipped ? ' (' + staleSkipped + ': ' + 'Chainlink price was late in the last hour: hourly skipped' + ')' : ''));
   }
   $('#autoGo').onclick = () => { const k = keyGet(); if (!k) { $('#autoState').textContent = owner ? (anyVault ? 'Create your agent key first: step 1 below.' : 'Create your agent vault first: step 0 below.') : 'Connect your wallet first (button below).'; $('#owner').scrollIntoView({ behavior: 'smooth' }); return; }
     const st = autoGet(k); autoPut(k, { ...st, on: !st.on, style: $('#autoStyle').value }); autoTick(); };

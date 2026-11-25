@@ -33,7 +33,7 @@ const SIGS = {
   setAgent: 'setAgent(address,address,uint64,uint64)', acceptAgent: 'acceptAgent(address)', setAgentStopped: 'setAgentStopped(address,bool)',
   bet: 'bet(uint256,uint8,uint256)', settle: 'settle(uint256)', expire: 'expire(uint256)', claim: 'claim(uint256)',
   approve: 'approve(address,uint256)', allowance: 'allowance(address,address)', balanceOf: 'balanceOf(address)', predict: 'predict(address,address)',
-  assetInfo: 'assetInfo(uint256)',
+  assetInfo: 'assetInfo(uint256)', chainlinkAt: 'chainlinkAt(uint256,uint256)' /* lot 16: the contract's own view (ok, price) of the Chainlink round in force at t */,
   /* 2026-11-24: the market opener (prediction-keeper.js) and the deploy page's operator step */
   openMarket: 'openMarket(uint256,uint8,uint256)', operator: 'operator()', setOperator: 'setOperator(address)', holiday: 'holiday(uint256)',
 };
@@ -71,6 +71,7 @@ export const read = Object.freeze({
   predict: (o, stock) => SEL.predict + a(o) + a(stock), assetInfo: (i) => SEL.assetInfo + u(i),
   operator: () => SEL.operator, holiday: (localDay) => SEL.holiday + u(localDay),
   offeredAgent: (k, o) => SEL.offeredAgent + a(k) + a(o),
+  chainlinkAt: (assetId, t) => SEL.chainlinkAt + u(assetId) + u(t),
 });
 
 /* ---------- decoding ---------- */
@@ -208,6 +209,17 @@ export function autoPick({ price, strikeE8, modeIdx, style, potYes = 0n, potNo =
   if (style === 'balance') { const y = BigInt(potYes), n = BigInt(potNo); return y === n ? { side: null, why: 'nobody to face yet' } : { side: y < n ? 0 : 1, why: null }; }
   const above = p > k;
   return { side: style === 'follow' ? (above ? 0 : 1) : (above ? 1 : 0), why: null };
+}
+/* 2026-11-25 lot 16 (Phil GO 19:52): the auto-bet's ORDER, not its stake or caps. cands = [{ row, side }] soonest first; those where someone
+ *   already staked the OTHER side come first (the bet can be matched), each group keeping its soonest-first order */
+export function matchFirst(cands = []) {
+  const opp = (c) => BigInt(c.side === 0 ? c.row.raw.potNo : c.row.raw.potYes) > 0n;
+  return [...cands.filter(opp), ...cands.filter((c) => !opp(c))];
+}
+/** an hourly Pool + Chainlink market likely to be refunded STALE_ORACLE (the round must be <= 30 min old at obsEnd): skipped when the
+ *  contract's chainlinkAt said "too old" at any check of the last hour (checks = [now, -30 min, -60 min]; null = not read, not counted) */
+export function likelyStale({ kindIdx, modeIdx, checks = [] }) {
+  return Number(kindIdx) === 0 && Number(modeIdx) === 1 && checks.some((x) => x === false);
 }
 /** how many auto-bets are left today from a stored { day, n } (a new UTC day resets it) */
 export function autoLeft(stored, dayIndex, perDay = AUTO.perDay) {

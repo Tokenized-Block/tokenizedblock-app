@@ -93,7 +93,12 @@ export const cleOuverture = (assetId, kind, obsEnd) => assetId + ':' + kind + ':
 
 /** pure: the markets the opener should open now, in order (obsEnd, kind, asset), minus those that exist.
  *  actifs = [{ id, feed, capOff, capSession, capLong }] as read on chain (assetInfo); existants = Set of cleOuverture(...) */
-export function planOuvertures({ nowS, actifs, ferie = () => false, existants = new Set(), minParis = MIN_PARIS_S }) {
+/* 2026-11-25 lot 16 (Phil GO 19:52, "fewer markets so agents meet"): hourly markets only for the most-played stocks, read from the bets on
+ *   2026-11-25 (GOOGL 9 bets / 3 agents, AMZN 8 / 3, SNDK 8 / 2; next NVDA 6). Daily and weekly stay for every stock. Markets already open
+ *   settle as before (the opener only decides what it opens next). horaires = asset ids allowed hourly; null = every asset (as before). */
+export const VEDETTES_HORAIRES = Object.freeze(['GOOGL', 'AMZN', 'SNDK']);
+export function planOuvertures({ nowS, actifs, ferie = () => false, existants = new Set(), minParis = MIN_PARIS_S, horaires = null }) {
+  const H = Array.isArray(horaires) ? new Set(horaires.map(Number)) : null;
   const out = [];
   const h = Math.ceil((nowS + TWAP_WINDOW + minParis) / 3600) * 3600;
   const deux = windowTouchesSession(h - TWAP_WINDOW, h, ferie);
@@ -101,6 +106,7 @@ export function planOuvertures({ nowS, actifs, ferie = () => false, existants = 
   for (const [kind, obsEnd] of fins) {
     if (obsEnd === null) continue;
     for (const a of actifs) {
+      if (kind === KIND_ID.HOURLY && H && !H.has(Number(a.id))) continue; /* lot 16: hourly only for the featured stocks */
       const deuxFamilles = kind !== KIND_ID.HOURLY || deux;
       const cap = kind === KIND_ID.HOURLY ? (deux ? a.capSession : a.capOff) : a.capLong;
       if (!(BigInt(cap || 0) > 0n)) continue;
@@ -145,7 +151,7 @@ export function budgetOk(jour, coutWei, bornes = BORNES_DEFAUT) {
 }
 
 export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 8453, keeperAttendu = null, lireMarches = null, rpc = null, rpcEnvoi = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true } = {}) {
+  horaires = null /* lot 16: asset ids opened hourly; null = all */, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null, ouvreur: { etat: 'OFF', pourquoi } }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
   if (desactive) return off(String(desactive));
@@ -258,7 +264,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     for (const k of st.envoyes) if (k.startsWith('open:')) existants.add(k.slice(5));
     let actifs, ferie;
     try { actifs = await lireActifs(ts); ferie = await lireFeries(ts); } catch (e) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'calendar not read: ' + msg(e).slice(0, 80) }; }
-    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants });
+    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires });
     st.ouvreur.prochain = plan.length ? plan.length + ' market(s) to open, first ' + cleOuverture(plan[0].assetId, plan[0].kind, plan[0].obsEnd) : 'every scheduled market is open';
     let essais = 0;
     for (const o of plan) {

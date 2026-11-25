@@ -745,5 +745,25 @@ t('lot 15 page: matched line + new-match title/banner (seen once visible), the b
   && ph.includes("'prediction-matched-seen-v1:'") && ph.includes("'prediction-known-tx-v1:'") && ph.includes('knownAdd(k0, h);') && ph.includes("document.addEventListener('visibilitychange'") && ph.includes("' · matched: '")
   && ph.includes('One key = one place:'));
 
+/* 2026-11-25 lot 16 (Phil GO 19:52 "fait le best choix"): matching-first auto-bet, fewer hourly markets, skip likely-stale hourly */
+{ const row = (id, y, n, at) => ({ id, closesAt: at, raw: { potYes: String(y), potNo: String(n) } });
+  const cands = [{ row: row(1, 0, 0, 100), side: 0 }, { row: row(2, 100000, 0, 200), side: 0 }, { row: row(3, 0, 100000, 300), side: 0 }, { row: row(4, 100000, 0, 400), side: 1 }, { row: row(5, 0, 0, 500), side: 1 }];
+  const mf = typeof G.matchFirst === 'function' ? G.matchFirst(cands).map((c) => c.row.id).join() : '';
+  t('lot 16 (1): auto-bet takes first the markets where someone staked the OTHER side (soonest first), then the rest soonest first', mf === '3,4,1,2,5', mf);
+  const ls = typeof G.likelyStale === 'function' ? G.likelyStale : () => null;
+  t('lot 16 (3): an hourly Pool + Chainlink market is skipped when its Chainlink price was too old at any check of the last hour; pool-only, daily, unread = not skipped',
+    ls({ kindIdx: 0, modeIdx: 1, checks: [true, false, true] }) === true && ls({ kindIdx: 0, modeIdx: 1, checks: [true, true, true] }) === false && ls({ kindIdx: 0, modeIdx: 0, checks: [false] }) === false
+    && ls({ kindIdx: 1, modeIdx: 1, checks: [false] }) === false && ls({ kindIdx: 0, modeIdx: 1, checks: [null, true] }) === false);
+  t('lot 16 (3): chainlinkAt(uint256,uint256) is the contract\'s own view, read only', G.SEL.chainlinkAt === selecteur('chainlinkAt(uint256,uint256)').toLowerCase() && G.read.chainlinkAt(2, 16) === G.SEL.chainlinkAt + (2).toString(16).padStart(64, '0') + (16).toString(16).padStart(64, '0'));
+  const U2 = (x) => Math.floor(Date.parse(x) / 1000), act = D.assets.map((a, i) => ({ id: i, feed: a.feed, capOff: BigInt(a.capOff), capSession: BigInt(a.capSession), capLong: BigInt(a.capLong) }));
+  const ids = (K.VEDETTES_HORAIRES || []).map((sym) => D.assets.findIndex((a) => a.sym === sym));
+  const pv = K.planOuvertures({ nowS: U2('2026-11-24T09:29:14Z'), actifs: act, horaires: ids }), pAll = K.planOuvertures({ nowS: U2('2026-11-24T09:29:14Z'), actifs: act });
+  t('lot 16 (2): hourly markets only for the 3 most-played stocks (GOOGL, AMZN, SNDK, read from the bets on 2026-11-25); daily and weekly for all; no list = all (as before)',
+    (K.VEDETTES_HORAIRES || []).join() === 'GOOGL,AMZN,SNDK' && ids.every((i) => i >= 0) && pv.filter((o) => o.kind === 0).map((o) => o.assetId).sort().join() === ids.slice().sort().join()
+    && pv.filter((o) => o.kind === 1).length === D.assets.length && pv.filter((o) => o.kind === 2).length === D.assets.length && pAll.filter((o) => o.kind === 0).length === D.assets.length); }
+t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStale (Chainlink read now, -30 min, -60 min, cached 5 min); the server keeper gets the featured hourly list',
+  ph.includes('matchFirst(') && ph.includes('likelyStale(') && ph.includes('read.chainlinkAt(') && ph.includes("'Chainlink price was late in the last hour: hourly skipped'")
+  && /horaires: K_VEDETTES\.map\(\(s\) => PREDICTION_V1\.assets\.findIndex\(\(x\) => x\.sym === s\)\)\.filter\(\(i\) => i >= 0\)/.test(lire('serveur-web.js')) && lire('prediction-keeper.js').includes('const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires });'));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
