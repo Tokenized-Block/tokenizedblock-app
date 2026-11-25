@@ -480,7 +480,7 @@ if (!ADDR) {
     $('#stGas').textContent = g ? 'about ' + g.actions + ' actions' : (k ? 'not read' : '–');
     $('#stBet').textContent = mine ? usd(ag.perBet) : '–'; $('#stDay').textContent = mine ? usd(ag.perDay) : '–';
     if (mine && document.activeElement !== $('#capBet') && document.activeElement !== $('#capDay')) { $('#capBet').value = usd(ag.perBet); $('#capDay').value = usd(ag.perDay); }
-    $('#stop').disabled = !mine || ag.stopped; $('#resume').disabled = !mine || !ag.stopped; $('#claim').disabled = !k; $('#withdraw').disabled = !mine;
+    $('#stop').disabled = !mine || ag.stopped; $('#resume').disabled = !mine || !ag.stopped; $('#claim').disabled = !k; $('#withdraw').disabled = !k || !owner || (bound && !mine);
     $('#exportKey').disabled = !k; $('#recaps').disabled = !mine;
     for (const c of CARDS.values()) c.paint();
     return k ? { k, ag: bound ? ag : null } : null;
@@ -686,7 +686,9 @@ if (!ADDR) {
     const k = keyGet(); if (!k) throw new Error('no agent key');
     if (!owner) throw new Error('connect your wallet first');
     const ag = decodeAgent(await call(ADDR, read.agents(k.address)));
-    if (!ag || ag.owner !== owner) throw new Error('this key is not admitted for the connected wallet: nothing is sent');
+    /* 2026-11-24 (Phil: funded a key, could not admit it, could not withdraw): a key bound to NOBODY yet goes back to the connected wallet too;
+     *   a key bound to another wallet is refused */
+    if (ag && ag.owner && !/^0x0{40}$/.test(ag.owner) && ag.owner !== owner) throw new Error('this key is admitted for another wallet: nothing is sent');
     if (!confirm('Send everything this agent key holds (USDC, then its ETH less gas) to your wallet ' + shortAddr(owner) + '?')) return;
     const Wm = await wallet(), pad = (x) => BigInt(x).toString(16).padStart(64, '0');
     const sendRaw = async (to, d, value, gasFixed = null) => {
