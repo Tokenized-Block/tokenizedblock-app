@@ -362,7 +362,7 @@ t('app.html: with the switch set they say a skin is paid in TBLOCK (set in skinT
   && poser.includes("'When you pay for TAM art in USDC, most of it buys TBLOCK for the holders\\' vault. Hearts and skins are paid in TBLOCK.'")
   && poser.includes("querySelectorAll('.skinEnTb')) e.textContent = ' in TBLOCK';")
   && poser.includes("'Every TAM art mint, and the Spin\\'s dev share, send the TBLOCK they buy here. Skins are paid in TBLOCK: the mint card shows the part that comes here.'"), poser);
-t('app.html: the play sentence of the Game strip and the help list come from v3-live.js (adjusted there)', app.includes("for (const je of document.querySelectorAll('#jeuEligible, .phraseJeux')) je.textContent = PHRASE_JEUX;")
+t('app.html: the play sentence of the Game strip comes from v3-live.js, once, on #jeuEligible', app.includes("const jeuEl = document.getElementById('jeuEligible'); if (jeuEl) jeuEl.textContent = PHRASE_JEUX;")
   && app.includes("for (const je of document.querySelectorAll('.jeuUn')) je.textContent = JEU_UN;"));
 const neufs = [row, HL, STB.ligneSkinHolders(), V3L.PHRASE_JEUX, V3L.JEU_UN, V3L.JEU_HEBDO, V3L.JEUX_COURT, ...quoted(poser)];
 t('the new copy: no "real", no internal words, no fee address', neufs.length > 10 && neufs.every((x) => !INTERDITS.test(String(x)) && !/\breal\b|keeper|R6-1/i.test(String(x)) && !/0x[0-9a-f]{40}/i.test(String(x))),

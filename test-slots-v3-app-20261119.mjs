@@ -1,6 +1,6 @@
 /* test-slots-v3-app-20261119.mjs — THE SLOTS CARD WITH BlockSlotsV3 SERVED (/api/slots version 3), on the REAL slots block of app.html,
  *   executed against a fake chain (the harness of test-slots-carte-20261024.mjs), and envoi.js's gas headroom (2026-11-19).
- *   A. paint: the tile, the rule, the fold and the table say a SHARE of a TBLOCK pot (16 rows: share, "Wins now" = pot x share, TBLOCK);
+ *   A. paint: the tile, the rule, the fold and the table say a SHARE of a TBLOCK pot (15 reachable rows (14 is impossible and omitted): share, "Wins now" = pot x share, TBLOCK);
  *      the pay line comes from slots-v3-pay.js ("Pay with: USDC → TBLOCK…") and the TBLOCK fund row shows; a USD estimate is said ONLY when
  *      /api/tblock/hold serves a measured price; no Accept, no "short", no fixed USDC prize anywhere;
  *   B. Spin: ONE batch = approve EXACTLY 0.50 USDC to the pay router + ROUTER.pay(game, 0.50 USDC, quote x 0.99, deadline, "") carrying
@@ -124,7 +124,7 @@ async function verifier(bloc) {
   v(/from 0 to 50% of the pot a spin, never the whole pot/.test(T('slotsRegle')) && !/fixed prize/.test(T('slotsRegle')), 'A: a win is a share, never a fixed prize');
   v(/21\.06% of spins get a share of the pot/.test(T('slotsComment')) && /Past average \(not a promise\): a settled spin has won 0\.2560% of the pot — 2\.56 TBLOCK \(under \$0\.01\) at the pot read now/.test(T('slotsComment')), 'A: the fold says the odds and the average share, computed (' + T('slotsComment').slice(-260) + ')');
   const rows = a.dom.lignesTable();
-  v(rows.length === 16 && rows[3][2] === '0.5%' && rows[3][3] === '5 TBLOCK' && rows[15][2] === '50%' && rows[15][3] === '500 TBLOCK' && rows[14][1] === 'impossible', 'A: 16 rows: share and wins now (' + JSON.stringify(rows[3]) + ')');
+  v(rows.length === 15 && rows[3][2] === '0.5%' && rows[3][3] === '5 TBLOCK' && rows[14][0] === '15' && rows[14][2] === '50%' && rows[14][3] === '500 TBLOCK' && rows.every((r) => r[0] !== '14'), 'A: 15 reachable rows: share and wins now (' + JSON.stringify(rows[3]) + ')');
   v(a.dom.ths.map((t) => t.textContent).join('|') === 'Points|Chance|Share of the pot|Wins now', 'A: the table header says shares');
   v(T('slotsTableNote').includes('1,000 TBLOCK (about $0.10) in the pot now') && !/short|Accept/.test(T('slotsTableNote')), 'A: the note: the pot in TBLOCK with a measured estimate, no short / Accept (' + T('slotsTableNote').slice(0, 140) + ')');
   v(a.dom.el('slotsPayeV3').hidden === false && T('slotsPayeV3') === SV3.PAY_WITH_ROUTER, 'A: the router pay line shows');

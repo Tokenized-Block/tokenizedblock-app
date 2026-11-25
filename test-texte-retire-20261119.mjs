@@ -94,7 +94,7 @@ ok(/<summary class="titre">After your first block<\/summary>/.test(app), 'the se
 ok(/const DUELS_RETIRES = true;/.test(app) && /on = !DUELS_RETIRES && !!contrat/.test(app), 'duels never show, whatever /api/duels serves');
 
 /* ── the mutant: the real app.html with one removed phrase put back as markup must be caught ── */
-const mutant = app.replace('<p class="sous phraseJeux" id="tirSous"', '<p class="note">Rolls on UNIT</p><p class="sous phraseJeux" id="tirSous"');
+const mutant = app.replace('<p class="sous" id="tirSous"', '<p class="note">Rolls on UNIT</p><p class="sous" id="tirSous"');
 ok(mutant !== app && texteHtml(mutant).includes('Rolls on UNIT'), 'mutant (a removed line put back in the Game tab) is caught');
 const mutant2 = app.replace("lignes.push('<b>Holders vault</b>", "lignes.push('<b>Mission rewards</b>: x'); lignes.push('<b>Holders vault</b>");
 ok(mutant2 !== app && texteHtml(mutant2).includes('Mission rewards'), 'mutant (a removed Earn line put back in the script) is caught');

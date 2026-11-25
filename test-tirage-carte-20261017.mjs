@@ -26,7 +26,7 @@ vu(!/Today\\'s ticket = 1 entry/.test(fJ) && /HV\.jeuVaultLignes\(/.test(fJ), 'p
 vu(fJ.length > 1500 && /async function peindreJeuVault\(/.test(fJ) && !/ticket draw|today\\'s draw|no prize yet|Face of the Day|month\\'s draw|faceJour/i.test(fJ.replace(/\/\*[\s\S]*?\*\//g, '')), 'peindreTirage / peindreJeuVault : plus de tirage du jour, de mois, ni de « Face of the Day » (code, hors commentaires)');
 /* 2026-11-19 (V3 live): the play = hearts on V2 + games on V3, both playOf(week, wallet) */
 vu(/lit\(EP\.VIEW_V2\.playOf\(ep, moi\)\)/.test(fJ) && /lit\(EP\.VIEW_JEUX\.playOf\(ep, moi\)\)/.test(fJ) && /lit\(LK\.VIEW\.activeLockedOf\(moi\)\)/.test(fJ) && !/mesEntrees/.test(fJ), 'le jeu de CE wallet vient du vault (playOf de la semaine) et de son lock — plus des entrees du ticket');
-vu(!/Number\(w\.volumeUsd\)/.test(fJ) && /Connect a wallet to see your play this week for the holders vault/.test(app) && /if \(\(c2 \? String\(c2\)\.toLowerCase\(\) : null\) !== moi\) return;/.test(fJ),
+vu(!/Number\(w\.volumeUsd\)/.test(fJ) && /Connect a wallet to see your play this week and what you earned/.test(app) && /if \(\(c2 \? String\(c2\)\.toLowerCase\(\) : null\) !== moi\) return;/.test(fJ),
   'plus de progression au volume du ticket ; le jeu seulement pour le wallet connecte (un autre wallet : rien peint)');
 vu(/etape\('wallet_connect_ok'\); \} catch \(_\) \{\}\s*\r?\n\s*try \{ peindreTirage\(\); \} catch/.test(app), 'repeinte a la connexion');
 /* 2026-10-18 : apres la face, le regleur des rolls en attente et le pot du jour des pass (revue adverse) */
@@ -38,7 +38,7 @@ vu(/<p class="titre jeuTitre jeuCentreTitre"[^>]*>Three Base blocks draw three f
  * 2026-11-19 : tuile 01 = le holders vault (plus THE TICKET) ; tuile 02 = la reclamation du TicketPot seulement */
 const carteVisible = carte.replace(/<!--[\s\S]*?-->/g, '');
 /* 2026-11-19 (Phil, later): four tiles — the holders vault, rolls, skins, Game of Life; no pot, no missions, no duels */
-vu(/<b>01 · THE HOLDERS VAULT<\/b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for\. <span class="phraseJeux"><\/span>/.test(carte) && /<b>02 · ROLLS<\/b>/.test(carte) && /<b>03 · SKINS<\/b>/.test(carte) && /<b>04 · GAME OF LIFE BLOCK<\/b>[\s\S]{0,400}href="\/life-block\/"/.test(carte)
+vu(/<b>01 · THE HOLDERS VAULT<\/b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for\. After a week closes/.test(carte) && /<b>02 · ROLLS<\/b>/.test(carte) && /<b>03 · SKINS<\/b>/.test(carte) && /<b>04 · GAME OF LIFE BLOCK<\/b>[\s\S]{0,400}href="\/life-block\/"/.test(carte)
   && !/THE TICKET<\/b>|THE WEEK'S POT|· MISSIONS<\/b>|· DUELS<\/b>/.test(carte)
   && !/DAILY DRAW|Face of the Day|no prize yet|draws one ticket among the day's holders|winner of the day|day's winner/i.test(carteVisible) && !/Doer 90%/.test(carte)
   && !/contract opens once signed|With the contract|claims the pot/i.test(app.slice(app.indexOf('id="regleCarte"'), app.indexOf('</section>', app.indexOf('id="regleCarte"'))).replace(/<!--[\s\S]*?-->/g, '')),

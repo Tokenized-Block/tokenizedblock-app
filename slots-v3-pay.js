@@ -195,3 +195,17 @@ export function planSettleV3({ d = SLOTS_V3_DEPLOIEMENT, spins, tete }) {
 }
 /** the selectors the app reads on a BlockSlotsV3 (review M-1 / M-1b): wired() gates fund(), lastPaidAt() starts the sweep's idle delay */
 export const SELECTEURS_V3 = Object.freeze({ 'wired()': strip(selecteur('wired()')), 'lastPaidAt()': strip(selecteur('lastPaidAt()')) });
+
+/** rows of the V3/V4 prize table: skip impossible point totals; wins are omitted when the pot is empty (the page says so once). */
+export function lignesTableSlotsV3(pot, shareBps, num) {
+  const lu = pot !== null && pot !== undefined;
+  const vide = lu && BigInt(pot) === 0n;
+  const rows = [];
+  for (let k = 0; k < num.length; k++) {
+    if (num[k] === 0n) continue;
+    const g = gainMaintenant(pot, k, shareBps);
+    const wins = !lu ? 'not read' : (vide ? null : (g === null ? 'not read' : tblockTexte(g) + ' TBLOCK'));
+    rows.push({ points: k, shareBps: shareBps[k], part: partTexte(shareBps[k]), gain: g, wins });
+  }
+  return { rows, potVide: vide, potLu: lu };
+}

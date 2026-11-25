@@ -35,8 +35,8 @@ ok(/<button type="button" class="bouton sec" id="jourSkin">Skin · <span class="
 ok(iG > 0 && carte.length > 5000 && !/today's ticket/.test(carte), 'no "today\'s ticket" left in the Game tab');
 /* 2026-11-19 (Phil: "write it once, as if already live"): the line is filled from ONE source, v3-live.js PHRASE_JEUX, which flips with
  *   the V3 switch (V3_LIVE). Before the switch it says the live truth (hearts + TAM art); after, every game. Never a date. */
-const ligneM = (app.match(/<p class="note phraseJeux" id="jourSkinVault"[^>]*>([\s\S]*?)<\/p>/) || []);
-ok(ligneM.length === 2 && ligneM[1] === '' && /for \(const je of document\.querySelectorAll\('#jeuEligible, \.phraseJeux'\)\) je\.textContent = PHRASE_JEUX;/.test(app),
+const ligneM = (app.match(/<p class="note" id="jourSkinVault"[^>]*>([\s\S]*?)<\/p>/) || []);
+ok(ligneM.length === 2 && ligneM[1] === '' && /const jeuEl = document\.getElementById\('jeuEligible'\); if \(jeuEl\) jeuEl\.textContent = PHRASE_JEUX;/.test(app),
   'the skin line is empty in the HTML and filled from PHRASE_JEUX (one source)');
 const V3L = await import(pathToFileURL(path.join(ICI, 'v3-live.js')).href);
 const ligne = V3L.PHRASE_JEUX;

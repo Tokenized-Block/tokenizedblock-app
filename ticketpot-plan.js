@@ -266,3 +266,25 @@ export function lireRolledOver(logs, contrat) {
   if (m.length !== 2) return null;
   return { fromDay: Number(BigInt(l.topics[1])), toDay: Number(BigInt(l.topics[2])), amount: m[0], potAfter: m[1] };
 }
+
+/** one line when every read week pot is 0; otherwise the usual this-week / last-week wording. fmt(raw) -> "1.00 USDC". */
+export function phrasePotsSemaine({ semaine: sem, semaineReclamable: sr, veille: v } = {}, fmt) {
+  const z = (x) => x == null || String(x) === '0';
+  const jour = (x) => x && /^J\d{4}-\d{2}-\d{2}$/.test(String(x.jourId)) ? x : null;
+  sem = jour(sem); sr = jour(sr);
+  if (!sem) return "This week's pot: not read yet.";
+  const thisEmpty = z(sem.reste) && (!sem.ferme || z(sem.potAtClose));
+  const lastEmpty = !sr || z(sr.reste);
+  const veilleUtile = v && v.ferme && !z(v.reste);
+  if (thisEmpty && lastEmpty && !veilleUtile) return "The week's pot is empty right now.";
+  let s = sem.ferme
+    ? "This week's pot: " + fmt(sem.potAtClose) + ' frozen, ' + fmt(sem.reste) + ' left to claim — it lives on ' + sem.jourId.slice(1) + '.'
+    : "This week's pot: " + fmt(sem.reste) + ' — it lives on ' + sem.jourId.slice(1) + '.';
+  if (veilleUtile) s += ' Pot of ' + v.jourId.slice(1) + ': ' + fmt(v.reste) + ' left to claim.';
+  if (sr && !(v && v.jourId === sr.jourId && veilleUtile) && !z(sr.reste)) {
+    s += sr.ferme
+      ? " Last week's pot (" + sr.jourId.slice(1) + '): ' + fmt(sr.reste) + ' left to claim.'
+      : " Last week's pot (" + sr.jourId.slice(1) + '): ' + fmt(sr.reste) + ', not closed yet.';
+  }
+  return s;
+}

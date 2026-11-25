@@ -4678,7 +4678,7 @@ details[open] > summary::before{transform:rotate(90deg)}
             <p class="note" id="slotsPayer" style="margin:6px 0 0"></p>
             <!-- 2026-11-19: BlockSlotsV3 only (hidden otherwise): anyone adds TBLOCK to the pot, no way back (fund) -->
             <div class="jourEtapes" id="slotsFondsV3" hidden>
-              <label class="note" for="slotsFondsMontant">Add TBLOCK to the pot</label>
+              <label class="note" for="slotsFondsMontant">TBLOCK amount</label>
               <input id="slotsFondsMontant" inputmode="decimal" autocomplete="off" placeholder="TBLOCK amount" style="max-width:9em">
               <button type="button" class="bouton" id="slotsFondsBouton" hidden>Add to the pot</button>
               <p class="note" id="slotsFondsEtat" style="margin:4px 0 0"></p>
@@ -4725,9 +4725,9 @@ details[open] > summary::before{transform:rotate(90deg)}
       <div class="jourVault" id="jourVault">
         <!-- 2026-11-19 (Grok live test): the "Holders vault · week N closes" line is not shown here any more (it lives in Wallet) -->
         <p class="note" id="jvSemaine" style="margin:0" hidden></p>
-        <div class="tirBarre" aria-hidden="true"><span id="jvBarre" style="width:0%"></span></div>
-        <p class="note" id="jvJeu" style="margin:4px 0 0">Connect a wallet to see your play this week for the holders vault.</p>
-        <p class="note" id="jvVerrou" style="margin:2px 0 0"></p>
+        <div class="tirBarre" id="jvBarreWrap" hidden aria-hidden="true"><span id="jvBarre" style="width:0%"></span></div>
+        <p class="note" id="jvJeu" style="margin:4px 0 0">Connect a wallet to see your play this week and what you earned.</p>
+        <p class="note" id="jvVerrou" style="margin:2px 0 0" hidden></p>
         <!-- the note a trade's day credit leaves (direTicketPaye, "Last trade: …"): empty and hidden until there is one -->
         <p class="note" id="jourTicketTxt" style="margin:2px 0 0" hidden></p>
       </div>
@@ -4771,7 +4771,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- 2026-11-19 (Phil): the ONE line next to the skin button. True today: TBlockVaultV2 counts hearts burned and TAM art bought through the
            router, for a wallet with the lock a heart asks for; the 1 USDC skin is not in V2's list (EP.SKINS_JOUE false). The V3 vault that
            counts it is PLANNED for the week of Wednesday 2026-12-02 and not deployed: said "planned", never "live". The price is the span. -->
-      <p class="note phraseJeux" id="jourSkinVault" style="margin:4px 0 0"></p>
+      <p class="note" id="jourSkinVault" style="margin:4px 0 0" hidden></p>
       <!-- 2026-10-24 (revue adverse) : la ligne d etat de CETTE rangee — Week pass, Add to this week's pot, Claim my share, Close the pot
            (avant : #rollsEtat, sous la rangee du Roll, ~1 000 px plus haut) ; puis celle du pot des pass (#jourPassEtat, son bouton est ici) -->
       <p class="note" id="potEtat" style="margin:6px 0 0" hidden></p>
@@ -4912,9 +4912,7 @@ details[open] > summary::before{transform:rotate(90deg)}
          missions reclamees (le contrat, quand il existe). Rien d invente : chaque ligne dit sa source. -->
     <div class="carte" id="earnCarte">
       <span class="jeuKick">Game · Earn</span>
-      <ul class="bcListe" id="earnListe" style="margin:6px 0 0;padding:0;list-style:none">
-        <li class="filL"><p class="note" style="margin:0">Connect a wallet to see what you earned.</p></li>
-      </ul>
+      <ul class="bcListe" id="earnListe" style="margin:6px 0 0;padding:0;list-style:none"></ul>
     </div>
     <!-- game357 (Phil 2026-11-11): the "Game · Swap UNIT" card was removed; UNIT trades from its own profile (Trade). -->
     <!-- HOW IT WORKS : plie, en bas (le texte long vit ici et dans « ? »). -->
@@ -4925,11 +4923,11 @@ details[open] > summary::before{transform:rotate(90deg)}
              aujourd hui sur la page. Pot paye, rolls payes, pass : rien ici tant que leur contrat n est pas signe et branche. -->
         <!-- 2026-11-19 (Phil): four tiles — the holders vault, rolls, skins, Game of Life. The week's pot (TicketPot), missions and duels are
              removed from the app. -->
-        <p class="sous phraseJeux" id="tirSous" style="margin:6px 0 0"></p>
+        <p class="sous" id="tirSous" style="margin:6px 0 0" hidden></p>
         <div class="jeuGrille">
-          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for. <span class="phraseJeux"></span> After a week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders.</p></div>
+          <div class="jeuTuile"><b>01 · THE HOLDERS VAULT</b><p>Play is counted for a wallet with the TBLOCK lock a heart asks for. After a week closes, its players claim from the vault: the rules and your claim are in Wallet → Holders.</p></div>
           <div class="jeuTuile"><b>02 · ROLLS</b><p id="regleRolls">Roll: each roll draws a new random face for you; the block after next draws its face; traits in common, out of 5. With a wallet, a roll is paid in USDC, which buys TBLOCK, and a winning score pays its prize in TBLOCK from the roll pot (read live) — never more than the pot holds, and the pot can be empty. Without a wallet the roll is practice: no prize.</p></div>
-          <div class="jeuTuile"><b>03 · SKINS</b><p>Mint a skin, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max). <span class="phraseJeux"></span></p></div>
+          <div class="jeuTuile"><b>03 · SKINS</b><p>Mint a skin, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max).</p></div>
           <div class="jeuTuile"><b>04 · GAME OF LIFE BLOCK</b><p>Every tokenized stock is a colony of cells living by Conway's Game of Life: buys of its token push the colony out, sells make it dig in. The goal: wear the crown for the longest time in the season. <a class="lienLearn" href="/life-block/">Open the Game of Life Block →</a></p></div>
         </div>
         <p class="note" style="margin:10px 0 0">What each game costs, what it pays back on average, and which pieces still wait for their contract: <a class="lienLearn" href="frais-et-risques.html">Fees &amp; risks →</a></p>
@@ -5396,7 +5394,7 @@ import * as Rg from './rolls-regles.js';
  *   jamais suppose — les fenetres de 256 blocs disent leur duree a ce temps, et le Game se relit assez souvent pour une fenetre de ~51 s */
 import { blocsPour, secondesPour, dureeTexte, texteBlocs, intervalleSondageMs, pasAttenteBlocMs } from './temps-de-bloc.js';
 /* 2026-10-18 : TicketPot LIVE — alimenter le pot du jour (planFund : approve EXACT + fund), le jour UTC du contrat depuis l id du jour */
-import { planFund as planFundPot, planClaim as planClaimPot, planClose as planClosePot, closableByAnyoneAt as fermablePot, claimableUntil as reclamablePot, appelDayPot as appelDayPotTP, lireUintMot as lireUintMotTP, appelClaimed as appelClaimedTP, lireBoolMot as lireBoolTP, montantTexte as montantPotTexte, dayDeJourId as dayDeJourIdPot } from './ticketpot-plan.js';
+import { phrasePotsSemaine, planFund as planFundPot, planClaim as planClaimPot, planClose as planClosePot, closableByAnyoneAt as fermablePot, claimableUntil as reclamablePot, appelDayPot as appelDayPotTP, lireUintMot as lireUintMotTP, appelClaimed as appelClaimedTP, lireBoolMot as lireBoolTP, montantTexte as montantPotTexte, dayDeJourId as dayDeJourIdPot } from './ticketpot-plan.js';
 /* 2026-10-18 : « Let the brain play » — la proposition suivante, pure (brain-jeu.js) ; le wallet signe chaque appel par bcSigner */
 import { prochaineProposition as bjProposition, dernierJourDeSemaine as bjDernierJour } from './brain-jeu.js';
 /* 2026-10-18 : les duels — encodeurs purs et lecteurs (duels-plan-app.js) ; le contrat vient de /api/duels (fiche signee), sinon rien de payant */
@@ -6058,7 +6056,7 @@ async function peindreTirage() {
  *   figure stays null and its line says "not read". Another wallet connected during the reads: nothing is painted for the old one. */
 let jvJeton = 0;
 async function peindreJeuVault() {
-  const sem = $('#jvSemaine'), jeu = $('#jvJeu'), ver = $('#jvVerrou'), barre = $('#jvBarre'), note = $('#jourTicketTxt');
+  const sem = $('#jvSemaine'), jeu = $('#jvJeu'), ver = $('#jvVerrou'), barre = $('#jvBarre'), wrap = $('#jvBarreWrap'), note = $('#jourTicketTxt');
   if (!sem || !jeu || !ver || !barre) return;
   const jeton = ++jvJeton;
   let c = null; try { c = compte; } catch (_) { c = null; }
@@ -6067,8 +6065,9 @@ async function peindreJeuVault() {
   if (jeton !== jvJeton) return;
   let c2 = null; try { c2 = compte; } catch (_) { c2 = null; }
   if ((c2 ? String(c2).toLowerCase() : null) !== moi) return;
-  sem.textContent = l.semaine; jeu.textContent = l.jeu; ver.textContent = l.verrou; ver.hidden = !l.verrou;
-  barre.style.width = l.pct + '%';
+  sem.textContent = l.semaine; jeu.textContent = moi ? l.jeu : 'Connect a wallet to see your play this week and what you earned.';
+  ver.textContent = l.verrou || ''; ver.hidden = !l.verrou;
+  barre.style.width = (l.pct || 0) + '%'; if (wrap) wrap.hidden = !moi;
   jb('jbTicket', l.tuile); jb('jbTicketTxt', l.tuileTxt);
   /* the note a trade's day credit left (direTicketPaye), 3 h at most */
   if (note) { const n = String(noteTicketPaye() || '').trim(); note.textContent = n; note.hidden = !n; }
@@ -7194,13 +7193,14 @@ function peindrePotJour(t, c) {
   peindreFermerPot(tp, c);
   if (!tp) return;
   const v = tp.veille;
+  const sr = semaineReclamableDe(tp);
+  const potsLus = phrasePotsSemaine({ semaine: sem, semaineReclamable: sr, veille: v }, (x) => usdcTexte(x) + ' USDC');
+  if (potsLus === "The week's pot is empty right now.") { p.textContent = potsLus; return; }
   const ligneSem = !sem ? 'This week\'s pot: not read yet (TicketPot ' + tp.contrat.slice(0, 6) + '…' + tp.contrat.slice(-4) + ').'
     : 'This week\'s pot: ' + (sem.ferme ? usdcTexte(sem.potAtClose) + ' USDC frozen, ' + usdcTexte(sem.reste) + ' USDC left to claim' : usdcTexte(sem.reste) + ' USDC')
       + ' — it lives on ' + sem.jourId.slice(1) + ' (the week\'s last UTC day)' + '.';
   /* la veille : seulement s il y reste quelque chose a reclamer (une part deja signee) — jamais un « gagnant du jour » */
   const ligneVeille = v && v.ferme && String(v.reste) !== '0' ? ' Pot of ' + v.jourId.slice(1) + ': ' + usdcTexte(v.reste) + ' USDC left to claim.' : '';
-  /* 2026-10-23 : le pot de la semaine passee, tant que sa grace court (servi : semaineReclamable) — lu, jamais estime */
-  const sr = semaineReclamableDe(tp);
   const ligneSemPassee = !sr || (v && v.jourId === sr.jourId && ligneVeille) ? ''
     : ' Last week\'s pot (' + sr.jourId.slice(1) + '): ' + (sr.ferme ? usdcTexte(sr.reste) + ' USDC left to claim until ' + new Date(reclamablePot(sr.day) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC.' : usdcTexte(sr.reste) + ' USDC, not closed yet.');
   p.textContent = ligneSem + ligneVeille + ligneSemPassee +(sem && sem.enPause ? ' · claims paused' : '') + ' Shares are signed by the verifier wallet; your claim opens here once yours is signed.';
@@ -9411,19 +9411,23 @@ function remplirTableSlotsV3(j, pot) {
   if (!corps) return;
   const cle = 'v3:' + String(pot) + ':' + String(slotsPrixTb.usd);
   if (slotsCfg.table === cle) return;
-  try { const th = document.querySelectorAll('#slotsTable thead th'); ['Points', 'Chance', 'Share of the pot', 'Wins now'].forEach((t, i) => { if (th[i]) th[i].textContent = t; }); } catch (_) { /* hors de la page (banc) */ }
   const { num, den } = Slots.distributionExacte();
-  const chance = (v) => { if (v === 0n) return 'impossible'; const x = Number((v * 10n ** 12n) / den) / 1e12; return x >= 0.001 ? (x * 100).toFixed(2) + '%' : '1 in ' + Math.round(1 / x).toLocaleString('en-US'); };
+  const chance = (v) => { const x = Number((v * 10n ** 12n) / den) / 1e12; return x >= 0.001 ? (x * 100).toFixed(2) + '%' : '1 in ' + Math.round(1 / x).toLocaleString('en-US'); };
+  const tab = SV3.lignesTableSlotsV3(pot, j.shareBps, num);
+  const th = document.querySelectorAll('#slotsTable thead th');
+  const tetes = tab.potVide ? ['Points', 'Chance', 'Share of the pot'] : ['Points', 'Chance', 'Share of the pot', 'Wins now'];
+  try { tetes.forEach((t, i) => { if (th[i]) { th[i].textContent = t; th[i].hidden = false; } }); if (th[3]) th[3].hidden = !!tab.potVide; } catch (_) { /* hors de la page (banc) */ }
   corps.textContent = '';
-  num.forEach((v, k) => {
-    const g = SV3.gainMaintenant(pot, k, j.shareBps);
+  tab.rows.forEach((r) => {
     const tr = document.createElement('tr');
-    for (const t of [String(k), chance(v), SV3.partTexte(j.shareBps[k]), g === null ? 'not read' : SV3.tblockTexte(g) + ' TBLOCK']) { const td = document.createElement('td'); td.textContent = t; tr.append(td); }
+    const cells = tab.potVide ? [String(r.points), chance(num[r.points]), r.part] : [String(r.points), chance(num[r.points]), r.part, r.wins];
+    for (const t of cells) { const td = document.createElement('td'); td.textContent = t; tr.append(td); }
     corps.append(tr);
   });
-  if (note) note.textContent = 'A win is a share of the pot as it is when the spin is settled' + (pot === null ? ' (the pot was not read just now).' : ': "Wins now" is that share of the ' + tbSlots(pot) + ' in the pot now.')
+  if (note) note.textContent = tab.potVide ? 'Pot is empty right now.'
+    : ('A win is a share of the pot as it is when the spin is settled' + (pot === null ? ' (the pot was not read just now).' : ': "Wins now" is that share of the ' + tbSlots(pot) + ' in the pot now.')
     + ' Spins settled before yours, by anyone, take their share first, so the amount moves; a share never asks for more than the pot holds, so a win is always paid.'
-    + ' After you spin, the panel under Spin follows that spin to its result and shows the next step with its button.';
+    + ' After you spin, the panel under Spin follows that spin to its result and shows the next step with its button.');
   slotsCfg.table = cle;
 }
 /* 2026-11-19 (V3, review M-1 / M-1b): wired() (the vault lists the game: fund() is open), lastPaidAt() and the chain clock, read at most every
@@ -9869,7 +9873,7 @@ async function slotsFonds() {
   const j = slotsCfg.j, e = $('#slotsFondsEtat'), dit = (t) => { if (e) e.textContent = t; };
   if (!slotsV3(j) || slotsCfg.enCours) return;
   let c = null; try { c = compte; } catch (_) { c = null; }
-  if (!c) { dit('Connect a wallet first. Nothing was asked.'); return; }
+  if (!c) { dit('Connect a wallet to add TBLOCK to the pot.'); return; }
   const txt = String(($('#slotsFondsMontant') || {}).value || '').trim();
   if (!/^\d{1,12}(\.\d{1,18})?$/.test(txt)) { dit('Type a TBLOCK amount, like 100 or 12.5. Nothing was asked.'); return; }
   const [ent, frac = ''] = txt.split('.'), brut = BigInt(ent) * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18));
@@ -30036,7 +30040,7 @@ const ETAPES = [
 ];
 
 /* the line under the Game strip (Phil 2026-11-19): what counts as play, from the one source */
-for (const je of document.querySelectorAll('#jeuEligible, .phraseJeux')) je.textContent = PHRASE_JEUX;
+const jeuEl = document.getElementById('jeuEligible'); if (jeuEl) jeuEl.textContent = PHRASE_JEUX;
 for (const je of document.querySelectorAll('.jeuUn')) je.textContent = JEU_UN; /* 2026-11-19: the help sheet's play list, one source */
 function peindreLearn() {
   $('#lEtapes').innerHTML = ETAPES.map((s) => '<div class="etape"><div class="etapeIc">'
