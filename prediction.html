@@ -247,7 +247,7 @@ if (!ADDR) {
   $('#live').hidden = false;
   $('#agentsOnly').textContent = COPY.agentsOnly;
   $('#keyNote').textContent = COPY.keyNote;
-  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0, anyVault = false, HAVE = new Set();
+  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0, anyVault = false, HAVE = new Set(), newFlow = false;
   const SYMS = PREDICTION_V1.assets.map((a) => a.sym);
   const eth = (m, p) => window.ethereum.request({ method: m, params: p });
   const call = async (to, d) => eth('eth_call', [{ to, data: d }, 'latest']);
@@ -488,7 +488,8 @@ if (!ADDR) {
     /* no vault yet: a circle 0 is the current one, nothing below it is */
     if (noVault) { for (const li of ol.children) li.removeAttribute('aria-current'); const z = el('li'); z.append(el('b', '0'), el('span', 'Vault')); z.setAttribute('aria-current', 'step'); ol.prepend(z); }
     for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + (noVault ? 'todo' : S4.steps[i].state); }
-    $('#vaultStep').hidden = !owner || !$('#vaultStock').options.length; $('#vaultStep').querySelector('h3').textContent = noVault ? '0. Your agent vault' : '0. Another agent vault (optional)';
+    /* lot 7 (Phil): step 0 shows only in the new-agent flow (+ New agent, or no vault yet), never permanently, and goes once the vault exists */
+    $('#vaultStep').hidden = !owner || !$('#vaultStock').options.length || !(noVault || newFlow); $('#vaultStep').querySelector('h3').textContent = noVault ? '0. Your agent vault' : '0. Another agent vault (optional)';
     $('#keyNote').textContent = noVault ? 'Create your vault in step 0 first.' : COPY.keyNote; $('#importKey').disabled = noVault; $('#vaultDeposit').hidden = !(vault || mine);
     $('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;
     /* 2026-11-24 (Phil: "it says everything is validated, yet I can do nothing"): an admitted key is admitted for its OWNER, not for one stock —
@@ -524,8 +525,10 @@ if (!ADDR) {
     HAVE = have; const vs = $('#vaultStock'); vs.replaceChildren();
     /* lot 7: the vaults this wallet has, for the in-page deposit */
     const vf = $('#vaultFundSel'); vf.replaceChildren();
-    for (const op of [...$('#stock').options]) { const a = String(op.value).toLowerCase(); if (have.has(a)) { const o = el('option', op.textContent); o.value = a; vf.append(o); } }
-    for (const op of [...$('#stock').options]) { const a = String(op.value).toLowerCase(); if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a)) { const o = el('option', op.textContent); o.value = a; vs.append(o); } }
+    const lab = (a) => { const op = [...$('#stock').options].find((o) => String(o.value).toLowerCase() === a), p = POOLS_ACTIONS_AERODROME.get(a); return op ? op.textContent : String((p && p.symbole) || a).replace(/c$/, ''); };
+    for (const a of have) { const o = el('option', lab(a)); o.value = a; vf.append(o); }
+    /* lot 7 (Phil: Autonomous listed more): every stock the factory admits (AGENT_VAULT_STOCKS, the same record the Autonomous page uses), not only the game's markets */
+    for (const a0 of AGENT_VAULT_STOCKS) { const a = String(a0).toLowerCase(); if (POOLS_ACTIONS_AERODROME.has(a) && !have.has(a)) { const o = el('option', lab(a)); o.value = a; vs.append(o); } }
   }
   async function pickVault() {
     stock = $('#stock').value; vault = null;
@@ -579,7 +582,7 @@ if (!ADDR) {
     paintKeys(); await showAgent(); autoTick();
   }
   $('#newKey').onclick = () => { if (!keyGet()) addKeyFlow(); };
-  $('#addKey').onclick = addKeyFlow;
+  $('#addKey').onclick = async () => { newFlow = true; await addKeyFlow(); if (!$('#vaultStep').hidden) $('#vaultStep').scrollIntoView({ block: 'nearest' }); };
   /* 2026-11-24 (Phil: an agent made in Chrome is missing in Brave): a key exported on one browser is pasted here; kept in THIS browser only */
   $('#importKey').onclick = async () => {
     if (!owner) { say('Connect your wallet first.', true); return; }
@@ -668,7 +671,7 @@ if (!ADDR) {
         if (r && r.status !== '0x1') { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } }
         if (!(r && r.status === '0x1')) throw Object.assign(new Error('the vault creation was not confirmed'), { hash: h });
       }
-      HAVE.add(s); fillVaultStocks(HAVE);
+      HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);
       $('#stock').value = s; await pickVault();
       if (!vault) throw new Error('your vault is not read yet: wait a minute, then press again (no second creation is sent)');
       say('Your agent vault is ready. Next: step 1.'); await showAgent();
