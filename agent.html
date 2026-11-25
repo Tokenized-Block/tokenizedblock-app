@@ -41,6 +41,7 @@ h1{font-size:1.35rem;margin:0;line-height:1.2;overflow-wrap:anywhere}
 #prixVar{font-size:13px;color:var(--doux)}
 .sous{color:var(--doux);margin:var(--s1) 0 0;font-size:13px}
 .pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 11px;border-radius:999px;border:1px solid var(--ligne);background:var(--carte);margin-top:var(--s2)}
+.tabOnly{display:block;width:fit-content;margin:8px 0 0;padding:3px 10px;border:1px solid var(--accent);border-radius:999px;font-size:12px;font-weight:600;color:var(--accent)}
 .pill i{width:8px;height:8px;border-radius:50%;background:var(--doux)}
 .pill.on{border-color:rgb(74 222 128 / .5);color:var(--ok)} .pill.on i{background:var(--ok);animation:pouls 1.6s infinite}
 @keyframes pouls{0%{box-shadow:0 0 0 0 rgb(74 222 128 / .55)}70%{box-shadow:0 0 0 9px rgb(74 222 128 / 0)}100%{box-shadow:0 0 0 0 rgb(74 222 128 / 0)}}
@@ -151,6 +152,7 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
       <div class="prixLigne"><b id="prixLive"><span class="squelette" style="width:72px"></span></b><span id="prixVar"></span></div>
       <p class="sous" id="sousTitre">It buys this stock for you, holds it, and sells at your limits. You can stop and withdraw at any time.</p>
       <span class="pill" id="pill"><i></i><span id="pillTxt">Not started</span></span>
+      <p class="tabOnly" id="tabOnly">Runs only while this tab is open</p>
       <div class="adrAgent" id="adrAgent" hidden>
         <small>Agent wallet</small>
         <code id="adrTxt"></code>
@@ -178,6 +180,7 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
   <!-- ── once there is something to stop or to withdraw: the dashboard. Pause / Stop and Withdraw all are ALWAYS in view here. ── -->
   <section class="carte" id="tableau" hidden aria-labelledby="tableauTitre">
     <h2 id="tableauTitre">Your agent</h2>
+    <p><button type="button" id="reglerAgent">Change settings and start again</button></p>
     <!-- mission #8: Pause / Restart / Withdraw all FIRST, in view without scrolling (375 px and desktop) -->
     <div class="actions" id="actions">
       <div id="actionsNav" hidden>

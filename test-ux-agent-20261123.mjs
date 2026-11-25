@@ -134,7 +134,7 @@ function verifier(U, HTML, { muet = false } = {}) {
   /* ── (D) the dashboard ── */
   T('(D) which part shows: the flow until it runs, the dashboard once there is something to stop or withdraw (both when stopped), nothing of either on the picker',
     JSON.stringify(U.vueDe({})) === '{"flow":true,"tableau":false}' && JSON.stringify(U.vueDe({ existe: true, enCours: true })) === '{"flow":false,"tableau":true}'
-    && JSON.stringify(U.vueDe({ existe: true })) === '{"flow":true,"tableau":true}' && JSON.stringify(U.vueDe({ picker: true, existe: true, enCours: true })) === '{"flow":false,"tableau":false}');
+    /* lot 12 (P0-3): an agent that exists shows the dashboard ONLY; the flow comes back on "Change settings and start again" */ && JSON.stringify(U.vueDe({ existe: true })) === '{"flow":false,"tableau":true}' && JSON.stringify(U.vueDe({ existe: true, reglage: true })) === '{"flow":true,"tableau":true}' && JSON.stringify(U.vueDe({ picker: true, existe: true, enCours: true })) === '{"flow":false,"tableau":false}');
   T('(D) ONE status pill: Not started / Running 24/7 / Paused / Stopped / Sold',
     U.statutPill({}).texte === 'Not started' && U.statutPill({ coffre: true, existe: true, enCours: true }).texte === 'Running 24/7' && U.statutPill({ coffre: true, existe: true, statut: 'Paused' }).texte === 'Paused'
     && U.statutPill({ coffre: true, existe: true, statut: 'Stopped' }).texte === 'Stopped' && U.statutPill({ existe: true, vendu: true, enCours: true }).texte === 'Sold'
@@ -253,7 +253,7 @@ verifier(U0, HTML0);
     ['the review uses the amount as the chunk', 'part = Number(BigInt(caps.perTradeUsdc)) / 1e6', 'part = Number(BigInt(deposit)) / 1e6', /\(C\) on a grid/],
     ['the worst case without the one-trade term', 'budget * stop / 100 + part * p.F', 'budget * stop / 100', /\(C\) on a grid/],
     ['step 4 opens with limits refused', "  if (!limitesOk) return 3;\n", '', /\(A\) a step opens/],
-    ['the flow stays over the dashboard', 'return { flow: !enCours, tableau: !!existe };', 'return { flow: true, tableau: !!existe };', /\(D\) which part shows/],
+    ['the flow stays over the dashboard', 'return { flow: !enCours && (!existe || reglage), tableau: !!existe };', 'return { flow: true, tableau: !!existe };', /\(D\) which part shows/],
     ['the sell line from the wrong side', "prix: Number(moyen) * (1 - Number(slPct) / 100)", "prix: Number(moyen) * (1 + Number(slPct) / 100)", /\(D\) the chart/],
     ['a banned word in a visible string', "export const ETAPES = Object.freeze(['Connect',", "const _x = 'the keeper'; export const ETAPES = Object.freeze(['Connect',", /\(E\) no internal word/],
     ['agent-ux.js asks the wallet to send', "method: 'eth_call'", "method: 'eth_sendTransaction'", /\(E\) agent-ux\.js signs nothing/],
@@ -285,6 +285,11 @@ verifier(U0, HTML0);
   }
   console.log('      mutants killed: ' + tues + '/' + total);
 }
+
+{ const ah = lire('agent.html'), ux = lire('agent-ux.js');
+  t('lot 12 (P0-3/P0-4): a "Change settings and start again" button brings the flow back; a visible "Runs only while this tab is open" badge, hidden for a 24/7 vault',
+    ah.includes('<button type="button" id="reglerAgent">Change settings and start again</button>') && ah.includes('<p class="tabOnly" id="tabOnly">Runs only while this tab is open</p>')
+    && ux.includes("if ($('tabOnly')) $('tabOnly').hidden = !!etat.coffre;") && ux.includes("const v = vueDe({ ...etat, reglage: ux.reglage });")); }
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

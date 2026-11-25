@@ -99,6 +99,7 @@ details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
 .steps li.done b{background:var(--acc);color:#03201b;border-color:transparent}
 .step{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}
 .step h3{margin:0;color:var(--fg);font-size:.95rem;text-transform:none;letter-spacing:0}
+.tabOnly{display:inline-block;margin:6px 0 0;padding:3px 10px;border:1px solid var(--acc);border-radius:999px;font-size:.78rem;font-weight:600}
 #vaultStep{border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}#vaultStep h3{margin:0;color:var(--fg);font-size:.95rem}
 .step.done h3::before{content:"\2713  ";color:var(--yes)}
 .step.todo{opacity:.55}.step:not(.current)>.body{display:none}
@@ -139,6 +140,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <p id="agentsOnly" class="note"></p>
     <div class="autoHero" id="autoCard" style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin-top:var(--s3)">
     <h3 style="margin:0;color:var(--fg)">Auto-bet: your agent plays for you</h3>
+    <p class="tabOnly" id="tabOnly">Runs only while this tab is open</p>
     <p class="note">While this page is open it bets 0.10 USDC on each open market it has not bet on yet, one bet a minute at most, until its daily cap is used (5 USDC a day = 50 bets by default; raise it under Advanced), and skips a market whose price sits too close to its line (it would refund everyone). Every agent set to On bets, each with its own style. No style is a proven edge.</p>
     <p class="note" id="styleNote"></p>
     <div class="row"><select id="autoStyle" aria-label="Betting style"><option value="follow">Follow: the price stays on its side</option><option value="fade">Fade: the price crosses back</option><option value="balance">Balance: takes the emptier side (faces another agent)</option></select>
@@ -149,7 +151,6 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <div id="ownerBox" hidden>
       <div id="who" class="note"></div>
       <div id="setupDone" class="note" hidden></div>
-      <p id="vaultDeposit" class="note" hidden><button id="vaultDepositGo" class="mini">Add USDC to my agent</button> · <a href="/agent.html">Deposit into vault for 24/7</a></p>
       <div id="vaultPick"><label for="stock">Your agent vault (by stock)</label>
       <select id="stock"></select>
       <div id="vaultInfo" class="note"></div>
@@ -163,9 +164,8 @@ th.now::after{content:" \00b7  now";font-size:10px}
         <p id="keyNote" class="note"></p>
         <div class="row"><button id="newKey" class="prim">Create an agent key in this browser</button></div></div></section>
       <section class="step" data-step="1"><h3>2. Fund it</h3><div class="body">
-        <label for="fundUsdc">USDC to give the agent key</label><input id="fundUsdc" inputmode="decimal" value="2">
-        <p class="note">You sign twice: 0.00005 ETH for gas (about 30 actions on Base), then the USDC above. Both go from your wallet to the agent key.</p>
-        <div class="row"><button id="fund" class="prim">Fund it (you sign)</button></div></div></section>
+        <p class="note">Give the agent key a little ETH for gas and the USDC it bets with, from your wallet, in the Fund panel.</p>
+        <div class="row"><button id="fund" class="prim">Fund</button></div></div></section>
       <section class="step" data-step="2"><h3>3. Admit with caps</h3><div class="body">
         <div class="row2"><div><label for="perBet">Max per bet (USDC)</label><input id="perBet" inputmode="decimal" value="1"></div>
           <div><label for="perDay">Max per day (USDC)</label><input id="perDay" inputmode="decimal" value="5"></div></div>
@@ -175,13 +175,13 @@ th.now::after{content:" \00b7  now";font-size:10px}
         <p class="note">The agent key signs its own acceptance here, with the ETH you sent it for gas.</p>
         <div class="row"><button id="accept" class="prim">The key accepts (signed here)</button></div></div></section>
       <div class="card" id="agentBox" style="background:var(--card2);margin-top:12px">
-        <h3 style="margin-top:0">Your agent</h3>
+        <h3 style="margin-top:0">This agent</h3>
         <div id="pills"></div>
         <div class="keyline"><span class="note" style="margin:0">Key</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">none yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="addKey" class="mini" disabled>+ New agent</button><button id="importKey" class="mini">Import a key</button></div>
         <p class="note" id="keyCount" style="margin:0"></p>
-        <div class="stats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
+        <div class="stats" id="agentStats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
-        <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button><button id="topUp">Top up</button><button id="withdraw">Withdraw to my wallet</button></div>
+        <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="claim">Claim payouts and refunds</button><button id="topUp">Fund</button><button id="withdraw">Withdraw to my wallet</button></div>
         <div id="topUpBox" hidden style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0">
           <h3 style="margin:0">Fund this agent</h3>
           <p class="note" style="margin-top:0">Bets are paid from this agent key's own USDC (the game takes each stake from the key). Your vault's USDC is never used for bets: it is for 24/7 stock trading.</p>
@@ -495,22 +495,24 @@ if (!ADDR) {
     for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + (noVault ? 'todo' : S4.steps[i].state); }
     /* lot 7 (Phil): step 0 shows only in the new-agent flow (+ New agent, or no vault yet), never permanently, and goes once the vault exists */
     $('#vaultStep').hidden = !owner || !$('#vaultStock').options.length || !(noVault || newFlow); $('#vaultStep').querySelector('h3').textContent = noVault ? '0. Your agent vault' : '0. Another agent vault (optional)';
-    $('#keyNote').textContent = noVault ? 'Create your vault in step 0 first.' : COPY.keyNote; $('#importKey').disabled = noVault; $('#vaultDeposit').hidden = !(vault || mine);
+    $('#keyNote').textContent = noVault ? 'Create your vault in step 0 first.' : COPY.keyNote; $('#importKey').disabled = noVault;
     $('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;
     /* 2026-11-24 (Phil: "it says everything is validated, yet I can do nothing"): an admitted key is admitted for its OWNER, not for one stock —
      *   the vault picker and the 4 ticked steps only confused (GOOGL "no vault" under four ticks). Once admitted: one line says so, the picker and
      *   the steps go, and "Fund it" stays as the way to top the key up (an agent with no USDC cannot bet). */
     $('#vaultPick').hidden = mine || noVault; $('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
     /* 2026-11-24 (Phil: "Fund it stays there although my agents are set"): once admitted every step folds; Top up opens the Fund step on demand */
-    for (const sec of document.querySelectorAll('.step')) { const st = Number(sec.dataset.step); if (mine) sec.hidden = true; else sec.hidden = false; } /* 2026-11-25: after setup, Top up has its own panel (#topUpBox) */
-    $('#topUp').disabled = !mine; $('#topUp').textContent = topUpOpen ? 'Close top up' : 'Top up'; $('#topUpBox').hidden = !(topUpOpen && (mine || !!vault));
+    /* lot 12 (audit P0-1, Phil: "it feels unfinished"): ONE step at a time, the current one; auto-bet and the stats once the key is admitted */
+    for (const sec of document.querySelectorAll('.step')) { const st = Number(sec.dataset.step); sec.hidden = mine || noVault || S4.steps[st].state !== 'current'; }
+    $('#autoCard').hidden = !mine; $('#agentStats').hidden = !mine; /* 2026-11-25: after setup, Top up has its own panel (#topUpBox) */
+    $('#topUp').disabled = !usable; $('#topUp').textContent = topUpOpen ? 'Close' : 'Fund'; $('#topUpBox').hidden = !(topUpOpen && usable);
     if (mine) $('#setupDone').textContent = '✓ Setup done: this key is admitted for your wallet.' + (bal && BigInt(bal.usdc) < 100000n ? ' It holds no USDC to bet: press Top up.' : '');
     /* status box */
     const pills = $('#pills'); pills.replaceChildren();
     const list = bound && !mine ? ['Bound to another owner'] : mine ? agentPills({ admitted: true, stopped: ag.stopped, eth: bal ? bal.eth : null, baseFee: bal ? bal.baseFeePerGas : null, usdc: bal ? bal.usdc : null }) : [k ? 'Not admitted yet' : 'No key yet'];
     for (const p of list) { const s = el('span', null, 'pill ' + (p === 'Ready' ? 'on' : p === 'Paused' ? 'mid' : mine || p.startsWith('Bound') ? 'bad' : '')); s.append(el('i'), el('span', p));
       /* 2026-11-25 lot 7 (Phil: a shortcut on NEEDS USDC): the badge opens the in-page Fund panel */
-      if (p === 'Needs USDC') { s.setAttribute('role', 'button'); s.tabIndex = 0; s.title = 'Add USDC'; s.style.cursor = 'pointer'; s.onclick = () => openTopUp(true); s.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') openTopUp(true); }; }
+      if (p === 'Needs USDC') { s.setAttribute('role', 'button'); s.tabIndex = 0; s.title = 'Fund'; s.style.cursor = 'pointer'; s.onclick = () => openTopUp(true); s.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') openTopUp(true); }; }
       pills.append(s); }
     paintKeys();
     $('#keyShort').textContent = k ? shortAddr(k.address) : 'none yet'; $('#keyShort').title = k ? k.address : '';
@@ -624,26 +626,8 @@ if (!ADDR) {
   $('#recaps').onclick = () => { $('#perBet').value = $('#capBet').value; $('#perDay').value = $('#capDay').value; return admit(true); };
   /* 2026-11-24 (Phil: "I cannot add funds to it, step 2 is blocked"): the owner's wallet funds its own agent key — ETH for gas, then the
    *   USDC to stake; each one a transaction the owner signs; USDC = the deploy record's address, never typed */
-  $('#fund').onclick = async () => {
-    try {
-      const k = keyGet(); if (!k) throw new Error('create an agent key first');
-      const amt = parseUsdc($('#fundUsdc').value); if (amt === null) throw new Error('enter an amount in USDC');
-      const GAS_ETH = 50000000000000n; /* 0.00005 ETH */
-      say('Sign the ETH for gas in your wallet…');
-      const h1 = await eth('eth_sendTransaction', [{ from: owner, to: k.address, value: '0x' + GAS_ETH.toString(16) }]);
-      say('ETH sent, waiting for the chain…', false, h1);
-      const r1 = await receiptWallet(h1); if (!(r1 && r1.status === '0x1')) throw Object.assign(new Error('the ETH send was not confirmed'), { hash: h1 });
-      if (amt > 0n) {
-        const usdc = String(PREDICTION_V1.usdc).toLowerCase();
-        const cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0');
-        say('Sign the USDC in your wallet…');
-        const h2 = await eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }]);
-        say('USDC sent, waiting for the chain…', false, h2);
-        const r2 = await receiptWallet(h2); if (!(r2 && r2.status === '0x1')) throw Object.assign(new Error('the USDC send was not confirmed'), { hash: h2 });
-      }
-      say('Funded. Next: admit the key with its caps.'); await showAgent();
-    } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true, e && e.hash); }
-  };
+  /* lot 12 (audit P0-2): step 2 opens the same Fund panel as the Fund button and the NEEDS USDC badge (one way to add money) */
+  $('#fund').onclick = () => openTopUp(true);
   /* 2026-11-25 (Phil's test: a wallet with no agent vault got stuck at Admit, setAgent requires isFactoryVault): step 0 creates the vault
    *   here with the SAME call as the Autonomous page (agent-vault-page.js creerUneFois: factory.create(stock, the pool table's tick spacing,
    *   the panel's starting caps), value 0, no approval). The factory is the one this contract reads (VAULT_FACTORY) and must equal the app's
@@ -842,7 +826,6 @@ if (!ADDR) {
     if (topUpOpen) { const g = AG && AG.bal ? gasLeft({ eth: AG.bal.eth, baseFee: AG.bal.baseFeePerGas }) : null; $('#topEth').value = g && g.needsGas ? '0.00005' : '0'; }
     await showAgent(); if (topUpOpen) $('#topUpBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   $('#topUp').onclick = () => openTopUp(!topUpOpen);
-  $('#vaultDepositGo').onclick = () => openTopUp(true);
   $('#topUpGo').onclick = async () => {
     const b = $('#topUpGo'), box = $('#topUpState');
     const out = (t, warn, h) => { box.replaceChildren(el('span', t)); box.className = 'note' + (warn ? ' ko' : '');

@@ -68,9 +68,10 @@ export function recapPhrase({ sym, caps, deposit, sellLoss, gain, mode = 'browse
 }
 
 /** which part of the page shows: the flow until it trades, the dashboard once there is something to stop or to withdraw */
-export function vueDe({ picker = false, existe = false, enCours = false }) {
+export function vueDe({ picker = false, existe = false, enCours = false, reglage = false }) {
   if (picker) return { flow: false, tableau: false };
-  return { flow: !enCours, tableau: !!existe };
+  /* lot 12 (audit P0-3): an agent that exists shows its dashboard only; the flow again on "Change settings and start again" */
+  return { flow: !enCours && (!existe || reglage), tableau: !!existe };
 }
 /** the ONE status pill: Not started / Running 24/7 / Running / Paused / Stopped / Sold */
 export function statutPill({ coffre = false, existe = false, enCours = false, statut = null, vendu = false, arretPerte = false }) {
@@ -205,7 +206,8 @@ export function monterUx(deps) {
   }
   function peindre(etat = {}) {
     ux.etat = etat;
-    const v = vueDe(etat);
+    const v = vueDe({ ...etat, reglage: ux.reglage });
+    if ($('tabOnly')) $('tabOnly').hidden = !!etat.coffre;
     if ($('panneau')) $('panneau').hidden = !v.flow;
     if ($('tableau')) $('tableau').hidden = !v.tableau;
     if (etat.compte) void lireSolde(etat.compte);
@@ -216,6 +218,7 @@ export function monterUx(deps) {
   }
 
   /* the moves: Next / Back, the chips, the steppers, Show all */
+  if ($('reglerAgent')) $('reglerAgent').addEventListener('click', () => { ux.reglage = true; peindre(ux.etat || {}); const p = $('panneau'); if (p && typeof p.scrollIntoView === 'function') p.scrollIntoView({ block: 'start' }); });
   for (const b of document.querySelectorAll('#panneau [data-va]')) b.addEventListener('click', () => { peindreFlux(); aller(Number(b.dataset.va)); const h = document.querySelector('#panneau .etape:not([hidden]) h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
     /* mission #8: the new step's card comes into view from its top (its Start / Next then in view; Start also sticks: .barreStart) */
     const p = $('panneau'); if (p && typeof p.scrollIntoView === 'function') p.scrollIntoView({ block: 'start' }); });
