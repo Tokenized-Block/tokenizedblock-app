@@ -557,7 +557,7 @@ t('page: the 4 steps tick from chain reads (key in this browser, balances, offer
   ph.includes('setupSteps({ hasKey: usable, eth: ethW, usdc: usdcW, offered, admitted: mine })') && /read\.offeredAgent\(k\.address, owner\)/.test(ph)
   && /* 2026-11-25: plus "|| noVault" (step 0: no step before a vault exists) */ ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;")
   /* 2026-11-24: once admitted, the picker and the ticks go, "Fund it" stays to top the key up */
-  && ph.includes("$('#vaultPick').hidden = mine || noVault; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
+  && ph.includes("$('#vaultPick').hidden = mine || noVault; $('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
   && ['1. Create the key', '2. Fund it', '3. Admit with caps', '4. The key accepts'].every((s) => ph.includes('<h3>' + s + '</h3>')));
 t('page: the funding step still sends 0.00005 ETH then the chosen USDC to the key, from the owner\'s wallet (USDC from the record)', /const GAS_ETH = 50000000000000n;/.test(ph) && ph.indexOf('GAS_ETH.toString(16)') < ph.indexOf("const usdc = String(PREDICTION_V1.usdc).toLowerCase();") && /'0xa9059cbb' \+ k\.address/.test(ph));
 const adv = ph.slice(ph.indexOf('<details class="adv">'), ph.indexOf('</details>', ph.indexOf('<details class="adv">')));
@@ -668,7 +668,7 @@ t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step
   t('lot 9: one agent = one key = one style: the menu shows each key with its style, the style line names the key and says how to get an opposing agent, import warns it is the same agent',
     ph.includes("shortAddr(j.address) + sty(j)") && ph.includes('<p class="note" id="styleNote"></p>') && ph.includes("'Style of Agent ' + (i + 1) + ' (key ' + shortAddr(a.address) + '). One agent = one key = one style'") && ph.includes('press + New agent (a new key), then give it the other style.')
     && ph.includes('each browser keeps its own style for it: for an opposing agent, use + New agent instead.') && ph.includes('key = Wm.newKeyHex(), l = keysAll();'));
-  t('lot 7: step 0 shows only in the new-agent flow (+ New agent or no vault) and goes once the vault is created', ph.includes("!(noVault || newFlow)") && ph.includes("$('#addKey').onclick = async () => { newFlow = true;") && ph.includes("HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);"));
+  t('lot 7: step 0 shows only in the new-agent flow (+ New agent or no vault) and goes once the vault is created', ph.includes("!(noVault || newFlow)") && ph.includes("$('#otherStock').onclick = async (e) => { e.preventDefault(); newFlow = true;") && ph.includes("HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);"));
   t('lot 7: step 0 lists every factory-admitted stock (AGENT_VAULT_STOCKS), not only the game markets, still without the stocks that have a vault', ph.includes("for (const a0 of AGENT_VAULT_STOCKS) { const a = String(a0).toLowerCase(); if (POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))") && !ph.includes("if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))")); }
 
 /* 2026-11-25 lot 10 (Phil: two browsers, both "show" 0x2bb5…): keys are random and per browser; the page must say which agent is THIS browser's */
@@ -678,6 +678,16 @@ t('lot 10: the leaderboard and Your bets name each agent and say if its key is i
   ph.includes("try { here = new Set((owner ? keysAll() : []).map((j) => String(j.address).toLowerCase()));") && ph.includes("' · your agent in this browser'") && ph.includes("' · your agent, key in another browser'") && ph.includes("'Agent ' + shortAddr(x.agent) + ' · '"));
 t('lot 10: the agent box says how many agents this browser holds for the connected wallet (a second browser holds its own)',
   ph.includes("$('#keyCount').textContent = owner ? (l.length ? l.length + (l.length === 1 ? ' agent' : ' agents') + ' in this browser for ' + shortAddr(owner) + '. Another browser keeps its own keys.' : '') : '';"));
+
+/* 2026-11-25 lot 11 (Phil: "must I make an SPCX vault for a 2nd agent?"): no. setAgent stores the vault per KEY (agents[key].vault), nothing
+ *   maps a vault to one key; simulated on Base: setAgent(new key, the SAME AAPL vault) from its owner passes. */
+{ const fsrc = readFileSync('D:/tmp/forge-prediction-v1/src/PredictionMarketV1.sol', 'utf8'), sa = fsrc.slice(fsrc.indexOf('function setAgent('), fsrc.indexOf('function setAgentStopped('));
+  t('lot 11: the contract binds a vault per key (agents[agent], offeredAgent[agent][owner]); no vault -> one key mapping, so one vault admits many keys',
+    sa.includes('Agent storage a = agents[agent];') && sa.includes('offeredAgent[agent][msg.sender] = Agent(msg.sender, vault, perBet, perDay, false);') && !/mapping\(address => address\)/.test(fsrc));
+  t('lot 11: + New agent reuses an existing vault of this wallet (read from chain, any browser): no step 0, the picker lands on a stock that has one',
+    ph.includes("$('#addKey').onclick = async () => { await addKeyFlow(); const o = !vault && [...$('#stock').options].find((x) => HAVE.has(String(x.value).toLowerCase())); if (o) { $('#stock').value = o.value; await pickVault(); await showAgent(); } };") && !ph.includes('newFlow = true; await addKeyFlow()'));
+  t('lot 11: step 0 only with no vault at all, or on the explicit "Use another stock (create a vault)" link',
+    ph.includes('<a href="#" id="otherStock">Use another stock (create a vault)</a>') && ph.includes("!(noVault || newFlow)") && ph.includes("$('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length;")); }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

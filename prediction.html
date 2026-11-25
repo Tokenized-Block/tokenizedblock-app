@@ -152,7 +152,8 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <p id="vaultDeposit" class="note" hidden><button id="vaultDepositGo" class="mini">Add USDC to my agent</button> · <a href="/agent.html">Deposit into vault for 24/7</a></p>
       <div id="vaultPick"><label for="stock">Your agent vault (by stock)</label>
       <select id="stock"></select>
-      <div id="vaultInfo" class="note"></div></div>
+      <div id="vaultInfo" class="note"></div>
+      <p class="note" style="margin:0"><a href="#" id="otherStock">Use another stock (create a vault)</a></p></div>
       <ol class="steps" id="steps" aria-label="Agent setup"></ol>
       <section id="vaultStep" hidden><h3>0. Your agent vault</h3><div class="body">
         <p class="note">Your agent key needs a vault of yours to be admitted. Pick a stock and create it: you pay only the gas, no funds move. It stays idle until you deposit and start it on the <a href="/agent.html">Autonomous page</a>.</p>
@@ -499,7 +500,7 @@ if (!ADDR) {
     /* 2026-11-24 (Phil: "it says everything is validated, yet I can do nothing"): an admitted key is admitted for its OWNER, not for one stock —
      *   the vault picker and the 4 ticked steps only confused (GOOGL "no vault" under four ticks). Once admitted: one line says so, the picker and
      *   the steps go, and "Fund it" stays as the way to top the key up (an agent with no USDC cannot bet). */
-    $('#vaultPick').hidden = mine || noVault; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
+    $('#vaultPick').hidden = mine || noVault; $('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
     /* 2026-11-24 (Phil: "Fund it stays there although my agents are set"): once admitted every step folds; Top up opens the Fund step on demand */
     for (const sec of document.querySelectorAll('.step')) { const st = Number(sec.dataset.step); if (mine) sec.hidden = true; else sec.hidden = false; } /* 2026-11-25: after setup, Top up has its own panel (#topUpBox) */
     $('#topUp').disabled = !mine; $('#topUp').textContent = topUpOpen ? 'Close top up' : 'Top up'; $('#topUpBox').hidden = !(topUpOpen && (mine || !!vault));
@@ -583,7 +584,10 @@ if (!ADDR) {
     paintKeys(); await showAgent(); autoTick();
   }
   $('#newKey').onclick = () => { if (!keyGet()) addKeyFlow(); };
-  $('#addKey').onclick = async () => { newFlow = true; await addKeyFlow(); if (!$('#vaultStep').hidden) $('#vaultStep').scrollIntoView({ block: 'nearest' }); };
+  /* lot 11 (Phil: "must I make an SPCX vault for a 2nd agent?"): no. The contract keeps the vault per KEY, so one vault admits any number of keys:
+   *   a new agent uses a vault this wallet already has (read from chain, so in any browser); step 0 only with no vault, or on "Use another stock" */
+  $('#addKey').onclick = async () => { await addKeyFlow(); const o = !vault && [...$('#stock').options].find((x) => HAVE.has(String(x.value).toLowerCase())); if (o) { $('#stock').value = o.value; await pickVault(); await showAgent(); } };
+  $('#otherStock').onclick = async (e) => { e.preventDefault(); newFlow = true; await showAgent(); if (!$('#vaultStep').hidden) $('#vaultStep').scrollIntoView({ block: 'nearest' }); };
   /* 2026-11-24 (Phil: an agent made in Chrome is missing in Brave): a key exported on one browser is pasted here; kept in THIS browser only */
   $('#importKey').onclick = async () => {
     if (!owner) { say('Connect your wallet first.', true); return; }
