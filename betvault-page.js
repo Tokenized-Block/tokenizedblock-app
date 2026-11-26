@@ -109,7 +109,7 @@ async function main() {
     const rows = $('#bvRows'); rows.textContent = '';
     for (const [k, v] of view.rows) { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = k; a.className = 'note'; const b = document.createElement('td'); b.textContent = v; b.style.textAlign = 'right'; tr.append(a, b); rows.append(tr); }
     const nx = $('#bvNext'); nx.textContent = view.next; nx.hidden = !view.next;
-    $('#bvStyle').value = String(cur.style || 1);
+    if (document.activeElement !== $('#bvStyle')) $('#bvStyle').value = String(cur.style || 1); /* never under the owner's hand while the 30 s refresh runs */
     if (!$('#bvLimitsBox').open) { $('#bvNewPerBet').value = fmtUsdc(cur.perBet); $('#bvNewPerDay').value = fmtUsdc(cur.perDay); }
     $('#bvPause').textContent = view.pauseLabel; $('#bvPause').className = cur.paused ? 'prim' : '';
     $('#bvPauseNote').textContent = view.pauseNote;
@@ -118,10 +118,13 @@ async function main() {
     $('#bvGameRestart').hidden = !view.gameRestart;
     const link = $('#bvLink'); link.href = 'https://basescan.org/address/' + vault; link.hidden = false;
     fetch('/api/prediction/markets', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((m) => {
-      if (!m || vault !== st.vault) return;
+      if (vault !== st.vault) return;
+      /* an answer without a bets list (the server still reading) is NOT "no bets": say so instead of "none yet" */
+      if (!m || !Array.isArray(m.bets)) { $('#bvBets').textContent = 'Bets: not readable right now, retrying.'; return; }
       const vb = bvVaultBets(m.bets, vault);
-      $('#bvBets').textContent = vb.count ? 'Bets so far: ' + vb.count + ' · last: ' + vb.last.slice(0, 3).map((x) => 'market ' + x.id + ' ' + (Number(x.side) === 0 ? 'YES' : 'NO') + ' ' + x.amount + ' USDC').join(', ') : 'Bets so far: none yet.';
-    }).catch(() => {});
+      const at = new Date().toISOString().slice(11, 16) + ' UTC';
+      $('#bvBets').textContent = (vb.count ? 'Bets so far: ' + vb.count + ' · last: ' + vb.last.slice(0, 3).map((x) => 'market ' + x.id + ' ' + (Number(x.side) === 0 ? 'YES' : 'NO') + ' ' + x.amount + ' USDC').join(', ') : 'Bets so far: none yet.') + ' · updated ' + at;
+    }).catch(() => { $('#bvBets').textContent = 'Bets: not readable right now, retrying.'; });
   }
 
   async function connect(accs) {
@@ -191,6 +194,12 @@ async function main() {
   });
   $('#bvGameRestart').onclick = act(async () => { await send(MARKET, data.setAgentStopped(vault, false), 'Restart in the game'); return { stopped: false }; });
   $('#bvCapNote').textContent = 'At most ' + fmtUsdc(HARD_DAY_CAP) + ' USDC a day, written in the vault contract.';
+  /* the card follows the chain by itself (2026-11-26: an open tab showed the vault as it was hours ago): every 30 s, only while the tab is
+   *   visible, no signature is pending and the limits form is not being edited. Read-only: never a signature. */
+  setInterval(() => {
+    if (!vault || busy || document.visibilityState !== 'visible' || $('#bvLimitsBox').open) return;
+    refresh(null).catch(() => {});
+  }, 30000);
   /* a reload keeps the dashboard: an already connected wallet answers eth_accounts without a popup */
   const known = await eth('eth_accounts', []).catch(() => []);
   if (Array.isArray(known) && known.length) act(async () => { await connect(known); })();

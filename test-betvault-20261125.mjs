@@ -276,5 +276,10 @@ const J3 = lire('betvault-page.js'), H3 = lire('prediction.html');
 t('page: Change limits sends setCaps(perBet, perDay, cur.style) and setAgent(vault, cur.agentVault, ...), expects the new caps', /bvLimitsPlan\(/.test(J3) && /bvData\.setCaps\(perBet, perDay, cur\.style\)/.test(J3) && /data\.setAgent\(vault, cur\.agentVault, perBet, perDay\)/.test(J3) && /return \{ perBet, perDay \}/.test(J3));
 t('card: a "Change limits" section next to Change the style', /<details[^>]*id="bvLimitsBox"><summary>Change limits<\/summary>/.test(H3) && /id="bvNewPerBet"/.test(H3) && /id="bvNewPerDay"/.test(H3) && /id="bvSetLimits"/.test(H3));
 
+const J4 = lire('betvault-page.js');
+t('card (I): refreshes itself every 30 s, only visible, idle, limits form closed, read-only', /setInterval\(\(\) => \{\s*if \(!vault \|\| busy \|\| document\.visibilityState !== 'visible' \|\| \$\('#bvLimitsBox'\)\.open\) return;\s*refresh\(null\)/.test(J4) && /30000\)/.test(J4));
+t('card (I): a feed without a bets list is never shown as "none yet"', /!Array\.isArray\(m\.bets\)/.test(J4) && /not readable right now/.test(J4));
+t('card (I): the style select is not overwritten while focused', /document\.activeElement !== \$\('#bvStyle'\)/.test(J4));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
