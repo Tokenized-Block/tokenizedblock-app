@@ -284,7 +284,7 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
 {
   /* lot 22 (Phil 2026-11-26): the keeper prefers a market whose OTHER side already has stake (a matched bet is not refunded). ORDER ONLY. */
   const low = (x) => String(x).toLowerCase();
-  const run = async (pots, kinds = {}) => {
+  const run = async (pots, kinds = {}, ends = {}) => {
     const st = { sent: [], placed: [] };
     const idOf = (d) => Number(BigInt('0x' + d.slice(10, 74)));
     const rpc = async (m, p) => {
@@ -321,7 +321,7 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
       if (m === 'eth_getTransactionReceipt') return null;
       throw new Error('unexpected ' + m);
     };
-    const markets = Object.keys(pots).map((id, i) => ({ id: Number(id), asset: 0, kind: kinds[id] || 0, mode: 0, state: 1, obsEnd: END + i, cap: 5000000n, strike: 10000000000n, pot: pots[id] }));
+    const markets = Object.keys(pots).map((id, i) => ({ id: Number(id), asset: 0, kind: kinds[id] || 0, mode: 0, state: 1, obsEnd: ends[id] ?? END + i, cap: 5000000n, strike: 10000000000n, pot: pots[id] }));
     const kp = K.creerKeeperBetVault({ ...base, rpc, lireMarches: async () => markets, lireParis: async () => [] });
     const r = await kp.tour();
     return { r, st, e: kp.etat() };
@@ -340,6 +340,11 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
   t('keeper (lot 26): only unmatched Daily / Weekly markets -> NO bet at all', D1.r.fait === false && D1.st.sent.length === 0 && D1.st.placed.length === 0, D1.r);
   const D2 = await run({ 3: [0n, 0n], 4: [0n, 1000000n] }, { 3: 0, 4: 1 });
   t('keeper (lot 28): when nothing is bet the round says why, in words (message only)', typeof D1.r.pourquoi === 'string' && /^nothing to bet \(\d+ Daily\/Weekly with no opponent yet\)$/.test(D1.r.pourquoi) && D1.st.sent.length === 0, D1.r);
+/* lot 30 (Phil t1034u, game owner key lost): no bet on a market that settles on a known US market closure (the game would refund it) */
+  const THX = 1795726800 /* 2026-11-26 21:00 UTC */, FRI = 1795813200 /* 2026-11-27 21:00 UTC, an ordinary day */;
+  const H1 = await run({ 3: [0n, 1000000n] }, { 3: 1 }, { 3: THX }), H2 = await run({ 3: [0n, 1000000n] }, { 3: 1 }, { 3: FRI });
+  t('keeper (lot 30): a MATCHED Daily that ends on Thanksgiving is NOT bet, and the round says so', H1.r.fait === false && H1.st.sent.length === 0 && /US market holiday/.test(H1.r.pourquoi), H1.r);
+  t('keeper (lot 30): the same matched Daily ending the next ordinary day IS bet (the skip is the holiday only)', H2.r.fait === true && H2.st.sent.length === 1, H2.r);
 t('keeper (lot 26): a MATCHED Daily is bet (market 4, YES, within perBet 0.50, counted matched)', D2.r.fait === true && D2.st.sent.length === 1 && Number(BigInt('0x' + D2.st.placed[0].slice(10, 74))) === 4 && BigInt('0x' + D2.st.placed[0].slice(10 + 128, 10 + 192)) <= 500000n && D2.e.compteurs.parisApparies === 1, D2.e.compteurs);
   const D3 = await run({ 3: [0n, 0n], 4: [0n, 0n] }, { 3: 2, 4: 0 });
   t('keeper (lot 26): an unmatched Weekly is skipped but the unmatched HOURLY fallback is kept (market 4)', D3.r.fait === true && D3.st.sent.length === 1 && Number(BigInt('0x' + D3.st.placed[0].slice(10, 74))) === 4 && D3.e.compteurs.parisApparies === 0);

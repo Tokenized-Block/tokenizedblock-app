@@ -76,6 +76,17 @@ export const FERIES_NYSE = [['2026-11-26', 'Thanksgiving'], ['2026-12-25', 'Chri
 const jourDeIso = (iso) => fl(Date.parse(iso + 'T00:00:00Z') / 86400000);
 export function ferieDuJour(ts) { const d = localDay(ts), f = FERIES_NYSE.find(([iso]) => jourDeIso(iso) === d); return f ? f[1] : null; }
 export function feriesProches(ts, horizon = 45) { const d0 = localDay(ts); return FERIES_NYSE.map(([iso, nom]) => ({ iso, nom, day: jourDeIso(iso) })).filter((f) => f.day >= d0 && f.day <= d0 + horizon); }
+/* 2026-11-26 (Phil t1034u: the owner key is lost, nobody can flag a holiday any more): a market whose price the game cannot read is REFUNDED by the contract
+ *   (STALE_ORACLE / EXPIRED: stakes go back, no fee), so money is never lost, but it sits locked until then. The server therefore never OPENS and never BETS (the
+ *   24/7 agents) on a market that settles on a known NYSE closure: a Daily / Weekly whose end falls on that day, an Hourly whose window touches that day's session. */
+export function feriePourMarche(kind, obsEnd) {
+  const e = Number(obsEnd), k = Number(kind);
+  if (!Number.isFinite(e) || e <= 0) return null;
+  const nom = (d) => { const f = FERIES_NYSE.find(([iso]) => jourDeIso(iso) === d); return f ? f[1] : null; };
+  const sess = (ts) => { const l = toLocal(ts), d = fl(l / DAY), s = l % DAY; return !isWeekend(d) && s >= OPEN_SEC && s < CLOSE_SEC ? nom(d) : null; };
+  return k === 0 ? (sess(e - TWAP_WINDOW) || sess(e - 1)) : nom(localDay(e));
+}
+export const marcheSurFerie = (kind, obsEnd) => feriePourMarche(kind, obsEnd) !== null;
 /** drapeau(day) = true / false / null (not read). Says only what the chain does not know yet; null when there is nothing to say. */
 export function texteFeries(ts, proches, drapeau, notice = HOLIDAY_NOTICE) {
   const d0 = localDay(ts), out = [];
@@ -333,7 +344,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       else hor = null;
     }
     st.ouvreur.horaires = hor === null ? 'every stock (activity not read)' : hor.length ? 'assets ' + hor.join(', ') : 'none this round (activity still being read)';
-    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor });
+    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor }).filter((p) => !marcheSurFerie(p.kind, p.obsEnd)); /* never open a market the game cannot price */
     st.ouvreur.prochain = plan.length ? plan.length + ' market(s) to open, first ' + cleOuverture(plan[0].assetId, plan[0].kind, plan[0].obsEnd) : 'every scheduled market is open';
     let essais = 0;
     for (const o of plan) {

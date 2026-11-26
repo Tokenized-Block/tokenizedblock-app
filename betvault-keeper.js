@@ -9,7 +9,7 @@
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, read, decodeMarket, decodeAgent, MIN_STAKE } from './prediction.js';
-import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
+import { BORNES_DEFAUT, budgetOk, marcheSurFerie } from './prediction-keeper.js';
 import { BV_SEL, BV_TOPIC, bvData, bvRead, factoryFromEnv, decodeWord, decodeAddress, decodePrice, decodeVaultCreated, planBet } from './betvault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -154,6 +154,8 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     const raisons = new Map(); /* 2026-11-26 (Phil t1032u): why nothing was bet, in words, for the card (message only) */
     const noter = (r) => raisons.set(r, (raisons.get(r) || 0) + 1);
     for (const m0 of ouverts) {
+      /* 2026-11-26 (Phil t1034u): no bet on a market that settles on a US market closure the game does not know: it would be refunded, locked for nothing */
+      if (marcheSurFerie(m0.kind, m0.obsEnd)) { noter('US market holiday'); continue; }
       for (const [v, owner] of vaults) {
         if (st.envoyes.has('bet:' + m0.id + ':' + v) || st.quarantaine.get(v) === st.jour.jour) continue;
         if (!etats.has(v)) { try { etats.set(v, await lireVault(v, owner, ts)); } catch (_) { st.compteurs.lecturesRatees += 1; etats.set(v, null); } }

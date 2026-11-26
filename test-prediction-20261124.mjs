@@ -785,7 +785,7 @@ t('lot 15 page: matched line + new-match title/banner (seen once visible), the b
     && pv.filter((o) => o.kind === 1).length === D.assets.length && pv.filter((o) => o.kind === 2).length === D.assets.length && pAll.filter((o) => o.kind === 0).length === D.assets.length); }
 t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStale (Chainlink read now, -30 min, -60 min, cached 5 min); the server keeper gets the featured hourly list',
   ph.includes('matchFirst(') && ph.includes('likelyStale(') && ph.includes('read.chainlinkAt(') && ph.includes("'Chainlink price was late in the last hour: hourly skipped'")
-  && lire('prediction-keeper.js').includes('const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor });'));
+  && lire('prediction-keeper.js').includes('const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor })'));
 
 /* 2026-11-25 lot 17 (Phil t1008u: "why only GOOGL, AMZN, SNDK?"): the hourly stocks come from the last 24 h on chain, not a fixed list */
 { const act = D.assets.map((a, i) => ({ id: i, feed: a.feed, capOff: BigInt(a.capOff), capSession: BigInt(a.capSession), capLong: BigInt(a.capLong) }));
@@ -823,7 +823,19 @@ t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStal
   t('lot 29: the list is ascending, every date is a weekday, no apostrophe (it sits in a text a page and /sante print)', K.FERIES_NYSE.every(([iso, nom], i, a) => { const w = new Date(iso + 'T00:00:00Z').getUTCDay(); return w >= 1 && w <= 5 && !nom.includes("'") && (i === 0 || a[i - 1][0] < iso); }));
   const kp = lire('prediction-keeper.js'), blocCours = kp.slice(kp.indexOf('advisory only (see FERIES_NYSE)'), kp.indexOf('let hor = Array.isArray(horaires)'));
   t('lot 29: the keeper only READS holiday(day) for it (no send, no plan change), a failed read is swallowed', /read\.holiday\(f\.day\)/.test(blocCours) && !/envoyer|envoi\(|planOuvertures|sendRaw/.test(blocCours) && /catch \(_\) \{ st\.ouvreur\.feries = null; \}/.test(blocCours));
-  t('lot 29: the markets route adds usHoliday from the table; the page says it in words and sends nothing', /usHoliday: ferieDuJour\(/.test(srv) && /import \{ creerKeeperPrediction, ferieDuJour \}/.test(srv) && ph.includes('if (r.usHoliday) st.append(el(') && ph.includes('Today is a US market holiday'));
+  t('lot 29: the markets route adds usHoliday from the table; the page says it in words and sends nothing', /usHoliday: ferieDuJour\(/.test(srv) && /import \{ creerKeeperPrediction, ferieDuJour, feriePourMarche \}/.test(srv) && ph.includes('if (r.usHoliday) st.append(el(') && ph.includes('Today is a US market holiday'));
+}
+
+/* lot 30 (Phil t1034u): the game owner key is lost, nobody can flag a holiday: the server never opens / bets a market the game cannot price */
+{
+  const U = (iso, h) => Date.parse(iso + 'T00:00:00Z') / 1000 + h * 3600, F = K.feriePourMarche;
+  t('lot 30: Daily / Weekly ending ON a closure -> its name (Thanksgiving, Christmas, New Year); the next ordinary day -> null', F(1, U('2026-11-26', 21)) === 'Thanksgiving' && F(2, U('2026-12-25', 21)) === 'Christmas Day' && F(1, U('2027-01-01', 21)) === 'New Year Day' && F(1, U('2026-11-27', 21)) === null && F(2, U('2026-12-24', 21)) === null);
+  t('lot 30: Hourly: a window touching the closure day session (09:30-16:00 New York) -> name; off-session windows (13:00-14:00 UTC, 21:00-22:00 UTC) -> null', F(0, U('2026-11-26', 20)) === 'Thanksgiving' && F(0, U('2026-11-26', 15)) === 'Thanksgiving' && F(0, U('2026-11-26', 14)) === null && F(0, U('2026-11-26', 22)) === null && F(0, U('2026-11-27', 16)) === null);
+  t('lot 30: a weekend day is never a closure, bad input is null', F(0, U('2026-11-28', 16)) === null && F(1, 0) === null && F(1, 'x') === null && K.marcheSurFerie(1, U('2026-11-26', 21)) === true);
+  const kp = lire('prediction-keeper.js'), bk = lire('betvault-keeper.js'), ph2 = lire('prediction.html'), sv = lire('serveur-web.js');
+  t('lot 30: the opener drops those markets from its plan (a filter before any send)', /planOuvertures\(\{ nowS: ts, actifs, ferie, existants, horaires: hor \}\)\.filter\(\(p\) => !marcheSurFerie\(p\.kind, p\.obsEnd\)\)/.test(kp));
+  t('lot 30: the 24/7 keeper skips them before reading any vault (a skip only: no new send)', /if \(marcheSurFerie\(m0\.kind, m0\.obsEnd\)\) \{ noter\('US market holiday'\); continue; \}/.test(bk));
+  t('lot 30: the markets route marks them (betting off, holiday name) and the page turns betting off and says why', /feriePourMarche\(m\.kindIdx, m\.obsEnd\)/.test(sv) && /betting: false, holiday: h/.test(sv) && ph2.includes('r.holiday ? { ...tl0, betting: false') && ph2.includes('this market is refunded to everyone'));
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

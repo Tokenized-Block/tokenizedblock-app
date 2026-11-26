@@ -234,7 +234,7 @@ import { creerStoreStrategie } from './agent-vault-strategie.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { createReader as creerLecteurPrediction, relayRefusal as refusRelaisPrediction } from './prediction.js';
-import { creerKeeperPrediction, ferieDuJour } from './prediction-keeper.js';
+import { creerKeeperPrediction, ferieDuJour, feriePourMarche } from './prediction-keeper.js';
 /* 2026-11-25 (Phil: "oui, plafond de 100 usdc par jour"): the 24/7 BetVault keeper (D:\tmp\forge-betvault, NOT DEPLOYED). Env-gated: without
  *   BETVAULT_FACTORY nothing below is created (no keeper, no route). */
 import { creerKeeperBetVault } from './betvault-keeper.js';
@@ -8864,7 +8864,7 @@ function traiterRequete(req, res) {
     if (req.method !== (relay ? 'POST' : 'GET')) { send(405, { ok: false, why: (relay ? 'POST' : 'GET') + ' only' }); return; }
     if (!budgetMouche(req, relay ? 'relay' : 'account')) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute' }); return; }
     if (!relay) {
-      lecteurPrediction.read().then((r) => send(200, r && typeof r === 'object' ? { ...r, usHoliday: ferieDuJour(Math.floor(Date.now() / 1000)) } : r)).catch((e) => send(200, { ok: false, deployed: !!PREDICTION_ADR, why: 'the chain was not read: ' + String((e && e.message) || e).slice(0, 120) }));
+      lecteurPrediction.read().then((r) => send(200, r && typeof r === 'object' ? { ...r, usHoliday: ferieDuJour(Math.floor(Date.now() / 1000)), ...(Array.isArray(r.open) ? { open: r.open.map((m) => { const h = feriePourMarche(m.kindIdx, m.obsEnd); return h ? { ...m, betting: false, holiday: h } : m; }) } : {}) } : r)).catch((e) => send(200, { ok: false, deployed: !!PREDICTION_ADR, why: 'the chain was not read: ' + String((e && e.message) || e).slice(0, 120) }));
       return;
     }
     if (!PREDICTION_ADR) { send(403, { ok: false, why: 'the prediction game is not deployed' }); return; }

@@ -362,7 +362,9 @@ if (!ADDR) {
     d.append(box);
     const due = el('button', '', 'mini'); due.hidden = true; d.append(due);
     c.paint = () => {
-      const r = c.row, nowS = nowChain(), tl = timeLine(nowS, r.obsEnd, at);
+      const r = c.row, nowS = nowChain(), tl0 = timeLine(nowS, r.obsEnd, at);
+      /* 2026-11-26: a market that settles on a US market holiday has no price: the contract refunds everyone, so betting is off here */
+      const tl = r.holiday ? { ...tl0, betting: false, text: 'US market holiday (' + String(r.holiday).slice(0, 40) + '): no stock price, so this market is refunded to everyone' } : tl0;
       q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
       d.title = question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
       const p = PRICE.get(r.stock), k = Number(BigInt(r.raw.strike)) / 1e8;
