@@ -58,7 +58,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
   const vaults = new Map(); /* vault -> owner (only vaults created with THIS keeper; keeper() is re-read before each bet) */
   const st = { etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null,
     envoyes: new Set(), quarantaine: new Map(), jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [],
-    compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0, paris: 0, claims: 0 } };
+    compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0, paris: 0, claims: 0, parisApparies: 0 } };
   let minuteur = null, enCours = false;
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[betvault-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
@@ -150,7 +150,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
   async function parier(ts, base, marches) {
     const ouverts = marches.filter((m) => m && m.state === 1).sort((x, y) => Number(x.obsEnd) - Number(y.obsEnd) || Number(x.id) - Number(y.id));
     const etats = new Map();
-    let essais = 0;
+    let essais = 0, repli = null;
     for (const m0 of ouverts) {
       for (const [v, owner] of vaults) {
         if (st.envoyes.has('bet:' + m0.id + ':' + v) || st.quarantaine.get(v) === st.jour.jour) continue;
@@ -168,14 +168,24 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
         } catch (_) { st.compteurs.lecturesRatees += 1; continue; }
         const plan = planBet({ vault: vs, me: moi, market: m, nowS: ts, priceE8: price, stake, ownerSide: os });
         if (plan.skip) continue;
-        if (essais++ >= simulationsParTour) return { fait: false, pourquoi: 'simulation budget of this round used' };
-        const prevu = { kind: 'bet', vault: v, id: m.id, side: plan.side, amount: plan.amount };
-        const r = await envoyerUn({ to: v, data: bvData.placeBet(m.id, plan.side, plan.amount), quoi: 'bet market ' + m.id + ' ' + (plan.side === 0 ? 'YES' : 'NO') + ' ' + plan.amount + ' from vault ' + v,
-          cleEnvoi: 'bet:' + m.id + ':' + v, base, prevu });
-        if (r) return r;
+        const cand = { v, m, plan, prevu: { kind: 'bet', vault: v, id: m.id, side: plan.side, amount: plan.amount } };
+        /* 2026-11-26 (Phil: "prends le lead des choix pour ameliorer"): a bet is MATCHED when the other side of that market already has stake;
+         *   an unmatched one is refunded when nobody comes. ORDER ONLY: the side and the amount are still planBet's (the owner's style and caps),
+         *   the first matched candidate goes first, the first unmatched one is sent only when no matched one is left (the current behaviour). */
+        if (BigInt(m.pot[1 - plan.side]) > 0n) { const r = await miser(cand, base, true); if (r === 'budget') return { fait: false, pourquoi: 'simulation budget of this round used' }; if (r) return r; }
+        else if (!repli) repli = cand;
       }
     }
+    if (repli) { const r = await miser(repli, base, false); if (r === 'budget') return { fait: false, pourquoi: 'simulation budget of this round used' }; if (r) return r; }
     return { fait: false, pourquoi: 'nothing to bet' };
+
+    async function miser({ v, m, plan, prevu }, base2, apparie) {
+      if (essais++ >= simulationsParTour) return 'budget';
+      const r = await envoyerUn({ to: v, data: bvData.placeBet(m.id, plan.side, plan.amount), quoi: 'bet market ' + m.id + ' ' + (plan.side === 0 ? 'YES' : 'NO') + ' ' + plan.amount + ' from vault ' + v,
+        cleEnvoi: 'bet:' + m.id + ':' + v, base: base2, prevu });
+      if (r && r.fait && apparie) st.compteurs.parisApparies += 1;
+      return r;
+    }
   }
 
   async function tour() {

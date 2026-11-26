@@ -281,5 +281,77 @@ t('card (I): refreshes itself every 30 s, only visible, idle, limits form closed
 t('card (I): a feed without a bets list is never shown as "none yet"', /!Array\.isArray\(m\.bets\)/.test(J4) && /not readable right now/.test(J4));
 t('card (I): the style select is not overwritten while focused', /document\.activeElement !== \$\('#bvStyle'\)/.test(J4));
 
+{
+  /* lot 22 (Phil 2026-11-26): the keeper prefers a market whose OTHER side already has stake (a matched bet is not refunded). ORDER ONLY. */
+  const low = (x) => String(x).toLowerCase();
+  const run = async (pots) => {
+    const st = { sent: [], placed: [] };
+    const idOf = (d) => Number(BigInt('0x' + d.slice(10, 74)));
+    const rpc = async (m, p) => {
+      if (m === 'eth_chainId') return '0x2105';
+      if (m === 'eth_getBlockByNumber') return { timestamp: '0x' + NOW.toString(16), baseFeePerGas: '0x3b9aca0', number: '0x' + (200).toString(16) };
+      if (m === 'eth_getLogs') return low(p[0].address) === F && p[0].topics[0] === B.BV_TOPIC.VaultCreated
+        ? [{ topics: [B.BV_TOPIC.VaultCreated, '0x' + aw(O), '0x' + aw(V)], data: '0x' + aw(KADR) + w(5000000) + w(20000000) + w(1), blockNumber: '0x96' }] : [];
+      if (m === 'eth_call') {
+        const { to, data: d } = p[0];
+        if (low(to) === V) {
+          if (d === B.bvRead.keeper()) return '0x' + aw(KADR);
+          if (d === B.bvRead.paused()) return '0x' + w(0);
+          if (d === B.bvRead.style()) return '0x' + w(1);
+          if (d === B.bvRead.perBet()) return '0x' + w(500000);
+          if (d === B.bvRead.perDay()) return '0x' + w(20000000);
+          if (d === B.bvRead.leftToday()) return '0x' + w(20000000);
+          if (d.startsWith(B.BV_SEL.placeBet)) return '0x';
+        }
+        if (low(to) === MK) {
+          if (d.startsWith(G.SEL.market)) { const pt = pots[idOf(d)]; return '0x' + [0, 0, 0, 1, 0, 1, END, 5000000, 10000000000, 0, 0, pt[0], pt[1], 0, 0].map(w).join(''); }
+          if (d.startsWith(G.SEL.agents)) return '0x' + aw(O) + aw(F) + w(5000000) + w(20000000) + w(0);
+          if (d.startsWith(G.SEL.spentOnDay)) return '0x' + w(0);
+          if (d.startsWith(G.SEL.stakeOf)) return '0x' + w(0) + w(0);
+          if (d.startsWith(G.SEL.ownerSideOf)) return '0x' + w(0) + w(0);
+          if (d.startsWith(B.BV_SEL.poolPriceAt) || d.startsWith(B.BV_SEL.twoFamilyAt)) return '0x' + w(1) + w(10100000000n) + w(0);
+          if (d.startsWith(G.SEL.payoutOf)) return '0x' + w(0);
+        }
+        throw new Error('unexpected call ' + to + ' ' + d.slice(0, 10));
+      }
+      if (m === 'eth_estimateGas') { if (p[0].data.startsWith(B.BV_SEL.placeBet)) st.placed.push(p[0].data); return '0x30d40'; }
+      if (m === 'eth_maxPriorityFeePerGas') return '0x1';
+      if (m === 'eth_getTransactionCount') return '0x5';
+      if (m === 'eth_sendRawTransaction') { st.sent.push(p[0]); return '0x' + 'e'.repeat(64); }
+      if (m === 'eth_getTransactionReceipt') return null;
+      throw new Error('unexpected ' + m);
+    };
+    const markets = Object.keys(pots).map((id, i) => ({ id: Number(id), asset: 0, kind: 0, mode: 0, state: 1, obsEnd: END + i, cap: 5000000n, strike: 10000000000n, pot: pots[id] }));
+    const kp = K.creerKeeperBetVault({ ...base, rpc, lireMarches: async () => markets, lireParis: async () => [] });
+    const r = await kp.tour();
+    return { r, st, e: kp.etat() };
+  };
+  /* price above strike + Follow = YES (side 0): a bet is matched when the NO pot (index 1) is > 0 */
+  const A = await run({ 3: [0n, 0n], 4: [0n, 1000000n], 5: [0n, 0n] });
+  const idA = Number(BigInt('0x' + (A.st.placed[0] || '0x' + '0'.repeat(72)).slice(10, 74))), amtA = BigInt('0x' + (A.st.placed[0] || '').slice(10 + 128, 10 + 192) || '0');
+  t('keeper (lot 22): market 3 is the soonest, but market 4 (NO already staked) is matched: the bet goes to 4, once', A.r.fait === true && A.st.sent.length === 1 && A.st.placed.length === 1 && idA === 4, { idA });
+  t('keeper (lot 22): the amount stays within the vault perBet (0.50), the side is the style\'s (YES)', amtA > 0n && amtA <= 500000n && BigInt('0x' + A.st.placed[0].slice(10 + 64, 10 + 128)) === 0n, { amtA: String(amtA) });
+  t('keeper (lot 22): one matched bet is counted, as a number', A.e.compteurs.parisApparies === 1 && A.e.compteurs.paris === 1);
+  const Bn = await run({ 3: [0n, 0n], 4: [0n, 0n] });
+  const idB = Number(BigInt('0x' + (Bn.st.placed[0] || '0x' + '0'.repeat(72)).slice(10, 74)));
+  t('keeper (lot 22): no matched market -> the current behaviour: the soonest one (3), as Follow', Bn.r.fait === true && Bn.st.sent.length === 1 && idB === 3 && Bn.e.compteurs.parisApparies === 0, { idB });
+  const Cn = await run({ 3: [1000000n, 0n], 4: [0n, 0n] });
+  const idC = Number(BigInt('0x' + (Cn.st.placed[0] || '0x' + '0'.repeat(72)).slice(10, 74)));
+  t('keeper (lot 22): stake only on the SAME side (YES) is not a match for a YES bet: falls back to 3 only if it is the soonest, never counted as matched', Cn.st.sent.length === 1 && Cn.e.compteurs.parisApparies === 0 && idC === 3, { idC });
+}
+
+{
+  const V9 = '0x' + 'a3'.repeat(20), X9 = '0x' + 'eb'.repeat(20);
+  const bets = [{ id: '1', agent: V9, side: 0, amount: '0.10' }, { id: '2', agent: V9, side: 1, amount: '0.10' }, { id: '3', agent: V9, side: 0, amount: '0.10' }, { id: '4', agent: V9, side: 1, amount: '0.10' }, { id: '5', agent: V9, side: 0, amount: '0.10' }, { id: '6', agent: X9, side: 0, amount: '5.00' }];
+  const history = [{ id: 1, result: 'YES won' }, { id: 2, result: 'YES won' }, { id: 3, result: 'Refunded' }, { id: 4, result: 'NO won' }];
+  const h = B.bvHistory(bets, [{ id: 5 }], history, [{ agent: V9, pnl: '0.09' }], V9);
+  t('history (lot 22): counts from the feed only, other agents ignored, unsettled = open', h.bets === 5 && h.won === 2 && h.lost === 1 && h.refunded === 1 && h.open === 1 && h.refundedUsdc === '0.10' && h.staked === '0.50' && h.pnl === '0.09', h);
+  t('history (lot 22): the line states real numbers; waiting 0 / n is said as it is', /5 bets · 1 open · 2 won · 1 lost · 1 refunded \(0\.10 USDC back\)/.test(B.bvHistoryText(h, 0)) && /every settled payout is back/.test(B.bvHistoryText(h, 0)) && /2 payouts waiting/.test(B.bvHistoryText(h, 2)) && B.bvHistoryText({ bets: 0 }) === '');
+  const J5 = lire('betvault-page.js'), H5 = lire('prediction.html');
+  t('card (lot 22): a partial feed (complete !== true) is never shown as a count; the history line exists', /m\.complete !== true/.test(J5) && /id="bvHist"/.test(H5) && /read\.payoutOf\(id, vault\)/.test(J5));
+  const run0 = { keeper: '0x' + '1'.repeat(40), admitted: true, stopped: false, paused: false, perDay: 10000000n, perBet: 100000n, left: 9000000n, style: 1 };
+  t('card (lot 22): running with a free balance below 0.10 -> the waiting line; empty -> the deposit line; enough -> none', /Waiting for refunds or winnings; add USDC to keep betting/.test(B.bvView({ ...run0, bal: 94000n }, run0.keeper).next) && /deposit USDC/.test(B.bvView({ ...run0, bal: 0n }, run0.keeper).next) && B.bvView({ ...run0, bal: 500000n }, run0.keeper).next === '' && B.bvView({ ...run0, paused: true, bal: 94000n }, run0.keeper).next === '');
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
