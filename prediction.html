@@ -403,6 +403,7 @@ if (!ADDR) {
     S = r; clockOff = Number(r.nowS) - Date.now() / 1000;
     const pill = el('span', null, 'pill ' + (r.paused ? 'mid' : 'on')); pill.append(el('i'), el('span', r.paused ? 'Paused' : 'Live'));
     st.append(pill, el('p', r.paused ? 'Betting is stopped; settling still works.' : r.open.length + ' open markets · ' + r.marketCount + ' so far' + (r.complete ? '' : ' · history still being read'), 'note'));
+    if (r.usHoliday) st.append(el('p', 'Today is a US market holiday (' + String(r.usHoliday).slice(0, 40) + '): the game has no stock prices, so Daily and Weekly markets cannot take bets and new hourly markets wait for the next US open.', 'note'));
     await Promise.all([readPrices(r.open), readNames()]);
     const o = $('#open');
     const ids = new Set(r.open.map((m) => m.id));

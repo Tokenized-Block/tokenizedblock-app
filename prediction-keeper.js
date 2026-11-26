@@ -67,6 +67,27 @@ const nthSunday = (y, m, n) => { const d1 = daysFromCivil(y, m, 1); return d1 + 
 export function isDST(ts) { const y = yearOfDays(fl(ts / DAY)); return ts >= nthSunday(y, 3, 2) * DAY + 7 * 3600 && ts < nthSunday(y, 11, 1) * DAY + 6 * 3600; }
 export const toLocal = (ts) => ts - (isDST(ts) ? 4 : 5) * 3600;
 export const localDay = (ts) => fl(toLocal(ts) / DAY);
+/* 2026-11-26 (Phil t1033u, Thanksgiving): the game's calendar only knows a holiday its owner flagged (holiday(localDay), setHoliday(localDay, true), at least
+ *   HOLIDAY_NOTICE ahead): nobody flagged Nov 26, so the game had no stock price all day and the keeper could open nothing for the session. This list is ADVISORY:
+ *   it never opens, skips or sends anything, it only says (in /sante and on the page) which NYSE full closures the chain does not know yet. */
+export const FERIES_NYSE = [['2026-11-26', 'Thanksgiving'], ['2026-12-25', 'Christmas Day'], ['2027-01-01', 'New Year Day'], ['2027-01-18', 'Martin Luther King Day'],
+  ['2027-02-15', 'Presidents Day'], ['2027-03-26', 'Good Friday'], ['2027-05-31', 'Memorial Day'], ['2027-06-18', 'Juneteenth (observed)'], ['2027-07-05', 'Independence Day (observed)'],
+  ['2027-09-06', 'Labor Day'], ['2027-11-25', 'Thanksgiving'], ['2027-12-24', 'Christmas Day (observed)']];
+const jourDeIso = (iso) => fl(Date.parse(iso + 'T00:00:00Z') / 86400000);
+export function ferieDuJour(ts) { const d = localDay(ts), f = FERIES_NYSE.find(([iso]) => jourDeIso(iso) === d); return f ? f[1] : null; }
+export function feriesProches(ts, horizon = 45) { const d0 = localDay(ts); return FERIES_NYSE.map(([iso, nom]) => ({ iso, nom, day: jourDeIso(iso) })).filter((f) => f.day >= d0 && f.day <= d0 + horizon); }
+/** drapeau(day) = true / false / null (not read). Says only what the chain does not know yet; null when there is nothing to say. */
+export function texteFeries(ts, proches, drapeau, notice = HOLIDAY_NOTICE) {
+  const d0 = localDay(ts), out = [];
+  for (const f of proches) {
+    if (drapeau(f.day) !== false) continue;
+    const limite = new Date((f.day * DAY - notice) * 1000).toISOString().slice(0, 10);
+    if (f.day === d0) out.push('today (' + f.nom + ') is a US market holiday the game does not know: no stock prices, so session markets cannot open or be priced');
+    else if (f.day * DAY - toLocal(ts) >= notice) out.push(f.iso + ' (' + f.nom + ') is not flagged on the game: its owner must call setHoliday(' + f.day + ', true) before ' + limite);
+    else out.push(f.iso + ' (' + f.nom + ') is not flagged and the ' + Math.round(notice / DAY) + '-day notice has passed: no stock prices that day');
+  }
+  return out.length ? out.join(' | ').slice(0, 400) : null;
+}
 export function fromLocal(day, sec) { const l = day * DAY + sec, u4 = l + 4 * 3600; return isDST(u4) ? u4 : l + 5 * 3600; }
 const isWeekend = (d) => { const x = weekday(d); return x === 0 || x === 6; };
 /** ferie(localDay) -> true when the contract's holiday(localDay) is set */
@@ -185,8 +206,8 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
   const st = { etat: 'ON', adresse: moi, contrat: C, chaineVue: false, enVol: null, echecsSuite: 0, arret: null, envoyes: new Set(), jour: { jour: null, envois: 0, wei: 0n },
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0, ouvertures: 0, refusOuverture: 0 },
     attente: null, dernier: null, erreurs: [],
-    ouvreur: { etat: 'OFF', pourquoi: ouvrir ? 'operator() not read yet' : 'disabled by the server', operateur: null, prochain: null } };
-  const caches = { actifs: null, actifsA: 0, feries: new Map(), refus: new Map() };
+    ouvreur: { etat: 'OFF', pourquoi: ouvrir ? 'operator() not read yet' : 'disabled by the server', operateur: null, prochain: null, feries: null } };
+  const caches = { actifs: null, actifsA: 0, feries: new Map(), feriesConnus: new Map(), refus: new Map() };
   let minuteur = null, enCours = false;
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[prediction-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= bornes.echecsMax) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
@@ -293,6 +314,17 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     try { actifs = await lireActifs(ts); ferie = await lireFeries(ts); } catch (e) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'calendar not read: ' + msg(e).slice(0, 80) }; }
     /* lot 17: the hourly stocks of this round. A reader: 'attendre' (not fully read) = the last good list (none yet: no hourly this round);
      *   { bets, markets, head } = computed; anything else or an error = null = every stock, as before lot 16 */
+    /* advisory only (see FERIES_NYSE): which known US holidays the chain does not flag yet; a read that fails says nothing */
+    try {
+      const pr = feriesProches(ts), dr = new Map();
+      for (const f of pr) {
+        const c = caches.feriesConnus.get(f.day);
+        if (c && ts - c.a < 600) { dr.set(f.day, c.v); continue; }
+        let v = null; try { const x = mot(await rpc('eth_call', [{ to: C, data: read.holiday(f.day) }, 'latest']), 0); v = x === null ? null : x === 1n; } catch (_) { v = null; }
+        caches.feriesConnus.set(f.day, { v, a: ts }); dr.set(f.day, v);
+      }
+      st.ouvreur.feries = texteFeries(ts, pr, (d) => dr.get(d));
+    } catch (_) { st.ouvreur.feries = null; }
     let hor = Array.isArray(horaires) ? horaires : null;
     if (typeof horaires === 'function') {
       let d = null; try { d = await horaires(ts); } catch (_) { d = null; }

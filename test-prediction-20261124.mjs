@@ -809,5 +809,22 @@ t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStal
     && kp.includes('st.ouvreur.horaires = hor === null ?') && sw.includes("if (!r || !r.ok || !r.complete) return 'attendre';") && sw.includes('bets: lecteurPrediction.paris()') && lire('prediction.js').includes('paris: () => st.bets.slice(),') && !sw.includes('K_VEDETTES'));
   t('lot 17 page: one line says why hourly markets exist only for some stocks', ph.includes('<p class="note" id="hourlyWhy"') && ph.includes("'Hourly markets open for the most played stocks of the last 24h'")); }
 
+/* lot 29 (Phil t1033u, Thanksgiving): the chain only knows holidays its owner flagged; the list below is ADVISORY (says, never opens or skips) */
+{
+  const T = (iso, h = 15) => Date.parse(iso + 'T00:00:00Z') / 1000 + h * 3600;
+  t('lot 29: ferieDuJour says Thanksgiving on Nov 26 (NY local day), nothing on Nov 27, nothing at 03:00 UTC Nov 26 (still the 25th in New York)', K.ferieDuJour(T('2026-11-26')) === 'Thanksgiving' && K.ferieDuJour(T('2026-11-27')) === null && K.ferieDuJour(T('2026-11-26', 3)) === null);
+  const pr = K.feriesProches(T('2026-11-26'));
+  t('lot 29: feriesProches(45 days from Nov 26) = Thanksgiving, Christmas Day, New Year Day (36 days), not Martin Luther King Day', pr.length === 3 && pr[0].iso === '2026-11-26' && pr[1].iso === '2026-12-25' && pr[1].day === 20812 && pr[2].iso === '2027-01-01', JSON.stringify(pr.map((x) => x.iso)));
+  const none = () => false, tx = K.texteFeries(T('2026-11-26'), pr, none);
+  t('lot 29: nothing flagged -> today is said as a holiday the game does not know, Christmas names the owner call and its last day (2026-12-14)', /^today \(Thanksgiving\) is a US market holiday the game does not know/.test(tx) && tx.includes('2026-12-25 (Christmas Day) is not flagged on the game: its owner must call setHoliday(20812, true) before 2026-12-14'), tx);
+  t('lot 29: flagged or not read -> nothing is said', K.texteFeries(T('2026-11-26'), pr, () => true) === null && K.texteFeries(T('2026-11-26'), pr, () => null) === null);
+  const tard = K.texteFeries(T('2026-12-20'), K.feriesProches(T('2026-12-20')), none);
+  t('lot 29: inside the 11-day notice the call is no longer offered, the line says so', /^2026-12-25 \(Christmas Day\) is not flagged and the 11-day notice has passed/.test(tard) && !/setHoliday/.test(tard.split(' | ')[0]) && /2027-01-01 \(New Year Day\) is not flagged on the game: its owner must call setHoliday\(20819, true\) before 2026-12-21/.test(tard), tard);
+  t('lot 29: the list is ascending, every date is a weekday, no apostrophe (it sits in a text a page and /sante print)', K.FERIES_NYSE.every(([iso, nom], i, a) => { const w = new Date(iso + 'T00:00:00Z').getUTCDay(); return w >= 1 && w <= 5 && !nom.includes("'") && (i === 0 || a[i - 1][0] < iso); }));
+  const kp = lire('prediction-keeper.js'), blocCours = kp.slice(kp.indexOf('advisory only (see FERIES_NYSE)'), kp.indexOf('let hor = Array.isArray(horaires)'));
+  t('lot 29: the keeper only READS holiday(day) for it (no send, no plan change), a failed read is swallowed', /read\.holiday\(f\.day\)/.test(blocCours) && !/envoyer|envoi\(|planOuvertures|sendRaw/.test(blocCours) && /catch \(_\) \{ st\.ouvreur\.feries = null; \}/.test(blocCours));
+  t('lot 29: the markets route adds usHoliday from the table; the page says it in words and sends nothing', /usHoliday: ferieDuJour\(/.test(srv) && /import \{ creerKeeperPrediction, ferieDuJour \}/.test(srv) && ph.includes('if (r.usHoliday) st.append(el(') && ph.includes('Today is a US market holiday'));
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

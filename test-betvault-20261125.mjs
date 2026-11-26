@@ -1,4 +1,4 @@
-﻿/* test-betvault-20261125.mjs -- the 24/7 BetVault (D:\tmp\forge-betvault, NOT DEPLOYED), app side:
+/* test-betvault-20261125.mjs -- the 24/7 BetVault (D:\tmp\forge-betvault, NOT DEPLOYED), app side:
  *   (A) betvault.js pure: selectors computed from signatures, calldata, caps rules, the env gate;
  *   (B) planBet: the side and amount the keeper may bet for one vault on one market (or why it skips);
  *   (C) verifierEnvoiBetVault: only the planned placeBet to a known vault, or claimFor(id, known vault) to the game;

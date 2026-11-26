@@ -268,7 +268,7 @@ function scenariosT(app) {
   const R = {};
   const tuile = (app.match(/<p id="regleRolls">([^<]*)<\/p>/) || [])[1] || '';
   R['T1-prix-des-regles-du-moment'] = !/fixed prize from the roll pot/.test(app)
-    && /a winning score pays from the roll pot the prize set by the current rules \(read live\); the UNIT creator can change them for later rolls — never more than the pot holds/.test(tuile)
+    && /a winning score pays its prize in TBLOCK from the roll pot \(read live\) — never more than the pot holds/.test(tuile)
     && /a winning score pays from the roll pot the prize set by the current rules, read live \('/.test(app) && /The UNIT creator wallet can change the prizes/.test(app);
   return R;
 }

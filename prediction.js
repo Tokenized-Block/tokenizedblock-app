@@ -6,6 +6,7 @@
  *   obsEnd - 1 h; the result is the 1-hour average ending at obsEnd (pool only off-hours; pool + Chainlink in session, daily, weekly);
  *   anyone may settle in the 30 min after obsEnd, after that anyone may expire it (full refund). */
 import { selecteur, topic } from './keccak.js';
+import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort (a fee address shows its name) */
 
 export const TWAP_WINDOW = 3600, GRACE = 1800;
 export const MIN_STAKE = 100000n, OWNER_SIDE_BPS = 2500n, FEE_BPS = 300n, BPS = 10000n;
@@ -251,7 +252,7 @@ export function activeCapColumn(rows) {
   const h = (rows || []).filter((r) => r && r.kindIdx === 0 && (r.modeIdx === 0 || r.modeIdx === 1)).sort((x, y) => x.obsEnd - y.obsEnd);
   return h.length ? (h[0].modeIdx === 1 ? 'session' : 'night') : null;
 }
-export const shortAddr = (x) => { const s = low(x); return ADR.test(s) ? s.slice(0, 6) + '…' + s.slice(-4) : '?'; };
+export const shortAddr = (x) => { const s = low(x); return ADR.test(s) ? displayShort(s) : '?'; };
 /** a leaderboard name: the agent's block from the public agent list when it is known there, else its short address */
 export function agentLabel(agent, names) {
   const n = names && typeof names.get === 'function' ? names.get(low(agent)) : null;

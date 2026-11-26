@@ -102,7 +102,7 @@ vu(J.prochaineProposition({ ...sk([skin({})]), balanceUsdc: null }).kind === 'NO
 vu(J.prochaineProposition(sk([skin({ devise: '0x' + '0'.repeat(40) })])).kind === 'NONE', 'skin en ETH : hors budget USDC, NONE');
 vu(J.prochaineProposition(sk([skin({ block: '0x' + '9'.repeat(40) })])).kind === 'NONE', 'skin d un autre block : NONE (le brain regarde SON block)');
 vu(J.prochaineProposition(sk([skin({ detenteur: W })])).kind === 'NONE', 'sa propre annonce : NONE');
-vu(J.prochaineProposition({ ...sk([skin({})]), seen: ['SKIN:7'] }).kind === 'NONE', 'skin deja proposee : pas deux fois');
+vu(J.prochaineProposition({ ...sk([skin({})]), seen: ['SKIN::7'] }).kind === 'NONE', 'skin deja proposee : pas deux fois');
 const ench = skin({ enchere: true, prix: 1000000n, fin: T + 3600, encherisseur: AUTRE, offre: 3000000n });
 const b2 = J.prochaineProposition(sk([ench]));
 vu(b2.kind === 'BID_SKIN' && b2.costUsdc === '3150000' && memes(b2.calls, [appelApprouver(USDC, 3150000n), appelEncherir(7n, USDC, 3150000n)]), 'enchere a 3 USDC : offre minimale 3.15 (+5 %), approve EXACT + bid');
@@ -111,11 +111,11 @@ const fin = skin({ enchere: true, fin: T - 1, encherisseur: W, offre: 3000000n }
 const s3 = J.prochaineProposition(sk([fin], { maxSkinBidUsdc: '0' }));
 vu(s3.kind === 'SETTLE' && memes(s3.calls, [appelRegler(7n)]) && s3.costUsdc === '0', 'enchere finie gagnee par moi : SETTLE skin, meme a plafond 0');
 vu(J.prochaineProposition(sk([skin({})], { skins: false })).kind === 'NONE', 'regle skins off : rien');
-/* revue adverse 2026-10-18 : le brain a MISE sur la skin 7 (seen 'SKIN:7') ; l enchere finie doit QUAND MEME etre proposee au reglement,
+/* revue adverse 2026-10-18 : le brain a MISE sur la skin 7 (seen 'SKIN::7') ; l enchere finie doit QUAND MEME etre proposee au reglement,
  *   sous sa propre cle — et un reglement deja propose ne revient pas */
-const s4 = J.prochaineProposition({ ...sk([fin], { maxSkinBidUsdc: '0' }), seen: ['SKIN:7'] });
-vu(s4.kind === 'SETTLE' && s4.cle === 'SKINREG:7' && memes(s4.calls, [appelRegler(7n)]), 'mise deja faite (SKIN:7) : le reglement de la meme enchere reste propose (cle SKINREG:7)');
-vu(J.prochaineProposition({ ...sk([fin], { maxSkinBidUsdc: '0' }), seen: ['SKIN:7', 'SKINREG:7'] }).kind !== 'SETTLE', 'reglement deja propose : pas deux fois');
+const s4 = J.prochaineProposition({ ...sk([fin], { maxSkinBidUsdc: '0' }), seen: ['SKIN::7'] });
+vu(s4.kind === 'SETTLE' && s4.cle === 'SKINREG::7' && memes(s4.calls, [appelRegler(7n)]), 'mise deja faite (SKIN::7) : le reglement de la meme enchere reste propose (cle SKINREG:7)');
+vu(J.prochaineProposition({ ...sk([fin], { maxSkinBidUsdc: '0' }), seen: ['SKIN::7', 'SKINREG::7'] }).kind !== 'SETTLE', 'reglement deja propose : pas deux fois');
 
 /* ── POST_MISSION ── */
 const post = {

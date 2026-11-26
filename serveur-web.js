@@ -234,7 +234,7 @@ import { creerStoreStrategie } from './agent-vault-strategie.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { createReader as creerLecteurPrediction, relayRefusal as refusRelaisPrediction } from './prediction.js';
-import { creerKeeperPrediction } from './prediction-keeper.js';
+import { creerKeeperPrediction, ferieDuJour } from './prediction-keeper.js';
 /* 2026-11-25 (Phil: "oui, plafond de 100 usdc par jour"): the 24/7 BetVault keeper (D:\tmp\forge-betvault, NOT DEPLOYED). Env-gated: without
  *   BETVAULT_FACTORY nothing below is created (no keeper, no route). */
 import { creerKeeperBetVault } from './betvault-keeper.js';
@@ -7151,9 +7151,9 @@ const SERVIS = [
   'pools-actions-aerodrome.js',
   /* 2026-11-07 (human-brain branch): the real fly memory circuit (hemibrain v1.2, Janelia, CC BY 4.0) wired to stock prices, read-only */
   'fly-brain.html', 'fly-brain.js', 'fly-brain-circuit.json', 'fly-core.js', 'fly-tx.js', 'fly-wallet.js', 'fly-guard.js', 'fly-seal.js', 'fly-day.js',
-  /* 2026-11-21: a block's real agent (the fly's wallet model, the block's ghost brain) */
+  /* 2026-11-21: a real agent per block (the fly wallet model, the ghost brain of the block) */
   'agent.html', 'agent-page.js', 'agent-bloc.js',
-  /* 2026-11-22: the 24/7 agent's page half (imported by agent-page.js only when AGENT_VAULT_FACTORY is set; the record says null) */
+  /* 2026-11-22: the page half of the 24/7 agent (imported by agent-page.js only when AGENT_VAULT_FACTORY is set; the record says null) */
   'agent-vault.js', 'agent-vault-deploiement.js', 'agent-vault-page.js',
   /* 2026-11-22: the agents of this browser (read without their key), the signed message an agent posts, and the public Autonomous dashboard */
   'agents-local.js', 'agent-heartbeat.js', 'autonomous-dashboard.html', 'autonomous-dashboard.js',
@@ -7314,9 +7314,9 @@ const SERVIS = [
   /* 2026-11-23: the holders vault V4 game pack (skins K, rolls R, slots S paid in TBLOCK): its record (from the receipts) and the pure
    *   module the app, the holders page and the fees page read it through. ⛔ absent here = 404 = a dead page */
   'economie-v4-pack-deploye.js', 'jeux-v4.js',
-  /* 2026-11-23: the agent page's display module (agent-ux.js: the 4-step flow and the running dashboard, display only) */
+  /* 2026-11-23: the display module of the agent page (agent-ux.js: the 4-step flow and the running dashboard, display only) */
   'agent-ux.js',
-  /* 2026-11-23 (mission #8): the Autonomous dashboard's 24/7 vaults (read only) */
+  /* 2026-11-23 (mission #8): the 24/7 vaults of the Autonomous dashboard (read only) */
   'autonomous-vaults.js',
   /* 2026-11-12: the last step of the pack page, the hook payee moves its creator fee slot to the lock rewards (payee-slot.js) */
   'payee-slot.js',
@@ -8864,7 +8864,7 @@ function traiterRequete(req, res) {
     if (req.method !== (relay ? 'POST' : 'GET')) { send(405, { ok: false, why: (relay ? 'POST' : 'GET') + ' only' }); return; }
     if (!budgetMouche(req, relay ? 'relay' : 'account')) { send(429, { ok: false, why: 'too many requests this minute: retry in a minute' }); return; }
     if (!relay) {
-      lecteurPrediction.read().then((r) => send(200, r)).catch((e) => send(200, { ok: false, deployed: !!PREDICTION_ADR, why: 'the chain was not read: ' + String((e && e.message) || e).slice(0, 120) }));
+      lecteurPrediction.read().then((r) => send(200, r && typeof r === 'object' ? { ...r, usHoliday: ferieDuJour(Math.floor(Date.now() / 1000)) } : r)).catch((e) => send(200, { ok: false, deployed: !!PREDICTION_ADR, why: 'the chain was not read: ' + String((e && e.message) || e).slice(0, 120) }));
       return;
     }
     if (!PREDICTION_ADR) { send(403, { ok: false, why: 'the prediction game is not deployed' }); return; }

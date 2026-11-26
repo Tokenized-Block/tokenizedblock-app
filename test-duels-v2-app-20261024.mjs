@@ -304,7 +304,7 @@ const boutons = (li) => li.tous().filter((c) => c.tag === 'button' && c.dataset.
   ok(Y.env.boutons.length === 0 && Y.env.etapes.some((t) => /Not planned: The block time is not measured/.test(t)), 'Chat, temps de bloc non mesure : aucun bouton Sign, le pourquoi le dit');
 }Date.now = dateReelle;
 /* le texte de la regle (« How it works », la carte) et la route du plan : le code de la carte la dit en v2 */
-ok(/const rf = \$\('#regleDuelsFenetre'\); if \(rf\) rf\.textContent = 'Not accepted in time: the stake goes back to its creator\. ' \+ fen \+ ', even on a tie\.';/.test(APP) && /<span id="regleDuelsFenetre">/.test(APP),
+ok(/const rf = \$\('#regleDuelsFenetre'\); if \(rf\) rf\.textContent = 'Not accepted in time: the stake goes back to its creator\. ' \+ fen \+ ', even on a tie\.';/.test(APP) && !/<span id="regleDuelsFenetre">/.test(APP), /* the duels rule text left the page (2026-11-19): the code only writes it if the element exists */
   'How it works : en v2, « … the creator wins by default, even on a tie. » remplace la phrase v1 du remboursement');
 ok(/Duels = moduleDuels\(j\);/.test(APP) && /const moduleDuels = \(j\) => \(j && j\.version === DuelsV2\.VERSION \? DuelsV2 : DuelsV1\);/.test(APP), 'app : le module de duel = celui de la version SERVIE (v2 seulement si /api/duels dit version 2)');
 ok(/if \(duels\) Object\.assign\(duels, \{ version: jd\.version === DuelsV2\.VERSION \? DuelsV2\.VERSION : 1, sParBloc: sParBlocApp \}\);/.test(APP), 'brain de l app : version et temps de bloc mesure passes au brain');
@@ -359,20 +359,20 @@ ok(pV1.every((p) => !['DUEL_JOIN', 'DUEL_CREATE'].includes(p.kind)), 'brain, con
 /* ═════════════════════════════════════ E. « Fees & risks » (frais-risques.js, execute) */
 console.log('— E. Fees & risks : la section des duels');
 const FR = await imp('frais-risques.js');
-const vraiFR = FR.rendre(FR.CHIFFRES, null);
+const vraiFR = FR.duelsRisque(FR.CHIFFRES.duels, null);
 /* 2026-10-25 : v2 deploye -> la page suit la fiche (deploye = contratDeFicheV2 non nul) ; le texte d avant (nouveaux duels fermes, pourquoi,
  *   v2 pas signe) reste PROUVE sur une copie des chiffres ou v2 n est pas signe (C0), jamais retire */
 const v2Signe = CV2 !== null;
 ok(FR.CHIFFRES.duels.v2.deploye === v2Signe && FR.CHIFFRES.duels.v2.adresse === DV2.adresse, 'Fees & risks lit la fiche v2 : deploye = ' + v2Signe + ', adresse = celle de la fiche');
 const C0 = structuredClone(FR.CHIFFRES); C0.duels.v2 = { deploye: false, adresse: null };
-const r0 = FR.rendre(C0, null);
+const r0 = FR.duelsRisque(C0.duels, null); /* 2026-11-19 (Phil): duels left the page; duelsRisque stays exported and tested */
 ok(/Duels: new duels are closed\./.test(r0) && /prepared and not signed on Base yet/.test(r0) && /they could settle only their wins/.test(r0),
   'v2 pas signe : la page dit que les nouveaux duels sont fermes, pourquoi (v1), et que v2 attend sa signature');
 ok(v2Signe ? /Duels: settle in time, or the creator wins\./.test(vraiFR) && !/new duels are closed/.test(vraiFR) && vraiFR.includes('https://basescan.org/address/' + DV2.adresse) : /Duels: new duels are closed\./.test(vraiFR),
   'la page servie aujourd hui suit la fiche : ' + (v2Signe ? 'v2 signe -> « settle in time, or the creator wins », lien vers ' + DV2.adresse : 'v2 pas signe -> nouveaux duels fermes'));
-ok(/>Duel<\/th><td class="n">10% of the pot<\/td>/.test(vraiFR) && /90% of the pot to the winner, 7% to the reward pool wallet \(an ordinary wallet, not a contract[^)]*\) and 3% to TokenizedBlock/.test(vraiFR) /* game374 (audit F-duel-4): REWARD_POOL has no code on chain */, 'la ligne de frais d un duel : 10 % du pot (90 / 7 / 3), depuis duels-plan.js');
+ok(!/Duel/.test(FR.rendre(FR.CHIFFRES, null)) /* 2026-11-19 (Phil): duels left the fees table and the page */ /* game374 (audit F-duel-4): REWARD_POOL has no code on chain */, 'les duels ne sont plus dans la table des frais ni sur la page (Phil 2026-11-19)');
 const C2 = structuredClone(FR.CHIFFRES); C2.duels.v2 = { deploye: true, adresse: C };
-const r2 = FR.rendre(C2, { tempsDeBloc: { sParBloc: 2 } }), r3 = FR.rendre(C2, null), r4 = FR.rendre(C2, { tempsDeBloc: { sParBloc: 0.2 } });
+const r2 = FR.duelsRisque(C2.duels, { tempsDeBloc: { sParBloc: 2 } }), r3 = FR.duelsRisque(C2.duels, null), r4 = FR.duelsRisque(C2.duels, { tempsDeBloc: { sParBloc: 0.2 } });
 ok(/Duels: settle in time, or the creator wins\./.test(r2) && /in the 256 blocks after its result block \(about 512 s at the measured block time\)/.test(r2) && /That includes a tie not settled in time\./.test(r2) && !/new duels are closed/.test(r2),
   'v2 signe : « settle in time, or the creator wins », la fenetre au temps MESURE (512 s), l egalite non reglee dite');
 ok(/the block time was not measured just now/.test(r3) && /about 51 s at the measured block time/.test(r4), 'temps non mesure : dit ; a 200 ms/bloc : 51 s (jamais une duree supposee)');console.log('\n' + (n - ko) + ' ok / ' + ko + ' KO (' + n + ' assertions) ; NE PROUVE PAS le rendu ni un vrai wallet');

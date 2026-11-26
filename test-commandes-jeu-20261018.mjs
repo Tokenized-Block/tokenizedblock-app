@@ -48,11 +48,11 @@ ok(/plan\.etat !== 'PRET'/.test(R) && /Not planned: /.test(R), 'un plan non PRET
 /* (3) roll : practice sans contrat, plan avec contrat */
 ok(/if \(!rollsCfg\) \{/.test(R) && /await roll\(\);/.test(R) && R.indexOf('await roll();') < R.indexOf('bcAvecWallet'), 'sans contrat servi (rollsCfg null) : le roll PRACTICE de l onglet Game (roll()), avant toute question de wallet');
 ok(/if \(!\(await bcAvecWallet\(m, \(\) => bcCommandeRoll\(n\)\)\)\) return;/.test(R), 'avec contrat : le wallet est exige (bcAvecWallet), la commande se rejoue une fois connecte');
-ok(/planRolls\(\{ contrat, usdc: USDC_BASE, guesses, rollPrice: BigInt\(rollsCfg\.prixRoll\) \}\)/.test(R) && /planRollsAvecPass\(\{ contrat, guesses, pass, passRolls: rollsCfg\.passRolls \}\)/.test(R) && /const avecPass = passActif\(pass\)/.test(R),
+ok(/planRolls\(\{ contrat, usdc: USDC_BASE, guesses, rollPrice: BigInt\(rollsCfg\.prixRoll\) \}\)/.test(R) && /planRollsAvecPass\(\{ contrat, guesses, pass, passRolls: rollsCfg\.passRolls \}\)/.test(R) && /avecPass = passActif\(pass\)/.test(R) && /const plan = v3 \? await planRollsV3App\(guesses/.test(R),
   'le plan : planRolls (approve EXACT de N x prix servi) sans pass, planRollsAvecPass avec un pass ACTIF lu sur le contrat');
 /* Phil 2026-10-18 : le guess n est plus le ticket — chaque roll tire une face NEUVE au hasard (comme les boutons du Game) */
 ok(/faces = Array\.from\(\{ length: n \}, \(\) => tirerFaceDeRoll\(\)\);/.test(R) && !/adresseTicket\(/.test(R), 'le guess = une face neuve au hasard par roll (tirerFaceDeRoll), plus le ticket');
-ok(/const avecPass = passActif\(pass\), guesses = faces\.map\(\(x\) => x\.guess\);/.test(R), 'N guesses = N faces neuves (n vient de la grammaire, deja bornee a 10)');
+ok(/const guesses = faces\.map\(\(x\) => x\.guess\);/.test(R) && /faces\.some\(\(x\) => !x\)/.test(R), 'N guesses = N faces neuves (n vient de la grammaire, deja bornee a 10)');
 ok(/for \(const a of plan\.appels\) bcEtape\(m, a\.quoi\);/.test(R), 'chaque appel du plan est montre AVANT la signature');
 ok(/rollDerniers\.slice\(0, n\)/.test(R) && /practice, no prize/.test(R), 'practice : le cumul des N rolls (meilleur, total) est dit, « no prize »');
 

@@ -8,6 +8,7 @@
  * CAPS (the user's, checked before anything is signed): per trade, per 24 h of volume, trades per day, auto-stop at a % loss — the same
  *   pure helpers as the fly (fly-day.js). The brain can neither read nor change them. */
 import { decider, RULES_FANTOME } from './mode-fantome.js';
+import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort: a fee address shows its name (guard: test-no-fee-address-shown) */
 import { mayTrade, mayBuyVolume, verdictPerte } from './fly-day.js';
 import { reserveTrade, reserveVolume } from './fly-day.js';
 
@@ -268,13 +269,13 @@ export function phraseGarde({ tenues = {}, couts = {}, noms = {}, caps = {} } = 
   const tenus = Object.keys(tenues || {}).filter((a) => Number(tenues[a]) > 0).sort();
   if (!tenus.length) return 'holds no stock yet; ' + sorties;
   const un = (a) => {
-    const q = Number(tenues[a]), c = Number((couts || {})[a]), nom = (noms && noms[a]) || (a.slice(0, 6) + '…' + a.slice(-4));
+    const q = Number(tenues[a]), c = Number((couts || {})[a]), nom = (noms && noms[a]) || displayShort(a);
     return c > 0 && q > 0 ? nom + ' (bought ' + dollars(c) + ' at $' + (c / q).toFixed(2) + ')' : nom;
   };
   /* several holdings: the short form, so the whole sentence — its exits included — fits the 200 characters the saved log and the
    *   public dashboard keep of a decision (agents-local.js, agent-heartbeat.js) */
   if (tenus.length > 1) {
-    const court = (a) => { const c = Number((couts || {})[a]), nom = (noms && noms[a]) || (a.slice(0, 6) + '…' + a.slice(-4)); return c > 0 ? nom + ' ' + dollars(c) : nom; };
+    const court = (a) => { const c = Number((couts || {})[a]), nom = (noms && noms[a]) || displayShort(a); return c > 0 ? nom + ' ' + dollars(c) : nom; };
     return 'holds ' + tenus.length + ' stocks (' + tenus.map(court).join(', ') + '); ' + sorties;
   }
   return 'holds ' + un(tenus[0]) + '; ' + sorties;
@@ -286,7 +287,7 @@ export function phraseGarde({ tenues = {}, couts = {}, noms = {}, caps = {} } = 
  *  -> { ordre | null, decision, pourquoi, sortie, stop?, gain? } — `stop: true` when the exit is finished (nothing left to sell). */
 export function ordreGarde(etat) {
   const { cibles = [], stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, noms = {} } = etat || {};
-  const nom = (a) => (noms && noms[a]) || (a.slice(0, 6) + '…' + a.slice(-4));
+  const nom = (a) => (noms && noms[a]) || displayShort(a);
   const gain = gainGardeDe(caps), stopPct = Number(caps.stopPertePct), perteMax = venteAPerteDe(caps.sellLossPct, stopPct).pct;
   const tenus = Object.keys(tenues || {}).filter((a) => Number(tenues[a]) > 0).sort();
   /* `finis`: what it already sold in this run (kept by the page, emptied by Start) — once anything was sold, NOTHING is bought again */
