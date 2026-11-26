@@ -155,11 +155,20 @@ export function bvVaultBets(bets, vault) {
 export function bvHistory(bets, open, history, board, vault) {
   const mine = (Array.isArray(bets) ? bets : []).filter((b) => b && low(b.agent) === low(vault));
   const hist = new Map((Array.isArray(history) ? history : []).map((h) => [String(h.id), h]));
-  let won = 0, lost = 0, refunded = 0, refundedMicro = 0n, staked = 0n; const settled = [];
+  const openRows = new Map((Array.isArray(open) ? open : []).map((o) => [String(o.id), o]));
+  let won = 0, lost = 0, refunded = 0, refundedMicro = 0n, staked = 0n, nOpen = 0, unread = 0, lockedMicro = 0n, matched = 0, next = null; const settled = [];
   for (const b of mine) {
     const micro = BigInt(Math.round(Number(b.amount) * 1e6)); staked += micro;
     const h = hist.get(String(b.id));
-    if (!h) continue;
+    if (!h) {
+      const o = openRows.get(String(b.id));
+      if (!o) { unread += 1; continue; }
+      nOpen += 1; lockedMicro += micro;
+      const opp = o.raw ? BigInt(Number(b.side) === 0 ? o.raw.potNo : o.raw.potYes) : 0n; /* matched = the OTHER side already has stake */
+      if (opp > 0n) matched += 1;
+      if (o.resultIn && (next === null || Number(o.obsEnd) < next.end)) next = { end: Number(o.obsEnd), in: String(o.resultIn) };
+      continue;
+    }
     const r = String(h.result || '');
     settled.push(String(b.id));
     if (/^refunded/i.test(r)) { refunded += 1; refundedMicro += micro; }
@@ -167,7 +176,7 @@ export function bvHistory(bets, open, history, board, vault) {
     else if (/^no won/i.test(r)) { if (Number(b.side) === 1) won += 1; else lost += 1; }
   }
   const row = (Array.isArray(board) ? board : []).find((a) => a && low(a.agent) === low(vault));
-  return { bets: mine.length, won, lost, refunded, refundedUsdc: fmtUsdc(refundedMicro), staked: fmtUsdc(staked), open: mine.length - won - lost - refunded,
+  return { bets: mine.length, won, lost, refunded, refundedUsdc: fmtUsdc(refundedMicro), staked: fmtUsdc(staked), open: nOpen, unread, lockedUsdc: fmtUsdc(lockedMicro), matched, nextIn: next ? next.in : null,
     pnl: row && row.pnl != null ? String(row.pnl) : null, settledIds: settled };
 }
 /** the one line under the bets: counts and money, plus the payouts still waiting to be claimed back into the vault (read on chain by the page) */
@@ -175,9 +184,20 @@ export function bvHistoryText(h, waiting = null) {
   if (!h || !h.bets) return '';
   const parts = [h.bets + ' bets · ' + h.open + ' open · ' + h.won + ' won · ' + h.lost + ' lost · ' + h.refunded + ' refunded' + (h.refunded ? ' (' + h.refundedUsdc + ' USDC back)' : '')];
   if (h.pnl !== null && h.won + h.lost > 0) parts.push('profit on settled markets ' + (Number(h.pnl) > 0 ? '+' : '') + h.pnl + ' USDC');
+  if (h.unread) parts.push(h.unread + ' not read yet');
   if (waiting === 0) parts.push('nothing waiting to be claimed: every settled payout is back in the vault');
   else if (waiting > 0) parts.push(waiting + ' payout' + (waiting > 1 ? 's' : '') + ' waiting: the server claims them into your vault within minutes');
   return 'History: ' + parts.join(' · ') + '.';
+}
+/** the open bets of the vault: what is locked, how many have an opponent, when the next result comes (real feed values; '' when none is open) */
+export function bvOpenText(h) {
+  if (!h || !h.open) return '';
+  return 'Open bets: ' + h.open + ' · ' + h.lockedUsdc + ' USDC locked until their results' + (h.matched ? ' · ' + h.matched + ' matched (an opponent is on the other side)' : ' · none matched yet') + (h.nextIn ? ' · next result in ' + h.nextIn : '') + '.';
+}
+/** the server's own heartbeat, from /api/prediction/betvault: real values only */
+export function bvServerText(cfg) {
+  if (!cfg || cfg.keeperState !== 'ON') return cfg && cfg.keeperState ? 'Server: ' + cfg.keeperState + '.' : '';
+  return 'Server: running' + (cfg.lastAt ? ' · last action ' + String(cfg.lastAt).slice(11, 16) + ' UTC (' + cfg.lastKind + ')' : ' · no action since its last restart') + (cfg.waiting ? ' · ' + cfg.waiting : '') + '.';
 }
 const STYLE_WORDS = ['none', 'Follow: the price stays on its side', 'Fade: the price crosses back', 'Balance: takes the emptier side'];
 /** what the dashboard shows for a vault that exists: status, the rows, the next step, and each button's label and note */

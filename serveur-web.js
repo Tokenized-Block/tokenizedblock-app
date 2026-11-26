@@ -8854,7 +8854,8 @@ function traiterRequete(req, res) {
   if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     const k = keeperBetVault ? keeperBetVault.etat() : null;
-    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, hardDayCap: '100000000', keeperState: k ? k.etat : BETVAULT_ESSAI_KEEPER ? 'ESSAI' : 'OFF' } : { ok: false, why: 'GET only' }));
+    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, hardDayCap: '100000000', keeperState: k ? k.etat : BETVAULT_ESSAI_KEEPER ? 'ESSAI' : 'OFF',
+  lastAt: k && k.dernier ? k.dernier.a : null, lastKind: k && k.dernier ? (/^claim/.test(k.dernier.quoi) ? 'claim' : 'bet') : null, waiting: k && k.attente ? String(k.attente).slice(0, 80) : null } : { ok: false, why: 'GET only' }));
     return;
   }
   if (chemin === '/api/prediction/markets' || chemin === '/api/prediction/relay') {

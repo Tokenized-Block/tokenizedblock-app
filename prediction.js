@@ -332,6 +332,14 @@ export function historyWindow(rows, bets = [], n = 100) {
   const bet = new Set(bets.map((b) => String(b.id)));
   return rows.filter((h, i) => i < n || bet.has(String(h.id)));
 }
+/** lot 25 (Phil's own page said "NVDA · NO ... YES won" for a bet that LOST): the settled line of a bet, against ITS side */
+export function betOutcomeText(side, result, reason) {
+  const r = String(result || '');
+  if (/^refunded/i.test(r)) return reason === 'ONE_SIDED' ? 'Refunded: nobody took the other side' : 'Refunded';
+  const y = /^yes won/i.test(r), n = /^no won/i.test(r);
+  if (y || n) return (y ? Number(side) === 0 : Number(side) === 1) ? 'Won (' + r + ')' : 'Lost (' + r + ')';
+  return String(r || reason || 'settled');
+}
 /** per agent, from the page's reads: bets, won, lost, refunded, open, unread (a bet whose market is neither open nor in the history) */
 export function agentRecord(bets = [], open = [], history = []) {
   const O = new Set(open.map((m) => String(m.id))), H = new Map(history.map((h) => [String(h.id), h])), out = new Map();

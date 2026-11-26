@@ -229,6 +229,8 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <table class="bvRows" id="bvRows" style="width:100%;border-collapse:collapse;margin:4px 0 8px"></table>
       <p id="bvBets" class="note"></p>
       <p id="bvHist" class="note"></p>
+      <p id="bvOpen" class="note"></p>
+      <p id="bvServer" class="note"></p>
       <p id="bvNext" class="note" hidden style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s2)"></p>
       <label for="bvAmt">Amount (USDC)</label><input id="bvAmt" inputmode="decimal" value="10.00">
       <div class="row"><button id="bvDeposit" class="prim">Deposit</button><button id="bvWithdraw">Withdraw all</button></div>
@@ -259,7 +261,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
 import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
-  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, faceOffs, matchedBets, bothSides, foreignBets, matchFirst, likelyStale } from './prediction.js';
+  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, betOutcomeText, faceOffs, matchedBets, bothSides, foreignBets, matchFirst, likelyStale } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
@@ -457,7 +459,7 @@ if (!ADDR) {
         const m = o || h, sym = m ? (m.sym || m.stock || 'market #' + x.id) : 'market #' + x.id, cote = x.side === 0 ? 'YES' : 'NO';
         const quoi = 'Agent ' + shortAddr(x.agent) + ' · ' + sym + ' · ' + cote + ' · ' + x.amount + ' USDC';
         const mm = MM.get(x.id + '|' + x.agent + '|' + x.side);
-        const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result') + (mm ? ' · matched: ' + usd(mm.against) + ' USDC on the other side' : '')) : h ? (h.result === 'Refunded' && h.reason === 'ONE_SIDED' ? 'Refunded: nobody took the other side' : String(h.result || h.reason || 'settled')) : 'result not read yet';
+        const etat = o ? ('open · ' + (o.resultIn ? 'result ' + o.resultIn : 'waiting for the result') + (mm ? ' · matched: ' + usd(mm.against) + ' USDC on the other side' : '')) : h ? betOutcomeText(x.side, h.result, h.reason) : 'result not read yet';
         const ligne = el('div', '', 'note'); ligne.append(el('b', quoi), document.createTextNode(' — ' + etat + ' '));
         if (/^0x[0-9a-f]{64}$/.test(String(x.tx))) { const a = el('a', 'tx ↗'); a.href = 'https://basescan.org/tx/' + x.tx; a.target = '_blank'; a.rel = 'noopener'; ligne.append(a); }
         box.append(ligne);

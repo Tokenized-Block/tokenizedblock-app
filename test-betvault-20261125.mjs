@@ -353,5 +353,20 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
   t('card (lot 22): running with a free balance below 0.10 -> the waiting line; empty -> the deposit line; enough -> none', /Waiting for refunds or winnings; add USDC to keep betting/.test(B.bvView({ ...run0, bal: 94000n }, run0.keeper).next) && /deposit USDC/.test(B.bvView({ ...run0, bal: 0n }, run0.keeper).next) && B.bvView({ ...run0, bal: 500000n }, run0.keeper).next === '' && B.bvView({ ...run0, paused: true, bal: 94000n }, run0.keeper).next === '');
 }
 
+{
+  /* lot 25 */
+  t('bet line (lot 25): a NO bet when YES won is LOST, a YES bet is WON, refunds and the unknown stay as they were', G.betOutcomeText(1, 'YES won') === 'Lost (YES won)' && G.betOutcomeText(0, 'YES won') === 'Won (YES won)' && G.betOutcomeText(1, 'NO won') === 'Won (NO won)' && G.betOutcomeText(0, 'NO won') === 'Lost (NO won)'
+    && G.betOutcomeText(0, 'Refunded', 'ONE_SIDED') === 'Refunded: nobody took the other side' && G.betOutcomeText(0, 'Refunded', 'UNKNOWN') === 'Refunded' && G.betOutcomeText(0, '', 'TIE') === 'TIE');
+  const V9 = '0x' + 'a3'.repeat(20);
+  const bets = [{ id: '1', agent: V9, side: 0, amount: '0.10' }, { id: '2', agent: V9, side: 1, amount: '0.10' }, { id: '3', agent: V9, side: 1, amount: '0.10' }, { id: '9', agent: V9, side: 0, amount: '0.10' }];
+  const open = [{ id: 1, obsEnd: 2000, resultIn: '2h 00m', raw: { potYes: '100000', potNo: '200000' } }, { id: 2, obsEnd: 1000, resultIn: '0h 30m', raw: { potYes: '0', potNo: '100000' } }, { id: 3, obsEnd: 3000, resultIn: '5h 00m', raw: { potYes: '100000', potNo: '100000' } }];
+  const h = B.bvHistory(bets, open, [], [], V9);
+  t('card (lot 25): open bets = locked USDC, matched (the OTHER side has stake), next result = the soonest obsEnd; a market not in the feed is "not read yet", not open', h.open === 3 && h.lockedUsdc === '0.30' && h.matched === 2 && h.nextIn === '0h 30m' && h.unread === 1, h);
+  t('card (lot 25): the open line and the unread note say the real numbers', /Open bets: 3 · 0\.30 USDC locked until their results · 2 matched .* · next result in 0h 30m\./.test(B.bvOpenText(h)) && /1 not read yet/.test(B.bvHistoryText(h, null)) && B.bvOpenText({ open: 0 }) === '');
+  t('card (lot 25): the server line from the heartbeat; OFF / no action are said as they are', /^Server: running · last action 07:21 UTC \(bet\) · nothing to bet\.$/.test(B.bvServerText({ keeperState: 'ON', lastAt: '2026-11-26T07:21:25.177Z', lastKind: 'bet', waiting: 'nothing to bet' })) && /no action since its last restart/.test(B.bvServerText({ keeperState: 'ON' })) && B.bvServerText({ keeperState: 'OFF' }) === 'Server: OFF.' && B.bvServerText(null) === '');
+  const J6 = lire('betvault-page.js'), H6 = lire('prediction.html'), S6 = lire('serveur-web.js');
+  t('page (lot 25): the card writes the open and server lines; the bets list uses betOutcomeText; the route gives lastAt / lastKind / waiting, never the key or a vault', /bvOpenText\(hh\)/.test(J6) && /bvServerText\(c\)/.test(J6) && /id="bvOpen"/.test(H6) && /id="bvServer"/.test(H6) && /betOutcomeText\(x\.side, h\.result, h\.reason\)/.test(H6) && /lastAt: k && k\.dernier/.test(S6) && !/lastAt:[^\n]*quoi\b(?!\))/.test(S6.replace(/\/\^claim\/\.test\(k\.dernier\.quoi\)/, '')));
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
