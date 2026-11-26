@@ -749,7 +749,7 @@ t('lot 13 P2-10: small buttons are full tap targets', ph.includes('button.mini{m
   const lb2 = G.leaderboard([{ id: 5, agent: A, owner: B, side: 0, amount: 100000n }], [{ id: 5, state: 3, pot: [100000n, 0n], fee: 0n }]);
   t('lot 14: the leaderboard counts refunded bets per agent', lb2[0].refunded === 1 && lb2[0].open === 0); }
 t('lot 14 page: "Your agent\'s bets" says each agent\'s record, the head-to-head of my agents, a refund says why, an unread one says so; the board shows refunds',
-  ph.includes('agentRecord(') && ph.includes('faceOffs(') && ph.includes("'Refunded: nobody took the other side'") && ph.includes("'result not read yet'") && !ph.includes(": 'reading…';") && ph.includes("' refunded'") && /historyWindow\(historyRows\(markets, st\.refunds, syms\), st\.bets, 100\)/.test(lire('prediction.js')));
+  ph.includes('agentRecord(') && ph.includes('faceOffs(') && ph.includes('betOutcomeText(x.side, h.result, h.reason)') && lire('prediction.js').includes("'Refunded: nobody took the other side'") && ph.includes("'result not read yet'") && !ph.includes(": 'reading…';") && ph.includes("' refunded'") && /historyWindow\(historyRows\(markets, st\.refunds, syms\), st\.bets, 100\)/.test(lire('prediction.js')));
 
 /* 2026-11-25 lot 15 (display only): "Matched" notice + one key / one place warnings */
 { const A = '0x' + 'a'.repeat(40), B = '0x' + 'b'.repeat(40);
