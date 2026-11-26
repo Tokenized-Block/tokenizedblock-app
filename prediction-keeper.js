@@ -96,19 +96,21 @@ export const cleOuverture = (assetId, kind, obsEnd) => assetId + ':' + kind + ':
 /* 2026-11-25 lot 16 (Phil GO 19:52, "fewer markets so agents meet") + lot 17 (Phil t1008u: "why only GOOGL, AMZN, SNDK?"): hourly markets
  *   only for the most played stocks of the LAST 24 H, computed each round from the bets read on chain (choisirHoraires), never a fixed list.
  *   Daily and weekly stay for every stock; markets already open settle as before. horaires = asset ids allowed hourly; null = every asset. */
-export const HORAIRES_N = 3, HORAIRES_MIN = 2, FENETRE_BLOCS = 432000; /* 24 h at Base's 0.2 s blocks (measured 2026-11-25); the keeper measures it (blocsParJour) */
-/** pure: the asset ids opened hourly = top HORAIRES_N of the bets in the last 24 h (distinct agents, then bets, then asset id), at least
+export const HORAIRES_N = 2, HORAIRES_MIN = 2, FENETRE_BLOCS = 432000; /* 24 h at Base's 0.2 s blocks (measured 2026-11-25); the keeper measures it (blocsParJour) */
+/** pure: the asset ids opened hourly = top HORAIRES_N of the last 24 h by MATCHED bets first (lot 27, Phil t1030u: bets on a market where both sides
+ *  have stake, or that settled), then distinct agents, then bets, then asset id -- agents meet where they already met; at least
  *  HORAIRES_MIN (a quiet day is filled from the lowest asset ids, so a new player always has an hourly market) */
 export function choisirHoraires({ bets = [], markets = [], head, actifs = [], n = HORAIRES_N, min = HORAIRES_MIN, fenetre = FENETRE_BLOCS }) {
   const assetDe = new Map(markets.map((m) => [Number(m.id), Number(m.asset)])), sc = new Map();
+  const apparie = new Map(markets.map((m) => [Number(m.id), !!m && (m.state === 2 || (m.state === 1 && Array.isArray(m.pot) && BigInt(m.pot[0]) > 0n && BigInt(m.pot[1]) > 0n))]));
   const elig = new Set(actifs.filter((a) => BigInt(a.capOff || 0) > 0n || BigInt(a.capSession || 0) > 0n).map((a) => Number(a.id)));
   for (const b of bets) {
     let blk = null; try { blk = Number(BigInt(b.block)); } catch (_) { blk = null; }
     if (blk === null || !(blk >= Number(head) - fenetre)) continue;
     const a = assetDe.get(Number(b.id)); if (a === undefined || !elig.has(a)) continue;
-    const x = sc.get(a) || { a, ag: new Set(), n: 0 }; x.ag.add(String(b.agent).toLowerCase()); x.n += 1; sc.set(a, x);
+    const x = sc.get(a) || { a, ag: new Set(), n: 0, m: 0 }; x.ag.add(String(b.agent).toLowerCase()); x.n += 1; if (apparie.get(Number(b.id))) x.m += 1; sc.set(a, x);
   }
-  const top = [...sc.values()].sort((x, y) => y.ag.size - x.ag.size || y.n - x.n || x.a - y.a).slice(0, n).map((x) => x.a);
+  const top = [...sc.values()].sort((x, y) => y.m - x.m || y.ag.size - x.ag.size || y.n - x.n || x.a - y.a).slice(0, n).map((x) => x.a);
   for (const a of [...elig].sort((x, y) => x - y)) { if (top.length >= min) break; if (!top.includes(a)) top.push(a); }
   return top;
 }

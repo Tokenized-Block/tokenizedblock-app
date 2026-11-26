@@ -794,10 +794,15 @@ t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStal
   const head = 100000, old = head - 43201;
   const bets = [b(1, 'a', head - 10), b(1, 'b', head - 10), b(1, 'c', head - 9), b(2, 'a', head - 5), b(2, 'a', head - 5), b(2, 'a', head - 4), b(3, 'a', head - 3), b(3, 'b', head - 3), b(4, 'a', head - 2), b(5, 'a', old), b(5, 'b', old), b(5, 'c', old), b(5, 'd', old)];
   const ch = typeof K.choisirHoraires === 'function' ? K.choisirHoraires : () => null;
-  t('lot 17: hourly stocks = top 3 of the last 24 h (a window in blocks) by distinct agents, then bets, then asset id; an older burst does not count; 24 h is MEASURED in blocks on chain (Base blocks are 0.2 s)',
-    JSON.stringify(ch({ bets, markets: mk, head, actifs: act, fenetre: 43200 })) === '[5,7,6]' && K.FENETRE_BLOCS === 432000 && lire('prediction-keeper.js').includes('const fen = await blocsParJour(ts, Number(d.head))'), JSON.stringify(ch({ bets, markets: mk, head, actifs: act, fenetre: 43200 })));
+  t('lot 17 (lot 27: top 2): hourly stocks = top 2 of the last 24 h (a window in blocks) by distinct agents, then bets, then asset id when nothing is matched; an older burst does not count; 24 h is MEASURED in blocks on chain (Base blocks are 0.2 s)',
+    JSON.stringify(ch({ bets, markets: mk, head, actifs: act, fenetre: 43200 })) === '[5,7]' && K.FENETRE_BLOCS === 432000 && lire('prediction-keeper.js').includes('const fen = await blocsParJour(ts, Number(d.head))'), JSON.stringify(ch({ bets, markets: mk, head, actifs: act, fenetre: 43200 })));
   t('lot 17: always at least 2 hourly stocks so a new player has one (quiet day: filled from the lowest asset ids); n and min are small',
-    JSON.stringify(ch({ bets: [], markets: mk, head, actifs: act })) === '[0,1]' && JSON.stringify(ch({ bets: [b(4, 'a', head - 1)], markets: mk, head, actifs: act })) === '[8,0]' && K.HORAIRES_N === 3 && K.HORAIRES_MIN === 2);
+    JSON.stringify(ch({ bets: [], markets: mk, head, actifs: act })) === '[0,1]' && JSON.stringify(ch({ bets: [b(4, 'a', head - 1)], markets: mk, head, actifs: act })) === '[8,0]' && K.HORAIRES_N === 2 && K.HORAIRES_MIN === 2);
+  /* lot 27 (Phil t1030u): the most MATCHED stocks first */
+  const mkm = [{ id: 1, asset: 5, state: 1, pot: [100000n, 0n] }, { id: 2, asset: 6, state: 1, pot: [100000n, 100000n] }, { id: 3, asset: 7, state: 2, pot: [100000n, 100000n] }, { id: 4, asset: 8, state: 3, pot: [100000n, 0n] }, { id: 5, asset: 3, state: 1, pot: [0n, 0n] }];
+  const bm = [b(1, 'a', head - 5), b(1, 'b', head - 5), b(1, 'c', head - 5), b(2, 'a', head - 4), b(3, 'a', head - 3), b(3, 'b', head - 3), b(4, 'a', head - 2), b(4, 'b', head - 2)];
+  t('lot 27: hourly stocks rank MATCHED bets first (both sides staked, or settled): asset 7 (2 matched), then 6 (1), although asset 5 has the most agents (3) and asset 8 (refunded) has 2 -> [7,6]; an unmatched crowd does not win',
+    JSON.stringify(ch({ bets: bm, markets: mkm, head, actifs: act })) === '[7,6]', JSON.stringify(ch({ bets: bm, markets: mkm, head, actifs: act })));
   const kp = lire('prediction-keeper.js'), sw = lire('serveur-web.js');
   t('lot 17 keeper/server: horaires may be a reader; unreadable = every stock (as before lot 16), reader not complete = the last good list (none yet: no hourly this round), the choice shown in /sante',
     kp.includes("if (d === 'attendre') hor = caches.horaires || [];") && kp.includes('hor = choisirHoraires({ ...d, actifs, ...(fen ? { fenetre: fen } : {}) }); caches.horaires = hor; }') && kp.includes('else hor = null;')
