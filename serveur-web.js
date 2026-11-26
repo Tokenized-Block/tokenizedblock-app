@@ -238,6 +238,7 @@ import { creerKeeperPrediction, ferieDuJour, feriePourMarche } from './predictio
 /* 2026-11-25 (Phil: "oui, plafond de 100 usdc par jour"): the 24/7 BetVault keeper (D:\tmp\forge-betvault, NOT DEPLOYED). Env-gated: without
  *   BETVAULT_FACTORY nothing below is created (no keeper, no route). */
 import { creerKeeperBetVault } from './betvault-keeper.js';
+import { resoudreJeu, resumeJeu } from './prediction-switch.js';
 import { factoryFromEnv } from './betvault.js';
 /* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
  *   what this server reads on chain for it. Pure module; the wiring (file, timer, routes) is below, beside the fly's. */
@@ -6497,13 +6498,18 @@ else console.log('[close-keeper] off: ' + keeperClose.etat().pourquoi);
  *   Its market opener sends openMarket(asset, kind, obsEnd) (no price: the contract reads K) ONLY while the contract's operator() is
  *   that same keeper address (the owner signs setOperator on deployer-prediction-v1.html); settle and open share one daily budget.
  *   PREDICTION_V1_DEPLOYE null = no reader, no keeper. */
-const PREDICTION_ADR = PREDICTION_V1_DEPLOYE && PREDICTION_V1_DEPLOYE.chain === 8453 ? String(PREDICTION_V1_DEPLOYE.address || '').toLowerCase() : null;
+/* 2026-11-26 (Phil t1036u-38u): which game is served. No PREDICTION_V2_* env = the frozen record, exactly as before; both valid = the v2 game, with the old one kept
+ *   in a settle / expire / claimFor-only pass (prediction-switch.js, never opens, never bets). */
+const JEU = resoudreJeu({ record: PREDICTION_V1_DEPLOYE, env: process.env });
+if (JEU.pourquoi) console.warn('[prediction-switch] ' + JEU.pourquoi);
+if (JEU.bascule) console.log('[prediction-switch] serving the v2 game ' + JEU.actif.address + ' from block ' + JEU.actif.block + (JEU.legacy ? '; legacy ' + JEU.legacy.address + ' settle/claim-only' : '; legacy pass off'));
+const PREDICTION_ADR = JEU.actif ? JEU.actif.address : null;
 /* 2026-11-26 (lot 24): the indexed feed (BetPlaced / Refunded records, final markets, block cursor) is kept on the volume, so a redeploy resumes from it
  *   instead of rescanning from the deploy block (the feed was incomplete for 10+ minutes after each restart). Read-only data; no volume = no cache (full rescan,
  *   as before); a missing / corrupt / other-contract file is ignored by the reader. */
 const FICHIER_FLUX_PREDICTION = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
-  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'prediction-feed-v1.json') : null;
-const lecteurPrediction = creerLecteurPrediction({ address: PREDICTION_ADR, fromBlock: PREDICTION_V1_DEPLOYE ? PREDICTION_V1_DEPLOYE.block : 0, rpc: rpcServeur,
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', JEU.fichierActif) : null;
+const lecteurPrediction = creerLecteurPrediction({ address: PREDICTION_ADR, fromBlock: JEU.actif ? JEU.actif.block : 0, rpc: rpcServeur,
   syms: PREDICTION_V1.assets.map((x) => x.sym),
   charger: FICHIER_FLUX_PREDICTION ? () => (existsSync(FICHIER_FLUX_PREDICTION) ? readFileSync(FICHIER_FLUX_PREDICTION, 'utf8') : null) : null,
   sauver: FICHIER_FLUX_PREDICTION ? (txt) => { writeFileSync(FICHIER_FLUX_PREDICTION + '.tmp', txt); renameSync(FICHIER_FLUX_PREDICTION + '.tmp', FICHIER_FLUX_PREDICTION); } : null });
@@ -6531,6 +6537,29 @@ const keeperBetVault = BETVAULT_FACTORY_ADR && !ESSAI_SRV.actif
     rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
   : null;
 if (keeperBetVault) console.log(keeperBetVault.demarrer() ? '[betvault-keeper] on, keeper ' + keeperBetVault.etat().adresse : '[betvault-keeper] off: ' + keeperBetVault.etat().pourquoi);
+/* 2026-11-26: the LEGACY pass, only after a switch (JEU.legacy): the old game keeps being settled / expired (anyone may; the keeper does it so vault
+ *   positions end) and the old BetVaults are claimed for. It never opens a market (ouvrir:false) and never bets (sansParis). Same gas-only key and lock. */
+const DOSSIER_FLUX = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
+const FICHIER_FLUX_LEGACY = JEU.legacy && DOSSIER_FLUX ? join(DOSSIER_FLUX, JEU.fichierLegacy) : null;
+const lecteurLegacy = JEU.legacy ? creerLecteurPrediction({ address: JEU.legacy.address, fromBlock: JEU.legacy.block, rpc: rpcServeur, syms: PREDICTION_V1.assets.map((x) => x.sym),
+  charger: FICHIER_FLUX_LEGACY ? () => (existsSync(FICHIER_FLUX_LEGACY) ? readFileSync(FICHIER_FLUX_LEGACY, 'utf8') : null) : null,
+  sauver: FICHIER_FLUX_LEGACY ? (txt) => { writeFileSync(FICHIER_FLUX_LEGACY + '.tmp', txt); renameSync(FICHIER_FLUX_LEGACY + '.tmp', FICHIER_FLUX_LEGACY); } : null }) : null;
+const keeperPredictionLegacy = JEU.legacy && !ESSAI_SRV.actif
+  ? creerKeeperPrediction({ cle: process.env.BUYBACK_KEEPER_KEY || null, contrat: JEU.legacy.address, chaine: 8453, ouvrir: false,
+    keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
+    lireMarches: async () => { await lecteurLegacy.read(); return lecteurLegacy.markets(); },
+    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
+  : null;
+const keeperBetVaultLegacy = JEU.legacy && JEU.factoryLegacy && !ESSAI_SRV.actif
+  ? creerKeeperBetVault({ cle: process.env.BUYBACK_KEEPER_KEY || null, factory: JEU.factoryLegacy.address, factoryBlock: JEU.factoryLegacy.block, marche: JEU.legacy.address, chaine: 8453, sansParis: true,
+    keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
+    lireMarches: async () => { await lecteurLegacy.read(); return lecteurLegacy.markets(); },
+    lireParis: async () => { const r = await lecteurLegacy.read(); return r && Array.isArray(r.bets) ? r.bets : []; },
+    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
+  : null;
+if (keeperPredictionLegacy) console.log(keeperPredictionLegacy.demarrer() ? '[prediction-keeper-legacy] on (settle / expire only), keeper ' + keeperPredictionLegacy.etat().adresse : '[prediction-keeper-legacy] off: ' + keeperPredictionLegacy.etat().pourquoi);
+if (keeperBetVaultLegacy) console.log(keeperBetVaultLegacy.demarrer() ? '[betvault-keeper-legacy] on (claim only)' : '[betvault-keeper-legacy] off: ' + keeperBetVaultLegacy.etat().pourquoi);
+else if (JEU.legacy) console.log('[betvault-keeper-legacy] off: BETVAULT_FACTORY_LEGACY / BETVAULT_FACTORY_LEGACY_BLOCK not set (old vault owners claim themselves)');
 /* game430 (Phil 2026-11-16: "le prix doit etre a jour ... ca doit suivre le cours"): the hearts' TBLOCK price follows the market. Same
  *   gas-only key, same lock; it only ever sends setPrice(uint256) to the hearts contract, and only if that key IS the hearts' keeper()
  *   read on chain. The market = a fresh exact quote of $1 USDC -> TBLOCK on the pay router's route (the lowest of the last 15 min). */
@@ -7449,7 +7478,8 @@ for (const nom of SERVIS) {
     console.warn('[servi] DECLARE MAIS ABSENT : ' + nom);
     continue;
   }
-  const corps = readFileSync(chemin);
+  /* 2026-11-26: after a switch (PREDICTION_V2_*) the pages that import the record get the v2 address from this module (the repo file stays v1) */
+  const corps = nom === 'prediction-v1-deploye.js' && JEU.recordJs ? Buffer.from(JEU.recordJs, 'utf8') : readFileSync(chemin);
   /* `image` = already compressed, rarely changes: no gzip, and a cache may keep it (PNG, the film and its poster) */
   const image = nom.endsWith('.png') || nom.endsWith('.mp4') || nom.endsWith('.jpg');
   /* ⛔ ON PRE-COMPRESSE UNE FOIS, AU DEMARRAGE. Les fichiers ne changent pas pendant la vie du
@@ -8854,7 +8884,7 @@ function traiterRequete(req, res) {
   if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     const k = keeperBetVault ? keeperBetVault.etat() : null;
-    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, hardDayCap: '100000000', keeperState: k ? k.etat : BETVAULT_ESSAI_KEEPER ? 'ESSAI' : 'OFF',
+    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, version: JEU.version, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, hardDayCap: '100000000', keeperState: k ? k.etat : BETVAULT_ESSAI_KEEPER ? 'ESSAI' : 'OFF',
   lastAt: k && k.dernier ? k.dernier.a : null, lastKind: k && k.dernier ? (/^claim/.test(k.dernier.quoi) ? 'claim' : 'bet') : null, waiting: k && k.attente ? String(k.attente).slice(0, 80) : null } : { ok: false, why: 'GET only' }));
     return;
   }
@@ -10629,6 +10659,8 @@ function traiterRequete(req, res) {
       spinDevKeeper: keeperSpinDev.etat(),
       closeKeeper: keeperClose.etat(),
       predictionKeeper: keeperPrediction.etat(),
+      /* 2026-11-26: which game is served; the legacy pass (only after a switch); never a key */
+      predictionJeu: resumeJeu(JEU, { legacyPrediction: keeperPredictionLegacy ? keeperPredictionLegacy.etat() : null, legacyBetVault: keeperBetVaultLegacy ? keeperBetVaultLegacy.etat() : null }),
       /* 2026-11-25: the 24/7 BetVault keeper (absent while BETVAULT_FACTORY is not set); never the key */
       ...(keeperBetVault ? { betVaultKeeper: keeperBetVault.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),

@@ -38,7 +38,8 @@ export function verifierEnvoiBetVault(tx, { vaults, marche, chainId, bornes = BO
 
 export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle = null, keeperAttendu = null, marche = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   lireMarches = null, lireParis = async () => [], journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null,
-  pasLogs = 9000, fenetresParTour = 10, simulationsParTour = 6, maxVaults = 200 } = {}) {
+  pasLogs = 9000, fenetresParTour = 10, simulationsParTour = 6, maxVaults = 200,
+  sansParis = false /* 2026-11-26: claim-only pass for a LEGACY game (never a placeBet) */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
   if (desactive) return off(String(desactive));
@@ -219,6 +220,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
       marches = Array.isArray(marches) ? marches : [];
       const c = await reclamer(base, marches);
       if (c) return c;
+      if (sansParis) { st.attente = 'claim-only (legacy game): no bet is ever placed'; return { fait: false, pourquoi: st.attente }; }
       const r = await parier(ts, base, marches);
       st.attente = r.pourquoi || null;
       return r;
