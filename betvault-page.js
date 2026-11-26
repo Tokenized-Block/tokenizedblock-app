@@ -7,7 +7,7 @@ import { data, read, approveNeeded, parseUsdc, fmtUsdc, decodeAgent, RECEIPT_WAI
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
-import { bvData, bvRead, factoryFromEnv, capsCheck, decodeWord, decodeAddress, HARD_DAY_CAP, bvErrorText, bvReadTag, bvSettled, bvVaultFromReceipt, bvVaultBets, bvView, bvLimitsPlan } from './betvault.js';
+import { bvData, bvRead, factoryFromEnv, capsCheck, decodeWord, decodeAddress, HARD_DAY_CAP, bvErrorText, bvReadTag, bvSettled, bvVaultFromReceipt, bvVaultBets, bvHistory, bvHistoryText, bvView, bvLimitsPlan } from './betvault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const ZERO = '0x' + '0'.repeat(40);
@@ -120,9 +120,16 @@ async function main() {
     fetch('/api/prediction/markets', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((m) => {
       if (vault !== st.vault) return;
       /* an answer without a bets list (the server still reading) is NOT "no bets": say so instead of "none yet" */
-      if (!m || !Array.isArray(m.bets)) { $('#bvBets').textContent = 'Bets: not readable right now, retrying.'; return; }
+      if (!m || !Array.isArray(m.bets) || m.complete !== true) { $('#bvBets').textContent = 'Bets: the game feed is still loading (partial), retrying.'; $('#bvHist').textContent = ''; return; } /* a partial read is never shown as a count */
       const vb = bvVaultBets(m.bets, vault);
       const at = new Date().toISOString().slice(11, 16) + ' UTC';
+      /* the history line: counts from the game's own feed; "waiting" = settled markets where the game still owes this vault (payoutOf > 0), read on chain */
+      const hh = bvHistory(m.bets, m.open, m.history, m.leaderboard, vault);
+      $('#bvHist').textContent = bvHistoryText(hh, null);
+      Promise.all(hh.settledIds.slice(-40).map((id) => call(MARKET, read.payoutOf(id, vault)).then((x) => decodeWord(x) ?? 0n).catch(() => null))).then((ps) => {
+        if (vault !== st.vault || ps.some((x) => x === null)) return;
+        $('#bvHist').textContent = bvHistoryText(hh, ps.filter((x) => x > 0n).length);
+      }).catch(() => {});
       $('#bvBets').textContent = (vb.count ? 'Bets so far: ' + vb.count + ' · last: ' + vb.last.slice(0, 3).map((x) => 'market ' + x.id + ' ' + (Number(x.side) === 0 ? 'YES' : 'NO') + ' ' + x.amount + ' USDC').join(', ') : 'Bets so far: none yet.') + ' · updated ' + at;
     }).catch(() => { $('#bvBets').textContent = 'Bets: not readable right now, retrying.'; });
   }

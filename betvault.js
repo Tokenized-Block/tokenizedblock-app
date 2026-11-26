@@ -150,6 +150,35 @@ export function bvVaultBets(bets, vault) {
   const mine = (Array.isArray(bets) ? bets : []).filter((b) => b && low(b.agent) === low(vault));
   return { count: mine.length, last: mine.slice(-5).reverse() };
 }
+/** the vault's compact history from the game's own feed (bets + open + history + leaderboard), real numbers only. Never a guess: a result the feed
+ *  does not give counts as "open". refunded = the stake came back (one-sided / unreadable), won/lost from the market's result against the bet's side. */
+export function bvHistory(bets, open, history, board, vault) {
+  const mine = (Array.isArray(bets) ? bets : []).filter((b) => b && low(b.agent) === low(vault));
+  const hist = new Map((Array.isArray(history) ? history : []).map((h) => [String(h.id), h]));
+  let won = 0, lost = 0, refunded = 0, refundedMicro = 0n, staked = 0n; const settled = [];
+  for (const b of mine) {
+    const micro = BigInt(Math.round(Number(b.amount) * 1e6)); staked += micro;
+    const h = hist.get(String(b.id));
+    if (!h) continue;
+    const r = String(h.result || '');
+    settled.push(String(b.id));
+    if (/^refunded/i.test(r)) { refunded += 1; refundedMicro += micro; }
+    else if (/^yes won/i.test(r)) { if (Number(b.side) === 0) won += 1; else lost += 1; }
+    else if (/^no won/i.test(r)) { if (Number(b.side) === 1) won += 1; else lost += 1; }
+  }
+  const row = (Array.isArray(board) ? board : []).find((a) => a && low(a.agent) === low(vault));
+  return { bets: mine.length, won, lost, refunded, refundedUsdc: fmtUsdc(refundedMicro), staked: fmtUsdc(staked), open: mine.length - won - lost - refunded,
+    pnl: row && row.pnl != null ? String(row.pnl) : null, settledIds: settled };
+}
+/** the one line under the bets: counts and money, plus the payouts still waiting to be claimed back into the vault (read on chain by the page) */
+export function bvHistoryText(h, waiting = null) {
+  if (!h || !h.bets) return '';
+  const parts = [h.bets + ' bets · ' + h.open + ' open · ' + h.won + ' won · ' + h.lost + ' lost · ' + h.refunded + ' refunded' + (h.refunded ? ' (' + h.refundedUsdc + ' USDC back)' : '')];
+  if (h.pnl !== null && h.won + h.lost > 0) parts.push('profit on settled markets ' + (Number(h.pnl) > 0 ? '+' : '') + h.pnl + ' USDC');
+  if (waiting === 0) parts.push('nothing waiting to be claimed: every settled payout is back in the vault');
+  else if (waiting > 0) parts.push(waiting + ' payout' + (waiting > 1 ? 's' : '') + ' waiting: the server claims them into your vault within minutes');
+  return 'History: ' + parts.join(' · ') + '.';
+}
 const STYLE_WORDS = ['none', 'Follow: the price stays on its side', 'Fade: the price crosses back', 'Balance: takes the emptier side'];
 /** what the dashboard shows for a vault that exists: status, the rows, the next step, and each button's label and note */
 export function bvView(cur, keeper) {
@@ -167,7 +196,8 @@ export function bvView(cur, keeper) {
     ['Max per bet', fmtUsdc(cur.perBet) + ' USDC'], ['Style', STYLE_WORDS[cur.style] || 'none']];
   return {
     status, statusText, rows, needDeposit,
-    next: needDeposit ? 'Step 2 of 2: deposit USDC so your agent can bet (it bets nothing while the vault is empty).' : '',
+    next: needDeposit ? 'Step 2 of 2: deposit USDC so your agent can bet (it bets nothing while the vault is empty).'
+      : status === 'running' && BigInt(cur.bal || 0n) < MIN_STAKE ? 'Waiting for refunds or winnings; add USDC to keep betting. (The free balance is below the 0.10 USDC minimum bet.)' : '',
     pauseLabel: cur.paused ? 'Resume betting' : 'Pause betting',
     pauseNote: cur.paused ? 'Your agent is paused. Resume betting starts it again.' : 'Pause stops new bets; you can resume any time.',
     keeperLabel: on ? 'Stop the server' : 'Let the server bet again',
