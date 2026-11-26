@@ -94,7 +94,7 @@ export function texteFeries(ts, proches, drapeau, notice = HOLIDAY_NOTICE) {
     if (drapeau(f.day) !== false) continue;
     const limite = new Date((f.day * DAY - notice) * 1000).toISOString().slice(0, 10);
     if (f.day === d0) out.push('today (' + f.nom + ') is a US market holiday the game does not know: no stock prices, so session markets cannot open or be priced');
-    else if (f.day * DAY - toLocal(ts) >= notice) out.push(f.iso + ' (' + f.nom + ') is not flagged on the game: its owner must call setHoliday(' + f.day + ', true) before ' + limite);
+    else if (f.day * DAY - toLocal(ts) >= notice) out.push(f.iso + ' (' + f.nom + ') is not flagged on the game: its owner (on v2 also its operator) must call setHoliday(' + f.day + ', true) before ' + limite);
     else out.push(f.iso + ' (' + f.nom + ') is not flagged and the ' + Math.round(notice / DAY) + '-day notice has passed: no stock prices that day');
   }
   return out.length ? out.join(' | ').slice(0, 400) : null;
