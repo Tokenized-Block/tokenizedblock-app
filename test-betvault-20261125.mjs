@@ -284,7 +284,7 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
 {
   /* lot 22 (Phil 2026-11-26): the keeper prefers a market whose OTHER side already has stake (a matched bet is not refunded). ORDER ONLY. */
   const low = (x) => String(x).toLowerCase();
-  const run = async (pots) => {
+  const run = async (pots, kinds = {}) => {
     const st = { sent: [], placed: [] };
     const idOf = (d) => Number(BigInt('0x' + d.slice(10, 74)));
     const rpc = async (m, p) => {
@@ -304,7 +304,7 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
           if (d.startsWith(B.BV_SEL.placeBet)) return '0x';
         }
         if (low(to) === MK) {
-          if (d.startsWith(G.SEL.market)) { const pt = pots[idOf(d)]; return '0x' + [0, 0, 0, 1, 0, 1, END, 5000000, 10000000000, 0, 0, pt[0], pt[1], 0, 0].map(w).join(''); }
+          if (d.startsWith(G.SEL.market)) { const pt = pots[idOf(d)]; return '0x' + [0, kinds[idOf(d)] || 0, 0, 1, 0, 1, END, 5000000, 10000000000, 0, 0, pt[0], pt[1], 0, 0].map(w).join(''); }
           if (d.startsWith(G.SEL.agents)) return '0x' + aw(O) + aw(F) + w(5000000) + w(20000000) + w(0);
           if (d.startsWith(G.SEL.spentOnDay)) return '0x' + w(0);
           if (d.startsWith(G.SEL.stakeOf)) return '0x' + w(0) + w(0);
@@ -321,7 +321,7 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
       if (m === 'eth_getTransactionReceipt') return null;
       throw new Error('unexpected ' + m);
     };
-    const markets = Object.keys(pots).map((id, i) => ({ id: Number(id), asset: 0, kind: 0, mode: 0, state: 1, obsEnd: END + i, cap: 5000000n, strike: 10000000000n, pot: pots[id] }));
+    const markets = Object.keys(pots).map((id, i) => ({ id: Number(id), asset: 0, kind: kinds[id] || 0, mode: 0, state: 1, obsEnd: END + i, cap: 5000000n, strike: 10000000000n, pot: pots[id] }));
     const kp = K.creerKeeperBetVault({ ...base, rpc, lireMarches: async () => markets, lireParis: async () => [] });
     const r = await kp.tour();
     return { r, st, e: kp.etat() };
@@ -335,6 +335,15 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
   const Bn = await run({ 3: [0n, 0n], 4: [0n, 0n] });
   const idB = Number(BigInt('0x' + (Bn.st.placed[0] || '0x' + '0'.repeat(72)).slice(10, 74)));
   t('keeper (lot 22): no matched market -> the current behaviour: the soonest one (3), as Follow', Bn.r.fait === true && Bn.st.sent.length === 1 && idB === 3 && Bn.e.compteurs.parisApparies === 0, { idB });
+  /* lot 26 (Phil t1028u): an UNMATCHED Daily (kind 1) / Weekly (kind 2) is skipped; a matched one is bet; the hourly fallback stays */
+  const D1 = await run({ 3: [0n, 0n], 4: [0n, 0n] }, { 3: 1, 4: 2 });
+  t('keeper (lot 26): only unmatched Daily / Weekly markets -> NO bet at all', D1.r.fait === false && D1.st.sent.length === 0 && D1.st.placed.length === 0, D1.r);
+  const D2 = await run({ 3: [0n, 0n], 4: [0n, 1000000n] }, { 3: 0, 4: 1 });
+  t('keeper (lot 26): a MATCHED Daily is bet (market 4, YES, within perBet 0.50, counted matched)', D2.r.fait === true && D2.st.sent.length === 1 && Number(BigInt('0x' + D2.st.placed[0].slice(10, 74))) === 4 && BigInt('0x' + D2.st.placed[0].slice(10 + 128, 10 + 192)) <= 500000n && D2.e.compteurs.parisApparies === 1, D2.e.compteurs);
+  const D3 = await run({ 3: [0n, 0n], 4: [0n, 0n] }, { 3: 2, 4: 0 });
+  t('keeper (lot 26): an unmatched Weekly is skipped but the unmatched HOURLY fallback is kept (market 4)', D3.r.fait === true && D3.st.sent.length === 1 && Number(BigInt('0x' + D3.st.placed[0].slice(10, 74))) === 4 && D3.e.compteurs.parisApparies === 0);
+  const D4 = await run({ 3: [1000000n, 0n] }, { 3: 2 });
+  t('keeper (lot 26): a Weekly with stake only on the SAME side is not a match -> skipped', D4.st.sent.length === 0);
   const Cn = await run({ 3: [1000000n, 0n], 4: [0n, 0n] });
   const idC = Number(BigInt('0x' + (Cn.st.placed[0] || '0x' + '0'.repeat(72)).slice(10, 74)));
   t('keeper (lot 22): stake only on the SAME side (YES) is not a match for a YES bet: falls back to 3 only if it is the soonest, never counted as matched', Cn.st.sent.length === 1 && Cn.e.compteurs.parisApparies === 0 && idC === 3, { idC });

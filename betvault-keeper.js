@@ -173,7 +173,9 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
          *   an unmatched one is refunded when nobody comes. ORDER ONLY: the side and the amount are still planBet's (the owner's style and caps),
          *   the first matched candidate goes first, the first unmatched one is sent only when no matched one is left (the current behaviour). */
         if (BigInt(m.pot[1 - plan.side]) > 0n) { const r = await miser(cand, base, true); if (r === 'budget') return { fait: false, pourquoi: 'simulation budget of this round used' }; if (r) return r; }
-        else if (!repli) repli = cand;
+        /* 2026-11-26 (Phil t1028u): an UNMATCHED bet on a Daily / Weekly market locks the stake for 10 h to 1 d 10 h and is usually refunded: it is skipped.
+         *   Hourly (kind 0) keeps the old fallback (short lock). A skip only means "no bet": the side, the amount and every cap are unchanged. */
+        else if (!repli && Number(m.kind) === 0) repli = cand;
       }
     }
     if (repli) { const r = await miser(repli, base, false); if (r === 'budget') return { fait: false, pourquoi: 'simulation budget of this round used' }; if (r) return r; }

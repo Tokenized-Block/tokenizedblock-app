@@ -440,6 +440,8 @@ export function relayRefusal(t, { contract, usdc, chainId = 8453 }) {
  *  server, read-only data: BetPlaced / Refunded records, final markets, the block cursor). A cache that is missing, unreadable, malformed, from another
  *  contract / start block, or ahead of nothing is IGNORED (full rescan, as before). The cursor resumes REWIND blocks back, duplicates are dropped by key. */
 const CACHE_V = 1, REWIND = 30n;
+/** lot 26: the payload carries the newest 2000 bets (was 300: the vault card's history undercounted past it); the index and its cache keep ALL of them */
+export const FEED_MAX_BETS = 2000;
 const encCache = (o) => JSON.stringify(o, (k, v) => (typeof v === 'bigint' ? { $b: v.toString() } : v));
 const decCache = (t) => JSON.parse(t, (k, v) => (v && typeof v === 'object' && typeof v.$b === 'string' && /^\d+$/.test(v.$b) ? BigInt(v.$b) : v));
 export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () => Date.now(), ttlMs = 30000, logWindow = 9000, windowsPerCall = 10, budget = 80, maxMarkets = 500, charger = null, sauver = null }) {
@@ -516,7 +518,7 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
       history: historyWindow(historyRows(markets, st.refunds, syms), st.bets, 100),
       leaderboard: leaderboard(st.bets, markets).slice(0, 50).map((r) => ({ ...r, staked: fmtUsdc(r.staked), pnl: fmtUsdc(r.pnl) })),
       /* 2026-11-24 (Phil: "show the bet in progress"): each bet from the contract's own BetPlaced events, for the page's "Your agent's bets" */
-      bets: st.bets.slice(-300).map((b) => ({ id: String(b.id), agent: low(b.agent), owner: low(b.owner), side: Number(b.side), amount: fmtUsdc(BigInt(b.amount)), tx: b.tx })),
+      bets: st.bets.slice(-FEED_MAX_BETS).map((b) => ({ id: String(b.id), agent: low(b.agent), owner: low(b.owner), side: Number(b.side), amount: fmtUsdc(BigInt(b.amount)), tx: b.tx })),
       due: markets.filter((m) => dueAction(m, nowS)).map((m) => ({ id: m.id, action: dueAction(m, nowS) })) };
     st.at = now();
     return st.last;
