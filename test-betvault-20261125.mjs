@@ -1,4 +1,4 @@
-/* test-betvault-20261125.mjs -- the 24/7 BetVault (D:\tmp\forge-betvault, NOT DEPLOYED), app side:
+﻿/* test-betvault-20261125.mjs -- the 24/7 BetVault (D:\tmp\forge-betvault, NOT DEPLOYED), app side:
  *   (A) betvault.js pure: selectors computed from signatures, calldata, caps rules, the env gate;
  *   (B) planBet: the side and amount the keeper may bet for one vault on one market (or why it skips);
  *   (C) verifierEnvoiBetVault: only the planned placeBet to a known vault, or claimFor(id, known vault) to the game;
@@ -339,7 +339,8 @@ t('card (I): the style select is not overwritten while focused', /document\.acti
   const D1 = await run({ 3: [0n, 0n], 4: [0n, 0n] }, { 3: 1, 4: 2 });
   t('keeper (lot 26): only unmatched Daily / Weekly markets -> NO bet at all', D1.r.fait === false && D1.st.sent.length === 0 && D1.st.placed.length === 0, D1.r);
   const D2 = await run({ 3: [0n, 0n], 4: [0n, 1000000n] }, { 3: 0, 4: 1 });
-  t('keeper (lot 26): a MATCHED Daily is bet (market 4, YES, within perBet 0.50, counted matched)', D2.r.fait === true && D2.st.sent.length === 1 && Number(BigInt('0x' + D2.st.placed[0].slice(10, 74))) === 4 && BigInt('0x' + D2.st.placed[0].slice(10 + 128, 10 + 192)) <= 500000n && D2.e.compteurs.parisApparies === 1, D2.e.compteurs);
+  t('keeper (lot 28): when nothing is bet the round says why, in words (message only)', typeof D1.r.pourquoi === 'string' && /^nothing to bet \(\d+ Daily\/Weekly with no opponent yet\)$/.test(D1.r.pourquoi) && D1.st.sent.length === 0, D1.r);
+t('keeper (lot 26): a MATCHED Daily is bet (market 4, YES, within perBet 0.50, counted matched)', D2.r.fait === true && D2.st.sent.length === 1 && Number(BigInt('0x' + D2.st.placed[0].slice(10, 74))) === 4 && BigInt('0x' + D2.st.placed[0].slice(10 + 128, 10 + 192)) <= 500000n && D2.e.compteurs.parisApparies === 1, D2.e.compteurs);
   const D3 = await run({ 3: [0n, 0n], 4: [0n, 0n] }, { 3: 2, 4: 0 });
   t('keeper (lot 26): an unmatched Weekly is skipped but the unmatched HOURLY fallback is kept (market 4)', D3.r.fait === true && D3.st.sent.length === 1 && Number(BigInt('0x' + D3.st.placed[0].slice(10, 74))) === 4 && D3.e.compteurs.parisApparies === 0);
   const D4 = await run({ 3: [1000000n, 0n] }, { 3: 2 });

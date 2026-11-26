@@ -151,12 +151,14 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     const ouverts = marches.filter((m) => m && m.state === 1).sort((x, y) => Number(x.obsEnd) - Number(y.obsEnd) || Number(x.id) - Number(y.id));
     const etats = new Map();
     let essais = 0, repli = null;
+    const raisons = new Map(); /* 2026-11-26 (Phil t1032u): why nothing was bet, in words, for the card (message only) */
+    const noter = (r) => raisons.set(r, (raisons.get(r) || 0) + 1);
     for (const m0 of ouverts) {
       for (const [v, owner] of vaults) {
         if (st.envoyes.has('bet:' + m0.id + ':' + v) || st.quarantaine.get(v) === st.jour.jour) continue;
         if (!etats.has(v)) { try { etats.set(v, await lireVault(v, owner, ts)); } catch (_) { st.compteurs.lecturesRatees += 1; etats.set(v, null); } }
         const vs = etats.get(v);
-        if (!vs || vs.keeper !== moi || vs.paused || !vs.admitted || vs.stopped || vs.style === 0 || vs.leftToday < MIN_STAKE) continue;
+        if (!vs || vs.keeper !== moi || vs.paused || !vs.admitted || vs.stopped || vs.style === 0 || vs.leftToday < MIN_STAKE) { if (vs && vs.leftToday < MIN_STAKE) noter('daily cap reached'); continue; }
         /* the chain decides, not the cache: re-read market(id), the vault's stake, its owner's side and the game's own price */
         let m, stake, os, price;
         try {
@@ -167,7 +169,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
           stake = [w(sk, 0) ?? 0n, w(sk, 1) ?? 0n]; os = [w(o, 0) ?? 0n, w(o, 1) ?? 0n]; price = decodePrice(pr);
         } catch (_) { st.compteurs.lecturesRatees += 1; continue; }
         const plan = planBet({ vault: vs, me: moi, market: m, nowS: ts, priceE8: price, stake, ownerSide: os });
-        if (plan.skip) continue;
+        if (plan.skip) { if (plan.skip !== 'already bet on this market') noter(plan.skip); continue; }
         const cand = { v, m, plan, prevu: { kind: 'bet', vault: v, id: m.id, side: plan.side, amount: plan.amount } };
         /* 2026-11-26 (Phil: "prends le lead des choix pour ameliorer"): a bet is MATCHED when the other side of that market already has stake;
          *   an unmatched one is refunded when nobody comes. ORDER ONLY: the side and the amount are still planBet's (the owner's style and caps),
@@ -175,11 +177,12 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
         if (BigInt(m.pot[1 - plan.side]) > 0n) { const r = await miser(cand, base, true); if (r === 'budget') return { fait: false, pourquoi: 'simulation budget of this round used' }; if (r) return r; }
         /* 2026-11-26 (Phil t1028u): an UNMATCHED bet on a Daily / Weekly market locks the stake for 10 h to 1 d 10 h and is usually refunded: it is skipped.
          *   Hourly (kind 0) keeps the old fallback (short lock). A skip only means "no bet": the side, the amount and every cap are unchanged. */
-        else if (!repli && Number(m.kind) === 0) repli = cand;
+        else if (Number(m.kind) === 0) { if (!repli) repli = cand; } else noter('Daily/Weekly with no opponent yet');
       }
     }
     if (repli) { const r = await miser(repli, base, false); if (r === 'budget') return { fait: false, pourquoi: 'simulation budget of this round used' }; if (r) return r; }
-    return { fait: false, pourquoi: 'nothing to bet' };
+    const top = [...raisons].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([r, n]) => n + ' ' + r).join(', ');
+    return { fait: false, pourquoi: 'nothing to bet' + (top ? ' (' + top + ')' : '') };
 
     async function miser({ v, m, plan, prevu }, base2, apparie) {
       if (essais++ >= simulationsParTour) return 'budget';
