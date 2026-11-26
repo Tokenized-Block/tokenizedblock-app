@@ -189,6 +189,28 @@ const stubChain = ({ markets, logs, head = 1000 }) => {
   const rd2 = G.createReader({ address: CON, fromBlock: 1, rpc: s2.rpc, logWindow: 100, windowsPerCall: 1000, budget: 20 });
   const v2 = await rd2.read();
   t('reader: the read budget caps one refresh (20 calls), says "incomplete"', s2.seen.n === 20 && v2.complete === false);
+  /* lot 24: the indexed feed survives a restart (cache on the volume) */
+  {
+    const big = stubChain({ markets: mm, logs: lg, head: 50000 });
+    let saved = null;
+    const mkR = (o) => G.createReader({ address: CON, fromBlock: 1, rpc: big.rpc, syms: ['GOOGL', 'AAPL'], logWindow: 400, windowsPerCall: 1000, budget: 10000, ...o });
+    const a0 = big.seen.methods.length;
+    const r1 = mkR({ sauver: (x) => { saved = x; } }); const f1 = await r1.read();
+    const logs1 = big.seen.methods.slice(a0).filter((x) => x === 'eth_getLogs').length;
+    t('feed cache: a cold start scans every window, is complete, and saves the cache once complete', f1.complete === true && logs1 > 100 && typeof saved === 'string' && saved.length > 50, { logs1 });
+    const a1 = big.seen.methods.length;
+    const r2 = mkR({ charger: () => saved }); const f2 = await r2.read();
+    const logs2 = big.seen.methods.slice(a1).filter((x) => x === 'eth_getLogs').length;
+    t('feed cache: a restart resumes from the cache: complete after ONE log window, same bets, same leaderboard, same history', f2.complete === true && logs2 <= 2 && JSON.stringify(f2.bets) === JSON.stringify(f1.bets) && JSON.stringify(f2.leaderboard) === JSON.stringify(f1.leaderboard) && JSON.stringify(f2.history) === JSON.stringify(f1.history) && r2.resumed() && r2.resumed().bets === f1.bets.length, { logs2 });
+    const cnt = async (o) => { const a = big.seen.methods.length; const r = mkR(o); const v = await r.read(); return { v, logs: big.seen.methods.slice(a).filter((x) => x === 'eth_getLogs').length, r }; };
+    const bad = [null, 'not json', '{"v":1}', saved.replace('"v":1', '"v":2'), saved.replace(CON.toLowerCase(), '0x' + '1'.repeat(40)), saved.replace('"fromBlock":"1"', '"fromBlock":"7"'), saved.replace('"cursor"', '"cursorX"'), saved.replace('"type":"bet"', '"type":"betX"')];
+    const outs = []; for (const b of bad) outs.push(await cnt({ charger: () => b }));
+    t('feed cache: missing / corrupt / wrong version / another contract / another start block / malformed records -> ignored, full rescan, same result', outs.every((o) => o.logs > 100 && o.v.complete === true && JSON.stringify(o.v.bets) === JSON.stringify(f1.bets)), outs.map((o) => o.logs));
+    const thr = await cnt({ charger: () => { throw new Error('disk'); }, sauver: () => { throw new Error('disk full'); } });
+    t('feed cache: a charger / sauver that throws never breaks the feed', thr.v.complete === true && thr.logs > 100);
+    const dup = await cnt({ charger: () => saved });
+    t('feed cache: records re-read after the rewind are dropped (no double bet)', dup.v.bets.length === f1.bets.length && dup.v.leaderboard[0].bets === f1.leaderboard[0].bets);
+  }
 }
 
 /* ===================== (B2) the page's payout estimate, steps, countdown (2026-11-24, UX) ===================== */

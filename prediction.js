@@ -428,10 +428,41 @@ export function relayRefusal(t, { contract, usdc, chainId = 8453 }) {
 /* ---------- the server's reader (cached, bounded reads) ---------- */
 /** createReader({ address, fromBlock, rpc, syms }) -> { read(): Promise<state> }; final markets (settled/refunded) are read once,
  *  open ones each refresh; logs are read forward in windows, at most `windowsPerCall` per refresh; at most `budget` RPC calls a refresh. */
-export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () => Date.now(), ttlMs = 30000, logWindow = 9000, windowsPerCall = 10, budget = 80, maxMarkets = 500 }) {
+/** lot 24 (Phil: "prends le lead"): the indexed feed survives a restart. charger() -> the saved JSON text or null; sauver(text) writes it (both given by the
+ *  server, read-only data: BetPlaced / Refunded records, final markets, the block cursor). A cache that is missing, unreadable, malformed, from another
+ *  contract / start block, or ahead of nothing is IGNORED (full rescan, as before). The cursor resumes REWIND blocks back, duplicates are dropped by key. */
+const CACHE_V = 1, REWIND = 30n;
+const encCache = (o) => JSON.stringify(o, (k, v) => (typeof v === 'bigint' ? { $b: v.toString() } : v));
+const decCache = (t) => JSON.parse(t, (k, v) => (v && typeof v === 'object' && typeof v.$b === 'string' && /^\d+$/.test(v.$b) ? BigInt(v.$b) : v));
+export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () => Date.now(), ttlMs = 30000, logWindow = 9000, windowsPerCall = 10, budget = 80, maxMarkets = 500, charger = null, sauver = null }) {
   const A = low(address);
   if (!ADR.test(A)) return { read: async () => ({ ok: true, deployed: false, why: COPY.notDeployed }) };
-  const st = { markets: new Map(), bets: [], refunds: {}, cursor: BigInt(fromBlock || 1) - 1n, at: 0, last: null, seen: new Set(), stocks: [] };
+  const st = { markets: new Map(), bets: [], refunds: {}, cursor: BigInt(fromBlock || 1) - 1n, at: 0, last: null, seen: new Set(), stocks: [], saved: -1n, savedAt: 0, resumed: null };
+  const betKeys = new Map(); /* bet object -> its dedupe key (tx:logIndex), kept for the cache */
+  if (typeof charger === 'function') {
+    try {
+      const t = charger();
+      const c = t ? decCache(String(t)) : null;
+      const start = BigInt(fromBlock || 1) - 1n;
+      const ok = c && c.v === CACHE_V && low(c.address) === A && String(c.fromBlock) === String(fromBlock || 0) && typeof c.cursor === 'bigint' && c.cursor >= start
+        && Array.isArray(c.bets) && c.bets.every((b) => b && b.type === 'bet' && typeof b.amount === 'bigint' && typeof b.tx === 'string' && typeof b.key === 'string')
+        && c.refunds && typeof c.refunds === 'object' && !Array.isArray(c.refunds) && Array.isArray(c.markets) && c.markets.every((m) => m && Number.isInteger(m.id) && typeof m.state === 'number' && Array.isArray(m.pot));
+      if (ok) {
+        for (const m of c.markets) st.markets.set(m.id, m);
+        st.bets = c.bets.map(({ key, ...b }) => { betKeys.set(b, key); st.seen.add(key); return b; });
+        st.refunds = c.refunds; st.stocks = Array.isArray(c.stocks) ? c.stocks : [];
+        st.cursor = c.cursor - REWIND > start ? c.cursor - REWIND : start; st.resumed = { cursor: String(c.cursor), bets: st.bets.length, markets: st.markets.size };
+      }
+    } catch (_) { /* unreadable cache: full rescan, never a half-read state */ }
+  }
+  function enregistrer() {
+    if (typeof sauver !== 'function' || st.cursor === st.saved) return;
+    try {
+      sauver(encCache({ v: CACHE_V, address: A, fromBlock: String(fromBlock || 0), cursor: st.cursor, stocks: st.stocks, refunds: st.refunds,
+        bets: st.bets.map((b) => ({ ...b, key: betKeys.get(b) })), markets: [...st.markets.values()] }));
+      st.saved = st.cursor; st.savedAt = now();
+    } catch (_) { /* a failed save never breaks the feed */ }
+  }
   async function refresh() {
     let left = budget;
     const call = async (m, p) => { if (left-- <= 0) throw Object.assign(new Error('read budget spent'), { budget: true }); return rpc(m, p); };
@@ -464,12 +495,13 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
           const key = low(l.transactionHash) + ':' + l.logIndex;
           if (!e || st.seen.has(key)) continue;
           st.seen.add(key);
-          if (e.type === 'bet') st.bets.push(e); else if (e.type === 'refunded') st.refunds[e.id] = e.why;
+          if (e.type === 'bet') { st.bets.push(e); betKeys.set(e, key); } else if (e.type === 'refunded') st.refunds[e.id] = e.why;
         }
         st.cursor = to;
       }
     } catch (e) { if (!(e && e.budget)) throw e; complete = false; }
     complete = complete && st.cursor >= head;
+    if (complete || now() - st.savedAt > 20000) enregistrer();
     const markets = [...st.markets.values()];
     st.last = { ok: true, deployed: true, address: A, nowS, block: Number(head), paused, marketCount: count, complete,
       open: markets.filter((m) => m.state === 1).sort((x, y) => x.obsEnd - y.obsEnd).map((m) => marketRow(m, nowS, syms, st.stocks)),
@@ -489,6 +521,7 @@ export function createReader({ address, fromBlock = 0, rpc, syms = [], now = () 
       return running;
     },
     markets: () => [...st.markets.values()],
+    resumed: () => st.resumed,
     paris: () => st.bets.slice(), /* lot 17: the BetPlaced events read so far (with their block), for the opener's hourly choice */
   };
 }

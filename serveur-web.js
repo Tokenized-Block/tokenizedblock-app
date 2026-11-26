@@ -6498,8 +6498,16 @@ else console.log('[close-keeper] off: ' + keeperClose.etat().pourquoi);
  *   that same keeper address (the owner signs setOperator on deployer-prediction-v1.html); settle and open share one daily budget.
  *   PREDICTION_V1_DEPLOYE null = no reader, no keeper. */
 const PREDICTION_ADR = PREDICTION_V1_DEPLOYE && PREDICTION_V1_DEPLOYE.chain === 8453 ? String(PREDICTION_V1_DEPLOYE.address || '').toLowerCase() : null;
+/* 2026-11-26 (lot 24): the indexed feed (BetPlaced / Refunded records, final markets, block cursor) is kept on the volume, so a redeploy resumes from it
+ *   instead of rescanning from the deploy block (the feed was incomplete for 10+ minutes after each restart). Read-only data; no volume = no cache (full rescan,
+ *   as before); a missing / corrupt / other-contract file is ignored by the reader. */
+const FICHIER_FLUX_PREDICTION = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'prediction-feed-v1.json') : null;
 const lecteurPrediction = creerLecteurPrediction({ address: PREDICTION_ADR, fromBlock: PREDICTION_V1_DEPLOYE ? PREDICTION_V1_DEPLOYE.block : 0, rpc: rpcServeur,
-  syms: PREDICTION_V1.assets.map((x) => x.sym) });
+  syms: PREDICTION_V1.assets.map((x) => x.sym),
+  charger: FICHIER_FLUX_PREDICTION ? () => (existsSync(FICHIER_FLUX_PREDICTION) ? readFileSync(FICHIER_FLUX_PREDICTION, 'utf8') : null) : null,
+  sauver: FICHIER_FLUX_PREDICTION ? (txt) => { writeFileSync(FICHIER_FLUX_PREDICTION + '.tmp', txt); renameSync(FICHIER_FLUX_PREDICTION + '.tmp', FICHIER_FLUX_PREDICTION); } : null });
+if (PREDICTION_ADR) console.log('[prediction-feed] ' + (FICHIER_FLUX_PREDICTION ? (lecteurPrediction.resumed && lecteurPrediction.resumed() ? 'resumed from the volume: ' + JSON.stringify(lecteurPrediction.resumed()) : 'volume present, no usable cache: full scan') : 'no volume: full scan'));
 const keeperPrediction = ESSAI_SRV.actif
   ? creerKeeperPrediction({ desactive: 'trial mode (ESSAI): the prediction keeper never runs against a trial node' })
   : creerKeeperPrediction({ cle: process.env.BUYBACK_KEEPER_KEY || null, contrat: PREDICTION_ADR, chaine: 8453,
