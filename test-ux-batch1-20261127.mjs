@@ -90,7 +90,7 @@ t('betvault.js: copy says 24/7, not Auto-bet', !/Auto-bet/i.test(bv) && /24\/7/.
 
 /* (6) app.html */
 const app = lire('app.html');
-t('app.html: the 15-step tour no longer auto-starts (tenter block gone)', !/addEventListener\('tenter'/.test(app) && /the 15-step tour no longer opens by itself/.test(app));
+t('app.html: the 15-step tour starts by itself on the Map again (Phil t1057u)', /setTimeout\(tenter, 3500\)/.test(app) && !/the 15-step tour no longer opens by itself/.test(app));
 t('app.html: the per-tab tour is refused over the Map', /classList\.contains\('surMap'\)/.test(app) && /tourDejaVu\(/.test(app));
 t('app.html: a real click on the nav closes an open tour', /isTrusted/.test(app) && /tbTour/.test(app));
 t('app.html: More button and sheet exist', /id="navMore"/.test(app) && /sheet\.id = 'navSheet'/.test(app));

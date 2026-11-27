@@ -15,7 +15,7 @@ for (const bad of ['eth_sendTransaction', 'wallet_sendCalls', 'bcSigner', 'bcPro
   t('read-only: no ' + bad + ' inside the mini market code', !code.includes(bad));
 t('data: GeckoTerminal public API only (pools of the token, then its candles, token price)', /api\.geckoterminal\.com\/api\/v2\/networks\/base\//.test(bloc) && /tokens\/' \+ k \+ '\/pools/.test(bloc) && /ohlcv\//.test(bloc) && /&token=' \+ k/.test(bloc) && (bloc.match(/fetch\(/g) || []).length === 2);
 t('data: header numbers are the Market index row (prixUsd, change24h) and the header liquidity text', /mk\.prixUsd/.test(bloc) && /mk\.change24h/.test(bloc) && /\$\('#bcLiq'\)/.test(H.slice(H.indexOf('function bcPeindreDex('), H.indexOf('function bcDexEstimer('))));
-t('honest empty states: none / one window / unreadable / reading', ['No price history yet', 'Only one trading window so far', 'The chart could not be read right now', 'Reading the chart…'].every((s) => bloc.includes(s)));
+t('honest empty states: none / one window / unreadable / reading', ['No price history yet', 'with trades so far', 'The chart could not be read right now', 'Reading the chart…'].every((s) => bloc.includes(s)));
 t('no drawn data: candles only from the API list (finite, high/low > 0)', /x\.every\(\(y\) => Number\.isFinite\(y\)\) && x\[2\] > 0 && x\[3\] > 0/.test(bloc) && !/Math\.random/.test(bloc));
 t('estimate says "at the last price" and the fee line names no address', /at the last price/.test(bloc) && /Fees are inside the swap/.test(bloc) && !/0x[0-9a-f]{4,}/i.test(bloc.replace(/\/\^0x\[0-9a-fA-F\]\{40\}[^/]*\//g, '')));
 t('never the a6cf wallet', !/a6cf/i.test(bloc));

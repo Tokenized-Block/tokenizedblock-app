@@ -842,6 +842,17 @@ body:has(#mapResultats:not([hidden])) #v-map .bMasquer{visibility:hidden} /* gam
 .bcDexVide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 18px;margin:0;font-size:12.5px;line-height:1.45;color:var(--doux)}
 .bcDexVide[hidden]{display:none}
 .bcDexSrc{margin:6px 0 0;font-size:11px;color:var(--doux)}
+.bcDexChart canvas{touch-action:pan-y;cursor:grab}.bcDexChart canvas:active{cursor:grabbing}
+.bcDexPied{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.bcDexPied .bcDexSrc{margin:0}
+.bcDexTf{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:rgb(var(--fondRgb) / .55)}
+.bcDexTf button{border:0;background:none;color:var(--doux);font:inherit;font-size:11.5px;padding:3px 9px;border-radius:7px;cursor:pointer}
+.bcDexTf button[aria-pressed="true"]{background:var(--ligne);color:inherit;font-weight:600}
+#peAcheter.peConfirme,#peVendre.peConfirme{box-shadow:0 0 0 2px rgba(74,222,128,.55);animation:peArme .35s ease-out}@keyframes peArme{from{transform:scale(.97)}to{transform:none}}
+.cRail{position:sticky;top:8px;z-index:5;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 auto 12px;padding:6px;border-radius:999px;background:rgb(var(--fondRgb) / .8);backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.cRail button{border:0;background:none;color:var(--doux);font:inherit;font-size:12.5px;padding:5px 11px;border-radius:999px;cursor:pointer;transition:background .25s,color .25s}
+.cRail button b{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:5px;border-radius:50%;font-size:11px;background:var(--ligne)}
+.cRail button.vu b{background:rgba(74,222,128,.35)}.cRail button.ici{background:var(--ligne);color:inherit;font-weight:600}
+@media (max-width:480px){.cRail button{padding:5px 8px;font-size:12px}}
 #bcTicket .bcCote button[aria-selected="true"][data-cote="buy"]{background:rgb(34 197 94 / .88);color:#03170b}
 #bcTicket .bcCote button[aria-selected="true"][data-cote="sell"]{background:rgb(239 68 68 / .88);color:#fff}
 #bcTicket[data-cote="buy"] #bcTicketGo{background:linear-gradient(180deg,#4ade80,#22c55e);color:#03170b}
@@ -2500,6 +2511,7 @@ details[open] > summary::before{transform:rotate(90deg)}
          Create is the block path only. #cModeBlock stays (the code reads it). -->
 
     <div id="cModeBlock">
+    <nav class="cRail" id="cRail" aria-label="Create steps"><button type="button" data-rail="0"><b>1</b>Name</button><button type="button" data-rail="1"><b>2</b>Face</button><button type="button" data-rail="2"><b>3</b>Pair</button><button type="button" data-rail="3"><b>4</b>Birth</button></nav>
     <div class="carte">
       <p class="titre"><span class="creaEtape">1</span> Name it</p>
       <!-- ⛔ « — only its admin could raise it » RETIRE (Phil, 2026-09-23 : « retire ca de l app sur
@@ -2924,7 +2936,7 @@ details[open] > summary::before{transform:rotate(90deg)}
             <div><span>Liquidity</span><b id="bcDexLiq">—</b></div>
           </div>
           <div class="bcDexChart"><canvas id="bcDexToile" width="640" height="300" aria-label="Price chart of the block shown"></canvas><p class="bcDexVide" id="bcDexVide">Reading the chart…</p></div>
-          <p class="bcDexSrc" id="bcDexSrc"></p>
+          <div class="bcDexPied"><div class="bcDexTf" id="bcDexTf" role="group" aria-label="Chart timeframe"><button type="button" data-tf="15m">15m</button><button type="button" data-tf="1h">1h</button><button type="button" data-tf="4h">4h</button><button type="button" data-tf="1d">1d</button></div><p class="bcDexSrc" id="bcDexSrc"></p></div>
         </section>
         <form onsubmit="return false" class="bcTicket" id="bcTicket" autocomplete="off">
           <div class="bcCote" role="tablist" aria-label="Buy or sell the block shown">
@@ -4044,7 +4056,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261127-game705" hidden>Build <code>20261127-game705</code> · Predictions: only the 24/7 agent; the old-key rescue is a collapsed entry under it, shown only when a key of this browser still holds something; the server line in plain words; Open markets = one row per stock (the next open bet), a tap opens its markets; the guide tours follow. Before (game704): Panel Trade view: a mini market on top (price, 24 h, liquidity and the pool's real candles from GeckoTerminal, or an honest empty state), green Buy / red Sell, one Buy / Sell button, a 75 % chip, an estimate at the last price and a fee line, a calm brain line, and the swap's progress stays on Trade (bytes sent to the wallet unchanged). Before: the Manual | S.I switch is gone — you trade, your wallet signs (S.I is retired; a run saved in a browser is dropped). UX batch 2: a short burst when a block comes alive (after the confirmed receipt, none under reduced motion), Game tiles wrap their text on two lines, the Spin button says "Confirm in your wallet" while the wallet is open. Predictions page: follows the four colour themes, disabled buttons stay readable, the retired browser-key setup is removed (the old-key rescue stays). UX batch 1: the game page is now Predictions with one 24/7 agent (Auto-bet removed), a step rail with auto-advance for the agent setup, a motion layer (skeletons, glow, reduced-motion aware), the tour opens on first visit of a tab only and never over the Map, and the phone bar holds five tabs plus More. Prediction: no market is opened or bet by the server on a US market holiday the game cannot price, and the page turns betting off on such a market and says it is refunded. The server can now switch to a new prediction game from env (default off) and keep the old one settle / claim-only.</p>
+      <p class="note" data-build="20261127-game706" hidden>Build <code>20261127-game706</code> · Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -6465,9 +6477,19 @@ function tbTour(rejoue = false) {
 /* 2026-11-21 (Phil: "make sure the guide tour starts by itself for EVERY user"): it used to try ONCE at 3.5 s and give up for good if a
  *   dialog (the film, a sheet, a deep link's panel) was open then. Now it waits for the screen to be free — every 2 s, up to 2 min —
  *   and starts on the first free moment; a visitor who already saw it is never asked again. */
-/* 2026-11-27 (UX batch 1, Phil approved): the 15-step tour no longer opens by itself. It started on the Map and covered it on every first load.
- *   A first visit now gets the CONTEXTUAL tour of each tab (TOURS_SECTIONS) the first time that tab is opened, never over the Map; the whole
- *   tour stays one tap away in the ? sheet (Guide tour). Nothing else about the tours changed. */
+/* 2026-11-27 (Phil t1057u: « restore the guide tour on the Map »): the batch-1 removal is undone — the 15-step tour starts by itself again,
+ *   on the Map, as before; the per-tab tours stay on each tab's first entry. */
+{ let essais = 0;
+  const tenter = () => {
+    try {
+      if (tourDejaVu(palStock()) || document.getElementById('tbTour')) return;
+      /* the control panel is a NON-modal dialog (a ?block= link opens it): it never blocks the tour */
+      const occupe = !!document.querySelector('dialog[open]:not(#bcPop)') || (document.getElementById('v-learn') && document.getElementById('v-learn').classList.contains('on'));
+      if (!occupe && !document.hidden) { tbTour(false); return; }
+    } catch (_) { /* tried again below */ }
+    if (++essais < 60) setTimeout(tenter, 2000);
+  };
+  setTimeout(tenter, 3500); }
 /* 2026-11-21 (Phil: "the guide tour for the whole app, each section on its first entry, with a Guide tour button in the ?"): a tab's own
  *   cards (TOURS_SECTIONS) on its first visit — after the map's tour, never over it — and replayed from the ? sheet. */
 function tbTourSection(volet, rejoue = false) {
@@ -20029,6 +20051,7 @@ function majDevisesDentreeCorps(v) {
   const symBlock = (symProfil || 'this block');
   if (offerts.length > 1) {
     for (const d of offerts) {
+      if (d.tenu === false) continue; /* 2026-11-27 (Phil t1056u): only the currencies that can pay are listed */
       const o = document.createElement('option');
       o.value = d.devise;
       o.textContent = (d.symbole || d.devise.slice(0, 8)) + (d.etat === 'DIRECTE' ? '' : d.tenu === false ? ' — you hold none' : ' — routed');
@@ -21379,6 +21402,61 @@ $('#plqAjouter').addEventListener('click', () => void preparerAjout());
 
 $('#peAcheter').addEventListener('click', () => void preparerEchange('ACHAT'));
 $('#peVendre').addEventListener('click', () => void preparerEchange('VENTE'));
+/* ── 2026-11-27 (Phil t1055u): ONE BUTTON ON MARKET. Once the plan is ready, « Prepare buy / sell » itself becomes « Confirm — <the step> ».
+ *   Its next click — a real click (never a script's), never within 0.7 s of arming (a double-click on Prepare never signs) — clicks that
+ *   exact step button: same handler, same calldata, same guards (gardeClicEtape). The wallet never opens without a click. When a step
+ *   cannot be armed (two shown at once, a later one), its own button stays visible as before. Display and routing only. ── */
+const peUn = { arme: null };
+function peDesarmer(montrer = true) {
+  const a = peUn.arme; if (!a) return; peUn.arme = null;
+  a.pb.textContent = a.texte; a.pb.classList.remove('peConfirme'); delete a.pb.dataset.confirme;
+  if (montrer && a.cible.isConnected && !a.cible.dataset.peFait) a.cible.hidden = false;
+}
+function peArmer() {
+  const z = $('#peActions'); if (!z) return;
+  const cible = [...z.querySelectorAll('button')].find((b) => !b.disabled && !b.dataset.peFait && /^(Sign|Approv)/.test(b.textContent.trim()) && !/ETH→USDC/.test(b.textContent)) || null;
+  if (peUn.arme && peUn.arme.cible === cible) return;
+  peDesarmer();
+  if (!cible) return;
+  let sens = null; try { sens = JSON.parse(cible.dataset.intention || 'null').sens; } catch (_) { sens = null; }
+  const pb = sens === 'VENTE' ? $('#peVendre') : sens === 'ACHAT' ? $('#peAcheter') : null;
+  if (!pb || pb.disabled) return;
+  peUn.arme = { pb, cible, quand: Date.now(), texte: pb.textContent };
+  cible.hidden = true;
+  pb.textContent = 'Confirm — ' + cible.textContent.trim(); pb.classList.add('peConfirme'); pb.dataset.confirme = '1';
+}
+new MutationObserver(() => peArmer()).observe($('#peActions'), { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+for (const pb of [$('#peAcheter'), $('#peVendre')]) pb.addEventListener('click', (ev) => {
+  const a = peUn.arme;
+  if (!a) return;
+  if (a.pb !== pb || !ev.isTrusted || !a.cible.isConnected || a.cible.disabled) { peDesarmer(); return; } /* the other side, or a script: back to Prepare */
+  ev.stopImmediatePropagation(); ev.preventDefault();
+  if (Date.now() - a.quand < 700) return;
+  const c = a.cible; c.dataset.peFait = '1'; peDesarmer(false); c.click();
+}, true);
+for (const id of ['#peAchat', '#peVente', '#peDevise']) { const f = $(id); if (f) { f.addEventListener('input', () => peDesarmer()); f.addEventListener('change', () => peDesarmer()); } }
+/* 2026-11-27 (Phil t1055u): the Create rail — the four steps, where you are, a tap scrolls there. Display only: nothing here signs or reads. */
+(() => {
+  const rail = $('#cRail'); if (!rail) return;
+  const cibles = [...document.querySelectorAll('#cModeBlock .creaEtape')].map((s) => s.closest('.carte')).filter(Boolean).slice(0, 3).concat([$('#cCreer')]);
+  const puces = [...rail.querySelectorAll('[data-rail]')];
+  puces.forEach((p, i) => p.addEventListener('click', () => { const c = cibles[i]; if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+  let rf = 0;
+  const peindre = () => {
+    rf = 0;
+    if (!$('#v-creer') || !$('#v-creer').classList.contains('on')) return;
+    let ici = 0;
+    cibles.forEach((c, i) => { if (c && c.getBoundingClientRect().top < innerHeight * 0.6) ici = i; });
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) ici = cibles.length - 1; /* the page bottom is the last step */
+    const nom = !!String(($('#cNom') || {}).value || '').trim();
+    puces.forEach((p, i) => { p.classList.toggle('ici', i === ici); p.classList.toggle('vu', i < ici || (i === 0 && nom)); if (i === ici) p.setAttribute('aria-current', 'step'); else p.removeAttribute('aria-current'); });
+  };
+  const plus = () => { if (!rf) rf = requestAnimationFrame(peindre); };
+  addEventListener('scroll', plus, { passive: true }); addEventListener('resize', plus);
+  const n = $('#cNom'); if (n) n.addEventListener('input', plus);
+  plus(); setTimeout(plus, 400);
+  new MutationObserver(plus).observe($('#v-creer'), { attributes: true, attributeFilter: ['class'] }); /* painted when the tab opens */
+})();
 /* ⛔⛔ « 0 » DEMANDE UN MONTANT, TOUT DE SUITE. Signale par Raksha (2026-10-01, profil SNDKc) : taper
  *     « 0 » ou « 0.0 » dans Buy ne disait RIEN — la seule phrase visible restait celle du selecteur
  *     « Pay with » (« Not offered yet — 2 no route »), qui parle des AUTRES devises et se lisait donc
@@ -32771,73 +32849,95 @@ function bcDexEstimer() {
   z.append(bcEl('i', { text: 'Fees are inside the swap (app fee + this market’s fee). The exact minimum you receive is in the plan, and your wallet asks before anything is sent.' }));
   z.hidden = false;
 }
+const BC_DEX_TF = { '15m': ['minute?aggregate=15&limit=300', 900, '15 min'], '1h': ['hour?aggregate=1&limit=300', 3600, '1 h'], '4h': ['hour?aggregate=4&limit=300', 14400, '4 h'], '1d': ['day?aggregate=1&limit=300', 86400, '1 day'] };
+bcDex.tf = (() => { try { const t = localStorage.getItem('tb.dexTf'); return BC_DEX_TF[t] ? t : '1h'; } catch (_) { return '1h'; } })();
+bcDex.pool = new Map(); bcDex.vue = { n: null, fin: 0 }; bcDex.geo = null;
+/* 2026-11-27 (Phil: "only 3 candles, 15 min, last 1 h"): 300 candles of the chosen timeframe (1 h by default), on a real time axis up to
+ *   now — a window with no trade stays empty, nothing is drawn that the API did not return. Zoom (wheel / pinch), pan (drag), reset (double tap). */
 async function bcDexGraph(k) {
-  const g = bcDex.graph.get(k);
+  const tf = bcDex.tf, ck = k + '|' + tf, g = bcDex.graph.get(ck);
   if (g && (g.enCours || Date.now() - g.t < 300000)) { bcDexDessiner(k); return; }
-  const e = { t: Date.now(), enCours: true, bougies: null, pas: '', erreur: false };
-  bcDex.graph.set(k, e); bcDexDessiner(k);
+  const e = { t: Date.now(), enCours: true, bougies: null, pas: BC_DEX_TF[tf][2], pasS: BC_DEX_TF[tf][1], erreur: false };
+  bcDex.graph.set(ck, e); bcDexDessiner(k);
   const base = 'https://api.geckoterminal.com/api/v2/networks/base/', opt = { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000) };
   try {
-    const rp = await fetch(base + 'tokens/' + k + '/pools?page=1', opt);
-    if (rp.status === 404) e.bougies = [];
-    else {
-      if (!rp.ok) throw new Error('pools ' + rp.status);
-      const jp = await rp.json(), d0 = jp && Array.isArray(jp.data) ? jp.data[0] : null;
-      const pool = d0 && d0.attributes && /^0x[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$/.test(String(d0.attributes.address)) ? String(d0.attributes.address) : null;
-      if (!pool) e.bougies = [];
+    let pool = bcDex.pool.get(k);
+    if (pool === undefined) {
+      const rp = await fetch(base + 'tokens/' + k + '/pools?page=1', opt);
+      if (rp.status === 404) pool = null;
       else {
-        let liste = [];
-        for (const [pas, q] of [['1 h', 'hour?aggregate=1&limit=48'], ['15 min', 'minute?aggregate=15&limit=96']]) {
-          const r = await fetch(base + 'pools/' + pool + '/ohlcv/' + q + '&currency=usd&token=' + k, { headers: opt.headers, signal: AbortSignal.timeout(9000) });
-          if (!r.ok) throw new Error('ohlcv ' + r.status);
-          const j = await r.json(), l = (j && j.data && j.data.attributes && j.data.attributes.ohlcv_list) || [];
-          liste = l.map((x) => (Array.isArray(x) ? x.slice(0, 5).map(Number) : [])).filter((x) => x.length === 5 && x.every((y) => Number.isFinite(y)) && x[2] > 0 && x[3] > 0).sort((x, y) => x[0] - y[0]);
-          e.pas = pas;
-          if (liste.length >= 8) break;
-        }
-        e.bougies = liste;
+        if (!rp.ok) throw new Error('pools ' + rp.status);
+        const jp = await rp.json(), d0 = jp && Array.isArray(jp.data) ? jp.data[0] : null;
+        pool = d0 && d0.attributes && /^0x[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$/.test(String(d0.attributes.address)) ? String(d0.attributes.address) : null;
       }
+      bcDex.pool.set(k, pool);
+    }
+    if (!pool) e.bougies = [];
+    else {
+      const r = await fetch(base + 'pools/' + pool + '/ohlcv/' + BC_DEX_TF[tf][0] + '&currency=usd&token=' + k, { headers: opt.headers, signal: AbortSignal.timeout(9000) });
+      if (!r.ok) throw new Error('ohlcv ' + r.status);
+      const j = await r.json(), l = (j && j.data && j.data.attributes && j.data.attributes.ohlcv_list) || [];
+      e.bougies = l.map((x) => (Array.isArray(x) ? x.slice(0, 5).map(Number) : [])).filter((x) => x.length === 5 && x.every((y) => Number.isFinite(y)) && x[2] > 0 && x[3] > 0).sort((x, y) => x[0] - y[0]);
     }
   } catch (_) { e.erreur = true; e.t = Date.now() - 240000; /* retried after a minute */ }
   e.enCours = false; if (!e.erreur) e.t = Date.now();
-  if (bcDex.a === k) bcDexDessiner(k);
+  if (bcDex.a === k && bcDex.tf === tf) bcDexDessiner(k);
 }
 function bcDexDessiner(k) {
-  const e = bcDex.graph.get(k), c = $('#bcDexToile'), vide = $('#bcDexVide'), src = $('#bcDexSrc');
+  const e = bcDex.graph.get(k + '|' + bcDex.tf), c = $('#bcDexToile'), vide = $('#bcDexVide'), src = $('#bcDexSrc');
+  for (const b of document.querySelectorAll('#bcDexTf [data-tf]')) b.setAttribute('aria-pressed', String(b.getAttribute('data-tf') === bcDex.tf));
   if (!c || !e) return;
   const r = c.getBoundingClientRect(); if (!(r.width > 0)) return; /* hidden: drawn when the view shows */
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
-  const cle = k + '|' + e.t + '|' + e.enCours + '|' + W + 'x' + H + '|' + (document.documentElement.getAttribute('data-teinte') || '');
+  const v = bcDex.vue, cle = k + '|' + bcDex.tf + '|' + e.t + '|' + e.enCours + '|' + W + 'x' + H + '|' + v.n + '|' + v.fin + '|' + (document.documentElement.getAttribute('data-teinte') || '');
   if (bcDex.dessine === cle) return;
   bcDex.dessine = cle;
   if (c.width !== W) c.width = W; if (c.height !== H) c.height = H;
   const x = c.getContext('2d'); x.clearRect(0, 0, W, H);
   const b = e.bougies;
+  bcDex.geo = null;
   const dire = (t) => { vide.hidden = false; vide.textContent = t; };
   if (e.enCours && !b) { dire('Reading the chart…'); src.textContent = ''; return; }
   if (e.erreur) { dire('The chart could not be read right now. The price above comes from the Market index.'); src.textContent = ''; return; }
-  if (!b || b.length < 2) { dire(b && b.length === 1 ? 'Only one trading window so far — the chart fills in as it trades.' : 'No price history yet — the chart appears after its first trades.'); src.textContent = ''; return; }
+  if (!b || b.length < 2) { dire(b && b.length === 1 ? 'Only one ' + e.pas + ' window with trades so far — try a shorter timeframe.' : 'No price history yet — the chart appears after its first trades.'); src.textContent = ''; return; }
   vide.hidden = true;
+  const pasS = e.pasS, t0 = b[0][0], tFin = Math.max(b[b.length - 1][0], Math.floor(Date.now() / 1000 / pasS) * pasS), N = Math.round((tFin - t0) / pasS) + 1;
+  const montre = Math.max(Math.min(N, 5), Math.min(N, Math.round(v.n || 80))), fin = Math.max(0, Math.min(N - montre, Math.round(v.fin || 0)));
+  const droite = N - 1 - fin, gauche = droite - montre + 1, slot = (t) => Math.round((t - t0) / pasS);
+  const vis = b.filter((q) => { const s = slot(q[0]); return s >= gauche && s <= droite; }), pour = vis.length ? vis : b;
   const cs = getComputedStyle(c), doux = cs.getPropertyValue('--doux').trim() || '#94a3b8', ligne = cs.getPropertyValue('--ligne').trim() || 'rgba(148,163,184,.25)';
-  let lo = Math.min(...b.map((q) => q[3])), hi = Math.max(...b.map((q) => q[2]));
+  let lo = Math.min(...pour.map((q) => q[3])), hi = Math.max(...pour.map((q) => q[2]));
   if (!(hi > lo)) { hi = hi * 1.01; lo = lo * 0.99; }
   x.font = (10 * dpr) + 'px system-ui, sans-serif';
   const padH = 10 * dpr, padD = Math.max(54 * dpr, Math.max(x.measureText(bcDexUsd(lo)).width, x.measureText(bcDexUsd(hi)).width) + 10 * dpr), hh = H - 2 * padH, ww = W - padD - 6 * dpr; /* the price labels always fit */
-  const y = (v) => padH + (hi - v) / (hi - lo) * hh;
-  const t0 = b[0][0], t1 = b[b.length - 1][0], pasS = e.pas === '1 h' ? 3600 : 900, n = Math.max(b.length, Math.round((t1 - t0) / pasS) + 1);
-  const cw = ww / n, xp = (t) => 6 * dpr + ((t - t0) / pasS) * cw + cw / 2;
-  x.strokeStyle = ligne; x.lineWidth = 1; x.font = (10 * dpr) + 'px system-ui, sans-serif'; x.fillStyle = doux; x.textAlign = 'left'; x.textBaseline = 'middle';
-  for (let i = 0; i <= 2; i += 1) { const v = hi - (hi - lo) * i / 2, yy = Math.round(y(v)) + 0.5; x.beginPath(); x.moveTo(0, yy); x.lineTo(W - padD, yy); x.stroke(); x.fillText(bcDexUsd(v), W - padD + 4 * dpr, Math.min(H - 6 * dpr, Math.max(6 * dpr, yy))); }
-  for (const [t, o, h, l, cl] of b) {
+  const y = (val) => padH + (hi - val) / (hi - lo) * hh, cw = ww / montre, xp = (t) => 6 * dpr + (slot(t) - gauche) * cw + cw / 2;
+  bcDex.geo = { N, montre, fin, cwCss: cw / dpr, wwCss: ww / dpr };
+  x.strokeStyle = ligne; x.lineWidth = 1; x.fillStyle = doux; x.textAlign = 'left'; x.textBaseline = 'middle';
+  for (let i = 0; i <= 2; i += 1) { const val = hi - (hi - lo) * i / 2, yy = Math.round(y(val)) + 0.5; x.beginPath(); x.moveTo(0, yy); x.lineTo(W - padD, yy); x.stroke(); x.fillText(bcDexUsd(val), W - padD + 4 * dpr, Math.min(H - 6 * dpr, Math.max(6 * dpr, yy))); }
+  x.save(); x.beginPath(); x.rect(0, 0, W - padD, H); x.clip();
+  for (const [t, o, h, l, cl] of vis) {
     const up = cl >= o, col = up ? '#4ade80' : '#f87171', xx = xp(t);
     x.strokeStyle = col; x.fillStyle = col; x.beginPath(); x.moveTo(xx, y(h)); x.lineTo(xx, y(l)); x.stroke();
     const bw = Math.max(1.5 * dpr, Math.min(cw * 0.7, 14 * dpr)), y1 = y(Math.max(o, cl)), y2 = y(Math.min(o, cl));
     x.fillRect(xx - bw / 2, y1, bw, Math.max(1 * dpr, y2 - y1));
   }
-  const der = b[b.length - 1][4], yd = Math.round(y(der)) + 0.5;
+  x.restore();
+  const der = b[b.length - 1][4], yd = Math.round(y(Math.min(hi, Math.max(lo, der)))) + 0.5;
   x.setLineDash([4 * dpr, 4 * dpr]); x.strokeStyle = doux; x.beginPath(); x.moveTo(0, yd); x.lineTo(W - padD, yd); x.stroke(); x.setLineDash([]);
-  const heures = Math.max(1, Math.round((t1 - t0 + pasS) / 3600));
-  src.textContent = e.pas + ' candles · last ' + (heures >= 48 ? Math.round(heures / 24) + ' days' : heures + ' h') + ' · GeckoTerminal';
+  const heures = Math.max(1, Math.round(montre * pasS / 3600));
+  src.textContent = e.pas + ' candles · ' + (heures >= 48 ? Math.round(heures / 24) + ' days' : heures + ' h') + ' shown' + (vis.length ? '' : ' (no trades in this window)') + ' · GeckoTerminal';
+}
+function bcDexVue(n, fin) {
+  const g = bcDex.geo; if (!g) return;
+  const montre = Math.max(Math.min(g.N, 5), Math.min(g.N, Math.round(n)));
+  bcDex.vue = { n: montre, fin: Math.max(0, Math.min(g.N - montre, Math.round(fin))) };
+  if (bcDex.a) bcDexDessiner(bcDex.a);
+}
+/* zoom around the point under the cursor/fingers: the slot there stays put */
+function bcDexZoom(facteur, xCss) {
+  const g = bcDex.geo; if (!g) return;
+  const f = Math.max(0, Math.min(1, (xCss - 6) / g.wwCss)), n2 = Math.max(5, Math.min(g.N, g.montre * facteur));
+  bcDexVue(n2, g.fin + (g.montre - n2) * (1 - f));
 }
 /* the calm brain line (2026-11-27): shown only when it matters, never red */
 function bcBrainCalme(g, aBattu, estAction, attend) {
@@ -32962,7 +33062,8 @@ function bcPeindreTicket(a, sym, mk, snap) {
     }
     const avant = s.value, symAvant = bc.ticketChoix && bc.ticketChoix.v === avant ? bc.ticketChoix.sym : avant;
     s.textContent = '';
-    for (const [v, l, sy, off] of choix) { const o = bcEl('option', { value: v, text: l }); o.dataset.sym = sy; if (off) o.disabled = true; s.append(o); }
+    /* 2026-11-27 (Phil t1056u): a currency that cannot pay here (greyed: you hold none) is not listed at all — only the ones that can pay */
+    for (const [v, l, sy, off] of choix) { if (off) continue; const o = bcEl('option', { value: v, text: l }); o.dataset.sym = sy; s.append(o); }
     const garde = choix.some(([v, , , off]) => v === avant && !off);
     if (garde) s.value = avant;
     /* ⛔ un montant tape sous une devise que la liste relue n offre plus n est PAS porte vers la nouvelle (meme block, meme sens) */
@@ -36846,6 +36947,41 @@ $('#bcRapides').addEventListener('click', () => { try { bcDexEstimer(); } catch 
 document.querySelector('#bcPanneau .bcOnglets').addEventListener('click', (e) => { if (e.target.closest('[data-bc]')) bcSuivi.depuis = 0; }, true);
 /* the chart redraws at its real width when the Trade view shows or the window resizes */
 addEventListener('resize', () => { if (bcDex.a) { bcDex.dessine = ''; bcDexDessiner(bcDex.a); } });
+/* the chart: zoom (wheel, pinch), pan (drag), reset (double click / double tap), timeframe 15m · 1h · 4h · 1d */
+{
+  const toile = $('#bcDexToile'), pts = new Map(); let geste = null, tap = 0;
+  const reset = () => { bcDex.vue = { n: null, fin: 0 }; if (bcDex.a) bcDexDessiner(bcDex.a); };
+  const xDe = (cx) => cx - toile.getBoundingClientRect().left;
+  toile.addEventListener('wheel', (ev) => { if (!bcDex.geo) return; ev.preventDefault(); bcDexZoom(ev.deltaY > 0 ? 1.15 : 1 / 1.15, xDe(ev.clientX)); }, { passive: false });
+  const depart = () => {
+    const g = bcDex.geo, v = [...pts.values()]; if (!g) { geste = null; return; }
+    if (v.length >= 2) geste = { mode: 'pinch', d0: Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) || 1, n0: g.montre, mx: xDe((v[0].x + v[1].x) / 2), bouge: true };
+    else if (v.length === 1) geste = { mode: 'pan', x0: v[0].x, fin0: g.fin, bouge: false };
+  };
+  toile.addEventListener('pointerdown', (ev) => { try { toile.setPointerCapture(ev.pointerId); } catch (_) {} pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); depart(); });
+  toile.addEventListener('pointermove', (ev) => {
+    if (!pts.has(ev.pointerId) || !geste || !bcDex.geo) return;
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const g = bcDex.geo, v = [...pts.values()];
+    if (geste.mode === 'pan' && v.length === 1) { const dx = v[0].x - geste.x0; if (Math.abs(dx) > 3) geste.bouge = true; if (geste.bouge) bcDexVue(g.montre, geste.fin0 + dx / g.cwCss); }
+    else if (geste.mode === 'pinch' && v.length >= 2) { const d = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) || 1; bcDexZoom((geste.n0 * geste.d0 / d) / g.montre, geste.mx); }
+  });
+  const fin = (ev) => {
+    if (!pts.has(ev.pointerId)) return;
+    pts.delete(ev.pointerId);
+    const g0 = geste;
+    if (g0 && g0.mode === 'pan' && !g0.bouge && ev.type === 'pointerup' && ev.pointerType !== 'mouse') { if (Date.now() - tap < 320) { tap = 0; reset(); } else tap = Date.now(); }
+    if (pts.size) depart(); else geste = null;
+  };
+  toile.addEventListener('pointerup', fin); toile.addEventListener('pointercancel', fin);
+  toile.addEventListener('dblclick', reset);
+  for (const b of document.querySelectorAll('#bcDexTf [data-tf]')) b.addEventListener('click', () => {
+    const tf = b.getAttribute('data-tf'); if (!BC_DEX_TF[tf] || tf === bcDex.tf) return;
+    bcDex.tf = tf; try { localStorage.setItem('tb.dexTf', tf); } catch (_) {}
+    bcDex.vue = { n: null, fin: 0 }; bcDex.dessine = '';
+    if (bcDex.a) void bcDexGraph(bcDex.a);
+  });
+}
 /* ── le ticket de l onglet Trade ── */
 for (const b of document.querySelectorAll('#bcTicket [data-cote]')) b.addEventListener('click', () => { bc.cote = b.getAttribute('data-cote'); $('#bcMontant').value = ''; bcAvancerTicket('you switched between Buy and Sell'); bcRepeindre(); });
 /* un geste de la personne sur la devise (jamais un rebatissage : `change` ne part que d elle) : le montant ne la suit pas */
@@ -37245,7 +37381,7 @@ function bcBanquePeindreResume(listes, ecartes, cible = '#bcBanqueResume') {
   z.append(tuile('Borrowing costs', bcPct(r.moinsCher), 'a year, at the lowest'), tuile('Lending earns', bcPct(r.meilleurPret), 'a year, at the highest'),
     tuile('Stocks accepted', String(r.actions.length), 'as a deposit'));
   z.title = 'Stocks accepted: ' + r.actions.join(', ') + '. ' + r.ouverts + ' of ' + r.n + ' Morpho market(s) can lend right now'
-    + (ecartes ? '; ' + ecartes + ' unlisted market(s) not shown' : '') + '. Rates are variable.';
+    + (ecartes ? '; ' + ecartes + ' unlisted market(s) not shown (Morpho does not list them; ' + bcBanqueEcartesMax() + ')' : '') + '. Rates are variable.';
 }
 /** La lecture des marches, PARTAGEE par l onglet Bank et la carte TokenizedBank du Wallet (2026-10-11) : un seul cache (5 min), un seul
  *  chemin d echec. Rend { ok: true } ou { ok: false, pourquoi } - jamais une liste vide sur un echec. */
@@ -37289,6 +37425,13 @@ function bcBanqueFraisDit(mk) {
   return 'Fees · ' + morpho + ' · ' + nous + ' · nothing to repay or withdraw.';
 }
 /** Les marches LISTES par Morpho, tries par liquidite, et le nombre ecarte - le MEME filtre pour l onglet Bank et la carte du Wallet. */
+/* 2026-11-27 (Phil: « 22 unlisted markets not shown » stays): measured the same day, 22 of 31 markets are unlisted by Morpho and the most
+ *   any of them can lend is $98 (most $0). They stay hidden; the note says why, with the real largest amount. */
+function bcBanqueEcartesMax() {
+  const d = (bcBanque.marches || []).filter((mk) => mk.listeParMorpho !== true).map((mk) => Number(mk.disponibleUsd)).filter(Number.isFinite);
+  const m = d.length ? Math.max(...d) : null;
+  return m === null ? 'their liquidity was not read' : m < 1 ? 'none has a dollar to lend' : 'the largest has $' + Math.floor(m).toLocaleString('en-US') + ' to lend';
+}
 function bcBanqueListes() {
   /* 2026-10-10 (copie de StoxCredit) : seulement les marches LISTES par Morpho - les autres sont des marches poussiere (0 a 97 $, taux
    *   0,1 %) qu une personne prendrait pour une offre. Le nombre ecarte est DIT. */
@@ -37574,7 +37717,7 @@ async function bcBanqueCharger(force = false) {
     plis.append(sous);
     ul.append(bcEl('li', { cls: 'bcAutresLi' }, [plis]));
   }
-  if (ecartes > 0) ul.append(bcEl('li', { cls: 'note', text: ecartes + ' unlisted market' + (ecartes > 1 ? 's' : '') + ' not shown.' }));
+  if (ecartes > 0) ul.append(bcEl('li', { cls: 'note', text: ecartes + ' unlisted market' + (ecartes > 1 ? 's' : '') + ' not shown — Morpho does not list them, and ' + bcBanqueEcartesMax() + '.' }));
   /* the repainted basket keeps what is ticked or typed in it (bcPanierPeindre, frozen text, is not touched: its fields are recognised by
    *   their row, basketFieldKey); the totals are re-read from what was restored */
   { const z = $('#bcPanierLignes'), kept = typedInputs(z, basketFieldKey); bcPanierPeindre(listes); restoreTypedInputs(z, kept, basketFieldKey); if (kept.size) bcPanierMaj(); }

@@ -88,9 +88,13 @@ export function valeurMarche({ fdvUsd = null, liquiditeUsd = null, profondeurUsd
   const v = fdvUsd === null || fdvUsd === undefined ? null : num(fdvUsd);
   const p = profondeurUsd === null || profondeurUsd === undefined ? null : num(profondeurUsd);
   const profondeur = p !== null && p >= 0 ? p : null;
-  const mince = liquiditePapier === true ? true
+  const mince0 = liquiditePapier === true ? true
     : liquiditePapier === false ? false
       : liquiditePapierChiffres(liquiditeUsd, profondeur);
+  /* 2026-11-27 (Phil: sUSDb « Stake USD base », liquidity $724): FDV $999,979,277 set by a pool with $138.66 of cash — 7.2 million x. The paper
+   *   rule above does not see it (the pool is balanced). Measured the same day on the 238 index rows: every other value is under 1,600 x its
+   *   cash. Above 100,000 x, the price is set by a few dollars: too thin to trust, never ranked as a size. */
+  const mince = mince0 !== true && v !== null && v > 0 && profondeur !== null && profondeur > 0 && v > profondeur * 100000 ? true : mince0;
   const valeurUsd = mince !== true && v !== null && v > 0 ? v : null;
   return { valeurUsd, profondeurUsd: profondeur, mince, classable: valeurUsd !== null };
 }

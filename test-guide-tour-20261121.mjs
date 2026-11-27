@@ -124,7 +124,7 @@ t('(6) Next: the lock is READ (activeLockedOf vs minHold), lock opens Wallet > L
   /lit\(LK\.VIEW\.activeLockedOf\(moi\)\), lit\(EP\.VIEW\.minHold\(\)\)/.test(app) && /else if \(k === 'lock'\) void tbPreparer\('walletLock'\);/.test(app)
   && /const mien = \(tbNextEtat\.liste \|\| \[\]\)\[0\];\s+if \(mien\) \{ try \{ choisirBrain\(mien\); \} catch \(_\) \{\} \}\s+void tbPreparer\('bcSkin'\);/.test(app));
 t('(6) the first visit opens the app tour for EVERY visitor: it retries every 2 s up to 2 min while a modal dialog or the ? sheet is open (the control panel never blocks), never gives up after one try',
-  !/setTimeout\(tenter, 3500\)/.test(app) && !/const tenter = /.test(app) && /the 15-step tour no longer opens by itself/.test(app)
+  /setTimeout\(tenter, 3500\)/.test(app) && /if \(\+\+essais < 60\) setTimeout\(tenter, 2000\)/.test(app) && /restore the guide tour on the Map/.test(app) /* 2026-11-27 Phil t1057u: restored */
   && /etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer/.test(app));
 const sections = Object.keys(G.TOURS_SECTIONS);
 const voletsNav = [...app.matchAll(/class="navB"[^>]*data-volet="(\w+)"/g)].map((x) => x[1]);
