@@ -665,8 +665,8 @@ tRetired('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 curren
     !ph.includes('How auto-bet works') && !ph.includes('5 USDC a day = 50 bets by default') && !ph.includes('up to 10 000 a day') && !ph.includes('inside its refund band') && !ph.includes('bets left today') && ph.includes('Balance: takes the emptier side'));
   t('lot 5 texts: plain question, local times with their zone, the payout is an estimate at the current pots, Withdraw named (not export) to take funds back',
     ph.includes("'Will it end above $' + r.strike") && ph.includes("timeZoneName: 'short'") && / if the pots stay as they are now\./.test(G.payoutText(G.estimatePayout({ pot: [100000n, 100000n], cap: 10000000n, side: 0, amount: 100000n }), 0, 100000n)) && G.COPY.keyNote.includes('Withdraw to my wallet') && !G.COPY.keyNote.includes('export the key'));
-  t('lot 5 tour: step 0 named, Top up, every On agent bets, the emptier side; no old "owns an agent vault" rule',
-    gt.includes('Step 0 creates your agent vault if you have none.') && gt.includes('every agent set to On bets 0.10 USDC') && gt.includes('Balance takes the emptier side') && !gt.includes('Connect the wallet that owns an agent vault') && !gt.includes('Fund it stays to top it up')); }
+  t('tour (2026-11-27, replaces lot 5): the 24/7 agent, its status, one row per stock; no old key steps (Step 0, Auto-bet, New agent)',
+    gt.includes("'Your 24/7 agent'") && gt.includes('One row per stock') && !gt.includes('Step 0 creates your agent vault') && !gt.includes('every agent set to On bets') && !gt.includes("'More agents'") && !gt.includes('Connect the wallet that owns an agent vault')); }
 
 /* 2026-11-25 fix Top up (Phil live: admitted key, 0 USDC, could not add USDC) */
 { const tb = ph.slice(ph.indexOf("$('#topUpGo').onclick"), ph.indexOf("$('#topUpGo').onclick") + 4000);

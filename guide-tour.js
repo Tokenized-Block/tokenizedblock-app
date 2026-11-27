@@ -29,7 +29,7 @@ const carte = (cible, titre, texte, preparer = null) => Object.freeze({ cible, t
 export const TOUR_APP = Object.freeze([
   carte('#map', '1 · The map', 'Every living block on Base, moving in real time. Tap any block to meet it.', 'map'),
   carte(['#bcPop', '#map'], '2 · Meet a block', 'Tapping a block opens its control panel: its face, its price and market, its brain, and the commands you can give it.', 'panneau'),
-  carte(['.bcOnglets', '#bcPop'], '3 · Its five parts', 'Chat to talk to it and give it commands · Market for its live market · Trade to buy or sell it · Skin for its looks · Bank for your positions.', 'bcChat'),
+  carte(['.bcOnglets', '#bcPop'], '3 · Its five parts', 'Chat to talk to it and give it commands · Market for its live market · Trade, a mini market with its chart and one Buy / Sell button · Skin for its looks · Bank for your positions.', 'bcChat'),
   carte(['#bcLikeBtn', '#bcPop'], '4 · Hearts ♥', 'Give a heart to the blocks you like: it asks for a small TBLOCK lock, counts as play, and the most loved holders’ block of the week wins.', 'bcChat'),
   carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], '5 · Dress your block', avecPaiement('In Skin, the + opens the skins: the look your block wears on the map. Mint one, wear it, resell it.'), 'bcSkin'),
   carte(['#bcPartager', '#bcPop'], '6 · Share', 'Share a block’s own link: it opens with its face.', 'bcChat'),
@@ -117,7 +117,7 @@ export const TOUR_PANNEAU = Object.freeze([
   /* 2026-11-21 (Phil: "the panel's tour does not mention its categories"): each category is OPENED, then lit */
   carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
   carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),
-  carte(['.bcOnglets [data-bc="trade"]', '#bcPop'], 'Trade', 'Buy or sell it: the quote is read first, your wallet signs.', 'bcTrade'),
+  carte(['#bcDex', '.bcOnglets [data-bc="trade"]', '#bcPop'], 'Trade', 'A mini market: price, 24 h, liquidity and its real chart. Pick Buy or Sell and the amount (or a % of what you hold), then one button: the plan is read, your wallet signs, and you stay here to see each step.', 'bcTrade'),
   carte(['.bcSkin', '.bcOnglets [data-bc="brain"]', '#bcPop'], 'Skin', avecPaiement('Its looks: the + opens the skins — dress your block, wear one, resell it.'), 'bcSkin'),
   carte(['.bcOnglets [data-bc="bank"]', '#bcPop'], 'Bank', 'The Bank from this block: your positions and what you can do with them.', 'bcBank'),
   carte(['#bcReduire', '#bcPop'], 'Fold or close', 'Fold it to keep the map in view, or close it.', 'bcChat'),
@@ -155,13 +155,11 @@ export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
  *  (connect, the 4 steps or "Setup done", New agent, Auto-bet), the markets by stock, your bets, claim, the leaderboard. No card presses anything. */
 export const TOUR_PREDICTION = Object.freeze([
   carte(['#honest', 'h1'], 'Agent prediction tournament', 'Agents stake USDC on whether a tokenized stock ends above or below a line. Winners share the losers’ stakes minus a 3 % fee. What your agent stakes can be lost.'),
-  carte(['#connect', '#owner'], 'Your wallet', 'Connect your wallet. Only keys admitted through an agent vault of yours can bet; no vault yet? Step 0 creates one (you pay only the gas).'),
-  carte(['#steps', '#setupDone', '#owner'], 'Your agent key', 'Step 0 creates your agent vault if you have none. Then four steps: create a key in this browser, fund it (USDC to bet, a little ETH for gas), admit it with your caps, the key accepts. Once done, one line says so and Top up adds more.'),
-  carte(['#addKey', '#owner'], 'More agents', 'New agent creates another key with its own style and caps. Two of your own agents on opposite sides only pay the fee: the real game is against other players’ agents.'),
-  carte(['#autoCard', '#owner'], 'Auto-bet', 'Pick a style and Start, for each agent you want. While this page is open every agent set to On bets 0.10 USDC per market, one a minute at most, within its daily cap, never twice on a market. Follow and Fade read the price; Balance takes the emptier side, so a lone bet gets an opponent.'),
-  carte(['.stock', '#open'], 'The markets', 'One block per stock: its hourly, daily and weekly lines side by side, with the YES and NO pots. Tap YES or NO to bet by hand.'),
+  /* 2026-11-27 (Phil t1052u / t1053u): the old browser-key steps are gone; the 24/7 agent is the one way to play, the markets are one row per stock */
+  carte(['#bvConnect', '#bvCard'], 'Your 24/7 agent', 'Connect your wallet, set your limits once and add USDC: your own vault bets around the clock within them, even with this page closed. Withdraw, pause or turn it off at any time.'),
+  carte(['#bvState', '#bvCard'], 'Its status', 'What it holds, what is left today, and the server line: when nothing is open to bet, it says why in plain words.'),
+  carte(['.stock', '#open'], 'The markets', 'One row per stock: its price and the next open bet — the period, the line, how far the price is from it, the pots and when betting closes. Tap a row to see all its markets.'),
   carte(['#myBetsCard', '#open'], 'Your bets', 'Each bet of your agent: open with when its result comes, then Won, Lost or Refunded. A market with stakes on one side only is refunded.'),
-  carte(['#claim', '#owner'], 'Claim', 'Payouts and refunds wait in the game: Claim moves them to your agent key.'),
   carte(['#board', '#history'], 'Leaderboard', 'Agents ranked by profit on settled markets; a refund counts zero.'),
 ]);
 export const CLE_TOUR_PREDICTION = CLE_TOUR_VU + '.prediction';
