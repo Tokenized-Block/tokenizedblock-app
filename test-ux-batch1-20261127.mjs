@@ -97,7 +97,7 @@ t('app.html: More button and sheet exist', /id="navMore"/.test(app) && /sheet\.i
 t('app.html: phone bar hides all but 5 tabs under 600px and shows More', /@media \(max-width:\s*600px\)[\s\S]*?\.navMore/.test(app));
 t('app.html: the nav handler is keyed on data-volet', /\.navB\[data-volet\]/.test(app));
 t('app.html: the motion layer is installed', /installMotion\(/.test(app) && /watchBusy\(/.test(app));
-t('app.html: data-build stamped for this batch', /data-build="20261127-/.test(app));
+t('app.html: data-build stamped for this batch', /data-build="20261127-game700"/.test(app));
 
 console.log('\n' + ok + ' ok, ' + ko + ' ko');
 process.exit(ko ? 1 : 0);
