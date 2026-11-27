@@ -341,8 +341,9 @@ export function tourDePage({ etapes, cle, nom, doc = document, win = window, anc
   const compter = (n) => { try { win.navigator.sendBeacon('/api/etape?e=' + encodeURIComponent(n)); } catch (_) {} };
   const ouvrir = (rejoue) => ouvrirTour({ doc, win, stock, compter, etapes, cle, nom, rejoue });
   const b = doc.createElement('button');
+  /* 2026-11-27 (UX cleanup): the button takes the page's colour theme when it has one (app tokens), else the old teal */
   b.type = 'button'; b.textContent = 'Guide tour'; b.id = 'tbGuideBtn';
-  b.setAttribute('style', 'font:inherit;font-weight:600;cursor:pointer;border-radius:999px;padding:7px 14px;border:1px solid rgba(103,232,249,.45);background:rgba(8,16,24,.85);color:#e8f2f5'
+  b.setAttribute('style', 'font:inherit;font-weight:600;cursor:pointer;border-radius:999px;padding:7px 14px;border:1px solid rgb(var(--accentRgb, 103 232 249) / .45);background:rgb(var(--fondRgb, 8 16 24) / .85);color:var(--texte, #e8f2f5)'
     + (ancre ? '' : ';position:fixed;left:12px;bottom:12px;z-index:1500'));
   b.addEventListener('click', () => ouvrir(true));
   const a = ancre ? doc.querySelector(ancre) : null;

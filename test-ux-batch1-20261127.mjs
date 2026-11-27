@@ -132,5 +132,12 @@ t('app.html: data-build stamped in the format the tests pin (YYYYMMDD-gameNNN, g
   t('deployer.sh: --verifier checks everything and sends nothing', /--verifier/.test(d));
 }
 
+/* (10) the shared Guide tour button follows the page theme (app tokens), with the old teal as fallback */
+{
+  const g = lire('guide-tour.js');
+  t('guide-tour.js: button border from --accentRgb (teal fallback)', g.includes('border:1px solid rgb(var(--accentRgb, 103 232 249) / .45)'));
+  t('guide-tour.js: button background from --fondRgb, text from --texte', g.includes('background:rgb(var(--fondRgb, 8 16 24) / .85)') && g.includes('color:var(--texte, #e8f2f5)'));
+  t('guide-tour.js: no fixed teal border literal left', !g.includes('rgba(103,232,249,.45)'));
+}
 console.log('\n' + ok + ' ok, ' + ko + ' ko');
 process.exit(ko ? 1 : 0);
