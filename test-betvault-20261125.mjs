@@ -228,7 +228,7 @@ t('every send is simulated first (eth_call from the owner)', (J.match(/await sim
 t('no HTML from data (no innerHTML), no address written as text', !/innerHTML/.test(J));
 /* found by the fork preview 2026-11-25: a refused simulation showed 'custom error 0x749b5939', and a finished action kept 'sent, waiting for the chain' */
 t('vault errors are shown as words (selectors from the contract: NotOwner 0x30cd7471, BadAmount 0x749b5939, PerDayCap 0x50b21cf2, NotKeeper 0xf512b278)', typeof B.bvErrorText === 'function' && /nothing to move/.test(B.bvErrorText('execution reverted: custom error 0x749b5939') || '') && /owner/.test(B.bvErrorText('reverted 0x30cd7471') || '') && /daily cap/.test(B.bvErrorText('0x50b21cf2') || '') && /keeper/.test(B.bvErrorText('0xf512b278') || '') && B.bvErrorText('custom error 0x12345678') === null);
-t('the page translates refusals and says done after the receipt', /bvErrorText\(/.test(J) && /await receipt\(h\);\s*say\(label \+ ': done\.'\)/.test(J));
+t('the page translates refusals and says done after the receipt', /bvErrorText\(/.test(J) && /await receipt\(h\);\s*say\(label \+ ': done\.'/.test(J) /* 2026-11-27: the done line also carries the transaction link (Flow Rail) */);
 
 /* ===================== (G) the card's states (Phil's live test 2026-11-25, game685) ===================== */
 /* found live: after create the dashboard showed the same inputs again (amount, style) with no clear "your agent exists" summary, and after
@@ -240,10 +240,10 @@ const vRun = typeof B.bvView === 'function' ? B.bvView({ ...cs0, bal: 5000000n }
 t('view: running -> status running 24/7, button "Pause betting", no deposit step', !!vRun && vRun.status === 'running' && vRun.pauseLabel === 'Pause betting' && vRun.needDeposit === false, vRun);
 const vPau = typeof B.bvView === 'function' ? B.bvView({ ...cs0, paused: true }, KP) : null;
 t('view: paused -> status paused, button "Resume betting" and says how to restart', !!vPau && vPau.status === 'paused' && vPau.pauseLabel === 'Resume betting' && /Resume betting/.test(vPau.statusText), vPau);
-t('view: empty vault -> the next step is the deposit (step 2 of 2)', !!vPau && vPau.needDeposit === true && /deposit/i.test(vPau.next || ''), vPau);
+t('view: empty vault -> the next step is the deposit ("Add USDC", 2026-11-27 wording)', !!vPau && vPau.needDeposit === true && /add USDC/i.test(vPau.next || ''), vPau);
 const vOff = typeof B.bvView === 'function' ? B.bvView({ ...cs0, keeper: '0x' + '0'.repeat(40) }, KP) : null;
-t('view: server stopped -> "Let the server bet again" (reversible, said in words)', !!vOff && vOff.status === 'server stopped' && vOff.keeperLabel === 'Let the server bet again' && /again/.test(vOff.keeperNote), vOff);
-t('view: server on -> "Stop the server" says it can be undone', !!vRun && vRun.keeperLabel === 'Stop the server' && /undo|again/i.test(vRun.keeperNote), vRun);
+t('view: server stopped -> "Turn 24/7 back on" (reversible, said in words)', !!vOff && vOff.status === 'server stopped' && vOff.keeperLabel === 'Turn 24/7 back on' && /back on/.test(vOff.keeperNote), vOff);
+t('view: server on -> "Turn off 24/7" says it can be undone', !!vRun && vRun.keeperLabel === 'Turn off 24/7' && /undo|back on/i.test(vRun.keeperNote), vRun);
 const vGame = typeof B.bvView === 'function' ? B.bvView({ ...cs0, stopped: true }, KP) : null;
 t('view: stopped in the game -> offers "Restart in the game"', !!vGame && vGame.status === 'stopped in the game' && vGame.gameRestart === true && vRun.gameRestart === false, vGame);
 t('view: rows show balance, left today, caps and style in words', !!vRun && vRun.rows.some((r) => r[0] === 'In the vault' && r[1] === '5.00 USDC') && vRun.rows.some((r) => r[0] === 'Style' && /Fade/.test(r[1])) && vRun.rows.some((r) => r[0] === 'Left today'), vRun && vRun.rows);
@@ -258,7 +258,7 @@ t('page: pause / resume expect the new state', /refresh\(\{ paused: !was \}\)|ex
 t('page: the simulation before a send also waits for the block of the last receipt (approve then deposit)', /async function simulate\([^)]*\) \{[^}]*await freshTag\(\)/.test(J2));
 t('page: reload keeps the dashboard (eth_accounts, no popup)', /eth_accounts/.test(J2));
 t('page: renders through bvView; restart in the game uses setAgentStopped(vault, false)', /bvView\(/.test(J2) && /data\.setAgentStopped\(vault, false\)/.test(J2));
-t('card: status rows, a deposit step, Resume wording, style change folded away', /id="bvRows"/.test(H2) && /id="bvNext"/.test(H2) && /id="bvGameRestart"/.test(H2) && /<details[^>]*id="bvStyleBox"/.test(H2) && /Step 1 of 2/.test(H2));
+t('card: status rows, a deposit step, Resume wording, style change folded away', /id="bvRows"/.test(H2) && /id="bvNext"/.test(H2) && /id="bvGameRestart"/.test(H2) && /<details[^>]*id="bvStyleBox"/.test(H2) && /id="bvRail"/.test(H2) && /Create my agent/.test(H2));
 
 /* ===================== (H) change limits (Phil t1024u, game687: "manque juste change de max per bet") ===================== */
 console.log('(H) change limits');
@@ -365,7 +365,7 @@ t('keeper (lot 26): a MATCHED Daily is bet (market 4, YES, within perBet 0.50, c
   const J5 = lire('betvault-page.js'), H5 = lire('prediction.html');
   t('card (lot 22): a partial feed (complete !== true) is never shown as a count; the history line exists', /m\.complete !== true/.test(J5) && /id="bvHist"/.test(H5) && /read\.payoutOf\(id, vault\)/.test(J5));
   const run0 = { keeper: '0x' + '1'.repeat(40), admitted: true, stopped: false, paused: false, perDay: 10000000n, perBet: 100000n, left: 9000000n, style: 1 };
-  t('card (lot 22): running with a free balance below 0.10 -> the waiting line; empty -> the deposit line; enough -> none', /Waiting for refunds or winnings; add USDC to keep betting/.test(B.bvView({ ...run0, bal: 94000n }, run0.keeper).next) && /deposit USDC/.test(B.bvView({ ...run0, bal: 0n }, run0.keeper).next) && B.bvView({ ...run0, bal: 500000n }, run0.keeper).next === '' && B.bvView({ ...run0, paused: true, bal: 94000n }, run0.keeper).next === '');
+  t('card (lot 22): running with a free balance below 0.10 -> the waiting line; empty -> the deposit line; enough -> none', /Waiting for refunds or winnings; add USDC to keep betting/.test(B.bvView({ ...run0, bal: 94000n }, run0.keeper).next) && /Add USDC so your agent can bet/.test(B.bvView({ ...run0, bal: 0n }, run0.keeper).next) && B.bvView({ ...run0, bal: 500000n }, run0.keeper).next === '' && B.bvView({ ...run0, paused: true, bal: 94000n }, run0.keeper).next === '');
 }
 
 {

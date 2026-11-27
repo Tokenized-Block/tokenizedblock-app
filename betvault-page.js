@@ -3,10 +3,14 @@
  *   set). For the connected owner: create (offer the predicted vault as an agent with setAgent, then factory create; 2 signatures),
  *   deposit (USDC approve of the exact amount only when the allowance is short, then deposit), withdraw all, style, pause, stop / restore
  *   the server keeper. Every send is simulated first (eth_call from the owner). Text only: no HTML from data, no address written as text. */
-import { data, read, approveNeeded, parseUsdc, fmtUsdc, decodeAgent, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS } from './prediction.js';
+import { data, read, SEL, approveNeeded, parseUsdc, fmtUsdc, decodeAgent, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
+import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
+import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
+import { SETUP_STEPS, setupDone, isRejection, failText, txUrl, railView, buttonView } from './flow-rail.js';
+import { installMotion, scrollStepIntoView, flashOnce, skeleton } from './ux-motion.js';
 import { bvData, bvRead, factoryFromEnv, capsCheck, decodeWord, decodeAddress, HARD_DAY_CAP, bvErrorText, bvReadTag, bvSettled, bvVaultFromReceipt, bvVaultBets, bvHistory, bvHistoryText, bvOpenText, bvServerText, bvView, bvLimitsPlan } from './betvault.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -22,7 +26,11 @@ async function main() {
   const USDC = low(PREDICTION_V1.usdc);
   if (!FACTORY || !MARKET || !ADR.test(USDC)) return;
   $('#bvCard').hidden = false;
-  const say = (t, warn) => { const o = $('#bvSay'); o.textContent = t; o.className = 'say' + (warn ? ' ko' : ''); };
+  installMotion(document);
+  const say = (t, warn, hash) => {
+    const o = $('#bvSay'); o.textContent = t; o.className = 'say uxRailMsg' + (warn ? ' ko' : '');
+    const u = txUrl(hash); if (u) { o.append(' '); const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'View transaction'; o.append(a); }
+  };
   if (!window.ethereum) { $('#bvConnect').disabled = true; say('No wallet found in this browser.', true); return; }
   const eth = (m, p) => window.ethereum.request({ method: m, params: p });
   /* reads happen AT a block number the wallet node has reached (tag), never before the block of our last receipt (minBlock):
@@ -46,19 +54,32 @@ async function main() {
     throw new Error('not confirmed yet: check your wallet, then reload');
   }
   /** one owner transaction: simulated first (a refusal is shown, nothing is signed), then signed in the wallet, then confirmed */
-  async function send(to, d, label) {
-    say(label + ': checking first…');
-    await simulate(owner, to, d);
-    say(label + ': sign in your wallet…');
-    const h = await eth('eth_sendTransaction', [{ from: owner, to, data: d, value: '0x0' }]);
-    say(label + ': sent, waiting for the chain…');
-    const r = await receipt(h);
-    say(label + ': done.');
-    return r;
+  async function send(to, d, label, ui = null) {
+    const ph = (p, h) => { if (ui) ui(p, h); };
+    try {
+      say(label + ': checking first…'); ph('check');
+      await simulate(owner, to, d);
+      say(label + ': sign in your wallet…'); ph('sign');
+      const h = await eth('eth_sendTransaction', [{ from: owner, to, data: d, value: '0x0' }]);
+      say(label + ': sent, waiting for the chain…', false, h); ph('wait', h);
+      const r = await receipt(h);
+      say(label + ': done.', false, h); ph('done', h);
+      return r;
+    } catch (e) { ph('fail'); throw e; }
   }
+  /* the Flow Rail's one button: its phase text and state (data-rail) come from flow-rail.js; the transaction builders are untouched */
+  const idleText = new Map();
+  const paintBtn = (btn, v) => { btn.textContent = v.text; btn.disabled = v.disabled; if (v.state === 'idle') btn.removeAttribute('data-rail'); else btn.setAttribute('data-rail', v.state); };
+  const btnUi = (btn, group = null) => { if (!idleText.has(btn)) idleText.set(btn, btn.textContent); return (phase) => paintBtn(btn, buttonView({ phase: phase === 'done' ? 'idle' : phase, idle: idleText.get(btn), group })); };
+  const resetBtns = () => { for (const [b, t] of idleText) paintBtn(b, buttonView({ idle: t })); };
   const act = (fn) => async () => {
-    if (busy) return; busy = true;
-    try { const expect = await fn(); await refresh(expect || null); } catch (e) { const raw = String((e && e.message) || e); say((bvErrorText(raw) || raw).slice(0, 160), true); } finally { busy = false; }
+    if (busy) return; busy = true; railPhase = 'idle';
+    try { const expect = await fn(); await refresh(expect || null); }
+    catch (e) {
+      /* a refused signature is the player's choice: back to the button, nothing said */
+      if (isRejection(e)) { say(''); railPhase = 'idle'; }
+      else { const raw = String((e && e.message) || e); say((bvErrorText(raw) || failText(e)).slice(0, 160), true); }
+    } finally { busy = false; resetBtns(); railPaint(); }
   };
   const usdcIn = (sel) => { const v = parseUsdc($(sel).value); if (v === null || v <= 0n) throw new Error('Enter an amount in USDC, like 10.00'); return v; };
 
@@ -81,6 +102,29 @@ async function main() {
     }
     return '0x' + minBlock.toString(16);
   }
+  /* ── the Flow Rail: chips from the CHAIN (a step the chain shows done is ticked: a refresh in the middle of the flow says "waiting") ── */
+  let railDone = setupDone({}), railPhase = 'idle', railFail = null, railSession = false, afterCreateFx = false;
+  function railPaint() {
+    const ol = $('#bvRail'), cap = $('#bvRailCap'), show = !!owner && !railDone.deposit;
+    ol.hidden = !show; cap.hidden = !show;
+    if (!show) return;
+    const v = railView({ done: railDone, phase: railPhase, fail: railFail, session: railSession });
+    ol.replaceChildren();
+    for (const c of v.chips) {
+      const li = document.createElement('li'); li.dataset.s = c.state; const b = document.createElement('b');
+      if (c.state === 'done') { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5'); svg.append(p); b.append(svg); }
+      else b.textContent = String(c.n);
+      li.append(b, document.createTextNode(c.label)); if (c.state === 'done') li.setAttribute('aria-label', c.label + ', done'); ol.append(li);
+    }
+    cap.textContent = v.caption;
+  }
+  async function railChain() {
+    const av = await agentVault().catch(() => null);
+    let offered = false;
+    try { const pred = decodeAddress(await call(FACTORY, bvRead.predict(owner))); if (pred) { const o = decodeAgent(await call(MARKET, read.offeredAgent(pred, owner)).catch(() => '0x')); offered = !!o && low(o.owner) === owner; } } catch (_) { offered = false; }
+    return setupDone({ hasAgentVault: !!av, offered });
+  }
+  const WORDS = ['No', 'One', 'Two', 'Three'];
   async function readState() {
     tag = await freshTag();
     try {
@@ -103,8 +147,17 @@ async function main() {
     const late = expect && !bvSettled(st, expect);
     vault = st.vault; cur = vault ? st : null;
     $('#bvCreate').hidden = !!vault; $('#bvManage').hidden = !vault;
-    if (!vault) { $('#bvState').textContent = late ? 'Your wallet\'s node has not seen your new agent yet: reload in a few seconds (do not create it again).' : 'No 24/7 agent yet. Step 1: set its limits and style, then create it (2 signatures, no USDC moves).'; return; }
+    $('#bvState').removeAttribute('aria-busy');
+    if (!vault) {
+      railDone = await railChain();
+      const n = (railDone.vault ? 0 : 1) + (railDone.admit ? 0 : 1) + 1;
+      $('#bvMakeNote').textContent = WORDS[n] + (n === 1 ? ' confirmation' : ' confirmations') + ', no USDC moves yet.';
+      $('#bvState').textContent = late ? 'Your wallet\'s node has not seen your new agent yet: reload in a few seconds (do not create it again).' : '';
+      railPaint(); return;
+    }
     const view = bvView(cur, KEEPER);
+    railDone = setupDone({ hasVault: true, bal: cur.bal }); railPhase = 'idle'; railFail = null; railPaint();
+    if (afterCreateFx) { afterCreateFx = false; if (!railDone.deposit) { const box = $('#bvDepositBox'); box.classList.add('uxRise'); flashOnce(box); scrollStepIntoView(box); try { $('#bvAmt').focus({ preventScroll: true }); } catch (_) { /* no focus */ } } }
     $('#bvState').textContent = 'Your 24/7 agent exists. ' + view.statusText + (late ? ' (your wallet\'s node is still catching up: reload in a few seconds)' : '');
     const rows = $('#bvRows'); rows.textContent = '';
     for (const [k, v] of view.rows) { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = k; a.className = 'note'; const b = document.createElement('td'); b.textContent = v; b.style.textAlign = 'right'; tr.append(a, b); rows.append(tr); }
@@ -140,24 +193,56 @@ async function main() {
     if (!ADR.test(owner)) throw new Error('No account in the wallet');
     const id = await eth('eth_chainId', []);
     if (BigInt(id) !== 8453n) throw new Error('Switch your wallet to Base');
-    $('#bvConnect').hidden = true; $('#bvBox').hidden = false; say('');
+    $('#bvConnect').hidden = true; $('#bvBox').hidden = false; say(''); skeleton($('#bvState'), 1);
   }
   $('#bvConnect').onclick = act(async () => { await connect(await eth('eth_requestAccounts', [])); });
 
+  /** the agent vault the game admits agents for (one time). It used to be "step 0" of the old key flow above; it is now the first step of the
+   *  one button: same calldata (agent-vault.js create, first admitted stock, the panel's default caps), same one-creation mark in localStorage. */
+  async function createAgentVault(ui, label) {
+    const s = AGENT_VAULT_STOCKS.map(low).find((a) => POOLS_ACTIONS_AERODROME.has(a));
+    const p = s ? POOLS_ACTIONS_AERODROME.get(s) : null;
+    if (!p) throw new Error('No stock is open for an agent vault right now');
+    const factory = decodeAddress(await call(MARKET, SEL.VAULT_FACTORY));
+    if (!factory || low(factory) !== low(AGENT_VAULT_FACTORY)) throw new Error('the game reads another vault factory than the app: nothing sent');
+    const c = await vaultSurChaine({ request: eth, factory, owner, stock: s });
+    if (c.existe === null) throw new Error(c.why);
+    const mark = 'agent-vault-create-v1-' + c.vault;
+    let sent = false; try { const at = Number(localStorage.getItem(mark)); sent = at > 0 && Date.now() - at < 600000; } catch (_) { sent = false; } /* a mark older than 10 min (no receipt, no code on chain) is let go */
+    if (!c.existe && sent) throw new Error('a creation was already sent from this browser: wait up to 10 minutes, then press again (nothing more sent)');
+    if (!c.existe) {
+      const D0 = VAULT_PANEL_DEFAULTS;
+      const { caps } = capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
+      if (!caps) throw new Error('no starting limits: nothing sent');
+      const cd = VC.create(s, p.tickSpacing, caps);
+      try { localStorage.setItem(mark, String(Date.now())); } catch (_) { /* this page still sends it once */ }
+      try { await send(factory, cd, label, ui); } catch (e) { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } throw e; }
+    }
+    for (let k = 0; k < 15; k++) { const v = await agentVault(); if (v) return v; await sleep(1500); }
+    throw new Error('your vault is not read yet: wait a minute, then press again (no second creation is sent)');
+  }
   $('#bvMake').onclick = act(async () => {
     if (!KEEPER) throw new Error('The server keeper is not named: creation is not offered');
     const perBet = usdcIn('#bvPerBet'), perDay = usdcIn('#bvPerDay'), style = Number($('#bvStyleNew').value);
     const why = capsCheck({ perBet, perDay, style });
     if (why) throw new Error(why);
-    const av = await agentVault();
-    if (!av) throw new Error('Create your agent vault first (step 0 above): the game admits agents for an agent vault owner only');
+    railSession = true; railFail = null;
+    let av = await agentVault();
     const pred = decodeAddress(await call(FACTORY, bvRead.predict(owner)));
     if (!pred) throw new Error('The factory did not answer');
     const offer = decodeAgent(await call(MARKET, read.offeredAgent(pred, owner)).catch(() => '0x'));
-    if (!offer || low(offer.owner) !== owner) await send(MARKET, data.setAgent(pred, av, perBet, perDay), '1/2 Admit your 24/7 agent');
-    const r = await send(FACTORY, bvData.create(KEEPER, perBet, perDay, style), '2/2 Create your 24/7 agent');
+    const needAdmit = !offer || low(offer.owner) !== owner;
+    const n = (av ? 0 : 1) + (needAdmit ? 1 : 0) + 1; let i = 0;
+    /* one button, n wallet confirmations in a row: each receipt ticks its chip and the next confirmation opens by itself */
+    const step = (id) => { i += 1; const u = btnUi($('#bvMake'), { i, n }); return (phase) => { u(phase); railPhase = phase === 'done' ? 'idle' : phase; if (phase === 'done') railDone = { ...railDone, [id]: true }; railPaint(); }; };
+    const go = (id, t) => { const ui = step(id); return [(n > 1 ? i + '/' + n + ' ' : '') + t, ui]; };
+    if (!av) { const [l, u] = go('vault', 'Create your agent vault'); av = await createAgentVault(u, l); }
+    if (needAdmit) { const [l, u] = go('admit', 'Admit your 24/7 agent'); await send(MARKET, data.setAgent(pred, av, perBet, perDay), l, u); }
+    const [lc, uc] = go('create', 'Create your 24/7 agent');
+    const r = await send(FACTORY, bvData.create(KEEPER, perBet, perDay, style), lc, uc);
     const made = bvVaultFromReceipt(r, FACTORY, owner) || low(pred);
-    say('Created. Step 2: deposit USDC to let it bet.');
+    say('Created. Next: add USDC to let it bet.', false, r && r.transactionHash);
+    afterCreateFx = true;
     return { vault: made };
   });
 
@@ -165,13 +250,15 @@ async function main() {
     const amt = usdcIn('#bvAmt');
     const allowance = decodeWord(await call(USDC, read.allowance(owner, vault))) ?? 0n;
     const need = approveNeeded(allowance, amt);
-    if (need !== null) await send(USDC, data.approve(vault, need), 'Allow exactly ' + fmtUsdc(need) + ' USDC');
+    const n = need !== null ? 2 : 1; let i = 0;
+    const ui = () => { i += 1; return btnUi($('#bvDeposit'), { i, n }); };
+    if (need !== null) await send(USDC, data.approve(vault, need), 'Allow exactly ' + fmtUsdc(need) + ' USDC', ui());
     const before = cur.bal;
-    await send(vault, bvData.deposit(amt), 'Deposit ' + fmtUsdc(amt) + ' USDC');
-    say('Deposited.');
+    const r = await send(vault, bvData.deposit(amt), 'Deposit ' + fmtUsdc(amt) + ' USDC', ui());
+    say('Deposited ' + fmtUsdc(amt) + ' USDC.', false, r && r.transactionHash);
     return { bal: before + amt };
   });
-  $('#bvWithdraw').onclick = act(async () => { await send(vault, bvData.withdrawAll(), 'Withdraw everything to your wallet'); say('Withdrawn to your wallet.'); return { bal: 0n }; });
+  $('#bvWithdraw').onclick = act(async () => { const r = await send(vault, bvData.withdrawAll(), 'Withdraw everything to your wallet', btnUi($('#bvWithdraw'))); say('Withdrawn to your wallet.', false, r && r.transactionHash); return { bal: 0n }; });
   $('#bvSetLimits').onclick = act(async () => {
     const perBet = usdcIn('#bvNewPerBet'), perDay = usdcIn('#bvNewPerDay');
     const plan = bvLimitsPlan(cur, perBet, perDay);
@@ -196,11 +283,11 @@ async function main() {
     return { paused: !was };
   });
   $('#bvRevoke').onclick = act(async () => {
-    if (KEEPER && cur.keeper === KEEPER) { await send(vault, bvData.setKeeper(ZERO), 'Stop the server'); return { keeper: ZERO }; }
-    if (KEEPER) { await send(vault, bvData.setKeeper(KEEPER), 'Let the server bet again'); return { keeper: KEEPER }; }
+    if (KEEPER && cur.keeper === KEEPER) { await send(vault, bvData.setKeeper(ZERO), 'Turn off 24/7'); return { keeper: ZERO }; }
+    if (KEEPER) { await send(vault, bvData.setKeeper(KEEPER), 'Turn 24/7 back on'); return { keeper: KEEPER }; }
     return null;
   });
-  $('#bvGameRestart').onclick = act(async () => { await send(MARKET, data.setAgentStopped(vault, false), 'Restart in the game'); return { stopped: false }; });
+  $('#bvGameRestart').onclick = act(async () => { await send(MARKET, data.setAgentStopped(vault, false), 'Resume in the game'); return { stopped: false }; });
   $('#bvCapNote').textContent = 'At most ' + fmtUsdc(HARD_DAY_CAP) + ' USDC a day, written in the vault contract.';
   /* the card follows the chain by itself (2026-11-26: an open tab showed the vault as it was hours ago): every 30 s, only while the tab is
    *   visible, no signature is pending and the limits form is not being edited. Read-only: never a signature. */

@@ -606,11 +606,11 @@ t('page: "Your agent\'s bets" filters by this browser\'s key or the owner, text 
   t('balance: still skips inside the refund band and without a price', B(0n, 100000n, 100.1) === null && B(0n, 100000n, NaN) === null); }
 t('page: auto-bet goes through betFlow (same contract checks as a tap), one market per tick, never twice on a market, counted only when it landed',
   ph.includes('await betFlow(c, AUTO.stakeUsdc, pick.side, k)') && !ph.includes('c.side = pick.side') && /mine\.has\(id\) \|\| tried\.has\(id\)/.test(ph) && /return; \/\* one bet per tick \*\//.test(ph) && ph.includes('if (await betFlow(c, AUTO.stakeUsdc, pick.side, k)) { const s2 = autoGet(k)') && ph.includes('return true; /* the auto-bet counts only a bet that landed */') && /if \(!\(info\.admitted && !info\.stopped\)\)/.test(ph));
-t('page: one-page layout — auto-bet first (before the markets), markets in a tile grid, the hand bet folded, the short question in the tile',
-  ph.indexOf('id="autoCard"') > 0 && ph.indexOf('id="autoCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('div', null, 'stock'\)/.test(ph) && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
-  && ph.indexOf('id="owner"') < ph.indexOf('id="autoCard"') && ph.indexOf('id="autoCard"') < ph.indexOf('id="myBetsCard"') /* 2026-11-24: ONE agent interface at the top, auto-bet inside it */
+t('page: one-page layout — the 24/7 agent card first (before the markets; auto-bet is gone, 2026-11-27), markets in a tile grid, the hand bet folded, the short question in the tile',
+  !ph.includes('id="autoCard"') && ph.indexOf('id="bvCard"') > 0 && ph.indexOf('id="bvCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('div', null, 'stock'\)/.test(ph) && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
+  && ph.indexOf('id="owner"') < ph.indexOf('id="bvCard"') && ph.indexOf('id="bvCard"') < ph.indexOf('id="myBetsCard"') && /<details class="card" id="owner" hidden>/.test(ph) /* 2026-11-27: the 24/7 agent is the one agent card; the old key panel is a collapsed rescue, hidden unless a key sits in this browser */
   && ph.includes("c = { row, side: null }") && ph.includes("box.hidden = !tl.betting || c.side === null") && !/'summary', 'i'/.test(ph) /* no side pre-picked, no per-tile "i" */
-  && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && ph.split('id="autoGo"').length === 2);
+  && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && !ph.includes('id="autoGo"'));
 t('auto-bet (Grok review): the chain is asked whether this key already staked on the market before a bet; a 12-min lock keeps two tabs apart; released after',
   ph.includes('read.stakeOf(r.id, k.address)') && ph.indexOf('read.stakeOf(r.id, k.address)') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side, k)')
   && ph.includes('Date.now() - Number(lk.at) < 720000') && ph.includes('localStorage.removeItem(LOCK)') && ph.includes("catch (_) { note(k, st, 'could not read its stake on this market: skipped'); continue; }"));
@@ -636,9 +636,9 @@ t('auto-bet (Grok review): the chain is asked whether this key already staked on
 }
 
 /* 2026-11-25 lot 2: every On key bets, per (vault, key) steps, more vaults, step-0 UI fixes */
-t('lot 2: every key whose auto-bet is On ticks (keysAll), each in its own run (busy per address) with its own chain state (keyInfo), not only the menu key',
-  ph.includes('for (const k of keysAll()) if (autoGet(k).on) void autoTickKey(k);') && ph.includes('busy.add(a); try { await autoTickOne(k); } finally { busy.delete(a); }') && ph.includes('const info = await keyInfo(k);')
-  && !ph.includes('autoBusy') && ph.includes('const nowS = nowChain(), tried = triedOf(k);') && ph.includes("const note = (k, st, msg) => { if (isActive(k)) paintAuto(st, msg); };"));
+t('auto-bet removed (2026-11-27, Phil): the browser never bets by itself; a key left On by an earlier version is switched Off, never ticked; hand bets and the key rescue stay',
+  ph.includes('for (const k of keysAll()) { const st = autoGet(k); if (st.on) autoPut(k, { ...st, on: false }); }') && !ph.includes('void autoTickKey(k)') && !ph.includes('Start auto-bet') && !ph.includes('Stop auto-bet') && !ph.includes('id="autoStyle"')
+  && ph.includes('async function betFlow(c, amount, sideOverride = null, kk = null)') && ph.includes('id="claim"') && ph.includes('id="withdraw"') && ph.includes('id="exportKey"'));
 t('lot 2: per-key lock then per-key stakeOf before the bet; betFlow / agentSign / agentSend take the key; the side is an argument (the card side is never overwritten)',
   (() => { const b = ph.slice(ph.indexOf('async function autoTickOne(k)')), iL = b.indexOf("'prediction-auto-lock:' + String(k.address).toLowerCase()"), iS = b.indexOf('read.stakeOf(r.id, k.address)'), iB = b.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side, k)'); return iL > 0 && iL < iS && iS < iB; })()
   && ph.includes('async function betFlow(c, amount, sideOverride = null, kk = null)') && ph.includes('const info = kk ? await keyInfo(kk) : await showAgent();') && ph.includes("data.approve(ADDR, need), 'Approval', kk)") && ph.includes('agentSign(ADDR, data.bet(id, side, amount), kk)')
@@ -653,12 +653,12 @@ t('lot 2: step 0 also offers more vaults (the stocks with none yet); every stock
   ph.includes("$('#vaultInfo').textContent = 'Reading your vaults…';") && ph.includes('!have.has(a)') && ph.includes("'0. Another agent vault (optional)'") && ph.includes('HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);') && ph.indexOf("'Reading your vaults…'") < ph.indexOf('fillVaultStocks(have);'));
 t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step 1 note, Import disabled, auto-bet points to step 0, Autonomous page linked, the create mark expires after 10 min',
   ph.includes("$('#vaultPick').hidden = mine || noVault;") && ph.includes("z.append(el('b', '0'), el('span', 'Vault')); z.setAttribute('aria-current', 'step'); ol.prepend(z);") && ph.includes("'Create your vault in step 0 first.'") && ph.includes("$('#importKey').disabled = noVault;")
-  && ph.includes("'Create your agent vault first: step 0 below.'") && ph.includes('<a href="/agent.html">Autonomous page</a>') && !ph.includes('(an agent key is admitted by a vault owner)') && ph.includes('Your agent needs a vault of yours first') && ph.includes('sent = at > 0 && Date.now() - at < 600000'));
+  && !ph.includes('Create your agent vault first: step 0 below.') && ph.includes('<a href="/agent.html">Autonomous page</a>') && !ph.includes('(an agent key is admitted by a vault owner)') && ph.includes('Your agent needs a vault of yours first') && ph.includes('sent = at > 0 && Date.now() - at < 600000'));
 
 /* 2026-11-25 lot 5: text audit fixes */
 { const gt = lire('guide-tour.js');
-  t('lot 5 texts: auto-bet says its real daily limit (5 USDC = 50 bets by default), no "10 000 a day", no "refund band"; the line counts bets placed today (UTC)',
-    ph.includes('5 USDC a day = 50 bets by default') && !ph.includes('up to 10 000 a day') && !ph.includes('inside its refund band') && ph.includes("' placed today (UTC)'") && !ph.includes('bets left today') && ph.includes('Balance: takes the emptier side'));
+  t('lot 5 texts (2026-11-27: auto-bet is gone): no auto-bet wording is left on the page, no "10 000 a day", no "refund band"; the 24/7 agent keeps its three styles',
+    !ph.includes('How auto-bet works') && !ph.includes('5 USDC a day = 50 bets by default') && !ph.includes('up to 10 000 a day') && !ph.includes('inside its refund band') && !ph.includes('bets left today') && ph.includes('Balance: takes the emptier side'));
   t('lot 5 texts: plain question, local times with their zone, the payout is an estimate at the current pots, Withdraw named (not export) to take funds back',
     ph.includes("'Will it end above $' + r.strike") && ph.includes("timeZoneName: 'short'") && / if the pots stay as they are now\./.test(G.payoutText(G.estimatePayout({ pot: [100000n, 100000n], cap: 10000000n, side: 0, amount: 100000n }), 0, 100000n)) && G.COPY.keyNote.includes('Withdraw to my wallet') && !G.COPY.keyNote.includes('export the key'));
   t('lot 5 tour: step 0 named, Top up, every On agent bets, the emptier side; no old "owns an agent vault" rule',
@@ -680,15 +680,15 @@ t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step
   const vb = ph.slice(ph.indexOf("$('#vaultFundGo').onclick"), ph.indexOf("$('#vaultFundGo').onclick") + 4200);
   const iAl = vb.indexOf('VC.allowance(owner, c.vault)'), iAp = vb.indexOf("if (allow < amt) await send(USDC_VAULT, VC.approve(c.vault, amt)"), iDe = vb.indexOf('await send(c.vault, VC.deposit(amt)');
   const sb = vb.slice(vb.indexOf('const send = async'), vb.indexOf('b.disabled = true;'));
-  t('lot 7: the NEEDS USDC badge is a button that opens the Fund panel (same as Top up); the Autonomous link is replaced by an in-page button, a small link stays for 24/7',
-    ph.includes("if (p === 'Needs USDC') { s.setAttribute('role', 'button');") && ph.includes('s.onclick = () => openTopUp(true);') && ph.includes("$('#topUp').onclick = () => openTopUp(!topUpOpen);") && ph.includes("$('#fund').onclick = () => openTopUp(true);")
+  t('lot 7 (2026-11-27: the Fund panel is retired with the key setup): the NEEDS USDC badge is no longer a button; Top up / Fund stay wired in the hidden legacy block; a small link stays for 24/7',
+    !ph.includes("if (p === 'Needs USDC') { s.setAttribute('role', 'button');") && ph.includes("$('#topUp').onclick = () => openTopUp(!topUpOpen);") && ph.includes("$('#fund').onclick = () => openTopUp(true);")
     && !ph.includes('Add USDC to your agent vault on the Autonomous page') && ph.includes("Your vault\'s USDC is never used for bets: it is for 24/7 stock trading."));
   const fsrc = readFileSync('D:/tmp/forge-prediction-v1/src/PredictionMarketV1.sol', 'utf8'), fb = fsrc.slice(fsrc.indexOf('function bet('), fsrc.indexOf('function bet(') + 2600);
   t('lot 9: bets are paid from the agent KEY (bet() pulls transferFrom(msg.sender), the page signs bet() with the key): ONE Fund panel = the key top up, no vault deposit in it, a small 24/7 link',
     fb.includes('transferFrom, (msg.sender, address(this), amount)') && ph.includes('await agentSign(ADDR, data.bet(id, side, amount), kk)') && !ph.includes('vaultFundGo') && !ph.includes('id="vaultFund"') && !ph.includes('USDC_VAULT')
     && ph.includes('<h3 style="margin:0">Fund this agent</h3>') && (ph.match(/id="topUpGo"/g) || []).length === 1 && ph.includes('<p class="note"><a href="/agent.html">Deposit into vault for 24/7</a></p></div>'));
   t('lot 9: one agent = one key = one style: the menu shows each key with its style, the style line names the key and says how to get an opposing agent, import warns it is the same agent',
-    ph.includes("shortAddr(j.address) + sty(j)") && ph.includes('<p class="note" id="styleNote"></p>') && ph.includes("'Style of Agent ' + (i + 1) + ' (key ' + shortAddr(a.address) + '). One agent = one key = one style'") && ph.includes('press + New agent (a new key), then give it the other style.')
+    ph.includes("shortAddr(j.address) + sty(j)") && !ph.includes('id="styleNote"') && !ph.includes('press + New agent (a new key), then give it the other style.')
     && ph.includes('each browser keeps its own style for it: for an opposing agent, use + New agent instead.') && ph.includes('key = Wm.newKeyHex(), l = keysAll();'));
   t('lot 7: step 0 shows only in the new-agent flow (+ New agent or no vault) and goes once the vault is created', ph.includes("!(noVault || newFlow)") && ph.includes("$('#otherStock').onclick = async (e) => { e.preventDefault(); newFlow = true;") && ph.includes("HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);"));
   t('lot 7: step 0 lists every factory-admitted stock (AGENT_VAULT_STOCKS), not only the game markets, still without the stocks that have a vault', ph.includes("for (const a0 of AGENT_VAULT_STOCKS) { const a = String(a0).toLowerCase(); if (POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))") && !ph.includes("if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))")); }
@@ -712,18 +712,18 @@ t('lot 10: the agent box says how many agents this browser holds for the connect
     ph.includes('<a href="#" id="otherStock">Use another stock (create a vault)</a>') && ph.includes("!(noVault || newFlow)") && ph.includes("$('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length;")); }
 
 /* 2026-11-25 lot 12 (audit P0-1, P0-2, P0-4) */
-t('lot 12 P0-1: the setup shows ONLY the current step; auto-bet and the stats appear once the key is admitted; one "Your agent" heading',
-  ph.includes("sec.hidden = mine || noVault || S4.steps[st].state !== 'current';") && ph.includes("$('#autoCard').hidden = !mine; $('#agentStats').hidden = !mine;") && (ph.match(/>Your agent</g) || []).length === 1 && ph.includes('<h3 style="margin-top:0">This agent</h3>'));
+t('lot 12 P0-1 (2026-11-27: auto-bet and the setup UI are retired): the legacy steps still show only the current one in the hidden block; the stats appear once the key is admitted; the key panel is titled "This key"; no "Your agent" heading is left',
+  ph.includes("sec.hidden = mine || noVault || S4.steps[st].state !== 'current';") && ph.includes("$('#agentStats').hidden = !mine;") && !ph.includes('$(\'#autoCard\')') && (ph.match(/>Your agent</g) || []).length === 0 && ph.includes('<h3 style="margin-top:0">This key</h3>'));
 t('lot 12 P0-2: ONE Fund panel: step 2, the Fund button and the NEEDS USDC badge all open it; no second funding form, no duplicate link line',
-  ph.includes("$('#fund').onclick = () => openTopUp(true);") && !ph.includes('id="fundUsdc"') && !ph.includes('id="vaultDeposit"') && !ph.includes('vaultDepositGo') && ph.includes("$('#topUp').textContent = topUpOpen ? 'Close' : 'Fund';") && ph.includes("$('#topUp').disabled = !usable;") && ph.includes("s.title = 'Fund';"));
-t('lot 12 P0-4: a visible "Runs only while this tab is open" badge on the auto-bet card', ph.includes('<p class="tabOnly" id="tabOnly">Runs only while this tab is open</p>') && ph.includes('.tabOnly{'));
+  ph.includes("$('#fund').onclick = () => openTopUp(true);") && !ph.includes('id="fundUsdc"') && !ph.includes('id="vaultDeposit"') && !ph.includes('vaultDepositGo') && ph.includes("$('#topUp').textContent = topUpOpen ? 'Close' : 'Fund';") && ph.includes("$('#topUp').disabled = !usable;") && !ph.includes("s.title = 'Fund';"));
+t('lot 12 P0-4 (2026-11-27: auto-bet is gone, so is its "Runs only while this tab is open" badge; the 24/7 agent says it plays with the tab closed)', !ph.includes('id="tabOnly"') && ph.includes('even when this tab is closed'));
 
 /* 2026-11-25 lot 13 (audit P1-5..P1-9, P2-10) */
 t('lot 13 P1-5: steps 3 and 4 read as ONE "Activate my agent" step, its two signatures labelled 1/2 (your wallet) and 2/2 (the key), same buttons and calls',
   (ph.match(/<h3>3\. Activate my agent<\/h3>/g) || []).length === 2 && ph.includes('<p class="sig">Signature 1/2 · your wallet admits this key, with its caps</p>') && ph.includes('<p class="sig">Signature 2/2 · the agent key accepts, signed here with its own gas</p>')
   && ph.includes('<button id="offer" class="prim">1/2 Admit this key (you sign)</button>') && ph.includes('<button id="accept" class="prim">2/2 The key accepts (signed here)</button>') && !ph.includes('Admit with caps') && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault") && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault"));
-t('lot 13 P1-6: auto-bet says one line; the long rules sit in a closed "How auto-bet works" fold',
-  ph.includes('<p class="note" id="autoLine">Bets 0.10 USDC on each open market, one a minute at most, up to its daily cap. No style is a proven edge.</p>') && ph.includes('<details class="how"><summary>How auto-bet works</summary>') && ph.indexOf('<details class="how">') < ph.indexOf('one bet a minute at most') && ph.indexOf('<details class="how">') > ph.indexOf('id="autoCard"'));
+t('lot 13 P1-6 (2026-11-27): the auto-bet line and its "How auto-bet works" fold are gone with auto-bet',
+  !ph.includes('id="autoLine"') && !ph.includes('How auto-bet works') && !ph.includes('one bet a minute at most'));
 t('lot 13 P1-7: empty states say something short (no "Keynone yet", a leaderboard line, the settled card hidden when it has nothing)',
   ph.includes('<span class="note" style="margin:0">Agent key:</span>') && ph.includes("'not created yet'") && !ph.includes('none yet') && ph.includes("'No agent has bet yet. The first bet shows here.'") && ph.includes("$('#historyCard').hidden = !played.length && !quiet;") && ph.includes('<div class="card" id="historyCard">') && ph.includes('Reading the markets…'));
 t('lot 13 P1-9: step 0 says what the vault is for in prediction (proof, no money), the 24/7 use is a link',

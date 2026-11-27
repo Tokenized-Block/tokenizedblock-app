@@ -207,8 +207,8 @@ export function bvView(cur, keeper) {
   const statusText = {
     running: 'Running 24/7: the server bets for you within your caps, even with this page closed.',
     paused: 'Paused: no bet is placed. Press Resume betting to start again.',
-    'server stopped': 'Server stopped: it cannot bet from your vault. Press Let the server bet again to restart.',
-    'stopped in the game': 'Stopped in the game: the game refuses its bets. Press Restart in the game to allow them again.',
+    'server stopped': '24/7 is off: the server cannot bet from your vault. Press Turn 24/7 back on to restart.',
+    'stopped in the game': 'Stopped in the game: the game refuses its bets. Press Resume in the game to allow them again.',
     'not admitted': 'Not admitted in the game yet: the game refuses its bets.',
   }[status];
   const needDeposit = BigInt(cur.bal || 0n) === 0n;
@@ -216,12 +216,12 @@ export function bvView(cur, keeper) {
     ['Max per bet', fmtUsdc(cur.perBet) + ' USDC'], ['Style', STYLE_WORDS[cur.style] || 'none']];
   return {
     status, statusText, rows, needDeposit,
-    next: needDeposit ? 'Step 2 of 2: deposit USDC so your agent can bet (it bets nothing while the vault is empty).'
+    next: needDeposit ? 'Add USDC so your agent can bet (it bets nothing while the vault is empty).'
       : status === 'running' && BigInt(cur.bal || 0n) < MIN_STAKE ? 'Waiting for refunds or winnings; add USDC to keep betting. (The free balance is below the 0.10 USDC minimum bet.)' : '',
     pauseLabel: cur.paused ? 'Resume betting' : 'Pause betting',
     pauseNote: cur.paused ? 'Your agent is paused. Resume betting starts it again.' : 'Pause stops new bets; you can resume any time.',
-    keeperLabel: on ? 'Stop the server' : 'Let the server bet again',
-    keeperNote: on ? 'Stop the server removes its right to bet from your vault. You can undo it: Let the server bet again.' : 'The server cannot bet from your vault now. Let the server bet again gives it back that right.',
+    keeperLabel: on ? 'Turn off 24/7' : 'Turn 24/7 back on',
+    keeperNote: on ? 'Turn off 24/7 removes the server\'s right to bet from your vault. You can undo it: Turn 24/7 back on.' : 'The server cannot bet from your vault now. Turn 24/7 back on gives it back that right.',
     gameRestart: !!cur.stopped,
   };
 }

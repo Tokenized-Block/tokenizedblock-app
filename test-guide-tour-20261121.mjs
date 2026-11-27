@@ -124,12 +124,12 @@ t('(6) Next: the lock is READ (activeLockedOf vs minHold), lock opens Wallet > L
   /lit\(LK\.VIEW\.activeLockedOf\(moi\)\), lit\(EP\.VIEW\.minHold\(\)\)/.test(app) && /else if \(k === 'lock'\) void tbPreparer\('walletLock'\);/.test(app)
   && /const mien = \(tbNextEtat\.liste \|\| \[\]\)\[0\];\s+if \(mien\) \{ try \{ choisirBrain\(mien\); \} catch \(_\) \{\} \}\s+void tbPreparer\('bcSkin'\);/.test(app));
 t('(6) the first visit opens the app tour for EVERY visitor: it retries every 2 s up to 2 min while a modal dialog or the ? sheet is open (the control panel never blocks), never gives up after one try',
-  /if \(!occupe && !document\.hidden\) \{ tbTour\(false\); return; \}/.test(app) && /if \(\+\+essais < 60\) setTimeout\(tenter, 2000\);/.test(app)
-  && /dialog\[open\]:not\(#bcPop\)/.test(app) && /etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer/.test(app));
+  !/setTimeout\(tenter, 3500\)/.test(app) && !/const tenter = /.test(app) && /the 15-step tour no longer opens by itself/.test(app)
+  && /etapes: TOUR_APP, nom: 'tour', preparer: tbPreparer/.test(app));
 const sections = Object.keys(G.TOURS_SECTIONS);
 const voletsNav = [...app.matchAll(/class="navB"[^>]*data-volet="(\w+)"/g)].map((x) => x[1]);
 t('(6) every bottom tab except the map has its own tour', voletsNav.filter((v) => v !== 'map').every((v) => sections.includes(v)), voletsNav.filter((v) => v !== 'map' && !sections.includes(v)).join(', '));
-t('(6) a tab tour waits for the app tour and opens on the tab\'s first click', /if \(!rejoue && \(tourDejaVu\(palStock\(\), cle\) \|\| !tourDejaVu\(palStock\(\)\)\)\) return false;/.test(app) && /setTimeout\(\(\) => \{ try \{ tbTourSection\(v\); \} catch/.test(app));
+t('(6) a tab tour opens on the tab\'s first click, by itself (2026-11-27: it no longer waits for the app tour), never over the Map', /if \(!rejoue && \(tourDejaVu\(palStock\(\), cle\) \|\| document\.body\.classList\.contains\('surMap'\)\)\) return false;/.test(app) && /setTimeout\(\(\) => \{ try \{ tbTourSection\(v\); \} catch/.test(app));
 t('(6) the control panel\'s tour opens on its first opening (observer on #bcPop open)', /attributeFilter: \['open'\]/.test(app) && /if \(d\.open\) tbTourPanneau\(\)/.test(app));
 t('(6) the ? sheet: Guide tour replays the open panel\'s tour, else the tab\'s, else the app\'s', /id="lGuideTour">Guide tour<\/button>/.test(app)
   && /if \(!\(tbPanneauOuvert\(\) && tbTourPanneau\(true\)\) && !tbTourSection\(v, true\)\) tbTour\(true\)/.test(app));

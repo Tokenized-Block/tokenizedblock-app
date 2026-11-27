@@ -2199,6 +2199,23 @@ details[open] > summary::before{transform:rotate(90deg)}
   .jeuBandeau,.jeuBandeau[data-n="7"],.jeuBandeau[data-slots="1"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;scroll-snap-type:none;padding:0}
   .jeuBandeau>.jeuJeu{min-width:0}
 }
+/* ══ 2026-11-27 (UX batch 1): the phone bar. 5 primary tabs (Map, Market, Create, Game, Wallet) + More (Brain, Feed, Blocks, Tokenized, TAM).
+ *   Colours are the theme variables already used by .nav / .navB; above 600 px nothing here applies. ══ */
+.navMore{display:none}
+.navSheet{position:fixed;left:8px;right:8px;bottom:calc(var(--bcNav,66px) + 8px);z-index:21;max-width:744px;margin:0 auto;padding:8px;border-radius:var(--r);background:rgb(var(--fond2Rgb) / .97);border:1px solid rgb(var(--accentRgb) / .25);box-shadow:0 18px 40px rgb(0 0 0 / .5);backdrop-filter:blur(14px)}
+.navSheet[hidden]{display:none}
+.navSheetIn{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px}
+.navSheetB{appearance:none;border:1px solid transparent;background:transparent;color:var(--doux);font:inherit;font-size:13px;font-weight:700;min-height:48px;padding:8px 10px;border-radius:12px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.navSheetB .navIc{display:flex;line-height:0}
+.navSheetB:hover,.navSheetB:focus-visible{color:var(--texte);border-color:rgb(var(--accentRgb) / .35)}
+.navSheetB[aria-current="true"]{color:var(--texte);background:rgb(var(--accentRgb) / .16);border-color:rgb(var(--accentRgb) / .35)}
+@media (min-width:601px){.navSheet{display:none!important}}
+@media (max-width:600px){
+  .navIn{grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible}
+  .navB[data-volet="brain"],.navB[data-volet="social"],.navB[data-volet="mien"],.navB[data-volet="tokenx"],.navB[data-volet="tam"]{display:none}
+  .navMore{display:flex}
+  .navB{min-width:0;font-size:11px;padding-left:2px;padding-right:2px}
+}
 /* 2026-11-21 (Phil: newcomers are lost): the first-visit tour (guide-tour.js) and the Next step button — on top of the app, nothing moved */
 /* the tour's own look is injected by guide-tour.js (the same on fly-brain.html and life-block/) */
 /* measured 2026-11-21: .bouton is full width (1009 px at 1024): the pill is sized by its text, never wider than the screen */
@@ -3992,7 +4009,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261126-game699" hidden>Build <code>20261126-game699</code> · Prediction: no market is opened or bet by the server on a US market holiday the game cannot price, and the page turns betting off on such a market and says it is refunded. The server can now switch to a new prediction game from env (default off) and keep the old one settle / claim-only.</p>
+      <p class="note" data-build="20261127-ux700" hidden>Build <code>20261127-ux700</code> · UX batch 1: the game page is now Predictions with one 24/7 agent (Auto-bet removed), a step rail with auto-advance for the agent setup, a motion layer (skeletons, glow, reduced-motion aware), the tour opens on first visit of a tab only and never over the Map, and the phone bar holds five tabs plus More. Prediction: no market is opened or bet by the server on a US market holiday the game cannot price, and the page turns betting off on such a market and says it is refunded. The server can now switch to a new prediction game from env (default off) and keep the old one settle / claim-only.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5073,6 +5090,8 @@ details[open] > summary::before{transform:rotate(90deg)}
          ⛔ MESURE (375 px emules) : a `repeat(9,1fr)` TAM tombait sur une 2e rangee (nav 100 px) ; a `repeat(10,1fr)` : une rangee, 50 px,
             355 == 355, aucun debordement, Tokenized 51,6 px, les autres ~33 px (sous 44 px de large, comme avant : 37,9 a 9 onglets). -->
     <button class="navB" role="tab" aria-selected="false" data-volet="tam"><b class="navIc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5 8 20.5M16 3.5l-1.5 17M4.5 8.5h15M4 15.5h15"/></svg></b>TAM</button>
+    <!-- 2026-11-27 (UX batch 1): phone bar only (hidden above 600 px): opens the More sheet; the five tabs it holds stay in this bar, hidden on a phone -->
+    <button class="navB navMore" type="button" id="navMore" aria-haspopup="dialog" aria-expanded="false" aria-controls="navSheet" aria-selected="false"><b class="navIc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></b>More</button>
   </div>
 </nav>
 <!-- 2026-10-18 : LA PALETTE (Ctrl+K · Cmd+K · « / » · le bouton loupe du panneau). Hors des volets : un volet masque masquerait son enfant.
@@ -5593,7 +5612,9 @@ import { montantHumain, formaterUnites } from './montants.js';
 import { selecteur } from './pool.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
 import { DESCRIPTEUR_7030 } from './hook-7030-descripteur.js'; /* 2026-11-21: the hook's currency list, to find a block's pool by createurs(poolId) */
-import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU, CLE_SKIN_VU } from './guide-tour.js'; /* 2026-11-21: first-visit tour + Next step + one tour per section + the control panel's */
+import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU, CLE_SKIN_VU } from './guide-tour.js';
+import { installMotion, watchBusy } from './ux-motion.js';
+installMotion(document); watchBusy(['#skmEtat', '#skmNote', '#slotsEtat', '#duelsEtat', '#skinEtat', '#skBulle p'].map((q) => document.querySelector(q))); /* 2026-11-27 UX batch 1: skeleton shimmer on "Reading ... on chain", theme-accent glow, reduced motion */ /* 2026-11-21: first-visit tour + Next step + one tour per section + the control panel's */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
  *     PoolKey. Aerodrome CL est un fork Uniswap v3 : chaque pool EST son contrat, `slot0()`
@@ -6409,23 +6430,15 @@ function tbTour(rejoue = false) {
 /* 2026-11-21 (Phil: "make sure the guide tour starts by itself for EVERY user"): it used to try ONCE at 3.5 s and give up for good if a
  *   dialog (the film, a sheet, a deep link's panel) was open then. Now it waits for the screen to be free — every 2 s, up to 2 min —
  *   and starts on the first free moment; a visitor who already saw it is never asked again. */
-{ let essais = 0;
-  const tenter = () => {
-    try {
-      if (tourDejaVu(palStock()) || document.getElementById('tbTour')) return;
-      /* the control panel is a NON-modal dialog (a ?block= link opens it): it never blocks the tour */
-      const occupe = !!document.querySelector('dialog[open]:not(#bcPop)') || (document.getElementById('v-learn') && document.getElementById('v-learn').classList.contains('on'));
-      if (!occupe && !document.hidden) { tbTour(false); return; }
-    } catch (_) { /* tried again below */ }
-    if (++essais < 60) setTimeout(tenter, 2000);
-  };
-  setTimeout(tenter, 3500); }
+/* 2026-11-27 (UX batch 1, Phil approved): the 15-step tour no longer opens by itself. It started on the Map and covered it on every first load.
+ *   A first visit now gets the CONTEXTUAL tour of each tab (TOURS_SECTIONS) the first time that tab is opened, never over the Map; the whole
+ *   tour stays one tap away in the ? sheet (Guide tour). Nothing else about the tours changed. */
 /* 2026-11-21 (Phil: "the guide tour for the whole app, each section on its first entry, with a Guide tour button in the ?"): a tab's own
  *   cards (TOURS_SECTIONS) on its first visit — after the map's tour, never over it — and replayed from the ? sheet. */
 function tbTourSection(volet, rejoue = false) {
   const etapes = TOURS_SECTIONS[volet]; if (!etapes) return false;
   const cle = cleTourSection(volet);
-  if (!rejoue && (tourDejaVu(palStock(), cle) || !tourDejaVu(palStock()))) return false;
+  if (!rejoue && (tourDejaVu(palStock(), cle) || document.body.classList.contains('surMap'))) return false; /* 2026-11-27: first entry of THIS tab only, never over the Map */
   ouvrirTour({ stock: palStock(), compter: (n) => etape(n), rejoue, etapes, cle, nom: 'tour_sec', preparer: tbPreparer });
   return !!document.getElementById('tbTour');
 }
@@ -6443,8 +6456,36 @@ function tbTourPanneau(rejoue = false) {
   if (nav) nav.addEventListener('click', (ev) => {
     const b = ev.target && ev.target.closest && ev.target.closest('.navB[data-volet]'); if (!b) return;
     const v = b.getAttribute('data-volet');
+    /* 2026-11-27: a tab the visitor opens by hand closes a tour card left on the previous one (the tour's own tab moves are not trusted clicks) */
+    if (ev.isTrusted) { const sk = document.querySelector('#tbTour [data-t="skip"]'); if (sk) sk.click(); }
     setTimeout(() => { try { tbTourSection(v); } catch (_) {} }, 700);
   }); }
+/* 2026-11-27 (UX batch 1): phone bar = 5 primary tabs + a More sheet (Brain, Feed, Blocks, Tokenized, TAM). The tabs stay in the DOM and keep their
+ *   own handlers: the sheet only clicks them, so every tab behaves exactly as before. Above 600 px the bar is unchanged and More is hidden. */
+{ const nav = document.querySelector('.navIn'), more = document.getElementById('navMore'), RANGE = ['brain', 'social', 'mien', 'tokenx', 'tam'];
+  if (nav && more) {
+    let sheet = null;
+    const ferme = () => { if (sheet) sheet.hidden = true; more.setAttribute('aria-expanded', 'false'); };
+    const sync = () => { const cur = nav.querySelector('.navB[data-volet][aria-selected="true"]'), dans = !!cur && RANGE.includes(cur.getAttribute('data-volet')); more.setAttribute('aria-selected', String(dans)); if (sheet) for (const x of sheet.querySelectorAll('[data-more]')) x.setAttribute('aria-current', String(!!cur && cur.getAttribute('data-volet') === x.getAttribute('data-more'))); };
+    const batir = () => {
+      sheet = document.createElement('div'); sheet.id = 'navSheet'; sheet.className = 'navSheet'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'More sections'); sheet.hidden = true;
+      const inn = document.createElement('div'); inn.className = 'navSheetIn';
+      for (const v of RANGE) {
+        const src = nav.querySelector('.navB[data-volet="' + v + '"]'); if (!src) continue;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'navSheetB'; b.setAttribute('data-more', v);
+        const ic = src.querySelector('.navIc'); if (ic) b.append(ic.cloneNode(true));
+        const t = document.createElement('span'); t.textContent = [...src.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(); b.append(t); inn.append(b);
+      }
+      sheet.append(inn); document.body.append(sheet);
+      sheet.addEventListener('click', (ev) => { const x = ev.target.closest && ev.target.closest('[data-more]'); if (!x) return; const tab = nav.querySelector('.navB[data-volet="' + x.getAttribute('data-more') + '"]'); ferme(); if (tab) tab.click(); });
+    };
+    more.addEventListener('click', () => { if (!sheet) batir(); sync(); const ouvre = sheet.hidden; sheet.hidden = !ouvre; more.setAttribute('aria-expanded', String(ouvre)); });
+    document.addEventListener('click', (ev) => { if (sheet && !sheet.hidden && !(ev.target.closest && (ev.target.closest('#navSheet') || ev.target.closest('#navMore')))) ferme(); });
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && sheet && !sheet.hidden) { ferme(); try { more.focus(); } catch (_) { /* no focus */ } } });
+    nav.addEventListener('click', () => { setTimeout(sync, 0); });
+    sync();
+  }
+}
 document.addEventListener('click', (ev) => {
   if (!(ev.target && ev.target.closest && ev.target.closest('#lGuideTour'))) return;
   const actif = document.querySelector('.navB[data-volet][aria-selected="true"]');
@@ -10100,7 +10141,7 @@ document.getElementById('bArtTam')?.addEventListener('click', async () => {
   if (api && api.choisirDepuisBloc) api.choisirDepuisBloc();
 });
 document.querySelector('.navIn').addEventListener('click', (e) => {
-  const b = e.target.closest('.navB');
+  const b = e.target.closest('.navB[data-volet]'); /* 2026-11-27: the phone bar's More button is a .navB without a tab */
   if (!b) return;
   const nom = b.getAttribute('data-volet');
   for (const x of document.querySelectorAll('.navB')) x.setAttribute('aria-selected', x === b ? 'true' : 'false');
