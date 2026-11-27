@@ -32821,7 +32821,8 @@ function bcDexDessiner(k) {
   const cs = getComputedStyle(c), doux = cs.getPropertyValue('--doux').trim() || '#94a3b8', ligne = cs.getPropertyValue('--ligne').trim() || 'rgba(148,163,184,.25)';
   let lo = Math.min(...b.map((q) => q[3])), hi = Math.max(...b.map((q) => q[2]));
   if (!(hi > lo)) { hi = hi * 1.01; lo = lo * 0.99; }
-  const padH = 10 * dpr, padD = 54 * dpr, hh = H - 2 * padH, ww = W - padD - 6 * dpr;
+  x.font = (10 * dpr) + 'px system-ui, sans-serif';
+  const padH = 10 * dpr, padD = Math.max(54 * dpr, Math.max(x.measureText(bcDexUsd(lo)).width, x.measureText(bcDexUsd(hi)).width) + 10 * dpr), hh = H - 2 * padH, ww = W - padD - 6 * dpr; /* the price labels always fit */
   const y = (v) => padH + (hi - v) / (hi - lo) * hh;
   const t0 = b[0][0], t1 = b[b.length - 1][0], pasS = e.pas === '1 h' ? 3600 : 900, n = Math.max(b.length, Math.round((t1 - t0) / pasS) + 1);
   const cw = ww / n, xp = (t) => 6 * dpr + ((t - t0) / pasS) * cw + cw / 2;
@@ -32859,6 +32860,7 @@ function bcSuiviPeindre() {
   const z = $('#bcTicketSuivi'), m = bcSuivi.carte; if (!z) return;
   if (!m || !m.isConnected) { if (!bcSuivi.depuis) { z.hidden = true; z.textContent = ''; } return; }
   const lis = m.querySelectorAll('li'), der = lis.length ? lis[lis.length - 1] : null, op = bcSuiviOp();
+  { const tn = $('#bcTicketNote'); if (tn && tn.textContent === BC_TICKET_STEP2) tn.textContent = ''; } /* the card now speaks: the step 2 sentence would repeat it */
   z.textContent = '';
   z.append(bcEl('p', { cls: der && /\b(oui|non)\b/.test(der.className) ? (/\bnon\b/.test(der.className) ? 'non' : 'oui') : '', text: der ? der.textContent : 'Preparing the swap…' }));
   const d = bcEl('div', { cls: 'bcBoutons' }), bs = m.querySelector('.bcBoutons');
