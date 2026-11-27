@@ -154,8 +154,9 @@ ok(/const v4 = bcActionsV4\(\);\s+for \(const st of ACTIONS_COINBASE\) \{ const 
 ok(/if \(achat\) choix = bcChoixPaiement\(a, q\);/.test(html) && /const choix = bcChoixPaiement\(a, q\);\s+for \(const \[v, l\] of choix\) s\.append\(bcEl\('option', \{ value: v, text: l \}\)\);/.test(html)
   && (html.match(/bcChoixPaiement\(a, q\)/g) || []).length === 3, 'C le ticket Buy et le menu « Pay with » du mode S.I lisent la MEME liste (bcChoixPaiement) — pas deux copies');
 /* le mode S.I (ex-AiFi) : son nom, et sa devise de paiement */
-ok(/data-mode="full" aria-selected="false">S\.I</.test(html) && /b\.textContent = s \? 'Stop S\.I' : 'Start S\.I';/.test(html) && !/>AiFi<|'Start AiFi'|'Stop AiFi'|AiFi stopped\.'\)|'Its brain · AiFi'/.test(html),
-  'C le mode s appelle « S.I » partout a l ecran (bouton, switch, cartes, avis) — plus aucun libelle « AiFi » affiche');
+/* 2026-11-27 (Phil: "retire le S.I"): the S.I switch is gone; no "AiFi" label either */
+ok(!/data-mode="full"/.test(html) && /b\.textContent = s \? 'Stop S\.I' : 'Start S\.I';/.test(html) && !/>AiFi<|'Start AiFi'|'Stop AiFi'|AiFi stopped\.'\)|'Its brain · AiFi'/.test(html),
+  'C S.I retired: no S.I switch on screen any more, and still no « AiFi » label anywhere');
 ok(/<select id="bcAiDevise"/.test(html) && /try \{ dec = await bcAvecDelai\(bcDecimales\(r\.adr\), 6000\); \} catch \(_\) \{ dec = null; \}/.test(html)
   && /if \(!Number\.isInteger\(dec\)\) return dire\('The decimals of ' \+ r\.sym \+ ' could not be read — try again\.'\);/.test(html)
   && /enUnitesBrutes\(v\.replace\(',', '\.'\), devise\.dec\)/.test(html),
