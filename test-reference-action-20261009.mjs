@@ -235,7 +235,7 @@ function verifierMontantsBruts(src) {
     if (c === null) fautes.push('introuvable : ' + d);
     else if (/equivalentActions|multiplicateur|\.multiplier/i.test(c)) fautes.push('le multiplicateur entre dans ' + d);
   }
-  const puces = src.split('\n').filter((l) => /for \(const p of \[25n, 50n, 100n\]\) puce\(/.test(l));
+  const puces = src.split('\n').filter((l) => /for \(const p of \[25n, 50n, 75n, 100n\]\) puce\(/.test(l) /* 75 % added 2026-11-27 */);
   if (puces.length !== 1) fautes.push('ligne des puces de vente : ' + puces.length + ' trouvee(s)');
   else if (!/puce\(p \+ ' %', bcDecimal\(so\.block \* p \/ 100n, so\.dec\)\)/.test(puces[0]) || /equivalentActions|multiplicateur/.test(puces[0])) fautes.push('les puces de vente ne prennent plus le solde BRUT');
   for (const l of src.split('\n').filter((x) => /equivalentActions\(/.test(x) && !/^\s*(\/\/|\*|\/\*)/.test(x) && !/^import /.test(x))) {
