@@ -194,10 +194,32 @@ export function bvOpenText(h) {
   if (!h || !h.open) return '';
   return 'Open bets: ' + h.open + ' · ' + h.lockedUsdc + ' USDC locked until their results' + (h.matched ? ' · ' + h.matched + ' matched (an opponent is on the other side)' : ' · none matched yet') + (h.nextIn ? ' · next result in ' + h.nextIn : '') + '.';
 }
+/* 2026-11-27 (Phil t1052u): the keeper's reason ("nothing to bet (20 price not read, 16 Daily/Weekly with no opponent yet)", betvault-keeper.js)
+ *   is said in plain words on the card. Words only: the counts are the server's, and a reason this table does not know is shown as it is. */
+const WAIT_WORDS = {
+  'price not read': ['price not published yet', 'prices not published yet'],
+  'Daily/Weekly with no opponent yet': ['Daily/Weekly market with no opponent yet', 'Daily/Weekly markets with no opponent yet'],
+  'market not open': ['market not open yet', 'markets not open yet'],
+  'betting closed': ['market closed for new bets', 'markets closed for new bets'],
+  'daily cap reached': ['vault at today’s limit', 'vaults at today’s limit'],
+  'US market holiday': ['market closed for a US holiday', 'markets closed for a US holiday'],
+  'no room left (caps or pot)': ['market with no room within the limits', 'markets with no room within the limits'],
+};
+export function bvWaitingText(w) {
+  const s = String(w || '').trim(); if (!s) return '';
+  const m = /^nothing to bet(?: \((.*))?$/.exec(s);
+  if (!m) return s;
+  const parts = String(m[1] || '').replace(/\)$/, '').split(',').map((p) => {
+    const q = /^(\d+) (.+)$/.exec(p.trim()); if (!q) return null;
+    const n = Number(q[1]), wd = WAIT_WORDS[q[2]];
+    return wd ? n + ' ' + wd[n === 1 ? 0 : 1] : n + ' ' + q[2];
+  }).filter(Boolean);
+  return 'waiting for markets' + (parts.length ? ': ' + parts.join(', ') : '');
+}
 /** the server's own heartbeat, from /api/prediction/betvault: real values only */
 export function bvServerText(cfg) {
   if (!cfg || cfg.keeperState !== 'ON') return cfg && cfg.keeperState ? 'Server: ' + cfg.keeperState + '.' : '';
-  return 'Server: running' + (cfg.lastAt ? ' · last action ' + String(cfg.lastAt).slice(11, 16) + ' UTC (' + cfg.lastKind + ')' : ' · no action since its last restart') + (cfg.waiting ? ' · ' + cfg.waiting : '') + '.';
+  return 'Server: running' + (cfg.lastAt ? ' · last action ' + String(cfg.lastAt).slice(11, 16) + ' UTC (' + cfg.lastKind + ')' : ' · no action since its last restart') + (cfg.waiting ? ' · ' + bvWaitingText(cfg.waiting) : '') + '.';
 }
 const STYLE_WORDS = ['none', 'Follow: the price stays on its side', 'Fade: the price crosses back', 'Balance: takes the emptier side'];
 /** what the dashboard shows for a vault that exists: status, the rows, the next step, and each button's label and note */

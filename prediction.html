@@ -136,9 +136,9 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <div class="card" id="status"><p class="note" style="margin:0">Reading the markets…</p><span class="ux-skel line" aria-hidden="true"></span><span class="ux-skel line short" aria-hidden="true"></span></div>
 <div id="live" hidden>
   <details class="card" id="owner" hidden>
-    <summary>Old browser key (rescue only)</summary>
+    <summary>Old agent key (rescue)</summary>
     <p id="agentsOnly" class="note"></p>
-    <p class="note">Auto-bet was removed: your 24/7 agent below plays instead. This browser still holds an agent key from an earlier version of this page. Connect your wallet to collect what it won, take its USDC back to your wallet, or export it.</p>
+    <p class="note">Auto-bet was removed: your 24/7 agent above plays instead. This browser still holds an agent key from an earlier version of this page. Connect your wallet to collect what it won, take its USDC back to your wallet, or export it.</p>
     <button id="connect" class="prim" style="margin-top:12px;width:100%">Connect wallet</button>
     <div id="ownerBox" hidden>
       <div id="who" class="note"></div>
@@ -407,7 +407,7 @@ if (!ADDR) {
         let here = []; try { here = owner ? keysAll() : []; } catch (_) { here = []; }
         for (const j of here) { const fb = knownCheck(j, r.bets || [], r.complete === true); if (fb.length) w.push('Agent ' + shortAddr(j.address) + ' placed ' + fb.length + ' bet' + (fb.length > 1 ? 's' : '') + ' this browser did not send (#' + fb.map((x) => x.id).join(', #') + '): its key also runs somewhere else.'); }
         const kw = $('#keyWarn'); kw.hidden = !w.length;
-        kw.textContent = w.length ? 'One key = one place: ' + w.join(' ') + ' Two places with two styles can bet both sides. Keep each key in one browser; for an opposing agent, press + New agent.' : ''; }
+        kw.textContent = w.length ? 'One key = one place: ' + w.join(' ') + ' Two places with two styles can bet both sides. Keep each key in one browser.' : ''; }
       for (const x of mine.slice().reverse()) {
         const o = (r.open || []).find((m) => String(m.id) === x.id), h = (r.history || []).find((m) => String(m.id) === x.id);
         const m = o || h, sym = m ? (m.sym || m.stock || 'market #' + x.id) : 'market #' + x.id, cote = x.side === 0 ? 'YES' : 'NO';
@@ -579,7 +579,7 @@ if (!ADDR) {
     if (l.some((j) => j.address === address)) { say('This agent is already in this browser.'); return; }
     l.push({ key: raw, address });
     try { localStorage.setItem(LISTID(), JSON.stringify(l)); localStorage.setItem(ACTID(), String(l.length - 1)); } catch (_) { say('This browser does not keep data: nothing imported.', true); return; }
-    say('Agent ' + l.length + ' imported (' + shortAddr(address) + '). It is the same agent as in your other browser, and each browser keeps its own style for it: for an opposing agent, use + New agent instead.'); paintKeys(); await showAgent(); autoTick();
+    say('Agent ' + l.length + ' imported (' + shortAddr(address) + '). It is the same agent as in your other browser: withdraw, claim or export it here.'); paintKeys(); await showAgent(); autoTick();
   };
   $('#keySel').onchange = async () => { try { localStorage.setItem(ACTID(), $('#keySel').value); } catch (_) { /* stays on the first */ } paintKeys(); await showAgent(); autoTick(); };
   $('#exportKey').onclick = () => { const k = keyGet(); if (k && confirm('Show the agent key? Anyone who has this key can take what it holds.')) prompt('Agent key (import it into a wallet you control):', k.key); };
@@ -700,8 +700,32 @@ if (!ADDR) {
     note(k, st, 'no market to bet on right now' + (staleSkipped ? ' (' + staleSkipped + ': ' + 'Chainlink price was late in the last hour: hourly skipped' + ')' : ''));
   }
   setInterval(autoTick, AUTO.everyMs); setTimeout(autoTick, 5000);
-  /* the rescue panel shows only when this browser already holds an agent key made by an earlier version of this page */
-  try { let has = false; for (let i = 0; i < localStorage.length && !has; i++) { const n = localStorage.key(i) || ''; if ((n.startsWith('prediction-agent-v1:') || n.startsWith('prediction-agents-v1:')) && String(localStorage.getItem(n) || '').length > 2) has = true; } $('#owner').hidden = !has; } catch (_) { $('#owner').hidden = true; }
+  /* 2026-11-27 (Phil t1052u: "garde que 1, le vaultbet qui marche"): only the 24/7 agent is the way to play. The old-key rescue is a small
+   *   collapsed entry UNDER it, shown only when a key made by an earlier version of this page, in THIS browser, still holds something: USDC,
+   *   ETH above one send's gas, or a payout to claim. Read-only reads (/api/fly/account, payoutOf); only the key's PUBLIC address is read
+   *   from storage. A read that fails shows the entry (funds are never hidden by a failed read). */
+  try { const oc = $('#owner'), bv = $('#bvCard'); if (oc && bv) bv.after(oc); } catch (_) { /* layout only */ }
+  const oldKeyAddrs = () => { const out = new Set();
+    try { for (let i = 0; i < localStorage.length; i++) { const n = localStorage.key(i) || ''; if (!n.startsWith('prediction-agent-v1:') && !n.startsWith('prediction-agents-v1:')) continue;
+      let j = null; try { j = JSON.parse(localStorage.getItem(n) || 'null'); } catch (_) { j = null; }
+      for (const x of Array.isArray(j) ? j : [j]) if (x && /^0x[0-9a-fA-F]{40}$/.test(String(x.address))) out.add(String(x.address).toLowerCase()); } } catch (_) { /* no storage */ }
+    return [...out]; };
+  async function oldKeyHolds(addr) {
+    try {
+      const a = await agentAccount(addr);
+      if (BigInt(a.usdc) > 0n) return true;
+      if (BigInt(a.eth) > 21000n * (BigInt(a.baseFeePerGas) * 2n + 1000000n)) return true;
+      for (const x of ((S && S.history) || []).slice(0, 80)) if (BigInt(await call(ADDR, read.payoutOf(x.id, addr))) > 0n) return true;
+      return false;
+    } catch (_) { return true; }
+  }
+  async function rescueCheck() {
+    const l = oldKeyAddrs(); if (!l.length) { $('#owner').hidden = true; return; }
+    for (let i = 0; i < 30 && !S; i++) await new Promise((r) => setTimeout(r, 1000)); /* payouts need the market history */
+    let any = false; for (const a of l) if (await oldKeyHolds(a)) { any = true; break; }
+    $('#owner').hidden = !any;
+  }
+  $('#owner').hidden = true; void rescueCheck(); setInterval(() => { if ($('#owner').hidden) void rescueCheck(); }, 300000);
   void import('./tour-prediction.js').catch(() => { /* no tour: the page is unchanged */ });
   /* 2026-11-24 (Phil: "no withdraw?"): everything the agent key holds goes back to the wallet that OWNS it (the contract's record, read
    *   first) — all its USDC, then its ETH less the gas of that send. Signed by the key in this browser, carried by the fly relay, which takes
