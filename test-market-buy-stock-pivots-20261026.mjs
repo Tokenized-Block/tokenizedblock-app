@@ -66,7 +66,7 @@ const bcEl = (tag, o = {}, kids = []) => { const e = new El(tag); if (o.value !=
 const TICKET_FN = ['phraseMontantRetire', 'bcAvancerTicket', 'bcSymTicket', 'bcIntentionTicket', 'bcGardeTicket', 'bcNoteMontantTicket',
   'bcTicketDeviseChangee', 'bcPeindreTicket', 'bcChoixPaiement', 'pivotsPourPayWith', 'bcBrainCalme' /* 2026-11-27: the calm brain line */];
 
-function ticketWorld(src, { block = UNIT, account = null, execOk = true } = {}) {
+function ticketWorld(src, { block = UNIT, account = null, execOk = true, tenus = false } = {}) {
   const els = {};
   for (const id of ['bcMontant', 'bcRapides', 'bcTicketNote', 'bcTicketLib', 'bcTicketGo', 'bcTicketBrain', 'bcTicketRef', 'bcPosition', 'bcPop', 'bc-trade', 'bcTicket']) els['#' + id] = new El('div', id);
   els['#bcDevise'] = new Sel('bcDevise');
@@ -84,7 +84,8 @@ function ticketWorld(src, { block = UNIT, account = null, execOk = true } = {}) 
     bcCotation: (a) => (stocks.has(a) ? { ok: true, adr: USDC, sym: 'USDC' } : { ok: true, adr: ETH, sym: 'ETH' }),
     bcResoudre: (r) => (r === 'USDC' ? { ok: true, adr: USDC, sym: 'USDC' } : /^0x[0-9a-fA-F]{40}$/.test(r) ? { ok: true, adr: r.toLowerCase(), sym: r.slice(0, 6) } : { ok: false }),
     devisesPivotVersBloc: EVB.devisesPivotVersBloc, pivotCurrenciesForStock: EVB.pivotCurrenciesForStock,
-    soldesPivots: new Map(), bcIdentite: () => {}, bcEl,
+    /* 2026-11-27 new rule (Phil t1060u): a pivot is offered only when the wallet is READ holding it */
+    soldesPivots: new Map(tenus ? PIVOTS.map((p) => [String(account).toLowerCase() + '|' + p.toLowerCase(), 1n]) : []), bcIdentite: () => {}, bcEl,
     bcSnapDe: () => null, tacheAutorisee: () => ({ ok: true }), bcCerveauAttend: () => false, bcRaison: (x) => x,
     bcRefs: new Map(), phraseReference: () => ({ texte: '', alerte: false }), bcLireSoldes: async () => {}, bcLireReference: async () => {},
     connecter: async () => {}, bcUnites: (b) => String(b), bcDecimal: (b) => String(b), equivalentActions: () => null, court: (a) => String(a).slice(0, 6),
@@ -133,14 +134,16 @@ async function check(src, copyName) {
     const expected = [];
     for (const x of PIVOTS) { const r = await serverRoute(x, METAC); if (r.routed) expected.push(x); }
     must(expected.length === 3, 'P WITNESS: planRail routes only ' + expected.length + '/3 pivots to METAc');
-    const w = ticketWorld(src, { block: METAC });
+    const w0 = ticketWorld(src, { block: METAC, account: W1 }); w0.paint();
+    must(!w0.vals().some((v) => PIVOTS.includes(v)), 'P a pivot the wallet does not hold is offered: ' + JSON.stringify(w0.vals()));
+    const w = ticketWorld(src, { block: METAC, account: W1, tenus: true });
     w.paint();
     const vs = w.vals();
     must(vs.includes('USDC') && vs.includes('ETH'), 'P USDC / ETH are no longer offered for METAc: ' + JSON.stringify(vs));
     const offered = vs.filter((v) => PIVOTS.includes(v)).sort();
     must(JSON.stringify(offered) === JSON.stringify(expected.sort()), 'P METAc: pivots offered ' + JSON.stringify(offered) + ' instead of those the server routes ' + JSON.stringify(expected));
     const o = w.s.options.find((x) => x.value === CBBTC);
-    must(o && /cbBTC — routed/.test(o.textContent) && o.dataset.sym === 'cbBTC', 'P the cbBTC option does not say « cbBTC — routed »');
+    must(o && o.textContent === 'cbBTC' && o.dataset.sym === 'cbBTC', 'P the cbBTC option is not plainly « cbBTC » (no « routed » suffix): ' + (o && o.textContent));
     must(w.s.value === 'USDC', 'P the default for a stock is no longer USDC: ' + w.s.value);
   });
   await kase('Q AMDc', async () => {
@@ -150,7 +153,7 @@ async function check(src, copyName) {
     must(!w.vals().some((v) => PIVOTS.includes(v)), 'Q a pivot is offered for AMDc, which the server refuses: ' + JSON.stringify(w.vals()));
   });
   await kase('R UNIT', async () => {
-    const w = ticketWorld(src, { block: UNIT });
+    const w = ticketWorld(src, { block: UNIT, account: W1, tenus: true });
     w.paint();
     must(PIVOTS.every((p) => w.vals().includes(p)), 'R UNIT lost its pivots: ' + JSON.stringify(w.vals()));
     const v = ticketWorld(src, { block: METAC }); v.paint(); v.sides[1].emit('click'); v.paint();

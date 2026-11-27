@@ -101,7 +101,7 @@ function mondeTicket(src, { compte = null } = {}) {
     POOLS_ACTIONS_AERODROME: new Set(), bcActionsV4: () => new Set([NVDA]),
     bcCotation: (a) => (a === NVDA ? { ok: true, adr: USDC, sym: 'USDC' } : { ok: true, adr: ETH, sym: 'ETH' }),
     bcResoudre: (r) => (r === 'USDC' ? { ok: true, adr: USDC, sym: 'USDC' } : /^0x[0-9a-fA-F]{40}$/.test(r) ? { ok: true, adr: r.toLowerCase(), sym: r.slice(0, 6) } : { ok: false }),
-    devisesPivotVersBloc, pivotCurrenciesForStock, soldesPivots: new Map(), bcIdentite: (a) => etat.identites.push(a), bcEl,
+    devisesPivotVersBloc, pivotCurrenciesForStock, /* 2026-11-27 new rule (Phil t1060u): a pivot is offered only when READ held - this bench's wallet holds every pivot unless a case sets 0n */ soldesPivots: new (class extends Map { get(k) { return super.has(k) ? super.get(k) : 1n; } })(), bcIdentite: (a) => etat.identites.push(a), bcEl,
     bcSnapDe: () => null, tacheAutorisee: () => ({ ok: true }), bcCerveauAttend: () => false, bcRaison: (x) => x,
     bcRefs: new Map(), phraseReference: () => ({ texte: '', alerte: false }), bcLireSoldes: async () => {}, bcLireReference: async () => {},
     connecter: async () => {}, bcUnites: (b) => String(b), bcDecimal: (b) => String(b), equivalentActions: () => null, court: (a) => String(a).slice(0, 6),
@@ -194,7 +194,7 @@ async function verifier(src) {
     exige(w.champ.value === '' && w.els['#bcTicketNote'].textContent === '', 'B1 retour a USDC : montant ressuscite ou ancienne note restee');
   });
   await cas('B2', async () => {
-    const w = mondeTicket(src);
+    const w = mondeTicket(src, { compte: W1 }); /* pivots: a wallet read holding them (2026-11-27) */
     w.peindre(); w.s.choisir('USDC'); w.peindre(); w.taper('25');
     w.s.choisir(CBBTC); w.peindre();
     exige(w.champ.value === '' && /typed was in USDC, so it was taken out when you picked cbBTC/.test(w.els['#bcTicketNote'].textContent), 'B2 USDC -> cbBTC ne retire pas / ne nomme pas cbBTC');
@@ -230,7 +230,7 @@ async function verifier(src) {
 
   /* ── C. (d) les pivots ── */
   await cas('C1', async () => {
-    const w = mondeTicket(src);
+    const w = mondeTicket(src, { compte: W1 }); /* pivots: a wallet read holding them (2026-11-27) */
     w.peindre();
     const vs = w.opts().map((o) => o.v);
     for (const [nom, adr] of [['AUDF', AUDF], ['cbBTC', CBBTC], ['WETH', WETH]]) exige(vs.includes(adr), 'C1 ' + nom + ' absent de la liste : ' + JSON.stringify(vs));
@@ -245,10 +245,10 @@ async function verifier(src) {
   });
   await cas('C2', async () => {
     /* buying a STOCK outside the Aerodrome table (the bench's NVDA): no pivot; selling: no pivot */
-    const w = mondeTicket(src);
+    const w = mondeTicket(src, { compte: W1 });
     w.ctx.brainAdr = NVDA; w.peindre();
     exige(!w.opts().some((o) => [AUDF, CBBTC, WETH].includes(o.v)), 'C2 a pivot is offered to buy a stock outside the Aerodrome table');
-    const v = mondeTicket(src); v.peindre(); v.cotes[1].emettre('click'); v.peindre();
+    const v = mondeTicket(src, { compte: W1 }); v.peindre(); v.cotes[1].emettre('click'); v.peindre();
     exige(!v.opts().some((o) => [AUDF, CBBTC, WETH].includes(o.v)), 'C2 un pivot est offert a la vente');
   });
   await cas('C3', async () => {
@@ -264,7 +264,7 @@ async function verifier(src) {
 
   /* ── D. les puces ── */
   await cas('D', async () => {
-    const w = mondeTicket(src);
+    const w = mondeTicket(src, { compte: W1 }); /* pivots: a wallet read holding them (2026-11-27) */
     w.peindre();
     exige(w.puces().map((p) => p.textContent).join('|') === '0.0005 ETH|0.002 ETH|0.01 ETH', 'D puces ETH : ' + w.puces().map((p) => p.textContent).join('|'));
     const vieille = w.puces()[1];
@@ -390,9 +390,9 @@ if (!process.env.TB_APP_HTML) {
   const MUTANTS = [
     ['M1 le changement de devise garde le montant', remplace("  champ.value = '';\n  bcNoteMontantTicket(phraseMontantRetire(avant.sym, apres.sym));", "  bcNoteMontantTicket(phraseMontantRetire(avant.sym, apres.sym));")],
     ['M2 la note du ticket est une autre phrase', remplace('bcNoteMontantTicket(phraseMontantRetire(avant.sym, apres.sym));', "bcNoteMontantTicket('Amount cleared.');")],
-    ['M3 plus de pivots dans le ticket', remplace('for (const p of pivotsPourPayWith(q.adr, deja, a)) {', 'for (const p of []) {')],
+    ['M3 plus de pivots dans le ticket', remplace('const tousPivots = pivotsPourPayWith(q.adr, deja, a);', 'const tousPivots = [];')],
     /* 2026-10-26 (game57): a stock has ITS pivots (4 quater route); the mutant gives it those of a block quoted in USDC */
-    ['M4 a stock gets the pivots of a block', remplace('for (const p of pivotsPourPayWith(q.adr, deja, a)) {', 'for (const p of pivotsPourPayWith(q.adr, deja, null)) {')],
+    ['M4 a stock gets the pivots of a block', remplace('const tousPivots = pivotsPourPayWith(q.adr, deja, a);', 'const tousPivots = pivotsPourPayWith(q.adr, deja, null);')],
     ['M5 la garde ignore le compte', remplace("if (moi !== i.compte) return 'the connected wallet changed since you pressed Review';", '')],
     ['M6 la garde ignore le compteur', remplace("if ((bc.genTicket || 0) !== i.gen) return", 'if (false) return')],
     ['M7 la garde ignore le block', remplace("if (ici !== i.block) return 'the panel now shows another block';", '')],

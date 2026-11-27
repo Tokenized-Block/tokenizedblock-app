@@ -103,7 +103,8 @@ class Sel extends El {
 }
 
 /** Un monde par cas : le code de `src` (app.html ou un mutant), un DOM faux, une chaine factice qui ne repond qu a balanceOf. */
-function monde(src, { quote = ETH, compte = null, soldes = {}, soldeIllisible = false } = {}) {
+/* 2026-11-27 new rule (Phil t1060u): a pivot is listed only when the wallet is READ holding it - the default bench wallet holds 1 unit of each pivot */
+function monde(src, { quote = ETH, compte = WALLET, soldes = { [AUDF]: 10n ** 24n, [CBBTC]: 10n ** 24n, [WETH]: 10n ** 24n }, soldeIllisible = false, vu = null } = {}) {
   const els = {};
   for (const id of ['profil', 'peAchat', 'peDeviseBloc', 'peDeviseNote', 'peRetourFiat', 'peEtat', 'peActions', 'peLignes', 'peVente', 'peMaxEth', 'peMaxBloc', 'peUsdcEth', 'peRecoit', 'peUsdcRow']) els['#' + id] = new El(id);
   els['#peDevise'] = new Sel('peDevise');
@@ -133,7 +134,7 @@ function monde(src, { quote = ETH, compte = null, soldes = {}, soldeIllisible = 
     deviseDentree: null, deviseEchange: null, fiatRetenu: null, quotePourCarte: null, offertsPourCarte: [], symProfil: 'IB022',
     compte, CHAINE: 8453, ETH_ADR: ETH, USDC_BASE,
     marcheParAdr: new Map(), faitsPoolLus: new Map([[BLOC, { famille: 'uniswap-v4' }], [CBBTC, { famille: 'aerodrome' }], [NVDA, { famille: 'uniswap-v4' }]]),
-    faitsBlockEnVol: new Set(), devisesSansFaitsEnVol: new Set(), soldesPivots: new Map(), soldesPivotsDemandes: new Set(), choixPayWith: null,
+    faitsBlockEnVol: new Set(), devisesSansFaitsEnVol: new Set(), soldesPivots: new Map(compte && (vu || !soldeIllisible) ? Object.entries(vu || soldes).map(([a, v]) => [String(compte).toLowerCase() + '|' + a.toLowerCase(), BigInt(v)]) : []), soldesPivotsDemandes: new Set(), choixPayWith: null,
     pairesProposees, devisesDentree, peutEtreAssemblee, resumeDesNonOffertes, phraseDevise, devisesPivotVersBloc, formaterUnites, montantHumain,
     pivotCurrenciesForStock, ACTIONS_PAR_ADR: new Map(), /* a block's card: not a stock (stocks: test-market-buy-stock-pivots) */
     prixUsdDevise: async () => {}, majEntreeCarte: () => {}, etape: () => {}, court: (a) => String(a).slice(0, 6),
@@ -234,15 +235,15 @@ async function verifier(src) {
     const m = monde(src); m.rebatir();
     const p = pivotsDe(m);
     assert.deepEqual(p.map((o) => o.v).sort(), [AUDF, CBBTC, WETH].sort(), 'pivots offerts : ' + JSON.stringify(m.opts().map((o) => o.t)));
-    assert.ok(p.every((o) => !o.off && / — routed$/.test(o.t)), JSON.stringify(p));
+    assert.ok(p.every((o) => !o.off && !/routed/.test(o.t)), JSON.stringify(p)); /* 2026-11-27: no « routed » suffix */
     /* 2026-10-26 : EURC banni — ni par son adresse, ni par son nom */
     assert.ok(!m.opts().some((o) => o.v === EURC_BANNI || /EURC/.test(o.t)), 'EURC est offert : ' + JSON.stringify(m.opts().map((o) => o.t)));
-    assert.ok(['ETH', 'USDC — routed', 'OUSD — routed'].every((t) => m.opts().some((o) => o.t === t)), 'les offres d avant restent : ' + JSON.stringify(m.opts().map((o) => o.t)));
+    assert.ok(['ETH', 'USDC', 'OUSD'].every((t) => m.opts().some((o) => o.t === t)), 'les offres d avant restent : ' + JSON.stringify(m.opts().map((o) => o.t)));
     assert.equal(m.els['#peDevise'].value, ETH, 'la valeur par defaut n est plus la devise de la pool');
     assert.equal(m.ctx.deviseDentree, null, 'le defaut doit rester le chemin historique');
     assert.equal(m.els['#peDeviseBloc'].hidden, false);
     assert.ok(!/cbBTC/.test(m.els['#peDeviseNote'].title || ''), 'cbBTC est offert ET dit « not offered » : ' + m.els['#peDeviseNote'].title);
-    assert.deepEqual(m.etat.balanceOf, [], 'sans wallet, aucune lecture de solde');
+    assert.ok(m.etat.balanceOf.length <= 3, 'new rule (2026-11-27): the bench wallet is read once per pivot : ' + m.etat.balanceOf.length);
   });
   await cas('B meme source que le serveur : USDC-cote offre, action-cotee n offre pas', async () => {
     for (const q of [ETH, USDC]) {
@@ -261,15 +262,15 @@ async function verifier(src) {
     const m = monde(src, { compte: WALLET, soldes: { [WETH]: 5n * 10n ** 17n } });
     m.rebatir(); await attendre(); await attendre();
     const p = Object.fromEntries(pivotsDe(m).map((o) => [o.v, o]));
-    assert.ok(p[WETH] && !p[WETH].off && / — routed$/.test(p[WETH].t), 'WETH tenu : ' + JSON.stringify(p[WETH]));
-    assert.ok(p[AUDF] && p[AUDF].off && /you hold none/.test(p[AUDF].t), 'AUDF a 0 : ' + JSON.stringify(p[AUDF]));
-    assert.ok(p[CBBTC] && p[CBBTC].off, 'cbBTC a 0 : ' + JSON.stringify(p[CBBTC]));
+    assert.ok(p[WETH] && !p[WETH].off && p[WETH].t === 'WETH', 'WETH tenu : ' + JSON.stringify(p[WETH]));
+    assert.ok(!p[AUDF], 'AUDF a 0 is still listed (new rule: hidden) : ' + JSON.stringify(p[AUDF]));
+    assert.ok(!p[CBBTC], 'cbBTC a 0 is still listed : ' + JSON.stringify(p[CBBTC]));
     assert.deepEqual([...m.etat.balanceOf].sort(), [AUDF, CBBTC, WETH].sort(), 'lectures : ' + JSON.stringify(m.etat.balanceOf));
     for (let i = 0; i < 5; i += 1) m.rebatir();
     await attendre();
     assert.equal(m.etat.balanceOf.length, 3, '5 repeints relisent les soldes : ' + m.etat.balanceOf.length);
     const i = monde(src, { compte: WALLET, soldeIllisible: true }); i.rebatir(); await attendre(); await attendre();
-    assert.ok(pivotsDe(i).length === 3 && pivotsDe(i).every((o) => !o.off), 'un solde illisible a grise un pivot : ' + JSON.stringify(pivotsDe(i)));
+    assert.ok(pivotsDe(i).length === 0, 'new rule: an unread balance lists no pivot : ' + JSON.stringify(pivotsDe(i)));
   });
   await cas('D choisir AUDF : rail serveur, etiquette, note du chemin', async () => {
     const m = monde(src); m.rebatir();
@@ -283,7 +284,7 @@ async function verifier(src) {
     assert.equal(m.ctx.deviseDentree, null);
   });
   await cas('E Prepare buy : 0 AUDF tenu = refus sans plan ; tenu = le panneau, entree exacte ; illisible = le panneau', async () => {
-    const m = monde(src, { compte: WALLET });
+    const m = monde(src, { compte: WALLET, soldes: {}, vu: { [AUDF]: 1n } }); /* listed from an earlier read, the chain now says 0 */
     m.rebatir(); m.els['#peDevise'].choisir(AUDF);
     assert.ok(m.f.payerParRailServeur, 'payerParRailServeur absente');
     const e = m.els['#peEtat'];
@@ -300,7 +301,7 @@ async function verifier(src) {
     const a = t.etat.panneau[0];
     assert.ok(a.de.adr === AUDF && a.de.sym === 'AUDF' && a.vers.adr === BLOC && a.vers.sym === 'IB022' && a.montant === '2500000', JSON.stringify(a));
     assert.equal(t.etat.ouvert, 1, 'le panneau n est pas ouvert');
-    const i = monde(src, { compte: WALLET, soldeIllisible: true });
+    const i = monde(src, { compte: WALLET, soldeIllisible: true, vu: { [AUDF]: 10n ** 24n } }); /* listed from an earlier read; the chain is now unreadable */
     i.rebatir(); i.els['#peDevise'].choisir(AUDF);
     assert.equal(await i.f.payerParRailServeur({ d: i.ctx.deviseDentree, block: BLOC, montant: 1n, dec: 6, e: i.els['#peEtat'] }), 'PANNEAU');
     assert.ok(/could not be read/.test(i.els['#peEtat'].textContent), i.els['#peEtat'].textContent);
@@ -354,14 +355,14 @@ async function verifier(src) {
     assert.equal(m.els['#peDevise'].value, ETH, 'un choix oublie ne doit pas revenir tout seul');
   });
   await cas('J2 un pivot devenu « you hold none » : le montant tape sous lui est retire', async () => {
-    const m = monde(src, { compte: WALLET });
+    const m = monde(src, { compte: WALLET, soldes: {}, vu: { [AUDF]: 1n } }); /* listed from an earlier read, then read 0 */
     m.rebatir();
     m.els['#peDevise'].choisir(AUDF);
     m.els['#peAchat'].value = '25';
     await attendre(); await attendre();
-    assert.ok(pivotsDe(m).find((o) => o.v === AUDF).off, 'AUDF aurait du etre grise (solde lu 0)');
+    assert.ok(!pivotsDe(m).find((o) => o.v === AUDF), 'AUDF should be gone (balance read 0)');
     assert.equal(m.els['#peAchat'].value, '');
-    assert.match(m.els['#peEtat'].textContent, /holds none/);
+    assert.ok(/holds none|no longer offers|taken out/.test(m.els['#peEtat'].textContent + ' ' + m.els['#peDeviseNote'].textContent + ' ' + (m.els['#peDeviseNote'].title || '')), 'the removed amount is not said: ' + m.els['#peEtat'].textContent + ' | ' + m.els['#peDeviseNote'].textContent);
   });
   await cas('K une autre fiche : un montant tape sous AUDF ne reste pas sous l ETH de l autre block', async () => {
     const m = monde(src);
