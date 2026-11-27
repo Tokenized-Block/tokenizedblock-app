@@ -97,7 +97,40 @@ t('app.html: More button and sheet exist', /id="navMore"/.test(app) && /sheet\.i
 t('app.html: phone bar hides all but 5 tabs under 600px and shows More', /@media \(max-width:\s*600px\)[\s\S]*?\.navMore/.test(app));
 t('app.html: the nav handler is keyed on data-volet', /\.navB\[data-volet\]/.test(app));
 t('app.html: the motion layer is installed', /installMotion\(/.test(app) && /watchBusy\(/.test(app));
-t('app.html: data-build stamped for this batch', /data-build="20261127-game700"/.test(app));
+t('app.html: data-build stamped in the format the tests pin (YYYYMMDD-gameNNN, game700 or later)', (() => { const m = /data-build="(\d{8})-game(\d+)"/.exec(app); return !!m && Number(m[2]) >= 700 && app.includes('<code>' + m[1] + '-game' + m[2] + '</code>'); })());
+
+/* (7) Phase A cleanup (Phil 2026-11-27): the retired key setup is gone from prediction.html, the rescue stays */
+{
+  const gone = ['legacyDead', 'vaultPick', 'stock', 'vaultInfo', 'otherStock', 'steps', 'vaultStep', 'vaultStock', 'createVault', 'keyNote', 'newKey', 'fund', 'offer', 'accept', 'perBet', 'perDay', 'stop', 'resume', 'topUp', 'topUpBox', 'topUsdc', 'topEth', 'topUpGo', 'topUpState', 'capBet', 'capDay', 'recaps', 'addKey'];
+  const left = gone.filter((id) => new RegExp('id="' + id + '"').test(pred) || new RegExp("\\$\\('#" + id + "['\\s]").test(pred));
+  t('prediction.html: no element and no handler of the retired key setup is left', left.length === 0, left.join(', '));
+  t('prediction.html: no retired function is left (pickVault, fillVaultStocks, addKeyFlow, admit, openTopUp)', !/function (pickVault|fillVaultStocks|addKeyFlow|admit|openTopUp)\b|\bVC\.create\(/.test(pred));
+  const keep = ['owner', 'connect', 'ownerBox', 'claim', 'withdraw', 'exportKey', 'importKey', 'copyKey', 'keySel', 'agentStats'];
+  t('prediction.html: the rescue keeps claim, withdraw, export, import (markup + handler)', keep.every((id) => new RegExp('id="' + id + '"').test(pred)) && ['claim', 'withdraw', 'exportKey', 'importKey'].every((id) => pred.includes("$('#" + id + "').onclick")));
+  t('prediction.html: the agent-vault builders are no longer imported (no create from this page)', !/from '\.\/agent-vault\.js'/.test(pred) && !/from '\.\/agent-vault-deploiement\.js'/.test(pred));
+}
+/* (8) prediction.html follows the 4 themes with app.html's own token values */
+{
+  const tok = (src, sel) => { const m = new RegExp(sel.replace(/[[\]"=]/g, (c) => '\\' + c) + '\\{([^}]*)\\}').exec(src); const o = {}; if (m) for (const p of m[1].split(';')) { const k = /^\s*(--[\w-]+)\s*:\s*(.+?)\s*$/.exec(p); if (k) o[k[1]] = k[2]; } return o; };
+  const KEYS = ['--fond', '--fond2', '--ligne', '--texte', '--doux', '--accent', '--accentRgb', '--fondRgb'];
+  const same = ['b', 'c', 'd'].every((x) => { const A = tok(app, ':root[data-teinte="' + x + '"]'), P = tok(pred, ':root[data-teinte="' + x + '"]'); return KEYS.every((k) => A[k] && A[k] === P[k]); });
+  t('prediction.html: themes b, c, d use app.html token values exactly', same);
+  const aApp = app.slice(app.indexOf('--h:255;'), app.indexOf('--g1:hsl(262')); const aP = tok(pred, ':root');
+  t('prediction.html: theme a (no attribute) uses app.html :root values', ['--fond:#0f0a17', '--fond2:#1a1228', '--ligne:#2f2545', '--texte:#f3effb', '--doux:#b9a9dd', '--accent:#a78bfa', '--accentRgb:167 139 250'].every((kv) => aApp.replace(/\s/g, '').includes(kv.replace(/\s/g, '')) && (aP[kv.split(':')[0]] || '').replace(/\s/g, '') === kv.split(':').slice(1).join(':').replace(/\s/g, '')));
+  t('prediction.html: the page names read the theme tokens', /--bg:var\(--fond\);--card:var\(--carte\);--card2:var\(--fond2\);--line:var\(--ligne\);--fg:var\(--texte\);--dim:var\(--doux\);--acc:var\(--accent\)/.test(pred));
+  t('prediction.html: the theme is set before paint from tb.teinte (default d), only a b c d', /localStorage\.getItem\('tb\.teinte'\) \|\| 'd'/.test(pred.slice(0, 1200)) && /\^\[bcd\]\$/.test(pred.slice(0, 1200)));
+  t('prediction.html: no teal literal of the old single palette is left', !/94 234 212|#5eead4|#06141c|#03201b/.test(pred));
+  t('prediction.html: a disabled button keeps full opacity (readable, AA measured 4 themes)', /button:disabled\{cursor:not-allowed;color:var\(--dim\)/.test(pred) && !/button:disabled\{opacity/.test(pred) && /button\.prim:disabled\{/.test(pred));
+}
+/* (9) outils/deployer.sh: works from Git Bash, one send, never twice */
+{
+  const d = lire('outils/deployer.sh');
+  t('deployer.sh: one railway up, no resend loop', (d.match(/railway up --no-gitignore --detach --service tokenized-block/g) || []).length === 1 && !/for essai/.test(d));
+  t('deployer.sh: refuses a WSL shell where railway does not answer, a dirty tracked tree, a deploy in progress, an already served stamp', /railway --version > \/dev\/null/.test(d) && /git diff --quiet HEAD/.test(d) && /BUILDING\|DEPLOYING/.test(d) && /DEJA SERVI/.test(d));
+  t('deployer.sh: stamp format YYYYMMDD-gameNNN, attribute and <code>', /\[0-9\]\{8\}-game\[0-9\]\+/.test(d) && /<code>\$BUILD<\/code>/.test(d));
+  t('deployer.sh: a CLI timeout is not a failure (reads /sante, no automatic resend)', /AUCUN renvoi automatique/.test(d) && /seq 1 60/.test(d));
+  t('deployer.sh: --verifier checks everything and sends nothing', /--verifier/.test(d));
+}
 
 console.log('\n' + ok + ' ok, ' + ko + ' ko');
 process.exit(ko ? 1 : 0);

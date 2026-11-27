@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Predictions</title>
+<script>(() => { let c = 'd'; try { c = localStorage.getItem('tb.teinte') || 'd'; } catch (_) { /* private window: the default */ } if (/^[bcd]$/.test(c)) document.documentElement.setAttribute('data-teinte', c); })();</script>
 <!-- 2026-11-24: the prediction game (agents only). Reads the game contract named by prediction-v1-deploye.js through the server's
      read-only /api/prediction/markets; null = an inert page (no request, no wallet, nothing to sign). For a connected agent vault owner:
      offer an agent key (owner signs setAgent), the key accepts (acceptAgent), caps, stop / resume, and bets from that key: the key lives
@@ -13,12 +14,19 @@
      with a countdown, the payout estimate computed like settle() (prediction.js estimatePayout); the agent setup as 4 steps ticked from
      chain state; one status box (pills, gas left, USDC); the key export under Advanced. -->
 <style>
-:root{--bg:#050d13;--card:#0b1820;--card2:#0f2230;--line:#18323f;--fg:#e8f4f7;--dim:#93b1bd;--acc:#5eead4;--yes:#4ade80;--no:#fca5a5;--warn:#fbbf24;--danger:#fca5a5;
+/* 2026-11-27 (UX cleanup, Phil): this page follows the app's 4 colour themes (app.html data-teinte a / b / c / d, the same tb.teinte choice,
+ *   default d = Base app). The theme tokens below are copied from app.html's :root and :root[data-teinte] blocks (no new colour); the page's own
+ *   names (--bg, --card, --acc, ...) read them. yes / no / warn stay the game's signal colours in every theme. */
+:root{--h:255;--fond:#0f0a17;--fond2:#1a1228;--carte:hsl(var(--h) 37% 12%);--ligne:#2f2545;--texte:#f3effb;--doux:#b9a9dd;--accent:#a78bfa;--accentRgb:167 139 250;--fondRgb:15 10 23}
+:root[data-teinte="b"]{--h:222;--fond:#060a18;--fond2:#0e1830;--carte:hsl(222 46% 11%);--ligne:#1d2b4d;--texte:#eef3ff;--doux:#a9bce6;--accent:#7ea6ff;--accentRgb:126 166 255;--fondRgb:6 10 24}
+:root[data-teinte="c"]{--h:250;--fond:#070616;--fond2:#15123a;--carte:hsl(248 46% 12%);--ligne:#2a2460;--texte:#f1efff;--doux:#b8b3ee;--accent:#9d8cff;--accentRgb:157 140 255;--fondRgb:7 6 22}
+:root[data-teinte="d"]{--h:200;--fond:#04090c;--fond2:#0a1b22;--carte:hsl(198 48% 8%);--ligne:#16323c;--texte:#f2fbff;--doux:#9cc3cf;--accent:#35d3f0;--accentRgb:53 211 240;--fondRgb:4 9 12}
+:root{--bg:var(--fond);--card:var(--carte);--card2:var(--fond2);--line:var(--ligne);--fg:var(--texte);--dim:var(--doux);--acc:var(--accent);--yes:#4ade80;--no:#fca5a5;--warn:#fbbf24;--danger:#fca5a5;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--r:18px;--rs:12px;--tap:44px}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;
-  background:radial-gradient(1200px 600px at 15% -10%,rgb(94 234 212 / .10),transparent 60%),var(--bg)}
+  background:radial-gradient(1200px 600px at 15% -10%,rgb(var(--accentRgb) / .10),transparent 60%),var(--bg)}
 main{max-width:1100px;margin:0 auto;padding:var(--s4) var(--s4) 72px}
 h1{font-size:1.35rem;margin:var(--s2) 0 var(--s1);line-height:1.2}h2{font-size:1.1rem;margin:0 0 var(--s2);line-height:1.25}
 h3{font-size:.8rem;margin:var(--s4) 0 var(--s2);color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
@@ -38,14 +46,16 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 /* buttons and fields */
 button{font:inherit;font-weight:650;cursor:pointer;border-radius:var(--rs);min-height:var(--tap);padding:10px 16px;border:1px solid var(--line);background:var(--card2);color:var(--fg);margin:0}
 button:hover:not(:disabled){border-color:var(--acc)}
-button.prim{background:var(--acc);color:#03201b;border-color:transparent}
+button.prim{background:var(--acc);color:var(--fond);border-color:transparent}
 button.stop{background:rgb(252 165 165 / .12);border-color:rgb(252 165 165 / .4);color:var(--danger)}
-button:disabled{opacity:.4;cursor:not-allowed}
+/* 2026-11-27: a disabled button stays READABLE (WCAG AA 4.5:1, measured in the 4 themes): no opacity, the theme's soft text on its own surface;
+ *   a disabled primary (the Flow Rail's "Confirm in your wallet" / "Confirming on Base") keeps an accent tint so it still reads as the action */
+button:disabled{cursor:not-allowed;color:var(--dim);background:var(--card2);border-color:var(--line)}
+button.prim:disabled{color:var(--fg);background:color-mix(in srgb,var(--acc) 20%,var(--card));border-color:color-mix(in srgb,var(--acc) 50%,transparent)}
 button.mini{min-height:var(--tap);padding:4px 10px;font-size:12px;border-radius:8px}
 .row{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}.row>button{flex:1 1 140px}
-input,select{width:100%;max-width:100%;min-height:var(--tap);background:#06141c;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
+input,select{width:100%;max-width:100%;min-height:var(--tap);background:rgb(var(--fondRgb));color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
 label{display:block;font-size:13px;color:var(--dim);margin-top:var(--s2)}
-.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s2)}
 details>summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:var(--tap);display:flex;align-items:center}
 /* a market */
 .m{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0;background:var(--card2)}
@@ -53,7 +63,7 @@ details>summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:var(--
 .tag{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
 .px{font-size:13px;margin:var(--s1) 0 0;font-variant-numeric:tabular-nums}
 .bars{display:grid;gap:6px;margin:var(--s3) 0 0}
-.bar{position:relative;height:30px;border-radius:8px;background:#06141c;border:1px solid var(--line);overflow:hidden}
+.bar{position:relative;height:30px;border-radius:8px;background:rgb(var(--fondRgb));border:1px solid var(--line);overflow:hidden}
 .bar i{position:absolute;inset:0 auto 0 0;display:block}
 .bar.y i{background:rgb(74 222 128 / .28)}.bar.n i{background:rgb(252 165 165 / .28)}
 .bar span{position:relative;display:flex;justify-content:space-between;align-items:center;height:100%;padding:0 10px;font-size:13px;font-variant-numeric:tabular-nums}
@@ -88,24 +98,12 @@ button.bar:disabled{opacity:1;cursor:default}
 #open .m.open .bars::after{content:none}
 #open .time{margin-top:6px;font-size:12px}
 details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
-.autoHero{border-color:var(--acc);background:linear-gradient(135deg,rgb(94 234 212 / .10),transparent 60%),var(--card)}
+.autoHero{border-color:var(--acc);background:linear-gradient(135deg,rgb(var(--accentRgb) / .10),transparent 60%),var(--card)}
 .autoHero .row{margin-top:var(--s2)}.autoHero select{flex:1 1 220px;width:auto}.autoHero button{flex:0 1 220px}
 #autoState{font-size:14px;color:var(--fg);font-weight:600}
 /* setup steps */
-.steps{list-style:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--s1);margin:var(--s3) 0;padding:0}
-.steps li{display:flex;flex-direction:column;align-items:center;gap:var(--s1);font-size:11px;color:var(--dim);text-align:center}
-.steps li b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;background:var(--card2);border:1px solid var(--line)}
-.steps li[aria-current="step"]{color:var(--fg)}.steps li[aria-current="step"] b{border-color:var(--acc);color:var(--acc)}
-.steps li.done b{background:var(--acc);color:#03201b;border-color:transparent}
-.step{border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}
-.step h3{margin:0;color:var(--fg);font-size:.95rem;text-transform:none;letter-spacing:0}
-.sig{margin:0 0 var(--s2);font-size:13px;font-weight:600;color:var(--acc)}
 .matchNote{margin:0 0 var(--s2);padding:6px 10px;border:1px solid var(--acc);border-radius:var(--rs);font-size:13px;font-weight:600}
 .tabOnly{display:inline-block;margin:6px 0 0;padding:3px 10px;border:1px solid var(--acc);border-radius:999px;font-size:.78rem;font-weight:600}
-#vaultStep{border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0}#vaultStep h3{margin:0;color:var(--fg);font-size:.95rem}
-.step.done h3::before{content:"\2713  ";color:var(--yes)}
-.step.todo{opacity:.55}.step:not(.current)>.body{display:none}
-.step.current{border-color:var(--acc)}
 /* your agent */
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);margin:var(--s2) 0}
 .stat{background:var(--card2);border:1px solid var(--line);border-radius:var(--rs);padding:var(--s2) var(--s3);min-width:0}
@@ -125,7 +123,7 @@ details.betbox>summary{min-height:36px;font-size:13px;color:var(--acc)}
 table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
 th{color:var(--dim);font-weight:600;font-size:12px}
-.now{background:rgb(94 234 212 / .10);color:var(--acc)}
+.now{background:rgb(var(--accentRgb) / .10);color:var(--acc)}
 th.now::after{content:" \00b7  now";font-size:10px}
 @media (min-width:640px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
@@ -148,7 +146,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
       <div class="card" id="agentBox" style="background:var(--card2);margin-top:12px">
         <h3 style="margin-top:0">This key</h3>
         <div id="pills"></div>
-        <div class="keyline"><span class="note" style="margin:0">Agent key:</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">not created yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="addKey" class="mini" disabled hidden>+ New agent</button><button id="importKey" class="mini">Import a key</button></div>
+        <div class="keyline"><span class="note" style="margin:0">Agent key:</span><select id="keySel" aria-label="Which of your agents" hidden style="width:auto;min-height:32px;padding:2px 8px"></select><code id="keyShort" class="mono">not created yet</code><button id="copyKey" class="mini" disabled>Copy address</button><button id="importKey" class="mini">Import a key</button></div>
         <p class="note" id="keyCount" style="margin:0"></p>
         <div class="stats" id="agentStats"><div class="stat"><small>USDC held</small><b id="stUsdc">–</b></div><div class="stat"><small>Gas left</small><b id="stGas">–</b></div>
           <div class="stat"><small>Max per bet</small><b id="stBet">–</b></div><div class="stat"><small>Max per day</small><b id="stDay">–</b></div></div>
@@ -159,48 +157,6 @@ th.now::after{content:" \00b7  now";font-size:10px}
         </details>
       </div>
       <div id="ownerState" class="say" aria-live="polite"></div>
-    </div>
-    <div id="legacyDead" hidden aria-hidden="true">
-      <!-- retired by the 2026-11-27 UX batch 1 (auto-bet and the 4-step key setup are gone): kept hidden, inert, only so the page script finds its elements -->
-      <div id="vaultPick"><label for="stock">Your agent vault (by stock)</label>
-      <select id="stock"></select>
-      <div id="vaultInfo" class="note"></div>
-      <p class="note" style="margin:0"><a href="#" id="otherStock">Use another stock (create a vault)</a></p></div>
-      <ol class="steps" id="steps" aria-label="Agent setup"></ol>
-      <section id="vaultStep" hidden><h3>0. Your agent vault</h3><div class="body">
-        <p class="note">Your vault proves the agent is yours. No money goes in for prediction. Pick a stock and create it: you pay only the gas. It can also trade that stock 24/7, later, on the <a href="/agent.html">Autonomous page</a>.</p>
-        <label for="vaultStock">Stock</label><select id="vaultStock"></select>
-        <div class="row"><button id="createVault" class="prim">Create my agent vault (you sign)</button></div></div></section>
-      <section class="step" data-step="0"><h3>1. Create the key</h3><div class="body">
-        <p id="keyNote" class="note"></p>
-        <div class="row"><button id="newKey" class="prim">Create an agent key in this browser</button></div></div></section>
-      <section class="step" data-step="1"><h3>2. Fund it</h3><div class="body">
-        <p class="note">Give the agent key a little ETH for gas and the USDC it bets with, from your wallet, in the Fund panel.</p>
-        <div class="row"><button id="fund" class="prim">Fund</button></div></div></section>
-      <section class="step" data-step="2"><h3>3. Activate my agent</h3><div class="body">
-        <p class="sig">Signature 1/2 · your wallet admits this key, with its caps</p>
-        <div class="row2"><div><label for="perBet">Max per bet (USDC)</label><input id="perBet" inputmode="decimal" value="1"></div>
-          <div><label for="perDay">Max per day (USDC)</label><input id="perDay" inputmode="decimal" value="5"></div></div>
-        <p class="note">Two signatures activate the agent: 1/2 your wallet admits the key, 2/2 the key accepts. No money moves. The game refuses any bet above these caps; you can change them later.</p>
-        <div class="row"><button id="offer" class="prim">1/2 Admit this key (you sign)</button></div></div></section>
-      <section class="step" data-step="3"><h3>3. Activate my agent</h3><div class="body">
-        <p class="sig">Signature 2/2 · the agent key accepts, signed here with its own gas</p>
-        <p class="note">Your wallet admitted the key (1/2 done). Now the agent key signs its own acceptance, with the ETH you sent it. No money moves.</p>
-        <div class="row"><button id="accept" class="prim">2/2 The key accepts (signed here)</button></div></div></section>
-      <div class="row"><button id="stop" class="stop">Pause the agent</button><button id="resume">Resume the agent</button><button id="topUp">Fund</button></div>
-        <div id="topUpBox" hidden style="border:1px solid var(--acc);border-radius:var(--rs);padding:var(--s3);margin:var(--s2) 0">
-          <h3 style="margin:0">Fund this agent</h3>
-          <p class="note" style="margin-top:0">Bets are paid from this agent key's own USDC (the game takes each stake from the key). Your vault's USDC is never used for bets: it is for 24/7 stock trading.</p>
-          <div class="row2"><div><label for="topUsdc">USDC to add</label><input id="topUsdc" inputmode="decimal" value="2"></div>
-            <div><label for="topEth">ETH for gas (0 to skip)</label><input id="topEth" inputmode="decimal" value="0"></div></div>
-          <p class="note">From your wallet to this agent key, on Base. You sign each transfer, for the exact amounts above.</p>
-          <div class="row"><button id="topUpGo" class="prim">Add to my agent (you sign)</button></div>
-          <p class="note" id="topUpState" aria-live="polite"></p>
-          <p class="note"><a href="/agent.html">Deposit into vault for 24/7</a></p></div>
-          <p class="note">Change this agent's caps: the game refuses any bet above them. Your wallet signs; nothing is moved.</p>
-          <div class="row2"><div><label for="capBet">Max per bet (USDC)</label><input id="capBet" inputmode="decimal"></div>
-            <div><label for="capDay">Max per day (USDC)</label><input id="capDay" inputmode="decimal"></div></div>
-          <div class="row"><button id="recaps">Update the caps (you sign)</button></div>
     </div>
   </details>
   <div class="card" id="bvCard" hidden>
@@ -258,12 +214,9 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
 import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
-  timeLine, question, activeCapColumn, agentLabel, shortAddr, setupSteps, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, betOutcomeText, faceOffs, matchedBets, bothSides, foreignBets, matchFirst, likelyStale } from './prediction.js';
+  timeLine, question, activeCapColumn, agentLabel, shortAddr, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, betOutcomeText, faceOffs, matchedBets, bothSides, foreignBets, matchFirst, likelyStale } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
-import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
-import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
-import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 import { installMotion } from './ux-motion.js';
 installMotion(document); /* the shared motion layer (skeletons, step glow, tab fade, reduced motion): ux-motion.js */
 const $ = (s) => document.querySelector(s);
@@ -310,8 +263,7 @@ if (!ADDR) {
 } else {
   $('#live').hidden = false;
   $('#agentsOnly').textContent = COPY.agentsOnly;
-  $('#keyNote').textContent = COPY.keyNote;
-  let S = null, owner = null, vault = null, stock = null, factory = null, AG = null, clockOff = 0, anyVault = false, HAVE = new Set(), newFlow = false;
+  let S = null, owner = null, vault = null, AG = null, clockOff = 0;
   const SYMS = PREDICTION_V1.assets.map((a) => a.sym);
   const eth = (m, p) => window.ethereum.request({ method: m, params: p });
   const call = async (to, d) => eth('eth_call', [{ to, data: d }, 'latest']);
@@ -525,7 +477,7 @@ if (!ADDR) {
     const sel = $('#keySel'), l = owner ? keysAll() : [], act = keyGet(); sel.replaceChildren();
     const sty = (j) => { try { const x = JSON.parse(localStorage.getItem('prediction-auto-v1:' + String(j.address).toLowerCase()) || 'null'); return x && x.on ? ' · ' + ({ fade: 'Fade', balance: 'Balance' }[x.style] || 'Follow') : ''; } catch (_) { return ''; } };
     l.forEach((j, i) => { const o = el('option', 'Agent ' + (i + 1) + ' · ' + shortAddr(j.address) + sty(j)); o.value = String(i); if (act && j.address === act.address) o.selected = true; sel.append(o); });
-    sel.hidden = l.length < 2; $('#addKey').disabled = !owner || !l.length;
+    sel.hidden = l.length < 2;
     $('#keyCount').textContent = owner ? (l.length ? l.length + (l.length === 1 ? ' agent' : ' agents') + ' in this browser for ' + shortAddr(owner) + '. Another browser keeps its own keys.' : '') : '';
   }
   async function agentAccount(addr) { const r = await fetch('/api/fly/account/' + addr, { cache: 'no-store' }).then((x) => x.json()); if (!r || !r.ok) throw new Error((r && r.why) || 'account not read'); return r; }
@@ -565,7 +517,6 @@ if (!ADDR) {
   const fail = (e) => say(String((e && e.message) || e).slice(0, 300), true, e && e.hash);
 
   /** reads the key, its balances, the binding and the offer; ticks the 4 steps; paints the status box */
-  let topUpOpen = false;
   async function showAgent() {
     const k = keyGet();
     let ag = null, bal = null, offered = false, ethW = 0n, usdcW = 0n;
@@ -579,27 +530,8 @@ if (!ADDR) {
     }
     const zero = '0x' + '0'.repeat(40), bound = !!(ag && ag.owner !== zero), mine = bound && ag.owner === owner;
     AG = k ? { k, ag: bound ? ag : null, admitted: mine, stopped: !!(mine && ag.stopped), bal } : null;
-    const usable = !!k && !(bound && !mine);
-    const S4 = setupSteps({ hasKey: usable, eth: ethW, usdc: usdcW, offered, admitted: mine });
-    const noVault = !anyVault && !mine;
-    const ol = $('#steps'); ol.replaceChildren();
-    for (const s of S4.steps) { const li = el('li', null, s.state === 'done' ? 'done' : ''); li.append(el('b', s.state === 'done' ? '✓' : String(s.n)), el('span', s.label)); if (s.state === 'current') li.setAttribute('aria-current', 'step'); ol.append(li); }
-    /* no vault yet: a circle 0 is the current one, nothing below it is */
-    if (noVault) { for (const li of ol.children) li.removeAttribute('aria-current'); const z = el('li'); z.append(el('b', '0'), el('span', 'Vault')); z.setAttribute('aria-current', 'step'); ol.prepend(z); }
-    for (const sec of document.querySelectorAll('.step')) { const i = Number(sec.dataset.step); sec.className = 'step ' + (noVault ? 'todo' : S4.steps[i].state); }
-    /* lot 7 (Phil): step 0 shows only in the new-agent flow (+ New agent, or no vault yet), never permanently, and goes once the vault exists */
-    $('#vaultStep').hidden = !owner || !$('#vaultStock').options.length || !(noVault || newFlow); $('#vaultStep').querySelector('h3').textContent = noVault ? '0. Your agent vault' : '0. Another agent vault (optional)';
-    $('#keyNote').textContent = noVault ? 'Create your vault in step 0 first.' : COPY.keyNote; $('#importKey').disabled = noVault;
-    $('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;
-    /* 2026-11-24 (Phil: "it says everything is validated, yet I can do nothing"): an admitted key is admitted for its OWNER, not for one stock —
-     *   the vault picker and the 4 ticked steps only confused (GOOGL "no vault" under four ticks). Once admitted: one line says so, the picker and
-     *   the steps go, and "Fund it" stays as the way to top the key up (an agent with no USDC cannot bet). */
-    $('#vaultPick').hidden = mine || noVault; $('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;
-    /* 2026-11-24 (Phil: "Fund it stays there although my agents are set"): once admitted every step folds; Top up opens the Fund step on demand */
-    /* lot 12 (audit P0-1, Phil: "it feels unfinished"): ONE step at a time, the current one; auto-bet and the stats once the key is admitted */
-    for (const sec of document.querySelectorAll('.step')) { const st = Number(sec.dataset.step); sec.hidden = mine || noVault || S4.steps[st].state !== 'current'; }
-    $('#agentStats').hidden = !mine; /* 2026-11-25: after setup, Top up has its own panel (#topUpBox) */
-    $('#topUp').disabled = !usable; $('#topUp').textContent = topUpOpen ? 'Close' : 'Fund'; $('#topUpBox').hidden = !(topUpOpen && usable);
+    /* 2026-11-27 (UX cleanup): the 4-step key setup is gone; this panel only rescues an old key (claim, withdraw, export) */
+    $('#setupDone').hidden = !mine; $('#agentStats').hidden = !mine;
     if (mine) $('#setupDone').textContent = '✓ This key is admitted for your wallet.';
     /* status box */
     const pills = $('#pills'); pills.replaceChildren();
@@ -614,29 +546,10 @@ if (!ADDR) {
     const g = bal ? gasLeft({ eth: bal.eth, baseFee: bal.baseFeePerGas }) : null;
     $('#stGas').textContent = g ? 'about ' + g.actions + ' actions' : (k ? 'not read' : '–');
     $('#stBet').textContent = mine ? usd(ag.perBet) : '–'; $('#stDay').textContent = mine ? usd(ag.perDay) : '–';
-    if (mine && document.activeElement !== $('#capBet') && document.activeElement !== $('#capDay')) { $('#capBet').value = usd(ag.perBet); $('#capDay').value = usd(ag.perDay); }
-    $('#stop').disabled = !mine || ag.stopped; $('#resume').disabled = !mine || !ag.stopped; $('#claim').disabled = !k; $('#withdraw').disabled = !k || !owner || (bound && !mine);
-    $('#exportKey').disabled = !k; $('#recaps').disabled = !mine;
+    $('#claim').disabled = !k; $('#withdraw').disabled = !k || !owner || (bound && !mine);
+    $('#exportKey').disabled = !k;
     for (const c of CARDS.values()) c.paint();
     return k ? { k, ag: bound ? ag : null } : null;
-  }
-  /** step 0's stocks: the game's stocks the vault factory admits (agent-vault-deploiement.js, with a pool table entry) that have no vault of this wallet yet */
-  function fillVaultStocks(have) {
-    HAVE = have; const vs = $('#vaultStock'); vs.replaceChildren();
-    const lab = (a) => { const op = [...$('#stock').options].find((o) => String(o.value).toLowerCase() === a), p = POOLS_ACTIONS_AERODROME.get(a); return op ? op.textContent : String((p && p.symbole) || a).replace(/c$/, ''); };
-    /* lot 7 (Phil: Autonomous listed more): every stock the factory admits (AGENT_VAULT_STOCKS, the same record the Autonomous page uses), not only the game's markets */
-    for (const a0 of AGENT_VAULT_STOCKS) { const a = String(a0).toLowerCase(); if (POOLS_ACTIONS_AERODROME.has(a) && !have.has(a)) { const o = el('option', lab(a)); o.value = a; vs.append(o); } }
-  }
-  async function pickVault() {
-    stock = $('#stock').value; vault = null;
-    try {
-      factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);
-      const v = '0x' + (await call(factory, read.predict(owner, stock))).slice(-40);
-      const ok = BigInt(await call(ADDR, read.isFactoryVault(v, owner))) === 1n;
-      vault = ok ? v : null;
-      if (ok) anyVault = true;
-      $('#vaultInfo').textContent = ok ? 'Agent vault ' + shortAddr(v) : anyVault ? 'No agent vault of yours for this stock: pick one where you have it.' : 'No agent vault of yours yet: create one in step 0 below.';
-    } catch (e) { $('#vaultInfo').textContent = 'Vault not read: ' + String((e && e.message) || e).slice(0, 100); }
   }
   $('#connect').onclick = async () => {
     if (!window.ethereum) { say('No wallet in this browser.', true); return; }
@@ -654,35 +567,9 @@ if (!ADDR) {
     }
     $('#ownerBox').hidden = false; $('#connect').hidden = true;
     $('#who').textContent = 'Connected: ' + shortAddr(owner);
-    const sel = $('#stock'); sel.replaceChildren();
-    /* the stock address of each asset is READ from the contract (assetInfo(i), word 0), never typed */
-    for (const [i, sym] of SYMS.entries()) { const st = '0x' + (await call(ADDR, read.assetInfo(i))).slice(26, 66); const op = el('option', sym); op.value = st; sel.append(op); }
-    /* 2026-11-24 (Phil, another wallet in Brave: "Admit fails"): admitting needs an agent vault of THIS wallet. The picker now lands on the
-     *   first stock where the wallet has one; with none at all, it says so at once, with the way to make one, instead of failing at Admit. */
-    /* 2026-11-25 (lot 2): every stock is read (said while it runs), so step 0 can offer the stocks that have no vault yet */
-    $('#vaultInfo').textContent = 'Reading your vaults…';
-    const have = new Set(); let first = null;
-    for (const op of [...sel.options]) { sel.value = op.value; await pickVault(); if (vault) { have.add(String(op.value).toLowerCase()); if (first === null) first = op.value; } }
-    if (sel.options.length) { sel.value = first !== null ? first : sel.options[0].value; await pickVault(); }
-    if (!vault) $('#vaultInfo').textContent = 'This wallet has no agent vault yet. Your agent needs a vault of yours first: create one in step 0 below.';
-    fillVaultStocks(have);
     await showAgent();
   };
-  $('#stock').onchange = async () => { await pickVault(); await showAgent(); };
   $('#copyKey').onclick = async () => { const k = keyGet(); if (!k) return; try { await navigator.clipboard.writeText(k.address); say('Agent key address copied (the address, not the key).'); } catch (_) { prompt('Agent key address:', k.address); } };
-  async function addKeyFlow() {
-    if (!owner) { say('Connect your wallet first.', true); return; }
-    const Wm = await wallet(), key = Wm.newKeyHex(), l = keysAll();
-    l.push({ key, address: Wm.addressOf(key) });
-    try { localStorage.setItem(LISTID(), JSON.stringify(l)); localStorage.setItem(ACTID(), String(l.length - 1)); } catch (_) { say('This browser does not keep data: no key created.', true); return; }
-    say('Agent ' + l.length + ' created in this browser. Next: fund it, then admit it (the steps below). Two of your own agents on opposite sides bet against each other: you only pay the fee.');
-    paintKeys(); await showAgent(); autoTick();
-  }
-  $('#newKey').onclick = () => { if (!keyGet()) addKeyFlow(); };
-  /* lot 11 (Phil: "must I make an SPCX vault for a 2nd agent?"): no. The contract keeps the vault per KEY, so one vault admits any number of keys:
-   *   a new agent uses a vault this wallet already has (read from chain, so in any browser); step 0 only with no vault, or on "Use another stock" */
-  $('#addKey').onclick = async () => { await addKeyFlow(); const o = !vault && [...$('#stock').options].find((x) => HAVE.has(String(x.value).toLowerCase())); if (o) { $('#stock').value = o.value; await pickVault(); await showAgent(); } };
-  $('#otherStock').onclick = async (e) => { e.preventDefault(); newFlow = true; await showAgent(); if (!$('#vaultStep').hidden) $('#vaultStep').scrollIntoView({ block: 'nearest' }); };
   /* 2026-11-24 (Phil: an agent made in Chrome is missing in Brave): a key exported on one browser is pasted here; kept in THIS browser only */
   $('#importKey').onclick = async () => {
     if (!owner) { say('Connect your wallet first.', true); return; }
@@ -696,76 +583,6 @@ if (!ADDR) {
   };
   $('#keySel').onchange = async () => { try { localStorage.setItem(ACTID(), $('#keySel').value); } catch (_) { /* stays on the first */ } paintKeys(); await showAgent(); autoTick(); };
   $('#exportKey').onclick = () => { const k = keyGet(); if (k && confirm('Show the agent key? Anyone who has this key can take what it holds.')) prompt('Agent key (import it into a wallet you control):', k.key); };
-  const caps = () => { const b = parseUsdc($('#perBet').value), d = parseUsdc($('#perDay').value); if (b === null || d === null || b === 0n || b > d) throw new Error('caps: two amounts in USDC, max per bet at most max per day'); return [b, d]; };
-  async function admit(keepVault = false) {
-    try {
-      const k = keyGet(); if (!k) throw new Error('create an agent key first');
-      /* 2026-11-24 (Phil's "Update the caps" -> "no agent vault of yours for this stock"): the picker is hidden once admitted; a caps update
-       *   keeps the vault the chain already records for this key, read now (the contract still checks it is the owner's factory vault) */
-      let v = vault;
-      if (keepVault === true) { const ag = decodeAgent(await call(ADDR, read.agents(k.address))); if (!ag || ag.owner !== owner) throw new Error('this key is not admitted for the connected wallet'); v = ag.vault; }
-      if (!v) throw new Error('no agent vault of yours for this stock');
-      const [b, d] = caps(), cd = data.setAgent(k.address, v, b, d);
-      await eth('eth_call', [{ from: owner, to: ADDR, data: cd }, 'latest']);
-      say('Sign in your wallet…'); const h = await eth('eth_sendTransaction', [{ from: owner, to: ADDR, data: cd, value: '0x0' }]);
-      say('Sent, waiting for the chain…', false, h);
-      const r = await receiptWallet(h); say(r && r.status === '0x1' ? (AG && AG.admitted ? 'Caps updated.' : 'Admitted. Next: the key accepts.') : 'Not confirmed yet.', !(r && r.status === '0x1'), h);
-      await showAgent();
-    } catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
-  }
-  $('#offer').onclick = () => admit(false);
-  /* 2026-11-24 (Phil: "update the caps only changes the bet from 0.1 to 1"): step 3 is hidden once admitted, so its unseen defaults were sent.
-   *   The caps now have their own two fields here, filled from the chain; they are copied into step 3's fields, then the same admit() call. */
-  $('#recaps').onclick = () => { $('#perBet').value = $('#capBet').value; $('#perDay').value = $('#capDay').value; return admit(true); };
-  /* 2026-11-24 (Phil: "I cannot add funds to it, step 2 is blocked"): the owner's wallet funds its own agent key — ETH for gas, then the
-   *   USDC to stake; each one a transaction the owner signs; USDC = the deploy record's address, never typed */
-  /* lot 12 (audit P0-2): step 2 opens the same Fund panel as the Fund button and the NEEDS USDC badge (one way to add money) */
-  $('#fund').onclick = () => openTopUp(true);
-  /* 2026-11-25 (Phil's test: a wallet with no agent vault got stuck at Admit, setAgent requires isFactoryVault): step 0 creates the vault
-   *   here with the SAME call as the Autonomous page (agent-vault-page.js creerUneFois: factory.create(stock, the pool table's tick spacing,
-   *   the panel's starting caps), value 0, no approval). The factory is the one this contract reads (VAULT_FACTORY) and must equal the app's
-   *   record. The chain is read first (predict + code, the same localStorage mark: never a second create), the call is simulated (eth_call),
-   *   then the owner's wallet signs it. The vault starts Idle: no funds move until a deposit on the Autonomous page. */
-  $('#createVault').onclick = async () => {
-    const b = $('#createVault'); b.disabled = true;
-    try {
-      const s = String($('#vaultStock').value).toLowerCase(), p = POOLS_ACTIONS_AERODROME.get(s);
-      if (!AGENT_VAULT_STOCKS.includes(s) || !p) throw new Error('pick a stock first');
-      factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);
-      if (String(factory).toLowerCase() !== String(AGENT_VAULT_FACTORY).toLowerCase()) throw new Error('the game reads another vault factory than the app: nothing sent');
-      const c = await vaultSurChaine({ request: eth, factory, owner, stock: s });
-      if (c.existe === null) throw new Error(c.why);
-      const mark = 'agent-vault-create-v1-' + c.vault;
-      let sent = false; try { const at = Number(localStorage.getItem(mark)); sent = at > 0 && Date.now() - at < 600000; } catch (_) { sent = false; } /* a mark older than 10 min (no receipt, no code on chain) is let go */
-      if (!c.existe && sent) throw new Error('a creation was already sent from this browser: wait up to 10 minutes, then press again (nothing more sent)');
-      if (!c.existe) {
-        const D0 = VAULT_PANEL_DEFAULTS;
-        const { caps } = capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
-        if (!caps) throw new Error('no starting limits: nothing sent');
-        const cd = VC.create(s, p.tickSpacing, caps);
-        await eth('eth_call', [{ from: owner, to: factory, data: cd, value: '0x0' }, 'latest']);
-        say('Sign the vault creation in your wallet…');
-        try { localStorage.setItem(mark, String(Date.now())); } catch (_) { /* this page still sends it once */ }
-        let h = null;
-        try { h = await eth('eth_sendTransaction', [{ from: owner, to: factory, data: cd, value: '0x0' }]); } catch (e) { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } throw e; }
-        say('Vault creation sent, waiting for the chain…', false, h);
-        const r = await receiptWallet(h);
-        if (r && r.status !== '0x1') { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } }
-        if (!(r && r.status === '0x1')) throw Object.assign(new Error('the vault creation was not confirmed'), { hash: h });
-      }
-      HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);
-      $('#stock').value = s; await pickVault();
-      if (!vault) throw new Error('your vault is not read yet: wait a minute, then press again (no second creation is sent)');
-      say('Your agent vault is ready. Next: step 1.'); await showAgent();
-    } catch (e) { say('Not done: ' + String((e && e.message) || e).slice(0, 160), true, e && e.hash); }
-    finally { b.disabled = false; }
-  };
-  $('#accept').onclick = async () => { try { say('Signing with the agent key…'); const h = await agentSend(ADDR, data.acceptAgent(owner), 'Acceptance'); say('Accepted: your agent can bet.', false, h); await showAgent(); } catch (e) { fail(e); } };
-  for (const [id, stopped] of [['#stop', true], ['#resume', false]]) $(id).onclick = async () => {
-    try { const k = keyGet(); if (!k) throw new Error('no agent key'); const cd = data.setAgentStopped(k.address, stopped); await eth('eth_call', [{ from: owner, to: ADDR, data: cd }, 'latest']);
-      const h = await eth('eth_sendTransaction', [{ from: owner, to: ADDR, data: cd, value: '0x0' }]); say('Sent, waiting for the chain…', false, h); await receiptWallet(h); say(stopped ? 'Agent paused.' : 'Agent resumed.', false, h); await showAgent(); }
-    catch (e) { say('Not sent: ' + String((e && e.message) || e).slice(0, 160), true); }
-  };
   /** re-reads one market on chain (the wallet's node, not the 30 s server cache) so its bar moves when the bet lands */
   async function refreshMarket(c) {
     try { const m = decodeMarket(await call(ADDR, read.market(c.row.id)), c.row.id); if (m) { c.row = { ...c.row, potYes: fmtUsdc(m.pot[0]), potNo: fmtUsdc(m.pot[1]), raw: { ...c.row.raw, potYes: m.pot[0].toString(), potNo: m.pot[1].toString() } }; c.paint(); } } catch (_) { /* the next load() repaints it */ }
@@ -919,50 +736,6 @@ if (!ADDR) {
     await showAgent();
   }
   $('#withdraw').onclick = () => withdrawFlow().catch(fail);
-  /* 2026-11-25 (Phil live: an admitted key with 0 USDC, "Top up" did not let him add USDC): Top up opens its OWN panel next to the button
-   *   (the hidden Fund step and its status line far above are no longer used once admitted). USDC and ETH are separate exact amounts (0 skips
-   *   one: no forced gas send); the wallet must be on Base and hold the USDC (read first); each transfer is simulated (eth_call), then the
-   *   owner's wallet signs it; every outcome is said in the panel itself. */
-  const parseEth = (x) => { const m = /^\s*(\d{1,4})(?:[.,](\d{1,18}))?\s*$/.exec(String(x == null ? '' : x)); return m ? BigInt(m[1]) * 1000000000000000000n + BigInt((m[2] || '').padEnd(18, '0')) : null; };
-  async function openTopUp(open) { topUpOpen = !!open; $('#topUpState').textContent = '';
-    if (topUpOpen) { const g = AG && AG.bal ? gasLeft({ eth: AG.bal.eth, baseFee: AG.bal.baseFeePerGas }) : null; $('#topEth').value = g && g.needsGas ? '0.00005' : '0'; }
-    await showAgent(); if (topUpOpen) $('#topUpBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  $('#topUp').onclick = () => openTopUp(!topUpOpen);
-  $('#topUpGo').onclick = async () => {
-    const b = $('#topUpGo'), box = $('#topUpState');
-    const out = (t, warn, h) => { box.replaceChildren(el('span', t)); box.className = 'note' + (warn ? ' ko' : '');
-      if (h && /^0x[0-9a-f]{64}$/.test(String(h).toLowerCase())) { const a = el('a', ' See it on Basescan'); a.href = 'https://basescan.org/tx/' + String(h).toLowerCase(); a.target = '_blank'; a.rel = 'noopener'; box.append(a); } };
-    b.disabled = true;
-    try {
-      const k = keyGet(); if (!k || !owner) throw new Error('connect your wallet first');
-      if (!(await onBase())) throw new Error('your wallet is not on Base: switch it to Base, then press again');
-      const amt = parseUsdc($('#topUsdc').value), wei = parseEth($('#topEth').value);
-      if (amt === null || wei === null) throw new Error('enter numbers (0 skips one)');
-      if (amt === 0n && wei === 0n) throw new Error('enter an amount of USDC or ETH');
-      const usdc = String(PREDICTION_V1.usdc).toLowerCase(), cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0');
-      if (amt > 0n) {
-        const have = BigInt(await call(usdc, read.balanceOf(owner)));
-        if (have < amt) throw new Error('your wallet holds ' + usd(have) + ' USDC on Base, less than ' + usd(amt) + ': nothing sent');
-        await eth('eth_call', [{ from: owner, to: usdc, data: cd, value: '0x0' }, 'latest']);
-      }
-      let last = null;
-      if (wei > 0n) {
-        out('Sign the ETH for gas in your wallet…');
-        const h1 = await eth('eth_sendTransaction', [{ from: owner, to: k.address, value: '0x' + wei.toString(16) }]); last = h1;
-        out('ETH sent, waiting for the chain…', false, h1);
-        const r1 = await receiptWallet(h1); if (!(r1 && r1.status === '0x1')) throw Object.assign(new Error('the ETH send was not confirmed'), { hash: h1 });
-      }
-      if (amt > 0n) {
-        out('Sign the USDC transfer in your wallet (' + usd(amt) + ' USDC)…');
-        const h2 = await eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }]); last = h2;
-        out('USDC sent, waiting for the chain…', false, h2);
-        const r2 = await receiptWallet(h2); if (!(r2 && r2.status === '0x1')) throw Object.assign(new Error('the USDC transfer was not confirmed'), { hash: h2 });
-      }
-      out('Added' + (amt > 0n ? ' ' + usd(amt) + ' USDC' : '') + (amt > 0n && wei > 0n ? ' and' : '') + (wei > 0n ? ' ETH for gas' : '') + ' to your agent key.', false, last);
-      await showAgent();
-    } catch (e) { out('Not sent: ' + String((e && e.message) || e).slice(0, 160), true, e && e.hash); }
-    finally { b.disabled = false; }
-  };
   $('#claim').onclick = async () => {
     try {
       const k = keyGet(); if (!k) throw new Error('no agent key'); let n = 0;

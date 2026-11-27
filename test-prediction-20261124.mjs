@@ -14,6 +14,10 @@ import { selecteur } from './keccak.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + JSON.stringify(d, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).slice(0, 300) : '')); } };
+/* 2026-11-27 (UX cleanup, Phil): the old browser-key SETUP (step 0 vault, create key, fund, admit / accept, top up, caps, pause) is removed from
+ *   prediction.html; only the rescue (claim, withdraw, export, import) stays. Those checks are retired, listed, and NOT counted as ok;
+ *   test-ux-batch1-20261127.mjs proves the removal (no element, no handler left). */
+const retired = []; const tRetired = (m) => { retired.push(m); console.log('  --  retired: ' + String(m).slice(0, 90)); };
 const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
 const w = (n) => BigInt(n).toString(16).padStart(64, '0');
 const aw = (a) => a.slice(2).padStart(64, '0');
@@ -575,13 +579,13 @@ t('page: the bet button says "Bet 0.10 USDC on YES" (amount and side from the ca
   && /estimatePayout\(\{ pot: \[pY, pN\], cap, side: c\.side, amount: a \}\)/.test(ph) && /payoutText\(e, c\.side, a\)/.test(ph));
 t('page: the question first, in local time; the live price or "price not read"; the (i) says the 1-hour average and the refund on disagreement',
   /question\(r\.sym, r\.strike, at\(r\.obsEnd\) \+ ' \(your local time\)'\)/.test(ph) && /price not read/.test(ph) && /Result = the 1-hour average price\. If the sources disagree, everyone is refunded\./.test(ph) && /fetch\('\/api\/fly\/price\/' \+ st/.test(ph));
-t('page: the 4 steps tick from chain reads (key in this browser, balances, offeredAgent, agents); only the current step\'s button is enabled',
+tRetired('page: the 4 steps tick from chain reads (key in this browser, balances, offeredAgent, agents); only the current step\'s button is enabled',
   ph.includes('setupSteps({ hasKey: usable, eth: ethW, usdc: usdcW, offered, admitted: mine })') && /read\.offeredAgent\(k\.address, owner\)/.test(ph)
   && /* 2026-11-25: plus "|| noVault" (step 0: no step before a vault exists) */ ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault; $('#fund').disabled = !usable || noVault; $('#offer').disabled = S4.current !== 2 || noVault; $('#accept').disabled = S4.current !== 3 || noVault;")
   /* 2026-11-24: once admitted, the picker and the ticks go, "Fund it" stays to top the key up */
   && ph.includes("$('#vaultPick').hidden = mine || noVault; $('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length; $('#steps').hidden = mine; $('#setupDone').hidden = !mine;") && ph.includes("'waiting: your agent key holds no USDC to bet.")
   && ['1. Create the key', '2. Fund it', '3. Activate my agent'].every((s) => ph.includes('<h3>' + s + '</h3>')));
-t('page (lot 12): the funding step opens the one Fund panel, which sends the chosen USDC to the key from the owner\'s wallet (USDC from the record)', ph.includes("$('#fund').onclick = () => openTopUp(true);") && !ph.includes('GAS_ETH') && ph.includes("const usdc = String(PREDICTION_V1.usdc).toLowerCase(), cd = '0xa9059cbb' + k.address"));
+tRetired('page (lot 12): the funding step opens the one Fund panel, which sends the chosen USDC to the key from the owner\'s wallet (USDC from the record)', ph.includes("$('#fund').onclick = () => openTopUp(true);") && !ph.includes('GAS_ETH') && ph.includes("const usdc = String(PREDICTION_V1.usdc).toLowerCase(), cd = '0xa9059cbb' + k.address"));
 const adv = ph.slice(ph.indexOf('<details class="adv">'), ph.indexOf('</details>', ph.indexOf('<details class="adv">')));
 t('page: "Export the agent key" only under Advanced, after a red warning', adv.indexOf('class="redbox">Anyone who has this key can take what it holds') > 0 && adv.indexOf('id="exportKey"') > adv.indexOf('redbox') && (ph.match(/id="exportKey"/g) || []).length === 1);
 t('page: the status box has the pills, the gas left in actions, the USDC held, the short key with a copy button', /agentPills\(\{ admitted: true/.test(ph) && /'about ' \+ g\.actions \+ ' actions'/.test(ph) && /id="copyKey"/.test(ph) && /navigator\.clipboard\.writeText\(k\.address\)/.test(ph) && /shortAddr\(k\.address\)/.test(ph));
@@ -620,18 +624,18 @@ t('auto-bet (Grok review): the chain is asked whether this key already staked on
   const pg = lire('agent-vault-page.js');
   const D0 = AV.VAULT_PANEL_DEFAULTS, cp = AV.capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
   const st0 = AD.AGENT_VAULT_STOCKS[0], cd = cp.caps && AV.calldata.create(st0, PA.POOLS_ACTIONS_AERODROME.get(st0).tickSpacing, cp.caps);
-  t('step 0: shown while a game stock has no vault of this wallet, steps 1-4 disabled until one exists, the old "Autonomous page first" line is gone',
+  tRetired('step 0: shown while a game stock has no vault of this wallet, steps 1-4 disabled until one exists, the old "Autonomous page first" line is gone',
     ph.includes('<h3>0. Your agent vault</h3>') && ph.includes('Create my agent vault (you sign)') && ph.indexOf('id="vaultStep"') < ph.indexOf('data-step="0"')
     && ph.includes("$('#vaultStep').hidden = !owner || !$('#vaultStock').options.length || !(noVault || newFlow);") && ph.includes("$('#newKey').disabled = S4.current !== 0 || noVault") && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault")
     && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault") && ph.includes("$('#fund').disabled = !usable || noVault") && !ph.includes('create one on the Autonomous page first') && !ph.includes('Create one first on the Autonomous page'));
-  t('step 0: the call is the factory create() the Autonomous page sends (same calldata builder, pool table tick spacing, the panel starting caps), to the factory the game reads (VAULT_FACTORY) = the app record',
+  tRetired('step 0: the call is the factory create() the Autonomous page sends (same calldata builder, pool table tick spacing, the panel starting caps), to the factory the game reads (VAULT_FACTORY) = the app record',
     pg.includes('calldata.create(stock, tickSpacing, caps)') && ph.includes("import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js'") && ph.includes('VC.create(s, p.tickSpacing, caps)')
     && ph.includes("factory ||= '0x' + (await call(ADDR, SEL.VAULT_FACTORY)).slice(-40);") && ph.includes('String(factory).toLowerCase() !== String(AGENT_VAULT_FACTORY).toLowerCase()')
     && AV.SEL.create === selecteur('create(address,int24,(uint128,uint128,uint16,uint16,uint16,uint32,uint32))').toLowerCase() && !!cd && cd.startsWith(AV.SEL.create) && cd.length === 10 + 64 * 9
     && AD.AGENT_VAULT_STOCKS.every((s) => PA.POOLS_ACTIONS_AERODROME.has(s)), { cdLen: cd && cd.length });
   const iRead = ph.indexOf('vaultSurChaine({ request: eth, factory, owner, stock: s })'), iCall = ph.indexOf("eth('eth_call', [{ from: owner, to: factory, data: cd, value: '0x0' }, 'latest'])"),
     iSend = ph.indexOf("eth('eth_sendTransaction', [{ from: owner, to: factory, data: cd, value: '0x0' }])"), iPick = ph.indexOf("$('#stock').value = s; await pickVault();"), iRc = ph.indexOf('receiptWallet(h)', iSend);
-  t('step 0: chain read first (predict + code: never a second create), then eth_call, then the owner wallet sends it (value 0), receipt, then pickVault()',
+  tRetired('step 0: chain read first (predict + code: never a second create), then eth_call, then the owner wallet sends it (value 0), receipt, then pickVault()',
     iRead > 0 && iRead < iCall && iCall < iSend && iSend < iRc && iRc < iPick && ph.split('to: factory, data: cd').length === 3, { iRead, iCall, iSend, iRc, iPick });
 }
 
@@ -643,15 +647,15 @@ t('lot 2: per-key lock then per-key stakeOf before the bet; betFlow / agentSign 
   (() => { const b = ph.slice(ph.indexOf('async function autoTickOne(k)')), iL = b.indexOf("'prediction-auto-lock:' + String(k.address).toLowerCase()"), iS = b.indexOf('read.stakeOf(r.id, k.address)'), iB = b.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side, k)'); return iL > 0 && iL < iS && iS < iB; })()
   && ph.includes('async function betFlow(c, amount, sideOverride = null, kk = null)') && ph.includes('const info = kk ? await keyInfo(kk) : await showAgent();') && ph.includes("data.approve(ADDR, need), 'Approval', kk)") && ph.includes('agentSign(ADDR, data.bet(id, side, amount), kk)')
   && ph.includes('async function agentSign(to, d, kk = null) {') && ph.includes('const k = kk || keyGet();') && ph.includes('const h = await agentSign(to, d, kk);') && !ph.includes('c.side = pick.side') && ph.includes('side = sideOverride === null ? c.side : sideOverride'));
-t('lot 2 (Phil, AAPL showed Fund done): steps per (vault, key) from chain: funded = the key ETH + USDC read through the wallet, the offer only for THIS vault, a key bound elsewhere carries no tick; the stock picker re-reads the steps',
+tRetired('lot 2 (Phil, AAPL showed Fund done): steps per (vault, key) from chain: funded = the key ETH + USDC read through the wallet, the offer only for THIS vault, a key bound elsewhere carries no tick; the stock picker re-reads the steps',
   ph.includes("ethW = BigInt(await eth('eth_getBalance', [k.address, 'latest']))") && ph.includes('usdcW = BigInt(await call(PREDICTION_V1.usdc, read.balanceOf(k.address)))') && ph.includes('offered = !!(o && o.owner === owner && (!vault || o.vault === vault))')
   && ph.includes('const usable = !!k && !(bound && !mine);') && ph.includes("$('#stock').onchange = async () => { await pickVault(); await showAgent(); };") && !ph.includes('hasKey: !!k, eth: bal ?')
   && (() => { const a = G.setupSteps({ hasKey: false, eth: 10n, usdc: 10n }), b = G.setupSteps({ hasKey: true, eth: 0n, usdc: 0n }); return a.current === 0 && a.steps[1].state !== 'done' && b.current === 1 && b.steps[1].state === 'current'; })());
-t('lot 2: Fund it usable for any key of this wallet (not only at step 2), Top up after setup, a link to add USDC to the vault (the Autonomous page deposit, no new call)',
+tRetired('lot 2: Fund it usable for any key of this wallet (not only at step 2), Top up after setup, a link to add USDC to the vault (the Autonomous page deposit, no new call)',
   ph.includes("$('#fund').disabled = !usable || noVault;") && /* lot 12: one Fund button, usable for any key of this wallet */ ph.includes("$('#topUp').disabled = !usable;"));
-t('lot 2: step 0 also offers more vaults (the stocks with none yet); every stock is read under "Reading your vaults…"; a new vault leaves the list',
+tRetired('lot 2: step 0 also offers more vaults (the stocks with none yet); every stock is read under "Reading your vaults…"; a new vault leaves the list',
   ph.includes("$('#vaultInfo').textContent = 'Reading your vaults…';") && ph.includes('!have.has(a)') && ph.includes("'0. Another agent vault (optional)'") && ph.includes('HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);') && ph.indexOf("'Reading your vaults…'") < ph.indexOf('fillVaultStocks(have);'));
-t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step 1 note, Import disabled, auto-bet points to step 0, Autonomous page linked, the create mark expires after 10 min',
+tRetired('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step 1 note, Import disabled, auto-bet points to step 0, Autonomous page linked, the create mark expires after 10 min',
   ph.includes("$('#vaultPick').hidden = mine || noVault;") && ph.includes("z.append(el('b', '0'), el('span', 'Vault')); z.setAttribute('aria-current', 'step'); ol.prepend(z);") && ph.includes("'Create your vault in step 0 first.'") && ph.includes("$('#importKey').disabled = noVault;")
   && !ph.includes('Create your agent vault first: step 0 below.') && ph.includes('<a href="/agent.html">Autonomous page</a>') && !ph.includes('(an agent key is admitted by a vault owner)') && ph.includes('Your agent needs a vault of yours first') && ph.includes('sent = at > 0 && Date.now() - at < 600000'));
 
@@ -667,10 +671,10 @@ t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step
 /* 2026-11-25 fix Top up (Phil live: admitted key, 0 USDC, could not add USDC) */
 { const tb = ph.slice(ph.indexOf("$('#topUpGo').onclick"), ph.indexOf("$('#topUpGo').onclick") + 4000);
   const iBal = tb.indexOf('read.balanceOf(owner)'), iSim = tb.indexOf("eth('eth_call', [{ from: owner, to: usdc, data: cd, value: '0x0' }, 'latest'])"), iUsd = tb.indexOf("eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }])");
-  t('Top up: its own panel next to the button (USDC + ETH, 0 skips), opened by Top up, shown only once admitted; the hidden Fund step is not used after setup',
+  tRetired('Top up: its own panel next to the button (USDC + ETH, 0 skips), opened by Top up, shown only once admitted; the hidden Fund step is not used after setup',
     ph.includes('<div id="topUpBox" hidden') && ph.includes('<label for="topUsdc">USDC to add</label>') && ph.includes('<label for="topEth">ETH for gas (0 to skip)</label>') && ph.includes('Add to my agent (you sign)')
     && ph.includes("$('#topUpBox').hidden = !(topUpOpen && usable);") && ph.includes("sec.hidden = mine || noVault || S4.steps[st].state !== 'current';") && !ph.includes("scrollIntoView({ behavior: 'smooth', block: 'center' }); };\n  void") && ph.includes("$('#topUpBox').scrollIntoView("));
-  t('Top up: on Base, the owner holds the USDC (read first), the transfer to THIS key is simulated then signed by the owner wallet, exact amounts, ETH only if asked, every outcome said in the panel',
+  tRetired('Top up: on Base, the owner holds the USDC (read first), the transfer to THIS key is simulated then signed by the owner wallet, exact amounts, ETH only if asked, every outcome said in the panel',
     tb.includes('if (!(await onBase()))') && iBal > 0 && iBal < iSim && iSim < iUsd && tb.includes("cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0')")
     && tb.includes('if (wei > 0n) {') && tb.includes("[{ from: owner, to: k.address, value: '0x' + wei.toString(16) }]") && tb.includes("const b = $('#topUpGo'), box = $('#topUpState');") && tb.includes("out('Not sent: '")
     && G.parseUsdc('2') === 2000000n && G.parseUsdc('0') === 0n, { iBal, iSim, iUsd }); }
@@ -680,18 +684,18 @@ t('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 current, step
   const vb = ph.slice(ph.indexOf("$('#vaultFundGo').onclick"), ph.indexOf("$('#vaultFundGo').onclick") + 4200);
   const iAl = vb.indexOf('VC.allowance(owner, c.vault)'), iAp = vb.indexOf("if (allow < amt) await send(USDC_VAULT, VC.approve(c.vault, amt)"), iDe = vb.indexOf('await send(c.vault, VC.deposit(amt)');
   const sb = vb.slice(vb.indexOf('const send = async'), vb.indexOf('b.disabled = true;'));
-  t('lot 7 (2026-11-27: the Fund panel is retired with the key setup): the NEEDS USDC badge is no longer a button; Top up / Fund stay wired in the hidden legacy block; a small link stays for 24/7',
+  tRetired('lot 7 (2026-11-27: the Fund panel is retired with the key setup): the NEEDS USDC badge is no longer a button; Top up / Fund stay wired in the hidden legacy block; a small link stays for 24/7',
     !ph.includes("if (p === 'Needs USDC') { s.setAttribute('role', 'button');") && ph.includes("$('#topUp').onclick = () => openTopUp(!topUpOpen);") && ph.includes("$('#fund').onclick = () => openTopUp(true);")
     && !ph.includes('Add USDC to your agent vault on the Autonomous page') && ph.includes("Your vault\'s USDC is never used for bets: it is for 24/7 stock trading."));
   const fsrc = readFileSync('D:/tmp/forge-prediction-v1/src/PredictionMarketV1.sol', 'utf8'), fb = fsrc.slice(fsrc.indexOf('function bet('), fsrc.indexOf('function bet(') + 2600);
-  t('lot 9: bets are paid from the agent KEY (bet() pulls transferFrom(msg.sender), the page signs bet() with the key): ONE Fund panel = the key top up, no vault deposit in it, a small 24/7 link',
+  tRetired('lot 9: bets are paid from the agent KEY (bet() pulls transferFrom(msg.sender), the page signs bet() with the key): ONE Fund panel = the key top up, no vault deposit in it, a small 24/7 link',
     fb.includes('transferFrom, (msg.sender, address(this), amount)') && ph.includes('await agentSign(ADDR, data.bet(id, side, amount), kk)') && !ph.includes('vaultFundGo') && !ph.includes('id="vaultFund"') && !ph.includes('USDC_VAULT')
     && ph.includes('<h3 style="margin:0">Fund this agent</h3>') && (ph.match(/id="topUpGo"/g) || []).length === 1 && ph.includes('<p class="note"><a href="/agent.html">Deposit into vault for 24/7</a></p></div>'));
-  t('lot 9: one agent = one key = one style: the menu shows each key with its style, the style line names the key and says how to get an opposing agent, import warns it is the same agent',
+  tRetired('lot 9: one agent = one key = one style: the menu shows each key with its style, the style line names the key and says how to get an opposing agent, import warns it is the same agent',
     ph.includes("shortAddr(j.address) + sty(j)") && !ph.includes('id="styleNote"') && !ph.includes('press + New agent (a new key), then give it the other style.')
     && ph.includes('each browser keeps its own style for it: for an opposing agent, use + New agent instead.') && ph.includes('key = Wm.newKeyHex(), l = keysAll();'));
-  t('lot 7: step 0 shows only in the new-agent flow (+ New agent or no vault) and goes once the vault is created', ph.includes("!(noVault || newFlow)") && ph.includes("$('#otherStock').onclick = async (e) => { e.preventDefault(); newFlow = true;") && ph.includes("HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);"));
-  t('lot 7: step 0 lists every factory-admitted stock (AGENT_VAULT_STOCKS), not only the game markets, still without the stocks that have a vault', ph.includes("for (const a0 of AGENT_VAULT_STOCKS) { const a = String(a0).toLowerCase(); if (POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))") && !ph.includes("if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))")); }
+  tRetired('lot 7: step 0 shows only in the new-agent flow (+ New agent or no vault) and goes once the vault is created', ph.includes("!(noVault || newFlow)") && ph.includes("$('#otherStock').onclick = async (e) => { e.preventDefault(); newFlow = true;") && ph.includes("HAVE.add(s); newFlow = false; fillVaultStocks(HAVE);"));
+  tRetired('lot 7: step 0 lists every factory-admitted stock (AGENT_VAULT_STOCKS), not only the game markets, still without the stocks that have a vault', ph.includes("for (const a0 of AGENT_VAULT_STOCKS) { const a = String(a0).toLowerCase(); if (POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))") && !ph.includes("if (AGENT_VAULT_STOCKS.includes(a) && POOLS_ACTIONS_AERODROME.has(a) && !have.has(a))")); }
 
 /* 2026-11-25 lot 10 (Phil: two browsers, both "show" 0x2bb5…): keys are random and per browser; the page must say which agent is THIS browser's */
 t('lot 10: a new agent key is random (secp256k1 randomSecretKey), kept per browser and per wallet; no key comes from the chain, the server or a signature',
@@ -706,27 +710,27 @@ t('lot 10: the agent box says how many agents this browser holds for the connect
 { const fsrc = readFileSync('D:/tmp/forge-prediction-v1/src/PredictionMarketV1.sol', 'utf8'), sa = fsrc.slice(fsrc.indexOf('function setAgent('), fsrc.indexOf('function setAgentStopped('));
   t('lot 11: the contract binds a vault per key (agents[agent], offeredAgent[agent][owner]); no vault -> one key mapping, so one vault admits many keys',
     sa.includes('Agent storage a = agents[agent];') && sa.includes('offeredAgent[agent][msg.sender] = Agent(msg.sender, vault, perBet, perDay, false);') && !/mapping\(address => address\)/.test(fsrc));
-  t('lot 11: + New agent reuses an existing vault of this wallet (read from chain, any browser): no step 0, the picker lands on a stock that has one',
+  tRetired('lot 11: + New agent reuses an existing vault of this wallet (read from chain, any browser): no step 0, the picker lands on a stock that has one',
     ph.includes("$('#addKey').onclick = async () => { await addKeyFlow(); const o = !vault && [...$('#stock').options].find((x) => HAVE.has(String(x.value).toLowerCase())); if (o) { $('#stock').value = o.value; await pickVault(); await showAgent(); } };") && !ph.includes('newFlow = true; await addKeyFlow()'));
-  t('lot 11: step 0 only with no vault at all, or on the explicit "Use another stock (create a vault)" link',
+  tRetired('lot 11: step 0 only with no vault at all, or on the explicit "Use another stock (create a vault)" link',
     ph.includes('<a href="#" id="otherStock">Use another stock (create a vault)</a>') && ph.includes("!(noVault || newFlow)") && ph.includes("$('#otherStock').hidden = mine || noVault || !$('#vaultStock').options.length;")); }
 
 /* 2026-11-25 lot 12 (audit P0-1, P0-2, P0-4) */
-t('lot 12 P0-1 (2026-11-27: auto-bet and the setup UI are retired): the legacy steps still show only the current one in the hidden block; the stats appear once the key is admitted; the key panel is titled "This key"; no "Your agent" heading is left',
+tRetired('lot 12 P0-1 (2026-11-27: auto-bet and the setup UI are retired): the legacy steps still show only the current one in the hidden block; the stats appear once the key is admitted; the key panel is titled "This key"; no "Your agent" heading is left',
   ph.includes("sec.hidden = mine || noVault || S4.steps[st].state !== 'current';") && ph.includes("$('#agentStats').hidden = !mine;") && !ph.includes('$(\'#autoCard\')') && (ph.match(/>Your agent</g) || []).length === 0 && ph.includes('<h3 style="margin-top:0">This key</h3>'));
-t('lot 12 P0-2: ONE Fund panel: step 2, the Fund button and the NEEDS USDC badge all open it; no second funding form, no duplicate link line',
+tRetired('lot 12 P0-2: ONE Fund panel: step 2, the Fund button and the NEEDS USDC badge all open it; no second funding form, no duplicate link line',
   ph.includes("$('#fund').onclick = () => openTopUp(true);") && !ph.includes('id="fundUsdc"') && !ph.includes('id="vaultDeposit"') && !ph.includes('vaultDepositGo') && ph.includes("$('#topUp').textContent = topUpOpen ? 'Close' : 'Fund';") && ph.includes("$('#topUp').disabled = !usable;") && !ph.includes("s.title = 'Fund';"));
 t('lot 12 P0-4 (2026-11-27: auto-bet is gone, so is its "Runs only while this tab is open" badge; the 24/7 agent says it plays with the tab closed)', !ph.includes('id="tabOnly"') && ph.includes('even when this tab is closed'));
 
 /* 2026-11-25 lot 13 (audit P1-5..P1-9, P2-10) */
-t('lot 13 P1-5: steps 3 and 4 read as ONE "Activate my agent" step, its two signatures labelled 1/2 (your wallet) and 2/2 (the key), same buttons and calls',
+tRetired('lot 13 P1-5: steps 3 and 4 read as ONE "Activate my agent" step, its two signatures labelled 1/2 (your wallet) and 2/2 (the key), same buttons and calls',
   (ph.match(/<h3>3\. Activate my agent<\/h3>/g) || []).length === 2 && ph.includes('<p class="sig">Signature 1/2 · your wallet admits this key, with its caps</p>') && ph.includes('<p class="sig">Signature 2/2 · the agent key accepts, signed here with its own gas</p>')
   && ph.includes('<button id="offer" class="prim">1/2 Admit this key (you sign)</button>') && ph.includes('<button id="accept" class="prim">2/2 The key accepts (signed here)</button>') && !ph.includes('Admit with caps') && ph.includes("$('#offer').disabled = S4.current !== 2 || noVault") && ph.includes("$('#accept').disabled = S4.current !== 3 || noVault"));
 t('lot 13 P1-6 (2026-11-27): the auto-bet line and its "How auto-bet works" fold are gone with auto-bet',
   !ph.includes('id="autoLine"') && !ph.includes('How auto-bet works') && !ph.includes('one bet a minute at most'));
 t('lot 13 P1-7: empty states say something short (no "Keynone yet", a leaderboard line, the settled card hidden when it has nothing)',
   ph.includes('<span class="note" style="margin:0">Agent key:</span>') && ph.includes("'not created yet'") && !ph.includes('none yet') && ph.includes("'No agent has bet yet. The first bet shows here.'") && ph.includes("$('#historyCard').hidden = !played.length && !quiet;") && ph.includes('<div class="card" id="historyCard">') && ph.includes('Reading the markets…'));
-t('lot 13 P1-9: step 0 says what the vault is for in prediction (proof, no money), the 24/7 use is a link',
+tRetired('lot 13 P1-9: step 0 says what the vault is for in prediction (proof, no money), the 24/7 use is a link',
   ph.includes('<p class="note">Your vault proves the agent is yours. No money goes in for prediction. Pick a stock and create it: you pay only the gas. It can also trade that stock 24/7, later, on the <a href="/agent.html">Autonomous page</a>.</p>'));
 t('lot 13 P2-10: small buttons are full tap targets', ph.includes('button.mini{min-height:var(--tap);'));
 
