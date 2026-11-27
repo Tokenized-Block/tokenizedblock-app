@@ -48,6 +48,7 @@ export const UX_CSS = `
 [data-rail="wait"]::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:color-mix(in srgb,var(--uxGlow) 85%,transparent);animation:uxBar 1.4s var(--uxEase) infinite}
 .uxRailMsg{font-size:13px;min-height:1.5em;margin:6px 0 0}
 .uxRailMsg a{text-decoration:underline}
+.uxBurst{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000}
 @media (prefers-reduced-motion:reduce){
   .ux-skel,.uxRise,.uxStagger>*,[data-ux-busy],.uxFlash,.uxRail li,.uxRail li svg,.uxStep,[data-rail],[data-rail]::after{animation:none!important;transition:none!important}
   .volet.on:not(#v-map),.volet.on:not(#v-map) .carte{animation:none!important} /* the app's own tab entrance (voletEntre) and card stagger (carteEntre) follow the same switch */
@@ -73,6 +74,36 @@ export function scrollStepIntoView(el, win) {
   w.scrollTo({ top: y, behavior: prefersReducedMotion(w) ? 'auto' : 'smooth' });
 }
 /** fill `el` with `n` skeleton lines (or one inline block when n is 0): a placeholder the size of the text, never a made-up number */
+/** the birth celebration (batch 2, Phil's plan: "cube settle plus a short canvas burst, 800 ms, once, capped particle count"): shown ONLY after
+ *  a confirmed receipt, on the line that says it is alive. Colours = the theme's own --accent / --accent2 read from the page (no literal);
+ *  under prefers-reduced-motion there is no burst, only the line's one-time glow. Returns the particle count drawn (0 = none). Read-only: it
+ *  never touches a transaction. */
+export const BURST_MAX = 42, BURST_MS = 800;
+export function celebrate(el, win) {
+  const w = win || window;
+  if (!el || !w || !w.document) return 0;
+  el.classList.add('uxRise'); flashOnce(el); scrollStepIntoView(el, w);
+  if (prefersReducedMotion(w) || typeof w.requestAnimationFrame !== 'function') return 0;
+  const doc = w.document, c = doc.createElement('canvas');
+  const ctx = c.getContext && c.getContext('2d'); if (!ctx) return 0;
+  const W = w.innerWidth || 0, H = w.innerHeight || 0, dpr = Math.min(2, w.devicePixelRatio || 1);
+  c.className = 'uxBurst'; c.setAttribute('aria-hidden', 'true'); c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+  const cs = w.getComputedStyle(doc.documentElement), col = [cs.getPropertyValue('--accent').trim(), cs.getPropertyValue('--accent2').trim()].filter(Boolean);
+  if (!col.length) col.push(w.getComputedStyle(el).color);
+  const r = el.getBoundingClientRect(), ox = r.left + Math.min(r.width, 320) / 2, oy = r.top + Math.min(r.height, 48) / 2;
+  const P = Array.from({ length: BURST_MAX }, (_, i) => { const a = (i / BURST_MAX) * Math.PI * 2 + Math.random() * 0.4, v = 2.2 + Math.random() * 4.6;
+    return { x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2.2, s: 3 + Math.random() * 4, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3, c: col[i % col.length] }; });
+  doc.body.append(c);
+  const t0 = w.performance ? w.performance.now() : Date.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / BURST_MS);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.globalAlpha = 1 - k * k;
+    for (const p of P) { p.vy += 0.16; p.x += p.vx; p.y += p.vy; p.rot += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s); ctx.restore(); }
+    if (k < 1) w.requestAnimationFrame(step); else c.remove();
+  };
+  w.requestAnimationFrame(step);
+  return P.length;
+}
 export function skeleton(el, n = 0) {
   if (!el) return;
   el.setAttribute('aria-busy', 'true');

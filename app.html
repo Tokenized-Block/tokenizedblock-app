@@ -316,6 +316,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .jeuJeu span{display:block;font-size:12px;color:var(--doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jeuJeu em:not([hidden]){display:block;font-style:normal;font-size:11px;color:var(--accent2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .jeuJeu:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* 2026-11-27 (UX batch 2, audit: "Game tiles cut their own text on the phone: open the ga..., up to 0 TBLO..."): the tile line wraps on two lines instead of an ellipsis */
+.jeuJeu span,.jeuJeu em:not([hidden]){white-space:normal;overflow:hidden;text-overflow:clip;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.3}
 /* 2026-10-17 soir (Phil) : « Your day » — le ticket est une FACE de block, les etapes sont des boutons, le dernier block ne est en direct */
 .jourTicket{display:flex;gap:12px;align-items:center;margin:8px 0}
 .jourFace{width:76px;height:76px;flex:0 0 76px;border-radius:14px;border:1px solid var(--ligne);background:rgb(var(--accentRgb) / .06);display:grid;place-items:center;overflow:hidden}
@@ -4009,7 +4011,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261127-game701" hidden>Build <code>20261127-game701</code> · Predictions page: follows the four colour themes, disabled buttons stay readable, the retired browser-key setup is removed (the old-key rescue stays). UX batch 1: the game page is now Predictions with one 24/7 agent (Auto-bet removed), a step rail with auto-advance for the agent setup, a motion layer (skeletons, glow, reduced-motion aware), the tour opens on first visit of a tab only and never over the Map, and the phone bar holds five tabs plus More. Prediction: no market is opened or bet by the server on a US market holiday the game cannot price, and the page turns betting off on such a market and says it is refunded. The server can now switch to a new prediction game from env (default off) and keep the old one settle / claim-only.</p>
+      <p class="note" data-build="20261127-game702" hidden>Build <code>20261127-game702</code> · UX batch 2: a short burst when a block comes alive (after the confirmed receipt, none under reduced motion), Game tiles wrap their text on two lines, the Spin button says "Confirm in your wallet" while the wallet is open. Predictions page: follows the four colour themes, disabled buttons stay readable, the retired browser-key setup is removed (the old-key rescue stays). UX batch 1: the game page is now Predictions with one 24/7 agent (Auto-bet removed), a step rail with auto-advance for the agent setup, a motion layer (skeletons, glow, reduced-motion aware), the tour opens on first visit of a tab only and never over the Map, and the phone bar holds five tabs plus More. Prediction: no market is opened or bet by the server on a US market holiday the game cannot price, and the page turns betting off on such a market and says it is refunded. The server can now switch to a new prediction game from env (default off) and keep the old one settle / claim-only.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -5613,7 +5615,7 @@ import { selecteur } from './pool.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* 2026-11-20: the contest's draw entry */
 import { DESCRIPTEUR_7030 } from './hook-7030-descripteur.js'; /* 2026-11-21: the hook's currency list, to find a block's pool by createurs(poolId) */
 import { ouvrirTour, tourDejaVu, prochaineEtape, TOURS_SECTIONS, cleTourSection, TOUR_APP, TOUR_PANNEAU, CLE_TOUR_PANNEAU, CLE_SKIN_VU } from './guide-tour.js';
-import { installMotion, watchBusy } from './ux-motion.js';
+import { installMotion, watchBusy, celebrate } from './ux-motion.js';
 installMotion(document); watchBusy(['#skmEtat', '#skmNote', '#slotsEtat', '#duelsEtat', '#skinEtat', '#skBulle p'].map((q) => document.querySelector(q))); /* 2026-11-27 UX batch 1: skeleton shimmer on "Reading ... on chain", theme-accent glow, reduced motion */ /* 2026-11-21: first-visit tour + Next step + one tour per section + the control panel's */
 /* ⛔⛔ LIRE LES POOLS QUE `pool.js` NE SAIT PAS LIRE. `pool.js` est exclusivement Uniswap v4 :
  *     l etat de toutes les pools vit dans UN `PoolManager`, adresse par un `poolId` derive de la
@@ -9941,6 +9943,7 @@ async function slotsAgir(quoi) {
   const v3 = !!(j && j.ok && (j.version === 3 || j.version === 4)), fmtA = v3 ? SV3.tblockTexte : Slots.usdcPrecis, uniteA = v3 ? 'TBLOCK' : 'USDC';
   const BOUTONS = ['#slotsSpin', '#slotsRegler', '#slotsAccepter'];
   slotsCfg.enCours = true; BOUTONS.forEach((s) => { const b = $(s); if (b) b.disabled = true; });
+  let bRail = null; /* 2026-11-27 UX batch 2: the Spin button is the status while the wallet is open (Flow Rail look), visual only */
   try {
     let plan;
     let envoyes = [], laisses = [];
@@ -9989,7 +9992,7 @@ async function slotsAgir(quoi) {
       /* la ligne des slots est repeinte 1,5 s apres (slotsCfg.dernier) : l arret y reste, ses boutons sont reposes (reposerArret) */
       if (r && r.aLaSuite && r.etat !== 'CONFIRME') { slotsCfg.dernier = await direArretJeton({ pj, r, c, e: etat, jeu: 'spin', refaire: () => slotsAgir('spin') }); return; }
     } else {
-      if (quoi === 'spin') dit('Confirm in your wallet…');
+      if (quoi === 'spin') { dit('Confirm in your wallet…'); bRail = $('#slotsSpin'); if (bRail && bRail.dataset) { bRail.dataset.railIdle = bRail.textContent; bRail.textContent = 'Confirm in your wallet'; bRail.dataset.rail = 'sign'; } }
       r = await envoyerAppels(plan.appels, c);
     }
     if (!r || r.etat !== 'CONFIRME') { dit(phraseNonConfirme(r, refus)); return; }
@@ -10038,6 +10041,7 @@ async function slotsAgir(quoi) {
       try { peindreReponseSlots(); } catch (_) { /* hors de la page (banc) */ }
     }
   } finally {
+    if (bRail && bRail.dataset) { if (bRail.dataset.railIdle) bRail.textContent = bRail.dataset.railIdle; delete bRail.dataset.railIdle; delete bRail.dataset.rail; }
     slotsCfg.enCours = false; BOUTONS.forEach((s) => { const b = $(s); if (b) b.disabled = false; });
     setTimeout(() => { void peindreSlots(true); }, 1500);
   }
@@ -22675,6 +22679,7 @@ async function lancerMarcheBlock(adr) {
     etape('vivant');
     e.innerHTML = (naissance ? 'Instant Birth complete — ETH seeded + LP locked' + (planCourant.microSwap ? ' (+ indexer micro-swap when it lands)' : '') + '. ' : 'It is alive. Its market is open. ')
       + (atomiqueOk ? '(atomic) ' : '') + lien + blocPartage(adr, symProfil);
+    try { celebrate(e); } catch (_) { /* 2026-11-27 batch 2: the birth celebration, visual only, after the confirmed receipt */ }
     void proposerTipCoffre(e);
     $('#plActions').innerHTML = '';
     planCourant = null;
@@ -26526,6 +26531,7 @@ async function creerEtVivreUneSignature({ v, calldata, to, adresse, faceGravee, 
   etape('vivant');
   e.className = 'note wOk';
   e.innerHTML = '<b>' + enTexte(v.sym) + '</b> is alive — Instant Birth (ETH seeded + first micro-swap + open fee). One signature.' + lien + blocPartage(adresse, v.sym);
+  try { celebrate(e); } catch (_) { /* 2026-11-27 batch 2: the birth celebration, visual only, after the confirmed receipt */ }
   void proposerTipCoffre(e);
   majProgressionVie('Done — it is alive.');
   lancementLien = String(adresse).toLowerCase();
