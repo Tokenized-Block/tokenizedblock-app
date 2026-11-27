@@ -936,8 +936,6 @@ body:has(#mapResultats:not([hidden])) #v-map .bMasquer{visibility:hidden} /* gam
 .bcListe .bcEtat.cours{color:#fcd34d}
 .bcListe button{appearance:none;border:0;background:transparent;color:var(--accent);font:inherit;cursor:pointer;padding:0;text-align:left}
 canvas.bcCube{max-width:360px;margin:0 auto 6px;border-radius:16px}
-.bcMode{margin-bottom:10px}
-.bcCote.bcMode button[aria-selected="true"]{background:rgb(var(--boutonRgb));color:var(--texte)}
 .bcLimites{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;padding:12px;border:1px dashed var(--ligne);border-radius:16px}
 .bcLimites label{display:block;min-width:0;position:relative}
 .bcLimites label span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--doux);margin-bottom:3px}
@@ -2874,12 +2872,8 @@ details[open] > summary::before{transform:rotate(90deg)}
              d humeur que la personne a coche), dans un montant par trade et un budget total, jusqu a une heure d arret ; CHAQUE trade
              reste confirme dans le wallet. ⛔ Rien ne signe a la place de la personne : « full control » sans confirmation demande une
              permission de depense cote wallet (un contrat) — pas construit. Les deux declencheurs sont DECOCHES par defaut. -->
-        <div class="bcCote bcMode" role="tablist" aria-label="Who starts a trade">
-          <button type="button" role="tab" data-mode="semi" aria-selected="true">Manual</button>
-          <!-- 2026-10-04 (Phil) : « change le nom AiFi par SI — S.I pour super intelligence ». Le LIBELLE change ; ce que le mode fait
-               ne change pas, et la phrase sous le bouton continue de le dire tel qu il est (le cerveau propose, la personne confirme). -->
-          <button type="button" role="tab" data-mode="full" aria-selected="false">S.I</button>
-        </div>
+        <!-- 2026-11-27 (Phil: "retire le S.I, on l a deja remplace par d autres trucs"): no Manual | S.I toggle any more; the person trades,
+             the wallet signs. #bcLimites below stays hidden for good: only its two defaults (pay with, per trade) feed the Chat "Trade for me". -->
         <div class="bcLimites" id="bcLimites" hidden>
           <label class="bcCoche"><input type="checkbox" id="bcAiAchat"><span>Buy when it gets excited</span></label>
           <label class="bcCoche"><input type="checkbox" id="bcAiVente"><span>Sell a quarter when it gets worried</span></label>
@@ -4011,7 +4005,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261127-game702" hidden>Build <code>20261127-game702</code> · UX batch 2: a short burst when a block comes alive (after the confirmed receipt, none under reduced motion), Game tiles wrap their text on two lines, the Spin button says "Confirm in your wallet" while the wallet is open. Predictions page: follows the four colour themes, disabled buttons stay readable, the retired browser-key setup is removed (the old-key rescue stays). UX batch 1: the game page is now Predictions with one 24/7 agent (Auto-bet removed), a step rail with auto-advance for the agent setup, a motion layer (skeletons, glow, reduced-motion aware), the tour opens on first visit of a tab only and never over the Map, and the phone bar holds five tabs plus More. Prediction: no market is opened or bet by the server on a US market holiday the game cannot price, and the page turns betting off on such a market and says it is refunded. The server can now switch to a new prediction game from env (default off) and keep the old one settle / claim-only.</p>
+      <p class="note" data-build="20261127-game703" hidden>Build <code>20261127-game703</code> · Panel Trade view: the Manual | S.I switch is gone — you trade, your wallet signs (S.I is retired; a run saved in a browser is dropped). UX batch 2: a short burst when a block comes alive (after the confirmed receipt, none under reduced motion), Game tiles wrap their text on two lines, the Spin button says "Confirm in your wallet" while the wallet is open. Predictions page: follows the four colour themes, disabled buttons stay readable, the retired browser-key setup is removed (the old-key rescue stays). UX batch 1: the game page is now Predictions with one 24/7 agent (Auto-bet removed), a step rail with auto-advance for the agent setup, a motion layer (skeletons, glow, reduced-motion aware), the tour opens on first visit of a tab only and never over the Map, and the phone bar holds five tabs plus More. Prediction: no market is opened or bet by the server on a US market holiday the game cannot price, and the page turns betting off on such a market and says it is refunded. The server can now switch to a new prediction game from env (default off) and keep the old one settle / claim-only.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -30070,7 +30064,7 @@ const ETAPES = [
   { t: 'Game — roll, spin, skins, Game of Life', ic: 3,
     d: 'Roll: the next Base block draws a face, matching traits win. Slots: three blocks draw three faces. Skins: dress a block, resell it or auction it. The Game of Life Block opens its own page. ' + HV.PHRASE_JEUX },
   { t: 'Brain — what a block feels', ic: 9,
-    d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders. Open its control panel to talk to it and trade; switch S.I on and it proposes trades inside your limits — it never signs: you do.' },
+    d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders. Open its control panel to talk to it and trade; ask it to trade and it prepares the order — it never signs: you do.' },
   { t: 'Wallet — the holders vault, cash in, the bank', ic: 2,
     d: 'Holders: lock TBLOCK, see your play this week and claim from the holders vault when a week closes. Cash in: fund your wallet with a card through Coinbase. Bank: lend or borrow on Morpho. Every action opens your own wallet: you check it, you sign. Autonomous: the trading agents you started in this browser; each trades from its own wallet, within your limits.' },
   { t: 'Feed — what just happened', ic: 4,
@@ -33050,7 +33044,7 @@ function bcPeindreActions(a, sym) {
      *   refus : on le dit, sans bouton. Mort : rien a trader. */
     if (ph === 'NON_LU' || ph === 'MORT') { bcMessage(nom + ' · ' + humeurEtRessenti(ph, adrBrainEq(a, brainAdr) ? brainHisto : null), 'agent', c.texte + (ph === 'NON_LU' ? ' Ask me again in a moment.' : '')); return; }
     const m = bcMessage(nom + ' · ' + humeurEtRessenti(ph, adrBrainEq(a, brainAdr) ? brainHisto : null), 'agent', 'My mood does not call for a trade right now (' + humeurAffichee(ph) + '). If you still want one, pick the side — I prepare it, your wallet signs.');
-    bcBoutons(m, [['Buy (S.I amount)', () => bcTraderSurDemande(a, sym, 'buy')], ['Sell 25 %', () => bcTraderSurDemande(a, sym, 'sell_quarter'), true]]);
+    bcBoutons(m, [['Buy ' + ((($('#bcLimTrade') || {}).value || '').trim() || '0.002') + ' ' + ((($('#bcLimTradeU') || {}).textContent || '').trim() || 'ETH'), () => bcTraderSurDemande(a, sym, 'buy')], ['Sell 25 %', () => bcTraderSurDemande(a, sym, 'sell_quarter'), true]]);
   });
   /* 👥 et non 🫂 : 🫂 (Unicode 13) n existe pas dans la police emoji de Windows 10 — capture de Phil, un carre vide */
   parler('Its circle 👥', () => bcCercle(a, sym));
@@ -33093,7 +33087,7 @@ async function bcTraderSurDemande(a, sym, sens) {
     let devise = BC_AIFI_ETH();
     if (choisie !== 'ETH') {
       const r = bcResoudre(choisie);
-      if (!r.ok) return dire(r.pourquoi || 'Pick what to pay with, in the S.I settings of the Trade view.');
+      if (!r.ok) return dire(r.pourquoi || 'Nothing was prepared — use Buy in the Trade view.');
       let dec = null;
       try { dec = await bcAvecDelai(bcDecimales(r.adr), 6000); } catch (_) { dec = null; }
       if (!Number.isInteger(dec)) return dire('The decimals of ' + r.sym + ' could not be read — nothing was prepared. Try again.');
@@ -33101,7 +33095,7 @@ async function bcTraderSurDemande(a, sym, sens) {
     }
     const v = String(($('#bcLimTrade') && $('#bcLimTrade').value) || '').trim();
     const m = /^\d+([.,]\d+)?$/.test(v) ? enUnitesBrutes(v.replace(',', '.'), devise.dec) : null;
-    if (m === null || !(m > 0n)) return dire('Set an amount “Per trade” in the S.I settings (Trade view) — nothing was prepared.');
+    if (m === null || !(m > 0n)) return dire('Nothing was prepared — set the amount under Buy in the Trade view.');
     return void bcProposerSwap('Its brain · on your request', 'agent', { de: { ok: true, adr: devise.adr, sym: devise.sym }, vers: jeton, montant: m.toString() }, null);
   }
   if (sens === 'sell_quarter') {
@@ -33983,9 +33977,7 @@ function bcAifiPeindre() {
   const s = bc.aifi, b = $('#bcArmer'), e = $('#bcAiEtat');
   for (const id of ['#bcAiAchat', '#bcAiVente', '#bcAiSkins', '#bcAiDevise', '#bcLimTrade', '#bcLimBudget', '#bcLimDuree']) $(id).disabled = !!s;
   b.textContent = s ? 'Stop S.I' : 'Start S.I';
-  const mode = document.querySelector('#bcPanneau [data-mode="full"]'); if (mode) mode.textContent = s ? 'S.I · on' : 'S.I';
-  /* audit 2026-11-19: S.I restored from this browser on load ran while "Manual" was selected and its Stop button hidden in #bcLimites */
-  if (s && mode) { for (const x of document.querySelectorAll('#bcPanneau [data-mode]')) x.setAttribute('aria-selected', String(x === mode)); $('#bcLimites').hidden = false; }
+  /* 2026-11-27: S.I retired — no mode toggle to repaint, and #bcLimites is never shown again */
   if (!s) { if (!e.classList.contains('wKo')) e.textContent = SI_AUTORISATION_ACTIVE ? 'One signature sets a capped, expiring allowance (enforced on chain); its brain then trades spot within it. Revoke any time.' : 'Its brain proposes; you confirm each trade in your wallet. Each trade pays the usual trade fee.'; return; }
   const h = Math.max(0, (Number(s.jusqua) - Date.now()) / 3600000);
   e.className = 'note';
@@ -38357,13 +38349,7 @@ function poserMesSkins() {
 }
 setInterval(() => { void lireMesSkins().then(poserMesSkins); }, 15000);
 /* qui LANCE un trade : Manual (la personne ecrit ou touche) ou AiFi (le cerveau propose dans ses limites). Le wallet confirme toujours. */
-for (const b of document.querySelectorAll('#bcPanneau [data-mode]')) b.addEventListener('click', () => {
-  const full = b.getAttribute('data-mode') === 'full';
-  if (!full && bc.aifi) bcAifiArreter('S.I stopped: back to Manual.'); /* Manual means the person trades: S.I does not keep running behind it */
-  for (const x of document.querySelectorAll('#bcPanneau [data-mode]')) x.setAttribute('aria-selected', String(x === b));
-  $('#bcLimites').hidden = !full;
-});
-$('#bcArmer').addEventListener('click', () => { if (bc.aifi) bcAifiArreter('S.I stopped.'); else void bcAifiDemarrer(); });
+/* 2026-11-27: S.I retired — no toggle and no Start button are wired any more, so bcAifiDemarrer is never called and nothing starts */
 /* changer la devise de paiement du mode S.I : les unites affichees suivent, et les montants proposes aussi (aucun pour une action) */
 $('#bcAiDevise').addEventListener('change', () => {
   const sym = bcAifiUnites(), sug = BC_AIFI_SUGGERES[sym] || ['', ''];
@@ -38376,7 +38362,7 @@ $('#bcAiDevise').addEventListener('change', () => {
  *   doublon ». La carte N EST PAS reecrite : c est le MEME element (memes champs, memes gestionnaires) deplace dans la vue Brain du
  *   panneau, replie par defaut. L onglet Brain ne la montre plus. */
 { const carte = $('#bBotLoopCarte'), niche = $('#bcBotLoop'); if (carte && niche) niche.append(carte); }
-bcAifiCharger();
+try { localStorage.removeItem(BC_CLE_AIFI); } catch (_) { /* 2026-11-27: S.I retired: a run saved in this browser is dropped, never resumed (bc.aifi stays null) */ }
 bcAifiPeindre();
 $('#bcPartager').addEventListener('click', bcPartagerBlock); /* 2026-11-19: Share */
 $('#bcLier').addEventListener('click', async () => { await bcOuvrirSession(null); $('#bcDialogue').showModal(); });

@@ -274,8 +274,9 @@ ok(/const fMarche = rs\.fraisParHook === true && rs\.fraisMarcheBps !== undefine
 ok(/if \(fApp !== null && Number\.isFinite\(fApp\) && fApp > 0\) bcEtape\(m, 'App fee: '/.test(bcSrc) && /else if \(fApp === 0 && fMarche === null\) bcEtape\(m, 'No app fee on this route\.'\);/.test(bcSrc),
   'C2 … le frais de l app n est dit que s il existe ; un champ absent n est jamais affiche comme zero');
 /* le switch */
-ok(/data-mode="semi" aria-selected="true">Manual</.test(html) && /data-mode="full" aria-selected="false">S\.I</.test(html) && !/Max per day|Semi-auto|Full AiFi</.test(html.slice(html.indexOf('id="bc-trade"'), html.indexOf('id="bc-brain"'))),
-  'C2 Trade : le switch Manual / AiFi (Manual par defaut) ; « Max per day » est parti (un budget total et une heure d arret)');
+/* 2026-11-27 (Phil: "retire le S.I") : the Manual | S.I switch is GONE - Manual is the only mode, no toggle in the Trade view */
+ok(!/data-mode="(semi|full)"/.test(html) && !/class="bcCote bcMode"/.test(html) && /<div class="bcLimites" id="bcLimites" hidden>/.test(html) && !/Max per day|Semi-auto|Full AiFi/.test(html.slice(html.indexOf('id="bc-trade"'), html.indexOf('id="bc-brain"'))),
+  'C2 Trade : no Manual / S.I switch any more (Manual only) ; the old limits block stays hidden ; « Max per day » is gone');
 ok(/<input type="checkbox" id="bcAiAchat"><span>/.test(html) && /<input type="checkbox" id="bcAiVente"><span>/.test(html), 'C2 AiFi : les deux declencheurs sont DECOCHES par defaut — c est la personne qui choisit quand son cerveau propose');
 /* AiFi, EXECUTE : la fonction est extraite du source et rejouee avec de faux voisins */
 /* 2026-10-04 : l extrait part de `bcAifiSuivi` — les deux gardes anti-doublon (une proposition ouverte par sens, un avis non repete)
@@ -340,8 +341,10 @@ const aifiSrc = bcSrc.slice(bcSrc.indexOf("const BC_CLE_AIFI = 'tblock.panel.aif
 ok(aifiSrc.length > 1500 && !/bcSigner|envoyerDepuisWallet|window\.ethereum|eth_send/.test(aifiSrc) && /void bcProposerSwap\('Its brain · S\.I', 'agent',/.test(aifiSrc),
   'C2 AiFi ne signe RIEN et n appelle jamais le wallet : il ouvre la carte d echange (porte du cerveau, plan, puis la personne)');
 /* 2026-10-11 : une troisieme regle, « Suggest skins » (Phil : le mode suggestion du S.I) - aucune des trois cochee = refus */
-ok(/\$\('#bcArmer'\)\.addEventListener\('click', \(\) => \{ if \(bc\.aifi\) bcAifiArreter\('S\.I stopped\.'\); else void bcAifiDemarrer\(\); \}\);/.test(html) && /if \(!achat && !vente && !skins\) return dire\(/.test(aifiSrc) && /heures < 1 \|\| heures > 168/.test(aifiSrc),
-  'C2 AiFi : demarre et s arrete d un bouton ; refuse de demarrer sans regle cochee ou avec une duree hors de 1 a 168 h');
+/* 2026-11-27: S.I retired - nothing can start it (no Start listener, no toggle), and a run saved in this browser is dropped, never resumed */
+ok(!/\$\('#bcArmer'\)\.addEventListener/.test(html) && (html.match(/bcAifiDemarrer\(/g) || []).length === 1 && !/\nbcAifiCharger\(\);/.test(html)
+  && /try \{ localStorage\.removeItem\(BC_CLE_AIFI\); \} catch \(_\)/.test(html) && /if \(!achat && !vente && !skins\) return dire\(/.test(aifiSrc),
+  'C2 S.I retired : bcAifiDemarrer is defined but never called, the saved S.I state is removed on load instead of restored');
 ok(!/eth_sign|personal_sign|privateKey|signTypedData/.test(bcSrc), 'C2 temoin : le code du panneau ne contient aucune signature hors du wallet de la personne (envoyerDepuisWallet)');
 /* le solde avant le plan */
 ok(/if \(soldeDe !== null && soldeDe < BigInt\(montant\)\) \{/.test(bcSrc) && bcSrc.indexOf('soldeDe < BigInt(montant)') < bcSrc.indexOf("fetch('/api/rails/plan?de='"),
