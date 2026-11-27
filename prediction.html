@@ -87,6 +87,21 @@ button.bar:disabled{opacity:1;cursor:default}
 /* 2026-11-24 (Phil: "too much info, small tiles to read it all on one page"): markets as compact tiles, the hand bet folded */
 /* 2026-11-24 (Phil: "by stock, then hour / day, YES and NO — simpler than a big table"): one block per stock, its markets side by side */
 #open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr));gap:var(--s3)}
+/* 2026-11-27 (Phil t1053u: "un tableau propre, une ligne par stock"): rows, the next open bet only; a tap opens the stock's markets and the bet form */
+#open.otab{display:block}
+.otHead,details.stock>summary{display:grid;grid-template-columns:minmax(56px,.8fr) minmax(64px,.9fr) minmax(110px,1.5fr) minmax(64px,.8fr) minmax(110px,1.3fr) minmax(90px,1.2fr);gap:var(--s2);align-items:center}
+.otHead{padding:0 var(--s3) 6px;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--dim)}
+details.stock{padding:0;margin:0 0 6px}
+details.stock>summary{list-style:none;cursor:pointer;padding:10px var(--s3);min-height:44px;font-size:13px;font-variant-numeric:tabular-nums;border-radius:var(--r)}
+details.stock>summary::-webkit-details-marker{display:none}
+details.stock>summary:hover{background:rgb(var(--accentRgb) / .06)}
+details.stock>summary b{color:var(--fg);font-size:14px}
+details.stock>summary .up{color:#4ade80}details.stock>summary .dn{color:#f87171}
+details.stock>summary .dim{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.stock>summary .chev{display:none}
+details.stock[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r) var(--r) 0 0}
+details.stock>.srows{padding:var(--s2) var(--s3) var(--s3)}
+@media (max-width:640px){.otHead{display:none}details.stock>summary{grid-template-columns:1fr 1fr 1fr;row-gap:4px}details.stock>summary>span:nth-child(3){grid-column:span 2}}
 .stock{border:1px solid var(--line);border-radius:var(--r);padding:var(--s2) var(--s3) var(--s3);background:var(--card);min-width:0}
 .stock>h3{margin:0 0 var(--s2);color:var(--fg);font-size:1rem;text-transform:none;letter-spacing:0;display:flex;justify-content:space-between;gap:var(--s2)}
 .stock>h3 small{color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums}
@@ -296,6 +311,7 @@ if (!ADDR) {
 
   /* ---- one market card ---- */
   const CARDS = new Map(); /* id -> { row, side, paint() } */
+  const OPEN_STOCKS = new Set(); /* rows the person opened stay open across refreshes */
   function marketCard(row) {
     const d = el('div', null, 'm'), c = { row, side: null }; /* 2026-11-24 (Phil: "not clean"): no side pre-picked; a tap on YES or NO opens the bet */
     d.append(el('div', row.kind, 'tag')); /* the stock is the block's title */
@@ -367,8 +383,19 @@ if (!ADDR) {
     const groups = new Map(); for (const m of r.open) { if (!groups.has(m.sym)) groups.set(m.sym, []); groups.get(m.sym).push(m); }
     const blocks = [];
     for (const [sym, list] of [...groups].sort((x, y) => x[0].localeCompare(y[0]))) {
-      const g = el('div', null, 'stock'), h = el('h3', sym), p = PRICE.get(list[0].stock);
-      h.append(el('small', p ? 'now $' + p.toFixed(2) : 'price not read')); g.append(h);
+      /* 2026-11-27 (Phil t1053u): ONE row per stock: its price and only the NEXT open bet; the tap opens the tiles below (same cards, same bet form) */
+      const g = el('details', null, 'stock'), sm = el('summary'), p = PRICE.get(list[0].stock), nowS = nowChain();
+      g.open = OPEN_STOCKS.has(sym); g.ontoggle = () => { if (g.open) OPEN_STOCKS.add(sym); else OPEN_STOCKS.delete(sym); };
+      const nxt = list.filter((m) => !m.holiday && timeLine(nowS, m.obsEnd, at).betting).sort((a, b) => a.obsEnd - b.obsEnd)[0] || null;
+      const cell = (t, c) => el('span', t, c || '');
+      sm.append(el('b', sym), cell(p ? '$' + p.toFixed(2) : 'price not read', p ? '' : 'dim'));
+      if (nxt) {
+        const k = Number(BigInt(nxt.raw.strike)) / 1e8, vs = p ? (100 * (p - k)) / k : null;
+        sm.append(cell(nxt.kind + ' · line $' + nxt.strike), cell(vs === null ? '—' : (vs >= 0 ? '+' : '') + vs.toFixed(2) + ' %', vs === null ? 'dim' : vs >= 0 ? 'up' : 'dn'),
+          cell('YES ' + fmtUsdc(BigInt(nxt.raw.potYes)) + ' · NO ' + fmtUsdc(BigInt(nxt.raw.potNo))), cell(timeLine(nowS, nxt.obsEnd, at).text, 'dim'));
+      } else sm.append(cell('no bet open right now', 'dim'), cell(''), cell(''), cell(list.length + ' market' + (list.length > 1 ? 's' : ''), 'dim'));
+      sm.title = 'Tap to see all ' + list.length + ' market' + (list.length > 1 ? 's' : '') + ' of ' + sym + ' and bet by hand';
+      g.append(sm);
       const rows = el('div', null, 'srows');
       for (const m of list.sort((a, b) => a.kindIdx - b.kindIdx || a.obsEnd - b.obsEnd)) {
         let c = CARDS.get(m.id);
@@ -377,7 +404,9 @@ if (!ADDR) {
       }
       g.append(rows); blocks.push(g);
     }
-    o.replaceChildren(...blocks);
+    o.classList.add('otab');
+    const head = el('div', null, 'otHead'); for (const t of ['Stock', 'Price', 'Next bet', 'vs line', 'Pots (USDC)', 'Closes']) head.append(el('span', t));
+    o.replaceChildren(...(blocks.length ? [head] : []), ...blocks);
     if (!r.open.length) o.append(el('p', 'No open market right now.', 'note emptyNote'));
     capsTable(activeCapColumn(r.open));
     /* lot 17 (Phil t1008u): why hourly markets exist only for some stocks — the stocks with an hourly market still taking bets */
