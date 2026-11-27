@@ -64,7 +64,7 @@ class Sel extends El {
 const bcEl = (tag, o = {}, kids = []) => { const e = new El(tag); if (o.value !== undefined) e.value = o.value; if (o.text !== undefined) e.textContent = o.text; if (o.cls) e.className = o.cls; for (const k of kids) e.append(k); return e; };
 
 const TICKET_FN = ['phraseMontantRetire', 'bcAvancerTicket', 'bcSymTicket', 'bcIntentionTicket', 'bcGardeTicket', 'bcNoteMontantTicket',
-  'bcTicketDeviseChangee', 'bcPeindreTicket', 'bcChoixPaiement', 'pivotsPourPayWith'];
+  'bcTicketDeviseChangee', 'bcPeindreTicket', 'bcChoixPaiement', 'pivotsPourPayWith', 'bcBrainCalme' /* 2026-11-27: the calm brain line */];
 
 function ticketWorld(src, { block = UNIT, account = null, execOk = true } = {}) {
   const els = {};

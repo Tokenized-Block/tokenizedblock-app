@@ -831,6 +831,29 @@ body:has(#mapResultats:not([hidden])) #v-map .bMasquer{visibility:hidden} /* gam
 .bcPanier .bouton{margin-top:8px}
 .bcJauge .bcMarcheBas{display:flex;justify-content:space-between;gap:8px}
 .bcTicket .bouton{margin-top:10px}
+/* 2026-11-27: the Trade view's mini market (Hyperliquid-style) — theme tokens, green/red only for direction */
+.bcDex{border:1px solid var(--ligne);border-radius:18px;padding:10px 12px 8px;margin-bottom:10px;background:var(--creux)}
+.bcDexHead{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bcDexHead span{display:block;font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--doux)}
+.bcDexHead b{display:block;font-size:15px;font-weight:800;color:var(--texte);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcDexHead b.up{color:#4ade80}.bcDexHead b.down{color:#f87171}
+.bcDexChart{position:relative;margin-top:8px;height:150px;border-radius:12px;background:rgb(var(--fondRgb) / .55);overflow:hidden}
+.bcDexChart canvas{display:block;width:100%;height:100%}
+.bcDexVide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 18px;margin:0;font-size:12.5px;line-height:1.45;color:var(--doux)}
+.bcDexVide[hidden]{display:none}
+.bcDexSrc{margin:6px 0 0;font-size:11px;color:var(--doux)}
+#bcTicket .bcCote button[aria-selected="true"][data-cote="buy"]{background:rgb(34 197 94 / .88);color:#03170b}
+#bcTicket .bcCote button[aria-selected="true"][data-cote="sell"]{background:rgb(239 68 68 / .88);color:#fff}
+#bcTicket[data-cote="buy"] #bcTicketGo{background:linear-gradient(180deg,#4ade80,#22c55e);color:#03170b}
+#bcTicket[data-cote="sell"] #bcTicketGo{background:linear-gradient(180deg,#f87171,#ef4444);color:#fff}
+.bcDexEst{margin:8px 0 0;font-size:12.5px;line-height:1.45;color:var(--texte)}
+.bcDexEst b{font-weight:700}.bcDexEst i{display:block;font-style:normal;color:var(--doux);font-size:11.5px}
+#bcTicketBrain.bcCalme{color:var(--doux)}
+.bcSuivi{margin-top:8px;padding:9px 11px;border-radius:12px;border:1px solid var(--ligne);background:rgb(var(--fondRgb) / .5);font-size:12.5px;line-height:1.45}
+.bcSuivi p{margin:0}.bcSuivi p.oui{color:#4ade80}.bcSuivi p.non{color:#fca5a5}
+.bcSuivi .bcBoutons{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.bcSuivi .bcBoutons .bouton{margin-top:0;padding:7px 11px;font-size:12.5px}
+.bcSuivi.bcFini{border-color:rgb(74 222 128 / .55);box-shadow:0 0 0 3px rgb(74 222 128 / .14)}
 .bcTicket .bcPre{margin:8px 0 0}
 /* ⛔ 2026-10-09 (capture de Phil) : « TokenizedBlo / ck » — `overflow-wrap:anywhere` coupait un mot au milieu dans une tuile de 120 px.
  *   Tuiles de 130 px au moins, valeur sur UNE ligne, ellipse si elle deborde ; la valeur entiere est dans le `title` de la tuile. */
@@ -2890,6 +2913,19 @@ details[open] > summary::before{transform:rotate(90deg)}
           <button type="button" class="bouton" id="bcArmer">Start S.I</button>
           <p class="note" id="bcAiEtat" style="margin:6px 0 0">Its brain proposes; you confirm each trade in your wallet.</p>
         </div>
+        <!-- 2026-11-27 (Phil: "un petit dex comme sur hyperliquid, avec la chart, bouton buy and sell"): a compact market above the trade form.
+             READ-ONLY: nothing here quotes, builds or sends a trade. Price, 24 h and liquidity = the Market index row the panel header shows;
+             the chart = the pool's real candles from GeckoTerminal's free public API (the provider pnl-swaps.js already reads), or an
+             honest empty state — never drawn data. -->
+        <section class="bcDex" id="bcDex" aria-label="Market of the block shown">
+          <div class="bcDexHead">
+            <div><span>Price</span><b id="bcDexPrix">—</b></div>
+            <div><span>24 h</span><b id="bcDexVar">—</b></div>
+            <div><span>Liquidity</span><b id="bcDexLiq">—</b></div>
+          </div>
+          <div class="bcDexChart"><canvas id="bcDexToile" width="640" height="300" aria-label="Price chart of the block shown"></canvas><p class="bcDexVide" id="bcDexVide">Reading the chart…</p></div>
+          <p class="bcDexSrc" id="bcDexSrc"></p>
+        </section>
         <form onsubmit="return false" class="bcTicket" id="bcTicket" autocomplete="off">
           <div class="bcCote" role="tablist" aria-label="Buy or sell the block shown">
             <button type="button" role="tab" data-cote="buy" aria-selected="true">Buy</button>
@@ -2902,10 +2938,13 @@ details[open] > summary::before{transform:rotate(90deg)}
             </span>
           </label>
           <div class="bcPre" id="bcRapides"></div>
+          <p class="bcDexEst" id="bcTicketEst" hidden></p>
           <p class="note" id="bcTicketBrain" style="margin:8px 0 0"></p>
           <p class="note" id="bcTicketRef" style="margin:6px 0 0" hidden></p>
           <button type="submit" class="bouton" id="bcTicketGo">Review the buy</button>
           <p class="note" id="bcTicketNote" style="margin:6px 0 0"></p>
+          <!-- 2026-11-27: the swap's progress, mirrored from its Chat card, so the person stays on Trade (read-only copy; its buttons click the card's own) -->
+          <div class="bcSuivi" id="bcTicketSuivi" hidden></div>
           <!-- 2026-10-26 (game57) : sans wallet, Review ne quitte plus le ticket — la connexion se propose ICI, sous le montant qui reste -->
           <button type="button" class="bouton sec" id="bcTicketConnect" hidden>Connect wallet</button>
         </form>
@@ -31474,6 +31513,9 @@ function bcBoutons(m, liste) {
  *   sees each one in the server whitelist. */
 const VUES_COMPTEES = { chat: 'vue_chat', market: 'vue_market', trade: 'vue_trade', brain: 'vue_brain', bank: 'vue_bank' };
 function bcVue(nom) {
+  /* 2026-11-27 (Phil: "que le user ait pas beaucoup d effort a faire"): a swap sent from the Trade form keeps the person on Trade; its card
+   *   still fills in Chat, and its progress is mirrored under the form (bcSuiviPeindre). A tab click clears this first (capture listener). */
+  if (nom === 'chat' && bcSuiviRetient()) { bcSuiviPeindre(); return; }
   if (VUES_COMPTEES[nom]) etape(VUES_COMPTEES[nom], true);
   for (const b of document.querySelectorAll('#bcPanneau [data-bc]')) b.setAttribute('aria-selected', String(b.getAttribute('data-bc') === nom));
   for (const v of document.querySelectorAll('#bcPanneau .bcVue')) v.classList.toggle('on', v.id === 'bc-' + nom);
@@ -32690,6 +32732,169 @@ function bcTicketDeviseChangee() {
   bcNoteMontantTicket(phraseMontantRetire(avant.sym, apres.sym));
   return 'RETIRE';
 }
+/* ══ THE TRADE VIEW'S MINI MARKET (2026-11-27, Phil: "un petit dex comme sur hyperliquid") ══════════════════════════════════════
+ * ⛔ READ-ONLY. Nothing below quotes, builds, signs or sends a trade: the form underneath still writes the same command as before and the
+ *   server still builds every byte (bcProposerSwap -> /api/rails/plan -> bcSigner). This only shows: the Market index row (price, 24 h,
+ *   liquidity — the panel header's numbers), real candles from GeckoTerminal's free public API (pnl-swaps.js reads the same provider),
+ *   an estimate labelled "at the last price", and the swap's progress copied from its Chat card. No data = an honest empty state. */
+const bcDex = { a: null, sym: null, mk: null, graph: new Map(), dessine: '', ethLu: false };
+function bcDexUsd(v) { const n = Number(v); if (!(n > 0) || !Number.isFinite(n)) return '—'; return n >= 1 ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '$' + n.toPrecision(3); }
+function bcDexQte(v) { const n = Number(v); if (!(n > 0) || !Number.isFinite(n)) return null; return n >= 1000 ? n.toLocaleString('en-US', { maximumFractionDigits: 0 }) : n >= 1 ? n.toLocaleString('en-US', { maximumFractionDigits: 4 }) : n.toPrecision(3); }
+function bcPeindreDex(a, sym, mk) {
+  bcDex.a = a ? String(a).toLowerCase() : null; bcDex.sym = sym || null; bcDex.mk = mk || null;
+  const prix = mk && Number(mk.prixUsd) > 0 ? Number(mk.prixUsd) : null;
+  const p = $('#bcDexPrix'); if (!p) return;
+  p.textContent = prix ? bcDexUsd(prix) : '—';
+  const v = mk ? Number(mk.change24h) : NaN, lu = !!mk && mk.change24h !== null && mk.change24h !== undefined && Number.isFinite(v) && Math.abs(v) <= 1e5;
+  const vb = $('#bcDexVar'); vb.textContent = lu ? (v > 0 ? '+' : '') + v.toFixed(Math.abs(v) >= 100 ? 0 : 2) + ' %' : '—'; vb.className = lu ? (v > 0 ? 'up' : v < 0 ? 'down' : '') : '';
+  $('#bcDexLiq').textContent = mk && Number(mk.liquiditeUsd) > 0 ? usdCourt(mk.liquiditeUsd) : '—';
+  bcDexEstimer();
+  if (bcDex.a && $('#bcPop').open && $('#bc-trade').classList.contains('on')) void bcDexGraph(bcDex.a);
+}
+/* the estimate under the amount: amount x last USD price; ETH/USD read on chain (prix-eth.js), USDC = $1. No price read = no estimate. */
+function bcDexEstimer() {
+  const z = $('#bcTicketEst'); if (!z) return;
+  const mk = bcDex.mk, prix = mk && Number(mk.prixUsd) > 0 ? Number(mk.prixUsd) : null;
+  const n = Number(String(($('#bcMontant') || {}).value || '').trim().replace(',', '.'));
+  const s = $('#bcDevise'), dsym = s && s.value ? bcSymTicket(s) : '';
+  if ((dsym === 'ETH' || dsym === 'WETH') && ethUsd === null && !bcDex.ethLu) { bcDex.ethLu = true; void lirePrixEth().then(() => bcDexEstimer()).catch(() => {}); }
+  const usdDe = (x) => (x === 'USDC' ? 1 : (x === 'ETH' || x === 'WETH') && typeof ethUsd === 'number' && ethUsd > 0 ? ethUsd : null);
+  const u = dsym ? usdDe(dsym) : null;
+  let est = '';
+  if (n > 0 && prix && u) {
+    if (bc.cote === 'buy') { const q = bcDexQte(n * u / prix); if (q) est = 'You get ≈ ' + q + ' ' + (bcDex.sym || 'of this block') + ' at the last price'; }
+    else { const q = bcDexQte(n * prix / u); if (q) est = 'You get ≈ ' + q + ' ' + dsym + (dsym === 'USDC' ? '' : ' (' + bcDexUsd(n * prix) + ')') + ' at the last price'; }
+  }
+  z.textContent = '';
+  if (est) z.append(bcEl('b', { text: est }));
+  z.append(bcEl('i', { text: 'Fees are inside the swap (app fee + this market’s fee). The exact minimum you receive is in the plan, and your wallet asks before anything is sent.' }));
+  z.hidden = false;
+}
+async function bcDexGraph(k) {
+  const g = bcDex.graph.get(k);
+  if (g && (g.enCours || Date.now() - g.t < 300000)) { bcDexDessiner(k); return; }
+  const e = { t: Date.now(), enCours: true, bougies: null, pas: '', erreur: false };
+  bcDex.graph.set(k, e); bcDexDessiner(k);
+  const base = 'https://api.geckoterminal.com/api/v2/networks/base/', opt = { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000) };
+  try {
+    const rp = await fetch(base + 'tokens/' + k + '/pools?page=1', opt);
+    if (rp.status === 404) e.bougies = [];
+    else {
+      if (!rp.ok) throw new Error('pools ' + rp.status);
+      const jp = await rp.json(), d0 = jp && Array.isArray(jp.data) ? jp.data[0] : null;
+      const pool = d0 && d0.attributes && /^0x[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$/.test(String(d0.attributes.address)) ? String(d0.attributes.address) : null;
+      if (!pool) e.bougies = [];
+      else {
+        let liste = [];
+        for (const [pas, q] of [['1 h', 'hour?aggregate=1&limit=48'], ['15 min', 'minute?aggregate=15&limit=96']]) {
+          const r = await fetch(base + 'pools/' + pool + '/ohlcv/' + q + '&currency=usd&token=' + k, { headers: opt.headers, signal: AbortSignal.timeout(9000) });
+          if (!r.ok) throw new Error('ohlcv ' + r.status);
+          const j = await r.json(), l = (j && j.data && j.data.attributes && j.data.attributes.ohlcv_list) || [];
+          liste = l.map((x) => (Array.isArray(x) ? x.slice(0, 5).map(Number) : [])).filter((x) => x.length === 5 && x.every((y) => Number.isFinite(y)) && x[2] > 0 && x[3] > 0).sort((x, y) => x[0] - y[0]);
+          e.pas = pas;
+          if (liste.length >= 8) break;
+        }
+        e.bougies = liste;
+      }
+    }
+  } catch (_) { e.erreur = true; e.t = Date.now() - 240000; /* retried after a minute */ }
+  e.enCours = false; if (!e.erreur) e.t = Date.now();
+  if (bcDex.a === k) bcDexDessiner(k);
+}
+function bcDexDessiner(k) {
+  const e = bcDex.graph.get(k), c = $('#bcDexToile'), vide = $('#bcDexVide'), src = $('#bcDexSrc');
+  if (!c || !e) return;
+  const r = c.getBoundingClientRect(); if (!(r.width > 0)) return; /* hidden: drawn when the view shows */
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+  const cle = k + '|' + e.t + '|' + e.enCours + '|' + W + 'x' + H + '|' + (document.documentElement.getAttribute('data-teinte') || '');
+  if (bcDex.dessine === cle) return;
+  bcDex.dessine = cle;
+  if (c.width !== W) c.width = W; if (c.height !== H) c.height = H;
+  const x = c.getContext('2d'); x.clearRect(0, 0, W, H);
+  const b = e.bougies;
+  const dire = (t) => { vide.hidden = false; vide.textContent = t; };
+  if (e.enCours && !b) { dire('Reading the chart…'); src.textContent = ''; return; }
+  if (e.erreur) { dire('The chart could not be read right now. The price above comes from the Market index.'); src.textContent = ''; return; }
+  if (!b || b.length < 2) { dire(b && b.length === 1 ? 'Only one trading window so far — the chart fills in as it trades.' : 'No price history yet — the chart appears after its first trades.'); src.textContent = ''; return; }
+  vide.hidden = true;
+  const cs = getComputedStyle(c), doux = cs.getPropertyValue('--doux').trim() || '#94a3b8', ligne = cs.getPropertyValue('--ligne').trim() || 'rgba(148,163,184,.25)';
+  let lo = Math.min(...b.map((q) => q[3])), hi = Math.max(...b.map((q) => q[2]));
+  if (!(hi > lo)) { hi = hi * 1.01; lo = lo * 0.99; }
+  const padH = 10 * dpr, padD = 54 * dpr, hh = H - 2 * padH, ww = W - padD - 6 * dpr;
+  const y = (v) => padH + (hi - v) / (hi - lo) * hh;
+  const t0 = b[0][0], t1 = b[b.length - 1][0], pasS = e.pas === '1 h' ? 3600 : 900, n = Math.max(b.length, Math.round((t1 - t0) / pasS) + 1);
+  const cw = ww / n, xp = (t) => 6 * dpr + ((t - t0) / pasS) * cw + cw / 2;
+  x.strokeStyle = ligne; x.lineWidth = 1; x.font = (10 * dpr) + 'px system-ui, sans-serif'; x.fillStyle = doux; x.textAlign = 'left'; x.textBaseline = 'middle';
+  for (let i = 0; i <= 2; i += 1) { const v = hi - (hi - lo) * i / 2, yy = Math.round(y(v)) + 0.5; x.beginPath(); x.moveTo(0, yy); x.lineTo(W - padD, yy); x.stroke(); x.fillText(bcDexUsd(v), W - padD + 4 * dpr, Math.min(H - 6 * dpr, Math.max(6 * dpr, yy))); }
+  for (const [t, o, h, l, cl] of b) {
+    const up = cl >= o, col = up ? '#4ade80' : '#f87171', xx = xp(t);
+    x.strokeStyle = col; x.fillStyle = col; x.beginPath(); x.moveTo(xx, y(h)); x.lineTo(xx, y(l)); x.stroke();
+    const bw = Math.max(1.5 * dpr, Math.min(cw * 0.7, 14 * dpr)), y1 = y(Math.max(o, cl)), y2 = y(Math.min(o, cl));
+    x.fillRect(xx - bw / 2, y1, bw, Math.max(1 * dpr, y2 - y1));
+  }
+  const der = b[b.length - 1][4], yd = Math.round(y(der)) + 0.5;
+  x.setLineDash([4 * dpr, 4 * dpr]); x.strokeStyle = doux; x.beginPath(); x.moveTo(0, yd); x.lineTo(W - padD, yd); x.stroke(); x.setLineDash([]);
+  const heures = Math.max(1, Math.round((t1 - t0 + pasS) / 3600));
+  src.textContent = e.pas + ' candles · last ' + (heures >= 48 ? Math.round(heures / 24) + ' days' : heures + ' h') + ' · GeckoTerminal';
+}
+/* the calm brain line (2026-11-27): shown only when it matters, never red */
+function bcBrainCalme(g, aBattu, estAction, attend) {
+  if (estAction) return '';
+  if (!aBattu || attend) return 'Getting ready: reading this block’s market…';
+  if (g && g.ok) return '';
+  const r = String(bcRaison(g && g.pourquoi)).replace(/\.$/, '');
+  return 'Not open for trading yet: ' + r.charAt(0).toLowerCase() + r.slice(1) + '.';
+}
+/* the swap's progress under the form: its Chat card's latest line + its buttons (each one clicks the card's own button) */
+const bcSuivi = { carte: null, depuis: 0, fini: false, obs: null, raf: 0 };
+const BC_SUIVI_FINS = new Set(['done', 'failed', 'declined', 'refused', 'notOffered', 'noWallet']);
+function bcSuiviOp() { const m = bcSuivi.carte; if (!m) return null; for (const op of bc.ops || []) if (bcCartes.get(op.id) === m) return op; return null; }
+function bcSuiviRetient() {
+  if (!bcSuivi.depuis || Date.now() - bcSuivi.depuis > 600000) return false;
+  const tv = $('#bc-trade'); if (!tv || !tv.classList.contains('on')) return false;
+  const op = bcSuiviOp(); return !(op && BC_SUIVI_FINS.has(op.etat) && bcSuivi.fini);
+}
+function bcSuiviPeindre() {
+  const z = $('#bcTicketSuivi'), m = bcSuivi.carte; if (!z) return;
+  if (!m || !m.isConnected) { if (!bcSuivi.depuis) { z.hidden = true; z.textContent = ''; } return; }
+  const lis = m.querySelectorAll('li'), der = lis.length ? lis[lis.length - 1] : null, op = bcSuiviOp();
+  z.textContent = '';
+  z.append(bcEl('p', { cls: der && /\b(oui|non)\b/.test(der.className) ? (/\bnon\b/.test(der.className) ? 'non' : 'oui') : '', text: der ? der.textContent : 'Preparing the swap…' }));
+  const d = bcEl('div', { cls: 'bcBoutons' }), bs = m.querySelector('.bcBoutons');
+  if (bs) for (const b of bs.querySelectorAll('button')) {
+    const p = bcEl('button', { type: 'button', cls: b.className, text: b.textContent }); p.disabled = b.disabled;
+    p.addEventListener('click', () => { if (!b.disabled) b.click(); });
+    d.append(p);
+  }
+  const voir = bcEl('button', { type: 'button', cls: 'bouton sec', text: 'Details in Chat' });
+  voir.addEventListener('click', () => { bcSuivi.depuis = 0; bcVue('chat'); try { m.scrollIntoView({ block: 'center' }); } catch (_) {} });
+  d.append(voir); z.append(d); z.hidden = false;
+  const fin = op && BC_SUIVI_FINS.has(op.etat) && !(bs && bs.querySelector('button:not(:disabled)'));
+  z.classList.toggle('bcFini', !!(op && op.etat === 'done'));
+  if (fin && !bcSuivi.fini) {
+    bcSuivi.fini = true;
+    if (op.etat === 'done') {
+      /* like the Flow Rail: confirmed -> what you hold is read again and brought into view */
+      bc.positionDe = null; try { bcRepeindre(); } catch (_) {}
+      const pos = $('#bcPosition'); if (pos) setTimeout(() => { try { pos.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {} }, 250);
+    }
+  }
+}
+function bcSuiviDebut() {
+  bcSuivi.carte = null; bcSuivi.fini = false; bcSuivi.depuis = Date.now();
+  const fil = $('#bcFil'); if (!fil) return;
+  if (!bcSuivi.obs) bcSuivi.obs = new MutationObserver((muts) => {
+    for (const mu of muts) for (const n of mu.addedNodes) {
+      if (!(n instanceof HTMLElement) || !n.classList.contains('bcMsg')) continue;
+      const qui = n.querySelector('.bcQui');
+      if (!bcSuivi.carte && bcSuivi.depuis && Date.now() - bcSuivi.depuis < 20000 && qui && / · swap$/.test(qui.textContent)) bcSuivi.carte = n;
+      else if (bcSuivi.carte && n !== bcSuivi.carte) bcSuivi.depuis = 0; /* another command talks: Chat may show again */
+    }
+    if (!bcSuivi.raf) bcSuivi.raf = requestAnimationFrame(() => { bcSuivi.raf = 0; bcSuiviPeindre(); });
+  });
+  bcSuivi.obs.observe(fil, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'class'] });
+  const z = $('#bcTicketSuivi'); if (z) { z.hidden = false; z.textContent = ''; z.classList.remove('bcFini'); z.append(bcEl('p', { text: 'Reading the plan…' })); }
+}
 function bcPeindreTicket(a, sym, mk, snap) {
   const achat = bc.cote === 'buy', nomB = sym || 'this block', q = bcCotation(a);
   const s = $('#bcDevise');
@@ -32704,8 +32909,10 @@ function bcPeindreTicket(a, sym, mk, snap) {
     /* un autre block ou un autre sens : la note du ticket precedent ne vaut plus */
     const tn = $('#bcTicketNote'); tn.className = 'note'; tn.textContent = '';
     for (const b of document.querySelectorAll('#bcTicket [data-cote]')) b.setAttribute('aria-selected', String(b.getAttribute('data-cote') === bc.cote));
+    $('#bcTicket').dataset.cote = bc.cote; /* 2026-11-27: green Buy / red Sell (CSS only) */
     $('#bcTicketLib').textContent = achat ? 'You pay' : 'You sell — in ' + nomB;
-    $('#bcTicketGo').textContent = achat ? 'Review the buy of ' + nomB : 'Review the sale of ' + nomB;
+    /* 2026-11-27 (Phil: fewer steps): the button says what it does — the plan is read, then the wallet opens; nothing is sent before you sign */
+    $('#bcTicketGo').textContent = achat ? 'Buy ' + nomB : 'Sell ' + nomB;
     const eth = ETH_ADR.toLowerCase();
     /* [valeur ecrite dans la commande, libelle] — une cotation hors ETH/USDC ne s achete et ne se vend que contre elle-meme */
     let choix;
@@ -32789,7 +32996,7 @@ function bcPeindreTicket(a, sym, mk, snap) {
       for (const v of vs) puce(v + ' ' + bcSymTicket(s), v, s.value);
       if (!vs.length && s.value) r.append(bcEl('span', { cls: 'note', text: 'No quick amounts in ' + bcSymTicket(s) + ' — type the amount.' }));
     }
-    else if (so && so.block !== null && so.dec !== null && so.block > 0n) for (const p of [25n, 50n, 100n]) puce(p + ' %', bcDecimal(so.block * p / 100n, so.dec));
+    else if (so && so.block !== null && so.dec !== null && so.block > 0n) for (const p of [25n, 50n, 75n, 100n]) puce(p + ' %', bcDecimal(so.block * p / 100n, so.dec));
     else r.append(bcEl('span', { cls: 'note', text: !compte ? 'Connect your wallet to sell a share of what you hold.' : so && so.block === 0n ? 'This wallet holds none of it.' : 'Reading what you hold…' }));
   }
   snap = bcSnapDe(a, snap); /* 2026-10-10 : jamais l humeur d un autre block */
@@ -32801,7 +33008,11 @@ function bcPeindreTicket(a, sym, mk, snap) {
   /* une action Coinbase n a pas de porte (voir bcProposerSwap) : le ticket ne lui annonce donc pas un refus qui ne s appliquera pas */
   const estAction = ACTIONS_PAR_ADR.has(a);
   const t = estAction ? 'A Coinbase stock — it trades on its own market; no brain gate.' : !aBattu ? 'Brain: waking up…' : bcCerveauAttend(snap, g) ? 'Brain: waiting for the market read.' : g.ok ? 'Brain: ' + humeur + ' — accepts.' : 'Brain: ' + humeur + ' — refuses: ' + bcRaison(g.pourquoi) + '.';
-  const tb = $('#bcTicketBrain'); if (tb.textContent !== t) { tb.textContent = t; tb.className = 'note' + (g.ok || !aBattu || estAction || bcCerveauAttend(snap, g) ? '' : ' wKo'); }
+  /* 2026-11-27 (Phil: the red « Brain: calm — refuses: … » read like an error): `t` stays the brain's verdict (the tests run it); the ticket
+   *   SHOWS it in calm words, and only when it matters — nothing when it accepts, nothing for a stock (no gate). Never red. */
+  const tVue = bcBrainCalme(g, aBattu, estAction, bcCerveauAttend(snap, g));
+  const tb = $('#bcTicketBrain'); if (tb.textContent !== tVue || tb.hidden !== !tVue) { tb.textContent = tVue; tb.hidden = !tVue; tb.className = 'note' + (g.ok || !aBattu || estAction || bcCerveauAttend(snap, g) ? '' : ' bcCalme'); }
+  tb.dataset.verdict = t;
   /* ── LA REFERENCE CHAINLINK D UNE ACTION, AVANT LA REVUE (2026-10-09) ── lue par le serveur (/api/actions/reference/), relue
    *   toutes les 60 s tant que le panneau est ouvert. ⛔ ELLE N EMPECHE RIEN : au-dela de SEUIL_ECART_REFERENCE_BPS (une PROPOSITION
    *   a confirmer avec le proprietaire, reference-action.js) la ligne passe en avertissement ; le bouton reste ouvert. */
@@ -35854,6 +36065,7 @@ function bcPeindre(snap) {
   $('#bcPrix').textContent = mk && Number(mk.prixUsd) > 0 ? (Number(mk.prixUsd) >= 1 ? '$' + Number(mk.prixUsd).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '$' + Number(mk.prixUsd).toPrecision(3)) : '—';
   /* 2026-11-12 (CLOUD: « LIQUIDITY $7.6B » for ~$4 of cash) : a pool too thin to trust shows its cash, labeled */
   $('#bcLiq').textContent = texteLiquiditeMarche(mk);
+  try { bcPeindreDex(a, sym, mk); } catch (_) { /* 2026-11-27: the mini market is read-only decoration; it never stops the panel */ }
   /* tant que le cerveau n a pas battu, le raster n a rien a montrer : pas de cadre vide */
   $('#bcRaster').hidden = !(Array.isArray(brainHisto) && brainHisto.length);
   try { dessinerRasterSur($('#bcRaster'), brainHisto); } catch (_) { /* le raster du dessous reste la reference */ }
@@ -36617,12 +36829,26 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !palChampActif(e.target) && !$('#palette').open) { e.preventDefault(); palOuvrir(); }
 });
 /* ══ FIN DE LA PALETTE ══ */
+/* 2026-11-27 (mini market): listeners that only READ the form — the ticket's submit handler below is unchanged (its bytes are pinned by test-si-retired).
+ *   Registered BEFORE it, this submit listener defers by a microtask so it runs after it, once its checks have passed: a check that failed has already painted the note red (wKo). */
+$('#bcTicket').addEventListener('submit', () => queueMicrotask(() => {
+  const note = $('#bcTicketNote');
+  if (note && /\bwKo\b/.test(note.className)) return;
+  if (!compte) return;
+  bcSuiviDebut();
+}));
+$('#bcMontant').addEventListener('input', () => { try { bcDexEstimer(); } catch (_) {} });
+$('#bcRapides').addEventListener('click', () => { try { bcDexEstimer(); } catch (_) {} });
+/* a tab click is the person's choice: the "stay on Trade" hold never blocks it (capture: runs before the tab's own listener) */
+document.querySelector('#bcPanneau .bcOnglets').addEventListener('click', (e) => { if (e.target.closest('[data-bc]')) bcSuivi.depuis = 0; }, true);
+/* the chart redraws at its real width when the Trade view shows or the window resizes */
+addEventListener('resize', () => { if (bcDex.a) { bcDex.dessine = ''; bcDexDessiner(bcDex.a); } });
 /* ── le ticket de l onglet Trade ── */
 for (const b of document.querySelectorAll('#bcTicket [data-cote]')) b.addEventListener('click', () => { bc.cote = b.getAttribute('data-cote'); $('#bcMontant').value = ''; bcAvancerTicket('you switched between Buy and Sell'); bcRepeindre(); });
 /* un geste de la personne sur la devise (jamais un rebatissage : `change` ne part que d elle) : le montant ne la suit pas */
 $('#bcDevise').addEventListener('change', () => { bcTicketDeviseChangee(); bc.rapidesDe = null; bcRepeindre(); });
 /* ⛔ 2026-10-26 (QA game56: after « Review », the ticket never said what comes next): the step 2 sentence, set when the Review goes out */
-const BC_TICKET_STEP2 = 'Step 2 — check the swap in the Chat view: its plan, the fee and the minimum you receive, then sign in your wallet. Nothing is sent before you sign.';
+const BC_TICKET_STEP2 = 'Step 2 — your wallet opens next: check the amount and sign. Nothing is sent before you sign. The full plan (fee, minimum you receive) is in Chat.';
 /* every keystroke changes the intent: a card prepared for the old amount no longer opens the wallet — and the step 2 note goes away */
 $('#bcMontant').addEventListener('input', () => {
   bcAvancerTicket('the amount changed');

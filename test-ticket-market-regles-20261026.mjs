@@ -80,7 +80,7 @@ const bcEl = (tag, o = {}, kids = []) => { const e = new El(tag); if (o.value !=
 
 const RAPIDES = (/const BC_RAPIDES = (\{[^\n]*\});/.exec(APP) || [])[1] || '{}';
 const TICKET_FN = ['phraseMontantRetire', 'bcAvancerTicket', 'bcSymTicket', 'bcIntentionTicket', 'bcGardeTicket', 'bcNoteMontantTicket',
-  'bcTicketDeviseChangee', 'bcPeindreTicket', 'bcChoixPaiement', 'pivotsPourPayWith'];
+  'bcTicketDeviseChangee', 'bcPeindreTicket', 'bcChoixPaiement', 'pivotsPourPayWith', 'bcBrainCalme' /* 2026-11-27: the calm brain line */];
 
 /** un monde du ticket : le code de `src`, le faux DOM, UNIT cote en ETH, sans wallet */
 function mondeTicket(src, { compte = null } = {}) {

@@ -105,8 +105,8 @@ ok(/if \(ACTIONS_PAR_ADR\.has\(a\)\) return bcResoudre\('USDC'\);/.test(bcSrc) &
   /* 2026-10-10 (QA de Phil) : la cotation reste la PREMIERE sortie d un block ; les actions a pool v4 s y ajoutent (route prouvee sur fork,
    *   banc-bloc-vers-action-fork-20261010.mjs) — test-qa-panneau-20261010.mjs les garde. */
   'C le ticket propose d abord a la vente la devise qui aboutit (la cotation du block ; USDC pour une action)');
-ok(/else if \(so && so\.block !== null && so\.dec !== null && so\.block > 0n\) for \(const p of \[25n, 50n, 100n\]\) puce\(p \+ ' %', bcDecimal\(so\.block \* p \/ 100n, so\.dec\)\);/.test(bcSrc),
-  'C vente : les parts (25/50/100 %) ne s offrent que sur un solde LU et non nul');
+ok(/else if \(so && so\.block !== null && so\.dec !== null && so\.block > 0n\) for \(const p of \[25n, 50n, 75n, 100n\]\) puce\(p \+ ' %', bcDecimal\(so\.block \* p \/ 100n, so\.dec\)\);/.test(bcSrc),
+  'C vente : les parts (25/50/75/100 %, 75 % ajoute le 2026-11-27) ne s offrent que sur un solde LU et non nul');
 ok(/const lire = async \(adr\) => \{ try \{ return await bcSolde\(adr, moi\); \} catch \(_\) \{ return null; \} \};/.test(bcSrc) && /brut === null \|\| dec === null \? 'not read'/.test(bcSrc),
   'C un solde non lu vaut null et s affiche « not read », jamais 0');
 ok(/\.bcAvatar\{[^}]*aspect-ratio:200\/220/.test(html) && /\.bcMini\{[^}]*aspect-ratio:200\/220/.test(html) && /\.bcSkinFace\{[^}]*aspect-ratio:200\/220/.test(html),
