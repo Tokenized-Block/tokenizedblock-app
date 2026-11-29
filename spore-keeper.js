@@ -46,7 +46,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null,
-  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 500 } = {}) {
+  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000 } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
   const bornes = { ...BORNES_DEFAUT, gasMaxParTx: 8000000, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, corps: () => [] });

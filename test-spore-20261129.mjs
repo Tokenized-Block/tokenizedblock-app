@@ -49,6 +49,7 @@ t('cash in the body + an underweight vault -> feed it', d1.kind === 'feed' && d1
 const d2 = S.decideBody({ ...skew, cash: 0n }, 99);
 t('no cash, overweight vault with idle USDC -> pull from it', d2.kind === 'pull' && d2.i === 0 && d2.amount <= 3000000n, d2);
 t('a breeding left keeps its gift as a reserve (no feed below it)', S.decideBody({ ...skew, breedLeft: 1, breedMaxUsdc: 2000000n }, 99).kind !== 'feed');
+t('a STOPPED vault is never a feed target (only its owner refills it)', S.decideBody({ ...skew, vaults: [V(3000000n, 8000000n), { ...V(0n, 2000000n), status: 3 }, { ...V(0n, 2000000n), status: 3 }] }, 99).kind !== 'feed');
 t('a nervous Spore rebalances at a smaller drift than a calm one', S.DRIFT_BPS[2] < S.DRIFT_BPS[0]);
 t('no vault grew but the cash is there -> nothing (never a throw); worth nothing at all -> sleep', S.decideBody({ ...base, vaults: [], cash: 13500000n }, 99).kind === 'none' && S.decideBody({ ...base, vaults: [] }, 99).kind === 'sleep');
 

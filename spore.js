@@ -13,7 +13,7 @@ const SIGS = Object.freeze({
   /* reads */
   dna: 'dna()', commitBlock: 'commitBlock()', temperament: 'temperament()', picks: 'picks()', grownCount: 'grownCount()', vaultCount: 'vaultCount()',
   vaults: 'vaults(uint256)', principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()',
-  owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)', constitution: 'constitution()', PRICE: 'PRICE()', FEE: 'FEE()', KEEPER: 'KEEPER()',
+  owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)', constitution: 'constitution()', PRICE: 'PRICE()', FEE: 'FEE()', KEEPER: 'KEEPER()', USDC: 'USDC()', R7: 'R7()', DEV: 'DEV()',
   sporeCount: 'sporeCount()', spores: 'spores(uint256)', state: 'state()', balanceOf: 'balanceOf(address)',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
@@ -86,7 +86,8 @@ export function decideBody(body, nowBlock) {
     const share = (BigInt(x.priced ? x.valueAtTwap : x.usdcBalance || 0n) * 10000n) / total;
     const d = share - w;
     if (d > drift && BigInt(x.usdcBalance || 0n) >= MIN_MOVE && (!over || d > over.d)) over = { i, d, idle: BigInt(x.usdcBalance) };
-    if (-d > drift && (!under || -d > under.d)) under = { i, d: -d };
+    /* a STOPPED vault (status 3: loss stop) is refilled only by an owner (Spore.sol feed, review 2 #3): never a target here */
+    if (-d > drift && Number(x.status) !== 3 && (!under || -d > under.d)) under = { i, d: -d };
   });
   const cash = BigInt(body.cash || 0n);
   const reserve = Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n;
