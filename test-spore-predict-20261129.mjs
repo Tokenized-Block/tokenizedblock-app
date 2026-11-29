@@ -2,17 +2,17 @@
  *   spore-keeper.js guard + wiring). Contract side proven in D:\tmp\forge-spore (unit 13, mutants 11/12, Base fork e2e: market 175, vault V4
  *   +1,061,910 TBLOCK). NE PROUVE PAS: a full keeper round on a node (only the brain, the guard and the wiring here), the page. */
 import { readFileSync, existsSync } from 'node:fs';
-import { decidePredict, predictLeft, predictReserve, nextHourlyEnd, decideBody, spData, SP_SEL, PREDICT_WINDOW_S, voice } from './spore.js';
+import { decidePredict, predictAllowed, nextPredictAt, predictReserve, nextHourlyEnd, decideBody, spData, SP_SEL, voice } from './spore.js';
 import { verifierEnvoiSpore } from './spore-keeper.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
-const NOW = 1795981034, DAY = Math.floor(NOW / 86400), WIN = Math.floor(NOW / PREDICT_WINDOW_S);
+const NOW = 1795981034, GAP = 15 * 86400; /* budget 11 = 2 x 5.50: the contract's predictGap() is 15 days */
 const G = '0x' + '6'.repeat(40), S1 = '0x' + '1'.repeat(40), S2 = '0x' + '2'.repeat(40), S3 = '0x' + '3'.repeat(40), B = '0x' + 'b'.repeat(40);
 const assets = new Map([[S1, 0], [S2, 4]]);  /* S3 is not in the game */
 const body = (o = {}) => ({ address: B, dna: 7n, asleep: false, grownCount: 3, pickCount: 3, cash: 6_000_000n, principal: 13_500_000n, breedLeft: 0, breedMaxUsdc: 0n,
-  predict: G, predictPrice: 5_500_000n, predictBudget: 11_000_000n, predictSpent: 0n, predictWindow: WIN, lastPredictDay: DAY - 1,
+  predict: G, predictPrice: 5_500_000n, predictBudget: 11_000_000n, predictGap: GAP, lastPredictAt: NOW - GAP,
   vaults: [{ stock: S1, status: 1, usdcBalance: 0n }, { stock: S2, status: 1, usdcBalance: 7_000_000n }, { stock: S3, status: 1, usdcBalance: 0n }], weightsBps: [4000, 3000, 3000], ...o });
 
 /* (A) the brain */
@@ -24,17 +24,17 @@ const other = d0.assetId === 0 ? 4 : 0;
 t('the stock whose hourly market is already open is skipped (the game has no duplicate guard)', decidePredict(body(), { nowS: NOW, assets, open: new Set([d0.assetId + ':0:' + d0.obsEnd]) }).assetId === other);
 t('both open: none', decidePredict(body(), { nowS: NOW, assets, open: new Set(['0:0:' + d0.obsEnd, '4:0:' + d0.obsEnd]) }).kind === 'none');
 t('no budget (the default 0): none', decidePredict(body({ predictBudget: 0n }), { nowS: NOW, assets, open: new Set() }).kind === 'none');
-t('budget used in this window: none; a new window: allowed again', decidePredict(body({ predictSpent: 11_000_000n }), { nowS: NOW, assets, open: new Set() }).kind === 'none'
-  && decidePredict(body({ predictSpent: 11_000_000n, predictWindow: WIN - 1 }), { nowS: NOW, assets, open: new Set() }).kind === 'predict');
-t('already predicted today: none', decidePredict(body({ lastPredictDay: DAY }), { nowS: NOW, assets, open: new Set() }).kind === 'none');
+t('before its gap since the last one (read from the chain): none; at the gap: allowed', decidePredict(body({ lastPredictAt: NOW - GAP + 1 }), { nowS: NOW, assets, open: new Set() }).kind === 'none'
+  && decidePredict(body({ lastPredictAt: NOW - GAP }), { nowS: NOW, assets, open: new Set() }).kind === 'predict' && decidePredict(body({ lastPredictAt: 0 }), { nowS: NOW, assets, open: new Set() }).kind === 'predict');
+t('gap 0 (budget below one price): none', decidePredict(body({ predictGap: 0 }), { nowS: NOW, assets, open: new Set() }).kind === 'none');
 t('asleep / not revealed / still growing / no game: none', ['asleep', 'dna', 'grow', 'game'].every((k) => decidePredict(body(k === 'asleep' ? { asleep: true } : k === 'dna' ? { dna: 0n } : k === 'grow' ? { grownCount: 2 } : { predict: '0x' + '0'.repeat(40) }), { nowS: NOW, assets, open: new Set() }).kind === 'none'));
 t('none of its stocks in the game: none', decidePredict(body({ vaults: [{ stock: S3, status: 1, usdcBalance: 0n }] }), { nowS: NOW, assets, open: new Set() }).kind === 'none');
 const dp = decidePredict(body({ cash: 2_000_000n }), { nowS: NOW, assets, open: new Set() });
 t('cash short: it first pulls the missing idle USDC (3.5) from a vault that has it, never a sale', dp.kind === 'pull' && dp.i === 1 && dp.amount === 3_500_000n);
 t('cash short and no idle USDC anywhere: none', decidePredict(body({ cash: 2_000_000n, vaults: [{ stock: S1, status: 1, usdcBalance: 0n }] }), { nowS: NOW, assets, open: new Set() }).kind === 'none');
 t('a STOPPED vault (loss stop) is never pulled for a prediction', decidePredict(body({ cash: 0n, vaults: [{ stock: S1, status: 3, usdcBalance: 9_000_000n }] }), { nowS: NOW, assets, open: new Set() }).kind === 'none');
-t('budget left / reserve: one price kept while the budget allows one, 0 otherwise', predictLeft(body(), NOW) === 11_000_000n && predictReserve(body(), NOW) === 5_500_000n
-  && predictReserve(body({ predictBudget: 5_000_000n }), NOW) === 0n && predictReserve(body(), null) === 0n);
+t('reserve: one price kept while predictions are allowed (gap > 0), 0 otherwise; next = last + gap', predictReserve(body(), NOW) === 5_500_000n && predictReserve(body({ predictGap: 0 }), NOW) === 0n
+  && predictAllowed(body()) && !predictAllowed(body({ predict: '0x' + '0'.repeat(40) })) && nextPredictAt(body({ lastPredictAt: 100 })) === 100 + GAP && nextPredictAt(body({ lastPredictAt: 0 })) === 0);
 t('nextHourlyEnd = the sandbox route\'s h0 (same formula as serveur-web.js)', nextHourlyEnd(NOW) === Math.ceil((NOW + 3600 + 900) / 3600) * 3600 && nextHourlyEnd(NOW) % 3600 === 0);
 t('the voice has a line for each temperament', [0, 1, 2].every((x) => voice(x, 'predict', 'GOOGL').includes('GOOGL')));
 
@@ -76,8 +76,8 @@ else t('compiled R7 ABI present', false, R7ABI);
 /* (E) selectors = the compiled Spore v1.3 ABI */
 const ABI = 'D:/tmp/forge-spore/out/Spore.sol/SporeBody.json';
 if (existsSync(ABI)) { const m = JSON.parse(readFileSync(ABI, 'utf8')).methodIdentifiers;
-  t('predict / setPredictBudget / PREDICT / predictBudget / predictSpent / predictWindow / lastPredictDay = the compiled ABI',
-    ['predict(uint256,uint8,uint256)', 'setPredictBudget(uint256)', 'PREDICT()', 'predictBudget()', 'predictSpent()', 'predictWindow()', 'lastPredictDay()']
+  t('predict / setPredictBudget / PREDICT / predictBudget / predictGap / lastPredictAt = the compiled ABI',
+    ['predict(uint256,uint8,uint256)', 'setPredictBudget(uint256)', 'PREDICT()', 'predictBudget()', 'predictGap()', 'lastPredictAt()']
       .every((s) => Object.values(SP_SEL).includes('0x' + m[s])), JSON.stringify(m).slice(0, 200)); }
 else t('compiled Spore ABI present', false, ABI);
 const GABI = 'D:/tmp/forge-payrouter/out/PredictionPayGame.sol/PredictionPayGame.json';

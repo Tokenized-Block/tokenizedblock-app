@@ -113,13 +113,15 @@ async function card(sp, kids) {
 
 export const PREDICT_STEPS = Object.freeze([0, 1, 2, 4]); /* predictions per 30 days the owner may allow */
 function predictBox(sp) {
-  const price = BigInt(sp.predictPrice), budget = BigInt(sp.predictBudget || 0), w = Math.floor(Date.now() / 1000 / (30 * 86400));
-  const spent = Number(sp.predictWindow) === w ? BigInt(sp.predictSpent || 0) : 0n, n = Number(budget / price);
+  /* review 29/11 L1: the contract spaces them (predictGap read on chain), so ANY 30 days hold at most the budget; L4: sleep is no brake */
+  const price = BigInt(sp.predictPrice), budget = BigInt(sp.predictBudget || 0), n = Number(budget / price), gap = Number(sp.predictGap || 0), last = Number(sp.lastPredictAt || 0);
+  const next = gap > 0 && last > 0 ? last + gap : 0, nowS = Math.floor(Date.now() / 1000);
   const box = el('div');
-  box.append(el('p', budget === 0n ? 'Price questions: off. Your Spore opens none.'
-    : 'Price questions: up to ' + n + ' per 30 days (' + usd(budget) + ' USDC), ' + usd(spent) + ' USDC used in this window.', 'note'));
-  box.append(el('p', 'If you allow it, your Spore opens an hourly price question on one of its own stocks, at most once a day. Each one costs '
-    + usd(price) + ' USDC from your Spore: it buys TBLOCK for the holders\' vault, and your Spore gets nothing back from it.', 'note'));
+  box.append(el('p', n === 0 || gap === 0 ? 'Price questions: off. Your Spore opens none.'
+    : 'Price questions: up to ' + n + ' in any 30 days (' + usd(price * BigInt(n)) + ' USDC at most), one every ' + Math.round(gap / 86400 * 10) / 10 + ' days at the soonest.'
+      + (next > nowS ? ' Next one allowed from ' + new Date(next * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''), 'note'));
+  box.append(el('p', 'If you allow it, your Spore opens an hourly price question on one of its own stocks. Each one costs '
+    + usd(price) + ' USDC from your Spore: it buys TBLOCK for the holders\' vault, and your Spore gets nothing back from it. To stop it at once, set it to Off (or use the emergency brake).', 'note'));
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Price questions per 30 days');
   for (const k of PREDICT_STEPS) { const o = el('option', k === 0 ? 'Off' : k + ' per 30 days · ' + usd(price * BigInt(k)) + ' USDC'); o.value = String(k); if (k === n) o.selected = true; sel.append(o); }

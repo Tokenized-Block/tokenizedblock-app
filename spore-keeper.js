@@ -162,12 +162,12 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     }
     for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
     /* v1.3 fields: a v1.2 body has none of them (the read reverts): it never predicts */
-    let pred = { predict: null, predictPrice: 0n, predictBudget: 0n, predictSpent: 0n, predictWindow: -1, lastPredictDay: -1 };
+    let pred = { predict: null, predictPrice: 0n, predictBudget: 0n, predictGap: 0, lastPredictAt: 0 };
     try {
-      const [pg, pb, ps, pw, pd] = await Promise.all([call(b, spRead.PREDICT()), call(b, spRead.predictBudget()), call(b, spRead.predictSpent()), call(b, spRead.predictWindow()), call(b, spRead.lastPredictDay())]);
+      const [pg, pb, pgap, pat] = await Promise.all([call(b, spRead.PREDICT()), call(b, spRead.predictBudget()), call(b, spRead.predictGap()), call(b, spRead.lastPredictAt())]);
       const g = adr(pg);
       if (g && !/^0x0{40}$/.test(g)) { if (!prix.has(g)) prix.set(g, w(await call(g, spRead.PRICE_USDC())) ?? 0n);
-        pred = { predict: g, predictPrice: prix.get(g), predictBudget: w(pb) ?? 0n, predictSpent: w(ps) ?? 0n, predictWindow: Number(w(pw) ?? 0n), lastPredictDay: Number(w(pd) ?? 0n) }; }
+        pred = { predict: g, predictPrice: prix.get(g), predictBudget: w(pb) ?? 0n, predictGap: Number(w(pgap) ?? 0n), lastPredictAt: Number(w(pat) ?? 0n) }; }
     } catch (_) { /* v1.2 body */ }
     return { address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
       principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred };
@@ -249,7 +249,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
       genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); return genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
-      cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictSpent: String(e.predictSpent || 0n), predictWindow: e.predictWindow, lastPredictDay: e.lastPredictDay, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
+      cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },
     arreter: () => { if (minuteur) clearInterval(minuteur); minuteur = null; },

@@ -16,8 +16,8 @@ const SIGS = Object.freeze({
   owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)', constitution: 'constitution()', PRICE: 'PRICE()', FEE: 'FEE()', KEEPER: 'KEEPER()', USDC: 'USDC()', R7: 'R7()', DEV: 'DEV()',
   sporeCount: 'sporeCount()', spores: 'spores(uint256)', state: 'state()', balanceOf: 'balanceOf(address)',
   /* v1.3 (2026-11-29): a Spore pays a price prediction in USDC (PredictionPayGame -> TblockPayRouter -> TBLOCK to the holders' vault) */
-  predict: 'predict(uint256,uint8,uint256)', setPredictBudget: 'setPredictBudget(uint256)', PREDICT: 'PREDICT()', predictBudget: 'predictBudget()', predictSpent: 'predictSpent()',
-  predictWindow: 'predictWindow()', lastPredictDay: 'lastPredictDay()', PRICE_USDC: 'PRICE_USDC()', STOCK: 'STOCK()', assetCount: 'assetCount()', assetInfo: 'assetInfo(uint256)',
+  predict: 'predict(uint256,uint8,uint256)', setPredictBudget: 'setPredictBudget(uint256)', PREDICT: 'PREDICT()', predictBudget: 'predictBudget()', predictGap: 'predictGap()', lastPredictAt: 'lastPredictAt()',
+  PRICE_USDC: 'PRICE_USDC()', STOCK: 'STOCK()', assetCount: 'assetCount()', assetInfo: 'assetInfo(uint256)',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -38,7 +38,7 @@ export const spData = Object.freeze({
 });
 export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock', 'temperament', 'picks', 'grownCount', 'vaultCount', 'principal', 'asleep',
   'keeper', 'breedLeft', 'breedMaxUsdc', 'constitution', 'PRICE', 'FEE', 'KEEPER', 'sporeCount', 'state',
-  'PREDICT', 'predictBudget', 'predictSpent', 'predictWindow', 'lastPredictDay', 'PRICE_USDC', 'STOCK', 'assetCount'].map((k) => [k, () => SP_SEL[k]])),
+  'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount'].map((k) => [k, () => SP_SEL[k]])),
   vaults: (i) => SP_SEL.vaults + u(i), owners: (i) => SP_SEL.owners + u(i), weightsBps: (i) => SP_SEL.weightsBps + u(i), spores: (i) => SP_SEL.spores + u(i),
   balanceOf: (w) => SP_SEL.balanceOf + a(w), assetInfo: (i) => SP_SEL.assetInfo + u(i) });
 
@@ -156,34 +156,34 @@ export function decideBody(body, nowBlock, nowS = null) {
 /* ------------------------------------------------------------------ v1.3: the block opens its own price predictions */
 export const PREDICT_WINDOW_S = 30 * 86400; /* Spore.sol PREDICT_WINDOW */
 const ZERO_ADR = /^0x0{40}$/;
-/** USDC its owners still allow in the current 30-day window, or 0n (no game, no price read, budget used) */
-export function predictLeft(body, nowS) {
-  if (!body || nowS == null || !ADR.test(low(body.predict)) || ZERO_ADR.test(low(body.predict))) return 0n;
-  const price = BigInt(body.predictPrice || 0n), budget = BigInt(body.predictBudget || 0n);
-  if (price <= 0n || budget <= 0n) return 0n;
-  const w = BigInt(Math.floor(Number(nowS) / PREDICT_WINDOW_S));
-  const spent = BigInt(body.predictWindow ?? -1) === w ? BigInt(body.predictSpent || 0n) : 0n;
-  return budget > spent ? budget - spent : 0n;
+/* review 29/11 L1: the contract spaces predictions (predictGap(): ceil(30 days / floor(budget / price)), >= 1 day) so that ANY 30 rolling
+ *   days hold at most the budget. The brain reads that gap and the last prediction's time from the chain, never recomputes a window. */
+/** true when its owners allow predictions at all (a game, a price, a gap > 0) */
+export function predictAllowed(body) {
+  return !!body && ADR.test(low(body.predict)) && !ZERO_ADR.test(low(body.predict)) && BigInt(body.predictPrice || 0n) > 0n && Number(body.predictGap || 0) > 0
+    && BigInt(body.predictBudget || 0n) >= BigInt(body.predictPrice || 0n); /* both reads must agree: a budget under one price allows none */
 }
-/** the cash kept aside for its next prediction (one price) while the budget allows one */
-export function predictReserve(body, nowS) { const p = BigInt((body && body.predictPrice) || 0n); return p > 0n && predictLeft(body, nowS) >= p ? p : 0n; }
+/** the time its next prediction is allowed (seconds), or null if none is allowed */
+export function nextPredictAt(body) { if (!predictAllowed(body)) return null; const last = Number(body.lastPredictAt || 0); return last === 0 ? 0 : last + Number(body.predictGap); }
+/** the cash kept aside for its next prediction (one price) while its owners allow predictions */
+export function predictReserve(body, nowS = null) { return predictAllowed(body) ? BigInt(body.predictPrice) : 0n; }
 /** the first hourly end the page and the keeper offer (serveur-web.js /api/prediction/sandbox: h0) */
 export const nextHourlyEnd = (nowS) => Math.ceil((Number(nowS) + 3600 + 900) / 3600) * 3600;
 
 /** what the block predicts now, or { kind: 'none' }. Inputs: the body as read (vaults with their STOCK), nowS, `assets` (Map stock
  *  address -> the game's asset id, read from the game), `open` (Set of 'asset:kind:end' already open: the game has NO duplicate guard).
  *  It predicts on ONE OF ITS OWN STOCKS, hourly, at the first end; which stock: from its DNA and the UTC day (replayable), skipping one
- *  already open. Never asleep, never twice a UTC day, never before fully grown, never above its owners' budget. Pays from its cash; if
+ *  already open. Never asleep, never before its gap since the last one (so never above its owners' budget over any 30 days), never before fully grown. Pays from its cash; if
  *  the cash is short, it first pulls the missing USDC (idle only, never a sale) from one of its vaults (the contract caps pulls per day). */
 export function decidePredict(body, { nowS, assets, open } = {}) {
   if (!body || nowS == null) return { kind: 'none', why: 'not read' };
   if (BigInt(body.dna || 0n) === 0n) return { kind: 'none', why: 'not revealed' };
   if (body.asleep) return { kind: 'none', why: 'asleep' };
   const price = BigInt(body.predictPrice || 0n);
-  if (price <= 0n || predictLeft(body, nowS) < price) return { kind: 'none', why: 'no prediction budget left' };
+  if (!predictAllowed(body)) return { kind: 'none', why: 'its owners allow no prediction' };
   if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'none', why: 'still growing' };
+  if (Number(nowS) < nextPredictAt(body)) return { kind: 'none', why: 'its next prediction is allowed at ' + nextPredictAt(body) };
   const day = Math.floor(Number(nowS) / 86400);
-  if (Number(body.lastPredictDay) === day) return { kind: 'none', why: 'already predicted today' };
   const ids = [];
   for (const v of body.vaults || []) { const id = assets && assets.get(low(v.stock)); if (id !== undefined && !ids.includes(Number(id))) ids.push(Number(id)); }
   if (!ids.length) return { kind: 'none', why: 'none of its stocks is in the prediction game' };
