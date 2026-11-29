@@ -382,6 +382,11 @@ t('keeper (lot 26): a MATCHED Daily is bet (market 4, YES, within perBet 0.50, c
   const J6 = lire('betvault-page.js'), H6 = lire('prediction.html'), S6 = lire('serveur-web.js');
   t('page (lot 25): the card writes the open and server lines; the bets list uses betOutcomeText; the route gives lastAt / lastKind / waiting, never the key or a vault', /bvOpenText\(hh\)/.test(J6) && /bvServerText\(c\)/.test(J6) && /id="bvOpen"/.test(H6) && /id="bvServer"/.test(H6) && /betOutcomeText\(x\.side, h\.result, h\.reason\)/.test(H6) && /lastAt: k && k\.dernier/.test(S6) && !/lastAt:[^\n]*quoi\b(?!\))/.test(S6.replace(/\/\^claim\/\.test\(k\.dernier\.quoi\)/, '')));
 }
+/* 2026-11-29 (Phil: "manual claim missing"): the owner pulls waiting payouts back into the VAULT (claimFor is permissionless, pays the vault) */
+{ const pg = lire('betvault-page.js'), ph2 = lire('prediction.html');
+  t('page: Claim payouts now = market.claimFor(id, vault) for the waiting ids only (payoutOf > 0), at most 10, to the game contract',
+    ph2.includes('<button id="bvClaim" hidden>') && pg.includes('waitingIds = ids.filter((_, k) => ps[k] > 0n);') && pg.includes('await send(MARKET, bvData.claimFor(id, vault),') && pg.includes('waitingIds.slice(0, 10)'));
+  t('page: connect asks the wallet to switch to Base before refusing', pg.indexOf('wallet_switchEthereumChain') > 0 && pg.indexOf('wallet_switchEthereumChain') < pg.indexOf("throw new Error('Switch your wallet to Base')")); }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

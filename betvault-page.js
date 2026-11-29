@@ -180,9 +180,14 @@ async function main() {
       const hh = bvHistory(m.bets, m.open, m.history, m.leaderboard, vault);
       $('#bvHist').textContent = bvHistoryText(hh, null); $('#bvOpen').textContent = bvOpenText(hh);
       fetch('/api/prediction/betvault', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((c) => { if (vault === st.vault) $('#bvServer').textContent = bvServerText(c); }).catch(() => {});
-      Promise.all(hh.settledIds.slice(-40).map((id) => call(MARKET, read.payoutOf(id, vault)).then((x) => decodeWord(x) ?? 0n).catch(() => null))).then((ps) => {
+      const ids = hh.settledIds.slice(-40);
+      Promise.all(ids.map((id) => call(MARKET, read.payoutOf(id, vault)).then((x) => decodeWord(x) ?? 0n).catch(() => null))).then((ps) => {
         if (vault !== st.vault || ps.some((x) => x === null)) return;
         $('#bvHist').textContent = bvHistoryText(hh, ps.filter((x) => x > 0n).length);
+        /* 2026-11-29 (Phil: "the vault lacks a manual claim"): the payouts still waiting can be pulled back by the owner now, without waiting for
+         *   the keeper. market.claimFor(id, vault) is permissionless and always pays the VAULT, never the caller. */
+        waitingIds = ids.filter((_, k) => ps[k] > 0n);
+        const b = $('#bvClaim'); b.hidden = waitingIds.length === 0; b.textContent = 'Claim payouts now (' + waitingIds.length + ')';
       }).catch(() => {});
       $('#bvBets').textContent = (vb.count ? 'Bets so far: ' + vb.count + ' · last: ' + vb.last.slice(0, 3).map((x) => 'market ' + x.id + ' ' + (Number(x.side) === 0 ? 'YES' : 'NO') + ' ' + x.amount + ' USDC').join(', ') : 'Bets so far: none yet.') + ' · updated ' + at;
     }).catch(() => { $('#bvBets').textContent = 'Bets: not readable right now, retrying.'; });
@@ -191,8 +196,13 @@ async function main() {
   async function connect(accs) {
     owner = low(accs && accs[0]);
     if (!ADR.test(owner)) throw new Error('No account in the wallet');
-    const id = await eth('eth_chainId', []);
-    if (BigInt(id) !== 8453n) throw new Error('Switch your wallet to Base');
+    let id = await eth('eth_chainId', []);
+    if (BigInt(id) !== 8453n) {
+      try { await eth('wallet_switchEthereumChain', [{ chainId: '0x2105' }]); }
+      catch (e) { if (e && (e.code === 4902 || /unrecognized|not added|unknown chain/i.test(String(e.message)))) { try { await eth('wallet_addEthereumChain', [{ chainId: '0x2105', chainName: 'Base', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'] }]); } catch (_) { /* refused */ } } }
+      id = await eth('eth_chainId', []);
+      if (BigInt(id) !== 8453n) throw new Error('Switch your wallet to Base');
+    }
     $('#bvConnect').hidden = true; $('#bvBox').hidden = false; say(''); skeleton($('#bvState'), 1);
   }
   $('#bvConnect').onclick = act(async () => { await connect(await eth('eth_requestAccounts', [])); });
@@ -257,6 +267,13 @@ async function main() {
     const r = await send(vault, bvData.deposit(amt), 'Deposit ' + fmtUsdc(amt) + ' USDC', ui());
     say('Deposited ' + fmtUsdc(amt) + ' USDC.', false, r && r.transactionHash);
     return { bal: before + amt };
+  });
+  let waitingIds = [];
+  $('#bvClaim').onclick = act(async () => {
+    const list = waitingIds.slice(0, 10); if (!list.length) throw new Error('nothing waiting to be claimed');
+    let i = 0;
+    for (const id of list) { i += 1; await send(MARKET, bvData.claimFor(id, vault), (list.length > 1 ? i + '/' + list.length + ' ' : '') + 'Claim market ' + id + ' into your vault', btnUi($('#bvClaim'), { i, n: list.length })); }
+    say(list.length + ' payout' + (list.length > 1 ? 's' : '') + ' back in your vault.');
   });
   $('#bvWithdraw').onclick = act(async () => { const r = await send(vault, bvData.withdrawAll(), 'Withdraw everything to your wallet', btnUi($('#bvWithdraw'))); say('Withdrawn to your wallet.', false, r && r.transactionHash); return { bal: 0n }; });
   $('#bvSetLimits').onclick = act(async () => {
