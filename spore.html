@@ -29,19 +29,26 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(-
 .ok{display:flex;gap:var(--s2);align-items:flex-start;font-size:14px;margin:var(--s3) 0}
 .say{font-size:13px;margin:var(--s3) 0 0;overflow-wrap:anywhere}.say.ko{color:var(--danger)}
 /* the Spore: a cube that breathes; its colour is its temperament */
-.spore{--c:var(--balanced);width:120px;height:120px;margin:auto;border-radius:28px;position:relative;
-  background:radial-gradient(circle at 35% 30%,rgb(255 255 255 / .35),transparent 40%),linear-gradient(145deg,var(--c),rgb(6 18 26 / .9));
-  box-shadow:0 0 40px color-mix(in srgb,var(--c) 45%,transparent);animation:breathe 4s ease-in-out infinite}
+/* 2026-11-29 (Phil: "a Spore that looks like a block, keep the little eyes"): a small isometric cube — front face (the eyes), top and side
+ *   faces from ::before / ::after; its colour is its temperament; an unrevealed Spore is a grey cube with a seed of light on top */
+.spore{--c:var(--balanced);--d:22px;width:110px;height:110px;margin:30px auto 0 auto;border-radius:10px;position:relative;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 88%,white 12%),color-mix(in srgb,var(--c) 55%,#06121a));
+  box-shadow:0 18px 40px color-mix(in srgb,var(--c) 35%,transparent);animation:breathe 4s ease-in-out infinite}
+.spore::before{content:'';position:absolute;left:0;bottom:100%;width:100%;height:var(--d);border-radius:8px 8px 0 0;
+  background:color-mix(in srgb,var(--c) 70%,white 30%);transform-origin:bottom left;transform:skewX(-45deg)}
+.spore::after{content:'';position:absolute;left:100%;top:0;width:var(--d);height:100%;border-radius:0 8px 8px 0;
+  background:color-mix(in srgb,var(--c) 45%,#06121a);transform-origin:top left;transform:skewY(-45deg)}
 .spore.calm{--c:var(--calm)}.spore.nervous{--c:var(--nervous);animation-duration:1.6s}.spore.asleep{filter:grayscale(.85) brightness(.6);animation:none}
-.spore.egg{--c:#94a3b8;border-radius:46% 46% 40% 40%}
+.spore.egg{--c:#94a3b8}
+.spore.egg b{position:absolute;left:50%;top:calc(-1 * var(--d) - 8px);width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--acc);box-shadow:0 0 14px var(--acc);z-index:1}
 .spore.hatching{animation:crack .9s ease-in-out 3,breathe 4s ease-in-out 2.7s infinite}
-.spore i{position:absolute;width:12px;height:12px;border-radius:50%;background:#03201b;top:44%}.spore i:first-child{left:32%}.spore i:last-child{right:32%}
+.spore i{position:absolute;width:12px;height:12px;border-radius:50%;background:#03201b;top:42%;z-index:1}.spore i:first-child{left:32%}.spore i:last-child{right:32%}
 .spore.asleep i{height:3px;top:48%}
 @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @keyframes crack{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
 @media (prefers-reduced-motion:reduce){.spore,.spore.hatching{animation:none}}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--s3)}
-.mine .spore{width:72px;height:72px;border-radius:18px;margin:0}.mine .spore i{width:8px;height:8px}
+.mine .spore{--d:14px;width:64px;height:64px;border-radius:8px;margin:16px 16px 0 0;flex:0 0 auto}.mine .spore i{width:8px;height:8px}
 .mine .top{display:flex;gap:var(--s3);align-items:center}
 .pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;border:1px solid var(--line);margin:0 4px 4px 0}
 .basket{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s2)}.basket span{font-size:12px;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-variant-numeric:tabular-nums}
@@ -56,7 +63,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(-
 <p class="note">Living blocks. Each Spore picks its own basket of tokenized stocks, trades 24/7 within the limits written in its contracts, sleeps when it is weak, and may have a child. You keep one power: the emergency brake.</p>
 
 <section class="card hero" aria-labelledby="hatchTitle">
-  <div class="spore egg" id="heroSpore" aria-hidden="true"><i></i><i></i></div>
+  <div class="spore egg" id="heroSpore" aria-hidden="true"><b></b><i></i><i></i></div>
   <div>
     <h2 id="hatchTitle">Hatch a Spore</h2>
     <p class="note" id="liveNote" role="status">Reading the Spores…</p>

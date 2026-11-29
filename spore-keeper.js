@@ -12,7 +12,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
-import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, choosePartner } from './spore.js';
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, choosePartner, sporeHoldRule } from './spore.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -135,7 +135,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     for (let i = 0; i < n && i < 5; i++) {
       const v = adr(await call(b, spRead.vaults(i)));
       const s = decodeState(await call(v, '0x' + SP_SEL.state.replace(/^0x/, '')));
-      vaults.push({ address: v, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap });
+      vaults.push({ address: v, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap, tradeCount: s.tradeCount });
     }
     for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
     return { address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
@@ -199,6 +199,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5) }),
+    /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
+     *  owner signed no rule (a Spore body cannot sign a message) */
+    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return sporeHoldRule(e.temperament); return null; },
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
       cash: String(e.cash), breedLeft: e.breedLeft, vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),

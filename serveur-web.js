@@ -6646,7 +6646,9 @@ async function marcheAgentVault() {
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
 const keeperAgentVault = indexAgentVault && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
   ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
-    marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper, strategie: strategiesAgentVault ? (a) => strategiesAgentVault.pourKeeper(a) : null }) : null;
+    marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper, /* 2026-11-29: a vault grown by a Spore runs the Spore's HOLD rule (by temperament) unless its owner signed one; keeperSpore is created below,
+     *   so it is read at call time */
+    strategie: (a) => (strategiesAgentVault && strategiesAgentVault.pourKeeper(a)) || (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
 if (keeperAgentVault) {
   if (keeperAgentVault.demarrer()) console.log('[agentvault-keeper] started');
   else console.log('[agentvault-keeper] off: ' + keeperAgentVault.etat().pourquoi);

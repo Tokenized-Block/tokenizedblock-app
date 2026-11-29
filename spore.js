@@ -38,6 +38,11 @@ export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock
   balanceOf: (w) => SP_SEL.balanceOf + a(w) });
 
 export const TEMPERAMENTS = Object.freeze(['calm', 'balanced', 'nervous']);
+/* 2026-11-29 (Phil: "the 13.50 USDC buys tokenized stocks"): each vault of a Spore runs the HOLD rule (agent-vault.js holdFromInput: buy its
+ *   stock, hold, sell at the rule), sized by temperament and inside STRATEGY_BOUNDS (both <= 9.5 %, the sell-loss >= 3 points under the
+ *   vault's 20 % stop). After a sale the body's brain moves that idle USDC to another vault, which buys: the basket rotates by itself. */
+export const HOLD_RULES = Object.freeze([{ sellLossPct: 8, takeProfitPct: 9 }, { sellLossPct: 6, takeProfitPct: 7 }, { sellLossPct: 4, takeProfitPct: 5 }]);
+export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
 export const SLEEP_BPS = 6000;      /* the body falls asleep when its value is under 60 % of what was put in */
@@ -45,6 +50,7 @@ export const WAKE_BPS = 7000;       /* and wakes once back at 70 % (a top-up rai
 export const BREED_HEALTH_BPS = 10500; /* a Spore breeds only when worth at least 105 % of what was put in */
 export const MIN_MOVE = 1000000n;   /* 1 USDC: R7's minimum trade; below it nothing is moved */
 export const MIN_GIFT = 1000000n;
+export const STOCK_DUST = 1000000n; /* AgentVault Limits.STOCK_DUST */
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -74,6 +80,11 @@ export function decideBody(body, nowBlock) {
     if (body.asleep && value * 10000n >= principal * BigInt(WAKE_BPS)) return { kind: 'wake', why: 'back above 70 %: waking up' };
   }
   if (body.asleep) return { kind: 'none', why: 'asleep' };
+  /* every vault traded since it grew and is back to USDC (its hold rule sold): the Spore rests one round, then wakes (wake() restarts each
+   *   vault, a new Start, so the hold rule buys again): it re-enters the market by itself */
+  const vsAll = body.vaults || [];
+  if (vsAll.length && vsAll.every((x) => BigInt(x.tradeCount || 0n) > 0n && BigInt(x.stockBalance || 0n) < STOCK_DUST && BigInt(x.usdcBalance || 0n) >= MIN_MOVE))
+    return { kind: 'sleep', why: 'every vault sold out: resting, then re-entering' };
   const vs = body.vaults || [];
   if (!vs.length) return { kind: 'none', why: 'no vault grew' };
   /* rebalance idle USDC toward the weights: the most overweight vault gives its idle USDC, the most underweight one receives */
