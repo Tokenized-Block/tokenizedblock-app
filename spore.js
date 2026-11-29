@@ -9,7 +9,7 @@ import { selecteur, topic } from './keccak.js';
 
 const SIGS = Object.freeze({
   reveal: 'reveal()', grow: 'grow()', feed: 'feed(uint256,uint256)', pull: 'pull(uint256,uint256)', sleep: 'sleep()', wake: 'wake()',
-  note: 'note(bytes32,bytes32)', withdrawAll: 'withdrawAll()', reclaim: 'reclaim(address)', pairAt: 'pairAt(uint256)', pairCount: 'pairCount()', allowance: 'allowance(address,address)', approve: 'approve(address,uint256)', breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()',
+  note: 'note(bytes32,bytes32)', topUp: 'topUp(uint256)', withdrawAll: 'withdrawAll()', reclaim: 'reclaim(address)', pairAt: 'pairAt(uint256)', pairCount: 'pairCount()', allowance: 'allowance(address,address)', approve: 'approve(address,uint256)', breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()',
   /* reads */
   dna: 'dna()', commitBlock: 'commitBlock()', temperament: 'temperament()', picks: 'picks()', grownCount: 'grownCount()', vaultCount: 'vaultCount()',
   vaults: 'vaults(uint256)', principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()',
@@ -42,6 +42,7 @@ export const spData = Object.freeze({
   withdrawAll: () => SP_SEL.withdrawAll, reclaim: (child) => SP_SEL.reclaim + a(child), pairAt: (i) => SP_SEL.pairAt + u(i),
   allowance: (o, s2) => SP_SEL.allowance + a(o) + a(s2), approve: (s2, amt) => SP_SEL.approve + a(s2) + u(amt),
   predict: (assetId, kind, obsEnd) => SP_SEL.predict + u(assetId) + u(kind) + u(obsEnd), setPredictBudget: (amt) => SP_SEL.setPredictBudget + u(amt),
+  topUp: (amt) => SP_SEL.topUp + u(amt),
   hatchAmount: (amt) => SP_SEL.hatchAmount + u(amt), flushFees: (minOut) => SP_SEL.flushFees + u(minOut), setBetting: (perBet, perDay) => SP_SEL.setBetting + u(perBet) + u(perDay),
   bet: (id, side, amt) => SP_SEL.bet + u(id) + u(side) + u(amt), claimFor: (id, better) => SP_SEL.claimFor + u(id) + a(better),
 });
@@ -138,6 +139,9 @@ export function decideBody(body, nowBlock, nowS = null) {
     return { kind: 'sleep', why: 'every vault sold out: resting, then re-entering' };
   const vs = body.vaults || [];
   if (!vs.length) return { kind: 'none', why: 'no vault grew' };
+  /* Phil 30/11 ("bets on by default; the user just chooses what to put on it"): while it bets, the body's cash IS its bet pot (what the
+   *   owner tops up for bets): never fed to the stock vaults, and no vault money is pulled into it. Its stock vaults keep trading alone. */
+  if (body.betAdmitted) return { kind: 'none', why: 'bets on: its cash is its bet pot, the stock vaults trade on their own' };
   /* rebalance idle USDC toward the weights: the most overweight vault gives its idle USDC, the most underweight one receives */
   const total = value;
   if (total <= 0n) return { kind: 'none', why: 'empty' };

@@ -94,6 +94,18 @@ t('page: bets box only on a v1.4 factory, steps signed by the owner (setBetting)
 t('page: the held-basket comparison is shown only when the keeper read it (never a guess), with its approximation said', pg.includes('if (sp.held != null) {') && pg.includes('approximate: prices as 30-min and 6-h averages, fees left out'));
 t('page: the bets rule is hidden unless the factory is v1.4; predictions are per 7 days in every word', ht.includes('<li id="ruleBets" hidden>') && pg.includes("$('#ruleBets').hidden = !V14;") && !/30 days/.test(pg.slice(pg.indexOf('function predictBox'), pg.indexOf('async function brakeFlow'))));
 
+/* (D3) Phil 30/11: bets on by default, the owner chooses what to put in: while it bets, its cash is its bet pot */
+const { decideBody } = await import('./spore.js');
+const bb = { address: B, dna: 7n, commitBlock: 1, grownCount: 2, pickCount: 2, principal: 10_000_000n, asleep: false, cash: 5_000_000n, breedLeft: 0, breedMaxUsdc: 0n, weightsBps: [5000, 5000],
+  vaults: [{ priced: true, valueAtTwap: 1_000_000n, usdcBalance: 2_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_000_000n, usdcBalance: 0n, status: 1, tradeCount: 0n, stockBalance: 0n }] };
+t('bets off: its spare cash is fed to an underweight vault; bets on: the cash stays (bet pot), nothing fed or pulled', decideBody(bb, 100, NOW).kind === 'feed' && decideBody({ ...bb, betAdmitted: true }, 100, NOW).kind === 'none');
+t('bets on: it still hibernates and grows (only the rebalance is off)', decideBody({ ...bb, betAdmitted: true, grownCount: 1 }, 100, NOW).kind === 'grow');
+t('page: the recommended bet step is preselected when off; the bet pot shown and filled by the owner (exact approve, topUp)',
+  pg.includes("if (sp.betAdmitted ? b === per : i === 1) o.selected = true;") && pg.includes("spData.approve(sp.address, raw), 'Allow exactly '") && pg.includes('spData.topUp(raw)')
+  && pg.includes('ONLY with the USDC in its bet pot') && ht.includes('only with the USDC you put in its bet pot'));
+
+{ const BD = JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeBody.json', 'utf8')).methodIdentifiers; t('topUp(uint256) = the compiled SporeBody ABI', SP_SEL.topUp === '0x' + BD['topUp(uint256)']); }
+
 /* (E) selectors */
 const J = (p) => existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')).methodIdentifiers : null;
 const GM = J('D:/tmp/forge-prediction-v2/out/PredictionMarketV2.sol/PredictionMarketV2.json'), VB = J('D:/tmp/forge-payrouter/out/VaultBuyGame.sol/VaultBuyGame.json'), RT = J('D:/tmp/forge-payrouter/out/TblockPayRouter.sol/TblockPayRouter.json');

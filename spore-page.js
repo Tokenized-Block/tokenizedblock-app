@@ -128,16 +128,18 @@ export const BET_STEPS = Object.freeze([[0n, 0n, 'Off'], [100000n, 500000n, '0.1
 function betBox(sp) {
   const box = el('div');
   const per = BigInt(sp.betPerBet || 0);
-  box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet.' : 'Bets: off. Your Spore bets nothing.', 'note'));
-  box.append(el('p', 'If you allow it, your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament. '
-    + 'Nobody has shown this wins: treat it as a game. Winnings come back to your Spore; losses do not. Setting Off stops it at once.', 'note'));
+  /* Phil 30/11: bets on by default (the recommended step is preselected), the owner chooses what to put in: while it bets, the body's cash
+   *   is its BET POT (the keeper never feeds it to the stock vaults, never pulls vault money into it) */
+  box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet. Bet pot: ' + usd(sp.cash || 0) + ' USDC.' : 'Bets: off. Recommended: turn them on below (one signature).', 'note'));
+  box.append(el('p', 'Your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament, ONLY with the USDC in its bet pot: '
+    + 'what you add here. Its stock vaults are never used for bets. Nobody has shown this wins: treat it as a game. Winnings come back to its pot; losses do not. Setting Off stops it at once.', 'note'));
   /* review 3 L2 / L3 (29/11): the day cap is per UTC day in the game (twice that can go within 24 h around midnight), and a stolen server key
    *   could steer bets to lose, up to that cap: said before the owner signs */
   box.append(el('p', 'The day cap counts per UTC day, so around midnight up to twice it can be staked within 24 hours. If the server key that runs the Spores were ever stolen, '
     + 'it could make your Spore lose its bets, up to that day cap: keep the caps small.', 'note'));
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
-  BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label); o.value = String(i); if ((sp.betAdmitted ? b : 0n) === per || (!sp.betAdmitted && i === 0)) o.selected = true; sel.append(o); });
+  BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (sp.betAdmitted ? b === per : i === 1) o.selected = true; sel.append(o); });
   const go = el('button', 'Set (you sign)');
   go.onclick = async () => {
     try {
@@ -147,6 +149,23 @@ function betBox(sp) {
     } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
   };
   r.append(sel, go); box.append(r);
+  /* the bet pot: the owner adds USDC to the body (topUp, after an exact approve); it stays out of the stock vaults while bets are on */
+  if (sp.betAdmitted) {
+    const r2 = el('div', null, 'row');
+    const amt = el('input'); amt.type = 'number'; amt.min = '1'; amt.step = '1'; amt.value = '5'; amt.setAttribute('aria-label', 'USDC to add to the bet pot');
+    const add = el('button', 'Add to the bet pot (you sign)');
+    add.onclick = async () => {
+      try {
+        const v = String(amt.value || '').trim(); if (!/^\d+(\.\d{1,6})?$/.test(v)) throw new Error('type an amount in USDC');
+        const [i, f = ''] = v.split('.'); const raw = BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6)); if (raw <= 0n) throw new Error('type an amount in USDC');
+        const allow = word(await call(USDC, spData.allowance(owner, sp.address)));
+        if (allow === null || allow < raw) await send(USDC, spData.approve(sp.address, raw), 'Allow exactly ' + usd(raw) + ' USDC');
+        await send(sp.address, spData.topUp(raw), 'Add ' + usd(raw) + ' USDC to the bet pot');
+        say('Done: ' + usd(raw) + ' USDC is in your Spore\'s bet pot.'); await load();
+      } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
+    };
+    r2.append(amt, add); box.append(r2);
+  }
   return box;
 }
 
@@ -260,7 +279,7 @@ $('#hatch').onclick = async () => {
     if (allow === null || allow < amt) await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC');
     const r = await send(FACTORY, V14 ? spData.hatchAmount(amt) : spData.hatch(), 'Hatch a Spore');
     const hero = $('#heroSpore'); hero.classList.add('hatching');
-    say('Hatched! Your Spore will read its DNA in a few seconds, then grow its first stock vault.', false);
+    say('Hatched! Your Spore will read its DNA in a few seconds, then grow its stock vaults.' + (V14 ? ' Next, on its card below: turn on its bets (recommended) and fill its bet pot.' : ''), false);
     setTimeout(() => { hero.classList.remove('hatching', 'egg'); load(); }, 3000);
     return r;
   } catch (e) { say(String(e.message || e).slice(0, 200), true); }
