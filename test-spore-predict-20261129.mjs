@@ -64,6 +64,15 @@ t('page: the budget box only for a v1.3 body with a price read; steps 0/1/2/4 x 
 t('page: the price-question rule is hidden unless THIS factory has a PREDICT game (a v1.2 factory never shows it)',
   ht.includes('<li id="rulePredict" hidden>') && pg.includes("$('#rulePredict').hidden = !(g && g > 0n)"));
 
+/* 29/11 Phil: "remove the little ball on its head", "the text is not right any more" (it said 8 stocks offered; the R7 in use lists 11) */
+const hero = (ht.match(/<div class="spore egg" id="heroSpore"[^\n]*<\/div>/) || [''])[0];
+t('the cube has no ball on its head (no <b> in the hero, none built by face(), no .spore.egg b rule)', !!hero && !hero.includes('<b>') && !/f\.append\(el\('b'\)\)/.test(pg) && !ht.includes('.spore.egg b{'));
+t('the number of stocks offered is READ from the R7 of the factory (pairCount), never written as a number', !/out of the \d+ offered/.test(ht) && ht.includes('<span id="pairCount">stocks</span> offered')
+  && pg.includes('word(await pubCall(r7, SP_SEL.pairCount))') && pg.includes('FACTORY = low(r.factory); paintPairCount();'));
+const R7ABI = 'D:/tmp/forge-spore/out/AgentVaultFactory.sol/AgentVaultFactory.json';
+if (existsSync(R7ABI)) t('pairCount() selector = the compiled AgentVaultFactory (R7) ABI', SP_SEL.pairCount === '0x' + JSON.parse(readFileSync(R7ABI, 'utf8')).methodIdentifiers['pairCount()']);
+else t('compiled R7 ABI present', false, R7ABI);
+
 /* (E) selectors = the compiled Spore v1.3 ABI */
 const ABI = 'D:/tmp/forge-spore/out/Spore.sol/SporeBody.json';
 if (existsSync(ABI)) { const m = JSON.parse(readFileSync(ABI, 'utf8')).methodIdentifiers;

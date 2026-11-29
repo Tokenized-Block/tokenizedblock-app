@@ -45,6 +45,17 @@ async function onBase() {
 /* the AgentVault factory THIS Spore factory grows its vaults with (SporeFactory.R7(), read once): the names follow the factory in use */
 let R7 = null;
 async function r7Of() { if (!R7) { try { R7 = '0x' + String(await call(FACTORY, SP_SEL.R7)).slice(26); } catch (_) { R7 = AGENT_VAULT_FACTORY; } } return R7; }
+/* 2026-11-29 (the page said "out of the 8 offered" while the R7 in use lists 11): the number of stocks offered is READ from the R7 of
+ *   this factory (pairCount()), through the wallet or, without one, the public Base node (CORS open, read-only). Not read = no number. */
+const pubCall = async (to, d) => { if (window.ethereum) return call(to, d);
+  const r = await fetch('https://mainnet.base.org', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data: d }, 'latest'] }) }).then((x) => x.json());
+  if (!r || r.error || typeof r.result !== 'string') throw new Error('not read'); return r.result; };
+let pairsShown = false;
+async function paintPairCount() {
+  if (pairsShown || !FACTORY) return;
+  try { const r7 = '0x' + String(await pubCall(FACTORY, SP_SEL.R7)).slice(26); const n = word(await pubCall(r7, SP_SEL.pairCount));
+    if (n !== null && n > 0n && n < 1000n) { $('#pairCount').textContent = String(n); pairsShown = true; } } catch (_) { /* stays "stocks offered" */ }
+}
 /** the symbol of R7 allowlist entry i (pairAt(i) word 0 = the stock), read once */
 async function nameOf(i) {
   if (names.has(i)) return names.get(i);
@@ -55,7 +66,12 @@ async function nameOf(i) {
 
 function face(sp, big = false) {
   const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && sp.asleep ? ' asleep' : ''));
-  f.setAttribute('aria-hidden', 'true'); if (!sp || !sp.revealed) f.append(el('b')); f.append(el('i'), el('i'), el('u')); /* <u> = the big "?" of an unrevealed Spore (shown by CSS on .egg only) */
+  f.setAttribute('aria-hidden', 'true');
+  /* the same markup as the static hero in spore.html: halo, ground shadow, then the cube = top, right side, front (two eyes, <u> = the big "?"
+   *   shown by CSS on .egg only, <em> = the crack of light shown while .hatching) */
+  const front = el('span', null, 'f'); front.append(el('i'), el('i'), el('u'), el('em'));
+  const cube = el('span', null, 'cube'); cube.append(el('span', null, 't'), el('span', null, 'r'), front);
+  f.append(el('span', null, 'g'), el('span', null, 'sh'), cube);
   if (big) f.id = 'heroSpore';
   return f;
 }
@@ -150,7 +166,7 @@ async function load() {
     $('#colony').textContent = 'No Spore yet.';
     return;
   }
-  data = r; FACTORY = low(r.factory);
+  data = r; FACTORY = low(r.factory); paintPairCount();
   const n = (r.spores || []).length, asleep = (r.spores || []).filter((s) => s.asleep).length;
   $('#colony').textContent = n ? n + ' Spore' + (n > 1 ? 's' : '') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off') : 'No Spore yet: be the first.';
   const lv = $('#lastVoice'); lv.hidden = !(r.last && r.last.says); if (r.last && r.last.says) lv.textContent = short(r.last.spore) + ': “' + r.last.says + '”';
