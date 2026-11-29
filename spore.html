@@ -113,21 +113,21 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(-
 <main>
 <a href="/" class="back">← Back to the app</a>
 <h1>Spore Block</h1>
-<p class="note">Living blocks. Each Spore picks its own basket of tokenized stocks, trades 24/7 within the limits written in its contracts, sleeps when it is weak, and may have a child. You keep one power: the emergency brake.</p>
+<p class="note">Hatch a living block that invests on its own. It picks its own stocks, trades around the clock, rests when it is down and can start a family. You keep the one button that matters: the brake.</p>
 
 <section class="card hero" aria-labelledby="hatchTitle">
   <div class="spore egg" id="heroSpore" aria-hidden="true"><span class="g"></span><span class="sh"></span><span class="cube"><span class="t"></span><span class="r"></span><span class="f"><i></i><i></i><u></u><em></em></span></span></div>
   <div>
-    <h2 id="hatchTitle">Hatch a Spore</h2>
-    <p class="note" id="liveNote" role="status">Reading the Spores…</p>
+    <h2 id="hatchTitle">Hatch your Spore</h2>
+    <p class="note" id="liveNote" role="status">Waking the colony…</p>
     <ul class="rules" id="rules" hidden>
-      <li>It picks <b>3 to 5 stocks</b> out of the <span id="pairCount">stocks</span> offered, with its own weights and temperament, from the hash of a future block: nobody chooses them, you included.</li>
-      <li>It trades <b>24/7</b> by itself, inside the limits written in each of its stock vaults. <b>You can lose money.</b></li>
-      <li>It may have <b>one child</b> with another Spore it chooses, giving at most <b>half of its seed</b>. The child belongs to its two parents.</li>
-      <li id="ruleBets" hidden>If you allow it (off by default), it <b>bets</b> on price questions (its own stocks first, then any stock of the game), from 0.10 USDC, within a per-bet and per-day cap you set and the game enforces. Bets can be lost.</li>
-      <li id="rulePredict" hidden>If you allow it (off by default), it may open <b>price questions</b> on its own stocks, within a budget per 7 days you set. Each one is paid in USDC from your Spore and buys TBLOCK for the holders' vault.</li>
+      <li><b>Its own basket.</b> 3 to 5 tokenized stocks out of the <span id="pairCount">stocks</span> offered, weights and temperament included, all drawn from the hash of a future block. Not picked by us. Not even by you.</li>
+      <li><b>Never off the market.</b> It trades 24/7 on its own, inside hard limits written in its contracts. Markets go both ways: <b>you can lose money.</b></li>
+      <li><b>It has a life.</b> It rests when it is weak, wakes when it recovers, and can have <b>one child</b> with a Spore it chooses, giving at most <b>half of its seed</b>.</li>
+      <li id="ruleBets" hidden><b>Plays the prediction game, if you say so.</b> Off by default. Turn it on and it bets from 0.10 USDC on stock prices (its own stocks first), within caps you set and the game enforces. Bets can be lost.</li>
+      <li id="rulePredict" hidden><b>Asks its own questions, if you say so.</b> Off by default. It opens price questions on its stocks within a weekly budget you set; each one buys TBLOCK for the holders' vault.</li>
       <li id="ruleFee"></li>
-      <li>Your <b>emergency brake</b>, at any time: take everything back, its children's share included.</li>
+      <li><b>You hold the brake.</b> One tap and everything comes back to your wallet, its children's share included.</li>
     </ul>
     <label class="amount" id="amountBox" hidden>How much USDC do you put in? <input id="amount" type="number" inputmode="decimal" step="1" min="15" value="15" aria-describedby="amountNote"> <span class="note" id="amountNote"></span></label>
     <label class="ok" id="okBox" hidden><input type="checkbox" id="okRisk"> <span>I understand: my Spore decides by itself, and the money can be lost.</span></label>

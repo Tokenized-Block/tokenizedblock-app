@@ -13,7 +13,9 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 const ADR = /^0x[0-9a-f]{40}$/;
 const word = (hex, i = 0) => { const m = low(hex).replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
-const usd = (raw) => (Number(BigInt(raw)) / 1e6).toFixed(2);
+const usd = (raw) => (Number(BigInt(raw)) / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** a rule line: a bold lead and its text, built as nodes (never innerHTML) */
+const rule = (sel, lead, text) => { const b = document.createElement('b'); b.textContent = lead; $(sel).replaceChildren(b, ' ' + text); };
 const short = (a) => displayShort(a);
 const say = (t, warn) => { const o = $('#say'); o.textContent = t; o.className = 'say' + (warn ? ' ko' : ''); };
 const eth = (m, p) => window.ethereum.request({ method: m, params: p });
@@ -199,8 +201,8 @@ async function load() {
   try { const x = await fetch('/api/spores', { cache: 'no-store' }); r = x.status === 404 ? 404 : await x.json(); } catch (_) { r = null; }
   $('#rules').hidden = false;
   if (r === 404 || !r || !r.ok) {
-    $('#liveNote').textContent = r === 404 ? 'Spores are not hatching yet: their contract is being reviewed before it goes live. Here is how they will live.' : 'Spores are not readable right now: try again in a minute.';
-    $('#ruleFee').textContent = 'Hatching costs a fixed price in USDC, shown here before you sign; a small part goes to TokenizedBlock.';
+    $('#liveNote').textContent = r === 404 ? 'The first Spores are almost ready to hatch. Here is the life they will live.' : 'The colony is waking up: try again in a minute.';
+    rule('#ruleFee', 'A fair start.', 'Hatching has a price in USDC, shown before you sign; a small part supports TokenizedBlock.');
     $('#connect').hidden = true; $('#hatch').hidden = true; $('#okBox').hidden = true;
     $('#colony').textContent = 'No Spore yet.';
     return;
@@ -220,10 +222,10 @@ async function load() {
     /* v1.3: the price-question rule is shown only when THIS factory has a prediction game (a v1.2 factory has no PREDICT(): the read reverts) */
     try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; }
   }
-  if (V14) {
-    $('#ruleFee').textContent = 'You choose how much you put in (' + usd(MIN) + ' to ' + usd(MAX) + ' USDC): ' + Number(FEEBPS) / 100 + ' % of it buys TBLOCK for the holders\' vault, the rest becomes your Spore.';
-  } else $('#ruleFee').textContent = PRICE !== null ? 'Hatching costs ' + usd(PRICE) + ' USDC: ' + usd(FEE) + ' to TokenizedBlock, ' + usd(PRICE - FEE) + ' becomes your Spore.' : 'Hatching costs a fixed price in USDC, read from the contract once your wallet is here.';
-  $('#liveNote').textContent = 'A Spore is born from the hash of a future block, a few seconds after you hatch it.';
+  if (V14) rule('#ruleFee', 'Your Spore, your size.', 'Start with ' + usd(MIN) + ' USDC or go up to ' + usd(MAX) + '. ' + Number(FEEBPS) / 100 + ' % buys TBLOCK for the holders\' vault; the rest is your Spore.');
+  else if (PRICE !== null) rule('#ruleFee', usd(PRICE) + ' USDC to hatch.', usd(PRICE - FEE) + ' becomes your Spore, ' + usd(FEE) + ' supports TokenizedBlock.');
+  else rule('#ruleFee', 'A fair start.', 'Hatching has a price in USDC, read from the contract once your wallet is connected.');
+  $('#liveNote').textContent = 'Born from the hash of a future block, a few seconds after you hatch it. No two Spores are alike.';
   $('#connect').hidden = !!owner || !window.ethereum; $('#okBox').hidden = !owner; $('#hatch').hidden = !owner;
   $('#amountBox').hidden = !(owner && V14);
   if (V14) { $('#amount').min = String(Number(MIN) / 1e6); $('#amount').max = String(Number(MAX) / 1e6); paintAmount(); }
