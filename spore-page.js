@@ -5,6 +5,7 @@
 import { SP_SEL, spData, TEMPERAMENTS } from './spore.js';
 import { AGENT_VAULT_FACTORY } from './agent-vault-deploiement.js';
 import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
+import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort: a fee address shows its name (guard: test-no-fee-address-shown) */
 
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const $ = (s) => document.querySelector(s);
@@ -13,7 +14,7 @@ const low = (x) => String(x == null ? '' : x).toLowerCase();
 const ADR = /^0x[0-9a-f]{40}$/;
 const word = (hex, i = 0) => { const m = low(hex).replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
 const usd = (raw) => (Number(BigInt(raw)) / 1e6).toFixed(2);
-const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+const short = (a) => displayShort(a);
 const say = (t, warn) => { const o = $('#say'); o.textContent = t; o.className = 'say' + (warn ? ' ko' : ''); };
 const eth = (m, p) => window.ethereum.request({ method: m, params: p });
 const call = (to, data) => eth('eth_call', [{ to, data }, 'latest']);

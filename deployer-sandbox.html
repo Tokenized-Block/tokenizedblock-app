@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-teinte="d">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy the prediction sandbox</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --fond:#04090c; --carte:#081218; --ligne:#16323c; --texte:#f2fbff; --doux:#9cc3cf; --bleu:#1f5bff; --vert:#3ddc97; --rouge:#ff6b6b; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:24px 16px; }
+  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:16px; padding:16px; margin:12px 0; }
+  h1 { font-size:22px; margin:0 0 4px; } .doux { color:var(--doux); font-size:13px; }
+  code { word-break:break-all; font-size:12px; color:var(--doux); }
+  button { background:var(--bleu); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  .ok { color:var(--vert); } .ko { color:var(--rouge); }
+  li { margin:3px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy the prediction sandbox</h1>
+  <p class="doux">PredictionSandbox (D:	mporge-sandbox, base-fork 5/5): anyone opens a price market on the live game for 5 USD of TBLOCK, paid to the holders' vault; the keeper keeps opening its schedule free. No owner, no setter, holds nothing. Step 1: any wallet signs ONE contract creation. Step 2: the GAME OWNER signs setOperator(sandbox) once. This page never signs.</p>
+  <div class="carte">
+    <div><b>Constructor (from the app's files; the game checked on chain)</b></div>
+    <ul id="args"></ul>
+    <div class="doux">Creation code sha256 <code id="sha"></code></div>
+  </div>
+  <div class="carte">
+    <ol id="checks"></ol>
+    <button id="go" disabled>Connect wallet</button>
+    <p id="msg" aria-live="polite"></p>
+  </div>
+  <div class="carte"><b>Step 2 · the game owner names the sandbox as operator</b>
+    <p class="doux">Sandbox address (filled after step 1, or paste it): <input id="sbAddr" style="width:100%;font:inherit;padding:6px" placeholder="0x…"></p>
+    <ol id="checks2"></ol><button id="go2">Connect the game owner wallet</button><p id="msg2" aria-live="polite"></p></div>
+</main>
+<script type="module" src="deployer-sandbox.js"></script>
+</body>
+</html>

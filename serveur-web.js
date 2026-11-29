@@ -239,7 +239,9 @@ import { creerStoreStrategie } from './agent-vault-strategie.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { createReader as creerLecteurPrediction, relayRefusal as refusRelaisPrediction } from './prediction.js';
-import { creerKeeperPrediction, ferieDuJour, feriePourMarche } from './prediction-keeper.js';
+import { creerKeeperPrediction, ferieDuJour, feriePourMarche, prochainLong, fromLocal } from './prediction-keeper.js';
+/* 2026-11-29: the PredictionSandbox (D:	mporge-sandbox): anyone opens a price market for 5 USD of TBLOCK; env PREDICTION_SANDBOX, absent = off */
+const PREDICTION_SANDBOX = /^0x[0-9a-f]{40}$/.test(String(process.env.PREDICTION_SANDBOX || '').toLowerCase()) ? String(process.env.PREDICTION_SANDBOX).toLowerCase() : null;
 /* 2026-11-25 (Phil: "oui, plafond de 100 usdc par jour"): the 24/7 BetVault keeper (D:\tmp\forge-betvault, NOT DEPLOYED). Env-gated: without
  *   BETVAULT_FACTORY nothing below is created (no keeper, no route). */
 import { creerKeeperBetVault } from './betvault-keeper.js';
@@ -6526,7 +6528,7 @@ const keeperPrediction = ESSAI_SRV.actif
     lireMarches: async () => { await lecteurPrediction.read(); return lecteurPrediction.markets(); },
     /* lot 16/17 (Phil t1008u): hourly markets only for the most played stocks of the last 24 h, computed by the keeper from the reader's bets */
     horaires: async () => { const r = await lecteurPrediction.read(); if (!r || !r.ok || !r.complete) return 'attendre'; return { bets: lecteurPrediction.paris(), markets: lecteurPrediction.markets(), head: Number(r.block) }; },
-    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper });
+    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX });
 if (keeperPrediction.demarrer()) console.log('[prediction-keeper] on, keeper ' + keeperPrediction.etat().adresse);
 else console.log('[prediction-keeper] off: ' + keeperPrediction.etat().pourquoi);
 /* 2026-11-25: the 24/7 BetVault keeper. BETVAULT_FACTORY absent (or malformed) = null: no keeper, no RPC call, no route, the page card stays
@@ -6645,9 +6647,11 @@ async function marcheAgentVault() {
   const achetables = new Set(((d.actionsChaine && d.actionsChaine.liste) || []).filter((x) => x && x.route === 'ACHETABLE' && x.table === true).map((x) => String(x.adr).toLowerCase()));
   return { lignes, achetables };
 }
+/* 2026-11-29: the gas-only agent keeper key, read from the env ONCE, by name; the three keepers on it (R7, R7-2, Spore bodies) share it */
+const CLE_KEEPER_AGENT = process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY || null;
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
-const keeperAgentVault = indexAgentVault && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
-  ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
+const keeperAgentVault = indexAgentVault && CLE_KEEPER_AGENT
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
     marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper, /* 2026-11-29: a vault grown by a Spore runs the Spore's HOLD rule (by temperament) unless its owner signed one; keeperSpore is created below,
      *   so it is read at call time */
     strategie: (a) => (strategiesAgentVault && strategiesAgentVault.pourKeeper(a)) || (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
@@ -6667,8 +6671,8 @@ const AGENT_VAULT_FACTORY_2 = /^0x[0-9a-f]{40}$/.test(String(process.env.AGENT_V
 const indexAgentVault2 = AGENT_VAULT_FACTORY_2 && !ESSAI_SRV.actif && Number(process.env.AGENT_VAULT_FACTORY_2_BLOCK || 0) > 0
   ? creerIndexAgentVault({ factory: AGENT_VAULT_FACTORY_2, factoryBlock: Number(process.env.AGENT_VAULT_FACTORY_2_BLOCK), pas: 999, journal: (t) => console.log(t) }) : null;
 const ACHETABLES_R7_2 = new Set(R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()));
-const keeperAgentVault2 = indexAgentVault2 && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
-  ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur,
+const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur,
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
     strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
@@ -6677,8 +6681,8 @@ if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-k
  *   each of its R7 vaults, so the stock trades are keeperAgentVault's; this keeper only runs the body brain: reveal, grow, sleep / wake,
  *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
-const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
-  ? creerKeeperSpore({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: SPORE_FACTORY_ADR, factoryBlock: Number(process.env.SPORE_FACTORY_BLOCK || 0),
+const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
+  ? creerKeeperSpore({ cle: CLE_KEEPER_AGENT, factory: SPORE_FACTORY_ADR, factoryBlock: Number(process.env.SPORE_FACTORY_BLOCK || 0),
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
   : null;
 if (keeperSpore) console.log(keeperSpore.demarrer() ? '[spore-keeper] on, keeper ' + keeperSpore.etat().adresse : '[spore-keeper] off: ' + keeperSpore.etat().pourquoi);
@@ -7340,7 +7344,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js',
+  'spore.js', 'spore.html', 'spore-page.js', 'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -8924,6 +8928,17 @@ function traiterRequete(req, res) {
     res.end(JSON.stringify({ ok: true, factory: SPORE_FACTORY_ADR, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
       spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
       last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, says: qui ? voixSpore(qui.temperament, d.kind) : null } : null }));
+    return;
+  }
+  /* 2026-11-29: the sandbox card's config: its address and the next END each period may take (the game's own calendar, US closures
+   *   skipped); the fee is read by the page from the sandbox itself (feeTblock()). Only while PREDICTION_SANDBOX is set. */
+  if (PREDICTION_SANDBOX && chemin === '/api/prediction/sandbox') {
+    res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    if (req.method !== 'GET') { res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
+    const now = Math.floor(Date.now() / 1000), ferie = (d) => ferieDuJour(fromLocal(d, 12 * 3600)) !== null;
+    const h0 = Math.ceil((now + 3600 + 900) / 3600) * 3600;
+    res.end(JSON.stringify({ ok: true, sandbox: PREDICTION_SANDBOX, game: PREDICTION_ADR, feeUsd: 5,
+      ends: { hourly: [h0, h0 + 3600, h0 + 7200], daily: [prochainLong(now, 1, ferie)].filter(Boolean), weekly: [prochainLong(now, 2, ferie)].filter(Boolean) } }));
     return;
   }
   if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {

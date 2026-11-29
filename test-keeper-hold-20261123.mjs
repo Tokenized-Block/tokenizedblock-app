@@ -301,7 +301,7 @@ montrer(await verifsKeeper(K0));
     && bloc.indexOf('if (n > 30) { send(429') < bloc.indexOf("if (chemin === '/api/agent-vault/strategy') {") && bloc.includes('lireCorpsMouche(req, 4096)') && bloc.includes('strategiesAgentVault.soumettre({ message: b && b.message, signature: b && b.signature, ip: k })')
     && bloc.includes('send(200, { ok: true, rules: strategiesAgentVault.lire(vault) });'));
   t('(E) the server hands the stored rules to the decider and keeps them on its volume (a restore re-checks the signatures)',
-    srv.includes('strategie: strategiesAgentVault ? (a) => strategiesAgentVault.pourKeeper(a) : null }) : null;') && srv.includes("'agent-vault-strategies.json'") && srv.includes('strategiesAgentVault.restaurer(JSON.parse(readFileSync(FICHIER_AGENT_VAULT_REGLES'));
+    srv.includes("strategie: (a) => (strategiesAgentVault && strategiesAgentVault.pourKeeper(a)) || (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;") && srv.includes("'agent-vault-strategies.json'") && srv.includes('strategiesAgentVault.restaurer(JSON.parse(readFileSync(FICHIER_AGENT_VAULT_REGLES'));
   t('(E) the store module holds no signing and no sending code (only recovery and eth_call)', !/eth_sendRawTransaction|eth_sendTransaction|signerEip1559|signerDigest|process\.env/.test(st) && /recupererAdresse/.test(st));
   /* 2026-11-23 (mission UX #5): the three limits are step 3 ("Your limits"); "How it trades" and the read-back line are under Details; the
    *   button that signs the rules is under More */

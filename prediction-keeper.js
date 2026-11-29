@@ -28,6 +28,11 @@
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, data as calls, read, decodeMarket, dueAction, TWAP_WINDOW } from './prediction.js';
+import { selecteur } from './keccak.js';
+/* 2026-11-29: the PredictionSandbox is the game's operator once its owner signs setOperator(sandbox); the keeper then opens its schedule
+ *   through sandbox.keeperOpen(assetId, kind, obsEnd), free, exactly the same market */
+export const SEL_KEEPER_OPEN = selecteur('keeperOpen(uint256,uint8,uint256)').toLowerCase();
+export const keeperOpenData = (a, k, e) => SEL_KEEPER_OPEN + BigInt(a).toString(16).padStart(64, '0') + BigInt(k).toString(16).padStart(64, '0') + BigInt(e).toString(16).padStart(64, '0');
 
 /* 2026-11-24 opener budget (numbers in the BUILD report of this change): at most 9 assets x 24 hourly + 9 daily + 9 weekly = 234 opens
  *   and as many settles/expires a UTC day = 468 sends; 500 leaves a margin. Fees: gas x maxFee per send is counted at the worst case;
@@ -175,8 +180,17 @@ export function deciderPrediction({ markets, nowS, envoyes = new Set() }) {
 
 /** throws BEFORE any signature unless tx is exactly settle(uint256) / expire(uint256), or openMarket(uint256,uint8,uint256) equal to
  *  `ouverture` word for word, to the game, value 0, within the caps */
-export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT, ouverture = null }) {
+export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT, ouverture = null, sandbox = null }) {
   const d = low(tx.data);
+  /* the ONE other destination: keeperOpen on the sandbox (the game's operator), exactly the planned opening */
+  if (sandbox && low(tx.to) === low(sandbox)) {
+    if (!ouverture || d !== keeperOpenData(ouverture.assetId, ouverture.kind, ouverture.obsEnd)) throw new Error('prediction keeper: to the sandbox, only keeperOpen exactly as planned');
+    if (BigInt(tx.value || 0) !== 0n) throw new Error('prediction keeper: value must be 0');
+    if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('prediction keeper: wrong chain');
+    if (BigInt(tx.gas) > BigInt(bornes.gasMaxParTx)) throw new Error('prediction keeper: gas above the cap');
+    if (BigInt(tx.maxFeePerGas) > BigInt(bornes.maxFeeWei)) throw new Error('prediction keeper: fee above the cap');
+    return true;
+  }
   if (low(tx.to) !== low(contrat)) throw new Error('prediction keeper: destination is not the game contract');
   const regle = (d.startsWith(SEL.settle) || d.startsWith(SEL.expire)) && d.length === 10 + 64;
   const ouvre = d.startsWith(SEL.openMarket);
@@ -200,8 +214,9 @@ export function budgetOk(jour, coutWei, bornes = BORNES_DEFAUT) {
 }
 
 export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 8453, keeperAttendu = null, lireMarches = null, rpc = null, rpcEnvoi = null,
-  horaires = null /* lot 16/17: asset ids opened hourly, or a reader of the recent bets (choisirHoraires); null = all */, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true } = {}) {
+  horaires = null /* lot 16/17: asset ids opened hourly, or a reader of the recent bets (choisirHoraires); null = all */, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true, sandbox = null /* 2026-11-29: the PredictionSandbox address, when it is the game's operator */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
+  const SB = /^0x[0-9a-f]{40}$/.test(String(sandbox || '').toLowerCase()) ? String(sandbox).toLowerCase() : null;
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null, ouvreur: { etat: 'OFF', pourquoi } }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
   if (desactive) return off(String(desactive));
   const C = ADR.test(low(contrat)) ? low(contrat) : null;
@@ -236,7 +251,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
   }
 
   /** price, budget, sign, send ONE call already simulated (estime = its gas estimate). null = not sent and why in { pourquoi } */
-  async function envoyerUn({ data, quoi, cleEnvoi, base, estime, ouverture = null }) {
+  async function envoyerUn({ data, quoi, cleEnvoi, base, estime, ouverture = null, to: dest = null }) {
     let prio = 0n;
     try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
     if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
@@ -247,8 +262,8 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     if (b) { st.compteurs.budget += 1; st.attente = b; return { fait: false, pourquoi: b }; }
     return await exclusif(async () => {
       const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
-      const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: C, value: 0n, data };
-      verifierEnvoi(tx, { contrat: C, chainId, bornes, ouverture });
+      const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: dest || C, value: 0n, data };
+      verifierEnvoi(tx, { contrat: C, chainId, bornes, ouverture, sandbox: SB });
       const signe = signerEip1559(tx, cle);
       if (low(signe.de) !== moi) throw new Error('prediction keeper: the signature does not recover the keeper address');
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
@@ -303,7 +318,8 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     if (!ouvrir) { st.ouvreur = { ...st.ouvreur, etat: 'OFF', pourquoi: 'disabled by the server' }; return { fait: false, pourquoi: 'nothing to settle' }; }
     const op = mot(await rpc('eth_call', [{ to: C, data: read.operator() }, 'latest']), 0);
     const opA = op === null ? null : '0x' + op.toString(16).padStart(40, '0');
-    if (opA !== moi) {
+    const viaSandbox = !!SB && opA === SB;
+    if (opA !== moi && !viaSandbox) {
       st.ouvreur = { ...st.ouvreur, etat: 'OFF', operateur: opA, pourquoi: opA === null ? 'operator() not read: nothing is opened' : 'operator() is ' + opA + ', not this keeper: the server opens nothing (the owner signs setOperator on the deploy page)' };
       return { fait: false, pourquoi: 'nothing to settle' };
     }
@@ -352,11 +368,12 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       const r = caches.refus.get(k);
       if (r && ts - r < 600) continue; /* refused by the chain less than 10 min ago (a stale feed, say): retried later, not every round */
       if (essais++ >= bornes.simulationsOuvertureParTour) break;
-      const data = calls.openMarket(o.assetId, o.kind, o.obsEnd);
+      const data = viaSandbox ? keeperOpenData(o.assetId, o.kind, o.obsEnd) : calls.openMarket(o.assetId, o.kind, o.obsEnd);
+      const dest = viaSandbox ? SB : C;
       let estime;
-      try { await rpc('eth_call', [{ from: moi, to: C, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: C, data }])); }
+      try { await rpc('eth_call', [{ from: moi, to: dest, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: dest, data }])); }
       catch (e) { caches.refus.set(k, ts); st.compteurs.refusOuverture += 1; st.ouvreur.pourquoi = 'open ' + k + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
-      return await envoyerUn({ data, quoi: 'open market ' + k + ' (asset:kind:obsEnd)', cleEnvoi: 'open:' + k, base, estime, ouverture: o });
+      return await envoyerUn({ data, quoi: 'open market ' + k + ' (asset:kind:obsEnd)' + (viaSandbox ? ' via the sandbox' : ''), cleEnvoi: 'open:' + k, base, estime, ouverture: o, to: dest });
     }
     return { fait: false, pourquoi: 'nothing to settle or open' };
   }

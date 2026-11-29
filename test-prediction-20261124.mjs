@@ -534,7 +534,7 @@ console.log('(D) server wiring');
 const srv = lire('serveur-web.js');
 t('server imports the deployed record, the reader, the relay rule and the keeper', /import \{ PREDICTION_V1_DEPLOYE \} from '\.\/prediction-v1-deploye\.js';/.test(srv) && /creerKeeperPrediction/.test(srv) && /refusRelaisPrediction/.test(srv));
 t('keeper: the existing gas-only key from env, the named keeper, the shared lock; trial mode off', /creerKeeperPrediction\(\{ cle: process\.env\.BUYBACK_KEEPER_KEY \|\| null, contrat: PREDICTION_ADR/.test(srv)
-  && /keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT\.parametres && BUYBACK_VAULT_DEPLOIEMENT\.parametres\.keeper,\s*lireMarches/.test(srv) && /exclusif: verrouCleKeeper \}\);\nif \(keeperPrediction\.demarrer\(\)\)/.test(srv)
+  && /keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT\.parametres && BUYBACK_VAULT_DEPLOIEMENT\.parametres\.keeper,\s*lireMarches/.test(srv) && /exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX \}\);\nif \(keeperPrediction\.demarrer\(\)\)/.test(srv)
   && /ESSAI_SRV\.actif\s*\? creerKeeperPrediction\(\{ desactive/.test(srv));
 t('the key value is never logged', !srv.split('\n').some((l) => /console\.(log|error)/.test(l) && /BUYBACK_KEEPER_KEY/.test(l)));
 t('served: the deploy page, the records, the modules, the game page', ['deployer-prediction-v1.html', 'prediction-deployer.js', 'prediction-v1-deploiement.js', 'prediction-v1-deploye.js', 'prediction.html', 'prediction.js'].every((f) => srv.includes("'" + f + "'")));
@@ -827,7 +827,7 @@ t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStal
   t('lot 29: the list is ascending, every date is a weekday, no apostrophe (it sits in a text a page and /sante print)', K.FERIES_NYSE.every(([iso, nom], i, a) => { const w = new Date(iso + 'T00:00:00Z').getUTCDay(); return w >= 1 && w <= 5 && !nom.includes("'") && (i === 0 || a[i - 1][0] < iso); }));
   const kp = lire('prediction-keeper.js'), blocCours = kp.slice(kp.indexOf('advisory only (see FERIES_NYSE)'), kp.indexOf('let hor = Array.isArray(horaires)'));
   t('lot 29: the keeper only READS holiday(day) for it (no send, no plan change), a failed read is swallowed', /read\.holiday\(f\.day\)/.test(blocCours) && !/envoyer|envoi\(|planOuvertures|sendRaw/.test(blocCours) && /catch \(_\) \{ st\.ouvreur\.feries = null; \}/.test(blocCours));
-  t('lot 29: the markets route adds usHoliday from the table; the page says it in words and sends nothing', /usHoliday: ferieDuJour\(/.test(srv) && /import \{ creerKeeperPrediction, ferieDuJour, feriePourMarche \}/.test(srv) && ph.includes('if (r.usHoliday) st.append(el(') && ph.includes('Today is a US market holiday'));
+  t('lot 29: the markets route adds usHoliday from the table; the page says it in words and sends nothing', /usHoliday: ferieDuJour\(/.test(srv) && /import \{ creerKeeperPrediction, ferieDuJour, feriePourMarche, prochainLong, fromLocal \}/.test(srv) && ph.includes('if (r.usHoliday) st.append(el(') && ph.includes('Today is a US market holiday'));
 }
 
 /* lot 30 (Phil t1034u): the game owner key is lost, nobody can flag a holiday: the server never opens / bets a market the game cannot price */

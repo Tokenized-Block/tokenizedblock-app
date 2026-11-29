@@ -48,11 +48,13 @@ t('(1) the record holds the deployed factory, its receipt block and its KEEPER()
 const srv = lire('serveur-web.js');
 t('(1) server: the index exists only with the factory; the keeper only with the index AND a key (AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY: owner decision 2026-11-22), under the shared lock',
   /const indexAgentVault = AGENT_VAULT_FACTORY && !ESSAI_SRV\.actif\n\s*\? creerIndexAgentVault\(/.test(srv)
-  && /const keeperAgentVault = indexAgentVault && \(process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY\)\n\s*\? creerKeeperAgentVault\(\{ cle: process\.env\.AGENT_KEEPER_KEY \|\| process\.env\.BUYBACK_KEEPER_KEY, [^\n]*\n[^\n]*exclusif: verrouCleKeeper, strategie: strategiesAgentVault \? \(a\) => strategiesAgentVault\.pourKeeper\(a\) : null \}\) : null;/.test(srv));
+  /* 2026-11-29: the key is read ONCE (CLE_KEEPER_AGENT); a vault's signed rule first, else a Spore vault's genome rule (keeperSpore) */
+  && /const keeperAgentVault = indexAgentVault && CLE_KEEPER_AGENT\n\s*\? creerKeeperAgentVault\(\{ cle: CLE_KEEPER_AGENT, /.test(srv)
+  && srv.includes('exclusif: verrouCleKeeper,') && srv.includes('strategie: (a) => (strategiesAgentVault && strategiesAgentVault.pourKeeper(a)) || (typeof keeperSpore !== \'undefined\' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;'));
 t('(1) server: the /api/agent-vault/ routes exist only with the factory (otherwise the request falls through as before)', /if \(AGENT_VAULT_FACTORY && chemin\.startsWith\('\/api\/agent-vault\/'\)\) \{/.test(srv));
 t('(1) server: /sante shows the keeper only when it exists', /\.\.\.\(keeperAgentVault \? \{ agentVaultKeeper: keeperAgentVault\.etat\(\) \} : \{\}\)/.test(srv));
 t('(1) server: the page\'s new files are served (a 404 would only keep the vault mode off)', ["'agent-vault.js', 'agent-vault-deploiement.js', 'agent-vault-page.js'"].every((x) => srv.includes(x)));
-t('(1) the key is read from process.env BY NAME only, and only in the keeper\'s creation', (srv.match(/process\.env\.AGENT_KEEPER_KEY/g) || []).length === 2 && !/console\.log\([^)]*AGENT_KEEPER_KEY\b(?!')/.test(srv.replace(/'[^']*'/g, "''")));
+t('(1) the key is read from process.env BY NAME only, and only in the keeper\'s creation', (srv.match(/process\.env\.AGENT_KEEPER_KEY/g) || []).length === 1 /* 2026-11-29: once, into CLE_KEEPER_AGENT */ && srv.includes('const CLE_KEEPER_AGENT = process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY || null;') && !/console\.log\([^)]*AGENT_KEEPER_KEY\b(?!')/.test(srv.replace(/'[^']*'/g, "''")));
 const html = lire('agent.html'), js = lire('agent-page.js'), pg = lire('agent-vault-page.js');
 /* 2026-11-22 — ONE PANEL (owner: "one panel that does all the auto trade"): the 24/7 mode is no longer a second card; it is an area of
  *   the panel, and a CHOICE ("Where it runs") that shows only when the vault can be mounted */
