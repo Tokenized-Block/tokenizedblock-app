@@ -30,5 +30,16 @@ const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8'), 
 t('server: the route answers only with PREDICTION_SANDBOX; the keeper gets the sandbox address; the card is served', srv.includes("if (PREDICTION_SANDBOX && chemin === '/api/prediction/sandbox') {") && srv.includes('exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX });') && srv.includes("'sandbox-page.js',"));
 t('page: the card stays hidden without a sandbox; the fee is READ from the sandbox; the approval is the fee + 2 % at most', pg.includes("card.hidden = true;") && pg.includes("data: SEL.fee }") && pg.includes('const cap = (f * 102n) / 100n;') && !/'0x[0-9a-f]{8}'/.test(pg));
 
+/* 2026-11-29 first live run: the wallet's receipt had no contractAddress. The page now computes the CREATE address; checked against the
+ *   three real creations of 0x805b...3880 read on chain (nonce 3 = R7-2, 4 = SporeFactory v1.2, 5 = this sandbox), and against a nonce 0. */
+const dj = readFileSync(new URL('./deployer-sandbox.js', import.meta.url), 'utf8');
+const src = dj.slice(dj.indexOf('export function adresseCreate'), dj.indexOf('\n}\n', dj.indexOf('export function adresseCreate')) + 2).replace('export ', '');
+const { keccak256Hex } = await import('./keccak.js');
+const adresseCreate = new Function('keccak256Hex', src + '\nreturn adresseCreate;')(keccak256Hex);
+const W = '0x805bceb4ded4f647161b000a82c8ae6f37f43880';
+t('CREATE address from sender+nonce = the 3 real creations (nonce 3, 4, 5)', adresseCreate(W, '0x3') === '0x443c4486340d2025bdf4d00cf9866ae259126daa' && adresseCreate(W, '0x4') === '0x95aeadde3b2904285b82f318ddc0cc934f6baa80' && adresseCreate(W, '0x5') === '0x6eac7aadabe11e61581eb745330a1eef0e646ad9', [3, 4, 5].map((n) => adresseCreate(W, n)).join(' '));
+t('CREATE address, nonce 0 (rlp 0x80) and nonce 1: the classic published vectors', adresseCreate('0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0', 0) === '0xcd234a471b72ba2f1ccf0a70fcaba648a5eecd8d' && adresseCreate('0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0', 1) === '0x343c43a37d37dff08ae8c4a11544c718abb4fcf8');
+t('deployer: the receipt address, else the computed one, kept only if code is there; step 2 refuses the owner wallet pasted as the sandbox', dj.includes('a = adresseCreate(t.from, t.nonce)') && dj.includes("if (!li('Contract code found at ' + a, !!cb && cb.length > 2))") && dj.includes('if (sb === own0) throw new Error('));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
