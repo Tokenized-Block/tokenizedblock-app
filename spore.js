@@ -15,6 +15,9 @@ const SIGS = Object.freeze({
   vaults: 'vaults(uint256)', principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()',
   owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)', constitution: 'constitution()', PRICE: 'PRICE()', FEE: 'FEE()', KEEPER: 'KEEPER()', USDC: 'USDC()', R7: 'R7()', DEV: 'DEV()',
   sporeCount: 'sporeCount()', spores: 'spores(uint256)', state: 'state()', balanceOf: 'balanceOf(address)',
+  /* v1.3 (2026-11-29): a Spore pays a price prediction in USDC (PredictionPayGame -> TblockPayRouter -> TBLOCK to the holders' vault) */
+  predict: 'predict(uint256,uint8,uint256)', setPredictBudget: 'setPredictBudget(uint256)', PREDICT: 'PREDICT()', predictBudget: 'predictBudget()', predictSpent: 'predictSpent()',
+  predictWindow: 'predictWindow()', lastPredictDay: 'lastPredictDay()', PRICE_USDC: 'PRICE_USDC()', STOCK: 'STOCK()', assetCount: 'assetCount()', assetInfo: 'assetInfo(uint256)',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -31,11 +34,13 @@ export const spData = Object.freeze({
   breed: (pa, pb, fa, fb) => SP_SEL.breed + a(pa) + a(pb) + u(fa) + u(fb),
   withdrawAll: () => SP_SEL.withdrawAll, reclaim: (child) => SP_SEL.reclaim + a(child), pairAt: (i) => SP_SEL.pairAt + u(i),
   allowance: (o, s2) => SP_SEL.allowance + a(o) + a(s2), approve: (s2, amt) => SP_SEL.approve + a(s2) + u(amt),
+  predict: (assetId, kind, obsEnd) => SP_SEL.predict + u(assetId) + u(kind) + u(obsEnd), setPredictBudget: (amt) => SP_SEL.setPredictBudget + u(amt),
 });
 export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock', 'temperament', 'picks', 'grownCount', 'vaultCount', 'principal', 'asleep',
-  'keeper', 'breedLeft', 'breedMaxUsdc', 'constitution', 'PRICE', 'FEE', 'KEEPER', 'sporeCount', 'state'].map((k) => [k, () => SP_SEL[k]])),
+  'keeper', 'breedLeft', 'breedMaxUsdc', 'constitution', 'PRICE', 'FEE', 'KEEPER', 'sporeCount', 'state',
+  'PREDICT', 'predictBudget', 'predictSpent', 'predictWindow', 'lastPredictDay', 'PRICE_USDC', 'STOCK', 'assetCount'].map((k) => [k, () => SP_SEL[k]])),
   vaults: (i) => SP_SEL.vaults + u(i), owners: (i) => SP_SEL.owners + u(i), weightsBps: (i) => SP_SEL.weightsBps + u(i), spores: (i) => SP_SEL.spores + u(i),
-  balanceOf: (w) => SP_SEL.balanceOf + a(w) });
+  balanceOf: (w) => SP_SEL.balanceOf + a(w), assetInfo: (i) => SP_SEL.assetInfo + u(i) });
 
 export const TEMPERAMENTS = Object.freeze(['calm', 'balanced', 'nervous']);
 /* 2026-11-29 (Phil: "the 13.50 USDC buys tokenized stocks"): each vault of a Spore runs the HOLD rule (agent-vault.js holdFromInput: buy its
@@ -99,7 +104,7 @@ export function bodyValue(body) {
 
 /** the BODY BRAIN: one action for one Spore, or { kind: 'none', why }. `body` = the chain reads; `nowBlock` = the head block number.
  *  Never a stock trade (the vaults trade on their own). Every action it returns is one the contract allows the keeper. */
-export function decideBody(body, nowBlock) {
+export function decideBody(body, nowBlock, nowS = null) {
   if (!body || !ADR.test(low(body.address))) return { kind: 'none', why: 'not read' };
   if (BigInt(body.dna || 0n) === 0n) {
     return Number(nowBlock) > Number(body.commitBlock) ? { kind: 'reveal', why: 'its DNA block is past: reveal' } : { kind: 'none', why: 'waiting for its DNA block' };
@@ -135,7 +140,8 @@ export function decideBody(body, nowBlock) {
     if (-d > drift && Number(x.status) !== 3 && (!under || -d > under.d)) under = { i, d: -d };
   });
   const cash = BigInt(body.cash || 0n);
-  const reserve = Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n;
+  /* v1.3: the price of its next prediction stays in cash while its owners' budget allows one (else feeding would spend it first) */
+  const reserve = (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS);
   if (under && cash - reserve >= MIN_MOVE) {
     const want = (under.d * total) / 10000n, give = cash - reserve < want ? cash - reserve : want;
     if (give >= MIN_MOVE) return { kind: 'feed', i: under.i, amount: give, why: 'feeding vault ' + under.i + ' (under its weight)' };
@@ -145,6 +151,52 @@ export function decideBody(body, nowBlock) {
     if (take >= MIN_MOVE) return { kind: 'pull', i: over.i, amount: take, why: 'taking idle USDC from vault ' + over.i + ' (over its weight)' };
   }
   return { kind: 'none', why: 'balanced' };
+}
+
+/* ------------------------------------------------------------------ v1.3: the block opens its own price predictions */
+export const PREDICT_WINDOW_S = 30 * 86400; /* Spore.sol PREDICT_WINDOW */
+const ZERO_ADR = /^0x0{40}$/;
+/** USDC its owners still allow in the current 30-day window, or 0n (no game, no price read, budget used) */
+export function predictLeft(body, nowS) {
+  if (!body || nowS == null || !ADR.test(low(body.predict)) || ZERO_ADR.test(low(body.predict))) return 0n;
+  const price = BigInt(body.predictPrice || 0n), budget = BigInt(body.predictBudget || 0n);
+  if (price <= 0n || budget <= 0n) return 0n;
+  const w = BigInt(Math.floor(Number(nowS) / PREDICT_WINDOW_S));
+  const spent = BigInt(body.predictWindow ?? -1) === w ? BigInt(body.predictSpent || 0n) : 0n;
+  return budget > spent ? budget - spent : 0n;
+}
+/** the cash kept aside for its next prediction (one price) while the budget allows one */
+export function predictReserve(body, nowS) { const p = BigInt((body && body.predictPrice) || 0n); return p > 0n && predictLeft(body, nowS) >= p ? p : 0n; }
+/** the first hourly end the page and the keeper offer (serveur-web.js /api/prediction/sandbox: h0) */
+export const nextHourlyEnd = (nowS) => Math.ceil((Number(nowS) + 3600 + 900) / 3600) * 3600;
+
+/** what the block predicts now, or { kind: 'none' }. Inputs: the body as read (vaults with their STOCK), nowS, `assets` (Map stock
+ *  address -> the game's asset id, read from the game), `open` (Set of 'asset:kind:end' already open: the game has NO duplicate guard).
+ *  It predicts on ONE OF ITS OWN STOCKS, hourly, at the first end; which stock: from its DNA and the UTC day (replayable), skipping one
+ *  already open. Never asleep, never twice a UTC day, never before fully grown, never above its owners' budget. Pays from its cash; if
+ *  the cash is short, it first pulls the missing USDC (idle only, never a sale) from one of its vaults (the contract caps pulls per day). */
+export function decidePredict(body, { nowS, assets, open } = {}) {
+  if (!body || nowS == null) return { kind: 'none', why: 'not read' };
+  if (BigInt(body.dna || 0n) === 0n) return { kind: 'none', why: 'not revealed' };
+  if (body.asleep) return { kind: 'none', why: 'asleep' };
+  const price = BigInt(body.predictPrice || 0n);
+  if (price <= 0n || predictLeft(body, nowS) < price) return { kind: 'none', why: 'no prediction budget left' };
+  if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'none', why: 'still growing' };
+  const day = Math.floor(Number(nowS) / 86400);
+  if (Number(body.lastPredictDay) === day) return { kind: 'none', why: 'already predicted today' };
+  const ids = [];
+  for (const v of body.vaults || []) { const id = assets && assets.get(low(v.stock)); if (id !== undefined && !ids.includes(Number(id))) ids.push(Number(id)); }
+  if (!ids.length) return { kind: 'none', why: 'none of its stocks is in the prediction game' };
+  const end = nextHourlyEnd(nowS), start = Number((BigInt(body.dna) + BigInt(day)) % BigInt(ids.length));
+  let assetId = null;
+  for (let k = 0; k < ids.length; k++) { const c = ids[(start + k) % ids.length]; if (!(open && open.has(c + ':0:' + end))) { assetId = c; break; } }
+  if (assetId === null) return { kind: 'none', why: 'each of its stocks already has this hour\'s market' };
+  const cash = BigInt(body.cash || 0n);
+  if (cash >= price) return { kind: 'predict', assetId, predKind: 0, obsEnd: end, why: 'its own stock #' + assetId + ', hourly' };
+  const missing = price - cash, need = missing < MIN_MOVE ? MIN_MOVE : missing;
+  const vs = body.vaults || [];
+  for (let i = 0; i < vs.length; i++) if (Number(vs[i].status) !== 3 && BigInt(vs[i].usdcBalance || 0n) >= need) return { kind: 'pull', i, amount: need, why: 'idle USDC for its prediction' };
+  return { kind: 'none', why: 'not enough idle USDC for a prediction' };
 }
 
 /** the BLOCKS choose their partner (not a human): among healthy Spores with a breeding left and free cash, the one whose basket overlaps the
@@ -178,6 +230,7 @@ export function voice(temperament, kind, detail = '') {
     breed: ['A child, with ' + detail + '.', 'We made a child: ' + detail + '.', 'New blood with ' + detail + '!'],
     feed: ['Feeding ' + detail + ', gently.', 'Feeding ' + detail + '.', 'More for ' + detail + '!'],
     pull: ['Taking back from ' + detail + '.', 'Rebalancing away from ' + detail + '.', 'Pulling out of ' + detail + '.'],
+    predict: ['A quiet question on ' + detail + '.', 'I opened a question on ' + detail + '.', 'Who bets on ' + detail + '? I opened it!'],
   };
   const l = lines[kind];
   return l ? l[t] ?? l[1] : '';

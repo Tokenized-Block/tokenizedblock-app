@@ -6,13 +6,15 @@
  * What it ever sends (verifierEnvoiSpore throws BEFORE the signature otherwise), value 0, chain 8453, gas / fee within the caps:
  *   - reveal() / grow() / sleep() / wake() / feed(i, amt) / pull(i, amt) to a Spore listed from the factory's own Hatched / Bred events,
  *     exactly as the brain planned it;
- *   - breed(a, b, fromA, fromB) to the factory, both listed, exactly as choosePartner planned it.
+ *   - breed(a, b, fromA, fromB) to the factory, both listed, exactly as choosePartner planned it;
+ *   - (v1.3) predict(assetId, 0, end) to a listed Spore, exactly as decidePredict planned it: the CONTRACT pays only within the budget
+ *     its owners set (0 by default), once a UTC day; the game's own rules decide if the market may open (simulated first).
  * Money: the contract keeps every USDC inside the Spore family (body <-> its own vaults, a child within the breeding allowance). */
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
-import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue } from './spore.js';
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue } from './spore.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -34,8 +36,9 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
   } else {
     if (to !== low(prevu.body) || !spores.has(to)) throw new Error('spore keeper: a body call only to a known Spore, as planned');
     const want = { reveal: spData.reveal(), grow: spData.grow(), sleep: spData.sleep(), wake: spData.wake(),
-      feed: prevu.kind === 'feed' ? spData.feed(prevu.i, prevu.amount) : null, pull: prevu.kind === 'pull' ? spData.pull(prevu.i, prevu.amount) : null }[prevu.kind];
-    if (!want || d !== want) throw new Error('spore keeper: only reveal / grow / sleep / wake / feed / pull, exactly as planned');
+      feed: prevu.kind === 'feed' ? spData.feed(prevu.i, prevu.amount) : null, pull: prevu.kind === 'pull' ? spData.pull(prevu.i, prevu.amount) : null,
+      predict: prevu.kind === 'predict' ? spData.predict(prevu.assetId, prevu.predKind, prevu.obsEnd) : null }[prevu.kind];
+    if (!want || d !== want) throw new Error('spore keeper: only reveal / grow / sleep / wake / feed / pull / predict, exactly as planned');
   }
   if (BigInt(tx.value || 0) !== 0n) throw new Error('spore keeper: value must be 0');
   if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('spore keeper: wrong chain');
@@ -45,7 +48,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 }
 
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null,
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000 } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
   const bornes = { ...BORNES_DEFAUT, gasMaxParTx: 8000000, ...bIn };
@@ -72,6 +75,25 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
   const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+  /* v1.3: the prediction game's assets (stock -> asset id), read from the game itself (assetInfo(i) word 0), re-read every 6 h */
+  const JEU = ADR.test(low(jeuPrediction)) ? low(jeuPrediction) : null;
+  let actifs = null, actifsLu = 0; const prix = new Map(); /* PredictionPayGame -> PRICE_USDC */
+  async function lireActifs() {
+    if (!JEU) return null;
+    if (actifs && maintenant() - actifsLu < 6 * 3600 * 1000) return actifs;
+    const n = Number(w(await call(JEU, spRead.assetCount())) ?? 0n), m = new Map();
+    for (let i = 0; i < n && i < 64; i++) { const s = adr(await call(JEU, spRead.assetInfo(i)), 0); if (s && !/^0x0{40}$/.test(s)) m.set(low(s), i); }
+    actifs = m; actifsLu = maintenant(); return m;
+  }
+  async function ouverts() {
+    const out = new Set();
+    /* a list NOT read is never "nothing open": null stops every prediction this round (the game itself has no duplicate guard) */
+    if (typeof marchesOuverts !== 'function') return null;
+    let l; try { l = await marchesOuverts(); } catch (_) { return null; }
+    if (!Array.isArray(l)) return null;
+    for (const o of l) out.add(Number(o.asset) + ':' + Number(o.kindIdx) + ':' + Number(o.obsEnd));
+    return out;
+  }
 
   async function suivre() {
     const v = st.enVol;
@@ -135,11 +157,20 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     for (let i = 0; i < n && i < 5; i++) {
       const v = adr(await call(b, spRead.vaults(i)));
       const s = decodeState(await call(v, '0x' + SP_SEL.state.replace(/^0x/, '')));
-      vaults.push({ address: v, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap, tradeCount: s.tradeCount });
+      let stock = null; try { stock = adr(await call(v, spRead.STOCK())); } catch (_) { stock = null; }
+      vaults.push({ address: v, stock, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap, tradeCount: s.tradeCount });
     }
     for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
+    /* v1.3 fields: a v1.2 body has none of them (the read reverts): it never predicts */
+    let pred = { predict: null, predictPrice: 0n, predictBudget: 0n, predictSpent: 0n, predictWindow: -1, lastPredictDay: -1 };
+    try {
+      const [pg, pb, ps, pw, pd] = await Promise.all([call(b, spRead.PREDICT()), call(b, spRead.predictBudget()), call(b, spRead.predictSpent()), call(b, spRead.predictWindow()), call(b, spRead.lastPredictDay())]);
+      const g = adr(pg);
+      if (g && !/^0x0{40}$/.test(g)) { if (!prix.has(g)) prix.set(g, w(await call(g, spRead.PRICE_USDC())) ?? 0n);
+        pred = { predict: g, predictPrice: prix.get(g), predictBudget: w(pb) ?? 0n, predictSpent: w(ps) ?? 0n, predictWindow: Number(w(pw) ?? 0n), lastPredictDay: Number(w(pd) ?? 0n) }; }
+    } catch (_) { /* v1.2 body */ }
     return { address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
-      principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps };
+      principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred };
   }
 
   async function tour() {
@@ -173,7 +204,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       }
       /* 1. each body's own action (reveal, grow, sleep / wake, rebalance) */
       for (const e of etats) {
-        const d = decideBody(e, head);
+        const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
         const r = await envoyerUn({ to: e.address, data, quoi: d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: d.kind, body: e.address, i: d.i, amount: d.amount } });
@@ -185,6 +216,19 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (!p) continue;
         const prevu = { kind: 'breed', a: e.address, b: p.partner, fromA: p.fromMe, fromB: p.fromPartner };
         const r = await envoyerUn({ to: FAC, data: spData.breed(e.address, p.partner, p.fromMe, p.fromPartner), quoi: 'breed ' + e.address + ' x ' + p.partner + ' (' + p.why + ')', base, corps: e.address, prevu });
+        if (r) return r;
+      }
+      /* 3. (v1.3) the blocks open their own price predictions, within their owners' budget (decidePredict) */
+      let act = null, ouv = null;
+      if (JEU && etats.some((e) => e.predict && BigInt(e.predictBudget || 0n) > 0n)) {
+        try { act = await lireActifs(); ouv = await ouverts(); } catch (e) { st.compteurs.lecturesRatees += 1; act = null; }
+      }
+      if (act && ouv) for (const e of etats) {
+        const d = decidePredict(e, { nowS: ts, assets: act, open: ouv });
+        if (d.kind === 'none') continue;
+        const prevu = d.kind === 'predict' ? { kind: 'predict', body: e.address, assetId: d.assetId, predKind: d.predKind, obsEnd: d.obsEnd } : { kind: 'pull', body: e.address, i: d.i, amount: d.amount };
+        const data = d.kind === 'predict' ? spData.predict(d.assetId, d.predKind, d.obsEnd) : spData.pull(d.i, d.amount);
+        const r = await envoyerUn({ to: e.address, data, quoi: d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu });
         if (r) return r;
       }
       st.attente = 'every Spore read this round is at rest';
@@ -205,7 +249,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
       genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); return genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
-      cash: String(e.cash), breedLeft: e.breedLeft, vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
+      cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictSpent: String(e.predictSpent || 0n), predictWindow: e.predictWindow, lastPredictDay: e.lastPredictDay, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },
     arreter: () => { if (minuteur) clearInterval(minuteur); minuteur = null; },

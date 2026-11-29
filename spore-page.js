@@ -84,12 +84,39 @@ async function card(sp, kids) {
       + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + data.last.says + '”', 'voice'));
   if (kids.length) c.append(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
+  /* v1.3 (2026-11-29): the owner lets the Spore open its own price predictions, within a budget per 30 days (off by default). The price
+   *   is the one the keeper read from the game (PRICE_USDC); the setting is signed by the owner's wallet, never by the keeper. */
+  if (sp.predict && BigInt(sp.predictPrice || 0) > 0n) c.append(predictBox(sp));
   const row = el('div', null, 'row');
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
   brake.onclick = () => brakeFlow(sp, kids).catch((e) => say(String(e.message || e).slice(0, 200), true));
   row.append(brake); c.append(row);
   const a = el('a', 'Basescan ↗'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener'; c.append(a);
   return c;
+}
+
+export const PREDICT_STEPS = Object.freeze([0, 1, 2, 4]); /* predictions per 30 days the owner may allow */
+function predictBox(sp) {
+  const price = BigInt(sp.predictPrice), budget = BigInt(sp.predictBudget || 0), w = Math.floor(Date.now() / 1000 / (30 * 86400));
+  const spent = Number(sp.predictWindow) === w ? BigInt(sp.predictSpent || 0) : 0n, n = Number(budget / price);
+  const box = el('div');
+  box.append(el('p', budget === 0n ? 'Price questions: off. Your Spore opens none.'
+    : 'Price questions: up to ' + n + ' per 30 days (' + usd(budget) + ' USDC), ' + usd(spent) + ' USDC used in this window.', 'note'));
+  box.append(el('p', 'If you allow it, your Spore opens an hourly price question on one of its own stocks, at most once a day. Each one costs '
+    + usd(price) + ' USDC from your Spore: it buys TBLOCK for the holders\' vault, and your Spore gets nothing back from it.', 'note'));
+  const r = el('div', null, 'row');
+  const sel = el('select'); sel.setAttribute('aria-label', 'Price questions per 30 days');
+  for (const k of PREDICT_STEPS) { const o = el('option', k === 0 ? 'Off' : k + ' per 30 days · ' + usd(price * BigInt(k)) + ' USDC'); o.value = String(k); if (k === n) o.selected = true; sel.append(o); }
+  const go = el('button', 'Set (you sign)');
+  go.onclick = async () => {
+    try {
+      const k = Number(sel.value); if (!PREDICT_STEPS.includes(k)) throw new Error('pick a value');
+      await send(sp.address, spData.setPredictBudget(price * BigInt(k)), k === 0 ? 'Turn price questions off' : 'Allow ' + k + ' price questions per 30 days');
+      say(k === 0 ? 'Done: your Spore opens no price question.' : 'Done: your Spore may open up to ' + k + ' price questions per 30 days.'); await load();
+    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
+  };
+  r.append(sel, go); box.append(r);
+  return box;
 }
 
 async function brakeFlow(sp, kids) {
@@ -129,6 +156,8 @@ async function load() {
   const lv = $('#lastVoice'); lv.hidden = !(r.last && r.last.says); if (r.last && r.last.says) lv.textContent = short(r.last.spore) + ': “' + r.last.says + '”';
   if (window.ethereum && PRICE === null) {
     try { PRICE = word(await call(FACTORY, SP_SEL.PRICE)); FEE = word(await call(FACTORY, SP_SEL.FEE)); } catch (_) { PRICE = null; }
+    /* v1.3: the price-question rule is shown only when THIS factory has a prediction game (a v1.2 factory has no PREDICT(): the read reverts) */
+    try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; }
   }
   $('#ruleFee').textContent = PRICE !== null ? 'Hatching costs ' + usd(PRICE) + ' USDC: ' + usd(FEE) + ' to TokenizedBlock, ' + usd(PRICE - FEE) + ' becomes your Spore.' : 'Hatching costs a fixed price in USDC, read from the contract once your wallet is here.';
   $('#liveNote').textContent = 'A Spore is born from the hash of a future block, a few seconds after you hatch it.';

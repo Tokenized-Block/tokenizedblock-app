@@ -6683,7 +6683,9 @@ if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-k
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
 const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ cle: CLE_KEEPER_AGENT, factory: SPORE_FACTORY_ADR, factoryBlock: Number(process.env.SPORE_FACTORY_BLOCK || 0),
-    usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
+    usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
+    /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
+    jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; } })
   : null;
 if (keeperSpore) console.log(keeperSpore.demarrer() ? '[spore-keeper] on, keeper ' + keeperSpore.etat().adresse : '[spore-keeper] off: ' + keeperSpore.etat().pourquoi);
 
@@ -7344,7 +7346,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js',
+  'spore.js', 'spore.html', 'spore-page.js', 'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */

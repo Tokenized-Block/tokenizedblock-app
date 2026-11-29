@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-teinte="d">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy Spore predictions</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --fond:#04090c; --carte:#081218; --ligne:#16323c; --texte:#f2fbff; --doux:#9cc3cf; --bleu:#1f5bff; --vert:#3ddc97; --rouge:#ff6b6b; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:24px 16px; }
+  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:16px; padding:16px; margin:12px 0; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 6px; } .doux { color:var(--doux); font-size:13px; }
+  code { word-break:break-all; font-size:12px; color:var(--doux); }
+  button { background:var(--bleu); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:15px; cursor:pointer; min-height:44px; }
+  button:disabled { opacity:.45; cursor:default; }
+  input { width:100%; box-sizing:border-box; background:#02070a; color:var(--texte); border:1px solid var(--ligne); border-radius:8px; padding:8px; font:12px ui-monospace, monospace; margin:6px 0; }
+  .ok { color:var(--vert); } .ko { color:var(--rouge); }
+  li { margin:3px 0; overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy Spore predictions</h1>
+  <p class="doux">Three contract creations, in order, signed by your connected wallet on Base (this page never signs). Then a Spore whose owners allow it may open a price prediction, paid <b id="price"></b> USDC from its own cash: the router buys TBLOCK with it and every TBLOCK bought goes to the holders' vault. No owner, no setter, no upgrade in any of the three.</p>
+  <ol id="checks0"></ol><p id="msg0"></p>
+  <div class="carte">
+    <h2>1. TblockPayRouter</h2>
+    <p class="doux">USDC → wtCOIN (Aerodrome) → TBLOCK (Uniswap v4), with its own price guards. Its configuration is the one its fork tests ran with.</p>
+    <ul id="args1"></ul>
+    <button id="go1">Deploy the router</button>
+    <ol id="checks1"></ol><p id="msg1" aria-live="polite"></p>
+    <label class="doux">Router address (filled by step 1)<input id="router" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div class="carte">
+    <h2>2. PredictionPayGame</h2>
+    <p class="doux">Pays the live prediction sandbox (read from this server, then checked on chain to be the operator of the live game). No dev share: all TBLOCK to the holders' vault.</p>
+    <button id="go2">Deploy the prediction game</button>
+    <ol id="checks2"></ol><p id="msg2" aria-live="polite"></p>
+    <label class="doux">Game address (filled by step 2)<input id="game" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div class="carte">
+    <h2>3. SporeFactory v1.3</h2>
+    <p class="doux">The same Spores (15 USDC: 1.50 to the dev wallet, 13.50 becomes the Spore), plus predict(): off until the owners set a budget.</p>
+    <ul id="args3"></ul>
+    <button id="go3">Deploy the Spore factory</button>
+    <ol id="checks3"></ol><p id="msg3" aria-live="polite"></p>
+  </div>
+</main>
+<script type="module" src="deployer-predict-pay.js"></script>
+</body>
+</html>
