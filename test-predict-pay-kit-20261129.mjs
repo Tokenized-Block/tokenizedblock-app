@@ -13,15 +13,15 @@ let ok = 0, ko = 0, skipped = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const art = (p) => JSON.parse(readFileSync(p, 'utf8'));
-const R = art('D:/tmp/forge-payrouter/out/TblockPayRouter.sol/TblockPayRouter.json'), G = art('D:/tmp/forge-payrouter/out/PredictionPayGame.sol/PredictionPayGame.json'), F = art('D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json');
+const R = art('D:/tmp/forge-payrouter/out/TblockPayRouter.sol/TblockPayRouter.json'), G = art('D:/tmp/forge-payrouter/out/PredictionPayGame.sol/PredictionPayGame.json'), F = art('D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json'), V = art('D:/tmp/forge-payrouter/out/VaultBuyGame.sol/VaultBuyGame.json');
 
 /* (A) */
-t('sha256 of the three codes as written in the kit', sha(K.router.data) === K.router.sha256 && sha(K.game.code) === K.game.sha256 && sha(K.factory.code) === K.factory.sha256);
+t('sha256 of the four codes as written in the kit', sha(K.router.data) === K.router.sha256 && sha(K.game.code) === K.game.sha256 && sha(K.fee.code) === K.fee.sha256 && sha(K.factory.code) === K.factory.sha256);
 t('the kit code = the compiled artifacts (router: code + 17 words of Config)', K.router.data.startsWith(R.bytecode.object) && (K.router.data.length - R.bytecode.object.length) === 17 * 64
-  && K.game.code === G.bytecode.object && K.factory.code === F.bytecode.object);
+  && K.game.code === G.bytecode.object && K.fee.code === V.bytecode.object && K.factory.code === F.bytecode.object);
 const pj = readFileSync(new URL('./deployer-predict-pay.js', import.meta.url), 'utf8');
 const sigs = [...pj.matchAll(/read\([a-z]+, '([A-Za-z_0-9]+\(\))'\)/g)].map((m) => m[1]);
-const ids = new Set([...Object.keys(R.methodIdentifiers), ...Object.keys(G.methodIdentifiers), ...Object.keys(F.methodIdentifiers), 'operator()']);
+const ids = new Set([...Object.keys(R.methodIdentifiers), ...Object.keys(G.methodIdentifiers), ...Object.keys(F.methodIdentifiers), ...Object.keys(V.methodIdentifiers), 'operator()', 'VAULT_FACTORY()']);
 t('every read the page makes is in an ABI (router / game / factory; operator() of the live game)', sigs.length >= 15 && sigs.every((s) => ids.has(s)), sigs.filter((s) => !ids.has(s)).join(' '));
 t('create-address.js: the 3 real creations of 0x805b...3880 (nonce 3, 4, 5) and a nonce 0', adresseCreate('0x805bceb4ded4f647161b000a82c8ae6f37f43880', 3) === '0x443c4486340d2025bdf4d00cf9866ae259126daa'
   && adresseCreate('0x805bceb4ded4f647161b000a82c8ae6f37f43880', 5) === '0x6eac7aadabe11e61581eb745330a1eef0e646ad9' && adresseCreate('0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0', 0) === '0xcd234a471b72ba2f1ccf0a70fcaba648a5eecd8d');
@@ -55,12 +55,18 @@ else {
     const r2 = await send(K.game.code + pad(r1.a) + pad(s.sandbox) + u(K.game.priceUsdc) + pad('0x0') + u(0));
     t('fork 2: the game deploys; ROUTER / SANDBOX / PRICE_USDC read back; VAULT = the sandbox VAULT (holders V4)', r2.r.status === '0x1' && adr(await read(r2.a, 'ROUTER()')) === r1.a && adr(await read(r2.a, 'SANDBOX()')) === low(s.sandbox)
       && BigInt(await read(r2.a, 'PRICE_USDC()')) === 5500000n && adr(await read(r2.a, 'VAULT()')) === adr(await read(s.sandbox, 'VAULT()')));
-    const A = K.factory.args;
-    const r3 = await send(K.factory.code + pad(A.USDC) + pad(A.R7) + pad(A.DEV) + pad(A.KEEPER) + u(A.PRICE) + u(A.FEE) + pad(r2.a));
-    t('fork 3: the factory deploys; USDC / R7 / DEV / KEEPER / PRICE / FEE / PREDICT read back', r3.r.status === '0x1'
-      && adr(await read(r3.a, 'USDC()')) === A.USDC && adr(await read(r3.a, 'R7()')) === A.R7 && adr(await read(r3.a, 'DEV()')) === A.DEV && adr(await read(r3.a, 'KEEPER()')) === A.KEEPER
-      && BigInt(await read(r3.a, 'PRICE()')) === 15000000n && BigInt(await read(r3.a, 'FEE()')) === 1500000n && adr(await read(r3.a, 'PREDICT()')) === r2.a);
-    console.log('      gas used: router ' + BigInt(r1.r.gasUsed) + ', game ' + BigInt(r2.r.gasUsed) + ', factory ' + BigInt(r3.r.gasUsed));
+    /* v1.4: step 3 the fee game (vault read from the sandbox), step 4 the factory with its FactoryConfig, the game and its VAULT_FACTORY read */
+    const vault = adr(await read(s.sandbox, 'VAULT()'));
+    const r3 = await send(K.fee.code + pad(r1.a) + pad(vault) + u(K.fee.chunkUsdc) + pad(K.fee.DEV) + u(K.fee.devBps));
+    t('fork 3: the fee game deploys; ROUTER / VAULT (holders V4) / PRICE_USDC 1.50 read back', r3.r.status === '0x1' && adr(await read(r3.a, 'ROUTER()')) === r1.a && adr(await read(r3.a, 'VAULT()')) === vault
+      && BigInt(await read(r3.a, 'PRICE_USDC()')) === 1500000n);
+    const A = K.factory.args, betR7 = adr(await read(s.game, 'VAULT_FACTORY()'));
+    const r4 = await send(K.factory.code + pad(A.USDC) + pad(A.R7) + pad(betR7) + pad(s.game) + pad(r2.a) + pad(r3.a) + pad(A.DEV) + pad(A.KEEPER) + u(A.MIN_DEPOSIT) + u(A.MAX_DEPOSIT) + u(A.FEE_BPS));
+    t('fork 4: the factory v1.4 deploys; USDC / R7 / DEV / KEEPER / BET_R7 / GAME / PREDICT / FEE_GAME / MIN / MAX / FEE_BPS read back', r4.r.status === '0x1'
+      && adr(await read(r4.a, 'USDC()')) === A.USDC && adr(await read(r4.a, 'R7()')) === A.R7 && adr(await read(r4.a, 'DEV()')) === A.DEV && adr(await read(r4.a, 'KEEPER()')) === A.KEEPER
+      && adr(await read(r4.a, 'BET_R7()')) === betR7 && adr(await read(r4.a, 'GAME()')) === low(s.game) && adr(await read(r4.a, 'PREDICT()')) === r2.a && adr(await read(r4.a, 'FEE_GAME()')) === r3.a
+      && BigInt(await read(r4.a, 'MIN_DEPOSIT()')) === 15000000n && BigInt(await read(r4.a, 'MAX_DEPOSIT()')) === 1000000000n && BigInt(await read(r4.a, 'FEE_BPS()')) === 1000n);
+    console.log('      gas used: router ' + BigInt(r1.r.gasUsed) + ', game ' + BigInt(r2.r.gasUsed) + ', fee game ' + BigInt(r3.r.gasUsed) + ', factory ' + BigInt(r4.r.gasUsed));
   } finally { await rpc('evm_revert', [snap]); }
 }
 console.log('\n' + ok + ' ok, ' + ko + ' KO' + (skipped ? ', ' + skipped + ' part SKIPPED' : ''));

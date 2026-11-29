@@ -1,0 +1,106 @@
+/* test-spore-v14-20261129.mjs -- Spore v1.4 app side: the bet brain (decideBet), the claim brain (decideClaim), the keeper's guard for the
+ *   three new sends (bet to a known Spore, claimFor to the game for a known Spore, flushFees to the factory), the wiring, and every new
+ *   selector against the compiled ABIs (SporeBody / SporeFactory v1.4, PredictionMarketV2, VaultBuyGame, TblockPayRouter). Contract side:
+ *   D:\tmp\forge-spore (v14.t.sol 15, V14.fork.t.sol: the Spore admitted on the LIVE game, 0.10 USDC YES on market 175; mutants 20/20).
+ *   NE PROUVE PAS: a full keeper round on a node, the page, any edge of the bet rule (none is claimed). */
+import { readFileSync, existsSync } from 'node:fs';
+import { decideBet, decideClaim, MIN_STAKE, genome, spData, SP_SEL } from './spore.js';
+import { verifierEnvoiSpore } from './spore-keeper.js';
+import { BORNES_DEFAUT } from './prediction-keeper.js';
+
+let ok = 0, ko = 0;
+const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
+const NOW = 1795981034, B = '0x' + 'b'.repeat(40), F = '0x' + 'f'.repeat(40), G = '0x2d61d09e1ea8bf9892c3ea038892348ffb6cc989', S1 = '0x' + '1'.repeat(40), S2 = '0x' + '2'.repeat(40);
+/* two DNAs, one that follows the mood (weather >= 0.5) and one that goes against it, found by reading genome() itself */
+let FOL = null, AGA = null; for (let i = 1n; i < 400n && (FOL === null || AGA === null); i++) { const d = i * 0x1234567890abcdef1234567890abcdefn * 977n; if (genome(d).weather >= 0.5) FOL = FOL ?? d; else AGA = AGA ?? d; }
+const body = (o = {}) => ({ address: B, dna: FOL, asleep: false, grownCount: 3, pickCount: 3, cash: 2_000_000n, betAdmitted: true, betPerBet: 1_000_000n, betGame: G,
+  vaults: [{ stock: S1 }, { stock: S2 }], ...o });
+const assets = new Map([[S1, 0], [S2, 8]]);
+const mk = (id, asset, strike, betting = true) => ({ id, asset, betting, raw: { strike: String(strike) } });
+const markets = [mk(170, 3, 100e8), mk(175, 0, 300e8), mk(176, 8, 400e8)];
+const prices = new Map([[0, 310e8], [3, 90e8], [8, 390e8]]);
+
+/* (A) the bet brain */
+const d0 = decideBet(body(), { nowS: NOW, markets, prices, assets, staked: new Set() });
+t('its OWN stocks first (asset 0 or 8 before asset 3), lowest id among them: market 175', d0.kind === 'bet' && d0.id === 175, JSON.stringify(d0, (k, v) => typeof v === 'bigint' ? String(v) : v));
+t('follows the mood: price 310 above the line 300 -> YES (0); the minimum stake 0.10 USDC', d0.side === 0 && d0.amount === MIN_STAKE && MIN_STAKE === 100000n);
+t('goes against the mood (weather < 0.5): same market -> NO (1)', decideBet(body({ dna: AGA }), { nowS: NOW, markets, prices, assets, staked: new Set() }).side === 1);
+t('already staked in 175 -> its other own stock (176, price 390 under 400: follows -> NO)', (() => { const d = decideBet(body(), { nowS: NOW, markets, prices, assets, staked: new Set([175]) }); return d.id === 176 && d.side === 1; })());
+t('own stocks all staked -> any asset of the game (170, TSLA-like: Phil 29/11)', decideBet(body(), { nowS: NOW, markets, prices, assets, staked: new Set([175, 176]) }).id === 170);
+t('no price read for a market -> never bets on it', decideBet(body(), { nowS: NOW, markets: [mk(175, 0, 300e8)], prices: new Map(), assets, staked: new Set() }).kind === 'none');
+t('betting closed -> none', decideBet(body(), { nowS: NOW, markets: [mk(175, 0, 300e8, false)], prices, assets, staked: new Set() }).kind === 'none');
+t('not admitted / asleep / not revealed / still growing / per-bet cap under the minimum / no cash: none',
+  [{ betAdmitted: false }, { asleep: true }, { dna: 0n }, { grownCount: 2 }, { betPerBet: 99_999n }, { cash: 99_999n }].every((o) => decideBet(body(o), { nowS: NOW, markets, prices, assets, staked: new Set() }).kind === 'none'));
+t('replayable: same inputs, same bet', JSON.stringify(decideBet(body(), { nowS: NOW, markets, prices, assets, staked: new Set() }), (k, v) => typeof v === 'bigint' ? String(v) : v) === JSON.stringify(d0, (k, v) => typeof v === 'bigint' ? String(v) : v));
+
+/* (B) claims */
+t('claims the first positive payout, none when all are 0', decideClaim(body(), { payouts: new Map([[170, 0n], [175, 230000n]]) }).id === 175 && decideClaim(body(), { payouts: new Map([[170, 0n]]) }).kind === 'none');
+
+/* (B2) the honest test: the same starting basket, only held */
+const { holdValue } = await import('./spore.js');
+const LO = '0x0000000000000000000000000000000000000001', HI = '0xffffffffffffffffffffffffffffffffffffffff'; /* stock below / above USDC: token0 / token1 */
+const hb = (vs, principal = 20_000_000n) => ({ principal, vaults: vs });
+const up = 6931; /* 1.0001^6931 ~ 2.0 */
+t('stock = token0 (address below USDC): tick up 6931 doubles its price -> 10 USDC held become ~20',
+  Math.abs(Number(holdValue(hb([{ stock: LO, base0: 10_000_000n, anchor0: 0, twapTick: up, priced: true }], 10_000_000n))) - 20_000_000) < 2_000);
+t('stock = token1 (address above USDC): the SAME tick move halves its price -> ~5', Math.abs(Number(holdValue(hb([{ stock: HI, base0: 10_000_000n, anchor0: 0, twapTick: up, priced: true }], 10_000_000n))) - 5_000_000) < 1_000);
+t('USDC never put in a vault counts at par (principal 20, vaults started with 10, unchanged price -> 20)', holdValue(hb([{ stock: LO, base0: 10_000_000n, anchor0: 5, twapTick: 5, priced: true }])) === 20_000_000n);
+t('one vault unpriced or its first start unread -> null (never a guess)', holdValue(hb([{ stock: LO, base0: 10_000_000n, anchor0: 0, twapTick: 0, priced: false }])) === null
+  && holdValue(hb([{ stock: LO, base0: null, anchor0: null, twapTick: 0, priced: true }])) === null && holdValue(hb([])) === null);
+const kp2 = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
+t('the keeper reads each vault\'s FIRST Started (base0, anchor0 signed int24) from the body\'s birth block, and publishes held next to the value',
+  kp2.includes("topics: [SP_TOPIC.Started]") && kp2.includes("BigInt.asIntN(24, BigInt('0x' + hex.slice(64, 128)))") && kp2.includes('held: (() => { const h = holdValue(e); return h === null ? null : String(h); })()')
+  && kp2.includes('nes.set(low(s), Number(BigInt(l.blockNumber)))'));
+const { SP_TOPIC } = await import('./spore.js');
+const { topic } = await import('./keccak.js');
+const avSrc = readFileSync('D:/tmp/forge-spore/contracts/AgentVault.sol', 'utf8');
+t('Started topic = the AgentVault R7 source event Started(uint256 base, int24 anchorTick)', avSrc.includes('event Started(uint256 base, int24 anchorTick);') && SP_TOPIC.Started === topic('Started(uint256,int24)').toLowerCase());
+
+/* (C) the guard */
+const base = { chainId: 8453, value: 0n, gas: 900000n, maxFeePerGas: 1000000n };
+const g = (tx, prevu, jeu = G) => { try { verifierEnvoiSpore({ ...base, ...tx }, { spores: new Set([B]), factory: F, chainId: 8453, bornes: { ...BORNES_DEFAUT, gasMaxParTx: 8000000 }, prevu, jeu }); return null; } catch (e) { return e.message; } };
+t('bet exactly as planned to a known Spore: allowed; another side / amount / market: refused',
+  g({ to: B, data: spData.bet(175, 0, 100000n) }, { kind: 'bet', body: B, id: 175, side: 0, amount: 100000n }) === null
+  && g({ to: B, data: spData.bet(175, 1, 100000n) }, { kind: 'bet', body: B, id: 175, side: 0, amount: 100000n }) !== null
+  && g({ to: B, data: spData.bet(175, 0, 900000n) }, { kind: 'bet', body: B, id: 175, side: 0, amount: 100000n }) !== null
+  && g({ to: B, data: spData.bet(176, 0, 100000n) }, { kind: 'bet', body: B, id: 175, side: 0, amount: 100000n }) !== null);
+t('claimFor only to the game, for a known Spore, as planned (never another better, never another contract)',
+  g({ to: G, data: spData.claimFor(175, B) }, { kind: 'claim', body: B, id: 175 }) === null
+  && g({ to: G, data: spData.claimFor(175, F) }, { kind: 'claim', body: F, id: 175 }) !== null
+  && g({ to: F, data: spData.claimFor(175, B) }, { kind: 'claim', body: B, id: 175 }) !== null
+  && g({ to: G, data: spData.claimFor(176, B) }, { kind: 'claim', body: B, id: 175 }) !== null
+  && g({ to: G, data: spData.claimFor(175, B) }, { kind: 'claim', body: B, id: 175 }, null) !== null);
+t('flushFees only to the factory with the planned minimum', g({ to: F, data: spData.flushFees(123n) }, { kind: 'flush', minOut: 123n }) === null
+  && g({ to: F, data: spData.flushFees(1n) }, { kind: 'flush', minOut: 123n }) !== null && g({ to: B, data: spData.flushFees(123n) }, { kind: 'flush', minOut: 123n }) !== null);
+t('setBetting is never the keeper\'s (only the owners enable or raise bets)', g({ to: B, data: spData.setBetting(1n, 1n) }, { kind: 'setBetting', body: B }) !== null
+  && g({ to: B, data: spData.setBetting(1n, 1n) }, { kind: 'bet', body: B, id: 175, side: 0, amount: 100000n }) !== null);
+
+/* (D) wiring */
+const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8'), srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
+t('the keeper: an admitted bettor is read from the GAME (agents(body): owner = body, not stopped); flush minOut = simulated x 0.99, never under the router floor',
+  kp.includes("if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g };") && kp.includes('const minOut = (q * 99n) / 100n;') && kp.includes('if (minOut > 0n && minOut >= floor) {'));
+t('the keeper bets only with a price read from the game itself (poolPriceAt ok word), and a stake read failure counts as "already staked"',
+  kp.includes('if (w(r, 0) === 1n) prices.set(aId, w(r, 1));') && kp.includes('} catch (_) { staked.add(Number(m.id)); }'));
+t('the server gives the keeper the game\'s BetPlaced list for claims', srv.includes('misesConnues: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.bets) ? s.bets : null; } })'));
+
+/* (D2) the page */
+const pg = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8'), ht = readFileSync(new URL('./spore.html', import.meta.url), 'utf8');
+t('page: v1.4 detected from the factory (MIN_DEPOSIT read; a v1.2 factory keeps the fixed price), the amount checked against ITS bounds, approve = exactly the amount, hatch(amount)',
+  pg.includes('MIN = word(await call(FACTORY, SP_SEL.MIN_DEPOSIT));') && pg.includes('if (amt === null || (V14 && (amt < MIN || amt > MAX))) throw') && pg.includes("spData.approve(FACTORY, amt), 'Allow exactly '")
+  && pg.includes('V14 ? spData.hatchAmount(amt) : spData.hatch()'));
+t('page: the fee split is computed from FEE_BPS read on chain and said before signing', pg.includes("const fee = okA ? (a * FEEBPS) / 10000n : 0n;") && pg.includes("buys TBLOCK for the holders\\' vault, ' + usd(a - fee) + ' USDC becomes your Spore.'"));
+t('page: bets box only on a v1.4 factory, steps signed by the owner (setBetting), honest copy (no edge, can lose, Off stops at once)',
+  pg.includes('if (V14) c.append(betBox(sp));') && pg.includes('spData.setBetting(s[0], s[1])') && pg.includes('Nobody has shown this wins: treat it as a game.') && pg.includes('Setting Off stops it at once.'));
+t('page: the held-basket comparison is shown only when the keeper read it (never a guess), with its approximation said', pg.includes('if (sp.held != null) {') && pg.includes('approximate: prices as 30-min and 6-h averages, fees left out'));
+t('page: the bets rule is hidden unless the factory is v1.4; predictions are per 7 days in every word', ht.includes('<li id="ruleBets" hidden>') && pg.includes("$('#ruleBets').hidden = !V14;") && !/30 days/.test(pg.slice(pg.indexOf('function predictBox'), pg.indexOf('async function brakeFlow'))));
+
+/* (E) selectors */
+const J = (p) => existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')).methodIdentifiers : null;
+const GM = J('D:/tmp/forge-prediction-v2/out/PredictionMarketV2.sol/PredictionMarketV2.json'), VB = J('D:/tmp/forge-payrouter/out/VaultBuyGame.sol/VaultBuyGame.json'), RT = J('D:/tmp/forge-payrouter/out/TblockPayRouter.sol/TblockPayRouter.json');
+t('game selectors = the compiled PredictionMarketV2 (agents, payoutOf, stakeOf, poolPriceAt, claimFor)', !!GM && ['agents(address)', 'payoutOf(uint256,address)', 'stakeOf(uint256,address)', 'poolPriceAt(uint256,uint256)', 'claimFor(uint256,address)']
+  .every((s) => Object.values(SP_SEL).includes('0x' + GM[s])));
+t('fee game / router selectors = the compiled VaultBuyGame and TblockPayRouter (PRICE_USDC, ROUTER, USDC_SPLIT, minOutFloor)', !!VB && !!RT && SP_SEL.PRICE_USDC === '0x' + VB['PRICE_USDC()'] && SP_SEL.ROUTER === '0x' + VB['ROUTER()']
+  && SP_SEL.USDC_SPLIT === '0x' + VB['USDC_SPLIT()'] && SP_SEL.minOutFloor === '0x' + RT['minOutFloor(uint256)']);
+
+console.log('\n' + ok + ' ok, ' + ko + ' KO');
+process.exit(ko ? 1 : 0);

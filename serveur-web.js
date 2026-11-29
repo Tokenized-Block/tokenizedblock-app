@@ -6685,7 +6685,9 @@ const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ cle: CLE_KEEPER_AGENT, factory: SPORE_FACTORY_ADR, factoryBlock: Number(process.env.SPORE_FACTORY_BLOCK || 0),
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
-    jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; } })
+    jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },
+    /* v1.4: the Spores bet; their stakes come back through claimFor: the game's own BetPlaced events (agent, market id) say where to look */
+    misesConnues: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.bets) ? s.bets : null; } })
   : null;
 if (keeperSpore) console.log(keeperSpore.demarrer() ? '[spore-keeper] on, keeper ' + keeperSpore.etat().adresse : '[spore-keeper] off: ' + keeperSpore.etat().pourquoi);
 

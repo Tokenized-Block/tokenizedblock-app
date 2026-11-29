@@ -14,7 +14,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
-import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue } from './spore.js';
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue } from './spore.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -27,18 +27,25 @@ const words = (hex) => { const n = Number(w(hex, 1) ?? 0n); const out = []; for 
 export function sporeFactoryFromEnv(v) { const x = low(v).trim(); return ADR.test(x) ? x : null; }
 
 /** throws BEFORE any signature unless tx is exactly the planned call, to a known Spore (or the factory for breed) */
-export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu }) {
+export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null }) {
   const d = low(tx.data), to = low(tx.to);
   if (!prevu) throw new Error('spore keeper: only a planned call is ever sent');
   if (prevu.kind === 'breed') {
     if (to !== low(factory) || !spores.has(low(prevu.a)) || !spores.has(low(prevu.b))) throw new Error('spore keeper: breed only to the factory, for two known Spores');
     if (d !== spData.breed(prevu.a, prevu.b, prevu.fromA, prevu.fromB)) throw new Error('spore keeper: breed must be exactly as planned');
+  } else if (prevu.kind === 'flush') {
+    /* v1.4: the hatch fees -> TBLOCK for the holders' vault, one chunk, with the quoted minimum (the factory can pay nobody else) */
+    if (to !== low(factory) || d !== spData.flushFees(prevu.minOut)) throw new Error('spore keeper: flushFees only to the factory, exactly as planned');
+  } else if (prevu.kind === 'claim') {
+    /* v1.4: the game's claimFor pays the better (a known Spore), never the caller */
+    if (!ADR.test(low(jeu)) || to !== low(jeu) || !spores.has(low(prevu.body)) || d !== spData.claimFor(prevu.id, prevu.body)) throw new Error('spore keeper: claimFor only to the game, for a known Spore, as planned');
   } else {
     if (to !== low(prevu.body) || !spores.has(to)) throw new Error('spore keeper: a body call only to a known Spore, as planned');
     const want = { reveal: spData.reveal(), grow: spData.grow(), sleep: spData.sleep(), wake: spData.wake(),
       feed: prevu.kind === 'feed' ? spData.feed(prevu.i, prevu.amount) : null, pull: prevu.kind === 'pull' ? spData.pull(prevu.i, prevu.amount) : null,
-      predict: prevu.kind === 'predict' ? spData.predict(prevu.assetId, prevu.predKind, prevu.obsEnd) : null }[prevu.kind];
-    if (!want || d !== want) throw new Error('spore keeper: only reveal / grow / sleep / wake / feed / pull / predict, exactly as planned');
+      predict: prevu.kind === 'predict' ? spData.predict(prevu.assetId, prevu.predKind, prevu.obsEnd) : null,
+      bet: prevu.kind === 'bet' ? spData.bet(prevu.id, prevu.side, prevu.amount) : null }[prevu.kind];
+    if (!want || d !== want) throw new Error('spore keeper: only reveal / grow / sleep / wake / feed / pull / predict / bet, exactly as planned');
   }
   if (BigInt(tx.value || 0) !== 0n) throw new Error('spore keeper: value must be 0');
   if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('spore keeper: wrong chain');
@@ -48,7 +55,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 }
 
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null,
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000 } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
   const bornes = { ...BORNES_DEFAUT, gasMaxParTx: 8000000, ...bIn };
@@ -68,6 +75,23 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const chainId = Number(chaine);
   const spores = new Set();
   const lus = new Map(); /* body -> last read (for the page / feed) */
+  /* the honest test (Phil 29/11: "vs keeping the basket"): each vault's FIRST Started (base0 USDC, anchor0 tick), read once from the
+   *   body's birth block (Hatched / Bred log), a few log windows at most; null until found (the page then shows no comparison) */
+  const nes = new Map(), ancres = new Map(), ancresEssais = new Map();
+  async function ancre(v, depuis) {
+    if (ancres.has(v)) return ancres.get(v);
+    if (!Number.isInteger(depuis) || (ancresEssais.get(v) || 0) >= 3) return null;
+    ancresEssais.set(v, (ancresEssais.get(v) || 0) + 1);
+    try {
+      for (let k = 0, from = depuis; k < 6; k++, from += pasLogs) {
+        const logs = await rpc('eth_getLogs', [{ address: v, topics: [SP_TOPIC.Started], fromBlock: '0x' + from.toString(16), toBlock: '0x' + (from + pasLogs - 1).toString(16) }]);
+        const l = Array.isArray(logs) ? logs.find((x) => low(x.address) === low(v)) : null;
+        if (l) { const hex = low(l.data).replace(/^0x/, ''); const a0 = BigInt.asIntN(24, BigInt('0x' + hex.slice(64, 128)));
+          const r = { base0: BigInt('0x' + hex.slice(0, 64)), anchor0: Number(a0) }; ancres.set(v, r); return r; }
+      }
+    } catch (_) { /* tried again later, 3 times at most */ }
+    return null;
+  }
   const st = { etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null, rr: 0,
     jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [], quarantaine: new Map(),
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0 } };
@@ -120,7 +144,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     return await exclusif(async () => {
       const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
       const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data };
-      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu });
+      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu, jeu: JEU });
       const signe = signerEip1559(tx, cle);
       if (low(signe.de) !== moi) throw new Error('spore keeper: the signature does not recover the keeper address');
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
@@ -140,7 +164,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const t0 = low(l.topics && l.topics[0]);
         /* Hatched(owner indexed, spore, paid): the spore is data word 0. Bred(a indexed, b indexed, child, fromA, fromB): child is data word 0. */
         const s = adr(l.data, 0);
-        if ((t0 === SP_TOPIC.Hatched || t0 === SP_TOPIC.Bred) && s && ADR.test(s) && spores.size < maxSpores) spores.add(s);
+        if ((t0 === SP_TOPIC.Hatched || t0 === SP_TOPIC.Bred) && s && ADR.test(s) && spores.size < maxSpores) { spores.add(s); if (l.blockNumber) nes.set(low(s), Number(BigInt(l.blockNumber))); }
       }
       st.curseur = to + 1;
     }
@@ -158,7 +182,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const v = adr(await call(b, spRead.vaults(i)));
       const s = decodeState(await call(v, '0x' + SP_SEL.state.replace(/^0x/, '')));
       let stock = null; try { stock = adr(await call(v, spRead.STOCK())); } catch (_) { stock = null; }
-      vaults.push({ address: v, stock, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap, tradeCount: s.tradeCount });
+      const an = await ancre(v, nes.get(low(b)));
+      vaults.push({ address: v, stock, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap, tradeCount: s.tradeCount,
+        twapTick: s.twapTick, base0: an ? an.base0 : null, anchor0: an ? an.anchor0 : null });
     }
     for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
     /* v1.3 fields: a v1.2 body has none of them (the read reverts): it never predicts */
@@ -169,8 +195,17 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (g && !/^0x0{40}$/.test(g)) { if (!prix.has(g)) prix.set(g, w(await call(g, spRead.PRICE_USDC())) ?? 0n);
         pred = { predict: g, predictPrice: prix.get(g), predictBudget: w(pb) ?? 0n, predictGap: Number(w(pgap) ?? 0n), lastPredictAt: Number(w(pat) ?? 0n) }; }
     } catch (_) { /* v1.2 body */ }
+    /* v1.4 fields: is it an admitted bettor, and its per-bet cap as the GAME stores it (agents(body) word 2); a v1.3 body reverts here */
+    let paris = { betAdmitted: false, betPerBet: 0n, betGame: null };
+    try {
+      if (w(await call(b, spRead.betAdmitted())) === 1n) {
+        const g = adr(await call(b, spRead.GAME()));
+        const ag = await call(g, spRead.agents(b));
+        if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g };
+      }
+    } catch (_) { /* v1.2 / v1.3 body */ }
     return { address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
-      principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred };
+      principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris };
   }
 
   async function tour() {
@@ -231,6 +266,59 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const r = await envoyerUn({ to: e.address, data, quoi: d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu });
         if (r) return r;
       }
+      /* 4. (v1.4) claims: a Spore's payout of a settled / refunded market comes back to it (the game's claimFor pays the better) */
+      const parieurs = etats.filter((e) => e.betAdmitted && e.betGame && low(e.betGame) === JEU);
+      if (JEU && parieurs.length && typeof misesConnues === 'function') {
+        let mises = null; try { mises = await misesConnues(); } catch (_) { mises = null; }
+        for (const e of Array.isArray(mises) ? parieurs : []) {
+          const ids = [...new Set(mises.filter((m) => low(m.agent) === low(e.address)).map((m) => Number(m.id)))].slice(-20);
+          const payouts = new Map();
+          for (const id of ids) { try { payouts.set(id, w(await call(JEU, spRead.payoutOf(id, e.address))) ?? 0n); } catch (_) { /* read later */ } }
+          const c = decideClaim(e, { payouts });
+          if (c.kind !== 'claim') continue;
+          const r = await envoyerUn({ to: JEU, data: spData.claimFor(c.id, e.address), quoi: 'claim ' + e.address + ' (' + c.why + ')', base, corps: e.address, prevu: { kind: 'claim', body: e.address, id: c.id } });
+          if (r) return r;
+        }
+      }
+      /* 5. (v1.4) bets: the blocks bet on open markets, within their owners' caps (the game enforces them) */
+      if (JEU && parieurs.length) {
+        let rows = null; try { rows = typeof marchesOuverts === 'function' ? await marchesOuverts() : null; } catch (_) { rows = null; }
+        if (Array.isArray(rows)) {
+          const vis = rows.filter((m) => m && m.betting).slice(0, 12);
+          const prices = new Map();
+          for (const aId of new Set(vis.map((m) => Number(m.asset)))) {
+            try { const r = await call(JEU, spRead.poolPriceAt(aId, ts)); if (w(r, 0) === 1n) prices.set(aId, w(r, 1)); } catch (_) { /* no price: no bet on it */ }
+          }
+          let act2 = null; try { act2 = await lireActifs(); } catch (_) { act2 = null; }
+          for (const e of parieurs) {
+            const staked = new Set();
+            for (const m of vis) { try { const s = await call(JEU, spRead.stakeOf(m.id, e.address)); if ((w(s, 0) ?? 0n) + (w(s, 1) ?? 0n) > 0n) staked.add(Number(m.id)); } catch (_) { staked.add(Number(m.id)); } }
+            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked });
+            if (d.kind !== 'bet') continue;
+            const r = await envoyerUn({ to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'bet', body: e.address, id: d.id, side: d.side, amount: d.amount } });
+            if (r) return r;
+          }
+        }
+      }
+      /* 6. (v1.4) the hatch fees -> TBLOCK for the holders' vault, one chunk a round, minOut = the simulated output x 0.99 */
+      try {
+        if (st.feeGame === undefined) { try { const g = adr(await call(FAC, spRead.FEE_GAME())); st.feeGame = g && !/^0x0{40}$/.test(g) ? g : null; } catch (_) { st.feeGame = null; } }
+        if (st.feeGame) {
+          const chunk = w(await call(st.feeGame, spRead.PRICE_USDC())) ?? 0n, pend = w(await call(FAC, spRead.feesPending())) ?? 0n;
+          if (chunk > 0n && pend >= chunk) {
+            const split = await call(st.feeGame, '0x' + SP_SEL.USDC_SPLIT.replace(/^0x/, ''));
+            const spend = chunk - (chunk * (w(split, 1) ?? 0n)) / 10000n;
+            const router = adr(await call(st.feeGame, spRead.ROUTER()));
+            const floor = w(await call(router, spRead.minOutFloor(spend))) ?? 0n;
+            const q = w(await rpc('eth_call', [{ from: moi, to: FAC, data: spData.flushFees(floor) }, 'latest'])) ?? 0n;
+            const minOut = (q * 99n) / 100n;
+            if (minOut > 0n && minOut >= floor) {
+              const r = await envoyerUn({ to: FAC, data: spData.flushFees(minOut), quoi: 'flush fees -> TBLOCK for the holders vault (' + chunk + ' USDC)', base, corps: null, prevu: { kind: 'flush', minOut } });
+              if (r) return r;
+            }
+          }
+        }
+      } catch (e) { st.compteurs.lecturesRatees += 1; }
       st.attente = 'every Spore read this round is at rest';
       return { fait: false, pourquoi: st.attente };
     } catch (e) {
@@ -249,7 +337,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
       genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); return genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
-      cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
+      cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu,
+      /* v1.4: bets (as the game stores them) and the honest test: what the same starting basket, only held, would be worth now */
+      betAdmitted: !!e.betAdmitted, betPerBet: String(e.betPerBet || 0n), held: (() => { const h = holdValue(e); return h === null ? null : String(h); })() })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },
     arreter: () => { if (minuteur) clearInterval(minuteur); minuteur = null; },

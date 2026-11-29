@@ -17,9 +17,17 @@ if (existsSync(OUT + 'SporeBody.json')) {
     principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()', owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)', constitution: 'constitution()' };
   const bad = Object.entries(want).filter(([k, sig]) => S.SP_SEL[k] !== '0x' + body[sig]);
   t('body selectors = the compiled SporeBody ABI (' + Object.keys(want).length + ')', bad.length === 0, bad);
-  const fw = { breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()', PRICE: 'PRICE()', FEE: 'FEE()', KEEPER: 'KEEPER()', sporeCount: 'sporeCount()', spores: 'spores(uint256)' };
+  /* v1.4 (29/11): the compiled factory is v1.4 (hatch(uint256), MIN/MAX_DEPOSIT, FEE_BPS, fees); the LIVE v1.2 one keeps hatch() / PRICE /
+   *   FEE until the switch: those are checked as signatures (the page speaks to both), the v1.4 ones against the compiled ABI */
+  const fw = { breed: 'breed(address,address,uint256,uint256)', hatchAmount: 'hatch(uint256)', MIN_DEPOSIT: 'MIN_DEPOSIT()', MAX_DEPOSIT: 'MAX_DEPOSIT()', FEE_BPS: 'FEE_BPS()',
+    feesPending: 'feesPending()', flushFees: 'flushFees(uint256)', FEE_GAME: 'FEE_GAME()', KEEPER: 'KEEPER()', sporeCount: 'sporeCount()', spores: 'spores(uint256)' };
   const badF = Object.entries(fw).filter(([k, sig]) => S.SP_SEL[k] !== '0x' + fac[sig]);
-  t('factory selectors = the compiled SporeFactory ABI', badF.length === 0, badF);
+  t('factory selectors = the compiled SporeFactory v1.4 ABI', badF.length === 0, badF);
+  const { selecteur: sel } = await import('./keccak.js');
+  t('the live v1.2 factory calls stay right (hatch(), PRICE(), FEE()) until the switch', S.SP_SEL.hatch === sel('hatch()').toLowerCase() && S.SP_SEL.PRICE === sel('PRICE()').toLowerCase() && S.SP_SEL.FEE === sel('FEE()').toLowerCase());
+  const bw = { setBetting: 'setBetting(uint64,uint64)', bet: 'bet(uint256,uint8,uint256)', betAdmitted: 'betAdmitted()', betVault: 'betVault()', GAME: 'GAME()' };
+  const badB = Object.entries(bw).filter(([k, sig]) => S.SP_SEL[k] !== '0x' + body[sig]);
+  t('v1.4 bet selectors = the compiled SporeBody ABI', badB.length === 0, badB);
   t('brake selectors = the compiled ABI: withdrawAll(), reclaim(address)', S.SP_SEL.withdrawAll === '0x' + body['withdrawAll()'] && S.SP_SEL.reclaim === '0x' + body['reclaim(address)'], [S.SP_SEL.withdrawAll, S.SP_SEL.reclaim]);
   const R7 = 'D:/tmp/forge-agentvault/out/AgentVaultFactory.sol/AgentVaultFactory.json';
   if (existsSync(R7)) t('pairAt(uint256) = the compiled AgentVault R7 factory ABI', S.SP_SEL.pairAt === '0x' + JSON.parse(readFileSync(R7, 'utf8')).methodIdentifiers['pairAt(uint256)']);

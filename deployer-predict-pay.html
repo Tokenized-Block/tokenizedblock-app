@@ -22,7 +22,7 @@
 <body>
 <main>
   <h1>Deploy Spore predictions</h1>
-  <p class="doux">Three contract creations, in order, signed by your connected wallet on Base (this page never signs). Then a Spore whose owners allow it may open a price prediction, paid <b id="price"></b> USDC from its own cash: the router buys TBLOCK with it and every TBLOCK bought goes to the holders' vault. No owner, no setter, no upgrade in any of the three.</p>
+  <p class="doux">Four contract creations, in order, signed by your connected wallet on Base (this page never signs). Then a Spore whose owners allow it may open a price prediction, paid <b id="price"></b> USDC from its own cash: the router buys TBLOCK with it and every TBLOCK bought goes to the holders' vault. No owner, no setter, no upgrade in any of the four.</p>
   <ol id="checks0"></ol><p id="msg0"></p>
   <div class="carte">
     <h2>1. TblockPayRouter</h2>
@@ -40,11 +40,18 @@
     <label class="doux">Game address (filled by step 2)<input id="game" autocomplete="off" spellcheck="false"></label>
   </div>
   <div class="carte">
-    <h2>3. SporeFactory v1.3</h2>
-    <p class="doux">The same Spores (15 USDC: 1.50 to the dev wallet, 13.50 becomes the Spore), plus predict(): off until the owners set a budget.</p>
-    <ul id="args3"></ul>
-    <button id="go3">Deploy the Spore factory</button>
+    <h2>3. VaultBuyGame (hatch fees)</h2>
+    <p class="doux">The 10 % hatch fee, in 1.50 USDC chunks, buys TBLOCK through the router; every TBLOCK goes to the holders' vault (read from the live sandbox); 10 % of each chunk to the dev wallet in USDC.</p>
+    <button id="go3">Deploy the fee game</button>
     <ol id="checks3"></ol><p id="msg3" aria-live="polite"></p>
+    <label class="doux">Fee game address (filled by step 3)<input id="feeGame" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div class="carte">
+    <h2>4. SporeFactory v1.4</h2>
+    <p class="doux">Any deposit from 15 to 1,000 USDC (10 % fee: TBLOCK for the holders' vault, step 3), predictions (step 2) and bets on the live game, each off until the owners turn it on.</p>
+    <ul id="args4"></ul>
+    <button id="go4">Deploy the Spore factory</button>
+    <ol id="checks4"></ol><p id="msg4" aria-live="polite"></p>
   </div>
 </main>
 <script type="module" src="deployer-predict-pay.js"></script>

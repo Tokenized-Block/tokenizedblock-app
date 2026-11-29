@@ -21,6 +21,10 @@ const call = (to, data) => eth('eth_call', [{ to, data }, 'latest']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let FACTORY = null, owner = null, PRICE = null, FEE = null, data = null;
+/* v1.4 (Phil 29/11): any deposit in [MIN_DEPOSIT, MAX_DEPOSIT], FEE_BPS of it buys TBLOCK for the holders' vault; V14 = this factory is v1.4
+ *   (read once: a v1.2 factory has no MIN_DEPOSIT(), the read reverts and the page keeps the fixed price) */
+let V14 = null, MIN = null, MAX = null, FEEBPS = null;
+const amountRaw = () => { const v = String($('#amount').value || '').trim(); if (!/^\d+(\.\d{1,6})?$/.test(v)) return null; const [i, f = ''] = v.split('.'); return BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6)); };
 const names = new Map(); /* R7 allowlist index -> symbol (read once) */
 
 async function receipt(h) { for (let i = 0; i < 150; i++) { const r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await sleep(2000); } return null; }
@@ -93,6 +97,10 @@ async function card(sp, kids) {
   const t = el('div'); t.append(el('b', 'Spore ' + short(sp.address)), el('div', status(sp), 'note'));
   const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
   p.append(el('span', '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
+  /* the honest test (Phil 29/11): its value next to the SAME starting basket only bought and held (read by the keeper from each vault's
+   *   first start and the pool price now); shown only when every vault was read, never a guess */
+  if (sp.held != null) { const v = Number(value(sp)), h = Number(sp.held), d = h > 0 ? (v / h - 1) * 100 : 0;
+    c.append(el('p', 'Same basket only held: $' + usd(sp.held) + ' · your Spore is ' + (d >= 0 ? '+' : '') + d.toFixed(1) + ' % against it (approximate: prices as 30-min and 6-h averages, fees left out).', 'note')); }
   if (sp.revealed) { const b = el('div', null, 'basket'); for (const i of sp.picks || []) b.append(el('span', await nameOf(i))); c.append(b); }
   /* its character, from its genome (read by the keeper from the DNA on chain, drifted by its own results): continuous traits, its own */
   if (sp.genome) { const g = sp.genome;
@@ -103,6 +111,8 @@ async function card(sp, kids) {
   /* v1.3 (2026-11-29): the owner lets the Spore open its own price predictions, within a budget per 30 days (off by default). The price
    *   is the one the keeper read from the game (PRICE_USDC); the setting is signed by the owner's wallet, never by the keeper. */
   if (sp.predict && BigInt(sp.predictPrice || 0) > 0n) c.append(predictBox(sp));
+  /* v1.4: the owner lets it BET (the game enforces the caps); only on a v1.4 factory */
+  if (V14) c.append(betBox(sp));
   const row = el('div', null, 'row');
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
   brake.onclick = () => brakeFlow(sp, kids).catch((e) => say(String(e.message || e).slice(0, 200), true));
@@ -111,26 +121,49 @@ async function card(sp, kids) {
   return c;
 }
 
-export const PREDICT_STEPS = Object.freeze([0, 1, 2, 4]); /* predictions per 30 days the owner may allow */
+/* v1.4 (Phil 29/11: the Spores replace the agent prediction): per-bet / per-day caps in USDC (6 decimals), the game enforces them */
+export const BET_STEPS = Object.freeze([[0n, 0n, 'Off'], [100000n, 500000n, '0.10 a bet, 0.50 a day at most'], [500000n, 2000000n, '0.50 a bet, 2 a day at most'], [1000000n, 5000000n, '1 a bet, 5 a day at most']]);
+function betBox(sp) {
+  const box = el('div');
+  const per = BigInt(sp.betPerBet || 0);
+  box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet.' : 'Bets: off. Your Spore bets nothing.', 'note'));
+  box.append(el('p', 'If you allow it, your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament. '
+    + 'Nobody has shown this wins: treat it as a game. Winnings come back to your Spore; losses do not. Setting Off stops it at once.', 'note'));
+  const r = el('div', null, 'row');
+  const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
+  BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label); o.value = String(i); if ((sp.betAdmitted ? b : 0n) === per || (!sp.betAdmitted && i === 0)) o.selected = true; sel.append(o); });
+  const go = el('button', 'Set (you sign)');
+  go.onclick = async () => {
+    try {
+      const s = BET_STEPS[Number(sel.value)]; if (!s) throw new Error('pick a value');
+      await send(sp.address, spData.setBetting(s[0], s[1]), s[0] === 0n ? 'Stop the bets' : 'Allow bets: ' + s[2]);
+      say(s[0] === 0n ? 'Done: your Spore bets nothing.' : 'Done: your Spore may bet ' + s[2] + '.'); await load();
+    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
+  };
+  r.append(sel, go); box.append(r);
+  return box;
+}
+
+export const PREDICT_STEPS = Object.freeze([0, 1, 2, 4]); /* predictions per 7 days the owner may allow (v1.4: was 30 days) */
 function predictBox(sp) {
-  /* review 29/11 L1: the contract spaces them (predictGap read on chain), so ANY 30 days hold at most the budget; L4: sleep is no brake */
+  /* review 29/11 L1: the contract spaces them (predictGap read on chain), so ANY 7 days hold at most the budget; L4: sleep is no brake */
   const price = BigInt(sp.predictPrice), budget = BigInt(sp.predictBudget || 0), n = Number(budget / price), gap = Number(sp.predictGap || 0), last = Number(sp.lastPredictAt || 0);
   const next = gap > 0 && last > 0 ? last + gap : 0, nowS = Math.floor(Date.now() / 1000);
   const box = el('div');
   box.append(el('p', n === 0 || gap === 0 ? 'Price questions: off. Your Spore opens none.'
-    : 'Price questions: up to ' + n + ' in any 30 days (' + usd(price * BigInt(n)) + ' USDC at most), one every ' + Math.round(gap / 86400 * 10) / 10 + ' days at the soonest.'
+    : 'Price questions: up to ' + n + ' in any 7 days (' + usd(price * BigInt(n)) + ' USDC at most), one every ' + Math.round(gap / 86400 * 10) / 10 + ' days at the soonest.'
       + (next > nowS ? ' Next one allowed from ' + new Date(next * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''), 'note'));
   box.append(el('p', 'If you allow it, your Spore opens an hourly price question on one of its own stocks. Each one costs '
     + usd(price) + ' USDC from your Spore: it buys TBLOCK for the holders\' vault, and your Spore gets nothing back from it. To stop it at once, set it to Off (or use the emergency brake).', 'note'));
   const r = el('div', null, 'row');
-  const sel = el('select'); sel.setAttribute('aria-label', 'Price questions per 30 days');
-  for (const k of PREDICT_STEPS) { const o = el('option', k === 0 ? 'Off' : k + ' per 30 days · ' + usd(price * BigInt(k)) + ' USDC'); o.value = String(k); if (k === n) o.selected = true; sel.append(o); }
+  const sel = el('select'); sel.setAttribute('aria-label', 'Price questions per 7 days');
+  for (const k of PREDICT_STEPS) { const o = el('option', k === 0 ? 'Off' : k + ' per 7 days · ' + usd(price * BigInt(k)) + ' USDC'); o.value = String(k); if (k === n) o.selected = true; sel.append(o); }
   const go = el('button', 'Set (you sign)');
   go.onclick = async () => {
     try {
       const k = Number(sel.value); if (!PREDICT_STEPS.includes(k)) throw new Error('pick a value');
-      await send(sp.address, spData.setPredictBudget(price * BigInt(k)), k === 0 ? 'Turn price questions off' : 'Allow ' + k + ' price questions per 30 days');
-      say(k === 0 ? 'Done: your Spore opens no price question.' : 'Done: your Spore may open up to ' + k + ' price questions per 30 days.'); await load();
+      await send(sp.address, spData.setPredictBudget(price * BigInt(k)), k === 0 ? 'Turn price questions off' : 'Allow ' + k + ' price questions per 7 days');
+      say(k === 0 ? 'Done: your Spore opens no price question.' : 'Done: your Spore may open up to ' + k + ' price questions per 7 days.'); await load();
     } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
   };
   r.append(sel, go); box.append(r);
@@ -172,16 +205,25 @@ async function load() {
   const n = (r.spores || []).length, asleep = (r.spores || []).filter((s) => s.asleep).length;
   $('#colony').textContent = n ? n + ' Spore' + (n > 1 ? 's' : '') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off') : 'No Spore yet: be the first.';
   const lv = $('#lastVoice'); lv.hidden = !(r.last && r.last.says); if (r.last && r.last.says) lv.textContent = short(r.last.spore) + ': “' + r.last.says + '”';
-  if (window.ethereum && PRICE === null) {
+  if (window.ethereum && V14 === null) {
+    try { MIN = word(await call(FACTORY, SP_SEL.MIN_DEPOSIT)); MAX = word(await call(FACTORY, SP_SEL.MAX_DEPOSIT)); FEEBPS = word(await call(FACTORY, SP_SEL.FEE_BPS)); V14 = MIN !== null && MAX !== null && FEEBPS !== null; }
+    catch (_) { V14 = false; }
+    $('#ruleBets').hidden = !V14;
+    if (V14) { try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; } }
+  }
+  if (window.ethereum && !V14 && PRICE === null) {
     try { PRICE = word(await call(FACTORY, SP_SEL.PRICE)); FEE = word(await call(FACTORY, SP_SEL.FEE)); } catch (_) { PRICE = null; }
     /* v1.3: the price-question rule is shown only when THIS factory has a prediction game (a v1.2 factory has no PREDICT(): the read reverts) */
     try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; }
   }
-  $('#ruleFee').textContent = PRICE !== null ? 'Hatching costs ' + usd(PRICE) + ' USDC: ' + usd(FEE) + ' to TokenizedBlock, ' + usd(PRICE - FEE) + ' becomes your Spore.' : 'Hatching costs a fixed price in USDC, read from the contract once your wallet is here.';
+  if (V14) {
+    $('#ruleFee').textContent = 'You choose how much you put in (' + usd(MIN) + ' to ' + usd(MAX) + ' USDC): ' + Number(FEEBPS) / 100 + ' % of it buys TBLOCK for the holders\' vault, the rest becomes your Spore.';
+  } else $('#ruleFee').textContent = PRICE !== null ? 'Hatching costs ' + usd(PRICE) + ' USDC: ' + usd(FEE) + ' to TokenizedBlock, ' + usd(PRICE - FEE) + ' becomes your Spore.' : 'Hatching costs a fixed price in USDC, read from the contract once your wallet is here.';
   $('#liveNote').textContent = 'A Spore is born from the hash of a future block, a few seconds after you hatch it.';
   $('#connect').hidden = !!owner || !window.ethereum; $('#okBox').hidden = !owner; $('#hatch').hidden = !owner;
-  $('#hatch').textContent = PRICE !== null ? 'Hatch a Spore · ' + usd(PRICE) + ' USDC' : 'Hatch a Spore';
-  $('#hatch').disabled = !$('#okRisk').checked || PRICE === null;
+  $('#amountBox').hidden = !(owner && V14);
+  if (V14) { $('#amount').min = String(Number(MIN) / 1e6); $('#amount').max = String(Number(MAX) / 1e6); paintAmount(); }
+  else { $('#hatch').textContent = PRICE !== null ? 'Hatch a Spore · ' + usd(PRICE) + ' USDC' : 'Hatch a Spore'; $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; }
   if (!window.ethereum) say('Open this page in a browser with a wallet to hatch a Spore.');
   await paintMine();
 }
@@ -193,13 +235,24 @@ $('#connect').onclick = async () => {
     say('Connected: ' + short(owner)); await load();
   } catch (e) { say('Wallet refused: ' + String(e.message || e).slice(0, 120), true); }
 };
-$('#okRisk').onchange = () => { $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; };
+/* v1.4: the amount typed, checked against the factory's own bounds; the button says exactly what will be signed */
+function paintAmount() {
+  const a = amountRaw(), okA = a !== null && MIN !== null && a >= MIN && a <= MAX;
+  const fee = okA ? (a * FEEBPS) / 10000n : 0n;
+  $('#amountNote').textContent = okA ? usd(fee) + ' USDC buys TBLOCK for the holders\' vault, ' + usd(a - fee) + ' USDC becomes your Spore.' : 'Between ' + usd(MIN) + ' and ' + usd(MAX) + ' USDC.';
+  $('#hatch').textContent = okA ? 'Hatch a Spore · ' + usd(a) + ' USDC' : 'Hatch a Spore';
+  $('#hatch').disabled = !$('#okRisk').checked || !okA;
+}
+$('#amount').oninput = () => { if (V14) paintAmount(); };
+$('#okRisk').onchange = () => { if (V14) paintAmount(); else $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; };
 $('#hatch').onclick = async () => {
   try {
-    if (!owner || !FACTORY || PRICE === null) throw new Error('connect your wallet first');
+    if (!owner || !FACTORY) throw new Error('connect your wallet first');
+    const amt = V14 ? amountRaw() : PRICE;
+    if (amt === null || (V14 && (amt < MIN || amt > MAX))) throw new Error(V14 ? 'type an amount between ' + usd(MIN) + ' and ' + usd(MAX) + ' USDC' : 'the price is not read yet');
     const allow = word(await call(USDC, spData.allowance(owner, FACTORY)));
-    if (allow === null || allow < PRICE) await send(USDC, spData.approve(FACTORY, PRICE), 'Allow exactly ' + usd(PRICE) + ' USDC');
-    const r = await send(FACTORY, spData.hatch(), 'Hatch a Spore');
+    if (allow === null || allow < amt) await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC');
+    const r = await send(FACTORY, V14 ? spData.hatchAmount(amt) : spData.hatch(), 'Hatch a Spore');
     const hero = $('#heroSpore'); hero.classList.add('hatching');
     say('Hatched! Your Spore will read its DNA in a few seconds, then grow its first stock vault.', false);
     setTimeout(() => { hero.classList.remove('hatching', 'egg'); load(); }, 3000);

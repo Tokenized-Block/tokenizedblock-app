@@ -27,6 +27,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .rules{margin:var(--s2) 0;padding-left:18px;font-size:14px}.rules li{margin:4px 0}
 .ok{display:flex;gap:var(--s2);align-items:flex-start;font-size:14px;margin:var(--s3) 0}
+.amount{display:block;font-size:14px;margin:var(--s3) 0}
+.amount input,.card select{font:inherit;min-height:var(--tap);padding:8px 10px;border-radius:var(--rs);border:1px solid var(--line);background:var(--card2);color:var(--fg)}
+.amount input{width:130px;margin:0 var(--s2)}.amount .note{display:block}
 .say{font-size:13px;margin:var(--s3) 0 0;overflow-wrap:anywhere}.say.ko{color:var(--danger)}
 /* the Spore: a cube that breathes; its colour is its temperament */
 /* 2026-11-29 (Phil: "the cube is not great, remove the little ball on its head"): a real cube in cabinet projection, built from three
@@ -121,10 +124,12 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(-
       <li>It picks <b>3 to 5 stocks</b> out of the <span id="pairCount">stocks</span> offered, with its own weights and temperament, from the hash of a future block: nobody chooses them, you included.</li>
       <li>It trades <b>24/7</b> by itself, inside the limits written in each of its stock vaults. <b>You can lose money.</b></li>
       <li>It may have <b>one child</b> with another Spore it chooses, giving at most <b>half of its seed</b>. The child belongs to its two parents.</li>
-      <li id="rulePredict" hidden>If you allow it (off by default), it may open <b>price questions</b> on its own stocks, within a budget per 30 days you set. Each one is paid in USDC from your Spore and buys TBLOCK for the holders' vault.</li>
+      <li id="ruleBets" hidden>If you allow it (off by default), it <b>bets</b> on price questions (its own stocks first, then any stock of the game), from 0.10 USDC, within a per-bet and per-day cap you set and the game enforces. Bets can be lost.</li>
+      <li id="rulePredict" hidden>If you allow it (off by default), it may open <b>price questions</b> on its own stocks, within a budget per 7 days you set. Each one is paid in USDC from your Spore and buys TBLOCK for the holders' vault.</li>
       <li id="ruleFee"></li>
       <li>Your <b>emergency brake</b>, at any time: take everything back, its children's share included.</li>
     </ul>
+    <label class="amount" id="amountBox" hidden>How much USDC do you put in? <input id="amount" type="number" inputmode="decimal" step="1" min="15" value="15" aria-describedby="amountNote"> <span class="note" id="amountNote"></span></label>
     <label class="ok" id="okBox" hidden><input type="checkbox" id="okRisk"> <span>I understand: my Spore decides by itself, and the money can be lost.</span></label>
     <div class="row"><button id="connect" class="prim" hidden>Connect wallet</button><button id="hatch" class="prim" hidden disabled>Hatch a Spore</button></div>
     <div class="say" id="say" aria-live="polite"></div>

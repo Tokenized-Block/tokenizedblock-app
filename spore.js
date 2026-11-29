@@ -18,11 +18,18 @@ const SIGS = Object.freeze({
   /* v1.3 (2026-11-29): a Spore pays a price prediction in USDC (PredictionPayGame -> TblockPayRouter -> TBLOCK to the holders' vault) */
   predict: 'predict(uint256,uint8,uint256)', setPredictBudget: 'setPredictBudget(uint256)', PREDICT: 'PREDICT()', predictBudget: 'predictBudget()', predictGap: 'predictGap()', lastPredictAt: 'lastPredictAt()',
   PRICE_USDC: 'PRICE_USDC()', STOCK: 'STOCK()', assetCount: 'assetCount()', assetInfo: 'assetInfo(uint256)',
+  /* v1.4 (2026-11-29): any deposit (hatch(amount)), the hatch fee buys TBLOCK (flushFees), the Spores BET on the live game */
+  hatchAmount: 'hatch(uint256)', MIN_DEPOSIT: 'MIN_DEPOSIT()', MAX_DEPOSIT: 'MAX_DEPOSIT()', FEE_BPS: 'FEE_BPS()', feesPending: 'feesPending()', FEE_GAME: 'FEE_GAME()',
+  flushFees: 'flushFees(uint256)', setBetting: 'setBetting(uint64,uint64)', bet: 'bet(uint256,uint8,uint256)', betAdmitted: 'betAdmitted()', betVault: 'betVault()', GAME: 'GAME()',
+  claimFor: 'claimFor(uint256,address)', payoutOf: 'payoutOf(uint256,address)', agents: 'agents(address)', poolPriceAt: 'poolPriceAt(uint256,uint256)', stakeOf: 'stakeOf(uint256,address)',
+  minOutFloor: 'minOutFloor(uint256)', ROUTER: 'ROUTER()', USDC_SPLIT: 'USDC_SPLIT()',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
   Hatched: topic('Hatched(address,address,uint256)').toLowerCase(),
   Bred: topic('Bred(address,address,address,uint256,uint256)').toLowerCase(),
+  /* AgentVault R7: Started(uint256 base, int24 anchorTick), both in data; the FIRST one of a vault is the held-basket reference */
+  Started: topic('Started(uint256,int24)').toLowerCase(),
 });
 
 const u = (n) => BigInt(n).toString(16).padStart(64, '0');
@@ -35,10 +42,15 @@ export const spData = Object.freeze({
   withdrawAll: () => SP_SEL.withdrawAll, reclaim: (child) => SP_SEL.reclaim + a(child), pairAt: (i) => SP_SEL.pairAt + u(i),
   allowance: (o, s2) => SP_SEL.allowance + a(o) + a(s2), approve: (s2, amt) => SP_SEL.approve + a(s2) + u(amt),
   predict: (assetId, kind, obsEnd) => SP_SEL.predict + u(assetId) + u(kind) + u(obsEnd), setPredictBudget: (amt) => SP_SEL.setPredictBudget + u(amt),
+  hatchAmount: (amt) => SP_SEL.hatchAmount + u(amt), flushFees: (minOut) => SP_SEL.flushFees + u(minOut), setBetting: (perBet, perDay) => SP_SEL.setBetting + u(perBet) + u(perDay),
+  bet: (id, side, amt) => SP_SEL.bet + u(id) + u(side) + u(amt), claimFor: (id, better) => SP_SEL.claimFor + u(id) + a(better),
 });
 export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock', 'temperament', 'picks', 'grownCount', 'vaultCount', 'principal', 'asleep',
   'keeper', 'breedLeft', 'breedMaxUsdc', 'constitution', 'PRICE', 'FEE', 'KEEPER', 'sporeCount', 'state',
-  'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount'].map((k) => [k, () => SP_SEL[k]])),
+  'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
+  'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER'].map((k) => [k, () => SP_SEL[k]])),
+  payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
+  stakeOf: (id, w) => SP_SEL.stakeOf + u(id) + a(w), minOutFloor: (amt) => SP_SEL.minOutFloor + u(amt),
   vaults: (i) => SP_SEL.vaults + u(i), owners: (i) => SP_SEL.owners + u(i), weightsBps: (i) => SP_SEL.weightsBps + u(i), spores: (i) => SP_SEL.spores + u(i),
   balanceOf: (w) => SP_SEL.balanceOf + a(w), assetInfo: (i) => SP_SEL.assetInfo + u(i) });
 
@@ -197,6 +209,57 @@ export function decidePredict(body, { nowS, assets, open } = {}) {
   const vs = body.vaults || [];
   for (let i = 0; i < vs.length; i++) if (Number(vs[i].status) !== 3 && BigInt(vs[i].usdcBalance || 0n) >= need) return { kind: 'pull', i, amount: need, why: 'idle USDC for its prediction' };
   return { kind: 'none', why: 'not enough idle USDC for a prediction' };
+}
+
+/* ------------------------------------------------------------------ v1.4: the block BETS on price markets (replaces the agent prediction) */
+export const MIN_STAKE = 100000n; /* PredictionMarketV2.MIN_STAKE() read on chain 29/11: 0.10 USDC */
+/** where its first bet would go, or { kind: 'none' }. Inputs: the body as read (betAdmitted, perBet from the game's agents(), its vaults'
+ *  STOCK), nowS, `markets` (the game's OPEN rows: id, asset, betting, raw.strike), `prices` (Map asset id -> pool price now, same 8
+ *  decimals as the strike, read with the game's own poolPriceAt), `assets` (Map stock -> asset id), `staked` (Set of market ids it
+ *  already holds a stake in). Its OWN stocks first, then any asset of the game (TSLA, SPCX... Phil 29/11), lowest id first. Side: the
+ *  price now against the line, read through its "weather" gene (>= 0.5 follows: above -> YES; < 0.5 goes against). Stake: the game's
+ *  minimum (0.10 USDC). NO edge is claimed: it is a game, the page says it can lose. Never asleep, never before grown, never the seed. */
+export function decideBet(body, { nowS, markets, prices, assets, staked } = {}) {
+  if (!body || nowS == null) return { kind: 'none', why: 'not read' };
+  if (!body.betAdmitted) return { kind: 'none', why: 'its owners allow no bet' };
+  if (BigInt(body.dna || 0n) === 0n || body.asleep) return { kind: 'none', why: body.asleep ? 'asleep' : 'not revealed' };
+  if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'none', why: 'still growing' };
+  if (BigInt(body.betPerBet || 0n) < MIN_STAKE) return { kind: 'none', why: 'its per-bet cap is under the minimum stake' };
+  if (BigInt(body.cash || 0n) < MIN_STAKE) return { kind: 'none', why: 'no spare cash to bet' };
+  const mine = new Set(); for (const v of body.vaults || []) { const id = assets && assets.get(low(v.stock)); if (id !== undefined) mine.add(Number(id)); }
+  const open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw && m.raw.strike);
+  open.sort((x, y) => (mine.has(Number(y.asset)) - mine.has(Number(x.asset))) || (Number(x.id) - Number(y.id)));
+  const m = open[0];
+  if (!m) return { kind: 'none', why: 'no open market it has not bet on yet' };
+  const up = BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike);
+  const follows = genome(body.dna).weather >= 0.5;
+  const side = (up === follows) ? 0 : 1;   /* 0 YES (above the line), 1 NO */
+  return { kind: 'bet', id: Number(m.id), side, amount: MIN_STAKE, why: (mine.has(Number(m.asset)) ? 'its own stock' : 'a stock of the game') + ' #' + m.asset + ', price ' + (up ? 'above' : 'at or below') + ' the line, it ' + (follows ? 'follows' : 'goes against') + ' the mood' };
+}
+/** the first market whose payout it can claim (the game's claimFor pays the better, never the caller): ids from `payouts` (Map id -> raw) */
+export function decideClaim(body, { payouts } = {}) {
+  for (const [id, p] of payouts || []) if (BigInt(p || 0n) > 0n) return { kind: 'claim', id: Number(id), why: 'its payout of market ' + id };
+  return { kind: 'none', why: 'nothing to claim' };
+}
+
+/* ------------------------------------------------------------------ the honest test (Phil 29/11): the Spore vs the SAME basket held */
+export const USDC_BASE = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+/** what its starting basket would be worth now if it had only BOUGHT and HELD: for each vault, the USDC it started with (`base0`, from the
+ *  vault's FIRST Started event) times the stock's price now over its price then (ticks: `anchor0` = the 6 h TWAP its first start recorded,
+ *  `twapTick` = the 1800 s TWAP now; price = 1.0001^tick when the stock is the pool's token0, i.e. its address sorts below USDC), plus the
+ *  USDC never put in a vault (principal - sum of base0). null when any vault is unread or unpriced (never a guess). An approximation:
+ *  6 h TWAP then vs 30 min TWAP now, no fees. */
+export function holdValue(body) {
+  if (!body || !Array.isArray(body.vaults) || !body.vaults.length) return null;
+  let held = 0, put = 0n;
+  for (const v of body.vaults) {
+    if (v.base0 == null || v.anchor0 == null || !v.priced || v.twapTick == null || !ADR.test(low(v.stock))) return null;
+    const sign = low(v.stock) < USDC_BASE ? 1 : -1;
+    held += Number(BigInt(v.base0)) * Math.pow(1.0001, sign * (Number(v.twapTick) - Number(v.anchor0)));
+    put += BigInt(v.base0);
+  }
+  const rest = BigInt(body.principal || 0n) - put;
+  return BigInt(Math.floor(held)) + (rest > 0n ? rest : 0n);
 }
 
 /** the BLOCKS choose their partner (not a human): among healthy Spores with a breeding left and free cash, the one whose basket overlaps the

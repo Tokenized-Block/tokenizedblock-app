@@ -20,10 +20,10 @@ const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256'
 const hasCode = async (a) => { const c = await eth.request({ method: 'eth_getCode', params: [a, 'latest'] }); return !!c && c.length > 2; };
 
 for (const [k, v] of Object.entries(K.router.args)) { const e = document.createElement('li'); const b = document.createElement('b'); b.textContent = k; const c = document.createElement('code'); c.textContent = ' ' + v; e.append(b, c); $('#args1').append(e); }
-for (const [k, v] of Object.entries(K.factory.args)) { const e = document.createElement('li'); const b = document.createElement('b'); b.textContent = k; const c = document.createElement('code'); c.textContent = ' ' + v; e.append(b, c); $('#args3').append(e); }
+for (const [k, v] of Object.entries(K.factory.args)) { const e = document.createElement('li'); const b = document.createElement('b'); b.textContent = k; const c = document.createElement('code'); c.textContent = ' ' + v; e.append(b, c); $('#args4').append(e); }
 $('#price').textContent = (Number(K.game.priceUsdc) / 1e6).toFixed(2);
-const shaOk = (await sha(K.router.data)) === K.router.sha256 && (await sha(K.game.code)) === K.game.sha256 && (await sha(K.factory.code)) === K.factory.sha256;
-li('#checks0', 'The three creation codes: sha256 recomputed in this page', shaOk);
+const shaOk = (await sha(K.router.data)) === K.router.sha256 && (await sha(K.game.code)) === K.game.sha256 && (await sha(K.fee.code)) === K.fee.sha256 && (await sha(K.factory.code)) === K.factory.sha256;
+li('#checks0', 'The four creation codes: sha256 recomputed in this page', shaOk);
 if (!eth) $('#msg0').textContent = 'No wallet in this browser.';
 
 let me = null;
@@ -92,20 +92,43 @@ $('#go2').onclick = async () => {
   } catch (e) { fail('#msg2', e); $('#go2').disabled = false; }
 };
 
-/* 3. the Spore factory v1.3: every Spore it hatches may pay this game (only within its owners' budget) */
+/* 3. (v1.4) the fee game: the hatch fees buy TBLOCK for the holders' vault (the vault read from the live sandbox), 10 % dev in USDC */
 $('#go3').onclick = async () => {
   $('#go3').disabled = true;
   try {
-    const game = low($('#game').value.trim());
-    if (!ADR.test(game) || !(await hasCode(game))) throw new Error('step 2 first: the game address (it must have code)');
-    if (BigInt(await read(game, 'PRICE_USDC()')) !== BigInt(K.game.priceUsdc)) throw new Error('that address is not this game');
-    const A = K.factory.args;
-    const data = K.factory.code + pad(A.USDC) + pad(A.R7) + pad(A.DEV) + pad(A.KEEPER) + u(A.PRICE) + u(A.FEE) + pad(game);
-    const { a, tx, block } = await create(data, '#checks3', 'SporeFactory v1.3', 9000000n);
-    for (const k of ['USDC', 'R7', 'DEV', 'KEEPER']) { const v = adr(await read(a, k + '()')); li('#checks3', k + '() = ' + v, v === A[k]); }
-    li('#checks3', 'PRICE() = ' + BigInt(await read(a, 'PRICE()')), BigInt(await read(a, 'PRICE()')) === BigInt(A.PRICE));
-    li('#checks3', 'FEE() = ' + BigInt(await read(a, 'FEE()')), BigInt(await read(a, 'FEE()')) === BigInt(A.FEE));
-    li('#checks3', 'PREDICT() = ' + adr(await read(a, 'PREDICT()')), adr(await read(a, 'PREDICT()')) === game);
-    $('#msg3').textContent = 'Done. Give Claude these 3 tx (it switches SPORE_FACTORY to ' + a + ', block ' + block + '): ' + [done.r1, done.r2, tx].filter(Boolean).join(' · ');
+    const router = low($('#router').value.trim());
+    if (!ADR.test(router) || !(await hasCode(router)) || adr(await read(router, 'TBLOCK()')) !== K.router.args.TBLOCK) throw new Error('step 1 first: the router address');
+    const s = await fetch('/api/prediction/sandbox', { cache: 'no-store' }).then((x) => x.json());
+    const sb = low(s && s.sandbox); if (!ADR.test(sb)) throw new Error('the server names no prediction sandbox');
+    const vault = adr(await read(sb, 'VAULT()'));
+    li('#checks3', 'Holders vault (read from the live sandbox): ' + vault, ADR.test(vault) && await hasCode(vault));
+    const data = K.fee.code + pad(router) + pad(vault) + u(K.fee.chunkUsdc) + pad(K.fee.DEV) + u(K.fee.devBps);
+    const { a, tx } = await create(data, '#checks3', 'VaultBuyGame', 2000000n);
+    $('#feeGame').value = a; done.r3 = tx;
+    li('#checks3', 'ROUTER() = ' + adr(await read(a, 'ROUTER()')), adr(await read(a, 'ROUTER()')) === router);
+    li('#checks3', 'VAULT() = ' + adr(await read(a, 'VAULT()')), adr(await read(a, 'VAULT()')) === vault);
+    li('#checks3', 'PRICE_USDC() = ' + BigInt(await read(a, 'PRICE_USDC()')), BigInt(await read(a, 'PRICE_USDC()')) === BigInt(K.fee.chunkUsdc));
+    $('#msg3').textContent = 'Step 3 done. Tx ' + tx;
   } catch (e) { fail('#msg3', e); $('#go3').disabled = false; }
+};
+
+/* 4. the Spore factory v1.4: any deposit, fees -> TBLOCK (step 3), predictions (step 2), bets on the LIVE game (its VAULT_FACTORY read on chain) */
+$('#go4').onclick = async () => {
+  $('#go4').disabled = true;
+  try {
+    const pgame = low($('#game').value.trim()), fgame = low($('#feeGame').value.trim());
+    if (!ADR.test(pgame) || !(await hasCode(pgame)) || BigInt(await read(pgame, 'PRICE_USDC()')) !== BigInt(K.game.priceUsdc)) throw new Error('step 2 first: the prediction game address');
+    if (!ADR.test(fgame) || !(await hasCode(fgame)) || BigInt(await read(fgame, 'PRICE_USDC()')) !== BigInt(K.fee.chunkUsdc)) throw new Error('step 3 first: the fee game address');
+    const s = await fetch('/api/prediction/sandbox', { cache: 'no-store' }).then((x) => x.json());
+    const market = low(s && s.game); if (!ADR.test(market) || adr(await read(market, 'operator()')) !== low(s.sandbox)) throw new Error('the live game is not the one the sandbox operates');
+    const betR7 = adr(await read(market, 'VAULT_FACTORY()'));
+    li('#checks4', 'Live game ' + market + ', its VAULT_FACTORY (agents are admitted through it) ' + betR7, ADR.test(betR7) && await hasCode(betR7));
+    const A = K.factory.args;
+    const data = K.factory.code + pad(A.USDC) + pad(A.R7) + pad(betR7) + pad(market) + pad(pgame) + pad(fgame) + pad(A.DEV) + pad(A.KEEPER) + u(A.MIN_DEPOSIT) + u(A.MAX_DEPOSIT) + u(A.FEE_BPS);
+    const { a, tx, block } = await create(data, '#checks4', 'SporeFactory v1.4', 12000000n);
+    for (const k of ['USDC', 'R7', 'DEV', 'KEEPER']) { const v = adr(await read(a, k + '()')); li('#checks4', k + '() = ' + v, v === A[k]); }
+    for (const [k, want] of [['BET_R7()', betR7], ['GAME()', market], ['PREDICT()', pgame], ['FEE_GAME()', fgame]]) { const v = adr(await read(a, k)); li('#checks4', k + ' = ' + v, v === want); }
+    for (const k of ['MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS']) { const v = BigInt(await read(a, k + '()')); li('#checks4', k + '() = ' + v, v === BigInt(A[k])); }
+    $('#msg4').textContent = 'Done. Give Claude these 4 tx (it switches SPORE_FACTORY to ' + a + ', block ' + block + '): ' + [done.r1, done.r2, done.r3, tx].filter(Boolean).join(' · ');
+  } catch (e) { fail('#msg4', e); $('#go4').disabled = false; }
 };
