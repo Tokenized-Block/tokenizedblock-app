@@ -42,6 +42,38 @@ export const TEMPERAMENTS = Object.freeze(['calm', 'balanced', 'nervous']);
  *   stock, hold, sell at the rule), sized by temperament and inside STRATEGY_BOUNDS (both <= 9.5 %, the sell-loss >= 3 points under the
  *   vault's 20 % stop). After a sale the body's brain moves that idle USDC to another vault, which buys: the basket rotates by itself. */
 export const HOLD_RULES = Object.freeze([{ sellLossPct: 8, takeProfitPct: 9 }, { sellLossPct: 6, takeProfitPct: 7 }, { sellLossPct: 4, takeProfitPct: 5 }]);
+/* 2026-11-29 (Phil: "3 states, 3 types is far too limited: it must choose by itself among many more"): the GENOME. The 32-byte DNA on chain
+ *   is read as 16 genes of 2 bytes each, each a number 0..1, turned into a CONTINUOUS trait (not 3 levels). Pure and replayable: anyone with
+ *   the DNA gets the same genome. Then the genome DRIFTS with the Spore's own results (value / principal), read from the chain: a Spore that
+ *   loses grows more careful, one that gains grows bolder, within the same bounds. Every trait stays inside what the contracts allow. */
+const GENES = Object.freeze(['sellLoss', 'takeProfit', 'drift', 'patience', 'sleepAt', 'wakeAt', 'breedHealth', 'breedEager', 'mateLike', 'weather',
+  'tech', 'consumer', 'media', 'chips', 'voiceTone', 'curiosity']);
+const lerp = (g, a, b) => a + (b - a) * g;
+const r1 = (x) => Math.round(x * 10) / 10;
+/** the genome of a DNA (bigint or hex), optionally drifted by performance = value / principal (1 = flat) */
+export function genome(dna, performance = 1) {
+  let d = BigInt(dna || 0n); const g = {};
+  for (let i = 0; i < GENES.length; i++) { g[GENES[i]] = Number((d >> BigInt(240 - 16 * i)) & 0xffffn) / 65535; }
+  const p = Number.isFinite(Number(performance)) && Number(performance) > 0 ? Number(performance) : 1;
+  const bold = Math.max(-0.25, Math.min(0.25, (p - 1) * 2.5)); /* -25 % .. +25 % of a gene's range */
+  const t = (x) => Math.max(0, Math.min(1, x + bold));
+  return Object.freeze({
+    sellLossPct: r1(lerp(t(g.sellLoss), 2, 9.5)),          /* how much it accepts to lose on a stock before selling */
+    takeProfitPct: r1(lerp(t(g.takeProfit), 2, 9.5)),      /* how much gain it waits for */
+    driftBps: Math.round(lerp(1 - t(g.drift), 300, 2000)),   /* how far a stock may drift from its weight before it rebalances */
+    patienceRounds: Math.round(lerp(g.patience, 0, 30)),     /* rounds it rests before re-entering after selling out */
+    sleepAtBps: Math.round(lerp(g.sleepAt, 5000, 7000)),     /* hibernates under this share of what was put in */
+    wakeAtBps: Math.round(lerp(g.wakeAt, 7000, 8500)),
+    breedHealthBps: Math.round(lerp(1 - t(g.breedHealth), 10100, 11500)), /* how healthy it must feel to have a child */
+    breedEager: r1(g.breedEager),                            /* 0..1: how often it accepts a partner when it can */
+    mateLike: r1(g.mateLike),                                /* 0: seeks the most different partner .. 1: the most similar */
+    weather: r1(g.weather),                                  /* 0: contrarian .. 1: follows the market's mood */
+    tastes: Object.freeze({ tech: r1(g.tech), consumer: r1(g.consumer), media: r1(g.media), chips: r1(g.chips) }),
+    voiceTone: r1(g.voiceTone), curiosity: r1(g.curiosity),
+  });
+}
+/** the HOLD rule a Spore's vault runs: its OWN sell-loss / take-profit from its genome (continuous), never above the vault bounds */
+export function sporeHoldRuleFromGenome(gn) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), at: null, message: 'spore genome', signature: null }; }
 export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
@@ -75,9 +107,11 @@ export function decideBody(body, nowBlock) {
   if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'grow', why: 'growing vault ' + (Number(body.grownCount) + 1) + ' of ' + body.pickCount };
   const value = bodyValue(body), principal = BigInt(body.principal || 0n);
   if (value === null) return { kind: 'none', why: 'a vault is not priced right now' };
+  const gn = genome(body.dna, principal > 0n ? Number(value) / Number(principal) : 1);
   if (principal > 0n) {
-    if (!body.asleep && value * 10000n < principal * BigInt(SLEEP_BPS)) return { kind: 'sleep', why: 'worth under 60 % of what was put in: hibernating' };
-    if (body.asleep && value * 10000n >= principal * BigInt(WAKE_BPS)) return { kind: 'wake', why: 'back above 70 %: waking up' };
+    if (!body.asleep && value * 10000n < principal * BigInt(gn.sleepAtBps)) return { kind: 'sleep', why: 'worth under ' + gn.sleepAtBps / 100 + ' % of what was put in: hibernating' };
+    /* its patience gene: it stays asleep at least patienceRounds rounds (the keeper counts them) before it wakes and re-enters */
+    if (body.asleep && value * 10000n >= principal * BigInt(gn.wakeAtBps) && Number(body.asleepRounds || 0) >= gn.patienceRounds) return { kind: 'wake', why: 'back above ' + gn.wakeAtBps / 100 + ' % after ' + gn.patienceRounds + ' rounds of rest: waking up' };
   }
   if (body.asleep) return { kind: 'none', why: 'asleep' };
   /* every vault traded since it grew and is back to USDC (its hold rule sold): the Spore rests one round, then wakes (wake() restarts each
@@ -90,7 +124,7 @@ export function decideBody(body, nowBlock) {
   /* rebalance idle USDC toward the weights: the most overweight vault gives its idle USDC, the most underweight one receives */
   const total = value;
   if (total <= 0n) return { kind: 'none', why: 'empty' };
-  const drift = BigInt(DRIFT_BPS[Number(body.temperament)] ?? 1000);
+  const drift = BigInt(gn.driftBps); /* its own tolerance, from its genome (was 3 fixed levels) */
   let over = null, under = null;
   vs.forEach((x, i) => {
     const w = BigInt(body.weightsBps[i] ?? 0);
@@ -116,7 +150,8 @@ export function decideBody(body, nowBlock) {
 /** the BLOCKS choose their partner (not a human): among healthy Spores with a breeding left and free cash, the one whose basket overlaps the
  *  least with this one (a different sector / temperament mixes the DNA). Deterministic: ties go to the lower address. */
 export function choosePartner(me, others) {
-  const healthy = (b) => { const v = bodyValue(b); return v !== null && BigInt(b.principal || 0n) > 0n && v * 10000n >= BigInt(b.principal) * BigInt(BREED_HEALTH_BPS); };
+  const perf = (b) => { const v = bodyValue(b); return v === null || BigInt(b.principal || 0n) === 0n ? 1 : Number(v) / Number(b.principal); };
+  const healthy = (b) => { const v = bodyValue(b); return v !== null && BigInt(b.principal || 0n) > 0n && v * 10000n >= BigInt(b.principal) * BigInt(genome(b.dna, perf(b)).breedHealthBps); };
   const gift = (b) => { const c = BigInt(b.cash || 0n), m = BigInt(b.breedMaxUsdc || 0n); return c < m ? c : m; };
   if (!me || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || gift(me) < MIN_GIFT) return null;
   const mine = new Set((me.picks || []).map(Number));
@@ -124,10 +159,12 @@ export function choosePartner(me, others) {
   for (const o of others || []) {
     if (!o || low(o.address) === low(me.address) || o.asleep || Number(o.breedLeft) <= 0 || !healthy(o) || gift(o) < MIN_GIFT) continue;
     const overlap = (o.picks || []).map(Number).filter((p) => mine.has(p)).length;
-    const score = overlap * 10 + (Number(o.temperament) === Number(me.temperament) ? 1 : 0);
+    /* its own taste: mateLike 0 seeks the most different basket, 1 the most similar (a continuous gene, not a rule) */
+    const like = genome(me.dna).mateLike;
+    const score = Math.round((like * (5 - overlap) + (1 - like) * overlap) * 10) + (Number(o.temperament) === Number(me.temperament) ? 1 : 0);
     if (!best || score < best.score || (score === best.score && low(o.address) < low(best.o.address))) best = { o, score };
   }
-  return best ? { partner: best.o.address, fromMe: gift(me), fromPartner: gift(best.o), why: 'least shared stocks (' + best.score + ')' } : null;
+  return best ? { partner: best.o.address, fromMe: gift(me), fromPartner: gift(best.o), why: (genome(me.dna).mateLike >= 0.5 ? 'its taste for a similar basket' : 'its taste for a different basket') + ' (score ' + best.score + ')' } : null;
 }
 
 /** the voice of a Spore in the feed: a short line from an event, in the tone of its temperament */

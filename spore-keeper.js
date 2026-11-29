@@ -12,7 +12,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
-import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, choosePartner, sporeHoldRule } from './spore.js';
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue } from './spore.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -169,7 +169,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const etats = [];
       for (const b of lot) {
         if (st.quarantaine.get(b) === st.jour.jour) continue;
-        try { const e = await lireCorps(b); lus.set(b, { ...e, lu: ts }); if (e.keeper === moi) etats.push(e); } catch (e) { st.compteurs.lecturesRatees += 1; }
+        try { const e = await lireCorps(b); const prev = lus.get(b); e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); if (e.keeper === moi) etats.push(e); } catch (e) { st.compteurs.lecturesRatees += 1; }
       }
       /* 1. each body's own action (reveal, grow, sleep / wake, rebalance) */
       for (const e of etats) {
@@ -201,9 +201,10 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5) }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
-    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return sporeHoldRule(e.temperament); return null; },
+    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)); } return null; },
     /** the bodies as last read (for the page and the feed; strings, no key) */
-    corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
+    corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
+      genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); return genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
       cash: String(e.cash), breedLeft: e.breedLeft, vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },

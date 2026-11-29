@@ -34,14 +34,15 @@ t('feed(2, 1.5 USDC) / pull / breed calldata', S.spData.feed(2, 1500000n) === S.
 /* (C) the body brain */
 const A = '0x' + 'a'.repeat(40);
 const V = (usdc, value, priced = true, stock = 1n) => ({ usdcBalance: usdc, valueAtTwap: value, priced, stockBalance: stock });
-const base = { address: A, dna: 1n, commitBlock: 10, grownCount: 3, pickCount: 3, principal: 13500000n, cash: 0n, asleep: false, temperament: 1, breedLeft: 0, breedMaxUsdc: 0n,
+/* an all-ones DNA: every gene at 1 (drift 3 %, sleeps under 70 %, wakes at 85 %), so the cases below are exact */
+const base = { address: A, dna: (1n << 256n) - 1n, commitBlock: 10, grownCount: 3, pickCount: 3, principal: 13500000n, cash: 0n, asleep: false, temperament: 1, breedLeft: 0, breedMaxUsdc: 0n,
   weightsBps: [4000, 3000, 3000], vaults: [V(0n, 5400000n), V(0n, 4050000n), V(0n, 4050000n)] };
 t('no DNA, block not past -> wait; past -> reveal', S.decideBody({ ...base, dna: 0n }, 10).kind === 'none' && S.decideBody({ ...base, dna: 0n }, 11).kind === 'reveal');
 t('revealed, 1 of 3 grown -> grow', S.decideBody({ ...base, grownCount: 1 }, 99).kind === 'grow');
 t('balanced -> nothing', S.decideBody(base, 99).kind === 'none');
 const low = { ...base, vaults: [V(0n, 3000000n), V(0n, 2000000n), V(0n, 2000000n)] }; /* 7 / 13.5 = 52 % */
 t('worth < 60 % of what was put in -> sleep', S.decideBody(low, 99).kind === 'sleep');
-t('asleep and back >= 70 % -> wake; asleep below -> nothing', S.decideBody({ ...base, asleep: true }, 99).kind === 'wake' && S.decideBody({ ...low, asleep: true }, 99).kind === 'none');
+t('asleep, healthy again: it waits its patience (30 rounds for this DNA), then wakes; asleep and weak -> nothing', S.decideBody({ ...base, asleep: true, asleepRounds: 0 }, 99).kind === 'none' && S.decideBody({ ...base, asleep: true, asleepRounds: 30 }, 99).kind === 'wake' && S.decideBody({ ...low, asleep: true, asleepRounds: 99 }, 99).kind === 'none');
 t('a vault holding stock but unpriced -> nothing (never decide on a missing price)', S.decideBody({ ...base, vaults: [V(0n, 0n, false, 5n), V(0n, 4050000n), V(0n, 4050000n)] }, 99).kind === 'none');
 const skew = { ...base, cash: 2000000n, vaults: [V(3000000n, 8000000n), V(0n, 2000000n), V(0n, 2000000n)] };
 const d1 = S.decideBody(skew, 99);
@@ -62,7 +63,10 @@ const rich = (addr, picks, temp) => ({ ...base, address: addr, picks, temperamen
 const me = rich(A, [0, 1, 2], 1);
 const p1 = rich('0x' + 'b'.repeat(40), [0, 1, 3], 2), p2 = rich('0x' + 'c'.repeat(40), [5, 6, 7], 1), poor = { ...rich('0x' + 'd'.repeat(40), [4, 5, 6], 0), vaults: [V(0n, 1000000n)] };
 const c = S.choosePartner(me, [p1, p2, poor]);
-t('the partner = the healthy Spore sharing the fewest stocks (no shared stock beats 2 shared)', c && c.partner === p2.address && c.fromMe === 3000000n, c);
+t('its own taste decides: mateLike 1 (all-ones DNA) picks the SIMILAR basket (2 shared)', c && c.partner === p1.address && c.fromMe === 3000000n, c);
+const cd = S.choosePartner({ ...me, dna: 1n }, [p1, p2, { ...p1, dna: 1n }, { ...p2, dna: 1n }].map((x, i) => ({ ...x, address: x.address.slice(0, 41) + String(i) })));
+const differents = [1, 3].map((i) => p2.address.slice(0, 41) + String(i));
+t('mateLike 0 (a near-zero DNA) picks a most DIFFERENT basket (none shared: one of the p2 copies)', !!cd && differents.includes(cd.partner) && cd.why.includes('different'), cd);
 t('a sick or asleep Spore never breeds', S.choosePartner({ ...me, asleep: true }, [p2]) === null && S.choosePartner(me, [poor]) === null);
 t('no breeding left -> no partner', S.choosePartner({ ...me, breedLeft: 0 }, [p2]) === null);
 

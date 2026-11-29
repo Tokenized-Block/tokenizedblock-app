@@ -74,6 +74,10 @@ async function card(sp, kids) {
   const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
   p.append(el('span', '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
   if (sp.revealed) { const b = el('div', null, 'basket'); for (const i of sp.picks || []) b.append(el('span', await nameOf(i))); c.append(b); }
+  /* its character, from its genome (read by the keeper from the DNA on chain, drifted by its own results): continuous traits, its own */
+  if (sp.genome) { const g = sp.genome;
+    c.append(el('p', 'Sells at −' + g.sellLossPct + ' % or +' + g.takeProfitPct + ' % · rebalances past ' + g.driftBps / 100 + ' % · rests ' + g.patienceRounds + ' rounds before re-entering · likes '
+      + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + data.last.says + '”', 'voice'));
   if (kids.length) c.append(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
   const row = el('div', null, 'row');
