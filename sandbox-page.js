@@ -29,9 +29,13 @@ async function gameSays() {
   if (!end || asset === '') return 'Pick a stock and an end.';
   if (opened.has(key(asset, kind, end))) return 'This prediction is already open: bet on it in the list above (nothing to create).';
   if (!keeperAdr) return null;
-  try { await eth('eth_call', [{ from: keeperAdr, to: cfg.sandbox, data: SEL.open + u(asset) + u(kind) + u(end) }, 'latest']); return null; }
+  const q = { from: keeperAdr, to: cfg.sandbox, data: SEL.open + u(asset) + u(kind) + u(end) };
+  try { await eth('eth_call', [q, 'latest']); return null; }
   catch (e) {
-    const d = low((e && (e.data && (e.data.data || e.data))) || (e && e.message) || '');
+    let d = low((e && (e.data && (e.data.data || e.data))) || '');
+    /* live 29/11: the wallet answered only "execution reverted" (no data); the same read-only call to the public Base node gives the reason */
+    if (!/0x[0-9a-f]{8}/.test(d)) { try { const r = await fetch('https://mainnet.base.org', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [q, 'latest'] }) }).then((x) => x.json()); if (r && r.error) d = low(r.error.data || r.error.message || ''); else if (r && r.result !== undefined) return null; } catch (_) { /* the wallet's refusal stands */ } }
+    d = d || low((e && e.message) || '');
     const i = d.indexOf(SEL.noPrice.slice(2));
     if (i >= 0) { const w = Number(BigInt('0x' + (d.slice(i + 8, i + 72) || '0'))); return 'The game would refuse it now: ' + (WHY[w] || 'no price') + '.'; }
     if (d.includes(SEL.badTime.slice(2))) return 'The game would refuse this end now (too close or too far).';
