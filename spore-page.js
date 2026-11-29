@@ -129,6 +129,10 @@ function betBox(sp) {
   box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet.' : 'Bets: off. Your Spore bets nothing.', 'note'));
   box.append(el('p', 'If you allow it, your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament. '
     + 'Nobody has shown this wins: treat it as a game. Winnings come back to your Spore; losses do not. Setting Off stops it at once.', 'note'));
+  /* review 3 L2 / L3 (29/11): the day cap is per UTC day in the game (twice that can go within 24 h around midnight), and a stolen server key
+   *   could steer bets to lose, up to that cap: said before the owner signs */
+  box.append(el('p', 'The day cap counts per UTC day, so around midnight up to twice it can be staked within 24 hours. If the server key that runs the Spores were ever stolen, '
+    + 'it could make your Spore lose its bets, up to that day cap: keep the caps small.', 'note'));
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
   BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label); o.value = String(i); if ((sp.betAdmitted ? b : 0n) === per || (!sp.betAdmitted && i === 0)) o.selected = true; sel.append(o); });
