@@ -55,7 +55,7 @@ async function nameOf(i) {
 
 function face(sp, big = false) {
   const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && sp.asleep ? ' asleep' : ''));
-  f.setAttribute('aria-hidden', 'true'); if (!sp || !sp.revealed) f.append(el('b')); f.append(el('i'), el('i'));
+  f.setAttribute('aria-hidden', 'true'); if (!sp || !sp.revealed) f.append(el('b')); f.append(el('i'), el('i'), el('u')); /* <u> = the big "?" of an unrevealed Spore (shown by CSS on .egg only) */
   if (big) f.id = 'heroSpore';
   return f;
 }

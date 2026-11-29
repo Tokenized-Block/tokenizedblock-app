@@ -39,10 +39,23 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(-
 .spore::after{content:'';position:absolute;left:100%;top:0;width:var(--d);height:100%;border-radius:0 8px 8px 0;
   background:color-mix(in srgb,var(--c) 45%,#06121a);transform-origin:top left;transform:skewY(-45deg)}
 .spore.calm{--c:var(--calm)}.spore.nervous{--c:var(--nervous);animation-duration:1.6s}.spore.asleep{filter:grayscale(.85) brightness(.6);animation:none}
-.spore.egg{--c:#94a3b8}
-.spore.egg b{position:absolute;left:50%;top:calc(-1 * var(--d) - 8px);width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--acc);box-shadow:0 0 14px var(--acc);z-index:1}
+/* 2026-11-29 (Phil: "the design is meh, a big ? on the body"): the unrevealed Spore is a mystery block — deep slate faces with a teal rim,
+ *   a big glowing "?" on its front (its stocks are not known yet: the hash of a future block picks them), the eyes peeking above it */
+.spore.egg{--c:#64748b;background:linear-gradient(155deg,#8193a8 0%,#475569 48%,#1e293b 100%);
+  box-shadow:inset 0 0 0 1.5px rgb(94 234 212 / .55),inset 0 -14px 28px rgb(2 6 23 / .45),0 22px 44px rgb(94 234 212 / .22)}
+.spore.egg::before{background:linear-gradient(90deg,#94a3b8,#cbd5e1);box-shadow:inset 0 0 0 1.5px rgb(94 234 212 / .45)}
+.spore.egg::after{background:linear-gradient(180deg,#334155,#0f172a);box-shadow:inset 0 0 0 1.5px rgb(94 234 212 / .35)}
+.spore.egg b{position:absolute;left:50%;top:calc(-1 * var(--d) - 10px);width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--acc);box-shadow:0 0 16px 3px var(--acc);z-index:1;animation:glow 2.4s ease-in-out infinite}
+.spore u{display:none}
+.spore.egg u{display:block;position:absolute;left:0;right:0;top:30%;text-align:center;text-decoration:none;z-index:1;pointer-events:none;
+  font:900 64px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--acc);
+  text-shadow:0 0 10px rgb(94 234 212 / .9),0 0 26px rgb(94 234 212 / .55),0 3px 0 #03201b}
+.spore.egg u::before{content:'?'}
+.spore.egg i{top:15%;width:9px;height:9px;background:#e2e8f0;box-shadow:0 0 0 2px #0f172a}
+.mine .spore.egg u{font-size:34px;top:32%}.mine .spore.egg i{width:6px;height:6px}
+@keyframes glow{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.8)}}
 .spore.hatching{animation:crack .9s ease-in-out 3,breathe 4s ease-in-out 2.7s infinite}
-.spore i{position:absolute;width:12px;height:12px;border-radius:50%;background:#03201b;top:42%;z-index:1}.spore i:first-child{left:32%}.spore i:last-child{right:32%}
+.spore i{position:absolute;width:12px;height:12px;border-radius:50%;background:#03201b;top:42%;z-index:1}.spore i:nth-of-type(1){left:32%}.spore i:nth-of-type(2){right:32%}
 .spore.asleep i{height:3px;top:48%}
 @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @keyframes crack{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
@@ -63,7 +76,7 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(-
 <p class="note">Living blocks. Each Spore picks its own basket of tokenized stocks, trades 24/7 within the limits written in its contracts, sleeps when it is weak, and may have a child. You keep one power: the emergency brake.</p>
 
 <section class="card hero" aria-labelledby="hatchTitle">
-  <div class="spore egg" id="heroSpore" aria-hidden="true"><b></b><i></i><i></i></div>
+  <div class="spore egg" id="heroSpore" aria-hidden="true"><b></b><i></i><i></i><u></u></div>
   <div>
     <h2 id="hatchTitle">Hatch a Spore</h2>
     <p class="note" id="liveNote" role="status">Reading the Spores…</p>
