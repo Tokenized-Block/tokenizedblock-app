@@ -1,0 +1,208 @@
+/* spore-keeper.js -- 2026-11-29. The server's keeper of the living Spores' BODIES (contract D:\tmp\forge-spore, NOT DEPLOYED). Env-gated:
+ *   without SPORE_FACTORY (or with a malformed one) it is OFF and makes ZERO RPC calls.
+ * It does NOT trade stocks: each stock vault (AgentVault R7) of a body is traded by keeper-agentvault.js with the existing brain, because
+ *   the body names the same gas-only key as each vault's keeper. This keeper runs the BODY BRAIN (spore.js decideBody / choosePartner):
+ *   one body action per round, simulated first, then sent.
+ * What it ever sends (verifierEnvoiSpore throws BEFORE the signature otherwise), value 0, chain 8453, gas / fee within the caps:
+ *   - reveal() / grow() / sleep() / wake() / feed(i, amt) / pull(i, amt) to a Spore listed from the factory's own Hatched / Bred events,
+ *     exactly as the brain planned it;
+ *   - breed(a, b, fromA, fromB) to the factory, both listed, exactly as choosePartner planned it.
+ * Money: the contract keeps every USDC inside the Spore family (body <-> its own vaults, a child within the breeding allowance). */
+import { adresseDe } from './signeur-secp256k1.js';
+import { signerEip1559 } from './tx-eip1559.js';
+import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
+import { decodeState } from './agent-vault.js';
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, choosePartner } from './spore.js';
+
+const ADR = /^0x[0-9a-f]{40}$/;
+const low = (x) => String(x == null ? '' : x).toLowerCase();
+const msg = (e) => String((e && e.message) || e);
+const w = (hex, i = 0) => { const m = low(hex).replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
+const adr = (hex, i = 0) => { const v = w(hex, i); return v === null ? null : '0x' + v.toString(16).padStart(40, '0'); };
+/** a dynamic uint256[] return (picks()) */
+const words = (hex) => { const n = Number(w(hex, 1) ?? 0n); const out = []; for (let i = 0; i < n && i < 16; i++) out.push(Number(w(hex, 2 + i))); return out; };
+
+export function sporeFactoryFromEnv(v) { const x = low(v).trim(); return ADR.test(x) ? x : null; }
+
+/** throws BEFORE any signature unless tx is exactly the planned call, to a known Spore (or the factory for breed) */
+export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu }) {
+  const d = low(tx.data), to = low(tx.to);
+  if (!prevu) throw new Error('spore keeper: only a planned call is ever sent');
+  if (prevu.kind === 'breed') {
+    if (to !== low(factory) || !spores.has(low(prevu.a)) || !spores.has(low(prevu.b))) throw new Error('spore keeper: breed only to the factory, for two known Spores');
+    if (d !== spData.breed(prevu.a, prevu.b, prevu.fromA, prevu.fromB)) throw new Error('spore keeper: breed must be exactly as planned');
+  } else {
+    if (to !== low(prevu.body) || !spores.has(to)) throw new Error('spore keeper: a body call only to a known Spore, as planned');
+    const want = { reveal: spData.reveal(), grow: spData.grow(), sleep: spData.sleep(), wake: spData.wake(),
+      feed: prevu.kind === 'feed' ? spData.feed(prevu.i, prevu.amount) : null, pull: prevu.kind === 'pull' ? spData.pull(prevu.i, prevu.amount) : null }[prevu.kind];
+    if (!want || d !== want) throw new Error('spore keeper: only reveal / grow / sleep / wake / feed / pull, exactly as planned');
+  }
+  if (BigInt(tx.value || 0) !== 0n) throw new Error('spore keeper: value must be 0');
+  if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('spore keeper: wrong chain');
+  if (BigInt(tx.gas) > BigInt(bornes.gasMaxParTx)) throw new Error('spore keeper: gas above the cap');
+  if (BigInt(tx.maxFeePerGas) > BigInt(bornes.maxFeeWei)) throw new Error('spore keeper: fee above the cap');
+  return true;
+}
+
+export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null,
+  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 500 } = {}) {
+  /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
+  const bornes = { ...BORNES_DEFAUT, gasMaxParTx: 8000000, ...bIn };
+  const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, corps: () => [] });
+  if (desactive) return off(String(desactive));
+  const FAC = sporeFactoryFromEnv(factory);
+  if (!FAC) return off('SPORE_FACTORY is not set: the Spore keeper is off (no-op)');
+  if (!Number.isInteger(Number(factoryBlock)) || Number(factoryBlock) <= 0) return off('SPORE_FACTORY_BLOCK is not set: Hatched is never read from block 0');
+  if (!ADR.test(low(usdc))) return off('no USDC address');
+  if (!cle) return off('no keeper key is set: no Spore is tended');
+  if (!ADR.test(low(keeperAttendu))) return off('no gas-only keeper address is named');
+  if (typeof rpc !== 'function') return off('no RPC reader');
+  let moi;
+  try { moi = low(adresseDe(cle)); } catch (_) { return off('the keeper key is malformed (its value is never shown)'); }
+  if (moi !== low(keeperAttendu)) return off('the keeper key is not the gas-only keeper ' + low(keeperAttendu));
+  const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
+  const chainId = Number(chaine);
+  const spores = new Set();
+  const lus = new Map(); /* body -> last read (for the page / feed) */
+  const st = { etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null, rr: 0,
+    jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [], quarantaine: new Map(),
+    compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0 } };
+  let minuteur = null, enCours = false;
+  const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
+  const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
+  const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+
+  async function suivre() {
+    const v = st.enVol;
+    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
+    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
+    st.enVol = null;
+    if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind }; journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
+    /* a body that reverts after our simulation (its owner withdrew / revoked) waits a UTC day; it never stops the keeper for everyone */
+    else { st.compteurs.reverts += 1; if (v.corps) st.quarantaine.set(v.corps, st.jour.jour); erreur('tx ' + v.hash + ' reverted (' + v.quoi + ')'); }
+  }
+
+  async function envoyerUn({ to, data, quoi, base, prevu, corps }) {
+    let estime;
+    try { await rpc('eth_call', [{ from: moi, to, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to, data }])); }
+    catch (e) { st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80); return null; }
+    let prio = 0n;
+    try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
+    if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
+    if (base + prio > BigInt(bornes.maxFeeWei)) return { fait: false, pourquoi: 'gas price above the cap' };
+    const maxFee = 2n * base + prio > BigInt(bornes.maxFeeWei) ? BigInt(bornes.maxFeeWei) : 2n * base + prio;
+    const gas = (estime * 12n) / 10n;
+    const b = budgetOk(st.jour, gas * maxFee, bornes);
+    if (b) { st.compteurs.budget += 1; st.attente = b; return { fait: false, pourquoi: b }; }
+    return await exclusif(async () => {
+      const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
+      const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data };
+      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu });
+      const signe = signerEip1559(tx, cle);
+      if (low(signe.de) !== moi) throw new Error('spore keeper: the signature does not recover the keeper address');
+      try { await envoi('eth_sendRawTransaction', [signe.brut]); }
+      catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
+      st.jour.envois += 1; st.jour.wei += gas * maxFee;
+      st.enVol = { hash: signe.hash, quoi, a: maintenant(), corps, kind: prevu.kind };
+      st.compteurs.envois += 1;
+      return { fait: true, hash: signe.hash, quoi };
+    });
+  }
+
+  async function decouvrir(head) {
+    for (let n = 0; n < fenetresParTour && st.curseur <= head; n++) {
+      const to = Math.min(head, st.curseur + pasLogs - 1);
+      const logs = await rpc('eth_getLogs', [{ address: FAC, topics: [[SP_TOPIC.Hatched, SP_TOPIC.Bred]], fromBlock: '0x' + st.curseur.toString(16), toBlock: '0x' + to.toString(16) }]);
+      for (const l of Array.isArray(logs) ? logs : []) {
+        const t0 = low(l.topics && l.topics[0]);
+        /* Hatched(owner indexed, spore, paid): the spore is data word 0. Bred(a indexed, b indexed, child, fromA, fromB): child is data word 0. */
+        const s = adr(l.data, 0);
+        if ((t0 === SP_TOPIC.Hatched || t0 === SP_TOPIC.Bred) && s && ADR.test(s) && spores.size < maxSpores) spores.add(s);
+      }
+      st.curseur = to + 1;
+    }
+  }
+
+  /** every read the body brain needs, for one Spore */
+  async function lireCorps(b) {
+    const [dna, cb, tp, pk, gc, vc, pr, sl, kp, bl, bm, cash] = await Promise.all([call(b, spRead.dna()), call(b, spRead.commitBlock()), call(b, spRead.temperament()),
+      call(b, spRead.picks()), call(b, spRead.grownCount()), call(b, spRead.vaultCount()), call(b, spRead.principal()), call(b, spRead.asleep()), call(b, spRead.keeper()),
+      call(b, spRead.breedLeft()), call(b, spRead.breedMaxUsdc()), call(usdc, spRead.balanceOf(b))]);
+    const picks = words(pk), n = Number(w(vc) ?? 0n);
+    const vaults = [], weightsBps = [];
+    for (let i = 0; i < n && i < 5; i++) {
+      const v = adr(await call(b, spRead.vaults(i)));
+      const s = decodeState(await call(v, '0x' + SP_SEL.state.replace(/^0x/, '')));
+      vaults.push({ address: v, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap });
+    }
+    for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
+    return { address: b, dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
+      principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps };
+  }
+
+  async function tour() {
+    if (st.etat !== 'ON') return { fait: false, pourquoi: st.arret ? st.arret.pourquoi : st.etat };
+    if (enCours) return { fait: false, pourquoi: 'a round is running' };
+    enCours = true; st.compteurs.tours += 1;
+    try {
+      if (!st.chaineVue) {
+        const id = await rpc('eth_chainId', []);
+        if (BigInt(id) !== BigInt(chainId)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: 'the node serves chain ' + BigInt(id) + ', expected ' + chainId + ': stopped' }; erreur(st.arret.pourquoi); return { fait: false, pourquoi: st.arret.pourquoi }; }
+        const k = adr(await call(FAC, '0x' + SP_SEL.KEEPER.replace(/^0x/, '')));
+        if (k !== moi) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: 'the factory KEEPER is ' + k + ', not this key: stopped' }; erreur(st.arret.pourquoi); return { fait: false, pourquoi: st.arret.pourquoi }; }
+        st.chaineVue = true;
+      }
+      if (st.enVol) { await suivre(); if (st.enVol || st.etat !== 'ON') return { fait: false, pourquoi: st.enVol ? 'waiting for the transaction in flight' : st.etat }; }
+      const bloc = await rpc('eth_getBlockByNumber', ['latest', false]);
+      const base = bloc && bloc.baseFeePerGas ? BigInt(bloc.baseFeePerGas) : null, head = bloc && bloc.number ? Number(BigInt(bloc.number)) : null, ts = bloc && bloc.timestamp ? Number(BigInt(bloc.timestamp)) : null;
+      if (base === null || head === null || ts === null) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'head not read' }; }
+      const jour = Math.floor(ts / 86400);
+      if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
+      try { await decouvrir(head); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('Hatched / Bred not read: ' + msg(e).slice(0, 80)); }
+      if (!spores.size) { st.attente = 'no Spore hatched yet'; return { fait: false, pourquoi: st.attente }; }
+      /* round-robin: at most corpsParTour bodies read per round */
+      const liste = [...spores], lot = [];
+      for (let k = 0; k < Math.min(corpsParTour, liste.length); k++) lot.push(liste[(st.rr + k) % liste.length]);
+      st.rr = (st.rr + lot.length) % liste.length;
+      const etats = [];
+      for (const b of lot) {
+        if (st.quarantaine.get(b) === st.jour.jour) continue;
+        try { const e = await lireCorps(b); lus.set(b, { ...e, lu: ts }); if (e.keeper === moi) etats.push(e); } catch (e) { st.compteurs.lecturesRatees += 1; }
+      }
+      /* 1. each body's own action (reveal, grow, sleep / wake, rebalance) */
+      for (const e of etats) {
+        const d = decideBody(e, head);
+        if (d.kind === 'none') continue;
+        const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
+        const r = await envoyerUn({ to: e.address, data, quoi: d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: d.kind, body: e.address, i: d.i, amount: d.amount } });
+        if (r) return r;
+      }
+      /* 2. the blocks choose a partner (no human): the first body of the round that finds one breeds */
+      for (const e of etats) {
+        const p = choosePartner(e, etats);
+        if (!p) continue;
+        const prevu = { kind: 'breed', a: e.address, b: p.partner, fromA: p.fromMe, fromB: p.fromPartner };
+        const r = await envoyerUn({ to: FAC, data: spData.breed(e.address, p.partner, p.fromMe, p.fromPartner), quoi: 'breed ' + e.address + ' x ' + p.partner + ' (' + p.why + ')', base, corps: e.address, prevu });
+        if (r) return r;
+      }
+      st.attente = 'every Spore read this round is at rest';
+      return { fait: false, pourquoi: st.attente };
+    } catch (e) {
+      echec('round failed: ' + msg(e).slice(0, 120));
+      return { fait: false, pourquoi: 'round failed' };
+    } finally { enCours = false; }
+  }
+
+  return {
+    etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
+      arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
+      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5) }),
+    /** the bodies as last read (for the page and the feed; strings, no key) */
+    corps: () => [...lus.values()].map((e) => ({ address: e.address, temperament: e.temperament, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
+      cash: String(e.cash), breedLeft: e.breedLeft, vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
+    tour,
+    demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },
+    arreter: () => { if (minuteur) clearInterval(minuteur); minuteur = null; },
+  };
+}

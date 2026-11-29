@@ -1,0 +1,64 @@
+/* test-spore-20261129.mjs -- spore.js (pure): selectors = the compiled Spore ABI (D:\tmp\forge-spore\out, when present), calldata, the
+ *   BODY BRAIN decideBody (one action per round, in its order), choosePartner (the blocks choose), voice. NE PROUVE PAS: the chain, the
+ *   keeper's sending, the page. */
+import { readFileSync, existsSync } from 'node:fs';
+import * as S from './spore.js';
+
+let ok = 0, ko = 0;
+const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + JSON.stringify(d, (k, v) => (typeof v === 'bigint' ? v.toString() : v)).slice(0, 300) : '')); } };
+
+/* (A) selectors against the compiled ABI */
+const OUT = 'D:/tmp/forge-spore/out/Spore.sol/';
+if (existsSync(OUT + 'SporeBody.json')) {
+  const body = JSON.parse(readFileSync(OUT + 'SporeBody.json', 'utf8')).methodIdentifiers;
+  const fac = JSON.parse(readFileSync(OUT + 'SporeFactory.json', 'utf8')).methodIdentifiers;
+  const want = { reveal: 'reveal()', grow: 'grow()', feed: 'feed(uint256,uint256)', pull: 'pull(uint256,uint256)', sleep: 'sleep()', wake: 'wake()', note: 'note(bytes32,bytes32)',
+    dna: 'dna()', commitBlock: 'commitBlock()', temperament: 'temperament()', picks: 'picks()', grownCount: 'grownCount()', vaultCount: 'vaultCount()', vaults: 'vaults(uint256)',
+    principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()', owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)', constitution: 'constitution()' };
+  const bad = Object.entries(want).filter(([k, sig]) => S.SP_SEL[k] !== '0x' + body[sig]);
+  t('body selectors = the compiled SporeBody ABI (' + Object.keys(want).length + ')', bad.length === 0, bad);
+  const fw = { breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()', PRICE: 'PRICE()', FEE: 'FEE()', KEEPER: 'KEEPER()', sporeCount: 'sporeCount()', spores: 'spores(uint256)' };
+  const badF = Object.entries(fw).filter(([k, sig]) => S.SP_SEL[k] !== '0x' + fac[sig]);
+  t('factory selectors = the compiled SporeFactory ABI', badF.length === 0, badF);
+} else console.log('  (skip) compiled Spore ABI not found: run base-forge build in D:\\tmp\\forge-spore');
+
+/* (B) calldata */
+t('feed(2, 1.5 USDC) / pull / breed calldata', S.spData.feed(2, 1500000n) === S.SP_SEL.feed + '2'.padStart(64, '0') + (1500000).toString(16).padStart(64, '0')
+  && S.spData.breed('0x' + '1'.repeat(40), '0x' + '2'.repeat(40), 1n, 2n).length === 10 + 64 * 4);
+
+/* (C) the body brain */
+const A = '0x' + 'a'.repeat(40);
+const V = (usdc, value, priced = true, stock = 1n) => ({ usdcBalance: usdc, valueAtTwap: value, priced, stockBalance: stock });
+const base = { address: A, dna: 1n, commitBlock: 10, grownCount: 3, pickCount: 3, principal: 13500000n, cash: 0n, asleep: false, temperament: 1, breedLeft: 0, breedMaxUsdc: 0n,
+  weightsBps: [4000, 3000, 3000], vaults: [V(0n, 5400000n), V(0n, 4050000n), V(0n, 4050000n)] };
+t('no DNA, block not past -> wait; past -> reveal', S.decideBody({ ...base, dna: 0n }, 10).kind === 'none' && S.decideBody({ ...base, dna: 0n }, 11).kind === 'reveal');
+t('revealed, 1 of 3 grown -> grow', S.decideBody({ ...base, grownCount: 1 }, 99).kind === 'grow');
+t('balanced -> nothing', S.decideBody(base, 99).kind === 'none');
+const low = { ...base, vaults: [V(0n, 3000000n), V(0n, 2000000n), V(0n, 2000000n)] }; /* 7 / 13.5 = 52 % */
+t('worth < 60 % of what was put in -> sleep', S.decideBody(low, 99).kind === 'sleep');
+t('asleep and back >= 70 % -> wake; asleep below -> nothing', S.decideBody({ ...base, asleep: true }, 99).kind === 'wake' && S.decideBody({ ...low, asleep: true }, 99).kind === 'none');
+t('a vault holding stock but unpriced -> nothing (never decide on a missing price)', S.decideBody({ ...base, vaults: [V(0n, 0n, false, 5n), V(0n, 4050000n), V(0n, 4050000n)] }, 99).kind === 'none');
+const skew = { ...base, cash: 2000000n, vaults: [V(3000000n, 8000000n), V(0n, 2000000n), V(0n, 2000000n)] };
+const d1 = S.decideBody(skew, 99);
+t('cash in the body + an underweight vault -> feed it', d1.kind === 'feed' && d1.i === 1 && d1.amount >= S.MIN_MOVE, d1);
+const d2 = S.decideBody({ ...skew, cash: 0n }, 99);
+t('no cash, overweight vault with idle USDC -> pull from it', d2.kind === 'pull' && d2.i === 0 && d2.amount <= 3000000n, d2);
+t('a breeding left keeps its gift as a reserve (no feed below it)', S.decideBody({ ...skew, breedLeft: 1, breedMaxUsdc: 2000000n }, 99).kind !== 'feed');
+t('a nervous Spore rebalances at a smaller drift than a calm one', S.DRIFT_BPS[2] < S.DRIFT_BPS[0]);
+t('no vault grew but the cash is there -> nothing (never a throw); worth nothing at all -> sleep', S.decideBody({ ...base, vaults: [], cash: 13500000n }, 99).kind === 'none' && S.decideBody({ ...base, vaults: [] }, 99).kind === 'sleep');
+
+/* (D) the blocks choose their partner */
+const rich = (addr, picks, temp) => ({ ...base, address: addr, picks, temperament: temp, breedLeft: 1, breedMaxUsdc: 3000000n, cash: 3000000n,
+  vaults: [V(0n, 6000000n), V(0n, 4000000n), V(0n, 4000000n)] }); /* 17 >= 105 % of 13.5 */
+const me = rich(A, [0, 1, 2], 1);
+const p1 = rich('0x' + 'b'.repeat(40), [0, 1, 3], 2), p2 = rich('0x' + 'c'.repeat(40), [5, 6, 7], 1), poor = { ...rich('0x' + 'd'.repeat(40), [4, 5, 6], 0), vaults: [V(0n, 1000000n)] };
+const c = S.choosePartner(me, [p1, p2, poor]);
+t('the partner = the healthy Spore sharing the fewest stocks (no shared stock beats 2 shared)', c && c.partner === p2.address && c.fromMe === 3000000n, c);
+t('a sick or asleep Spore never breeds', S.choosePartner({ ...me, asleep: true }, [p2]) === null && S.choosePartner(me, [poor]) === null);
+t('no breeding left -> no partner', S.choosePartner({ ...me, breedLeft: 0 }, [p2]) === null);
+
+/* (E) voice */
+t('each temperament speaks its own line', S.voice(0, 'sleep') !== S.voice(2, 'sleep') && S.voice(1, 'grow', 'NVDA').includes('NVDA'));
+
+console.log('\n' + ok + ' ok, ' + ko + ' KO');
+process.exit(ko ? 1 : 0);

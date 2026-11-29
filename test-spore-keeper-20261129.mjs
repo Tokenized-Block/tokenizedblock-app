@@ -1,0 +1,80 @@
+/* test-spore-keeper-20261129.mjs -- spore-keeper.js: the send guard (only the planned body call to a known Spore, or breed to the factory),
+ *   OFF without its env, and ONE full round on a scripted chain: discovery from Hatched -> body read -> the brain's reveal -> simulated ->
+ *   signed by the keeper key -> sent, then the receipt. A throw-away key generated here (never a real key). NE PROUVE PAS: a real node,
+ *   the contract itself (forge-spore tests do), the page. */
+import { randomBytes } from 'node:crypto';
+import { adresseDe } from './signeur-secp256k1.js';
+import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
+import { SP_SEL, SP_TOPIC, spData } from './spore.js';
+import { BORNES_DEFAUT } from './prediction-keeper.js';
+
+let ok = 0, ko = 0;
+const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
+const F = '0x' + 'f'.repeat(40), B = '0x' + 'b'.repeat(40), B2 = '0x' + 'c'.repeat(40), X = '0x' + 'e'.repeat(40), U = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+const base = { chainId: 8453, value: 0n, gas: 300000n, maxFeePerGas: 1000000n };
+const g = (tx, prevu) => { try { verifierEnvoiSpore({ ...base, ...tx }, { spores: new Set([B, B2]), factory: F, chainId: 8453, bornes: { ...BORNES_DEFAUT, gasMaxParTx: 8000000 }, prevu }); return null; } catch (e) { return e.message; } };
+
+/* (A) the guard */
+t('reveal / grow / sleep / wake to a known Spore, as planned: allowed', ['reveal', 'grow', 'sleep', 'wake'].every((k) => g({ to: B, data: spData[k]() }, { kind: k, body: B }) === null));
+t('feed / pull exactly as planned: allowed; another amount or index: refused', g({ to: B, data: spData.feed(1, 5n) }, { kind: 'feed', body: B, i: 1, amount: 5n }) === null
+  && g({ to: B, data: spData.feed(1, 6n) }, { kind: 'feed', body: B, i: 1, amount: 5n }) !== null && g({ to: B, data: spData.pull(0, 5n) }, { kind: 'pull', body: B, i: 1, amount: 5n }) !== null);
+t('an unknown address: refused, even with a planned call', g({ to: X, data: spData.reveal() }, { kind: 'reveal', body: X }) !== null);
+t('a call the brain did not plan (grow planned, sleep sent): refused', g({ to: B, data: spData.sleep() }, { kind: 'grow', body: B }) !== null);
+t('no plan: refused', g({ to: B, data: spData.reveal() }, null) !== null);
+t('breed only to the factory, for two known Spores, exactly as planned', g({ to: F, data: spData.breed(B, B2, 2n, 3n) }, { kind: 'breed', a: B, b: B2, fromA: 2n, fromB: 3n }) === null
+  && g({ to: B, data: spData.breed(B, B2, 2n, 3n) }, { kind: 'breed', a: B, b: B2, fromA: 2n, fromB: 3n }) !== null
+  && g({ to: F, data: spData.breed(B, X, 2n, 3n) }, { kind: 'breed', a: B, b: X, fromA: 2n, fromB: 3n }) !== null
+  && g({ to: F, data: spData.breed(B, B2, 9n, 3n) }, { kind: 'breed', a: B, b: B2, fromA: 2n, fromB: 3n }) !== null);
+t('value, chain, gas, fee caps', g({ to: B, data: spData.reveal(), value: 1n }, { kind: 'reveal', body: B }) !== null && g({ to: B, data: spData.reveal(), chainId: 1 }, { kind: 'reveal', body: B }) !== null
+  && g({ to: B, data: spData.reveal(), gas: 9000000n }, { kind: 'reveal', body: B }) !== null && g({ to: B, data: spData.reveal(), maxFeePerGas: 3000000000n }, { kind: 'reveal', body: B }) !== null);
+t('the guard has no path to a token transfer or to ETH (selectors outside the list are refused)', g({ to: B, data: '0xa9059cbb' + '0'.repeat(128) }, { kind: 'reveal', body: B }) !== null);
+
+/* (B) OFF */
+let calls = 0;
+const off = creerKeeperSpore({ factory: null, rpc: async () => { calls++; } });
+t('no SPORE_FACTORY: OFF and zero RPC call', off.etat().etat === 'OFF' && (await off.tour()).fait === false && calls === 0);
+t('a malformed factory, no block, no key, a key that is not the keeper: OFF', creerKeeperSpore({ factory: 'nope', rpc: async () => {} }).etat().etat === 'OFF'
+  && creerKeeperSpore({ factory: F, factoryBlock: 0, rpc: async () => {} }).etat().etat === 'OFF'
+  && creerKeeperSpore({ factory: F, factoryBlock: 5, usdc: U, rpc: async () => {} }).etat().etat === 'OFF'
+  && creerKeeperSpore({ factory: F, factoryBlock: 5, usdc: U, cle: '0x' + '1'.padStart(64, '0'), keeperAttendu: X, rpc: async () => {} }).etat().etat === 'OFF');
+
+/* (C) one full round on a scripted chain: a Spore hatched, its DNA block past -> the keeper reveals it */
+const cle = '0x' + randomBytes(32).toString('hex'), moi = adresseDe(cle).toLowerCase();
+const word = (x) => BigInt(x).toString(16).padStart(64, '0');
+const sent = [];
+const rpc = async (m, p) => {
+  if (m === 'eth_chainId') return '0x2105';
+  if (m === 'eth_getBlockByNumber') return { number: '0x64', timestamp: '0x6900000', baseFeePerGas: '0x100000' };
+  if (m === 'eth_getLogs') return p[0].fromBlock === '0xa' ? [{ topics: [SP_TOPIC.Hatched, '0x' + word('0x' + '9'.repeat(40))], data: '0x' + word(B) + word(15000000) }] : [];
+  if (m === 'eth_call') {
+    const { to, data, from } = p[0], d = data.toLowerCase();
+    if (to === F && d === SP_SEL.KEEPER) return '0x' + word(moi);
+    if (from && d === SP_SEL.reveal) return '0x';                       /* the simulation passes */
+    if (to === U) return '0x' + word(13500000);
+    if (to === B) {
+      if (d === SP_SEL.dna) return '0x' + word(0);
+      if (d === SP_SEL.commitBlock) return '0x' + word(50);               /* the head is 100: past */
+      if (d === SP_SEL.picks) return '0x' + word(32) + word(0);
+      if (d === SP_SEL.keeper) return '0x' + word(moi);
+      if (d === SP_SEL.principal) return '0x' + word(13500000);
+      return '0x' + word(0);
+    }
+    return '0x' + word(0);
+  }
+  if (m === 'eth_estimateGas') return '0x30000';
+  if (m === 'eth_maxPriorityFeePerGas') return '0x1';
+  if (m === 'eth_getTransactionCount') return '0x0';
+  if (m === 'eth_sendRawTransaction') { sent.push(p[0]); return '0x' + 'ab'.repeat(32); }
+  if (m === 'eth_getTransactionReceipt') return { status: '0x1' };
+  throw new Error('unexpected ' + m);
+};
+const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc });
+const r1 = await k.tour();
+t('round 1: the Spore is found from Hatched, its DNA block is past -> reveal() is simulated, signed by the keeper, sent', r1.fait === true && sent.length === 1 && /reveal/.test(r1.quoi), JSON.stringify(r1));
+t('the signed bytes carry reveal() to that Spore (the selector is in the raw transaction)', sent.length === 1 && sent[0].toLowerCase().includes(SP_SEL.reveal.replace(/^0x/, '')) && sent[0].toLowerCase().includes(B.replace(/^0x/, '')));
+const r2 = await k.tour();
+t('round 2: the receipt is read (status 1), nothing sent twice in flight', k.etat().compteurs.inclus === 1 && sent.length <= 2, JSON.stringify(k.etat().compteurs));
+t('the keeper reports what it read for the page (no key, strings only)', k.corps().length === 1 && k.corps()[0].address === B && !JSON.stringify(k.corps()).includes(cle.slice(2)));
+
+console.log('\n' + ok + ' ok, ' + ko + ' KO');
+process.exit(ko ? 1 : 0);
