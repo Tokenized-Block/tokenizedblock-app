@@ -13,7 +13,7 @@ let ok = 0, ko = 0, skipped = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const art = (p) => JSON.parse(readFileSync(p, 'utf8'));
-const R = art('D:/tmp/forge-payrouter/out/TblockPayRouter.sol/TblockPayRouter.json'), G = art('D:/tmp/forge-payrouter/out/PredictionPayGame.sol/PredictionPayGame.json'), F = art('D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json'), V = art('D:/tmp/forge-payrouter/out/VaultBuyGame.sol/VaultBuyGame.json');
+const R = art('D:/tmp/forge-payrouter/out/TblockPayRouter.sol/TblockPayRouter.json'), G = art('D:/tmp/forge-payrouter/out/PredictionPayGame.sol/PredictionPayGame.json'), F = art('D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json'), V = art('D:/tmp/forge-payrouter/out/VaultBuyGame.sol/VaultBuyGame.json'), DP = art('D:/tmp/forge-spore/out/Spore.sol/SporeBodyDeployer.json');
 
 /* (A) */
 t('sha256 of the four codes as written in the kit', sha(K.router.data) === K.router.sha256 && sha(K.game.code) === K.game.sha256 && sha(K.fee.code) === K.fee.sha256 && sha(K.factory.code) === K.factory.sha256);
@@ -21,10 +21,13 @@ t('the kit code = the compiled artifacts (router: code + 17 words of Config)', K
   && K.game.code === G.bytecode.object && K.fee.code === V.bytecode.object && K.factory.code === F.bytecode.object);
 const pj = readFileSync(new URL('./deployer-predict-pay.js', import.meta.url), 'utf8');
 const sigs = [...pj.matchAll(/read\([a-z]+, '([A-Za-z_0-9]+\(\))'\)/g)].map((m) => m[1]);
-const ids = new Set([...Object.keys(R.methodIdentifiers), ...Object.keys(G.methodIdentifiers), ...Object.keys(F.methodIdentifiers), ...Object.keys(V.methodIdentifiers), 'operator()', 'VAULT_FACTORY()']);
+const ids = new Set([...Object.keys(R.methodIdentifiers), ...Object.keys(G.methodIdentifiers), ...Object.keys(F.methodIdentifiers), ...Object.keys(V.methodIdentifiers), ...Object.keys(DP.methodIdentifiers), 'operator()', 'VAULT_FACTORY()']);
 t('every read the page makes is in an ABI (router / game / factory; operator() of the live game)', sigs.length >= 15 && sigs.every((s) => ids.has(s)), sigs.filter((s) => !ids.has(s)).join(' '));
 t('create-address.js: the 3 real creations of 0x805b...3880 (nonce 3, 4, 5) and a nonce 0', adresseCreate('0x805bceb4ded4f647161b000a82c8ae6f37f43880', 3) === '0x443c4486340d2025bdf4d00cf9866ae259126daa'
   && adresseCreate('0x805bceb4ded4f647161b000a82c8ae6f37f43880', 5) === '0x6eac7aadabe11e61581eb745330a1eef0e646ad9' && adresseCreate('0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0', 0) === '0xcd234a471b72ba2f1ccf0a70fcaba648a5eecd8d');
+t('the page: identity by several fields (review 4: the sandbox also answers TBLOCK()), the five router guards read back, the fee game floored by the live LIKES',
+  pj.includes('async function isRouter(a)') && pj.includes("low(await read(a, 'V4_POOL_ID()')) === RA.V4_POOL_ID") && pj.includes("['MAX_AERO_FEE_PPM()', RA.MAX_AERO_FEE_PPM]") && pj.includes("adr(await read(a, 'LIKES()')) === L.likes")
+  && pj.includes('if (!(await isFeeGame(fgame, router, L)))'));
 t('the page: the sandbox read from the server and checked as the live game operator; no dev share; never signs itself', pj.includes("fetch('/api/prediction/sandbox'") && pj.includes("read(market, 'operator()')")
   && pj.includes("+ pad('0x0') + u(0)") && !/privateKey|signTransaction|eth_sign\b/.test(pj));
 const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
@@ -57,9 +60,10 @@ else {
       && BigInt(await read(r2.a, 'PRICE_USDC()')) === 5500000n && adr(await read(r2.a, 'VAULT()')) === adr(await read(s.sandbox, 'VAULT()')));
     /* v1.4: step 3 the fee game (vault read from the sandbox), step 4 the factory with its FactoryConfig, the game and its VAULT_FACTORY read */
     const vault = adr(await read(s.sandbox, 'VAULT()'));
-    const r3 = await send(K.fee.code + pad(r1.a) + pad(vault) + u(K.fee.chunkUsdc) + pad(K.fee.DEV) + u(K.fee.devBps));
+    const likes = adr(await read(s.sandbox, 'LIKES()'));
+    const r3 = await send(K.fee.code + pad(r1.a) + pad(vault) + u(K.fee.chunkUsdc) + pad(K.fee.DEV) + u(K.fee.devBps) + pad(likes) + u(K.fee.maxPriceAge) + u(K.fee.slackBps));
     t('fork 3: the fee game deploys; ROUTER / VAULT (holders V4) / PRICE_USDC 1.50 read back', r3.r.status === '0x1' && adr(await read(r3.a, 'ROUTER()')) === r1.a && adr(await read(r3.a, 'VAULT()')) === vault
-      && BigInt(await read(r3.a, 'PRICE_USDC()')) === 1500000n);
+      && BigInt(await read(r3.a, 'PRICE_USDC()')) === 1500000n && adr(await read(r3.a, 'LIKES()')) === likes && BigInt(await read(r3.a, 'MAX_PRICE_AGE()')) === 21600n && BigInt(await read(r3.a, 'SLACK_BPS()')) === 1000n);
     const A = K.factory.args, betR7 = adr(await read(s.game, 'VAULT_FACTORY()'));
     const r4 = await send(K.factory.code + pad(A.USDC) + pad(A.R7) + pad(betR7) + pad(s.game) + pad(r2.a) + pad(r3.a) + pad(A.DEV) + pad(A.KEEPER) + u(A.MIN_DEPOSIT) + u(A.MAX_DEPOSIT) + u(A.FEE_BPS));
     t('fork 4: the factory v1.4 deploys; USDC / R7 / DEV / KEEPER / BET_R7 / GAME / PREDICT / FEE_GAME / MIN / MAX / FEE_BPS read back', r4.r.status === '0x1'
