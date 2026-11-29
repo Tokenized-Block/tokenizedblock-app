@@ -226,7 +226,10 @@ import { LP_LOCK_DEPLOIEMENT } from './lp-lock-deploiement.js';
 import { LOCK_WEEKLY_DEPLOIEMENT as LOCK_WEEKLY_REC } from './lock-weekly-deploiement.js';
 import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js';
 /* 2026-11-22: the 24/7 agent (AgentVault). AGENT_VAULT_FACTORY null = nothing below is created: no index, no keeper, no route. */
-import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
+import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
+/* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
+import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+import { voice as voixSpore, TEMPERAMENTS as TEMPERAMENTS_SPORE } from './spore.js';
 import { creerIndexAgentVault, creerKeeperAgentVault, lirePourPage as lireAgentVaultPourPage } from './keeper-agentvault.js';
 import { creerStoreStrategie } from './agent-vault-strategie.js';
 /* 2026-11-24: the prediction game (PredictionMarketV1, agents only). PREDICTION_V1_DEPLOYE null = nothing below runs: the reader answers
@@ -6653,6 +6656,16 @@ if (keeperAgentVault) {
   setInterval(() => { void (async () => { try { const t = parseInt(await rpcServeur('eth_blockNumber', []), 16); await indexAgentVault.avancer(t, rpcServeur); } catch { /* next minute */ } sauverIndexAgentVault(); })(); }, 60000).unref?.();
 }
 
+/* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
+ *   each of its R7 vaults, so the stock trades are keeperAgentVault's; this keeper only runs the body brain: reveal, grow, sleep / wake,
+ *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
+const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
+const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
+  ? creerKeeperSpore({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: SPORE_FACTORY_ADR, factoryBlock: Number(process.env.SPORE_FACTORY_BLOCK || 0),
+    usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
+  : null;
+if (keeperSpore) console.log(keeperSpore.demarrer() ? '[spore-keeper] on, keeper ' + keeperSpore.etat().adresse : '[spore-keeper] off: ' + keeperSpore.etat().pourquoi);
+
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.
  * ⛔ LU SUR UN MINUTEUR, JAMAIS PAR REQUETE : un tour toutes les JOURNAL_TOUR_MS, au plus JOURNAL_FENETRES_PAR_TOUR fenetres de
  *   JOURNAL_PAS_BLOCS, depuis un CURSEUR (le dernier bloc lu). La requete ne lit que la memoire : elle sert l etat, meme perime, avec `lu`.
@@ -7309,6 +7322,8 @@ const SERVIS = [
   'deployer-prediction-v1.html', 'prediction-deployer.js', 'prediction-v1-deploiement.js', 'prediction-v1-deploye.js', 'prediction.html', 'prediction.js',
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
+  /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
+  'spore.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -8883,6 +8898,17 @@ function traiterRequete(req, res) {
    *   approve to the game), value 0, Base. Not deployed = /markets says so and /relay refuses everything. */
   /* 2026-11-25: the 24/7 BetVault card's config (factory, the keeper address to name in create, the hard daily cap). Answers only while
    *   BETVAULT_FACTORY is set; otherwise the request falls through as before and the page keeps the card hidden. */
+  /* 2026-11-29: the living Spores (only while SPORE_FACTORY is set): the factory, the keeper's state, each body as last read, the last voice */
+  if (SPORE_FACTORY_ADR && chemin === '/api/spores') {
+    res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    if (req.method !== 'GET') { res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
+    const k = keeperSpore ? keeperSpore.etat() : null, corps = keeperSpore ? keeperSpore.corps() : [];
+    const d = k && k.dernier ? k.dernier : null, qui = d ? corps.find((c) => c.address === d.corps) : null;
+    res.end(JSON.stringify({ ok: true, factory: SPORE_FACTORY_ADR, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+      spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
+      last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, says: qui ? voixSpore(qui.temperament, d.kind) : null } : null }));
+    return;
+  }
   if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     const k = keeperBetVault ? keeperBetVault.etat() : null;
@@ -10665,6 +10691,8 @@ function traiterRequete(req, res) {
       predictionJeu: resumeJeu(JEU, { legacyPrediction: keeperPredictionLegacy ? keeperPredictionLegacy.etat() : null, legacyBetVault: keeperBetVaultLegacy ? keeperBetVaultLegacy.etat() : null }),
       /* 2026-11-25: the 24/7 BetVault keeper (absent while BETVAULT_FACTORY is not set); never the key */
       ...(keeperBetVault ? { betVaultKeeper: keeperBetVault.etat() } : {}),
+      /* 2026-11-29: the Spores' body keeper (absent while SPORE_FACTORY is not set); never the key */
+      ...(keeperSpore ? { sporeKeeper: keeperSpore.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),
       finaleResolver: keeperFinale.etat(),
