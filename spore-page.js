@@ -41,11 +41,14 @@ async function onBase() {
   return !!id2 && BigInt(id2) === 8453n;
 }
 
+/* the AgentVault factory THIS Spore factory grows its vaults with (SporeFactory.R7(), read once): the names follow the factory in use */
+let R7 = null;
+async function r7Of() { if (!R7) { try { R7 = '0x' + String(await call(FACTORY, SP_SEL.R7)).slice(26); } catch (_) { R7 = AGENT_VAULT_FACTORY; } } return R7; }
 /** the symbol of R7 allowlist entry i (pairAt(i) word 0 = the stock), read once */
 async function nameOf(i) {
   if (names.has(i)) return names.get(i);
   let n = 'stock #' + i;
-  try { const r = await call(AGENT_VAULT_FACTORY, spData.pairAt(i)); const st = '0x' + word(r, 0).toString(16).padStart(40, '0'); const p = POOLS_ACTIONS_AERODROME.get(st); if (p) n = p.symbole; } catch (_) { /* keeps the index */ }
+  try { const r = await call(await r7Of(), spData.pairAt(i)); const st = '0x' + word(r, 0).toString(16).padStart(40, '0'); const p = POOLS_ACTIONS_AERODROME.get(st); if (p) n = p.symbole; } catch (_) { /* keeps the index */ }
   names.set(i, n); return n;
 }
 

@@ -229,6 +229,8 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+/* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
+import { R7_CL2_KIT } from './r7-cl2-kit.js';
 import { voice as voixSpore, TEMPERAMENTS as TEMPERAMENTS_SPORE } from './spore.js';
 import { creerIndexAgentVault, creerKeeperAgentVault, lirePourPage as lireAgentVaultPourPage } from './keeper-agentvault.js';
 import { creerStoreStrategie } from './agent-vault-strategie.js';
@@ -6658,6 +6660,19 @@ if (keeperAgentVault) {
   setInterval(() => { void (async () => { try { const t = parseInt(await rpcServeur('eth_blockNumber', []), 16); await indexAgentVault.avancer(t, rpcServeur); } catch { /* next minute */ } sauverIndexAgentVault(); })(); }, 60000).unref?.();
 }
 
+/* 2026-11-29: the SECOND AgentVault R7 factory (same reviewed code, NEWER Aerodrome factory, deeper pools). AGENT_VAULT_FACTORY_2 absent or
+ *   malformed = nothing created, zero RPC call. Its keeper is the same gas-only key and lock; a vault here buys only stocks of THIS factory's
+ *   allowlist (their pools were proven by a real buy + sell on a fork), never on the old table's verdict (that verdict is about another pool). */
+const AGENT_VAULT_FACTORY_2 = /^0x[0-9a-f]{40}$/.test(String(process.env.AGENT_VAULT_FACTORY_2 || '').toLowerCase()) ? String(process.env.AGENT_VAULT_FACTORY_2).toLowerCase() : null;
+const indexAgentVault2 = AGENT_VAULT_FACTORY_2 && !ESSAI_SRV.actif && Number(process.env.AGENT_VAULT_FACTORY_2_BLOCK || 0) > 0
+  ? creerIndexAgentVault({ factory: AGENT_VAULT_FACTORY_2, factoryBlock: Number(process.env.AGENT_VAULT_FACTORY_2_BLOCK), pas: 999, journal: (t) => console.log(t) }) : null;
+const ACHETABLES_R7_2 = new Set(R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()));
+const keeperAgentVault2 = indexAgentVault2 && (process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY)
+  ? creerKeeperAgentVault({ cle: process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur,
+    marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
+    strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
+if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
+
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
  *   each of its R7 vaults, so the stock trades are keeperAgentVault's; this keeper only runs the body brain: reveal, grow, sleep / wake,
  *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
@@ -7325,7 +7340,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js',
+  'spore.js', 'spore.html', 'spore-page.js', 'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -10695,6 +10710,7 @@ function traiterRequete(req, res) {
       ...(keeperBetVault ? { betVaultKeeper: keeperBetVault.etat() } : {}),
       /* 2026-11-29: the Spores' body keeper (absent while SPORE_FACTORY is not set); never the key */
       ...(keeperSpore ? { sporeKeeper: keeperSpore.etat() } : {}),
+      ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),
       finaleResolver: keeperFinale.etat(),

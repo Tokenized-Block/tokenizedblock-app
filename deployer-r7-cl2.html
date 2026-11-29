@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-teinte="d">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy AgentVault R7 (newer Aerodrome)</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --fond:#04090c; --carte:#081218; --ligne:#16323c; --texte:#f2fbff; --doux:#9cc3cf; --bleu:#1f5bff; --vert:#3ddc97; --rouge:#ff6b6b; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:24px 16px; }
+  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:16px; padding:16px; margin:12px 0; }
+  h1 { font-size:22px; margin:0 0 4px; } .doux { color:var(--doux); font-size:13px; }
+  code { word-break:break-all; font-size:12px; color:var(--doux); }
+  button { background:var(--bleu); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  .ok { color:var(--vert); } .ko { color:var(--rouge); }
+  li { margin:3px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy AgentVault R7 on the newer Aerodrome factory</h1>
+  <p class="doux">The SAME reviewed AgentVault R7 code as the live factory 0xb54f…24ca (runtime equal byte for byte outside immutables), pinned to the newer Aerodrome CL factory, whose stock/USDC pools are far deeper. 11 stocks, each proven on a Base fork by a real buy then sell through this code (round trip ~3.2 bps; NFLX 10.5). No owner, no setter: the 11 pairs are fixed forever. Your connected wallet signs ONE contract creation on Base; this page never signs.</p>
+  <div class="carte">
+    <div><b>Constructor (from the app's files; each pool read on chain by getPool)</b></div>
+    <ul id="args"></ul>
+    <div class="doux">Creation code sha256 <code id="sha"></code></div>
+  </div>
+  <div class="carte">
+    <ol id="checks"></ol>
+    <button id="go" disabled>Connect wallet</button>
+    <p id="msg" aria-live="polite"></p>
+  </div>
+</main>
+<script type="module" src="deployer-r7-cl2.js"></script>
+</body>
+</html>
