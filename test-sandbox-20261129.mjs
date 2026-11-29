@@ -41,5 +41,9 @@ t('CREATE address from sender+nonce = the 3 real creations (nonce 3, 4, 5)', adr
 t('CREATE address, nonce 0 (rlp 0x80) and nonce 1: the classic published vectors', adresseCreate('0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0', 0) === '0xcd234a471b72ba2f1ccf0a70fcaba648a5eecd8d' && adresseCreate('0x6ac7ea33f8831ea9dcc53393aaa88b25a785dbf0', 1) === '0x343c43a37d37dff08ae8c4a11544c718abb4fcf8');
 t('deployer: the receipt address, else the computed one, kept only if code is there; step 2 refuses the owner wallet pasted as the sandbox', dj.includes('a = adresseCreate(t.from, t.nonce)') && dj.includes("if (!li('Contract code found at ' + a, !!cb && cb.length > 2))") && dj.includes('if (sb === own0) throw new Error('));
 
+/* 2026-11-29 live Sunday: daily/weekly ends reverted NoPrice(5 = STALE_ORACLE); GOOGL hourly 17:00 was already open */
+t('page: asks the game first (eth_call keeperOpen as the KEEPER read on chain), says the Why in words, refuses an end already open, and the click re-checks', pg.includes("{ from: keeperAdr, to: cfg.sandbox, data: SEL.open + u(asset) + u(kind) + u(end) }") && pg.includes("keeperAdr = '0x' + low(await eth('eth_call', [{ to: cfg.sandbox, data: SEL.keeper }") && pg.includes('opened.add(key(o.asset, o.kindIdx, o.obsEnd))') && pg.includes("const why = await gameSays(); if (why) throw new Error(why + ' Nothing was sent.');") && /'the price feed is resting/.test(pg));
+t('the Why list has the game enum order (STALE_ORACLE = 5) and NoPrice(uint8) is its error', selecteur('NoPrice(uint8)') === '0x0c90205a' && pg.includes("'no price feed', 'the price feed is resting"));
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

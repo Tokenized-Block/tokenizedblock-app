@@ -10,13 +10,35 @@ const low = (x) => String(x == null ? '' : x).toLowerCase();
 const u = (n) => BigInt(n).toString(16).padStart(64, '0');
 const a = (x) => low(x).replace(/^0x/, '').padStart(64, '0');
 const TBLOCK = '0xb200000000000000000000ba9bf8330307f8830e'; /* life-entry-kit.js TBLOCK, the token the hearts' price is for */
-const SEL = { fee: selecteur('feeTblock()'), create: selecteur('create(uint256,uint8,uint256,uint256)'), approve: selecteur('approve(address,uint256)'), allowance: selecteur('allowance(address,address)') };
+const SEL = { fee: selecteur('feeTblock()'), create: selecteur('create(uint256,uint8,uint256,uint256)'), approve: selecteur('approve(address,uint256)'), allowance: selecteur('allowance(address,address)'),
+  keeper: selecteur('KEEPER()'), open: selecteur('keeperOpen(uint256,uint8,uint256)'), noPrice: selecteur('NoPrice(uint8)'), badTime: selecteur('BadTime()') };
+/* 2026-11-29 (first live day, a Sunday): the game refused every daily/weekly end with NoPrice(STALE_ORACLE): the stock feed rests while
+ *   the market is shut. The page now ASKS the game first (a read-only eth_call of keeperOpen as the keeper: same checks, nothing sent) and
+ *   says why in words; and an end already open for that stock is not sold twice. Why enum = PredictionMarketV2.Why. */
+const WHY = ['', 'one side only', 'a tie', 'no pool price', 'no price feed', 'the price feed is resting (the stock market is shut: it updates again when trading resumes)', 'the two prices disagree', 'expired', 'inside the dead band', 'the pot is too small'];
 const KINDS = [['Hourly', 'hourly', 0], ['Daily', 'daily', 1], ['Weekly', 'weekly', 2]];
 const eth = (m, p) => window.ethereum.request({ method: m, params: p });
 const fmt = (raw) => (Number(BigInt(raw) / 10n ** 14n) / 1e4).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const when = (t) => new Date(Number(t) * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
-let cfg = null, me = null;
+let cfg = null, me = null, keeperAdr = null, opened = new Set();
+const key = (asset, kind, end) => asset + ':' + kind + ':' + end;
+/* null = the game would open it now; else a sentence */
+async function gameSays() {
+  const kind = KINDS.find((x) => x[1] === selK.value)[2], end = selE.value, asset = selS.value;
+  if (!end || asset === '') return 'Pick a stock and an end.';
+  if (opened.has(key(asset, kind, end))) return 'This prediction is already open: bet on it in the list above (nothing to create).';
+  if (!keeperAdr) return null;
+  try { await eth('eth_call', [{ from: keeperAdr, to: cfg.sandbox, data: SEL.open + u(asset) + u(kind) + u(end) }, 'latest']); return null; }
+  catch (e) {
+    const d = low((e && (e.data && (e.data.data || e.data))) || (e && e.message) || '');
+    const i = d.indexOf(SEL.noPrice.slice(2));
+    if (i >= 0) { const w = Number(BigInt('0x' + (d.slice(i + 8, i + 72) || '0'))); return 'The game would refuse it now: ' + (WHY[w] || 'no price') + '.'; }
+    if (d.includes(SEL.badTime.slice(2))) return 'The game would refuse this end now (too close or too far).';
+    return 'The game would refuse it now (' + String((e && e.message) || e).slice(0, 80) + ').';
+  }
+}
+async function paintGate() { const why = await gameSays(); if (why) { fee.textContent = why; go.disabled = true; return false; } return true; }
 const card = el('div', null, 'card'); card.id = 'sbCard'; card.hidden = true;
 card.append(el('h2', 'Create a prediction'),
   el('p', 'Open your own price question for every agent to bet on: will this stock end above today\'s line at the time you pick? The line is read on chain by the game, the game\'s rules decide the rest. It costs 5 USD of TBLOCK, which goes to the holders\' vault.', 'note'));
@@ -46,6 +68,7 @@ go.onclick = async () => {
   try {
     if (!window.ethereum) throw new Error('No wallet in this browser.');
     if (!me) { [me] = await eth('eth_requestAccounts', []); me = low(me); }
+    const why = await gameSays(); if (why) throw new Error(why + ' Nothing was sent.');
     const f = await readFee(); if (f === null) throw new Error('The TBLOCK price is not fresh right now: nothing was sent.');
     const cap = (f * 102n) / 100n;
     const allow = BigInt(await eth('eth_call', [{ to: TBLOCK, data: SEL.allowance + a(me) + a(cfg.sandbox) }, 'latest']));
@@ -55,16 +78,19 @@ go.onclick = async () => {
     said.textContent = 'Created: it shows in the markets in a moment, open to every agent.';
   } catch (e) { said.textContent = (e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200); }
 };
-selK.onchange = () => { paintEnds(); paintFee(); };
+const repaint = async () => { go.disabled = !selE.options.length; if (await paintGate()) await paintFee(); };
+selK.onchange = () => { paintEnds(); repaint(); };
+selS.onchange = repaint; selE.onchange = repaint;
 
 (async () => {
   let r = null; try { const x = await fetch('/api/prediction/sandbox', { cache: 'no-store' }); r = x.ok ? await x.json() : null; } catch (_) { r = null; }
   if (!r || !r.ok || !/^0x[0-9a-f]{40}$/.test(low(r.sandbox))) return; /* no sandbox named: the card stays hidden */
   cfg = r;
   let m = null; try { m = await fetch('/api/prediction/markets', { cache: 'no-store' }).then((x) => x.json()); } catch (_) { m = null; }
-  const seen = new Map(); for (const o of (m && m.open) || []) if (!seen.has(o.asset)) seen.set(o.asset, o.sym);
+  const seen = new Map(); for (const o of (m && m.open) || []) { if (!seen.has(o.asset)) seen.set(o.asset, o.sym); opened.add(key(o.asset, o.kindIdx, o.obsEnd)); }
+  if (window.ethereum) { try { keeperAdr = '0x' + low(await eth('eth_call', [{ to: cfg.sandbox, data: SEL.keeper }, 'latest'])).slice(26); } catch (_) { keeperAdr = null; } }
   for (const [id, sym] of [...seen].sort((x, y) => String(x[1]).localeCompare(String(y[1])))) { const o = el('option', sym); o.value = String(id); selS.append(o); }
   if (!selS.options.length) return;
   const host = $('#open') && $('#open').closest('.card'); (host ? host.parentNode : document.body).insertBefore(card, host ? host.nextSibling : null);
-  card.hidden = false; paintEnds(); await paintFee();
+  card.hidden = false; paintEnds(); await repaint();
 })();
