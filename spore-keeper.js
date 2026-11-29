@@ -129,6 +129,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     const [dna, cb, tp, pk, gc, vc, pr, sl, kp, bl, bm, cash] = await Promise.all([call(b, spRead.dna()), call(b, spRead.commitBlock()), call(b, spRead.temperament()),
       call(b, spRead.picks()), call(b, spRead.grownCount()), call(b, spRead.vaultCount()), call(b, spRead.principal()), call(b, spRead.asleep()), call(b, spRead.keeper()),
       call(b, spRead.breedLeft()), call(b, spRead.breedMaxUsdc()), call(usdc, spRead.balanceOf(b))]);
+    const [o0, o1] = await Promise.all([call(b, spRead.owners(0)), call(b, spRead.owners(1))]);
     const picks = words(pk), n = Number(w(vc) ?? 0n);
     const vaults = [], weightsBps = [];
     for (let i = 0; i < n && i < 5; i++) {
@@ -137,7 +138,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       vaults.push({ address: v, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap });
     }
     for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
-    return { address: b, dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
+    return { address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
       principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps };
   }
 
@@ -199,7 +200,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5) }),
     /** the bodies as last read (for the page and the feed; strings, no key) */
-    corps: () => [...lus.values()].map((e) => ({ address: e.address, temperament: e.temperament, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
+    corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
       cash: String(e.cash), breedLeft: e.breedLeft, vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },

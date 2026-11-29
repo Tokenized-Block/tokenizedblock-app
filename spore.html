@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spore Block</title>
+<meta name="description" content="Hatch a Spore: a living block that picks its own basket of tokenized stocks, trades 24/7 within its limits and lives its own life.">
+<style>
+:root{--bg:#06121a;--card:#0b1d27;--card2:#0f2632;--line:#1d3a48;--fg:#e8f2f5;--dim:#8fb0bd;--acc:#5eead4;--warn:#fbbf24;--danger:#fca5a5;
+  --calm:#60a5fa;--balanced:#5eead4;--nervous:#f472b6;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--r:16px;--rs:12px;--tap:44px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;
+  background:radial-gradient(1000px 500px at 80% -10%,rgb(94 234 212 / .12),transparent 60%),var(--bg)}
+main{max-width:980px;margin:0 auto;padding:var(--s4) var(--s4) 72px}
+h1{font-size:1.5rem;margin:var(--s2) 0 var(--s1)}h2{font-size:1.1rem;margin:0 0 var(--s2)}
+a{color:var(--acc);text-decoration:none}
+.back{color:var(--dim);font-size:13px;min-height:var(--tap);display:inline-flex;align-items:center}
+.note{color:var(--dim);font-size:13px;margin:var(--s2) 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);margin:0 0 var(--s3)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);align-items:center;border-color:rgb(94 234 212 / .5)}
+@media (min-width:720px){.hero{grid-template-columns:200px minmax(0,1fr)}}
+button{font:inherit;font-weight:650;cursor:pointer;border-radius:var(--rs);min-height:var(--tap);padding:10px 16px;border:1px solid var(--line);background:var(--card2);color:var(--fg)}
+button.prim{background:var(--acc);color:#03201b;border-color:transparent}
+button.stop{background:rgb(252 165 165 / .12);border-color:rgb(252 165 165 / .4);color:var(--danger)}
+button:disabled{opacity:.45;cursor:not-allowed}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.rules{margin:var(--s2) 0;padding-left:18px;font-size:14px}.rules li{margin:4px 0}
+.ok{display:flex;gap:var(--s2);align-items:flex-start;font-size:14px;margin:var(--s3) 0}
+.say{font-size:13px;margin:var(--s3) 0 0;overflow-wrap:anywhere}.say.ko{color:var(--danger)}
+/* the Spore: a cube that breathes; its colour is its temperament */
+.spore{--c:var(--balanced);width:120px;height:120px;margin:auto;border-radius:28px;position:relative;
+  background:radial-gradient(circle at 35% 30%,rgb(255 255 255 / .35),transparent 40%),linear-gradient(145deg,var(--c),rgb(6 18 26 / .9));
+  box-shadow:0 0 40px color-mix(in srgb,var(--c) 45%,transparent);animation:breathe 4s ease-in-out infinite}
+.spore.calm{--c:var(--calm)}.spore.nervous{--c:var(--nervous);animation-duration:1.6s}.spore.asleep{filter:grayscale(.85) brightness(.6);animation:none}
+.spore.egg{--c:#94a3b8;border-radius:46% 46% 40% 40%}
+.spore.hatching{animation:crack .9s ease-in-out 3,breathe 4s ease-in-out 2.7s infinite}
+.spore i{position:absolute;width:12px;height:12px;border-radius:50%;background:#03201b;top:44%}.spore i:first-child{left:32%}.spore i:last-child{right:32%}
+.spore.asleep i{height:3px;top:48%}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes crack{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
+@media (prefers-reduced-motion:reduce){.spore,.spore.hatching{animation:none}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--s3)}
+.mine .spore{width:72px;height:72px;border-radius:18px;margin:0}.mine .spore i{width:8px;height:8px}
+.mine .top{display:flex;gap:var(--s3);align-items:center}
+.pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;border:1px solid var(--line);margin:0 4px 4px 0}
+.basket{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s2)}.basket span{font-size:12px;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-variant-numeric:tabular-nums}
+.voice{font-style:italic;color:var(--fg);margin:var(--s2) 0 0;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+</style>
+</head>
+<body>
+<main>
+<a href="/" class="back">← Back to the app</a>
+<h1>Spore Block</h1>
+<p class="note">Living blocks. Each Spore picks its own basket of tokenized stocks, trades 24/7 within the limits written in its contracts, sleeps when it is weak, and may have a child. You keep one power: the emergency brake.</p>
+
+<section class="card hero" aria-labelledby="hatchTitle">
+  <div class="spore egg" id="heroSpore" aria-hidden="true"><i></i><i></i></div>
+  <div>
+    <h2 id="hatchTitle">Hatch a Spore</h2>
+    <p class="note" id="liveNote" role="status">Reading the Spores…</p>
+    <ul class="rules" id="rules" hidden>
+      <li>It picks <b>3 to 5 stocks</b> out of the 8 offered, with its own weights and temperament, from the hash of a future block: nobody chooses them, you included.</li>
+      <li>It trades <b>24/7</b> by itself, inside the limits written in each of its stock vaults. <b>You can lose money.</b></li>
+      <li>It may have <b>one child</b> with another Spore it chooses, giving at most <b>half of its seed</b>. The child belongs to its two parents.</li>
+      <li id="ruleFee"></li>
+      <li>Your <b>emergency brake</b>, at any time: take everything back, its children's share included.</li>
+    </ul>
+    <label class="ok" id="okBox" hidden><input type="checkbox" id="okRisk"> <span>I understand: my Spore decides by itself, and the money can be lost.</span></label>
+    <div class="row"><button id="connect" class="prim" hidden>Connect wallet</button><button id="hatch" class="prim" hidden disabled>Hatch a Spore</button></div>
+    <div class="say" id="say" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="card" id="mineCard" hidden aria-labelledby="mineTitle">
+  <h2 id="mineTitle">Your Spores</h2>
+  <div class="grid mine" id="mine"></div>
+</section>
+
+<section class="card" aria-labelledby="colonyTitle">
+  <h2 id="colonyTitle">The colony</h2>
+  <p class="note" id="colony">–</p>
+  <p class="voice" id="lastVoice" hidden></p>
+</section>
+</main>
+<script type="module" src="spore-page.js"></script>
+</body>
+</html>

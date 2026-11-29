@@ -20,6 +20,11 @@ if (existsSync(OUT + 'SporeBody.json')) {
   const fw = { breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()', PRICE: 'PRICE()', FEE: 'FEE()', KEEPER: 'KEEPER()', sporeCount: 'sporeCount()', spores: 'spores(uint256)' };
   const badF = Object.entries(fw).filter(([k, sig]) => S.SP_SEL[k] !== '0x' + fac[sig]);
   t('factory selectors = the compiled SporeFactory ABI', badF.length === 0, badF);
+  t('brake selectors = the compiled ABI: withdrawAll(), reclaim(address)', S.SP_SEL.withdrawAll === '0x' + body['withdrawAll()'] && S.SP_SEL.reclaim === '0x' + body['reclaim(address)'], [S.SP_SEL.withdrawAll, S.SP_SEL.reclaim]);
+  const R7 = 'D:/tmp/forge-agentvault/out/AgentVaultFactory.sol/AgentVaultFactory.json';
+  if (existsSync(R7)) t('pairAt(uint256) = the compiled AgentVault R7 factory ABI', S.SP_SEL.pairAt === '0x' + JSON.parse(readFileSync(R7, 'utf8')).methodIdentifiers['pairAt(uint256)']);
+  const pg = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8');
+  t('the page types no selector by hand (every call through spData)', !/'0x[0-9a-f]{8}'/.test(pg.replace(/0x833589fcd6edb6e08f4c7c32d4f71b54bda02913/g, '')) && pg.includes('spData.withdrawAll()') && pg.includes('spData.reclaim(k.address)') && pg.includes('spData.pairAt(i)'));
 } else console.log('  (skip) compiled Spore ABI not found: run base-forge build in D:\\tmp\\forge-spore');
 
 /* (B) calldata */

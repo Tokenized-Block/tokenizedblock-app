@@ -9,7 +9,7 @@ import { selecteur, topic } from './keccak.js';
 
 const SIGS = Object.freeze({
   reveal: 'reveal()', grow: 'grow()', feed: 'feed(uint256,uint256)', pull: 'pull(uint256,uint256)', sleep: 'sleep()', wake: 'wake()',
-  note: 'note(bytes32,bytes32)', breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()',
+  note: 'note(bytes32,bytes32)', withdrawAll: 'withdrawAll()', reclaim: 'reclaim(address)', pairAt: 'pairAt(uint256)', allowance: 'allowance(address,address)', approve: 'approve(address,uint256)', breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()',
   /* reads */
   dna: 'dna()', commitBlock: 'commitBlock()', temperament: 'temperament()', picks: 'picks()', grownCount: 'grownCount()', vaultCount: 'vaultCount()',
   vaults: 'vaults(uint256)', principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()',
@@ -29,6 +29,8 @@ export const spData = Object.freeze({
   feed: (i, amt) => SP_SEL.feed + u(i) + u(amt), pull: (i, amt) => SP_SEL.pull + u(i) + u(amt),
   note: (kind, h) => SP_SEL.note + String(kind).replace(/^0x/, '').padStart(64, '0') + String(h).replace(/^0x/, '').padStart(64, '0'),
   breed: (pa, pb, fa, fb) => SP_SEL.breed + a(pa) + a(pb) + u(fa) + u(fb),
+  withdrawAll: () => SP_SEL.withdrawAll, reclaim: (child) => SP_SEL.reclaim + a(child), pairAt: (i) => SP_SEL.pairAt + u(i),
+  allowance: (o, s2) => SP_SEL.allowance + a(o) + a(s2), approve: (s2, amt) => SP_SEL.approve + a(s2) + u(amt),
 });
 export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock', 'temperament', 'picks', 'grownCount', 'vaultCount', 'principal', 'asleep',
   'keeper', 'breedLeft', 'breedMaxUsdc', 'constitution', 'PRICE', 'FEE', 'KEEPER', 'sporeCount', 'state'].map((k) => [k, () => SP_SEL[k]])),

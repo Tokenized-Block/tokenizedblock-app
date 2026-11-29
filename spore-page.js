@@ -1,0 +1,156 @@
+/* spore-page.js -- 2026-11-29. spore.html: hatch a Spore, your living Spores, the colony. Every number shown is READ (the factory's PRICE
+ *   and FEE, the keeper's last reading of each body, the R7 allowlist for the stock names); nothing is typed in. The page signs nothing:
+ *   the visitor's wallet signs hatch (after an exact USDC approve), and the emergency brake (withdrawAll, reclaim).
+ *   While the server names no Spore factory (/api/spores answers 404), the page explains and offers nothing to sign. */
+import { SP_SEL, spData, TEMPERAMENTS } from './spore.js';
+import { AGENT_VAULT_FACTORY } from './agent-vault-deploiement.js';
+import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
+
+const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+const $ = (s) => document.querySelector(s);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; };
+const low = (x) => String(x == null ? '' : x).toLowerCase();
+const ADR = /^0x[0-9a-f]{40}$/;
+const word = (hex, i = 0) => { const m = low(hex).replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
+const usd = (raw) => (Number(BigInt(raw)) / 1e6).toFixed(2);
+const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+const say = (t, warn) => { const o = $('#say'); o.textContent = t; o.className = 'say' + (warn ? ' ko' : ''); };
+const eth = (m, p) => window.ethereum.request({ method: m, params: p });
+const call = (to, data) => eth('eth_call', [{ to, data }, 'latest']);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let FACTORY = null, owner = null, PRICE = null, FEE = null, data = null;
+const names = new Map(); /* R7 allowlist index -> symbol (read once) */
+
+async function receipt(h) { for (let i = 0; i < 150; i++) { const r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await sleep(2000); } return null; }
+async function send(to, d, label) {
+  say(label + ': confirm in your wallet…');
+  await eth('eth_call', [{ from: owner, to, data: d }, 'latest']); /* refused by the chain = never signed */
+  const h = await eth('eth_sendTransaction', [{ from: owner, to, data: d, value: '0x0' }]);
+  say(label + ': sent, waiting for the chain…');
+  const r = await receipt(h);
+  if (!r || r.status !== '0x1') throw new Error(label + (r ? ' failed on chain' : ': no receipt yet (it may still go through)'));
+  return r;
+}
+async function onBase() {
+  const id = await eth('eth_chainId', []).catch(() => null);
+  if (id && BigInt(id) === 8453n) return true;
+  try { await eth('wallet_switchEthereumChain', [{ chainId: '0x2105' }]); }
+  catch (e) { if (e && (e.code === 4902 || /unrecognized|not added|unknown chain/i.test(String(e.message)))) { try { await eth('wallet_addEthereumChain', [{ chainId: '0x2105', chainName: 'Base', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'] }]); } catch (_) { /* refused */ } } }
+  const id2 = await eth('eth_chainId', []).catch(() => null);
+  return !!id2 && BigInt(id2) === 8453n;
+}
+
+/** the symbol of R7 allowlist entry i (pairAt(i) word 0 = the stock), read once */
+async function nameOf(i) {
+  if (names.has(i)) return names.get(i);
+  let n = 'stock #' + i;
+  try { const r = await call(AGENT_VAULT_FACTORY, spData.pairAt(i)); const st = '0x' + word(r, 0).toString(16).padStart(40, '0'); const p = POOLS_ACTIONS_AERODROME.get(st); if (p) n = p.symbole; } catch (_) { /* keeps the index */ }
+  names.set(i, n); return n;
+}
+
+function face(sp, big = false) {
+  const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && sp.asleep ? ' asleep' : ''));
+  f.setAttribute('aria-hidden', 'true'); f.append(el('i'), el('i'));
+  if (big) f.id = 'heroSpore';
+  return f;
+}
+function status(sp) {
+  if (!sp.revealed) return 'Waiting for its DNA';
+  if (sp.asleep) return 'Asleep (hibernating)';
+  if (sp.grown < (sp.picks || []).length) return 'Growing ' + sp.grown + ' / ' + sp.picks.length;
+  return 'Alive';
+}
+function value(sp) {
+  let v = BigInt(sp.cash || 0);
+  for (const x of sp.vaults || []) v += BigInt(x.priced ? x.value : x.usdc || 0);
+  return v;
+}
+
+async function card(sp, kids) {
+  const c = el('div', null, 'card');
+  const top = el('div', null, 'top'); top.append(face(sp));
+  const t = el('div'); t.append(el('b', 'Spore ' + short(sp.address)), el('div', status(sp), 'note'));
+  const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
+  p.append(el('span', '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
+  if (sp.revealed) { const b = el('div', null, 'basket'); for (const i of sp.picks || []) b.append(el('span', await nameOf(i))); c.append(b); }
+  if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + data.last.says + '”', 'voice'));
+  if (kids.length) c.append(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
+  const row = el('div', null, 'row');
+  const brake = el('button', 'Emergency brake: take everything back', 'stop');
+  brake.onclick = () => brakeFlow(sp, kids).catch((e) => say(String(e.message || e).slice(0, 200), true));
+  row.append(brake); c.append(row);
+  const a = el('a', 'Basescan ↗'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener'; c.append(a);
+  return c;
+}
+
+async function brakeFlow(sp, kids) {
+  if (!confirm('Stop this Spore and send everything it holds (USDC and each stock) back to your wallet? Its children send your share back first.')) return;
+  for (const k of kids) await send(sp.address, spData.reclaim(k.address), 'Reclaim child ' + short(k.address));
+  await send(sp.address, spData.withdrawAll(), 'Take everything back');
+  say('Done: everything is back in your wallet.');
+  await load();
+}
+
+async function paintMine() {
+  const box = $('#mine'); box.replaceChildren();
+  if (!owner || !data) { $('#mineCard').hidden = true; return; }
+  const all = data.spores || [];
+  const mine = all.filter((s) => (s.owners || []).map(low).includes(owner));
+  $('#mineCard').hidden = !mine.length;
+  for (const sp of mine) {
+    const kids = all.filter((k) => (k.owners || []).map(low).includes(low(sp.address)));
+    box.append(await card(sp, kids));
+  }
+}
+
+async function load() {
+  let r = null;
+  try { const x = await fetch('/api/spores', { cache: 'no-store' }); r = x.status === 404 ? 404 : await x.json(); } catch (_) { r = null; }
+  $('#rules').hidden = false;
+  if (r === 404 || !r || !r.ok) {
+    $('#liveNote').textContent = r === 404 ? 'Spores are not hatching yet: their contract is being reviewed before it goes live. Here is how they will live.' : 'Spores are not readable right now: try again in a minute.';
+    $('#ruleFee').textContent = 'Hatching costs a fixed price in USDC, shown here before you sign; a small part goes to TokenizedBlock.';
+    $('#connect').hidden = true; $('#hatch').hidden = true; $('#okBox').hidden = true;
+    $('#colony').textContent = 'No Spore yet.';
+    return;
+  }
+  data = r; FACTORY = low(r.factory);
+  const n = (r.spores || []).length, asleep = (r.spores || []).filter((s) => s.asleep).length;
+  $('#colony').textContent = n ? n + ' Spore' + (n > 1 ? 's' : '') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off') : 'No Spore yet: be the first.';
+  const lv = $('#lastVoice'); lv.hidden = !(r.last && r.last.says); if (r.last && r.last.says) lv.textContent = short(r.last.spore) + ': “' + r.last.says + '”';
+  if (window.ethereum && PRICE === null) {
+    try { PRICE = word(await call(FACTORY, SP_SEL.PRICE)); FEE = word(await call(FACTORY, SP_SEL.FEE)); } catch (_) { PRICE = null; }
+  }
+  $('#ruleFee').textContent = PRICE !== null ? 'Hatching costs ' + usd(PRICE) + ' USDC: ' + usd(FEE) + ' to TokenizedBlock, ' + usd(PRICE - FEE) + ' becomes your Spore.' : 'Hatching costs a fixed price in USDC, read from the contract once your wallet is here.';
+  $('#liveNote').textContent = 'A Spore is born from the hash of a future block, a few seconds after you hatch it.';
+  $('#connect').hidden = !!owner || !window.ethereum; $('#okBox').hidden = !owner; $('#hatch').hidden = !owner;
+  $('#hatch').textContent = PRICE !== null ? 'Hatch a Spore · ' + usd(PRICE) + ' USDC' : 'Hatch a Spore';
+  $('#hatch').disabled = !$('#okRisk').checked || PRICE === null;
+  if (!window.ethereum) say('Open this page in a browser with a wallet to hatch a Spore.');
+  await paintMine();
+}
+
+$('#connect').onclick = async () => {
+  try {
+    [owner] = await eth('eth_requestAccounts', []); owner = low(owner);
+    if (!(await onBase())) { owner = null; say('Your wallet is not on Base: switch it to Base, then connect again.', true); return; }
+    say('Connected: ' + short(owner)); await load();
+  } catch (e) { say('Wallet refused: ' + String(e.message || e).slice(0, 120), true); }
+};
+$('#okRisk').onchange = () => { $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; };
+$('#hatch').onclick = async () => {
+  try {
+    if (!owner || !FACTORY || PRICE === null) throw new Error('connect your wallet first');
+    const allow = word(await call(USDC, spData.allowance(owner, FACTORY)));
+    if (allow === null || allow < PRICE) await send(USDC, spData.approve(FACTORY, PRICE), 'Allow exactly ' + usd(PRICE) + ' USDC');
+    const r = await send(FACTORY, spData.hatch(), 'Hatch a Spore');
+    const hero = $('#heroSpore'); hero.classList.add('hatching');
+    say('Hatched! Your Spore will read its DNA in a few seconds, then grow its first stock vault.', false);
+    setTimeout(() => { hero.classList.remove('hatching', 'egg'); load(); }, 3000);
+    return r;
+  } catch (e) { say(String(e.message || e).slice(0, 200), true); }
+};
+
+load();
+setInterval(load, 30000);

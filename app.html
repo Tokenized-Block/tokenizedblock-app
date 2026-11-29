@@ -2491,6 +2491,9 @@ details[open] > summary::before{transform:rotate(90deg)}
         <button class="bouton sec" id="cHasard" type="button">🎲 Surprise me</button>
         <button class="bouton sec" id="cManuel" type="button" aria-expanded="false">🎛 Manual settings</button>
       </div>
+      <!-- 2026-11-29 (Phil: "a button in Create that leads to creating a Spore Block, simple for the user"): the other way to create — a living
+           Spore that picks its own stocks and lives its life (spore.html says the price, read from its contract, and the rules before any signature) -->
+      <a class="bouton sec" id="cSpore" href="/spore.html" style="margin-top:10px;display:inline-flex">🧬 Or hatch a Spore: a living block that trades by itself</a>
     </div>
     <!-- 2026-11-21 (Phil, tested with the wheel in Chrome: the hero folded IN PLACE and left a blank gap — "the block jumps"): the hero no
          longer changes; this SEPARATE bar fades in at the top once the hero has scrolled away (nothing in the page moves). Its face,
@@ -3863,9 +3866,15 @@ details[open] > summary::before{transform:rotate(90deg)}
          sent from this card: Stop and Withdraw stay on the agent's own page, where its key lives. -->
     <div class="carte" id="wAutoCarte" style="margin-top:14px">
       <p class="titre">Spore Block</p>
-      <p class="note" style="margin:0">Your trading agents in this browser, one per block. Each has its own wallet and trades within your limits while its page is open.</p>
+      <!-- 2026-11-29 (Phil: "update all of this"): the living Spores come first; the older browser agents fold below, still readable,
+           their Stop / Withdraw still on their own page -->
+      <p class="note" style="margin:0">Living blocks that pick their own stocks, trade 24/7 by themselves and may have a child. You keep the emergency brake.</p>
+      <a class="bouton" id="wSporeLien" href="/spore.html" style="margin-top:10px;display:inline-flex">🧬 Hatch or open your Spores</a>
+      <details id="wAutoAnciens" style="margin-top:12px"><summary class="note">Older agents in this browser</summary>
+      <p class="note" style="margin:0">Each has its own wallet and trades within your limits while its page is open.</p>
       <div id="wAutoListe"></div>
       <p class="note" id="wAutoNote" style="margin:8px 0 0"></p>
+      </details>
       <div class="waPied">
         <a class="bouton sec" href="/agent.html" target="_blank" rel="noopener">Start an agent on another block</a>
         <a class="bouton sec" href="/autonomous-dashboard.html" target="_blank" rel="noopener">Spore Block dashboard</a>
@@ -4056,7 +4065,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261129-game710" hidden>Build <code>20261129-game710</code> · The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
+      <p class="note" data-build="20261129-game711" hidden>Build <code>20261129-game711</code> · The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
