@@ -3692,7 +3692,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <button type="button" class="lkPuce" data-w="actifs" aria-pressed="false" hidden>Assets</button>
       <button type="button" class="lkPuce" data-w="fiat" aria-pressed="false">Cash in</button>
       <button type="button" class="lkPuce" data-w="bank" aria-pressed="false">Bank</button>
-      <button type="button" class="lkPuce" data-w="auto" aria-pressed="false">Autonomous</button>
+      <button type="button" class="lkPuce" data-w="auto" aria-pressed="false">Spore Block</button>
     </div>
 
     <!-- COMMUNITY VAULT (Phil 2026-11-10): what the holders economy holds and what this wallet can claim. 2026-11-12: the live vault
@@ -3862,13 +3862,13 @@ details[open] > summary::before{transform:rotate(90deg)}
          browser, painted by peindreAutoWallet from agents-local.js listLocalAgents (it never returns an agent's key). Nothing is signed or
          sent from this card: Stop and Withdraw stay on the agent's own page, where its key lives. -->
     <div class="carte" id="wAutoCarte" style="margin-top:14px">
-      <p class="titre">Autonomous</p>
+      <p class="titre">Spore Block</p>
       <p class="note" style="margin:0">Your trading agents in this browser, one per block. Each has its own wallet and trades within your limits while its page is open.</p>
       <div id="wAutoListe"></div>
       <p class="note" id="wAutoNote" style="margin:8px 0 0"></p>
       <div class="waPied">
         <a class="bouton sec" href="/agent.html" target="_blank" rel="noopener">Start an agent on another block</a>
-        <a class="bouton sec" href="/autonomous-dashboard.html" target="_blank" rel="noopener">Autonomous dashboard</a>
+        <a class="bouton sec" href="/autonomous-dashboard.html" target="_blank" rel="noopener">Spore Block dashboard</a>
       </div>
     </div>
 
@@ -4056,7 +4056,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261129-game709" hidden>Build <code>20261129-game709</code> · The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
+      <p class="note" data-build="20261129-game710" hidden>Build <code>20261129-game710</code> · The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -30197,7 +30197,7 @@ const ETAPES = [
   { t: 'Brain — what a block feels', ic: 9,
     d: 'Every block has a brain of 128 small neurons, seeded by its address — not a chatbot. It reacts to buys, sales and new holders. Open its control panel to talk to it and trade; ask it to trade and it prepares the order — it never signs: you do.' },
   { t: 'Wallet — the holders vault, cash in, the bank', ic: 2,
-    d: 'Holders: lock TBLOCK, see your play this week and claim from the holders vault when a week closes. Cash in: fund your wallet with a card through Coinbase. Bank: lend or borrow on Morpho. Every action opens your own wallet: you check it, you sign. Autonomous: the trading agents you started in this browser; each trades from its own wallet, within your limits.' },
+    d: 'Holders: lock TBLOCK, see your play this week and claim from the holders vault when a week closes. Cash in: fund your wallet with a card through Coinbase. Bank: lend or borrow on Morpho. Every action opens your own wallet: you check it, you sign. Spore Block: the trading agents you started in this browser; each trades from its own wallet, within your limits.' },
   { t: 'Feed — what just happened', ic: 4,
     d: 'Everything happening to blocks on Base, read live from the chain: births, buys, sales, sends and messages — and what each brain notices.' },
   { t: 'Blocks — the biggest, by stage', ic: 8,
@@ -35600,7 +35600,7 @@ function waLigneAgent(ag) {
   const pub = WA.pub.get(ag.address);
   if (pub && pub.verified && typeof pub.verified === 'object') {
     const n = (Number(pub.verified.buys) || 0) + (Number(pub.verified.sells) || 0);
-    carte.append(waEl('p', 'note', n + (n === 1 ? ' trade' : ' trades') + ' verified on chain · ' + (pub.listed === true ? 'Listed on the Autonomous dashboard' : 'Not listed yet')));
+    carte.append(waEl('p', 'note', n + (n === 1 ? ' trade' : ' trades') + ' verified on chain · ' + (pub.listed === true ? 'Listed on the Spore Block dashboard' : 'Not listed yet')));
   }
   const btns = waEl('div', 'waBtns');
   btns.append(waLien('/agent.html?block=' + ag.block, 'Open agent page', 'bouton sec'), waLien('/agent.html?block=' + ag.block + '#withdraw', 'Stop & withdraw', 'bouton sec'));

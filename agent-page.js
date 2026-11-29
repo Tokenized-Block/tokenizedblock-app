@@ -91,7 +91,7 @@ function peindreJournal() {
 }
 const evenement = (kind, text, tx = null) => { try { if (st.s) recordEvent(localStorage, BLOC, st.s.address, { at: Date.now(), kind, text: String(text).slice(0, 200), tx }); } catch (_) { /* a log that cannot be kept never stops the agent */ } };
 /* ── "its page is open": a mark in this browser each minute and, when it is funded and listed, a short text signed by the agent's key
- *   for the public Autonomous dashboard (agent-heartbeat.js: no key, no funding wallet, no balance in it). A failure is silent and never
+ *   for the public Spore Block dashboard (agent-heartbeat.js: no key, no funding wallet, no balance in it). A failure is silent and never
  *   stops or delays the agent; one at a time; once stopped, ONE "stopped" then none. ── */
 /* 2026-11-22 (the owner's pace, down to one decision a minute): the signed text goes out ONCE per minute turn (tour()), never once per
  *   decision — it carries the last decisions itself — and never twice within HB_MIN_MS unless the status changed (a Start or a Stop is
@@ -966,12 +966,12 @@ async function heure() {
     else { note({ b: 'error, the agent stops' }, ': ' + String((err && err.message) || err).slice(0, 200)); evenement('error', 'the agent stopped: ' + String((err && err.message) || err).slice(0, 170)); relire(); st.s.running = false; sauver(); }
   } finally {
     st.busy = false;
-    /* one decision per slot, with how it ended; the Autonomous dashboard learns it from the minute turn's signed text (tour(): once a minute, never once per decision) */
+    /* one decision per slot, with how it ended; the Spore Block dashboard learns it from the minute turn's signed text (tour(): once a minute, never once per decision) */
     if (dec && st.s) { try { recordDecision(localStorage, BLOC, st.s.address, dec); sansAttente(); } catch (_) { /* a log that cannot be kept never stops the agent */ } }
     rendre();
   }
 }
-/* ── the page's minute turn: the decision first (when its slot has come), then ONE signed text for the Autonomous dashboard, which then
+/* ── the page's minute turn: the decision first (when its slot has come), then ONE signed text for the Spore Block dashboard, which then
  *   carries that decision. The text never waits more than 10 s for a decision still at work (a trade being mined): it goes out, and the
  *   next minute's carries the outcome. One text a minute at every pace — the public list accepts one per 15 s per agent. ── */
 const TOUR_ATTENTE_MS = 10000;

@@ -163,21 +163,21 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
   /* in the app tour: the panel's Autonomy button, inside the panel's ONE run; Wallet > Autonomous later, after Create and Lock */
   t('(10) app tour: card "Autonomy" lights the panel\'s own button (#bcAutonomie, the panel as fallback), inside the panel run, right after Share',
     iAuto >= 0 && liste(G.TOUR_APP[iAuto].cible)[0] === '#bcAutonomie' && liste(G.TOUR_APP[iAuto].cible).includes('#bcPop') && /^bc/.test(G.TOUR_APP[iAuto].preparer) && panneau.includes(iAuto) && iAuto === rang('Share') + 1 && iAuto < rang('Create your Block'));
-  t('(10) app tour: card "Your agents" opens Wallet > Autonomous (gesture walletAuto) and lights its card; it names the Autonomous dashboard; the contest card after it brings Holders back',
-    iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && /Autonomous dashboard/.test(G.TOUR_APP[iAgents].texte)
+  t('(10) app tour: card "Your agents" opens Wallet > Autonomous (gesture walletAuto) and lights its card; it names the Spore Block dashboard; the contest card after it brings Holders back',
+    iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && /Spore Block dashboard/.test(G.TOUR_APP[iAgents].texte)
     && rang('This week’s contest') === iAgents + 1 && G.TOUR_APP[iAgents + 1].preparer === 'walletRang');
   t('(10) the app tour has 15 cards and the skip counter follows its length (no fixed 13)', G.TOUR_APP.length === 15 && /'tour_skip_' \+ Math\.min\(i \+ 1, ETAPES\.length\)/.test(lire('guide-tour.js')) && !/Math\.min\(i \+ 1, 13\)/.test(lire('guide-tour.js')));
   /* the gesture: the wallet tab, then the section's own chip — a tap, nothing else */
   const lAuto = prep.split('\n').filter((l) => /walletAuto/.test(l) && !/^\s*\/\*/.test(l));
   t('(10) the gesture walletAuto only closes the panel, opens the Wallet tab and taps the Autonomous chip', lAuto.length === 1
-    && /^\s*if \(k === 'walletAuto'\) \{ fermerPanneau\(\); allerA\('wallet'\); tbClic\('#wSeg \[data-w="auto"\]'\); return; \}\s*$/.test(lAuto[0]) && /class="lkPuce" data-w="auto"[^>]*>Autonomous<\/button>/.test(app));
+    && /^\s*if \(k === 'walletAuto'\) \{ fermerPanneau\(\); allerA\('wallet'\); tbClic\('#wSeg \[data-w="auto"\]'\); return; \}\s*$/.test(lAuto[0]) && /class="lkPuce" data-w="auto"[^>]*>Spore Block<\/button>/.test(app));
   /* the Wallet tab's own tour */
-  const w = G.TOURS_SECTIONS.wallet, tw = titres(w), cA = w[tw.indexOf('Autonomous')], cD = w[tw.indexOf('Autonomous dashboard')];
-  t('(10) Wallet tour: "Autonomous" then "Autonomous dashboard" (both open the section), before Lock — so the tour ends on Holders as before',
-    !!cA && !!cD && tw.indexOf('Autonomous dashboard') === tw.indexOf('Autonomous') + 1 && tw.indexOf('Autonomous dashboard') < tw.indexOf('Lock') && cA.preparer === 'walletAuto' && cD.preparer === 'walletAuto'
+  const w = G.TOURS_SECTIONS.wallet, tw = titres(w), cA = w[tw.indexOf('Spore Block')], cD = w[tw.indexOf('Spore Block dashboard')];
+  t('(10) Wallet tour: "Autonomous" then "Spore Block dashboard" (both open the section), before Lock — so the tour ends on Holders as before',
+    !!cA && !!cD && tw.indexOf('Spore Block dashboard') === tw.indexOf('Spore Block') + 1 && tw.indexOf('Spore Block dashboard') < tw.indexOf('Lock') && cA.preparer === 'walletAuto' && cD.preparer === 'walletAuto'
     && liste(cA.cible)[0] === '#wAutoCarte' && liste(cD.cible)[0] === '.waPied' && w[w.length - 1].preparer === 'walletHow');
   const pied = app.slice(app.indexOf('<div class="waPied">'), app.indexOf('</div>', app.indexOf('<div class="waPied">')));
-  t('(10) what the dashboard card lights (.waPied) holds the link to the Autonomous dashboard and the link that starts an agent', /href="\/autonomous-dashboard\.html"/.test(pied) && /href="\/agent\.html"/.test(pied));
+  t('(10) what the dashboard card lights (.waPied) holds the link to the Spore Block dashboard and the link that starts an agent', /href="\/autonomous-dashboard\.html"/.test(pied) && /href="\/agent\.html"/.test(pied));
   /* the control panel's tour: its Autonomy card says where the button leads */
   const cP = G.TOUR_PANNEAU.find((e) => e.titre === 'Autonomy');
   t('(10) panel tour: "Autonomy" lights #bcAutonomie and says it opens the agent\'s own page; the button really opens agent.html?block=<this block>',
@@ -208,7 +208,7 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
   t('(10) agent tour: it says the loss, the limits, the open page or the vault, the key copy and the dashboard', /The money can be lost\./.test(toutAgent) && /never goes beyond your limits/.test(toutAgent) && /at the pace you set: while this page is open, or 24\/7 from your own vault/.test(toutAgent)
     /* 2026-11-22: the pace is the owner's: no card says a fixed hour any more, and the limits card names the cost cap and the pace (under Advanced) */
     && !/once an hour|one decision an hour while/.test(toutAgent) && /a maximum round-trip cost and the pace are under Advanced/.test(toutAgent) && /Stop \(or Pause\), Restart and Withdraw all are always here, at the top/.test(toutAgent) && /Edit sell rules/.test(toutAgent) && /creates your vault only once/.test(toutAgent)
-    && /clearing this site’s data erases it/.test(toutAgent) && /Autonomous dashboard/.test(toutAgent) && /Autonomy button/.test(toutAgent));
+    && /clearing this site’s data erases it/.test(toutAgent) && /Spore Block dashboard/.test(toutAgent) && /Autonomy button/.test(toutAgent));
   const nouveaux = [G.TOUR_APP[iAuto], G.TOUR_APP[iAgents], cA, cD, cP, ...G.TOUR_AGENT].map((e) => e.titre + ' ' + e.texte).join(' ');
   t('(10) no internal word and no "real" in the new cards', !/\breal\b|keeper|heartbeat|registry|\bV3\b|\bv1\b|ghost/i.test(nouveaux));
   t('(10) agent.html gets the tour through agent-page.js -> tour-agent.js (external, served), with its button next to the top links',

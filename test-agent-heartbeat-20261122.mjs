@@ -1,4 +1,4 @@
-/* test-agent-heartbeat-20261122.mjs — agent-heartbeat.js (the text an agent's page signs for the Autonomous dashboard), in node.
+/* test-agent-heartbeat-20261122.mjs — agent-heartbeat.js (the text an agent's page signs for the Spore Block dashboard), in node.
  * CHECKS: (1) the shared contract's golden vector, byte for byte: text -> digest -> signature -> recovered address; the digest equals the
  *   server's own (tblock-hold.js digestEip191); (2) 50 keys x payloads with non-ASCII reasons: the signature recovers to the agent with
  *   the server's verifier (signeur-secp256k1.js recupererAdresse), s is low, v is 27 or 28, and a changed text no longer recovers to it;

@@ -1,4 +1,4 @@
-/* autonomous-dashboard.js — 2026-11-22. The public page "Autonomous dashboard": every agent that is listed, grouped by the block it
+/* autonomous-dashboard.js — 2026-11-22. The public page "Spore Block dashboard": every agent that is listed, grouped by the block it
  *   trades for (its team). READS ONLY: GET /api/agents every 30 s (paused while the tab is hidden) and, for the "yours" badge, the list of
  *   this browser's agents through agents-local.js listLocalAgents (which never returns a key). Nothing is signed, sent or stored here
  *   except the view choice (search / running only / sort).
