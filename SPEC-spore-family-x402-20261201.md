@@ -55,6 +55,25 @@ How it would work, with no key in the Spore:
 **What to buy:** only resources whose value the Spore can measure, such as price data, a signal, or compute. One candidate per test, its
 result compared with the free path, misses published next to hits.
 
+## 2b. Measured the same night: the body cannot grow
+
+`forge build --sizes` (01/12):
+
+| Contract | Runtime size | Margin under the 24,576 B limit |
+|---|---|---|
+| SporeBody | 22,578 B | 1,998 B |
+| SporeBodyDeployer | 24,469 B | **107 B** |
+
+The deployer carries the body's creation code, so any new body function breaks the deploy. Consequences:
+
+- **x402 lives in a sidecar**, like SporeSoloDesk. Prototype `forge-spore/contracts/SporePurse.sol` (commit 014ef47), with fork tests
+  against the real Base USDC: 8 of 8 pass. The two mutants "signature always valid" and "no payee check" both fail tests. The body only
+  needs `fundPurse(amount)` within a cap, plus pass-through setters for its owners.
+- **Family gifts need room in the body**, so v1.6 must change how bodies are created. Idea: store the body's creation code as data
+  (SSTORE2) and deploy from it. The deployer then no longer carries the body inside its own code, and the body keeps its ~2 KB margin.
+  This architecture change needs Phil's go and its own review.
+- Done and pure: `decideFamily` (wt-tblock commit 394a1eb3, 10/10 tests). Nothing calls it on chain.
+
 ## 3. Order of work (each step is a commit, with a test that fails first)
 
 1. `decideFamily` (pure) and its tests, on the data the keeper already reads.
