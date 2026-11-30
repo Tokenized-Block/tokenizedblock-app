@@ -102,6 +102,15 @@ const bb = { address: B, dna: 7n, commitBlock: 1, grownCount: 2, pickCount: 2, p
   vaults: [{ priced: true, valueAtTwap: 1_000_000n, usdcBalance: 2_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_000_000n, usdcBalance: 0n, status: 1, tradeCount: 0n, stockBalance: 0n }] };
 t('bets off: its spare cash is fed to an underweight vault; bets on: the cash stays (bet pot), nothing fed or pulled', decideBody(bb, 100, NOW).kind === 'feed' && decideBody({ ...bb, betAdmitted: true }, 100, NOW).kind === 'none');
 t('bets on: it still hibernates and grows (only the rebalance is off)', decideBody({ ...bb, betAdmitted: true, grownCount: 1 }, 100, NOW).kind === 'grow');
+/* (D5) 2026-12-01: the cash-reserve trait (derived from sellLoss + patience), 10 % to 30 %, handed to the vault's HOLD rule */
+{
+  const { genome, sporeHoldRuleFromGenome } = await import('./spore.js');
+  const allOnes = (1n << 256n) - 1n, cautious = (0n << 240n) | (0xffffn << 192n); /* sellLoss 0, patience 1 */
+  const gs = [genome(1n), genome(allOnes), genome(cautious), genome(7n ** 90n)];
+  t('cashReserveBps is always 1000..3000; the most cautious genome keeps 3000, sellLoss 1 + patience 0 keeps the least', gs.every((g) => g.cashReserveBps >= 1000 && g.cashReserveBps <= 3000)
+    && genome(cautious).cashReserveBps === 3000, gs.map((g) => g.cashReserveBps).join(','));
+  t('the vault rule carries it as keepBps', sporeHoldRuleFromGenome(genome(cautious)).keepBps === 3000);
+}
 /* (D4) 2026-11-30 (Phil: Start it free): an empty pot is filled from the Spore's OWN idle vault USDC, within POT_SHARE_BPS of what was put in */
 {
   const play = { ...bb, cash: 0n, principal: 13_500_000n, betAdmitted: true, betPerBet: 100_000n, solo: { perBet: 1_300_000n, perDay: 3_900_000n },
@@ -112,7 +121,13 @@ t('bets on: it still hibernates and grows (only the rebalance is off)', decideBo
   t('only a stopped vault holds USDC: nothing pulled (an owner refills a stopped vault)', decideBody({ ...play, vaults: [{ ...play.vaults[0], usdcBalance: 0n }, { ...play.vaults[1], status: 3 }] }, 100, NOW).kind === 'none');
   t('vaults all in stock: none, says so', /no idle USDC/.test(decideBody({ ...play, vaults: play.vaults.map((v) => ({ ...v, usdcBalance: 0n })) }, 100, NOW).why));
   t('a small Spore whose 30 % cannot pay one solo bet: nothing pulled', decideBody({ ...play, principal: 3_000_000n }, 100, NOW).kind === 'none');
-  t('bets only (0.10): pulls at least 1 USDC (the vault minimum), not 0.50', decideBody({ ...play, solo: null }, 100, NOW).amount === 1_000_000n);
+  t('bets only (0.10 a bet): pulls a day of bets, 0.50 (a pull is a withdraw: no 1 USDC trade minimum)', decideBody({ ...play, solo: null }, 100, NOW).amount === 500_000n);
+  /* the real case on the fork (2026-12-01): 15 USDC in 4 vaults, reserves 0.73 / 0.60 / 0.45 / 0.87 USDC, each under 1 USDC */
+  const small = { ...play, vaults: [731_400n, 601_800n, 445_850n, 870_950n].map((u) => ({ priced: true, valueAtTwap: 3_000_000n, usdcBalance: u, status: 1, tradeCount: 1n, stockBalance: 5_000_000n })) };
+  const d1 = decideBody(small, 100, NOW);
+  t('small reserves (each < 1 USDC): pulls the richest one (0.87 from vault 3), the reserves together pay one 1.30 bet', d1.kind === 'pull' && d1.i === 3 && d1.amount === 870_950n, JSON.stringify(d1, (k, v) => typeof v === 'bigint' ? String(v) : v));
+  t('next round, 0.87 in the pot: pulls the next reserve (0.73 from vault 0)', (() => { const d2 = decideBody({ ...small, cash: 870_950n, vaults: small.vaults.map((v, i) => i === 3 ? { ...v, usdcBalance: 0n } : v) }, 100, NOW); return d2.kind === 'pull' && d2.i === 0; })());
+  t('crumbs only (under 0.10 each): nothing pulled', decideBody({ ...small, vaults: small.vaults.map((v) => ({ ...v, usdcBalance: 90_000n })) }, 100, NOW).kind === 'none');
 }
 t('page: the recommended bet step is preselected when off; the bet pot shown and filled by the owner (exact approve, topUp)',
   pg.includes("if (sp.betAdmitted ? b === per : i === 1) o.selected = true;") && pg.includes("spData.approve(sp.address, raw), 'Allow exactly '") && pg.includes('spData.topUp(raw)')

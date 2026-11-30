@@ -550,7 +550,10 @@ export const isHoldInput = (x) => !!x && x.v === 2 && x.strategy === 'hold';
 export function holdInput({ rule, sold, shrink = 0, ...rest }) {
   const tp = rule.takeProfitPct === null || rule.takeProfitPct === undefined ? null : pctTxt(rule.takeProfitPct);
   const k = Math.max(0, Math.min(STRATEGY_BOUNDS.shrinkMax, Math.floor(Number(shrink)) || 0));
-  return { ...decisionInput(rest), v: 2, strategy: 'hold', sellLossPct: pctTxt(rule.sellLossPct), takeProfitPct: tp, ruleAt: Number(rule.at), sold: !!sold, shrink: k };
+  /* 2026-12-01: a Spore's vault keeps a cash reserve (its genome's cashReserveBps of the vault's base), never bought: its bet pot refills from it.
+   *   Absent (every owner-signed rule) = 0 = unchanged behaviour. */
+  const keep = Math.max(0, Math.min(5000, Math.floor(Number(rule.keepBps) || 0)));
+  return { ...decisionInput(rest), v: 2, strategy: 'hold', sellLossPct: pctTxt(rule.sellLossPct), takeProfitPct: tp, ruleAt: Number(rule.at), sold: !!sold, shrink: k, ...(keep ? { keepBps: keep } : {}) };
 }
 /** did the vault sell anything since its last Started event? (the vault's own events: a new Start is a new run) */
 export function soldSinceStart(session) {
@@ -576,7 +579,7 @@ export function holdFromInput(x) {
   const slEff = slSigne + STRATEGY_BOUNDS.stopGapPts <= stopPct + 1e-9 ? slSigne : Math.max(STRATEGY_BOUNDS.sellLossMin, Math.round((stopPct - STRATEGY_BOUNDS.stopGapPts) * 100) / 100);
   const r = ordreGarde({
     cibles: [x.stock], stocks: new Set(x.achetable ? [x.stock] : []), tenues: tient ? { [x.stock]: qte } : {}, couts: tient && cost > 0 ? { [x.stock]: cost } : {},
-    prix: { [x.stock]: prix }, usdc: Number(BigInt(x.usdc)) / 1e6,
+    prix: { [x.stock]: prix }, usdc: Number((() => { const u = BigInt(x.usdc), kp = x.keepBps ? (BigInt(x.base) * BigInt(x.keepBps)) / 10000n : 0n; return u > kp ? u - kp : 0n; })()) / 1e6,
     jour: { day: today, today: x.tradesToday, volumes: [{ t: maintenant - 1, usdc: Number(BigInt(x.volume24h)) / 1e6 }] }, maintenant, today,
     caps: { parTrade: Number(BigInt(x.caps.perTradeUsdc)) / 1e6, volume24h: Number(BigInt(x.caps.volume24hUsdc)) / 1e6, tradesParJour: x.caps.tradesPerDay, stopPertePct: x.caps.stopLossBps / 100,
       sellLossPct: slEff, gainPct: x.takeProfitPct === null ? null : Number(x.takeProfitPct) },

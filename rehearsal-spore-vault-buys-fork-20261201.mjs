@@ -86,4 +86,14 @@ for (const v of body.vaults) {
 console.log('gas estimates of the vault trades', estimes.join(', '), '| x1.2 max', Math.max(0, ...estimes) * 1.2);
 console.log('keeper', JSON.stringify(kv.etat().compteurs), 'errors', JSON.stringify((kv.etat().erreurs || []).map((x) => String(x.t || x).slice(0, 120))));
 console.log(held === body.vaults.length ? 'PASS: every vault bought its stock' : 'FAIL: ' + held + ' of ' + body.vaults.length + ' vaults hold stock');
-process.exit(held === body.vaults.length ? 0 : 1);
+/* PHASE 2 (2026-12-01): Start it FREE (setSolo only, no USDC added) AFTER the vaults bought: the pot must refill from their cash reserve */
+const g = (ks.corps() || []).find((c) => c.address === BODY.toLowerCase());
+console.log('cash reserve of this Spore', g && g.genome && g.genome.cashReserveBps, 'bps');
+await send(O, BODY, spData.setSolo(1_300_000n, 3_900_000n), 'owner Start it (setSolo 1.30 / 3.90, no USDC)');
+const kinds = [];
+for (let i = 0; i < 8; i++) { nowS = await chainNow(); await ks.tour(); const d = ks.etat().dernier; if (d && kinds[kinds.length - 1] !== d.kind + ' ' + d.hash) kinds.push(d.kind + ' ' + d.hash); await rpc('anvil_mine', [hx(1)]); await kv.tour(); await rpc('anvil_mine', [hx(1)]); }
+const seq = kinds.map((k) => k.split(' ')[0]);
+console.log('spore keeper after Start it:', seq.join(' -> '));
+const ok2 = seq.includes('pull') && seq.includes('soloFund');
+console.log(ok2 ? 'PASS 2: the pot refilled from the reserve and a solo bet opened' : 'FAIL 2: no pull + solo bet after Start it');
+process.exit(held === body.vaults.length && ok2 ? 0 : 1);

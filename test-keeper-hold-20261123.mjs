@@ -89,6 +89,17 @@ function verifsPur(V) {
     const matchAchat = !!ab && V.verifyTrade({ buy: true, amountIn: ab.amountIn, decisionHash: V.decisionHash(ib) }, { input: ib }).verdict === 'MATCH';
     return { match: match && matchAchat, faux: faux1 && faux2 && faux3, actif };
   })();
+  /* 2026-12-01: a Spore vault's cash reserve (keepBps of its base, here 20 % of 100 = 20 USDC) is never bought with */
+  {
+    const garde = (usdc, keepBps) => { const i = V.holdInput({ tick: 1, owner: OWNER, stock: STOCK, row: { prix: 100, liq: 100000, ch1: 0, ch24: 0, vol24: 0 }, achetable: true,
+      st: st({ usdc }), cost: 0, nowSec: Math.floor(NOW / 1000), rule: { sellLossPct: 8, takeProfitPct: 9, at: NOW - 1000, keepBps }, sold: false, shrink: 0 });
+      return { i, args: V.tradeArgs(V.holdFromInput(i), i, { nowSec: i.now }).args }; };
+    const sans = garde(22e6, 0), avec = garde(22e6, 2000), auBord = garde(20.5e6, 2000);
+    t('(C2) Spore cash reserve: 22 USDC, reserve 20 -> buys only 2 (not the 5 cap); without a reserve it buys 5; at 20.5 nothing (0.5 under the minimum)',
+      !!sans.args && sans.args.amountIn === 5000000n && !!avec.args && avec.args.amountIn === 2000000n && auBord.args === null,
+      [sans, avec, auBord].map((g) => g.args ? String(g.args.amountIn) : 'none').join(' / '));
+    t('(C2) the reserve is part of the replayed input (keepBps recorded), absent from an owner-signed rule (unchanged input)', avec.i.keepBps === 2000 && !('keepBps' in sans.i));
+  }
   const sess = (logs) => V.rebuildSession(logs, { vault: VA, stock: STOCK, usdc: V.USDC_VAULT });
   return {
     msgAllerRetour: !!p && p.vault === VA && p.strategy === 'hold' && p.sellLossPct === 8 && p.takeProfitPct === 9 && p.at === x.at && m.split('\n').length === 8 && m.includes('Chain: 8453') && m.includes('Vault: ' + VA)
@@ -346,7 +357,8 @@ if (!process.argv[2]) {
     ['the 3-point gap is dropped (sell-loss only under the stop)', 'if (!(Math.round(sl * 100) + B.stopGapPts * 100 <= stop))', 'if (!(Math.round(sl * 100) < stop))', ['stopStrict']],
     ['the lowered stop is not followed', 'const slEff = slSigne + STRATEGY_BOUNDS.stopGapPts <= stopPct + 1e-9 ? slSigne :', 'const slEff = true ? slSigne :', ['stopBaisse']],
     ['the smaller part is not applied', 'if (k > 0 && amountIn > (capRaw >> BigInt(k))) amountIn = capRaw >> BigInt(k);', '', ['tranchePlusPetite']],
-    ['the smaller part is not recorded in the input', 'sold: !!sold, shrink: k };', 'sold: !!sold, shrink: 0 };', ['tranchePlusPetite']],
+    /* 2026-12-01: the line now ends with the optional keepBps (Spore cash reserve): same mutants, new anchor */
+    ['the smaller part is not recorded in the input', 'sold: !!sold, shrink: k, ...(keep', 'sold: !!sold, shrink: 0, ...(keep', ['tranchePlusPetite']],
     ['the part shrinks without a floor', 'Math.max(0, Math.min(STRATEGY_BOUNDS.shrinkMax, Math.floor(Number(shrink)) || 0))', 'Math.max(0, Math.floor(Number(shrink)) || 0)', ['tranchePlusPetite']],
     ['the exit time forgets the first wait', "' The first sale can come ' + d(r) + ' after the last buy.'", "''", ['tempsDeSortie']],
     ['the sell-loss bounds are dropped', 'if (sellLossPct === null || !Number.isFinite(sl) || sl < B.sellLossMin || sl > B.sellLossMax)', 'if (sellLossPct === null || !Number.isFinite(sl))', ['bornesSL']],
@@ -354,7 +366,7 @@ if (!process.argv[2]) {
     ['the signed text is not checked to be exact', 'return again === text ? x : null;', 'return x;', ['msgStrict']],
     ['an exit begun stops when the price comes back', 'if (x.sold && tient) {', 'if (false) {', ['sortieContinue']],
     ['it buys again after a sale', 'finis: x.sold ? [x.stock] : [], sortie: null', 'finis: [], sortie: null', ['pasDeRachat']],
-    ['the sold flag is not recorded in the input', 'sold: !!sold, shrink: k };', 'sold: false, shrink: k };', ['pasDeRachat', 'inputV2']],
+    ['the sold flag is not recorded in the input', 'sold: !!sold, shrink: k, ...(keep', 'sold: false, shrink: k, ...(keep', ['pasDeRachat', 'inputV2']],
     ['a new Start does not begin a new run', '(!s || k(t) > k(s))', 'true', ['nouveauStart']],
     ['the signed sell-loss is ignored (8 % always)', 'sellLossPct: slEff, gainPct:', 'sellLossPct: 8, gainPct:', ['regleSigneeUtilisee']],
     ['an emptied take-profit becomes the 9 % default', 'gainPct: x.takeProfitPct === null ? null : Number(x.takeProfitPct)', 'gainPct: x.takeProfitPct === null ? undefined : Number(x.takeProfitPct)', ['vend9pas89']],

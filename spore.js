@@ -100,10 +100,15 @@ export function genome(dna, performance = 1) {
     weather: r1(g.weather),                                  /* 0: contrarian .. 1: follows the market's mood */
     tastes: Object.freeze({ tech: r1(g.tech), consumer: r1(g.consumer), media: r1(g.media), chips: r1(g.chips) }),
     voiceTone: r1(g.voiceTone), curiosity: r1(g.curiosity),
+    /* 2026-12-01 (Phil: "risk management like real managers, in its DNA"): a cash reserve each vault never buys with, 10 % to 30 % of what
+     *   it got. A DERIVED trait (the 16 gene slots are all used): the more cautious it is (small accepted loss, long patience), the more
+     *   it keeps. Its bet pot refills from that reserve (decideBody), so it can still bet once its vaults have bought. Children inherit it
+     *   through those two genes. Not moved by its results (no `bold`): caution is not something winning should erase. */
+    cashReserveBps: Math.round(lerp(((1 - g.sellLoss) + g.patience) / 2, 1000, 3000)),
   });
 }
 /** the HOLD rule a Spore's vault runs: its OWN sell-loss / take-profit from its genome (continuous), never above the vault bounds */
-export function sporeHoldRuleFromGenome(gn) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), at: null, message: 'spore genome', signature: null }; }
+export function sporeHoldRuleFromGenome(gn) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, at: null, message: 'spore genome',signature: null }; }
 export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
@@ -111,6 +116,7 @@ export const SLEEP_BPS = 6000;      /* the body falls asleep when its value is u
 export const WAKE_BPS = 7000;       /* and wakes once back at 70 % (a top-up raises the value at once) */
 export const BREED_HEALTH_BPS = 10500; /* a Spore breeds only when worth at least 105 % of what was put in */
 export const POT_SHARE_BPS = 3000n; /* 2026-11-30: its own bet pot takes at most 30 % of what was put in at a time (15 USDC -> 4.50) */
+export const POT_DUST = 100000n;   /* 0.10 USDC: the smallest reserve the pot refill bothers to pull */
 export const MIN_MOVE = 1000000n;   /* 1 USDC: R7's minimum trade; below it nothing is moved */
 export const MIN_GIFT = 1000000n;
 export const STOCK_DUST = 1000000n; /* AgentVault Limits.STOCK_DUST */
@@ -163,15 +169,16 @@ export function decideBody(body, nowBlock, nowS = null) {
     const oneBet = soloDay > 0n ? BigInt(body.solo.perBet || 0n) : betB;
     if (cashB < oneBet) {
       const capShare = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
-      let want = (soloDay + betB * 5n < capShare ? soloDay + betB * 5n : capShare) - cashB;
-      if (want < MIN_MOVE) want = MIN_MOVE;
-      if (cashB + want >= oneBet) {
-        let best = null;
-        vs.forEach((x, i) => { const idle = BigInt(x.usdcBalance || 0n); if (Number(x.status) !== 3 && idle >= MIN_MOVE && (!best || idle > best.idle)) best = { i, idle }; });
-        if (best) { const take = best.idle < want ? best.idle : want; if (cashB + take >= oneBet) return { kind: 'pull', i: best.i, amount: take, why: 'filling its own bet pot from vault ' + best.i }; }
-        return { kind: 'none', why: 'its pot is empty and its vaults hold no idle USDC right now' };
-      }
-      return { kind: 'none', why: 'one bet is more than its pot may take from what was put in' };
+      const want = (soloDay + betB * 5n < capShare ? soloDay + betB * 5n : capShare) - cashB;
+      if (want <= 0n || cashB + want < oneBet) return { kind: 'none', why: 'one bet is more than its pot may take from what was put in' };
+      /* 2026-12-01 (fork, 15 USDC in 4 vaults): each vault's cash reserve is 0.44 to 0.87 USDC, under the old 1 USDC "minimum" (that is the
+       *   TRADE minimum; a pull is a withdraw, the contract only refuses 0). It now pulls from the richest reserve, round after round, as long
+       *   as the reserves together can make one bet. POT_DUST keeps it from moving crumbs. */
+      let best = null, total = 0n;
+      vs.forEach((x, i) => { const idle = BigInt(x.usdcBalance || 0n); if (Number(x.status) === 3 || idle < POT_DUST) return; total += idle; if (!best || idle > best.idle) best = { i, idle }; });
+      if (!best || cashB + total < oneBet) return { kind: 'none', why: 'its pot is empty and its vaults hold no idle USDC right now' };
+      const take = best.idle < want ? best.idle : want;
+      return { kind: 'pull', i: best.i, amount: take, why: 'filling its own bet pot from the cash reserve of vault ' + best.i };
     }
     return { kind: 'none', why: 'bets on: its cash is its bet pot, the stock vaults trade on their own' };
   }
