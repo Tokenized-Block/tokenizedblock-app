@@ -6687,7 +6687,10 @@ if (FICHIER_AGENT_VAULT_INDEX_2) setInterval(() => {
 }, 60000).unref?.();
 const ACHETABLES_R7_2 = new Set(R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()));
 const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
-  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur,
+  /* 2026-12-01 (rehearsal-spore-vault-buys-fork): a buy on this factory's deeper Aerodrome routes is estimated 779,342 to 841,136 gas, so
+   *   estimate x 1.2 ~= 1.0 M, over the 900,000 default cap: EVERY Spore vault buy was refused before sending ("gas above the cap"). 1.5 M
+   *   here (all 3 vaults bought on the fork with it; at Base's ~0.006 gwei one trade costs ~0.00001 ETH). */
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n },
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
     strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
