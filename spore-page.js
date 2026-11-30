@@ -162,6 +162,7 @@ function betBox(sp) {
       try {
         const v = String(amt.value || '').trim(); if (!/^\d+(\.\d{1,6})?$/.test(v)) throw new Error('type an amount in USDC');
         const [i, f = ''] = v.split('.'); const raw = BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6)); if (raw <= 0n) throw new Error('type an amount in USDC');
+        await assezUsdc(raw);
         const allow = word(await call(USDC, spData.allowance(owner, sp.address)));
         if (allow === null || allow < raw) await send(USDC, spData.approve(sp.address, raw), 'Allow exactly ' + usd(raw) + ' USDC');
         await send(sp.address, spData.topUp(raw), 'Add ' + usd(raw) + ' USDC to the bet pot');
@@ -301,6 +302,12 @@ $('#connect').onclick = async () => {
     say('Connected: ' + short(owner)); await load();
   } catch (e) { say('Wallet refused: ' + String(e.message || e).slice(0, 120), true); }
 };
+/* 2026-11-30 (seen with a test wallet holding 0.01 USDC): the USDC balance is read BEFORE any approve, so a wallet that cannot pay is
+ *   told so and never pays gas for an approve followed by a hatch / top-up that reverts. An unreadable balance does not block. */
+async function assezUsdc(raw) {
+  const bal = word(await call(USDC, SP_SEL.balanceOf + owner.slice(2).toLowerCase().padStart(64, '0')));
+  if (bal !== null && bal < raw) throw new Error('Your wallet holds ' + usd(bal) + ' USDC on Base and this needs ' + usd(raw) + ' USDC. Add USDC on Base first: nothing was sent.');
+}
 /* v1.4: the amount typed, checked against the factory's own bounds; the button says exactly what will be signed */
 function paintAmount() {
   const a = amountRaw(), okA = a !== null && MIN !== null && a >= MIN && a <= MAX;
@@ -316,6 +323,7 @@ $('#hatch').onclick = async () => {
     if (!owner || !FACTORY) throw new Error('connect your wallet first');
     const amt = V14 ? amountRaw() : PRICE;
     if (amt === null || (V14 && (amt < MIN || amt > MAX))) throw new Error(V14 ? 'type an amount between ' + usd(MIN) + ' and ' + usd(MAX) + ' USDC' : 'the price is not read yet');
+    await assezUsdc(amt);
     const allow = word(await call(USDC, spData.allowance(owner, FACTORY)));
     if (allow === null || allow < amt) await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC');
     const r = await send(FACTORY, V14 ? spData.hatchAmount(amt) : spData.hatch(), 'Hatch a Spore');
