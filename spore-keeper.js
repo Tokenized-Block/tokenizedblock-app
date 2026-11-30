@@ -264,6 +264,19 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     if (enCours) return { fait: false, pourquoi: 'a round is running' };
     enCours = true; st.compteurs.tours += 1;
     try {
+      /* 2026-11-30: what THIS factory can do, read once (immutables), for the page of a visitor without a wallet (it cannot read the chain):
+       *   deposit bounds + fee (v1.4), a prediction game (PREDICT != 0), solo desks (deskOf answers; an older factory reverts) */
+      if (st.features === undefined) {
+        /* a revert = the factory has no such function (an older version); a transport failure = unknown: nothing cached, read again
+         *   next round (a passing RPC hiccup must never hide solo for the life of the process) */
+        const lire = async (data) => { try { return { v: await call(FAC, data) }; } catch (e) { return /revert|execution/i.test(String(e && e.message)) ? { v: null } : null; } };
+        const mn = await lire(spRead.MIN_DEPOSIT()), mx = await lire(spRead.MAX_DEPOSIT()), fb = await lire(spRead.FEE_BPS()), pr = await lire(spRead.PREDICT()), dk = await lire(SP_SEL.deskOf + '0'.repeat(64));
+        if (mn && mx && fb && pr && dk) {
+          const g = pr.v ? adr(pr.v) : null, n = (x) => { const v = x.v ? w(x.v) : null; return v === null ? null : String(v); };
+          st.features = { minDeposit: n(mn), maxDeposit: n(mx), feeBps: n(fb), predict: !!g && !/^0x0{40}$/.test(g), solo: !!dk.v && w(dk.v) !== null };
+          st.features.bets = st.features.minDeposit !== null;
+        }
+      }
       if (!st.chaineVue) {
         const id = await rpc('eth_chainId', []);
         if (BigInt(id) !== BigInt(chainId)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: 'the node serves chain ' + BigInt(id) + ', expected ' + chainId + ': stopped' }; erreur(st.arret.pourquoi); return { fait: false, pourquoi: st.arret.pourquoi }; }
@@ -425,7 +438,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   return {
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
-      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5) }),
+      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), features: st.features || null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)); } return null; },

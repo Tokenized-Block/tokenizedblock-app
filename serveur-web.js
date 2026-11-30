@@ -8942,6 +8942,7 @@ function traiterRequete(req, res) {
     const k = keeperSpore ? keeperSpore.etat() : null, corps = keeperSpore ? keeperSpore.corps() : [];
     const d = k && k.dernier ? k.dernier : null, qui = d ? corps.find((c) => c.address === d.corps) : null;
     res.end(JSON.stringify({ ok: true, factory: SPORE_FACTORY_ADR, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+      features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
       spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
       last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, says: qui ? voixSpore(qui.temperament, d.kind) : null } : null }));
     return;

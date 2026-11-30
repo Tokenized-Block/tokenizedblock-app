@@ -278,6 +278,12 @@ async function load() {
     try { V15 = word(await call(FACTORY, spData.deskOf('0x' + '0'.repeat(40)))) !== null; } catch (_) { V15 = false; }
     if ($('#ruleSolo')) $('#ruleSolo').hidden = !V15;
   }
+  /* 2026-11-30: no wallet = no chain read here: the server's reading of the same factory (immutables, read once on chain) shows the rules */
+  const ft = r.features;
+  if (!window.ethereum && V14 === null && ft && ft.bets && /^\d+$/.test(String(ft.minDeposit)) && /^\d+$/.test(String(ft.maxDeposit)) && /^\d+$/.test(String(ft.feeBps))) {
+    MIN = BigInt(ft.minDeposit); MAX = BigInt(ft.maxDeposit); FEEBPS = BigInt(ft.feeBps); V14 = true; V15 = ft.solo === true;
+    $('#ruleBets').hidden = false; $('#rulePredict').hidden = ft.predict !== true; if ($('#ruleSolo')) $('#ruleSolo').hidden = !V15;
+  }
   if (window.ethereum && !V14 && PRICE === null) {
     try { PRICE = word(await call(FACTORY, SP_SEL.PRICE)); FEE = word(await call(FACTORY, SP_SEL.FEE)); } catch (_) { PRICE = null; }
     /* v1.3: the price-question rule is shown only when THIS factory has a prediction game (a v1.2 factory has no PREDICT(): the read reverts) */
