@@ -158,11 +158,14 @@ $('#go4').onclick = async () => {
     li('#checks4', 'Live game ' + L.market + ', its VAULT_FACTORY (agents are admitted through it) ' + betR7, ADR.test(betR7) && await hasCode(betR7));
     const A = K.factory.args;
     const data = K.factory.code + pad(A.USDC) + pad(A.R7) + pad(betR7) + pad(L.market) + pad(pgame) + pad(fgame) + pad(A.DEV) + pad(A.KEEPER) + u(A.MIN_DEPOSIT) + u(A.MAX_DEPOSIT) + u(A.FEE_BPS);
-    const { a, tx, block } = await create(data, '#checks4', 'SporeFactory v1.4', 12000000n);
+    const { a, tx, block } = await create(data, '#checks4', 'SporeFactory v1.5', 12000000n);
     for (const k of ['USDC', 'R7', 'DEV', 'KEEPER']) { const v = adr(await read(a, k + '()')); li('#checks4', k + '() = ' + v, v === A[k]); }
     for (const [k, want] of [['BET_R7()', betR7], ['GAME()', L.market], ['PREDICT()', pgame], ['FEE_GAME()', fgame]]) { const v = adr(await read(a, k)); li('#checks4', k + ' = ' + v, v === want); }
     for (const k of ['MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'FLUSH_GAP']) { const v = BigInt(await read(a, k + '()')); li('#checks4', k + '() = ' + v, v === BigInt(k === 'FLUSH_GAP' ? 600 : A[k])); }
     li('#checks4', 'DEPLOYER().CREATOR() = the factory', adr(await read(adr(await read(a, 'DEPLOYER()')), 'CREATOR()')) === a);
+    /* v1.5 (solo bets): the factory makes solo desks: deskOf(0x0) answers address(0) (a v1.4 factory has no deskOf: the read reverts) */
+    { let ok15 = false; try { const r = await eth.request({ method: 'eth_call', params: [{ to: a, data: selecteur('deskOf(address)') + '0'.repeat(64) }, 'latest'] }); ok15 = BigInt(r) === 0n; } catch (_) { ok15 = false; }
+      li('#checks4', 'deskOf() answers: this factory makes solo desks (v1.5)', ok15); }
     $('#msg4').textContent = 'Done. Give Claude these 4 tx (it switches SPORE_FACTORY to ' + a + ', block ' + block + '): ' + [done.r1, done.r2, done.r3, tx].filter(Boolean).join(' · ');
   } catch (e) { fail('#msg4', e); $('#go4').disabled = false; }
 };
