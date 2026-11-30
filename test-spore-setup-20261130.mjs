@@ -9,13 +9,15 @@ const grown = { address: B, revealed: true, picks: [1, 2, 3], grown: 3, betAdmit
 t('not revealed: nothing to sign', planStart({ ...grown, revealed: false }).ok === false);
 const g = planStart({ ...grown, grown: 1 });
 t('growing 1 of 3: nothing to sign, says so', g.ok === false && /1 of 3/.test(g.why), g.why);
-const p = planStart(grown, { soloAvailable: true });
+const free = planStart(grown, { soloAvailable: true });
+t('Start it by default (Phil: free): bets + solo caps only, no USDC moved (the Spore fills its own pot)', free.ok && free.calls.length === 2 && free.calls.every((c) => c.to === B) && !free.calls.some((c) => c.data.startsWith(SP_SEL.topUp)));
+const p = planStart(grown, { soloAvailable: true, potRaw: START_POT });
 t('grown: bets, solo, approve, topUp, in that order (bets on BEFORE the pot, so the pot is never fed to the vaults)', p.ok && p.calls.length === 4
   && p.calls[0].data.startsWith(SP_SEL.setBetting) && p.calls[1].data.startsWith(SP_SEL.setSolo) && p.calls[2].to === USDC && p.calls[3].data.startsWith(SP_SEL.topUp), JSON.stringify(p.steps));
 t('the approve is exact (the pot, not unlimited)', p.calls[2].data.endsWith(START_POT.toString(16).padStart(64, '0')));
-t('no solo on this factory: 3 calls', planStart(grown, { soloAvailable: false }).calls.length === 3);
+t('no solo on this factory: 3 calls', planStart(grown, { soloAvailable: false, potRaw: START_POT }).calls.length === 3);
 t('already playing and no pot: nothing to sign', planStart({ ...grown, betAdmitted: true, solo: { perDay: '3900000' } }, { potRaw: 0n, soloAvailable: true }).ok === false);
-t('bets already on: only what is missing', planStart({ ...grown, betAdmitted: true }, { soloAvailable: true }).calls.length === 3);
+t('bets already on: only what is missing', planStart({ ...grown, betAdmitted: true }, { soloAvailable: true }).calls.length === 1);
 
 function wallet({ batch = true, usdc = 20_000_000n, refuse = null } = {}) {
   const log = [];
@@ -34,9 +36,9 @@ function wallet({ batch = true, usdc = 20_000_000n, refuse = null } = {}) {
 const sleep = async () => {};
 { const w = wallet(); const r = await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, sleep });
   t('a batching wallet: ONE wallet_sendCalls, no single sends', r.batched && w.log.filter((m) => m === 'wallet_sendCalls').length === 1 && !w.log.includes('eth_sendTransaction'), w.log.join(',')); }
-{ const w = wallet({ batch: false }); const r = await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, sleep });
+{ const w = wallet({ batch: false }); const r = await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, potRaw: START_POT, sleep });
   t('no batch support: the same 4 calls one by one, each with its receipt', !r.batched && w.log.filter((m) => m === 'eth_sendTransaction').length === 4); }
-{ const w = wallet({ usdc: 1_000_000n }); let e = null; try { await startSpore({ eth: w.eth, owner: O, sp: grown, sleep }); } catch (x) { e = x; }
+{ const w = wallet({ usdc: 1_000_000n }); let e = null; try { await startSpore({ eth: w.eth, owner: O, sp: grown, potRaw: START_POT, sleep }); } catch (x) { e = x; }
   t('not enough USDC: refused before any signature, says the balance', e && /1\.00 USDC/.test(e.message) && !w.log.includes('wallet_sendCalls') && !w.log.includes('eth_sendTransaction'), e && e.message); }
 { const w = wallet({ refuse: SP_SEL.setSolo }); let e = null; try { await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, sleep }); } catch (x) { e = x; }
   t('the chain refuses a setter: nothing is signed', e && !w.log.includes('wallet_sendCalls') && !w.log.includes('eth_sendTransaction')); }

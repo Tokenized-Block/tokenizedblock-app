@@ -101,9 +101,23 @@ const bb = { address: B, dna: 7n, commitBlock: 1, grownCount: 2, pickCount: 2, p
   vaults: [{ priced: true, valueAtTwap: 1_000_000n, usdcBalance: 2_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_000_000n, usdcBalance: 0n, status: 1, tradeCount: 0n, stockBalance: 0n }] };
 t('bets off: its spare cash is fed to an underweight vault; bets on: the cash stays (bet pot), nothing fed or pulled', decideBody(bb, 100, NOW).kind === 'feed' && decideBody({ ...bb, betAdmitted: true }, 100, NOW).kind === 'none');
 t('bets on: it still hibernates and grows (only the rebalance is off)', decideBody({ ...bb, betAdmitted: true, grownCount: 1 }, 100, NOW).kind === 'grow');
+/* (D4) 2026-11-30 (Phil: Start it free): an empty pot is filled from the Spore's OWN idle vault USDC, within POT_SHARE_BPS of what was put in */
+{
+  const play = { ...bb, cash: 0n, principal: 13_500_000n, betAdmitted: true, betPerBet: 100_000n, solo: { perBet: 1_300_000n, perDay: 3_900_000n },
+    vaults: [{ priced: true, valueAtTwap: 4_000_000n, usdcBalance: 4_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_500_000n, usdcBalance: 9_500_000n, status: 1, tradeCount: 0n, stockBalance: 0n }] };
+  const d = decideBody(play, 100, NOW);
+  t('empty pot, bets + solo on: pulls from the vault with the most idle USDC, 30 % of 13.50 = 4.05 (under a day of caps 4.40)', d.kind === 'pull' && d.i === 1 && d.amount === 4_050_000n, JSON.stringify(d, (k, v) => typeof v === 'bigint' ? String(v) : v));
+  t('a pot that pays one bet: nothing pulled', decideBody({ ...play, cash: 1_300_000n }, 100, NOW).kind === 'none');
+  t('only a stopped vault holds USDC: nothing pulled (an owner refills a stopped vault)', decideBody({ ...play, vaults: [{ ...play.vaults[0], usdcBalance: 0n }, { ...play.vaults[1], status: 3 }] }, 100, NOW).kind === 'none');
+  t('vaults all in stock: none, says so', /no idle USDC/.test(decideBody({ ...play, vaults: play.vaults.map((v) => ({ ...v, usdcBalance: 0n })) }, 100, NOW).why));
+  t('a small Spore whose 30 % cannot pay one solo bet: nothing pulled', decideBody({ ...play, principal: 3_000_000n }, 100, NOW).kind === 'none');
+  t('bets only (0.10): pulls at least 1 USDC (the vault minimum), not 0.50', decideBody({ ...play, solo: null }, 100, NOW).amount === 1_000_000n);
+}
 t('page: the recommended bet step is preselected when off; the bet pot shown and filled by the owner (exact approve, topUp)',
   pg.includes("if (sp.betAdmitted ? b === per : i === 1) o.selected = true;") && pg.includes("spData.approve(sp.address, raw), 'Allow exactly '") && pg.includes('spData.topUp(raw)')
-  && pg.includes('ONLY with the USDC in its bet pot') && ht.includes('only with the USDC you put in its bet pot'));
+  /* 2026-11-30: the pot refills from its own vaults; the copy must say it (and must no longer claim the vaults are never used) */
+  && pg.includes('ONLY with the USDC in its bet pot') && pg.includes('refills it from the idle USDC of its own stock vaults, up to 30 %') && !pg.includes('Its stock vaults are never used for bets')
+  && ht.includes('which it refills from its own vaults (up to 30 % of what you put in at a time)'));
 
 { const BD = JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeBody.json', 'utf8')).methodIdentifiers; t('topUp(uint256) = the compiled SporeBody ABI', SP_SEL.topUp === '0x' + BD['topUp(uint256)']); }
 

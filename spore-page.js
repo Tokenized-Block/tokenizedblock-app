@@ -124,8 +124,8 @@ async function card(sp, kids, by) {
   if (owner && V14 && window.ethereum) {
     const plan = planStart(sp, { soloAvailable: !!V15 });
     if (plan.ok) {
-      const b = el('button', 'Start it · one signature'); b.type = 'button';
-      slot.append(el('p', 'Turns on: ' + plan.steps.join(', ') + '. Your Spore picks the stocks and the sides by itself.', 'note'), b);
+      const b = el('button', 'Start it · free, one signature'); b.type = 'button';
+      slot.append(el('p', 'Free (network gas only). Turns on: ' + plan.steps.join(', ') + '. Your Spore picks the stocks and the sides by itself and pays its bets with its own money: it can lose it.', 'note'), b);
       b.onclick = async () => {
         b.disabled = true;
         try { if (!(await onBase())) throw new Error('switch your wallet to Base first: nothing was sent'); const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, say }); say('Done: your Spore is playing (' + r.steps.join(', ') + ').'); await load(); }
@@ -203,7 +203,8 @@ function betBox(sp, risksOnly = false) {
    *   is its BET POT (the keeper never feeds it to the stock vaults, never pulls vault money into it) */
   box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet. Bet pot: ' + usd(sp.cash || 0) + ' USDC.' : 'Bets: off. It can lose what it bets.', 'note'));
   const why = [el('p', 'Your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament, ONLY with the USDC in its bet pot: '
-    + 'what you add here. Its stock vaults are never used for bets. Nobody has shown this wins: treat it as a game. Winnings come back to its pot; losses do not. Setting Off stops it at once.', 'note'),
+    + 'when that pot cannot pay one bet, your Spore refills it from the idle USDC of its own stock vaults, up to 30 % of what you put in at a time, '
+    + 'and you may add more. So its bets are paid with its own money and can eat into it, day after day, up to its day caps. Nobody has shown this wins: treat it as a game. Winnings come back to its pot; losses do not. Setting Off stops it at once.', 'note'),
   /* review 3 L2 / L3 (29/11): the day cap is per UTC day in the game (twice that can go within 24 h around midnight), and a stolen server key
    *   could steer bets to lose, up to that cap: said before the owner signs */
   el('p', 'The day cap counts per UTC day, so around midnight up to twice it can be staked within 24 hours. If the server key that runs the Spores were ever stolen, '

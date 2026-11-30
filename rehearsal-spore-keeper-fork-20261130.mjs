@@ -81,9 +81,12 @@ console.log('body as read:', body ? JSON.stringify({ revealed: body.revealed, va
 
 /* 5. owner: solo on (1.30 / 3.90), 5 USDC in the bet pot */
 await asOwner(BODY, spData.setSolo(1_300_000n, 3_900_000n), 'setSolo 1.30 / 3.90');
-await asOwner(USDC, spData.approve(BODY, 5_000_000n), 'approve 5 USDC');
-await asOwner(BODY, spData.topUp(5_000_000n), 'topUp 5 USDC');
-await rounds(4, 'solo open/buy');
+/* NOPOT=1 (2026-11-30, Start it free): the owner adds NOTHING; the keeper must fill the pot from the Spore's own idle vault USDC */
+if (process.env.NOPOT !== '1') {
+  await asOwner(USDC, spData.approve(BODY, 5_000_000n), 'approve 5 USDC');
+  await asOwner(BODY, spData.topUp(5_000_000n), 'topUp 5 USDC');
+} else console.log('  owner: no topUp (NOPOT=1), body cash', Number(word(await rpc('eth_call', [{ to: USDC, data: SP_SEL.balanceOf + pad(BODY) }, 'latest']))) / 1e6);
+await rounds(process.env.NOPOT === '1' ? 6 : 4, 'solo open/buy');
 const desk = '0x' + (await rpc('eth_call', [{ to: BODY, data: SP_SEL.soloDesk }, 'latest'])).slice(26);
 console.log('desk', desk, 'today', Number(word(await rpc('eth_call', [{ to: desk, data: SP_SEL.today }, 'latest']))) / 1e6, 'USDC bet today');
 

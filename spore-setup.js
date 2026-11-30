@@ -15,7 +15,8 @@ export const START_POT = 5000000n;                                              
 const ADR = /^0x[0-9a-f]{40}$/;
 
 /** the calls to sign, or why not yet; pure (tested) */
-export function planStart(sp, { potRaw = START_POT, soloAvailable = false } = {}) {
+/* 2026-11-30 (Phil: "make Start it free"): no USDC by default; the Spore fills its own pot from its idle vault USDC (spore.js POT_SHARE_BPS) */
+export function planStart(sp, { potRaw = 0n, soloAvailable = false } = {}) {
   if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
   const picks = Array.isArray(sp.picks) ? sp.picks.length : 0, grown = Number(sp.grown || 0);
   if (!sp.revealed) return { ok: false, why: 'it is reading its DNA: nothing to do yet' };
@@ -65,7 +66,7 @@ export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms)
 const unsupported = (e) => e && (e.code === 4200 || e.code === -32601 || e.code === -32602 || /not supported|does not exist|unsupported|version/i.test(String(e.message)));
 
 /** sends the plan: simulate the setters, read the balance, one batch (or one by one), wait for the chain to show the bets on */
-export async function startSpore({ eth, owner, sp, potRaw = START_POT, soloAvailable = false, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
   const p = planStart(sp, { potRaw, soloAvailable });
   if (!p.ok) throw new Error(p.why);
   const word = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };

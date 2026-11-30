@@ -110,6 +110,7 @@ export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
 export const SLEEP_BPS = 6000;      /* the body falls asleep when its value is under 60 % of what was put in */
 export const WAKE_BPS = 7000;       /* and wakes once back at 70 % (a top-up raises the value at once) */
 export const BREED_HEALTH_BPS = 10500; /* a Spore breeds only when worth at least 105 % of what was put in */
+export const POT_SHARE_BPS = 3000n; /* 2026-11-30: its own bet pot takes at most 30 % of what was put in at a time (15 USDC -> 4.50) */
 export const MIN_MOVE = 1000000n;   /* 1 USDC: R7's minimum trade; below it nothing is moved */
 export const MIN_GIFT = 1000000n;
 export const STOCK_DUST = 1000000n; /* AgentVault Limits.STOCK_DUST */
@@ -153,9 +154,27 @@ export function decideBody(body, nowBlock, nowS = null) {
   if (!vs.length) return { kind: 'none', why: 'no vault grew' };
   /* Phil 30/11 ("bets on by default; the user just chooses what to put on it"): while it bets, the body's cash IS its bet pot (what the
    *   owner tops up for bets): never fed to the stock vaults, and no vault money is pulled into it. Its stock vaults keep trading alone. */
-  if (body.betAdmitted) return { kind: 'none', why: 'bets on: its cash is its bet pot, the stock vaults trade on their own' };
-  /* v1.5: solo on is a bet pot too: its cash is never fed to the stock vaults (nor vault money pulled into it) */
-  if (body.solo && BigInt(body.solo.perDay || 0n) > 0n) return { kind: 'none', why: 'solo bets on: its cash is its bet pot, the stock vaults trade on their own' };
+  /* 2026-11-30 (Phil: "make Start it free, 20 USDC at hatch stops users"): Start it only signs the caps; the Spore FUNDS ITS OWN POT. When its
+   *   pot cannot pay one bet, it pulls idle USDC from one of its vaults, up to one day of its caps and never more than POT_SHARE_BPS of what
+   *   was put in (the contract also caps pulls at 50 % of it a day). Its cash is still never fed back to the vaults while it bets. */
+  const soloDay = body.solo ? BigInt(body.solo.perDay || 0n) : 0n;
+  if (body.betAdmitted || soloDay > 0n) {
+    const cashB = BigInt(body.cash || 0n), betB = BigInt(body.betPerBet || 0n);
+    const oneBet = soloDay > 0n ? BigInt(body.solo.perBet || 0n) : betB;
+    if (cashB < oneBet) {
+      const capShare = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
+      let want = (soloDay + betB * 5n < capShare ? soloDay + betB * 5n : capShare) - cashB;
+      if (want < MIN_MOVE) want = MIN_MOVE;
+      if (cashB + want >= oneBet) {
+        let best = null;
+        vs.forEach((x, i) => { const idle = BigInt(x.usdcBalance || 0n); if (Number(x.status) !== 3 && idle >= MIN_MOVE && (!best || idle > best.idle)) best = { i, idle }; });
+        if (best) { const take = best.idle < want ? best.idle : want; if (cashB + take >= oneBet) return { kind: 'pull', i: best.i, amount: take, why: 'filling its own bet pot from vault ' + best.i }; }
+        return { kind: 'none', why: 'its pot is empty and its vaults hold no idle USDC right now' };
+      }
+      return { kind: 'none', why: 'one bet is more than its pot may take from what was put in' };
+    }
+    return { kind: 'none', why: 'bets on: its cash is its bet pot, the stock vaults trade on their own' };
+  }
   /* rebalance idle USDC toward the weights: the most overweight vault gives its idle USDC, the most underweight one receives */
   const total = value;
   if (total <= 0n) return { kind: 'none', why: 'empty' };
