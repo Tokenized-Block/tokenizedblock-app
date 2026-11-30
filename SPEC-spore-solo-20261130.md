@@ -92,6 +92,21 @@ An independent review proved 4 defects on fork (its tests passed only with the d
 - F8 / F9 INFO: same RPC trust model as the existing keeper; a solo stock past MAX_KNOWN (32) needs withdrawToken.
 Mutants on every fix killed by the intended test (5/5). forge suite 80/80; app solo test 60/60.
 
+## 6d. Re-review 16 (30/11) and fixes
+No critical / high. Proven on fork (its tests passed only with the defect; re-run 5/5 before fixing):
+- **M1**: open() accepted a vault with a bet in it: a double open made one 2 x perBet buy (a winner unsellable again), and a sold-but-
+  not-closed bet's proceeds were re-bought by the next open. Fix: one bet per stock at a time (open refuses armed / holding); a sold
+  bet's leftovers go back to the body at the next open (only what the vault returns, never the new stake); the buy spends at most the
+  bet's `stake`, the sell at most what the buy `bought` (a donation is never traded, it goes back at close).
+- **M2**: a move > ~10.5 % makes the vault refuse the sell (anchor drift): the bet was stuck holding. Fix: past `MAX_HOLD` (24 h after
+  the buy) the keeper may close it; the stock goes back to the body (said on the page).
+- **M3**: at the 20 % loss stop the sell RETURNS 0 and the keeper skipped it forever. Fix: the desk's close calls the vault's
+  permissionless checkStop itself; the keeper closes when a sell simulates to 0.
+- **L1**: an armed bet that could not be bought waited forever. Fix: the keeper closes it (stake back) when the buy simulation fails.
+- Kept (info): either co-owner may close a holding bet early (the stock stays in the body, split by shares).
+Mutants 6/6 killed by the intended test (a 6th test was added for the stake cap: a USDC gift between open and buy). forge 87/87,
+app solo test 64/64, deploy kit fork replay 13/13 (factory 8.60 M gas).
+
 ## 7. Open technical point (to settle while building)
 - Growing an R7 vault costs ~4.36 M gas (measured, Spore.sol CREATE_GAS note): lazy per-stock vaults keep that cost to the stocks
   really used. If the body does not fit EIP-170 with this, a linked "solo module" owns the vaults (still owned by the lineage).

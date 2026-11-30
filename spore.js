@@ -27,7 +27,7 @@ const SIGS = Object.freeze({
   setSolo: 'setSolo(uint64,uint64)', soloFund: 'soloFund(uint256,uint256)', soloDesk: 'soloDesk()', perBet: 'perBet()', perDay: 'perDay()',
   day: 'day()', today: 'today()', MIN_BET: 'MIN_BET()', vaultOf: 'vaultOf(address)', close: 'close(address)',
   /* review 15: the DESK trades (as the vaults' owner): buy once per open, sell all; armed / holding are its on-chain bet states */
-  deskBuy: 'buy(address,uint256)', deskSell: 'sell(address,uint256)', armed: 'armed(address)', holding: 'holding(address)',
+  deskBuy: 'buy(address,uint256)', deskSell: 'sell(address,uint256)', armed: 'armed(address)', holding: 'holding(address)', boughtAt: 'boughtAt(address)',
   deskVaults: 'vaults(uint256)', observe: 'observe(uint32[])', deskOf: 'deskOf(address)',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
@@ -61,7 +61,7 @@ export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
   'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
   'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount'].map((k) => [k, () => SP_SEL[k]])),
-  vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
+  vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), boughtAt: (v) => SP_SEL.boughtAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
   stakeOf: (id, w) => SP_SEL.stakeOf + u(id) + a(w), minOutFloor: (amt) => SP_SEL.minOutFloor + u(amt),
   vaults: (i) => SP_SEL.vaults + u(i), owners: (i) => SP_SEL.owners + u(i), weightsBps: (i) => SP_SEL.weightsBps + u(i), spores: (i) => SP_SEL.spores + u(i),
@@ -321,6 +321,7 @@ export function voice(temperament, kind, detail = '') {
 /* A lone Spore bets UP on a stock: the SoloDesk opens a bet (bet-pot USDC into its R7 vault on that stock), the keeper buys, sells back once
  *   the vault allows it (1 h: cooldown = reverseDelay = 3600), then closes (everything back to the body). Deterministic and replayable. */
 export const SOLO_MIN_BET = 1300000n;          /* SporeSoloDesk.MIN_BET: a 1 USDC buy sells back under the vault's 1 USDC minimum trade */
+export const SOLO_MAX_HOLD = 86400;            /* SporeSoloDesk.MAX_HOLD: past it the keeper may close a bet it could not sell */
 export const SOLO_TRADE_MIN = 1000000n;        /* AgentVault R7 Limits.MIN_TRADE_USDC */
 export const SOLO_WINDOWS = Object.freeze([21600, 1800, 0]);   /* observe(): 6 h ago, 30 min ago, now */
 export const SOLO_MIN_MOVE_TICKS = 10;         /* ~0.10 %: a smaller 30 min vs 6 h gap is no trend: no bet (more than the 0.03-0.13 % round trip) */
@@ -345,6 +346,8 @@ export function decideSoloStep(v, nowS) {
   const ready = (x) => now >= BigInt(x || 0n);
   if (v.holding) {
     if (v.status === 3) return { kind: 'close', why: 'its loss stop stopped the vault: the stock goes back to the body' };
+    /* review 16 M2: the desk lets the keeper end a bet it could not sell 24 h after the buy (SporeSoloDesk.MAX_HOLD) */
+    if (BigInt(v.boughtAt || 0n) > 0n && now >= BigInt(v.boughtAt) + BigInt(SOLO_MAX_HOLD)) return { kind: 'close', why: 'held 24 h without a sale: the stock goes back to the body' };
     if (v.status === 1 && ready(v.nextReverseAt) && ready(v.nextTradeAt)) return { kind: 'sell', why: 'the hour is over: sell it all back' };
     return { kind: 'none', why: 'holding until the hour is over' };
   }

@@ -3,7 +3,7 @@
  *   of a local Base fork (FORK_RPC, default http://127.0.0.1:8614; skipped and SAID if unreachable).
  * NE PROUVE PAS: a keeper round against a deployed v1.5 (the contracts are proven by forge-spore test/Solo.fork.t.sol). */
 import { readFileSync } from 'node:fs';
-import { spData, SP_SEL, soloTrend, decideSoloStep, decideSoloOpen, SOLO_MIN_BET, SOLO_WINDOWS, genome } from './spore.js';
+import { spData, SP_SEL, soloTrend, decideSoloStep, decideSoloOpen, SOLO_MIN_BET, SOLO_MAX_HOLD, SOLO_WINDOWS, genome } from './spore.js';
 import { verifierEnvoiSpore } from './spore-keeper.js';
 import { selecteur } from './keccak.js';
 
@@ -31,6 +31,10 @@ t('stopped while holding -> close', decideSoloStep(V({ status: 3, holding: true,
 t('armed but not running -> close (money back)', decideSoloStep(V({ status: 2, armed: true, usdcBalance: 1300000n }), 200).kind === 'close');
 t('empty -> none', decideSoloStep(V({}), 0).kind === 'none');
 t('armed dust -> close', decideSoloStep(V({ armed: true, usdcBalance: 999999n }), 200).kind === 'close');
+/* review 16 M2: a holding bet the vault will not sell (e.g. a >10 % move) is closed 24 h after its buy, never before */
+const H = (now) => decideSoloStep(V({ holding: true, stockBalance: 5n, boughtAt: 1000n, nextReverseAt: 99999999n, nextTradeAt: 99999999n }), now).kind;
+t('holding 24 h - 1 s, unsellable -> none', H(1000 + 86400 - 1) === 'none');
+t('holding 24 h, unsellable -> close', H(1000 + 86400) === 'close');
 
 /* 3. decideSoloOpen: a follower (weather >= 0.5) buys the strongest riser, a contrarian the strongest dip */
 /* genes are read from the HIGH bits (gene i = bits 240-16i): weather is gene 9 -> bits 96..111 */
@@ -82,7 +86,8 @@ const OUT = 'D:/tmp/forge-spore/out/Spore.sol/';
 t('setSolo selector = ABI', abiSel(OUT + 'SporeBody.json', 'setSolo') === SP_SEL.setSolo);
 t('soloFund selector = ABI', abiSel(OUT + 'SporeBody.json', 'soloFund') === SP_SEL.soloFund);
 t('soloDesk selector = ABI', abiSel(OUT + 'SporeBody.json', 'soloDesk') === SP_SEL.soloDesk);
-for (const k of ['perBet', 'perDay', 'day', 'today', 'MIN_BET', 'vaultOf', 'armed', 'holding', 'close']) t(k + ' selector = desk ABI', abiSel(OUT + 'SporeSoloDesk.json', k) === SP_SEL[k]);
+t('MAX_HOLD in the JS = the contract constant source', /MAX_HOLD = 1 days/.test(readFileSync('D:/tmp/forge-spore/contracts/Spore.sol', 'utf8')) && SOLO_MAX_HOLD === 86400);
+for (const k of ['perBet', 'perDay', 'day', 'today', 'MIN_BET', 'vaultOf', 'armed', 'holding', 'boughtAt', 'close']) t(k + ' selector = desk ABI', abiSel(OUT + 'SporeSoloDesk.json', k) === SP_SEL[k]);
 t('desk vaults(i) selector = desk ABI', abiSel(OUT + 'SporeSoloDesk.json', 'vaults') === SP_SEL.deskVaults);
 t('desk buy selector = ABI', abiSel(OUT + 'SporeSoloDesk.json', 'buy') === SP_SEL.deskBuy);
 t('desk sell selector = ABI', abiSel(OUT + 'SporeSoloDesk.json', 'sell') === SP_SEL.deskSell);

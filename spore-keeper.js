@@ -193,8 +193,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const v = adr(await call(desk, spRead.deskVaults(i)));
       const s = decodeState(await call(v, '0x' + SP_SEL.state.replace(/^0x/, '')));
       const stock = adr(await call(v, spRead.STOCK()));
-      const [ar, ho] = await Promise.all([call(desk, spRead.armed(v)), call(desk, spRead.holding(v))]);
-      vaults.push({ address: v, stock, ...s, armed: w(ar) === 1n, holding: w(ho) === 1n });
+      const [ar, ho, ba] = await Promise.all([call(desk, spRead.armed(v)), call(desk, spRead.holding(v)), call(desk, spRead.boughtAt(v))]);
+      vaults.push({ address: v, stock, ...s, armed: w(ar) === 1n, holding: w(ho) === 1n, boughtAt: w(ba) ?? 0n });
     }
     soloSets.desks.add(low(desk));
     const busy = vaults.some((v) => BigInt(v.usdcBalance || 0n) > 0n || BigInt(v.stockBalance || 0n) > 0n);
@@ -367,7 +367,15 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
               const buy = d.kind === 'buy';
               const sim = buy ? spData.soloBuy(v.stock, 0) : spData.soloSell(v.stock, 0);
               let q = null; try { q = w(await rpc('eth_call', [{ from: moi, to: e.solo.desk, data: sim }, 'latest'])); } catch (_) { q = null; }
-              if (q === null || q === 0n) continue;
+              /* review 16: a buy that cannot go through (stale or thin pool, ...) gives the stake back (L1); a sell that returns 0 means the
+               *   vault's loss stop is met: close records it (the desk calls checkStop) and brings the stock back (M3). A sell that reverts
+               *   (before the hour, a >10 % move the vault refuses) waits; past 24 h the brain closes it (M2). */
+              if ((buy && (q === null || q === 0n)) || (!buy && q === 0n)) {
+                r = await envoyerUn({ to: e.solo.desk, data: spData.soloClose(v.stock), quoi: 'solo close ' + e.address + ' (' + (buy ? 'the buy cannot go through: stake back' : 'its loss stop is met') + ')', base, corps: e.address, prevu: { kind: 'soloClose', desk: e.solo.desk, stock: v.stock } });
+                if (r) return r;
+                continue;
+              }
+              if (q === null) continue;
               const minOut = (q * 995n) / 1000n;
               const kind = buy ? 'soloBuy' : 'soloSell';
               r = await envoyerUn({ to: e.solo.desk, data: buy ? spData.soloBuy(v.stock, minOut) : spData.soloSell(v.stock, minOut), quoi: 'solo ' + d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address,

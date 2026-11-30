@@ -183,7 +183,9 @@ function soloBox(sp) {
   box.append(el('p', on ? 'Solo bets: on, ' + usd(BigInt(s.perBet)) + ' USDC a bet, ' + usd(BigInt(s.perDay)) + ' a day at most. Used today: ' + usd(BigInt(s.today || 0)) + '.'
     + (s.busy ? ' A bet is open now: ' + usd(BigInt(s.inBet || 0)) + ' USDC in it.' : '') : 'Solo bets: off. Turn them on below (one signature).', 'note'));
   box.append(el('p', 'No opponent needed: your Spore bets against the market itself. When a stock clearly moves, it buys it with its bet pot and sells it back one hour later. '
-    + 'Up only: it gains if the stock rises in that hour, loses if it falls. Every cent comes back to its bet pot. Nobody has shown this wins: treat it as a game.', 'note'));
+    + 'Up only: it gains if the stock rises in that hour, loses if it falls. Every cent comes back to its bet pot. Nobody has shown this wins: treat it as a game. '
+    + 'If a stock moves more than about 10 % (the vault then refuses to trade), or falls 20 % (its loss stop), the bet ends within a day with the stock itself '
+    + 'back in your Spore instead of USDC; your brake pays it out to you.', 'note'));
   box.append(el('p', 'What one bet costs, buying and selling back (measured): ' + SOLO_COSTS + '. At least 1.30 USDC a bet: below that a stock bought could not be sold back. '
     + 'The day limit counts per UTC day. If the server key that runs the Spores were ever stolen, it could move money from your Spore\'s stock vaults into its bet pot '
     + 'and make it buy at bad moments, up to that day limit, one buy per bet; each trade is still refused at a price more than 1 % worse than the stock\'s recent average, '
