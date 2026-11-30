@@ -209,6 +209,40 @@ export function decideBody(body, nowBlock, nowS = null) {
   return { kind: 'none', why: 'balanced' };
 }
 
+/* ------------------------------------------------------------------ v1.6 DRAFT (SPEC-spore-family-x402-20261201 §1): family help */
+/* Pure and replayable. Nothing calls it on chain until Spore v1.6 (familyGive) is reviewed, fork-tested and deployed by Phil / Grok.
+ *   A HEALTHY Spore (worth >= its breedHealthBps of what was put in, awake) gives spare cash to the WEAKEST member of its own family
+ *   (its children, the parent bodies that own it) that is asleep or under its own sleepAtBps. At most: the owners' budget left today,
+ *   10 % of the giver's value, its spare cash (minus what it keeps for a prediction or a child), and what lifts the receiver to its
+ *   wakeAtBps. Under POT_DUST: nothing. */
+export const FAMILY_GIFT_MAX_BPS = 1000n;
+export function decideFamily(me, family, { budgetLeft = 0n, nowS = null } = {}) {
+  if (!me || me.asleep || BigInt(budgetLeft) <= 0n) return { kind: 'none', why: me && me.asleep ? 'asleep' : 'no family budget' };
+  const v = bodyValue(me), p = BigInt(me.principal || 0n);
+  if (v === null || p === 0n) return { kind: 'none', why: 'not priced' };
+  const gMe = genome(me.dna, Number(v) / Number(p));
+  if (v * 10000n < p * BigInt(gMe.breedHealthBps)) return { kind: 'none', why: 'not healthy enough to help (under ' + gMe.breedHealthBps / 100 + ' %)' };
+  const kin = new Set([...(me.children || []), ...(me.owners || [])].map(low));
+  let weakest = null;
+  for (const o of family || []) {
+    if (!o || !kin.has(low(o.address)) || low(o.address) === low(me.address)) continue;
+    const ov = bodyValue(o), op = BigInt(o.principal || 0n);
+    if (ov === null || op === 0n) continue;
+    const go = genome(o.dna, Number(ov) / Number(op));
+    const weak = o.asleep || ov * 10000n < op * BigInt(go.sleepAtBps);
+    if (!weak) continue;
+    const need = (op * BigInt(go.wakeAtBps)) / 10000n - ov;
+    const ratio = Number(ov) / Number(op);
+    if (need > 0n && (!weakest || ratio < weakest.ratio)) weakest = { o, need, ratio };
+  }
+  if (!weakest) return { kind: 'none', why: 'no weak member in its family' };
+  const spare = BigInt(me.cash || 0n) - (Number(me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) - predictReserve(me, nowS);
+  const caps = [BigInt(budgetLeft), (v * FAMILY_GIFT_MAX_BPS) / 10000n, spare, weakest.need];
+  const amount = caps.reduce((a, b) => (b < a ? b : a));
+  if (amount < POT_DUST) return { kind: 'none', why: 'too little to give' };
+  return { kind: 'give', to: weakest.o.address, amount, why: 'helping ' + weakest.o.address + ' (worth ' + Math.round(weakest.ratio * 100) + ' % of what was put in)' };
+}
+
 /* ------------------------------------------------------------------ v1.3: the block opens its own price predictions */
 export const PREDICT_WINDOW_S = 30 * 86400; /* Spore.sol PREDICT_WINDOW */
 const ZERO_ADR = /^0x0{40}$/;
