@@ -76,5 +76,24 @@ const r2 = await k.tour();
 t('round 2: the receipt is read (status 1), nothing sent twice in flight', k.etat().compteurs.inclus === 1 && sent.length <= 2, JSON.stringify(k.etat().compteurs));
 t('the keeper reports what it read for the page (no key, strings only)', k.corps().length === 1 && k.corps()[0].address === B && !JSON.stringify(k.corps()).includes(cle.slice(2)));
 
+/* (D) 2026-11-30 (first live Spore): a reveal sent -> short rounds follow at once, not the 120 s round (blockhash reaches ~51 s on Base) */
+{
+  const avant = sent.length;
+  const k2 = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc, bornes: { intervalleMs: 3600000, reveleMs: 20 } });
+  k2.demarrer();
+  const r = await k2.tour();
+  await new Promise((ok) => setTimeout(ok, 400));
+  const c = k2.etat().compteurs;
+  k2.arreter();
+  t('after a reveal, short rounds run without waiting the long round: the receipt is read and the follow-up reveal is sent', r.fait === true && c.tours >= 3 && c.inclus >= 1 && sent.length - avant >= 2, JSON.stringify(c));
+  await new Promise((ok) => setTimeout(ok, 100));
+  const t1 = k2.etat().compteurs.tours;
+  await new Promise((ok) => setTimeout(ok, 200));
+  t('stopped: no short round runs after arreter()', k2.etat().compteurs.tours === t1);
+  const k3 = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc, bornes: { intervalleMs: 3600000, reveleMs: 20 } });
+  await k3.tour(); await new Promise((ok) => setTimeout(ok, 150));
+  t('not started (tests, scripts): a reveal arms no timer', k3.etat().compteurs.tours === 1);
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

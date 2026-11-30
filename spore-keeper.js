@@ -105,6 +105,17 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [], quarantaine: new Map(),
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0 } };
   let minuteur = null, enCours = false;
+  /* 2026-11-30 (first live Spore): blockhash() only reaches 256 blocks back = ~51 s on Base at 0.2 s a block, and the keeper's round is
+   *   120 s: every reveal landed after the window and re-committed (twice, the cap), so the DNA came from the cap's fallback, never from
+   *   the committed block. After a reveal is sent, the keeper takes short rounds (every vite.ms, at most vite.n) so the follow-up reveal
+   *   lands a few blocks after the new commit block. */
+  const vite = { ms: Number(bIn && bIn.reveleMs) || 4000, n: 10, reste: 0, armee: false };
+  function relancer() {
+    if (!minuteur || vite.armee || vite.reste <= 0) return;
+    vite.armee = true;
+    const t = setTimeout(() => { vite.armee = false; vite.reste -= 1; tour().catch(() => {}).finally(relancer); }, vite.ms);
+    if (t.unref) t.unref();
+  }
   /* solo: body|pair -> chain time until which that pair is not opened again (its buy could not go through); the last trends read */
   const soloPause = new Map(); let tendDernieres = null;
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
@@ -163,6 +174,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       st.jour.envois += 1; st.jour.wei += gas * maxFee;
       st.enVol = { hash: signe.hash, quoi, a: maintenant(), corps, kind: prevu.kind };
       st.compteurs.envois += 1;
+      if (prevu.kind === 'reveal') { vite.reste = vite.n; relancer(); }
       return { fait: true, hash: signe.hash, quoi };
     });
   }
@@ -294,6 +306,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
       try { await decouvrir(head); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('Hatched / Bred not read: ' + msg(e).slice(0, 80)); }
       if (!spores.size) { st.attente = 'no Spore hatched yet'; return { fait: false, pourquoi: st.attente }; }
+      if (st.attente === 'no Spore hatched yet') st.attente = null;   /* 2026-11-30: it stayed on the page after the first hatch */
       /* round-robin: at most corpsParTour bodies read per round */
       const liste = [...spores], lot = [];
       for (let k = 0; k < Math.min(corpsParTour, liste.length); k++) lot.push(liste[(st.rr + k) % liste.length]);
