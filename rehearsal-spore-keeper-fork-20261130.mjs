@@ -87,6 +87,29 @@ await rounds(4, 'solo open/buy');
 const desk = '0x' + (await rpc('eth_call', [{ to: BODY, data: SP_SEL.soloDesk }, 'latest'])).slice(26);
 console.log('desk', desk, 'today', Number(word(await rpc('eth_call', [{ to: desk, data: SP_SEL.today }, 'latest']))) / 1e6, 'USDC bet today');
 
+/* 5b. BRAKE=1: the owner pulls the brake while the solo bet HOLDS stock; everything must reach the owner, then the keeper stays quiet */
+if (process.env.BRAKE === '1') {
+  const vaults = [];
+  for (let i = 0; i < 11; i++) { try { const v = await rpc('eth_call', [{ to: desk, data: SP_SEL.deskVaults + i.toString(16).padStart(64, '0') }, 'latest']); vaults.push('0x' + v.slice(26)); } catch (_) { break; } }
+  const holdingV = []; for (const v of vaults) { const h = word(await rpc('eth_call', [{ to: desk, data: SP_SEL.holding + pad(v) }, 'latest'])); if (h === 1n) holdingV.push(v); }
+  console.log('BRAKE: desk vaults', vaults.length, 'holding', holdingV.length);
+  const u0 = word(await rpc('eth_call', [{ to: USDC, data: SP_SEL.balanceOf + pad(OWNER) }, 'latest']));
+  await asOwner(BODY, spData.withdrawAll(), 'withdrawAll (the brake)');
+  const u1 = word(await rpc('eth_call', [{ to: USDC, data: SP_SEL.balanceOf + pad(OWNER) }, 'latest']));
+  console.log('  owner got back USDC', Number(u1 - u0) / 1e6);
+  const r7 = '0x' + (await rpc('eth_call', [{ to: BODY, data: SP_SEL.R7 }, 'latest'])).slice(26);
+  for (let i = 0; i < 11; i++) {
+    const p = await rpc('eth_call', [{ to: r7, data: SP_SEL.pairAt + i.toString(16).padStart(64, '0') }, 'latest']); const st = '0x' + p.slice(26, 66);
+    const bo = word(await rpc('eth_call', [{ to: st, data: SP_SEL.balanceOf + pad(OWNER) }, 'latest'])), bb = word(await rpc('eth_call', [{ to: st, data: SP_SEL.balanceOf + pad(BODY) }, 'latest'])), bd = word(await rpc('eth_call', [{ to: st, data: SP_SEL.balanceOf + pad(desk) }, 'latest']));
+    if (bo || bb || bd) console.log('  stock pair', i, 'owner', String(bo), 'body', String(bb), 'desk', String(bd));
+  }
+  let resteU = 0n; for (const a of [BODY, desk, ...vaults]) resteU += word(await rpc('eth_call', [{ to: USDC, data: SP_SEL.balanceOf + pad(a) }, 'latest'])) || 0n;
+  console.log('  USDC left in body + desk + solo vaults', Number(resteU) / 1e6, '| perDay now', String(word(await rpc('eth_call', [{ to: desk, data: SP_SEL.perDay }, 'latest']))));
+  await warp(3605);
+  await rounds(4, 'after brake');
+  console.log('keeper final', JSON.stringify(k.etat().compteurs), 'errors', JSON.stringify(k.etat().erreurs.map((x) => x.t.slice(0, 120))));
+  process.exit(0);
+}
 /* 6. one hour later: the keeper sells and closes */
 await warp(3605);
 await rounds(4, 'after 1 h');
