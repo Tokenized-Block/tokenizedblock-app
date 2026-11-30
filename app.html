@@ -838,6 +838,12 @@ body:has(#mapResultats:not([hidden])) #v-map .bMasquer{visibility:hidden} /* gam
 .bcDexHead b{display:block;font-size:15px;font-weight:800;color:var(--texte);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bcDexHead b.up{color:#4ade80}.bcDexHead b.down{color:#f87171}
 .bcDexChart{position:relative;margin-top:8px;height:150px;border-radius:12px;background:rgb(var(--fondRgb) / .55);overflow:hidden}
+.bcDexCurseur{position:absolute;inset:0;pointer-events:none}
+.bcDexCurseur[hidden]{display:none}
+.bcDexCv{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--doux)}
+.bcDexCh{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--doux)}
+.bcDexCp{position:absolute;right:2px;transform:translateY(-50%);padding:1px 5px;border-radius:5px;background:var(--accent,#38bdf8);color:#04131c;font-size:10.5px;font-weight:700;white-space:nowrap}
+.bcDexCi{position:absolute;top:4px;padding:2px 6px;border-radius:6px;background:rgb(var(--fondRgb) / .88);color:var(--texte,#e2e8f0);font-size:10.5px;white-space:nowrap}
 .bcDexChart canvas{display:block;width:100%;height:100%}
 .bcDexVide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 18px;margin:0;font-size:12.5px;line-height:1.45;color:var(--doux)}
 .bcDexVide[hidden]{display:none}
@@ -2938,7 +2944,7 @@ details[open] > summary::before{transform:rotate(90deg)}
             <div><span>24 h</span><b id="bcDexVar">—</b></div>
             <div><span>Liquidity</span><b id="bcDexLiq">—</b></div>
           </div>
-          <div class="bcDexChart"><canvas id="bcDexToile" width="640" height="300" aria-label="Price chart of the block shown"></canvas><p class="bcDexVide" id="bcDexVide">Reading the chart…</p></div>
+          <div class="bcDexChart"><canvas id="bcDexToile" width="640" height="300" aria-label="Price chart of the block shown"></canvas><div class="bcDexCurseur" id="bcDexCurseur" hidden aria-hidden="true"><i class="bcDexCv"></i><i class="bcDexCh"></i><b class="bcDexCp"></b><span class="bcDexCi"></span></div><p class="bcDexVide" id="bcDexVide">Reading the chart…</p></div>
           <div class="bcDexPied"><div class="bcDexTf" id="bcDexTf" role="group" aria-label="Chart timeframe"><button type="button" data-tf="15m">15m</button><button type="button" data-tf="1h">1h</button><button type="button" data-tf="4h">4h</button><button type="button" data-tf="1d">1d</button></div><p class="bcDexSrc" id="bcDexSrc"></p></div>
         </section>
         <form onsubmit="return false" class="bcTicket" id="bcTicket" autocomplete="off">
@@ -4065,7 +4071,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261130-game728" hidden>Build <code>20261130-game728</code> · Games: the Agent predictions tile shows a blue cube; the deployer page says the four Spore contracts are live. Before: Spore: the Spore factory with solo bets is live; new Spores can bet alone against the market (a stock that clearly moves, sold back one hour later). Before: Spore: ready for solo bets against the market (a Spore bets alone: it buys a stock that clearly moves and sells it back one hour later), shown once the next Spore factory is live; the deployer page prepares that factory. Before: Spore: bets are recommended on (preselected); while they are on, the Spore's cash is its bet pot (never fed to its stock vaults) and the owner fills it from its card. Before: Spore: the page is rewritten to read like a product (same facts, risks said plainly), amounts with thousands separators. Before: Spore: the cube is redrawn and animated (no ball on its head); the number of stocks offered is read from the contract; ready for the next Spore factory (any deposit, bets, the Spore next to the same basket only held), which is not live yet. Before: Spore: a Spore not hatched yet is a mystery block with a big glowing "?" on its body (its stocks are not known yet). Before: Create a prediction: the refusal reason is read from the public Base node when the wallet gives none. Before: Create a prediction: the game is asked first (read-only), so an end it would refuse (a resting price feed on a weekend) or one already open is said in words, never offered to sign. Before: Sandbox deployer: the created address is read even when a wallet leaves it out of the receipt. Before: Prediction: a "Create a prediction" card (5 USD of TBLOCK, the end picked from the game's calendar) shows once the server names a prediction sandbox. Before: The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
+      <p class="note" data-build="20261130-game729" hidden>Build <code>20261130-game729</code> · Market chart: read through this server (the browser was refused by the chart source when busy, the chart said it could not be read), and a crosshair shows the price under the pointer and the candle under it. Before: Games: the Agent predictions tile shows a blue cube; the deployer page says the four Spore contracts are live. Before: Spore: the Spore factory with solo bets is live; new Spores can bet alone against the market (a stock that clearly moves, sold back one hour later). Before: Spore: ready for solo bets against the market (a Spore bets alone: it buys a stock that clearly moves and sells it back one hour later), shown once the next Spore factory is live; the deployer page prepares that factory. Before: Spore: bets are recommended on (preselected); while they are on, the Spore's cash is its bet pot (never fed to its stock vaults) and the owner fills it from its card. Before: Spore: the page is rewritten to read like a product (same facts, risks said plainly), amounts with thousands separators. Before: Spore: the cube is redrawn and animated (no ball on its head); the number of stocks offered is read from the contract; ready for the next Spore factory (any deposit, bets, the Spore next to the same basket only held), which is not live yet. Before: Spore: a Spore not hatched yet is a mystery block with a big glowing "?" on its body (its stocks are not known yet). Before: Create a prediction: the refusal reason is read from the public Base node when the wallet gives none. Before: Create a prediction: the game is asked first (read-only), so an end it would refuse (a resting price feed on a weekend) or one already open is said in words, never offered to sign. Before: Sandbox deployer: the created address is read even when a wallet leaves it out of the receipt. Before: Prediction: a "Create a prediction" card (5 USD of TBLOCK, the end picked from the game's calendar) shows once the server names a prediction sandbox. Before: The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -32882,26 +32888,14 @@ async function bcDexGraph(k) {
   if (g && (g.enCours || Date.now() - g.t < 300000)) { bcDexDessiner(k); return; }
   const e = { t: Date.now(), enCours: true, bougies: null, pas: BC_DEX_TF[tf][2], pasS: BC_DEX_TF[tf][1], erreur: false };
   bcDex.graph.set(ck, e); bcDexDessiner(k);
-  const base = 'https://api.geckoterminal.com/api/v2/networks/base/', opt = { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000) };
+  /* 2026-11-30: read through this server (/api/dex-graph, one cache for every visitor): GeckoTerminal's per-IP 429 carries no CORS
+   *   header, so a direct browser read failed as "blocked by CORS" (measured in the app 30/11) */
   try {
-    let pool = bcDex.pool.get(k);
-    if (pool === undefined) {
-      const rp = await fetch(base + 'tokens/' + k + '/pools?page=1', opt);
-      if (rp.status === 404) pool = null;
-      else {
-        if (!rp.ok) throw new Error('pools ' + rp.status);
-        const jp = await rp.json(), d0 = jp && Array.isArray(jp.data) ? jp.data[0] : null;
-        pool = d0 && d0.attributes && /^0x[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$/.test(String(d0.attributes.address)) ? String(d0.attributes.address) : null;
-      }
-      bcDex.pool.set(k, pool);
-    }
-    if (!pool) e.bougies = [];
-    else {
-      const r = await fetch(base + 'pools/' + pool + '/ohlcv/' + BC_DEX_TF[tf][0] + '&currency=usd&token=' + k, { headers: opt.headers, signal: AbortSignal.timeout(9000) });
-      if (!r.ok) throw new Error('ohlcv ' + r.status);
-      const j = await r.json(), l = (j && j.data && j.data.attributes && j.data.attributes.ohlcv_list) || [];
-      e.bougies = l.map((x) => (Array.isArray(x) ? x.slice(0, 5).map(Number) : [])).filter((x) => x.length === 5 && x.every((y) => Number.isFinite(y)) && x[2] > 0 && x[3] > 0).sort((x, y) => x[0] - y[0]);
-    }
+    const r = await fetch('/api/dex-graph?token=' + encodeURIComponent(k) + '&tf=' + encodeURIComponent(tf), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok || !Array.isArray(j.candles)) throw new Error('dex-graph ' + r.status);
+    e.bougies = j.candles.filter((x) => Array.isArray(x) && x.length === 5 && x.every((y) => Number.isFinite(y)) && x[2] > 0 && x[3] > 0);
+    e.vieux = !!j.stale;
   } catch (_) { e.erreur = true; e.t = Date.now() - 240000; /* retried after a minute */ }
   e.enCours = false; if (!e.erreur) e.t = Date.now();
   if (bcDex.a === k && bcDex.tf === tf) bcDexDessiner(k);
@@ -32934,7 +32928,8 @@ function bcDexDessiner(k) {
   x.font = (10 * dpr) + 'px system-ui, sans-serif';
   const padH = 10 * dpr, padD = Math.max(54 * dpr, Math.max(x.measureText(bcDexUsd(lo)).width, x.measureText(bcDexUsd(hi)).width) + 10 * dpr), hh = H - 2 * padH, ww = W - padD - 6 * dpr; /* the price labels always fit */
   const y = (val) => padH + (hi - val) / (hi - lo) * hh, cw = ww / montre, xp = (t) => 6 * dpr + (slot(t) - gauche) * cw + cw / 2;
-  bcDex.geo = { N, montre, fin, cwCss: cw / dpr, wwCss: ww / dpr };
+  bcDex.geo = { N, montre, fin, cwCss: cw / dpr, wwCss: ww / dpr, t0, pasS, gauche, lo, hi, padHCss: padH / dpr, hhCss: hh / dpr, traceCss: (W - padD) / dpr,
+    parSlot: new Map(vis.map((q) => [slot(q[0]), q])) };
   x.strokeStyle = ligne; x.lineWidth = 1; x.fillStyle = doux; x.textAlign = 'left'; x.textBaseline = 'middle';
   for (let i = 0; i <= 2; i += 1) { const val = hi - (hi - lo) * i / 2, yy = Math.round(y(val)) + 0.5; x.beginPath(); x.moveTo(0, yy); x.lineTo(W - padD, yy); x.stroke(); x.fillText(bcDexUsd(val), W - padD + 4 * dpr, Math.min(H - 6 * dpr, Math.max(6 * dpr, yy))); }
   x.save(); x.beginPath(); x.rect(0, 0, W - padD, H); x.clip();
@@ -32948,7 +32943,25 @@ function bcDexDessiner(k) {
   const der = b[b.length - 1][4], yd = Math.round(y(Math.min(hi, Math.max(lo, der)))) + 0.5;
   x.setLineDash([4 * dpr, 4 * dpr]); x.strokeStyle = doux; x.beginPath(); x.moveTo(0, yd); x.lineTo(W - padD, yd); x.stroke(); x.setLineDash([]);
   const heures = Math.max(1, Math.round(montre * pasS / 3600));
-  src.textContent = e.pas + ' candles · ' + (heures >= 48 ? Math.round(heures / 24) + ' days' : heures + ' h') + ' shown' + (vis.length ? '' : ' (no trades in this window)') + ' · GeckoTerminal';
+  src.textContent = e.pas + ' candles · ' + (heures >= 48 ? Math.round(heures / 24) + ' days' : heures + ' h') + ' shown' + (vis.length ? '' : ' (no trades in this window)') + ' · GeckoTerminal' + (e.vieux ? ' · last reading, refreshing' : '');
+  bcDexCurseur(null);
+}
+/* 2026-11-30 (Phil: "no cursor to read the price live"): a crosshair over the chart — the price under the pointer on the right edge, the
+ *   candle under it (time, open / high / low / close). Mouse: on hover. Touch: where the finger rests (a drag still pans). */
+function bcDexCurseur(pt) {
+  const box = $('#bcDexCurseur'); if (!box) return;
+  const g = bcDex.geo;
+  if (!pt || !g || pt.x < 0 || pt.x > g.traceCss || pt.y < g.padHCss || pt.y > g.padHCss + g.hhCss) { box.hidden = true; return; }
+  const s = g.gauche + Math.floor((pt.x - 6) / g.cwCss), q = g.parSlot.get(s), prix = g.hi - (pt.y - g.padHCss) / g.hhCss * (g.hi - g.lo);
+  const [vl, hl, pl, il] = box.children;
+  vl.style.left = (6 + (s - g.gauche + 0.5) * g.cwCss) + 'px';
+  hl.style.top = pt.y + 'px';
+  pl.style.top = pt.y + 'px'; pl.textContent = bcDexUsd(prix);
+  const t = new Date((g.t0 + s * g.pasS) * 1000);   /* slot s starts at t0 + s x the timeframe */
+  const quand = t.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  il.textContent = q ? quand + ' · O ' + bcDexUsd(q[1]) + ' H ' + bcDexUsd(q[2]) + ' L ' + bcDexUsd(q[3]) + ' C ' + bcDexUsd(q[4]) : quand + ' · no trade';
+  il.style.left = (pt.x > g.traceCss / 2 ? 6 : Math.round(g.traceCss / 2)) + 'px';
+  box.hidden = false;
 }
 function bcDexVue(n, fin) {
   const g = bcDex.geo; if (!g) return;
@@ -36986,6 +36999,15 @@ addEventListener('resize', () => { if (bcDex.a) { bcDex.dessine = ''; bcDexDessi
     else if (v.length === 1) geste = { mode: 'pan', x0: v[0].x, fin0: g.fin, bouge: false };
   };
   toile.addEventListener('pointerdown', (ev) => { try { toile.setPointerCapture(ev.pointerId); } catch (_) {} pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); depart(); });
+  /* the crosshair: hover (mouse), or where a finger rests (it hides as soon as the finger pans or pinches) */
+  const ici = (ev) => { const r = toile.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  toile.addEventListener('pointerleave', () => bcDexCurseur(null));
+  toile.addEventListener('pointerdown', (ev) => { if (ev.pointerType !== 'mouse') bcDexCurseur(ici(ev)); });
+  toile.addEventListener('pointermove', (ev) => {
+    if (!pts.size) { if (ev.pointerType === 'mouse') bcDexCurseur(ici(ev)); return; }
+    if (geste && (geste.bouge || geste.mode === 'pinch')) bcDexCurseur(null);
+    else if (ev.pointerType !== 'mouse') bcDexCurseur(ici(ev));
+  });
   toile.addEventListener('pointermove', (ev) => {
     if (!pts.has(ev.pointerId) || !geste || !bcDex.geo) return;
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });

@@ -405,6 +405,8 @@ import { LIFE_REVIVE_DEPLOIEMENT } from './life-revive-deploiement.js';
 import * as EP_V3 from './economie-v3.js';
 import { HEARTS_CONTEST_DEPLOIEMENT } from './hearts-contest-deploiement.js'; /* the contest V3 feeds: the close keeper's public triggers */
 import { creerResolverCouronne } from './crown-resolver.js';
+import { creerGrapheDex } from './dex-graph.js'; /* the mini dex chart: GeckoTerminal read here, cached for every visitor */
+const grapheDex = creerGrapheDex();
 import { POOL_MANAGER as LIFE_POOL_MANAGER } from './usage-onchain.js';
 /* tip 20260923-map-trending: rotate public Base RPCs — mainnet.base.org alone 413/rate-limits eth_getLogs (Map soleils die). */
 /* tip 20260923-map-trending: only mainnet.base.org still serves free eth_getLogs (≤1k blocs). Others 413/HTML/plan. */
@@ -8924,6 +8926,16 @@ function traiterRequete(req, res) {
   /* 2026-11-25: the 24/7 BetVault card's config (factory, the keeper address to name in create, the hard daily cap). Answers only while
    *   BETVAULT_FACTORY is set; otherwise the request falls through as before and the page keeps the card hidden. */
   /* 2026-11-29: the living Spores (only while SPORE_FACTORY is set): the factory, the keeper's state, each body as last read, the last voice */
+  /* 2026-11-30: the mini dex chart's candles (dex-graph.js): the browser no longer meets GeckoTerminal's per-IP 429 */
+  if (chemin === '/api/dex-graph') {
+    if (req.method !== 'GET') { res.writeHead(405, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
+    const q = new URL(req.url, 'http://x').searchParams;
+    grapheDex.lire(q.get('token'), q.get('tf')).catch(() => ({ ok: false, why: 'unreadable' })).then((r) => {
+      res.writeHead(r.ok ? 200 : r.why === 'bad request' ? 400 : 503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': r.ok && !r.stale ? 'public, max-age=60' : 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(JSON.stringify(r));
+    });
+    return;
+  }
   if (SPORE_FACTORY_ADR && chemin === '/api/spores') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     if (req.method !== 'GET') { res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
