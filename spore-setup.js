@@ -1,0 +1,74 @@
+/* Spore "Start it": everything a grown Spore needs to play, in ONE wallet signature (Phil 2026-11-30: "why doesn't the Spore choose
+ *   itself, everything pre-set so I only have to sign").
+ *   What the Spore already chooses by itself (its DNA + the keeper): which stock, YES or NO, when, solo or not. What only the owner can
+ *   set, because it is the owner's money: the caps (how much a bet, how much a day) and the bet pot. This module pre-sets the caps to the
+ *   recommended rows the page already offers (bets 0.10 / 0.50 a day, solo 1.30 / 3.90 a day) and the pot, and sends them as one batch
+ *   (wallet_sendCalls); a wallet without batches gets the same calls one by one. Nothing is sent before the chain accepts each setter.
+ *   NE PROUVE PAS: that a wallet shows the batch as one signature (EIP-5792 support varies); the topUp is not simulated before its approve
+ *   is mined (it needs the allowance) — the balance is read first instead. */
+import { spData, SP_SEL } from './spore.js';
+
+export const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+export const START_BETS = Object.freeze({ perBet: 100000n, perDay: 500000n });     /* = BET_STEPS[1] on the page */
+export const START_SOLO = Object.freeze({ perBet: 1300000n, perDay: 3900000n });   /* = SOLO_STEPS[1] on the page */
+export const START_POT = 5000000n;                                                  /* a day of both caps (0.50 + 3.90 = 4.40), rounded up */
+const ADR = /^0x[0-9a-f]{40}$/;
+
+/** the calls to sign, or why not yet; pure (tested) */
+export function planStart(sp, { potRaw = START_POT, soloAvailable = false } = {}) {
+  if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
+  const picks = Array.isArray(sp.picks) ? sp.picks.length : 0, grown = Number(sp.grown || 0);
+  if (!sp.revealed) return { ok: false, why: 'it is reading its DNA: nothing to do yet' };
+  if (grown < picks) return { ok: false, why: 'it is growing its stock vaults (' + grown + ' of ' + picks + '): nothing to do yet' };
+  const pot = BigInt(potRaw || 0n);
+  if (pot < 0n) return { ok: false, why: 'a negative pot' };
+  const calls = [], steps = [];
+  if (!sp.betAdmitted) { calls.push({ to: sp.address, data: spData.setBetting(START_BETS.perBet, START_BETS.perDay) }); steps.push('bets on (0.10 a bet, 0.50 a day at most)'); }
+  const soloIsOn = !!(sp.solo && BigInt(sp.solo.perDay || 0) > 0n);
+  if (soloAvailable && !soloIsOn) { calls.push({ to: sp.address, data: spData.setSolo(START_SOLO.perBet, START_SOLO.perDay) }); steps.push('solo bets on (1.30 a bet, 3.90 a day at most)'); }
+  if (pot > 0n) {
+    calls.push({ to: USDC, data: spData.approve(sp.address, pot) });
+    calls.push({ to: sp.address, data: spData.topUp(pot) });
+    steps.push((Number(pot) / 1e6).toFixed(2) + ' USDC in its bet pot');
+  }
+  if (!calls.length) return { ok: false, why: 'already playing: nothing to sign' };
+  return { ok: true, calls: calls.map((c) => ({ ...c, value: '0x0' })), steps, pot };
+}
+
+const unsupported = (e) => e && (e.code === 4200 || e.code === -32601 || e.code === -32602 || /not supported|does not exist|unsupported|version/i.test(String(e.message)));
+
+/** sends the plan: simulate the setters, read the balance, one batch (or one by one), wait for the chain to show the bets on */
+export async function startSpore({ eth, owner, sp, potRaw = START_POT, soloAvailable = false, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+  const p = planStart(sp, { potRaw, soloAvailable });
+  if (!p.ok) throw new Error(p.why);
+  const word = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
+  if (p.pot > 0n) {
+    const bal = word(await eth('eth_call', [{ to: USDC, data: SP_SEL.balanceOf + owner.replace(/^0x/, '').toLowerCase().padStart(64, '0') }, 'latest']));
+    if (bal === null) throw new Error('your USDC balance could not be read: nothing was sent');
+    if (bal < p.pot) throw new Error('Your wallet holds ' + (Number(bal) / 1e6).toFixed(2) + ' USDC on Base and this needs ' + (Number(p.pot) / 1e6).toFixed(2) + ': nothing was sent.');
+  }
+  for (const c of p.calls) if (c.to === sp.address && !c.data.startsWith(SP_SEL.topUp)) await eth('eth_call', [{ from: owner, to: c.to, data: c.data }, 'latest']); /* the chain refuses = never signed */
+  say('Start: ' + p.steps.join(', ') + '. Confirm in your wallet…');
+  let batched = false;
+  for (const params of [{ version: '2.0.0', chainId: '0x2105', from: owner, atomicRequired: true, calls: p.calls }, { version: '1.0', chainId: '0x2105', from: owner, calls: p.calls }]) {
+    if (batched) break;
+    try { await eth('wallet_sendCalls', [params]); batched = true; } catch (e) { if (!unsupported(e)) throw e; }
+  }
+  if (!batched) {
+    say('Your wallet signs one call at a time: ' + p.calls.length + ' confirmations.');
+    for (const c of p.calls) {
+      const h = await eth('eth_sendTransaction', [{ from: owner, ...c }]);
+      let r = null; for (let i = 0; i < 90 && !r; i++) { r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (!r) await sleep(2000); }
+      if (!r || r.status !== '0x1') throw new Error('a call ' + (r ? 'failed on chain' : 'has no receipt yet') + ': stopped there, check your wallet');
+    }
+    return { batched: false, steps: p.steps };
+  }
+  say('Sent in one signature: waiting for the chain…');
+  const wantBets = p.calls.some((c) => c.data.startsWith(SP_SEL.setBetting));
+  for (let i = 0; i < 60; i++) {
+    await sleep(2000);
+    const ok = wantBets ? word(await eth('eth_call', [{ to: sp.address, data: SP_SEL.betAdmitted }, 'latest']).catch(() => null)) === 1n : true;
+    if (ok) return { batched: true, steps: p.steps };
+  }
+  throw new Error('not seen on chain after 2 minutes: check your wallet before pressing again');
+}

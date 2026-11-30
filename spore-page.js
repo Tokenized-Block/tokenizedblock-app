@@ -6,6 +6,10 @@ import { SP_SEL, spData, TEMPERAMENTS } from './spore.js';
 import { AGENT_VAULT_FACTORY } from './agent-vault-deploiement.js';
 import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort: a fee address shows its name (guard: test-no-fee-address-shown) */
+/* 2026-11-30 (2nd pass): the look of a Spore (its face from its DNA, its DNA strip), its progress bar and the family tree */
+import { cubeSvg, paintCube, lookOf, helix, progressBar, familyTree, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
+import { planStart, startSpore } from './spore-setup.js';
+import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const $ = (s) => document.querySelector(s);
@@ -76,32 +80,26 @@ async function nameOf(i) {
 /* 2026-11-30 (Phil: the cubes did not match, eyes off the front face): ONE cube drawing for the whole page, the hero and every card.
  *   viewBox 0 0 100 100: front face 70 x 70 at (4,26), top and right side receding by 22; the two eyes are centred on the front face
  *   (its centre is x = 39: eyes at 39 -/+ 12, y = 50); the "?" sits under the eyes, inside the front face (CSS shows it on .egg only);
- *   .crack = the crack of light and .fl = the white-out, both shown while .hatching. Colours come from spore.html (.spore variables). */
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const sv = (tag, cls, attrs) => { const e = document.createElementNS(SVG_NS, tag); if (cls) e.setAttribute('class', cls); for (const k of Object.keys(attrs || {})) e.setAttribute(k, attrs[k]); return e; };
-export function cubeSvg() {
-  const s = sv('svg', 'cube', { viewBox: '0 0 100 100', focusable: 'false' });
-  const eye = (x) => { const g = sv('g', 'eye'); g.append(sv('circle', null, { cx: x, cy: 50, r: 5.5 }), sv('circle', null, { cx: x + 1.7, cy: 48.2, r: 1.7 })); return g; };
-  const q = sv('text', 'q', { x: 39, y: 88, 'text-anchor': 'middle' }); q.textContent = '?';
-  s.append(sv('polygon', 't', { points: '4,26 26,4 96,4 74,26' }), sv('polygon', 'r', { points: '74,26 96,4 96,74 74,96' }), sv('rect', 'f', { x: 4, y: 26, width: 70, height: 70 }),
-    eye(27), eye(51), q,
-    sv('polygon', 'crack', { points: '38.6,26 42.2,26 36.6,38.6 45.3,49.8 34.1,62.4 43.6,75 36.9,86.2 39,96 35.5,86.2 41.4,75 31.6,62.4 42.5,49.8 33.4,38.6' }),
-    sv('polygon', 'fl', { points: '4,26 26,4 96,4 96,74 74,96 4,96' }));
-  return s;
-}
-/** fills a .spore box: halo, ground shadow, the cube */
-const paintCube = (box) => { box.replaceChildren(el('span', null, 'g'), el('span', null, 'sh'), cubeSvg()); return box; };
-function face(sp) {
+ *   .crack = the crack of light and .fl = the white-out, both shown while .hatching. Colours come from spore.html (.spore variables).
+ *   2026-11-30 (2nd pass): the drawing lives in spore-look.js (cubeSvg(look)); a revealed Spore wears the face its DNA draws (lookOf()),
+ *   a child the looks of its parents; an egg (not revealed) keeps the plain face and its "?". */
+export { cubeSvg };
+/** every Spore read, by lower-case address: where a child's parents are found (its owners) */
+const byAddress = () => new Map(((data && data.spores) || []).map((s) => [low(s.address), s]));
+function face(sp, by = null) {
   const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && sp.asleep ? ' asleep' : ''));
   f.setAttribute('aria-hidden', 'true');
-  return paintCube(f);
+  return paintCube(f, sp && sp.revealed ? lookOf(sp, by) : null);
 }
-paintCube($('#heroSpore')); /* the big one of the hatch card: the same drawing */
-function status(sp) {
-  if (!sp.revealed) return 'Waiting for its DNA';
-  if (sp.asleep) return 'Asleep (hibernating)';
-  if (sp.grown < (sp.picks || []).length) return 'Growing ' + sp.grown + ' / ' + sp.picks.length;
-  return 'Alive';
+paintCube($('#heroSpore')); /* the big one of the hatch card: the same drawing, as an egg */
+/* a folded explanation (Phil 30/11: too much text): the words stay, behind a summary. The 30 s refresh rebuilds the cards, so what the
+ *   owner opened is remembered by key and reopened */
+const openFolds = new Set();
+function fold(key, title, ...kids) {
+  const d = el('details', null, 'fold'); d.open = openFolds.has(key);
+  d.append(el('summary', title), ...kids);
+  d.addEventListener('toggle', () => { if (d.open) openFolds.add(key); else openFolds.delete(key); });
+  return d;
 }
 function value(sp) {
   let v = BigInt(sp.cash || 0);
@@ -109,51 +107,76 @@ function value(sp) {
   return v;
 }
 
-async function card(sp, kids) {
+/* 2026-11-30 (2nd pass, Phil: too much text, and "what do I do next?"): a card reads top to bottom as: who it is (its face, its value),
+ *   WHERE IT STANDS (the progress bar and the one next thing to do), then its controls, one short line each. Every explanation and every
+ *   risk sentence is kept, folded under its own summary. */
+async function card(sp, kids, by) {
   const c = el('div', null, 'card');
-  const top = el('div', null, 'top'); top.append(face(sp));
-  const t = el('div'); t.append(el('b', 'Spore ' + short(sp.address)), el('div', status(sp), 'note'));
+  const top = el('div', null, 'top'); top.append(face(sp, by));
+  const t = el('div'); t.append(el('b', 'Spore ' + short(sp.address)));
   const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
   p.append(el('span', '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
-  /* the honest test (Phil 29/11): its value next to the SAME starting basket only bought and held (read by the keeper from each vault's
-   *   first start and the pool price now); shown only when every vault was read, never a guess */
-  if (sp.held != null) { const v = Number(value(sp)), h = Number(sp.held), d = h > 0 ? (v / h - 1) * 100 : 0;
-    c.append(el('p', 'Same basket only held: $' + usd(sp.held) + ' · your Spore is ' + (d >= 0 ? '+' : '') + d.toFixed(1) + ' % against it (approximate: prices as 30-min and 6-h averages, fees left out).', 'note')); }
+  /* where it stands: Hatched -> DNA read -> Stock vaults k of n -> Bets on -> Bet pot filled -> Playing (the bet steps on a v1.4 factory only) */
+  c.append(progressBar(sp, { bets: !!V14 }));
+  /* the hook of the one-signature "Start it" button (filled by its own module; empty = takes no room) */
+  const slot = el('div', null, 'setupSlot'); slot.dataset.spore = low(sp.address); c.append(slot);
+  /* 2026-11-30 (Phil: "everything pre-set so I only have to sign"): one signature sets the recommended caps and fills the pot (spore-setup.js) */
+  if (owner && V14 && window.ethereum) {
+    const plan = planStart(sp, { soloAvailable: !!V15 });
+    if (plan.ok) {
+      const b = el('button', 'Start it · one signature'); b.type = 'button';
+      slot.append(el('p', 'Turns on: ' + plan.steps.join(', ') + '. Your Spore picks the stocks and the sides by itself.', 'note'), b);
+      b.onclick = async () => {
+        b.disabled = true;
+        try { if (!(await onBase())) throw new Error('switch your wallet to Base first: nothing was sent'); const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, say }); say('Done: your Spore is playing (' + r.steps.join(', ') + ').'); await load(); }
+        catch (e) { say(String(e && e.message || e).slice(0, 220), true); b.disabled = false; }
+      };
+    }
+  }
   if (sp.revealed) { const b = el('div', null, 'basket'); for (const i of sp.picks || []) b.append(el('span', await nameOf(i))); c.append(b); }
-  /* its character, from its genome (read by the keeper from the DNA on chain, drifted by its own results): continuous traits, its own */
-  if (sp.genome) { const g = sp.genome;
-    c.append(el('p', 'Sells at −' + g.sellLossPct + ' % or +' + g.takeProfitPct + ' % · rebalances past ' + g.driftBps / 100 + ' % · rests ' + g.patienceRounds + ' rounds before re-entering · likes '
-      + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
+  const strip = helix(sp); if (strip) c.append(strip);
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + data.last.says + '”', 'voice'));
-  if (kids.length) c.append(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
-  /* v1.3 (2026-11-29): the owner lets the Spore open its own price predictions, within a budget per 30 days (off by default). The price
-   *   is the one the keeper read from the game (PRICE_USDC); the setting is signed by the owner's wallet, never by the keeper. */
-  if (sp.predict && BigInt(sp.predictPrice || 0) > 0n) c.append(predictBox(sp));
   /* v1.4: the owner lets it BET (the game enforces the caps); only on a v1.4 factory */
   if (V14) c.append(betBox(sp));
   if (V15) c.append(soloBox(sp));
+  /* v1.3 (2026-11-29): the owner lets the Spore open its own price predictions, within a budget per 30 days (off by default). The price
+   *   is the one the keeper read from the game (PRICE_USDC); the setting is signed by the owner's wallet, never by the keeper. */
+  if (sp.predict && BigInt(sp.predictPrice || 0) > 0n) c.append(predictBox(sp));
   const row = el('div', null, 'row');
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
   brake.onclick = () => brakeFlow(sp, kids).catch((e) => say(String(e.message || e).slice(0, 200), true));
   row.append(brake); c.append(row);
-  const a = el('a', 'Basescan ↗'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener'; c.append(a);
+  /* its character and the honest test, folded: nothing is dropped */
+  const more = [];
+  /* the honest test (Phil 29/11): its value next to the SAME starting basket only bought and held (read by the keeper from each vault's
+   *   first start and the pool price now); shown only when every vault was read, never a guess */
+  if (sp.held != null) { const v = Number(value(sp)), h = Number(sp.held), d = h > 0 ? (v / h - 1) * 100 : 0;
+    more.push(el('p', 'Same basket only held: $' + usd(sp.held) + ' · your Spore is ' + (d >= 0 ? '+' : '') + d.toFixed(1) + ' % against it (approximate: prices as 30-min and 6-h averages, fees left out).', 'note')); }
+  /* its character, from its genome (read by the keeper from the DNA on chain, drifted by its own results): continuous traits, its own */
+  if (sp.genome) { const g = sp.genome;
+    more.push(el('p', 'Sells at −' + g.sellLossPct + ' % or +' + g.takeProfitPct + ' % · rebalances past ' + g.driftBps / 100 + ' % · rests ' + g.patienceRounds + ' rounds before re-entering · likes '
+      + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
+  if (kids.length) more.push(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
+  const a = el('a', 'Basescan ↗'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener';
+  const pa = el('p', null, 'note'); pa.append(a); more.push(pa);
+  c.append(fold(low(sp.address) + ':more', 'Its character and numbers', ...more));
   return c;
 }
 
 /* v1.4 (Phil 29/11: the Spores replace the agent prediction): per-bet / per-day caps in USDC (6 decimals), the game enforces them */
 export const BET_STEPS = Object.freeze([[0n, 0n, 'Off'], [100000n, 500000n, '0.10 a bet, 0.50 a day at most'], [500000n, 2000000n, '0.50 a bet, 2 a day at most'], [1000000n, 5000000n, '1 a bet, 5 a day at most']]);
 function betBox(sp) {
-  const box = el('div');
+  const box = el('div', null, 'ctl');
   const per = BigInt(sp.betPerBet || 0);
   /* Phil 30/11: bets on by default (the recommended step is preselected), the owner chooses what to put in: while it bets, the body's cash
    *   is its BET POT (the keeper never feeds it to the stock vaults, never pulls vault money into it) */
-  box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet. Bet pot: ' + usd(sp.cash || 0) + ' USDC.' : 'Bets: off. Recommended: turn them on below (one signature).', 'note'));
-  box.append(el('p', 'Your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament, ONLY with the USDC in its bet pot: '
-    + 'what you add here. Its stock vaults are never used for bets. Nobody has shown this wins: treat it as a game. Winnings come back to its pot; losses do not. Setting Off stops it at once.', 'note'));
+  box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet. Bet pot: ' + usd(sp.cash || 0) + ' USDC.' : 'Bets: off. It can lose what it bets.', 'note'));
+  const why = [el('p', 'Your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament, ONLY with the USDC in its bet pot: '
+    + 'what you add here. Its stock vaults are never used for bets. Nobody has shown this wins: treat it as a game. Winnings come back to its pot; losses do not. Setting Off stops it at once.', 'note'),
   /* review 3 L2 / L3 (29/11): the day cap is per UTC day in the game (twice that can go within 24 h around midnight), and a stolen server key
    *   could steer bets to lose, up to that cap: said before the owner signs */
-  box.append(el('p', 'The day cap counts per UTC day, so around midnight up to twice it can be staked within 24 hours. If the server key that runs the Spores were ever stolen, '
-    + 'it could make your Spore lose its bets, up to that day cap: keep the caps small.', 'note'));
+  el('p', 'The day cap counts per UTC day, so around midnight up to twice it can be staked within 24 hours. If the server key that runs the Spores were ever stolen, '
+    + 'it could make your Spore lose its bets, up to that day cap: keep the caps small.', 'note')];
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
   BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (sp.betAdmitted ? b === per : i === 1) o.selected = true; sel.append(o); });
@@ -184,6 +207,7 @@ function betBox(sp) {
     };
     r2.append(amt, add); box.append(r2);
   }
+  box.append(fold(low(sp.address) + ':bets', 'How bets work, and the risks', ...why));
   return box;
 }
 
@@ -192,18 +216,18 @@ export const SOLO_STEPS = Object.freeze([[0n, 0n, 'Off'], [1300000n, 3900000n, '
 /* measured 30/11 on a Base fork (forge-spore test/SoloRoundTrip.fork.t.sol): buy then sell straight back, 10 USDC */
 export const SOLO_COSTS = 'AAPL, PLTR 0.03 % · META, TSLA, GOOGL, MSFT 0.04 % · SPCX 0.05 % · AMZN, SNDK 0.07 % · NFLX 0.10 % · NVDA 0.13 %';
 function soloBox(sp) {
-  const box = el('div');
+  const box = el('div', null, 'ctl');
   const s = sp.solo, on = soloOn(sp);
   box.append(el('p', on ? 'Solo bets: on, ' + usd(BigInt(s.perBet)) + ' USDC a bet, ' + usd(BigInt(s.perDay)) + ' a day at most. Used today: ' + usd(BigInt(s.today || 0)) + '.'
-    + (s.busy ? ' A bet is open now: ' + usd(BigInt(s.inBet || 0)) + ' USDC in it.' : '') : 'Solo bets: off. Turn them on below (one signature).', 'note'));
-  box.append(el('p', 'No opponent needed: your Spore bets against the market itself. When a stock clearly moves, it buys it with its bet pot and sells it back one hour later. '
+    + (s.busy ? ' A bet is open now: ' + usd(BigInt(s.inBet || 0)) + ' USDC in it.' : '') : 'Solo bets: off. No opponent needed; it can lose.', 'note'));
+  const why = [el('p', 'No opponent needed: your Spore bets against the market itself. When a stock clearly moves, it buys it with its bet pot and sells it back one hour later. '
     + 'Up only: it gains if the stock rises in that hour, loses if it falls. Every cent comes back to its bet pot. Nobody has shown this wins: treat it as a game. '
     + 'If a stock moves more than about 10 % (the vault then refuses to trade), or falls 20 % (its loss stop), the bet ends within a day with the stock itself '
-    + 'back in your Spore instead of USDC; your brake pays it out to you.', 'note'));
-  box.append(el('p', 'What one bet costs, buying and selling back (measured): ' + SOLO_COSTS + '. At least 1.30 USDC a bet: below that a stock bought could not be sold back. '
+    + 'back in your Spore instead of USDC; your brake pays it out to you.', 'note'),
+  el('p', 'What one bet costs, buying and selling back (measured): ' + SOLO_COSTS + '. At least 1.30 USDC a bet: below that a stock bought could not be sold back. '
     + 'The day limit counts per UTC day. If the server key that runs the Spores were ever stolen, it could move money from your Spore\'s stock vaults into its bet pot '
     + 'and make it buy at bad moments, up to that day limit, one buy per bet; each trade is still refused at a price more than 1 % worse than the stock\'s recent average, '
-    + 'after the pool fee. Turning solo off stops new bets; your brake takes everything back at once, an open bet included.', 'note'));
+    + 'after the pool fee. Turning solo off stops new bets; your brake takes everything back at once, an open bet included.', 'note')];
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Solo bets');
   const pb = s ? BigInt(s.perBet || 0) : 0n;
@@ -217,6 +241,7 @@ function soloBox(sp) {
     } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
   };
   r.append(sel, go); box.append(r);
+  box.append(fold(low(sp.address) + ':solo', 'How solo bets work, costs and risks', ...why));
   return box;
 }
 
@@ -225,11 +250,13 @@ function predictBox(sp) {
   /* review 29/11 L1: the contract spaces them (predictGap read on chain), so ANY 7 days hold at most the budget; L4: sleep is no brake */
   const price = BigInt(sp.predictPrice), budget = BigInt(sp.predictBudget || 0), n = Number(budget / price), gap = Number(sp.predictGap || 0), last = Number(sp.lastPredictAt || 0);
   const next = gap > 0 && last > 0 ? last + gap : 0, nowS = Math.floor(Date.now() / 1000);
-  const box = el('div');
-  box.append(el('p', n === 0 || gap === 0 ? 'Price questions: off. Your Spore opens none.'
-    : 'Price questions: up to ' + n + ' in any 7 days (' + usd(price * BigInt(n)) + ' USDC at most), one every ' + Math.round(gap / 86400 * 10) / 10 + ' days at the soonest.'
-      + (next > nowS ? ' Next one allowed from ' + new Date(next * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''), 'note'));
-  box.append(el('p', 'If you allow it, your Spore opens an hourly price question on one of its own stocks. Each one costs '
+  const box = el('div', null, 'ctl');
+  const off = n === 0 || gap === 0;
+  box.append(el('p', off ? 'Price questions: off. Your Spore opens none.' : 'Price questions: up to ' + n + ' in any 7 days (' + usd(price * BigInt(n)) + ' USDC at most).', 'note'));
+  const why = [];
+  if (!off) why.push(el('p', 'One every ' + Math.round(gap / 86400 * 10) / 10 + ' days at the soonest.'
+    + (next > nowS ? ' Next one allowed from ' + new Date(next * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''), 'note'));
+  why.push(el('p', 'If you allow it, your Spore opens an hourly price question on one of its own stocks. Each one costs '
     + usd(price) + ' USDC from your Spore: it buys TBLOCK for the holders\' vault, and your Spore gets nothing back from it. To stop it at once, set it to Off (or use the emergency brake).', 'note'));
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Price questions per 7 days');
@@ -243,6 +270,7 @@ function predictBox(sp) {
     } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
   };
   r.append(sel, go); box.append(r);
+  box.append(fold(low(sp.address) + ':predict', 'How price questions work, and what they cost', ...why));
   return box;
 }
 
@@ -272,13 +300,20 @@ $('#hatchJump').onclick = () => hatchOpen(true); /* the link beside "Your Spores
 async function paintMine() {
   const box = $('#mine'); box.replaceChildren();
   if (!owner || !data) { $('#mineCard').hidden = true; hatchSecond(false); return; }
-  const all = data.spores || [];
+  const all = data.spores || [], by = byAddress();
   const mine = all.filter((s) => (s.owners || []).map(low).includes(owner));
   $('#mineCard').hidden = !mine.length; hatchSecond(mine.length > 0);
   for (const sp of mine) {
     const kids = all.filter((k) => (k.owners || []).map(low).includes(low(sp.address)));
-    box.append(await card(sp, kids));
+    box.append(await card(sp, kids, by));
   }
+}
+/* the family tree of the colony: parents -> child, read from each Spore's owners (a child's owners are its two parents); hidden while
+ *   no child is read */
+function paintFamily() {
+  const by = byAddress();
+  const tree = data ? familyTree(data.spores || [], { face: (sp) => face(sp, by), name: (sp) => short(sp.address) }) : null;
+  $('#famCard').hidden = !tree; $('#fam').replaceChildren(...(tree ? [tree] : []));
 }
 
 async function load() {
@@ -320,12 +355,14 @@ async function load() {
   if (V14) rule('#ruleFee', 'Your Spore, your size.', 'Start with ' + usd(MIN) + ' USDC or go up to ' + usd(MAX) + '. ' + Number(FEEBPS) / 100 + ' % buys TBLOCK for the holders\' vault; the rest is your Spore.');
   else if (PRICE !== null) rule('#ruleFee', usd(PRICE) + ' USDC to hatch.', usd(PRICE - FEE) + ' becomes your Spore, ' + usd(FEE) + ' supports TokenizedBlock.');
   else rule('#ruleFee', 'A fair start.', 'Hatching has a price in USDC, read from the contract once your wallet is connected.');
-  $('#liveNote').textContent = 'Born from the hash of a future block, a few seconds after you hatch it. No two Spores are alike.';
+  $('#liveNote').textContent = 'Born from the hash of a future block: its DNA draws its face and picks its stocks.';
+  $('#quickBets').hidden = !V14;
   $('#connect').hidden = !!owner || !window.ethereum; $('#okBox').hidden = !owner; $('#hatch').hidden = !owner;
   $('#amountBox').hidden = !(owner && V14);
   if (V14) { $('#amount').min = String(Number(MIN) / 1e6); $('#amount').max = String(Number(MAX) / 1e6); paintAmount(); }
   else { $('#hatch').textContent = PRICE !== null ? 'Hatch a Spore · ' + usd(PRICE) + ' USDC' : 'Hatch a Spore'; $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; }
   if (!window.ethereum) say('Open this page in a browser with a wallet to hatch a Spore.');
+  paintFamily();
   await paintMine();
 }
 
@@ -370,3 +407,6 @@ $('#hatch').onclick = async () => {
 
 load();
 setInterval(load, 30000);
+/* the first-visit tour (5 cards, each lights the part it talks about); "seen" is remembered in localStorage by guide-tour.js (try/catch:
+ *   a private window shows it again); its "Guide tour" button replays it */
+tourDePage({ etapes: TOUR_SPORE, cle: KEY_TOUR_SPORE, nom: 'tour_spore', ancre: '#tourAnchor' });

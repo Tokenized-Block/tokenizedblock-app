@@ -1,0 +1,45 @@
+/* spore-setup.js: the one-signature "Start it" plan and its sender, on a scripted wallet. NE PROUVE PAS: a real wallet's batch UI. */
+import { planStart, startSpore, START_POT, USDC } from './spore-setup.js';
+import { SP_SEL } from './spore.js';
+let ok = 0, ko = 0;
+const t = (n, c, d = '') => { if (c) { ok++; console.log('  ok  ' + n); } else { ko++; console.log('  KO  ' + n + ' ' + d); } };
+const B = '0x' + '23'.repeat(20), O = '0x' + '26'.repeat(20);
+const grown = { address: B, revealed: true, picks: [1, 2, 3], grown: 3, betAdmitted: false, solo: { perDay: '0' } };
+
+t('not revealed: nothing to sign', planStart({ ...grown, revealed: false }).ok === false);
+const g = planStart({ ...grown, grown: 1 });
+t('growing 1 of 3: nothing to sign, says so', g.ok === false && /1 of 3/.test(g.why), g.why);
+const p = planStart(grown, { soloAvailable: true });
+t('grown: bets, solo, approve, topUp, in that order (bets on BEFORE the pot, so the pot is never fed to the vaults)', p.ok && p.calls.length === 4
+  && p.calls[0].data.startsWith(SP_SEL.setBetting) && p.calls[1].data.startsWith(SP_SEL.setSolo) && p.calls[2].to === USDC && p.calls[3].data.startsWith(SP_SEL.topUp), JSON.stringify(p.steps));
+t('the approve is exact (the pot, not unlimited)', p.calls[2].data.endsWith(START_POT.toString(16).padStart(64, '0')));
+t('no solo on this factory: 3 calls', planStart(grown, { soloAvailable: false }).calls.length === 3);
+t('already playing and no pot: nothing to sign', planStart({ ...grown, betAdmitted: true, solo: { perDay: '3900000' } }, { potRaw: 0n, soloAvailable: true }).ok === false);
+t('bets already on: only what is missing', planStart({ ...grown, betAdmitted: true }, { soloAvailable: true }).calls.length === 3);
+
+function wallet({ batch = true, usdc = 20_000_000n, refuse = null } = {}) {
+  const log = [];
+  const eth = async (m, prm) => {
+    log.push(m);
+    if (m === 'eth_call') { const { data, from } = prm[0]; if (refuse && from && data.startsWith(refuse)) throw new Error('execution reverted');
+      if (data.startsWith(SP_SEL.balanceOf)) return '0x' + usdc.toString(16).padStart(64, '0');
+      if (data === SP_SEL.betAdmitted) return '0x' + '1'.padStart(64, '0'); return '0x'; }
+    if (m === 'wallet_sendCalls') { if (!batch) { const e = new Error('Method not supported'); e.code = 4200; throw e; } return { id: '1' }; }
+    if (m === 'eth_sendTransaction') return '0x' + 'ab'.repeat(32);
+    if (m === 'eth_getTransactionReceipt') return { status: '0x1' };
+    throw new Error('unexpected ' + m);
+  };
+  return { eth, log };
+}
+const sleep = async () => {};
+{ const w = wallet(); const r = await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, sleep });
+  t('a batching wallet: ONE wallet_sendCalls, no single sends', r.batched && w.log.filter((m) => m === 'wallet_sendCalls').length === 1 && !w.log.includes('eth_sendTransaction'), w.log.join(',')); }
+{ const w = wallet({ batch: false }); const r = await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, sleep });
+  t('no batch support: the same 4 calls one by one, each with its receipt', !r.batched && w.log.filter((m) => m === 'eth_sendTransaction').length === 4); }
+{ const w = wallet({ usdc: 1_000_000n }); let e = null; try { await startSpore({ eth: w.eth, owner: O, sp: grown, sleep }); } catch (x) { e = x; }
+  t('not enough USDC: refused before any signature, says the balance', e && /1\.00 USDC/.test(e.message) && !w.log.includes('wallet_sendCalls') && !w.log.includes('eth_sendTransaction'), e && e.message); }
+{ const w = wallet({ refuse: SP_SEL.setSolo }); let e = null; try { await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, sleep }); } catch (x) { e = x; }
+  t('the chain refuses a setter: nothing is signed', e && !w.log.includes('wallet_sendCalls') && !w.log.includes('eth_sendTransaction')); }
+
+console.log('\n' + ok + ' ok, ' + ko + ' KO');
+process.exit(ko ? 1 : 0);

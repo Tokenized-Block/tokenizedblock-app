@@ -7,7 +7,7 @@
 <meta name="description" content="Hatch a Spore: a living block that picks its own basket of tokenized stocks, trades 24/7 within its limits and lives its own life.">
 <style>
 :root{--bg:#06121a;--card:#0b1d27;--card2:#0f2632;--line:#1d3a48;--fg:#e8f2f5;--dim:#8fb0bd;--acc:#5eead4;--warn:#fbbf24;--danger:#fca5a5;
-  --calm:#60a5fa;--balanced:#5eead4;--nervous:#f472b6;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--r:16px;--rs:12px;--tap:44px}
+  --calm:#60a5fa;--balanced:#5eead4;--nervous:#f472b6;--accent:var(--acc);--accentRgb:94 234 212;--fondRgb:6 18 26;--fond2Rgb:11 29 39;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--r:16px;--rs:12px;--tap:44px}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden;
@@ -48,11 +48,14 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
  *   70 x 70 at (4,26), a top and a right side receding by 22; two eyes centred on the front face (x = 39 -/+ 12, y = 50); a "?" under the
  *   eyes, shown only while it waits for its DNA (.egg). One blue palette (the same three blues as the app tile); .egg is the muted grey
  *   variant; the temperament only tints the outline and the ground shadow, and sets how fast it breathes.
- *   Markup: .spore > span.g halo, span.sh ground shadow, svg.cube > .t top, .r right, .f front, g.eye x 2, text.q, .crack, .fl flash */
+ *   Markup: .spore > span.g halo, span.sh ground shadow, svg.cube > .t top, .r right, .f front, g.k marks, g.eye x 2 (.p pupil, .h light),
+ *   .m mouth, text.q, .crack, .fl flash. 2026-11-30 (2nd pass): the drawing moved to spore-look.js; a revealed Spore gets its eyes, mouth,
+ *   side mark and hue from its DNA (lookOf()), set as --top / --front / --side on its box. The egg (not revealed: the hero and a card
+ *   waiting for its DNA) is the SAME creature with its blues washed out, so the egg and the Spore it becomes read as one. */
 .spore{--s:162px;--t:4.2s;--top:#5aa9ff;--front:#1f6fe0;--side:#0b4bb3;--eye:#04122b;--tint:#8ec5ff;
   position:relative;width:var(--s);height:var(--s);margin:8px auto 26px;pointer-events:none;flex:0 0 auto}
 .spore.calm{--tint:var(--calm);--t:5.4s}.spore.balanced{--tint:var(--balanced)}.spore.nervous{--tint:var(--nervous);--t:1.7s}
-.spore.egg{--top:#aab6c6;--front:#64748b;--side:#334155;--eye:#0f172a;--tint:#cbd5e1}
+.spore.egg{--top:#a9bcd8;--front:#5b7aa6;--side:#35507c;--eye:#0b1a33;--tint:#cbd9ee}
 .spore span{position:absolute;display:block}
 .spore .g{inset:-16%;border-radius:50%;background:radial-gradient(closest-side,rgb(90 169 255 / .65),rgb(90 169 255 / .2) 55%,transparent);opacity:0}
 .spore .sh{left:4%;right:4%;top:100%;height:calc(var(--s) * .12);border-radius:50%;
@@ -63,7 +66,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .spore .eye,.spore .q,.spore .crack{transform-box:fill-box;transform-origin:50% 50%}
 /* the eyes: they glance aside, then blink */
 .spore .eye{animation:sp-eyes 5.2s ease-in-out infinite}
-.spore .eye circle:first-child{fill:var(--eye)}.spore .eye circle:last-child{fill:#fff}
+.spore .eye .p{fill:var(--eye)}.spore .eye .h{fill:#fff}
+.spore .m{fill:none;stroke:var(--eye);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.spore .m.o{fill:var(--eye);stroke:none}
+.spore .k polygon{fill:var(--top);opacity:.5}.spore .k .ring{fill:none;stroke:var(--top);stroke-width:2.2;opacity:.7}
+.spore .kt polygon{fill:var(--side);opacity:.55}.spore .kt .ring{fill:none;stroke:var(--side)}
+.spore.egg .m,.spore.egg .k{display:none}
 .spore.nervous .eye{animation-duration:2.6s}
 .spore .q,.spore .crack{display:none}
 .spore.egg .q{display:block;fill:#f1f5f9;font:900 30px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:sp-q 2.6s ease-in-out infinite}
@@ -110,13 +117,57 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .voice{font-style:italic;color:var(--fg);margin:var(--s2) 0 0;font-size:14px}
 .row{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
 @media (max-width:480px){#mineCard{padding:var(--s3)}.mine .card{padding:var(--s3)}.row>button,.row>select{flex:1 1 100%}}
+/* 2026-11-30 (2nd pass, Phil: too much text): four short lines say what a Spore does; every rule and risk stays, folded under "How it works" */
+.quick{list-style:none;margin:var(--s3) 0 var(--s2);padding:0;display:grid;gap:var(--s2);grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.quick li{display:flex;gap:10px;align-items:center;font-weight:650;font-size:14px;background:var(--card2);border:1px solid var(--line);border-radius:var(--rs);padding:10px 12px}
+.quick svg{width:20px;height:20px;flex:0 0 auto;fill:none;stroke:var(--acc);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fold{margin:var(--s2) 0 0;font-size:13px}
+.fold summary{cursor:pointer;color:var(--acc);font-weight:650;min-height:var(--tap);display:inline-flex;align-items:center;gap:8px;list-style:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary::after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-bottom:3px}
+.fold[open] summary::after{transform:rotate(-135deg);margin-bottom:-3px}
+.fold summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+.fold .note:first-of-type{margin-top:0}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);flex-wrap:wrap}
+/* the progress bar of an owned Spore: one segment per step (done / now / to do), the current step by name, then the one next thing to do */
+.prog{margin:var(--s3) 0 0}
+.steps{list-style:none;display:flex;gap:4px;margin:0;padding:0}
+.steps li{flex:1 1 0;height:8px;border-radius:999px;background:var(--line)}
+.steps li.done{background:var(--acc)}
+.steps li.now{background:linear-gradient(90deg,var(--acc),rgb(94 234 212 / .25));box-shadow:0 0 0 2px rgb(94 234 212 / .28);animation:step-now 1.8s ease-in-out infinite}
+@keyframes step-now{50%{box-shadow:0 0 0 4px rgb(94 234 212 / .1)}}
+.stepNow{margin:var(--s2) 0 0;font-size:14px}.stepNow span{color:var(--dim);font-size:12px}
+.stepNext{margin:2px 0 0;font-size:14px;color:var(--fg);background:rgb(94 234 212 / .08);border-left:3px solid var(--acc);border-radius:0 8px 8px 0;padding:6px 10px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.setupSlot:not(:empty){margin-top:var(--s3)}
+.ctl{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
+.ctl>.note:first-child{margin:0;color:var(--fg)}.ctl .row{margin-top:var(--s2)}
+/* its DNA strip: a double helix, one rung per gene (--g 0..1 sets the rung's length and the strand's hue, --i its phase) */
+.dna{display:flex;gap:5px;height:36px;align-items:center;margin:var(--s3) 0 0}
+.dna i{position:relative;flex:0 0 6px;height:100%;background:linear-gradient(var(--line),var(--line)) center / 2px calc(24% + var(--g) * 46%) no-repeat}
+.dna i::before,.dna i::after{content:'';position:absolute;left:0;top:calc(50% - 3px);width:6px;height:6px;border-radius:50%;
+  animation:dna-a 2.6s ease-in-out infinite;animation-delay:calc(var(--i) * -.22s)}
+.dna i::before{background:hsl(calc(200 + var(--g) * 36) 95% 66%)}
+.dna i::after{background:var(--acc);opacity:calc(.4 + var(--g) * .6);animation-name:dna-b}
+@keyframes dna-a{0%,100%{transform:translateY(-13px) scale(1.15)}50%{transform:translateY(13px) scale(.7)}}
+@keyframes dna-b{0%,100%{transform:translateY(13px) scale(.7)}50%{transform:translateY(-13px) scale(1.15)}}
+/* the family tree: parents on the left, an arrow, their child; the same cube, smaller */
+.famList{display:grid;gap:var(--s3);margin-top:var(--s3)}
+.fam{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;background:var(--card2);border:1px solid var(--line);border-radius:var(--rs);padding:var(--s3)}
+.famParents{display:flex;align-items:center;gap:var(--s2)}
+.famNode{display:flex;flex-direction:column;align-items:center;font-size:12px;min-width:64px;text-align:center}
+.famNode .spore{--s:46px;margin:2px 0 12px}
+.famNode .note{margin:0;font-size:11px}
+.famSign{color:var(--dim);font-size:18px;font-weight:700;padding:0 2px}
+@media (prefers-reduced-motion:reduce){.steps li.now{animation:none}.dna i::before,.dna i::after{animation-play-state:paused}}
 </style>
 </head>
 <body>
 <main>
-<a href="/" class="back">← Back to the app</a>
+<!-- #tourAnchor: spore-page.js puts the "Guide tour" button here (guide-tour.js, the same tour as the app; shown once on a first visit) -->
+<div class="topbar"><a href="/" class="back">← Back to the app</a><span id="tourAnchor"></span></div>
 <h1>Spore Block</h1>
-<p class="note lead">Hatch a living block that invests on its own. It picks its own stocks, trades around the clock, rests when it is down and can start a family. You keep the one button that matters: the brake.</p>
+<p class="note lead">A living block that invests on its own. You keep the brake.</p>
 
 <!-- shown (and first on the page) only when the connected wallet owns a Spore: spore-page.js paintMine() -->
 <section class="card" id="mineCard" hidden aria-labelledby="mineTitle">
@@ -128,11 +179,19 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
   <!-- shown only when the visitor already owns a Spore: the hatch form then waits folded behind this button -->
   <button type="button" class="more" id="hatchMore" aria-expanded="false" aria-controls="hatchBody" hidden>Hatch another Spore</button>
   <div class="heroBody" id="hatchBody">
-    <!-- the cube is drawn by spore-page.js (cubeSvg(): the one drawing of the page) -->
+    <!-- the cube is drawn by spore-look.js (cubeSvg(): the one drawing of the page) -->
     <div class="spore egg" id="heroSpore" aria-hidden="true"></div>
     <div>
       <h2 id="hatchTitle">Hatch your Spore</h2>
       <p class="note" id="liveNote" role="status">Waking the colony…</p>
+      <!-- 2026-11-30 (2nd pass): four short lines; every rule and every risk stays word for word in "How it works" below -->
+      <ul class="quick" id="quick">
+        <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V10M10 16V4M16 16v-4"/></svg>Picks its own stocks</li>
+        <li><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>Trades 24/7, can lose money</li>
+        <li id="quickBets" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.5"/></svg>Bets for you, within your caps</li>
+        <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4 4 8l4 4M4 8h8a4 4 0 0 1 0 8H9"/></svg>One tap brake: all back</li>
+      </ul>
+      <details class="fold" id="how"><summary>How it works</summary>
       <ul class="rules" id="rules" hidden>
         <li><b>Its own basket.</b> 3 to 5 tokenized stocks out of the <span id="pairCount">stocks</span> offered, weights and temperament included, all drawn from the hash of a future block. Not picked by us. Not even by you.</li>
         <li><b>Never off the market.</b> It trades 24/7 on its own, inside hard limits written in its contracts. Markets go both ways: <b>you can lose money.</b></li>
@@ -143,6 +202,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
         <li id="ruleFee"></li>
         <li><b>You hold the brake.</b> One tap and everything comes back to your wallet, its children's share included.</li>
       </ul>
+      </details>
       <label class="amount" id="amountBox" hidden>How much USDC do you put in? <input id="amount" type="number" inputmode="decimal" step="1" min="15" value="15" aria-describedby="amountNote"> <span class="note" id="amountNote"></span></label>
       <label class="ok" id="okBox" hidden><input type="checkbox" id="okRisk"> <span>I understand: my Spore decides by itself, and the money can be lost.</span></label>
       <div class="row"><button id="connect" class="prim" hidden>Connect wallet</button><button id="hatch" class="prim" hidden disabled>Hatch a Spore</button></div>
@@ -150,7 +210,14 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
   </div>
 </section>
 
-<section class="card" aria-labelledby="colonyTitle">
+<!-- shown when a child is read: parents -> child, drawn by spore-look.js familyTree() from each Spore's owners (a child's owners are its two parents) -->
+<section class="card" id="famCard" hidden aria-labelledby="famTitle">
+  <h2 id="famTitle">Family tree</h2>
+  <p class="note">A child wears its parents' looks: the eyes of one, the mouth of the other, both their marks.</p>
+  <div id="fam"></div>
+</section>
+
+<section class="card" id="colonyCard" aria-labelledby="colonyTitle">
   <h2 id="colonyTitle">The colony</h2>
   <p class="note" id="colony">–</p>
   <p class="voice" id="lastVoice" hidden></p>
