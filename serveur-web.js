@@ -6672,7 +6672,19 @@ if (keeperAgentVault) {
  *   allowlist (their pools were proven by a real buy + sell on a fork), never on the old table's verdict (that verdict is about another pool). */
 const AGENT_VAULT_FACTORY_2 = /^0x[0-9a-f]{40}$/.test(String(process.env.AGENT_VAULT_FACTORY_2 || '').toLowerCase()) ? String(process.env.AGENT_VAULT_FACTORY_2).toLowerCase() : null;
 const indexAgentVault2 = AGENT_VAULT_FACTORY_2 && !ESSAI_SRV.actif && Number(process.env.AGENT_VAULT_FACTORY_2_BLOCK || 0) > 0
-  ? creerIndexAgentVault({ factory: AGENT_VAULT_FACTORY_2, factoryBlock: Number(process.env.AGENT_VAULT_FACTORY_2_BLOCK), pas: 999, journal: (t) => console.log(t) }) : null;
+  /* 2026-11-30: 40 windows a round (was 5): after a restart it was ~580,000 blocks behind and needed ~2 h before it saw a new vault; the
+   *   first Spore's 3 vaults were never seen and never bought (5 deploys that evening restarted it each time) */
+  ? creerIndexAgentVault({ factory: AGENT_VAULT_FACTORY_2, factoryBlock: Number(process.env.AGENT_VAULT_FACTORY_2_BLOCK), pas: 999, fenetresParTour: 40, journal: (t) => console.log(t) }) : null;
+/* 2026-11-30: and it is now KEPT on the volume like the first index (a restart resumes where it was, it does not read again from the factory block) */
+const FICHIER_AGENT_VAULT_INDEX_2 = indexAgentVault2 && indexAgentVault2.actif && (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'agent-vault-index-2.json') : null;
+if (FICHIER_AGENT_VAULT_INDEX_2) { try { if (existsSync(FICHIER_AGENT_VAULT_INDEX_2)) indexAgentVault2.restaurer(JSON.parse(readFileSync(FICHIER_AGENT_VAULT_INDEX_2, 'utf8'))); } catch { /* unreadable: read again from the factory block */ } }
+let agentVaultIndex2Sauve = indexAgentVault2 ? indexAgentVault2.version() : 0;
+if (FICHIER_AGENT_VAULT_INDEX_2) setInterval(() => {
+  if (indexAgentVault2.version() === agentVaultIndex2Sauve) return;
+  try { writeFileSync(FICHIER_AGENT_VAULT_INDEX_2 + '.tmp', JSON.stringify(indexAgentVault2.exporter())); renameSync(FICHIER_AGENT_VAULT_INDEX_2 + '.tmp', FICHIER_AGENT_VAULT_INDEX_2); agentVaultIndex2Sauve = indexAgentVault2.version(); }
+  catch { /* the volume refused: next time */ }
+}, 60000).unref?.();
 const ACHETABLES_R7_2 = new Set(R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()));
 const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
   ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur,
