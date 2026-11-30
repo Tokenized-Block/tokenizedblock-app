@@ -32,6 +32,8 @@ let FACTORY = null, owner = null, PRICE = null, FEE = null, data = null;
 let V14 = null, MIN = null, MAX = null, FEEBPS = null;
 /* solo bets (SPEC-spore-solo-20261130): V15 = this factory makes solo desks (deskOf() answers; an older factory reverts) */
 let V15 = null;
+/* 2026-11-30 (Phil: no menus, "we have to choose"): price questions are no longer offered, so their rule is never shown either */
+const NO_PRICE_QUESTIONS = true;
 const soloOn = (sp) => !!(sp.solo && BigInt(sp.solo.perDay || 0) > 0n);
 const amountRaw = () => { const v = String($('#amount').value || '').trim(); if (!/^\d+(\.\d{1,6})?$/.test(v)) return null; const [i, f = ''] = v.split('.'); return BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6)); };
 const names = new Map(); /* R7 allowlist index -> symbol (read once) */
@@ -124,8 +126,8 @@ async function card(sp, kids, by) {
   if (owner && V14 && window.ethereum) {
     const plan = planStart(sp, { soloAvailable: !!V15 });
     if (plan.ok) {
-      const b = el('button', 'Start it · free, one signature'); b.type = 'button';
-      slot.append(el('p', 'Free (network gas only). Turns on: ' + plan.steps.join(', ') + '. Your Spore picks the stocks and the sides by itself and pays its bets with its own money: it can lose it.', 'note'), b);
+      const b = el('button', 'Start it · free'); b.type = 'button';
+      slot.append(el('p', 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
       b.onclick = async () => {
         b.disabled = true;
         try { if (!(await onBase())) throw new Error('switch your wallet to Base first: nothing was sent'); const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, say }); say('Done: your Spore is playing (' + r.steps.join(', ') + ').'); await load(); }
@@ -202,13 +204,11 @@ function betBox(sp, risksOnly = false) {
   /* Phil 30/11: bets on by default (the recommended step is preselected), the owner chooses what to put in: while it bets, the body's cash
    *   is its BET POT (the keeper never feeds it to the stock vaults, never pulls vault money into it) */
   box.append(el('p', sp.betAdmitted ? 'Bets: on, up to ' + usd(per) + ' USDC a bet. Bet pot: ' + usd(sp.cash || 0) + ' USDC.' : 'Bets: off. It can lose what it bets.', 'note'));
-  const why = [el('p', 'Your Spore bets on price questions (its own stocks first, then any stock of the game), YES or NO by its own temperament, ONLY with the USDC in its bet pot: '
-    + 'when that pot cannot pay one bet, your Spore refills it from the idle USDC of its own stock vaults, up to 30 % of what you put in at a time, '
-    + 'and you may add more. So its bets are paid with its own money and can eat into it, day after day, up to its day caps. Nobody has shown this wins: treat it as a game. Winnings come back to its pot; losses do not. Setting Off stops it at once.', 'note'),
-  /* review 3 L2 / L3 (29/11): the day cap is per UTC day in the game (twice that can go within 24 h around midnight), and a stolen server key
-   *   could steer bets to lose, up to that cap: said before the owner signs */
-  el('p', 'The day cap counts per UTC day, so around midnight up to twice it can be staked within 24 hours. If the server key that runs the Spores were ever stolen, '
-    + 'it could make your Spore lose its bets, up to that day cap: keep the caps small.', 'note')];
+  /* 2026-12-01 (Phil: "product copy, not a technical risk report"): same facts, user words. Kept: what it bets with, the 30 % ceiling, the
+   *   daily limits, that it is an experiment and can lose, the pause and the brake. The server-key and UTC-day details live in the SPEC. */
+  const why = [el('p', 'Your Spore makes YES or NO calls on stock prices, its own stocks first, guided by its personality. It plays from its bet pot, a small part of its money kept apart from its stock vaults.', 'note'),
+    el('p', 'When the pot runs low, your Spore refills it from its own funds, never more than 30 % of what you put in at a time, and daily limits keep each day small. Winnings go back to the pot.', 'note'),
+    el('p', 'This is an experiment, not a proven strategy: you can lose the money it bets. Pause it anytime, or pull the brake to get everything back.', 'note')];
   if (risksOnly) return why;
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
@@ -253,14 +253,8 @@ function soloBox(sp, risksOnly = false) {
   const s = sp.solo, on = soloOn(sp);
   box.append(el('p', on ? 'Solo bets: on, ' + usd(BigInt(s.perBet)) + ' USDC a bet, ' + usd(BigInt(s.perDay)) + ' a day at most. Used today: ' + usd(BigInt(s.today || 0)) + '.'
     + (s.busy ? ' A bet is open now: ' + usd(BigInt(s.inBet || 0)) + ' USDC in it.' : '') : 'Solo bets: off. No opponent needed; it can lose.', 'note'));
-  const why = [el('p', 'No opponent needed: your Spore bets against the market itself. When a stock clearly moves, it buys it with its bet pot and sells it back one hour later. '
-    + 'Up only: it gains if the stock rises in that hour, loses if it falls. Every cent comes back to its bet pot. Nobody has shown this wins: treat it as a game. '
-    + 'If a stock moves more than about 10 % (the vault then refuses to trade), or falls 20 % (its loss stop), the bet ends within a day with the stock itself '
-    + 'back in your Spore instead of USDC; your brake pays it out to you.', 'note'),
-  el('p', 'What one bet costs, buying and selling back (measured): ' + SOLO_COSTS + '. At least 1.30 USDC a bet: below that a stock bought could not be sold back. '
-    + 'The day limit counts per UTC day. If the server key that runs the Spores were ever stolen, it could move money from your Spore\'s stock vaults into its bet pot '
-    + 'and make it buy at bad moments, up to that day limit, one buy per bet; each trade is still refused at a price more than 1 % worse than the stock\'s recent average, '
-    + 'after the pool fee. Turning solo off stops new bets; your brake takes everything back at once, an open bet included.', 'note')];
+  const why = [el('p', 'No opponent needed. When a stock starts to move, your Spore buys it from its bet pot and sells it one hour later, trying to catch the rise. Win or lose, the money goes back to the pot.', 'note'),
+    el('p', 'Each buy-and-sell costs a small fee, from 0.03 % to 0.13 % depending on the stock. On a very sharp move it may hold the stock up to a day before selling; your brake still brings everything back.', 'note')];
   if (risksOnly) return why;
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Solo bets');
@@ -369,7 +363,7 @@ async function load() {
     try { MIN = word(await call(FACTORY, SP_SEL.MIN_DEPOSIT)); MAX = word(await call(FACTORY, SP_SEL.MAX_DEPOSIT)); FEEBPS = word(await call(FACTORY, SP_SEL.FEE_BPS)); V14 = MIN !== null && MAX !== null && FEEBPS !== null; }
     catch (_) { V14 = false; }
     $('#ruleBets').hidden = !V14;
-    if (V14) { try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; } }
+    if (V14) { try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = NO_PRICE_QUESTIONS || !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; } }
   }
   if (window.ethereum && V14 && V15 === null) {
     try { V15 = word(await call(FACTORY, spData.deskOf('0x' + '0'.repeat(40)))) !== null; } catch (_) { V15 = false; }
@@ -379,12 +373,12 @@ async function load() {
   const ft = r.features;
   if (!window.ethereum && V14 === null && ft && ft.bets && /^\d+$/.test(String(ft.minDeposit)) && /^\d+$/.test(String(ft.maxDeposit)) && /^\d+$/.test(String(ft.feeBps))) {
     MIN = BigInt(ft.minDeposit); MAX = BigInt(ft.maxDeposit); FEEBPS = BigInt(ft.feeBps); V14 = true; V15 = ft.solo === true;
-    $('#ruleBets').hidden = false; $('#rulePredict').hidden = ft.predict !== true; if ($('#ruleSolo')) $('#ruleSolo').hidden = !V15;
+    $('#ruleBets').hidden = false; $('#rulePredict').hidden = NO_PRICE_QUESTIONS || ft.predict !== true; if ($('#ruleSolo')) $('#ruleSolo').hidden = !V15;
   }
   if (window.ethereum && !V14 && PRICE === null) {
     try { PRICE = word(await call(FACTORY, SP_SEL.PRICE)); FEE = word(await call(FACTORY, SP_SEL.FEE)); } catch (_) { PRICE = null; }
     /* v1.3: the price-question rule is shown only when THIS factory has a prediction game (a v1.2 factory has no PREDICT(): the read reverts) */
-    try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; }
+    try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = NO_PRICE_QUESTIONS || !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; }
   }
   if (V14) rule('#ruleFee', 'Your Spore, your size.', 'Start with ' + usd(MIN) + ' USDC or go up to ' + usd(MAX) + '. ' + Number(FEEBPS) / 100 + ' % buys TBLOCK for the holders\' vault; the rest is your Spore.');
   else if (PRICE !== null) rule('#ruleFee', usd(PRICE) + ' USDC to hatch.', usd(PRICE - FEE) + ' becomes your Spore, ' + usd(FEE) + ' supports TokenizedBlock.');

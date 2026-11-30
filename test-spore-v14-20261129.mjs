@@ -91,7 +91,8 @@ t('page: v1.4 detected from the factory (MIN_DEPOSIT read; a v1.2 factory keeps 
 t('page: the fee split is computed from FEE_BPS read on chain and said before signing', pg.includes("const fee = okA ? (a * FEEBPS) / 10000n : 0n;") && pg.includes("buys TBLOCK for the holders\\' vault, ' + usd(a - fee) + ' USDC becomes your Spore.'"));
 t('page: bets box only on a v1.4 factory, steps signed by the owner (setBetting), honest copy (no edge, can lose, Off stops at once)',
   /* 2026-11-30: no menus; playBox (Start it / add 5 / pause) carries the same risk sentences (betBox(sp, true) returns them) */
-  pg.includes('if (V14) c.append(playBox(sp));') && pg.includes('const risks = [...betBox(sp, true)') && pg.includes('if (risksOnly) return why;') && pg.includes('Nobody has shown this wins: treat it as a game.') && pg.includes('Setting Off stops it at once.'));
+  pg.includes('if (V14) c.append(playBox(sp));') && pg.includes('const risks = [...betBox(sp, true)') && pg.includes('if (risksOnly) return why;') /* 2026-12-01: product copy (Phil); the essentials must stay: experiment, can lose, pause, brake */
+  && pg.includes('This is an experiment, not a proven strategy: you can lose the money it bets.') && pg.includes('Pause it anytime, or pull the brake to get everything back.'));
 t('page: the held-basket comparison is shown only when the keeper read it (never a guess), with its approximation said', pg.includes('if (sp.held != null) {') && pg.includes('approximate: prices as 30-min and 6-h averages, fees left out'));
 t('page: the bets rule is hidden unless the factory is v1.4; predictions are per 7 days in every word', ht.includes('<li id="ruleBets" hidden>') && pg.includes("$('#ruleBets').hidden = !V14;") && !/30 days/.test(pg.slice(pg.indexOf('function predictBox'), pg.indexOf('async function brakeFlow'))));
 
@@ -116,8 +117,8 @@ t('bets on: it still hibernates and grows (only the rebalance is off)', decideBo
 t('page: the recommended bet step is preselected when off; the bet pot shown and filled by the owner (exact approve, topUp)',
   pg.includes("if (sp.betAdmitted ? b === per : i === 1) o.selected = true;") && pg.includes("spData.approve(sp.address, raw), 'Allow exactly '") && pg.includes('spData.topUp(raw)')
   /* 2026-11-30: the pot refills from its own vaults; the copy must say it (and must no longer claim the vaults are never used) */
-  && pg.includes('ONLY with the USDC in its bet pot') && pg.includes('refills it from the idle USDC of its own stock vaults, up to 30 %') && !pg.includes('Its stock vaults are never used for bets')
-  && ht.includes('which it refills from its own vaults (up to 30 % of what you put in at a time)'));
+  && pg.includes('your Spore refills it from its own funds, never more than 30 % of what you put in at a time') && !pg.includes('Its stock vaults are never used for bets')
+  && ht.includes('It plays from a small bet pot it refills from its own funds, never more than 30 % of what you put in at a time.'));
 
 { const BD = JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeBody.json', 'utf8')).methodIdentifiers; t('topUp(uint256) = the compiled SporeBody ABI', SP_SEL.topUp === '0x' + BD['topUp(uint256)']); }
 

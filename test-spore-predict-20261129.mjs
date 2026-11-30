@@ -63,7 +63,8 @@ t('page: the budget box only for a v1.3 body with a price read AND a budget alre
   pg.includes("if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));") && pg.includes('PREDICT_STEPS = Object.freeze([0, 1, 2, 4])')
   && pg.includes('spData.setPredictBudget(price * BigInt(k))') && pg.includes('your Spore gets nothing back from it'));
 t('page: the price-question rule is hidden unless THIS factory has a PREDICT game (a v1.2 factory never shows it)',
-  ht.includes('<li id="rulePredict" hidden>') && pg.includes("$('#rulePredict').hidden = !(g && g > 0n)"));
+  /* 2026-11-30: price questions no longer offered: the rule stays hidden on every factory */
+  ht.includes('<li id="rulePredict" hidden>') && pg.includes("$('#rulePredict').hidden = NO_PRICE_QUESTIONS || !(g && g > 0n)") && pg.includes('const NO_PRICE_QUESTIONS = true;'));
 
 /* 29/11 Phil: "remove the little ball on its head", "the text is not right any more" (it said 8 stocks offered; the R7 in use lists 11) */
 const hero = (ht.match(/<div class="spore egg" id="heroSpore"[^\n]*<\/div>/) || [''])[0];
