@@ -14,7 +14,8 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
-import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue } from './spore.js';
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS } from './spore.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -27,10 +28,16 @@ const words = (hex) => { const n = Number(w(hex, 1) ?? 0n); const out = []; for 
 export function sporeFactoryFromEnv(v) { const x = low(v).trim(); return ADR.test(x) ? x : null; }
 
 /** throws BEFORE any signature unless tx is exactly the planned call, to a known Spore (or the factory for breed) */
-export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null }) {
+export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null, solo = null }) {
   const d = low(tx.data), to = low(tx.to);
   if (!prevu) throw new Error('spore keeper: only a planned call is ever sent');
-  if (prevu.kind === 'breed') {
+  if (prevu.kind === 'soloTrade') {
+    /* v1.5: a trade only in a vault of a known Spore's desk (read from the chain this round), exactly as planned */
+    if (!solo || !solo.vaults || !solo.vaults.has(to) || to !== low(prevu.vault)) throw new Error('spore keeper: a solo trade only in a known desk vault');
+    if (d !== spData.soloTrade(prevu.buy, prevu.amount, prevu.minOut, prevu.deadline)) throw new Error('spore keeper: solo trade must be exactly as planned');
+  } else if (prevu.kind === 'soloClose') {
+    if (!solo || !solo.desks || !solo.desks.has(to) || to !== low(prevu.desk) || d !== spData.soloClose(prevu.stock)) throw new Error('spore keeper: solo close only to a known desk, as planned');
+  } else if (prevu.kind === 'breed') {
     if (to !== low(factory) || !spores.has(low(prevu.a)) || !spores.has(low(prevu.b))) throw new Error('spore keeper: breed only to the factory, for two known Spores');
     if (d !== spData.breed(prevu.a, prevu.b, prevu.fromA, prevu.fromB)) throw new Error('spore keeper: breed must be exactly as planned');
   } else if (prevu.kind === 'flush') {
@@ -44,8 +51,9 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
     const want = { reveal: spData.reveal(), grow: spData.grow(), sleep: spData.sleep(), wake: spData.wake(),
       feed: prevu.kind === 'feed' ? spData.feed(prevu.i, prevu.amount) : null, pull: prevu.kind === 'pull' ? spData.pull(prevu.i, prevu.amount) : null,
       predict: prevu.kind === 'predict' ? spData.predict(prevu.assetId, prevu.predKind, prevu.obsEnd) : null,
-      bet: prevu.kind === 'bet' ? spData.bet(prevu.id, prevu.side, prevu.amount) : null }[prevu.kind];
-    if (!want || d !== want) throw new Error('spore keeper: only reveal / grow / sleep / wake / feed / pull / predict / bet, exactly as planned');
+      bet: prevu.kind === 'bet' ? spData.bet(prevu.id, prevu.side, prevu.amount) : null,
+      soloFund: prevu.kind === 'soloFund' ? spData.soloFund(prevu.pair, prevu.amount) : null }[prevu.kind];
+    if (!want || d !== want) throw new Error('spore keeper: only reveal / grow / sleep / wake / feed / pull / predict / bet / soloFund, exactly as planned');
   }
   if (BigInt(tx.value || 0) !== 0n) throw new Error('spore keeper: value must be 0');
   if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('spore keeper: wrong chain');
@@ -144,7 +152,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     return await exclusif(async () => {
       const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
       const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data };
-      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu, jeu: JEU });
+      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu, jeu: JEU, solo: soloSets });
       const signe = signerEip1559(tx, cle);
       if (low(signe.de) !== moi) throw new Error('spore keeper: the signature does not recover the keeper address');
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
@@ -168,6 +176,47 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       }
       st.curseur = to + 1;
     }
+  }
+
+  /* v1.5: the desks and desk vaults read from the chain (a body's soloDesk(), the desk's vaults(i)): the only solo targets the guard accepts */
+  const soloSets = { vaults: new Set(), desks: new Set() };
+
+  /** v1.5 solo fields of one body (a v1.4 body has no soloDesk(): the read reverts and it never bets solo) */
+  async function lireSolo(b) {
+    let desk = null;
+    try { desk = adr(await call(b, spRead.soloDesk())); } catch (_) { return null; }
+    if (!desk || /^0x0{40}$/.test(desk)) return null;
+    const [pb, pd, dy, td, vc] = await Promise.all([call(desk, spRead.perBet()), call(desk, spRead.perDay()), call(desk, spRead.day()), call(desk, spRead.today()), call(desk, spRead.vaultCount())]);
+    const vaults = [];
+    for (let i = 0; i < Number(w(vc) ?? 0n) && i < 11; i++) {
+      const v = adr(await call(desk, spRead.deskVaults(i)));
+      const s = decodeState(await call(v, '0x' + SP_SEL.state.replace(/^0x/, '')));
+      const stock = adr(await call(v, spRead.STOCK()));
+      const openedAt = w(await call(desk, spRead.openedAt(v))) ?? 0n;
+      vaults.push({ address: v, stock, openedAt, ...s });
+      soloSets.vaults.add(low(v));
+    }
+    soloSets.desks.add(low(desk));
+    const busy = vaults.some((v) => BigInt(v.usdcBalance || 0n) > 0n || BigInt(v.stockBalance || 0n) > 0n);
+    return { desk, perBet: w(pb) ?? 0n, perDay: w(pd) ?? 0n, day: w(dy) ?? 0n, today: w(td) ?? 0n, vaults, busy };
+  }
+
+  /** v1.5: the trend of every R7 pair (pool observe at 6 h / 30 min / now), once a round, shared by every Spore */
+  async function lireTendances(r7) {
+    const out = [];
+    const n = Number(w(await call(r7, spRead.pairCount())) ?? 0n);
+    for (let i = 0; i < n && i < 16; i++) {
+      try {
+        const p = await call(r7, spRead.pairAt(i));
+        const stock = adr(p, 0), pool = adr(p, 1);
+        const o = await call(pool, spData.observe(SOLO_WINDOWS));
+        /* (int56[] tickCumulatives, uint160[]): word 0 = offset of the first array (bytes); its length, then 3 signed values */
+        const off = Number(w(o, 0)) / 32, len = Number(w(o, off));
+        const cums = len === 3 ? [1, 2, 3].map((k) => { const x = w(o, off + k); return x >= (1n << 255n) ? x - (1n << 256n) : x; }) : null;
+        out.push({ pair: i, stock, move: soloTrend(cums) });
+      } catch (_) { out.push({ pair: i, stock: null, move: null }); }
+    }
+    return out;
   }
 
   /** every read the body brain needs, for one Spore */
@@ -204,8 +253,10 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g };
       }
     } catch (_) { /* v1.2 / v1.3 body */ }
+    let solo = null;
+    try { solo = await lireSolo(b); if (solo) solo.r7 = adr(await call(b, spRead.R7())); } catch (_) { solo = null; /* unread: no solo action this round */ }
     return { address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
-      principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris };
+      principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris, solo };
   }
 
   async function tour() {
@@ -296,6 +347,36 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked });
             if (d.kind !== 'bet') continue;
             const r = await envoyerUn({ to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'bet', body: e.address, id: d.id, side: d.side, amount: d.amount } });
+            if (r) return r;
+          }
+        }
+      }
+      /* 5b. (v1.5) solo bets against the market: first finish what is open (sell after the hour, close), then maybe open one */
+      const solos = etats.filter((e) => e.solo);
+      if (solos.length) {
+        for (const e of solos) {
+          for (const v of e.solo.vaults) {
+            const d = decideSoloStep(v, ts);
+            if (d.kind === 'none') continue;
+            let r = null;
+            if (d.kind === 'close') {
+              r = await envoyerUn({ to: e.solo.desk, data: spData.soloClose(v.stock), quoi: 'solo close ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloClose', desk: e.solo.desk, stock: v.stock } });
+            } else {
+              /* keeperMinOut 0: the vault's own floor (the better of its 30 min TWAP and the block-start price, minus its 1 % slippage cap) */
+              const deadline = ts + 600;
+              r = await envoyerUn({ to: v.address, data: spData.soloTrade(d.kind === 'buy', d.amount, 0, deadline), quoi: 'solo ' + d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address,
+                prevu: { kind: 'soloTrade', vault: v.address, buy: d.kind === 'buy', amount: d.amount, minOut: 0, deadline } });
+            }
+            if (r) return r;
+          }
+        }
+        const ouvrables = solos.filter((e) => !e.solo.busy && BigInt(e.solo.perDay || 0n) > 0n && ADR.test(low(e.solo.r7)));
+        if (ouvrables.length) {
+          let tend = null; try { tend = await lireTendances(ouvrables[0].solo.r7); } catch (_) { tend = null; }
+          for (const e of tend ? ouvrables : []) {
+            const d = decideSoloOpen(e, { nowS: ts, trends: tend });
+            if (d.kind !== 'soloFund') continue;
+            const r = await envoyerUn({ to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair, amount: d.amount } });
             if (r) return r;
           }
         }

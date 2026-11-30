@@ -23,6 +23,10 @@ const SIGS = Object.freeze({
   flushFees: 'flushFees(uint256)', setBetting: 'setBetting(uint64,uint64)', bet: 'bet(uint256,uint8,uint256)', betAdmitted: 'betAdmitted()', betVault: 'betVault()', GAME: 'GAME()',
   claimFor: 'claimFor(uint256,address)', payoutOf: 'payoutOf(uint256,address)', agents: 'agents(address)', poolPriceAt: 'poolPriceAt(uint256,uint256)', stakeOf: 'stakeOf(uint256,address)',
   minOutFloor: 'minOutFloor(uint256)', ROUTER: 'ROUTER()', USDC_SPLIT: 'USDC_SPLIT()',
+  /* v1.5 (2026-11-30, SPEC-spore-solo): solo bets against the market itself, through the Spore's SoloDesk (one R7 vault per stock) */
+  setSolo: 'setSolo(uint64,uint64)', soloFund: 'soloFund(uint256,uint256)', soloDesk: 'soloDesk()', perBet: 'perBet()', perDay: 'perDay()',
+  day: 'day()', today: 'today()', MIN_BET: 'MIN_BET()', vaultOf: 'vaultOf(address)', openedAt: 'openedAt(address)', close: 'close(address)',
+  deskVaults: 'vaults(uint256)', trade: 'trade(bool,uint256,uint256,uint256,bytes32)', observe: 'observe(uint32[])',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -45,11 +49,18 @@ export const spData = Object.freeze({
   topUp: (amt) => SP_SEL.topUp + u(amt),
   hatchAmount: (amt) => SP_SEL.hatchAmount + u(amt), flushFees: (minOut) => SP_SEL.flushFees + u(minOut), setBetting: (perBet, perDay) => SP_SEL.setBetting + u(perBet) + u(perDay),
   bet: (id, side, amt) => SP_SEL.bet + u(id) + u(side) + u(amt), claimFor: (id, better) => SP_SEL.claimFor + u(id) + a(better),
+  setSolo: (perBet, perDay) => SP_SEL.setSolo + u(perBet) + u(perDay), soloFund: (pair, amt) => SP_SEL.soloFund + u(pair) + u(amt),
+  soloClose: (stock) => SP_SEL.close + a(stock),
+  /* AgentVault R7 trade(buy, amountIn, keeperMinOut, deadline, decisionHash): keeperMinOut 0 = the vault's own TWAP floor (minus its slippage cap) */
+  soloTrade: (buy, amt, minOut, deadline, h = '0x0') => SP_SEL.trade + u(buy ? 1 : 0) + u(amt) + u(minOut) + u(deadline) + String(h).replace(/^0x/, '').padStart(64, '0'),
+  observe: (secs) => SP_SEL.observe + u(32) + u(secs.length) + secs.map((s) => u(s)).join(''),
 });
 export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock', 'temperament', 'picks', 'grownCount', 'vaultCount', 'principal', 'asleep',
   'keeper', 'breedLeft', 'breedMaxUsdc', 'constitution', 'PRICE', 'FEE', 'KEEPER', 'sporeCount', 'state',
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
-  'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER'].map((k) => [k, () => SP_SEL[k]])),
+  'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
+  'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount'].map((k) => [k, () => SP_SEL[k]])),
+  vaultOf: (s) => SP_SEL.vaultOf + a(s), openedAt: (v) => SP_SEL.openedAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
   stakeOf: (id, w) => SP_SEL.stakeOf + u(id) + a(w), minOutFloor: (amt) => SP_SEL.minOutFloor + u(amt),
   vaults: (i) => SP_SEL.vaults + u(i), owners: (i) => SP_SEL.owners + u(i), weightsBps: (i) => SP_SEL.weightsBps + u(i), spores: (i) => SP_SEL.spores + u(i),
@@ -301,4 +312,69 @@ export function voice(temperament, kind, detail = '') {
   };
   const l = lines[kind];
   return l ? l[t] ?? l[1] : '';
+}
+
+/* ------------------------------------------------------------------ v1.5 SOLO (Phil 30/11): bet against the market itself */
+/* A lone Spore bets UP on a stock: the SoloDesk opens a bet (bet-pot USDC into its R7 vault on that stock), the keeper buys, sells back once
+ *   the vault allows it (1 h: cooldown = reverseDelay = 3600), then closes (everything back to the body). Deterministic and replayable. */
+export const SOLO_MIN_BET = 1300000n;          /* SporeSoloDesk.MIN_BET: a 1 USDC buy sells back under the vault's 1 USDC minimum trade */
+export const SOLO_TRADE_MIN = 1000000n;        /* AgentVault R7 Limits.MIN_TRADE_USDC */
+export const SOLO_WINDOWS = Object.freeze([21600, 1800, 0]);   /* observe(): 6 h ago, 30 min ago, now */
+export const SOLO_MIN_MOVE_TICKS = 10;         /* ~0.10 %: a smaller 30 min vs 6 h gap is no trend: no bet (more than the 0.03-0.13 % round trip) */
+
+/** the trend of a stock, in ticks (~bp), from its pool's tick cumulatives at SOLO_WINDOWS. USDC is token0 (R7 rule): the STOCK price is
+ *  1/1.0001^tick, so a LOWER recent average tick = the stock went UP. > 0 = rising over the last 30 min vs the last 6 h. null = unread. */
+export function soloTrend(cums) {
+  if (!Array.isArray(cums) || cums.length !== 3 || cums.some((c) => c == null)) return null;
+  const [c6, c30, c0] = cums.map((c) => BigInt(c));
+  const t6 = Number(c0 - c6) / 21600, t30 = Number(c0 - c30) / 1800;
+  if (!Number.isFinite(t6) || !Number.isFinite(t30)) return null;
+  return Math.round(t6 - t30);
+}
+
+/** one desk vault, as read (status, usdcBalance, stockBalance, lastTradeAt, lastDir, nextTradeAt, nextReverseAt, caps.perTradeUsdc,
+ *  openedAt): what the keeper does with it now: 'sell' | 'buy' | 'close' | 'none'. Never a new bet: fresh money only comes from the
+ *  body through soloFund (counted in the desk's perDay). */
+export function decideSoloStep(v, nowS) {
+  if (!v || nowS == null) return { kind: 'none', why: 'not read' };
+  const st = BigInt(v.stockBalance || 0n), us = BigInt(v.usdcBalance || 0n);
+  const last = BigInt(v.lastTradeAt || 0n), opened = BigInt(v.openedAt || 0n), now = BigInt(nowS);
+  if (st > 0n) {
+    if (v.status === 3) return { kind: 'close', why: 'its loss stop stopped the vault: the stock goes back to the body' };
+    if (v.status === 1 && Number(v.lastDir) === 1 && now >= BigInt(v.nextReverseAt || 0n)) return { kind: 'sell', amount: st, why: 'the hour is over: sell it all back' };
+    return { kind: 'none', why: 'holding until the hour is over' };
+  }
+  if (us === 0n) return { kind: 'none', why: 'empty' };
+  if (v.status === 1 && opened > last) {
+    if (now < BigInt(v.nextTradeAt || 0n)) return { kind: 'none', why: 'waiting for the vault cooldown' };
+    const cap = BigInt((v.caps && v.caps.perTradeUsdc) || 0n);
+    const amt = cap > 0n && us > cap ? cap : us;
+    if (amt < SOLO_TRADE_MIN) return { kind: 'close', why: 'too little to trade: back to the body' };
+    return { kind: 'buy', amount: amt, why: 'a fresh bet: buy' };
+  }
+  return { kind: 'close', why: v.status === 1 ? 'sold: everything back to the body' : 'the vault is not running: the money goes back to the body' };
+}
+
+/** whether the body opens a new solo bet now, and on which stock. body: dna, asleep, grownCount, pickCount, cash, solo { desk, perBet,
+ *  perDay, day, today, busy } (busy = a desk vault still holds USDC or stock). trends: [{ pair, stock, move }] (soloTrend). One bet at a
+ *  time. Its weather gene decides the style: a follower buys the strongest RISING stock, a contrarian buys the strongest FALLING one
+ *  (the dip). No trend of at least SOLO_MIN_MOVE_TICKS: no bet (a valid, frequent answer). */
+export function decideSoloOpen(body, { nowS, trends } = {}) {
+  const s = body && body.solo;
+  if (!s || !ADR.test(low(s.desk)) || /^0x0{40}$/.test(low(s.desk))) return { kind: 'none', why: 'solo is not set up' };
+  if (BigInt(s.perDay || 0n) === 0n) return { kind: 'none', why: 'its owners turned solo off' };
+  if (BigInt(body.dna || 0n) === 0n || body.asleep) return { kind: 'none', why: body.asleep ? 'asleep' : 'not revealed' };
+  if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'none', why: 'still growing' };
+  if (s.busy) return { kind: 'none', why: 'a solo bet is still open' };
+  const perBet = BigInt(s.perBet || 0n);
+  if (perBet < SOLO_MIN_BET) return { kind: 'none', why: 'its per-bet limit is under the 1.30 USDC minimum' };
+  if (BigInt(body.cash || 0n) < perBet) return { kind: 'none', why: 'not enough in the bet pot' };
+  const used = BigInt(s.day || 0n) === BigInt(Math.floor(Number(nowS) / 86400)) ? BigInt(s.today || 0n) : 0n;
+  if (used + perBet > BigInt(s.perDay)) return { kind: 'none', why: 'its daily solo limit is reached' };
+  const follows = genome(body.dna).weather >= 0.5;
+  const ok = (trends || []).filter((t) => t && Number.isInteger(t.move) && (follows ? t.move >= SOLO_MIN_MOVE_TICKS : t.move <= -SOLO_MIN_MOVE_TICKS));
+  ok.sort((x, y) => (Math.abs(y.move) - Math.abs(x.move)) || (Number(x.pair) - Number(y.pair)));
+  const t = ok[0];
+  if (!t) return { kind: 'none', why: follows ? 'no stock is clearly rising' : 'no stock clearly dipped' };
+  return { kind: 'soloFund', pair: Number(t.pair), amount: perBet, why: (follows ? 'it follows the trend: ' : 'it buys the dip: ') + 'pair #' + t.pair + ' moved ' + (t.move > 0 ? '+' : '') + t.move + ' bp (30 min vs 6 h)' };
 }
