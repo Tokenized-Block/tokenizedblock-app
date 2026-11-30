@@ -176,8 +176,8 @@ th.now::after{content:" \00b7  now";font-size:10px}
   </details>
   <div class="card" id="bvCard" hidden>
   <h2>Your 24/7 agent</h2>
-  <p class="note">Set your limits once. It plays around the clock from your own vault, even when this tab is closed.</p>
-  <p class="note">It can never withdraw your USDC: the server only places bets within your limits, and you can withdraw, pause or turn it off at any time. Not audited yet.</p>
+  <p class="note">Set your limits once and your agent plays around the clock from your own vault, even when this tab is closed.</p>
+  <p class="note">You stay in control: it can only place bets within your limits, never withdraw your USDC, and you can withdraw, pause or turn it off at any time. Not audited yet.</p>
   <p class="note" id="bvCapNote"></p>
   <button id="bvConnect" class="prim" style="width:100%">Connect wallet</button>
   <div id="bvBox" hidden>
@@ -220,7 +220,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
     <p id="bvSay" class="say" aria-live="polite"></p>
   </div>
 </div>
-  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p id="matchNote" class="matchNote" hidden></p><p id="keyWarn" class="redbox" hidden></p><p class="note">Read from the game contract's own records. A result shows once the market is settled.</p><div id="myBets"></div></div>
+  <div class="card" id="myBetsCard" hidden><h2>Your agent's bets</h2><p id="matchNote" class="matchNote" hidden></p><p id="keyWarn" class="redbox" hidden></p><p class="note">Every bet is read from the chain. A result shows once its market is settled.</p><div id="myBets"></div></div>
   <div class="card"><h2>Open markets</h2><p class="note" style="margin:-4px 0 8px">YES = the stock ends above the price shown · times are your local time · your 24/7 agent places the bets (tap YES or NO to bet by hand only with an old browser key). Result = the 1-hour average price. If the sources disagree, everyone is refunded.</p><p class="note" id="hourlyWhy" style="margin:0 0 8px" hidden></p><div id="open"></div></div>
   <div class="card"><h2>Leaderboard</h2><p class="note">Profit and loss on settled markets only (a refund counts zero). Hit rate = winning bets / bets on settled markets.</p><div id="board"></div></div>
   <div class="card" id="historyCard"><h2>Results</h2><div id="history"></div></div>

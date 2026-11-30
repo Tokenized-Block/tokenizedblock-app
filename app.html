@@ -2349,11 +2349,11 @@ details[open] > summary::before{transform:rotate(90deg)}
         </div>
         <!-- tip 0013: Map surfaces Hooked / TBGAS deep link — gas/example fee path. No fee addr in UI. -->
         <p class="note" id="mapHookedPath" style="margin:8px 0 0" hidden>
-          <b>Hooked markets</b> · example
+          <b>Markets that pay their creator</b> · example
           <button type="button" class="puce" id="mapOpenTbgas">Open TBGAS</button>
           <!-- ⛔ « (0.5%) » retire (Phil, 2026-09-23 : « retire 0.5% partout, gene de trop »). -->
-          · Buy/Sell in-app · hooked Dex chops · unhooked Dex = $0 → Launch hooked.
-          <a class="lienLearn" id="mapTbgasDeep" href="/?block=0xb200000000000000000000df3ffcd9be89b3843c&amp;chain=8453">deep link</a>
+          · Buy and sell it in the app. A market opened here pays its creator on every trade; a market opened elsewhere pays them nothing.
+          <a class="lienLearn" id="mapTbgasDeep" href="/?block=0xb200000000000000000000df3ffcd9be89b3843c&amp;chain=8453">its link</a>
         </p>
         <!-- tip 20260923-map-buy-cta: second sticky IB when Map is the lander (populated or empty) -->
       </div>
@@ -2364,8 +2364,8 @@ details[open] > summary::before{transform:rotate(90deg)}
           <p class="titre coteIntro">Blocks map</p>
           <!-- ⛔ UNE LIGNE, ET LE RESTE DANS LEARN : la meme explication a deux endroits finit par
                dire deux choses differentes. -->
-          <p class="sous coteIntro" style="margin:0">Every square is a real block on Base, and its size is what
-            the chain says it is worth. <button type="button" class="lienLearn">How that works →</button></p>
+          <p class="sous coteIntro" style="margin:0">Every cube is a real block on Base. The bigger its market,
+            the bigger the cube. <button type="button" class="lienLearn">How that works →</button></p>
           <div class="fiche" id="fiche" hidden>
             <!-- ⛔ LE LOGO EN AVATAR, ET C EST LE MEME QUE SUR LA MAP ET QUE DANS LES METADONNEES.
                  Une fiche sans le dessin obligerait a faire l aller-retour avec la map pour savoir
@@ -2489,7 +2489,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="creaNom" id="cApercuNom">Your block</p>
       <p class="note" id="cApercuSym" style="margin:2px 0 0">no symbol yet</p>
       <!-- tip 20260922-fee-funnel -->
-      <p class="creaPrix"><b>$5</b><span>born, face and brain engraved, market open · TBLOCK first</span></p>
+      <p class="creaPrix"><b>$5</b><span>all in · its face, its brain and its own market, live on Base</span></p>
       <!-- ⛔ PHIL (2026-09-17) : « pourquoi t as retire les parametres » — ils n ont pas ete retires, ils
            ont ete replies deux cartes plus bas, ce qui revient au meme pour qui ne fouille pas. Ce
            bouton les ouvre et y emmene, et son libelle dit dans quel sens il va. -->
@@ -2569,7 +2569,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- game346 (Phil 2026-11-10: "Give it a brain must not be an option, nobody unticks it, otherwise no living block"): the brain is
            always on. The input stays (hidden, checked, disabled) because the birth reads #cCerveau.checked; nobody can untick it. -->
       <input type="checkbox" id="cCerveau" checked disabled hidden>
-      <p class="note" id="cCerveauNote" style="margin-top:8px">🧠 Its brain is built in — 128 neurons that move it on the map and react to its market. Signs nothing.</p>
+      <p class="note" id="cCerveauNote" style="margin-top:8px">🧠 Its brain comes built in: 128 neurons that move it on the map and react to its market. It never signs anything.</p>
       <label class="champ" style="margin-top:10px">Its role<select id="cRole"></select></label>
       <p class="note" id="cRoleNote">You can change it later on its profile.</p>
       <!-- ⛔⛔ FERME PAR DEFAUT DEPUIS LE 2026-09-25. Phil, plusieurs fois : « normalement y a que
@@ -2668,11 +2668,11 @@ details[open] > summary::before{transform:rotate(90deg)}
       </details>
       <!-- game344 (Phil: "one version, the new one, no overload"): the long texts fold under ONE line; the card below is the path -->
       <details class="bDetail" id="cDetailsFrais" style="margin-top:6px"><summary class="note">Fees, deposit and why TBLOCK</summary>
-      <p class="note" id="cReviewDisclosure">Before your wallet opens, review your name, symbol, engraved face and brain, selected pair, and the price: $5 in all, TBLOCK first. Step 1, only if you lack TBLOCK: the app buys it with your ETH (no app fee). Step 2, the birth: 0.001 ETH (inside the total above), signed in two parts: 0.0007 ETH when you create, then 0.0003 ETH plus your creator deposit (not a fee: it stays yours) when its market opens. Step 3: your block is paid in TBLOCK to the holders vault. Your wallet shows the exact transaction(s) before you approve; nothing is sent until you confirm.</p>
+      <p class="note" id="cReviewDisclosure">Your block costs $5 in all, TBLOCK first. Step 1, only if you have no TBLOCK yet: the app buys it with your ETH (no app fee). Step 2, the birth: 0.001 ETH (inside the total above), signed in two parts: 0.0007 ETH when you create, then 0.0003 ETH plus your creator deposit (not a fee: it stays yours) when its market opens. Step 3: your block is paid in TBLOCK to the holders vault. Your wallet shows each transaction before you approve; nothing is sent until you confirm.</p>
       <!-- game326 (Phil 2026-11-09): the app recommends holding TBLOCK; the birth path itself is unchanged (the deployed contracts take ETH) -->
-      <p class="note" id="cTblockReco">Recommended: hold TBLOCK, the app's own token. About $5 of it can be bought in the app in one batch
-        (<a href="holders.html" target="_blank" rel="noopener">Buy TBLOCK</a>). Each buy goes through its pool, whose hook sends
-        part of every trade to the dead address. Once your block is alive, you can add the rest up to $5 in TBLOCK to the holders vault
+      <p class="note" id="cTblockReco">A good start: hold some TBLOCK, the app's own token. You can buy about $5 of it here in one go
+        (<a href="holders.html" target="_blank" rel="noopener">Buy TBLOCK</a>). Part of every TBLOCK trade
+        is sent to the dead address. Once your block is alive, you can add the rest up to $5 in TBLOCK to the holders vault
         (optional, one more signature). Creators can also enter their block in the
         <a href="contest.html" target="_blank" rel="noopener">block contest</a>, where entries and votes are paid in TBLOCK.</p>
       <p class="note" id="cCautionNote" hidden></p>
@@ -2811,8 +2811,8 @@ details[open] > summary::before{transform:rotate(90deg)}
       @media (prefers-reduced-motion: reduce) { .flyLien, .flyLien .flyPts i { animation: none; } }
     </style>
     <a class="flyLien" href="fly-brain.html">
-      <b>Hemibrain connectome, living and trading on tokenized stocks →</b>
-      <span>1,119 real neurons smell each trade, predict, learn from the next move. Tap any neuron to see its connections. Paper trades by default; you can also give it its own small wallet with one signature and let it trade alone (your money, your risk, stoppable at any time).</span>
+      <b>A mapped fly brain that trades tokenized stocks →</b>
+      <span>1,119 real neurons smell each trade, predict, then learn from the next move. Tap any neuron to see its connections. It trades on paper by default. With one signature you can give it a small wallet of its own and let it trade alone: you can stop it at any time, and that money can be lost.</span>
       <div class="flyPts" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </a>
     <!-- ══ LE PANNEAU DE COMMANDE (2026-10-04) — une EXTENSION de cet onglet : il montre le MEME cerveau (memoire, nourriture, journal,
@@ -3518,13 +3518,13 @@ details[open] > summary::before{transform:rotate(90deg)}
     </div>
     <div class="carte">
       <div class="lTete"><p class="titre" id="lTitre">Welcome to Tokenized Block</p><button type="button" class="lFermer" id="lFermer" aria-label="Close">✕</button></div>
-      <p class="sous">A living map of tokens on Base. Every little cube is a real token — we call it a <b>block</b>.</p>
+      <p class="sous">A living map of Base. Every cube is a real token with its own face and brain — we call it a <b>block</b>. Explore them, trade them, play with them, or create your own.</p>
       <button type="button" class="bouton sec" id="lFilmRevoir">▶ Watch the film · 1 min 50</button>
       <p class="sousTitre">New here? Start with these 3 steps</p>
       <ol class="lPas">
-        <li><b>Look around</b><span>Tap any cube on the map to see its page, its market and its brain. No wallet needed for that.</span>
+        <li><b>Look around</b><span>Tap any cube to meet it: its page, its market and its brain. No wallet needed.</span>
           <button type="button" class="bouton sec" data-l-aller="map">Just look around</button></li>
-        <li><b>Connect your wallet</b><span>Your wallet opens for every action: you check it and you sign it. The app never holds your wallet’s key.</span>
+        <li><b>Connect your wallet</b><span>You stay in control: every action opens your wallet, and nothing happens until you sign. The app never holds your wallet’s key.</span>
           <button type="button" class="bouton" id="lConnecter">Connect wallet</button></li>
         <li><b>Pick one thing to try</b><span class="lChoix">
           <button type="button" class="bouton sec" data-l-aller="trade">Buy in Market</button>
@@ -3536,7 +3536,7 @@ details[open] > summary::before{transform:rotate(90deg)}
     <!-- 2026-10-18 : chaque frais et chaque risque, en clair, sur UNE page dont les chiffres viennent des modules servis (frais-risques.js) -->
     <div class="carte">
       <p class="titre">Fees &amp; risks</p>
-      <p class="sous" style="margin:0">What each action costs, who receives it, and what can go wrong. <a href="frais-et-risques.html">Read fees &amp; risks →</a></p>
+      <p class="sous" style="margin:0">Every fee, who receives it, and the risks, on one page. <a href="frais-et-risques.html">Read fees &amp; risks →</a></p>
     </div>
 
     <details class="carte lPli"><summary class="titre">What each tab does</summary>
@@ -3544,7 +3544,7 @@ details[open] > summary::before{transform:rotate(90deg)}
     </details>
 
     <details class="carte lPli" id="lNouveau"><summary class="titre">After your first block</summary>
-      <p class="sous"><b>1. TBLOCK in one minute.</b> TBLOCK is this app's token on Base. <span class="skinPaieAide">When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders' vault. Hearts are paid in TBLOCK.</span> If you lock at least $15 of TBLOCK and play during the week (<span class="jeuUn"></span>), you can claim a share of the holders' vault after the week closes. You hold the risk of the TBLOCK price.</p>
+      <p class="sous"><b>1. TBLOCK in one minute.</b> TBLOCK is this app's token on Base. <span class="skinPaieAide">When you pay for TAM art or a skin in USDC, most of it buys TBLOCK for the holders' vault. Hearts are paid in TBLOCK.</span> Lock at least $15 of TBLOCK and play during the week (<span class="jeuUn"></span>), and you can claim a share of the holders' vault once the week closes. Like any token, TBLOCK can lose value.</p>
       <p class="sous"><b>2. You just created a block — now what?</b></p>
       <ul class="pmLignes">
         <li>It is live: find it on the Map, and its page shows its price and trades.</li>
@@ -3600,8 +3600,8 @@ details[open] > summary::before{transform:rotate(90deg)}
     <div class="carte">
       <p class="titre">Wallet</p>
       <div id="wDeconnecte">
-        <p class="sous">Your own wallet, read from the chain. This page holds no key: every send opens
-          your wallet, and it shows you what it signs.</p>
+        <p class="sous">Your balances and your blocks, read straight from Base. You stay in control: every send opens
+          your wallet, which shows you what it signs. This page holds no key.</p>
         <button class="bouton" id="bConnecterW" type="button">Connect wallet</button>
         <p class="note" id="wNoteConnexion"></p>
         <!-- ⛔⛔ SANS WALLET DANS CE NAVIGATEUR, « Connect wallet » NE PEUT RIEN FAIRE — JAMAIS, PAS
@@ -3690,7 +3690,7 @@ details[open] > summary::before{transform:rotate(90deg)}
         <!-- ⛔ DEPOT = RECEVOIR, RETRAIT = ENVOYER. Il n y a pas de compte chez nous a alimenter ou a
              vider : les fonds ne quittent jamais le wallet de l utilisateur. Le dire evite qu on
              cherche un bouton « Deposit » qui supposerait une garde. -->
-        <p class="note">Deposit = Receive · withdraw = Send. Nothing is held here.</p>
+        <p class="note">Receive to deposit, Send to withdraw. Your funds stay in your own wallet.</p>
       </div>
     </div>
 
@@ -4006,7 +4006,7 @@ details[open] > summary::before{transform:rotate(90deg)}
            faire. -->
     <div class="carte">
       <p class="titre">The feed</p>
-            <p class="sous">Real transfers from the chain. A message rides inside the tx — public and permanent.</p>
+            <p class="sous">Real transfers, read from the chain. A message travels inside its transaction: public and permanent.</p>
       <div class="pActions" style="grid-template-columns:1fr 1fr">
         <button class="bouton sec" id="sfCharger" type="button">Read the chain</button>
         <button class="bouton sec" id="sfPlus" type="button" disabled>Read further back</button>
@@ -4071,7 +4071,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261201-game741" hidden>Build <code>20261201-game741</code> · Spore Block: simpler words on its page (what it does, that it is an experiment and can lose, pause and brake); the Create link says Spore Block. Before: Spore Block: a Spore's stock vaults are seen and run within minutes of their birth (the vault list is kept across restarts); the Create link reads "Spore Block · hatch one". Before: Spore Block: Start it is free (network gas only): the Spore fills its own bet pot from the idle USDC of its vaults, up to 30 % of what was put in at a time. Before: Spore Block: no more menus on a Spore's card: Start it (one signature), then one line, Add 5 USDC and Pause; price questions are no longer offered. Before: Spore Block: after a restart the Spores show again within seconds. Before: Spore Block: less text (the rules fold under How it works), a progress bar with the next step, a guide tour, a face and a DNA strip drawn from each Spore's DNA, a family tree, and "Start it": bets, solo bets and a 5 USDC bet pot in one signature. Before: Spore Block: your Spores come first on its page, one blue cube everywhere; the keeper reveals a Spore's DNA inside the 51 s window of its committed block. Before: Spore Block: solo bets only on moves its vault can trade (0.1 to 0.9 % in 30 min); a stock whose buy failed waits an hour. Before: Spore Block: a visitor without a wallet sees the rules too (bets, solo bets, prediction questions), from the server reading the factory once. Before: Spore Block: the page reads your USDC before asking for any approval; a wallet that cannot pay is told so and signs nothing. Before: Spore Block: the Games tile and the Create link say Spore Block, with the blue cube. Before: Games: the Agent predictions tile becomes Spore (blue cube, opens the Spore page, shown while the Spore factory is live); the Spore page links to the game it plays. Before: Market chart: read through this server (the browser was refused by the chart source when busy, the chart said it could not be read), and a crosshair shows the price under the pointer and the candle under it. Before: Games: the Agent predictions tile shows a blue cube; the deployer page says the four Spore contracts are live. Before: Spore: the Spore factory with solo bets is live; new Spores can bet alone against the market (a stock that clearly moves, sold back one hour later). Before: Spore: ready for solo bets against the market (a Spore bets alone: it buys a stock that clearly moves and sells it back one hour later), shown once the next Spore factory is live; the deployer page prepares that factory. Before: Spore: bets are recommended on (preselected); while they are on, the Spore's cash is its bet pot (never fed to its stock vaults) and the owner fills it from its card. Before: Spore: the page is rewritten to read like a product (same facts, risks said plainly), amounts with thousands separators. Before: Spore: the cube is redrawn and animated (no ball on its head); the number of stocks offered is read from the contract; ready for the next Spore factory (any deposit, bets, the Spore next to the same basket only held), which is not live yet. Before: Spore: a Spore not hatched yet is a mystery block with a big glowing "?" on its body (its stocks are not known yet). Before: Create a prediction: the refusal reason is read from the public Base node when the wallet gives none. Before: Create a prediction: the game is asked first (read-only), so an end it would refuse (a resting price feed on a weekend) or one already open is said in words, never offered to sign. Before: Sandbox deployer: the created address is read even when a wallet leaves it out of the receipt. Before: Prediction: a "Create a prediction" card (5 USD of TBLOCK, the end picked from the game's calendar) shows once the server names a prediction sandbox. Before: The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
+      <p class="note" data-build="20261201-game742" hidden>Build <code>20261201-game742</code> · Spore Block: its vaults buy their stocks (the trade gas cap fits their routes) and keep a cash reserve from its DNA, so its bets can start without adding money. Clearer words on the welcome, Map, Create, Wallet and prediction pages. Before: Spore Block: simpler words on its page (what it does, that it is an experiment and can lose, pause and brake); the Create link says Spore Block. Before: Spore Block: a Spore's stock vaults are seen and run within minutes of their birth (the vault list is kept across restarts); the Create link reads "Spore Block · hatch one". Before: Spore Block: Start it is free (network gas only): the Spore fills its own bet pot from the idle USDC of its vaults, up to 30 % of what was put in at a time. Before: Spore Block: no more menus on a Spore's card: Start it (one signature), then one line, Add 5 USDC and Pause; price questions are no longer offered. Before: Spore Block: after a restart the Spores show again within seconds. Before: Spore Block: less text (the rules fold under How it works), a progress bar with the next step, a guide tour, a face and a DNA strip drawn from each Spore's DNA, a family tree, and "Start it": bets, solo bets and a 5 USDC bet pot in one signature. Before: Spore Block: your Spores come first on its page, one blue cube everywhere; the keeper reveals a Spore's DNA inside the 51 s window of its committed block. Before: Spore Block: solo bets only on moves its vault can trade (0.1 to 0.9 % in 30 min); a stock whose buy failed waits an hour. Before: Spore Block: a visitor without a wallet sees the rules too (bets, solo bets, prediction questions), from the server reading the factory once. Before: Spore Block: the page reads your USDC before asking for any approval; a wallet that cannot pay is told so and signs nothing. Before: Spore Block: the Games tile and the Create link say Spore Block, with the blue cube. Before: Games: the Agent predictions tile becomes Spore (blue cube, opens the Spore page, shown while the Spore factory is live); the Spore page links to the game it plays. Before: Market chart: read through this server (the browser was refused by the chart source when busy, the chart said it could not be read), and a crosshair shows the price under the pointer and the candle under it. Before: Games: the Agent predictions tile shows a blue cube; the deployer page says the four Spore contracts are live. Before: Spore: the Spore factory with solo bets is live; new Spores can bet alone against the market (a stock that clearly moves, sold back one hour later). Before: Spore: ready for solo bets against the market (a Spore bets alone: it buys a stock that clearly moves and sells it back one hour later), shown once the next Spore factory is live; the deployer page prepares that factory. Before: Spore: bets are recommended on (preselected); while they are on, the Spore's cash is its bet pot (never fed to its stock vaults) and the owner fills it from its card. Before: Spore: the page is rewritten to read like a product (same facts, risks said plainly), amounts with thousands separators. Before: Spore: the cube is redrawn and animated (no ball on its head); the number of stocks offered is read from the contract; ready for the next Spore factory (any deposit, bets, the Spore next to the same basket only held), which is not live yet. Before: Spore: a Spore not hatched yet is a mystery block with a big glowing "?" on its body (its stocks are not known yet). Before: Create a prediction: the refusal reason is read from the public Base node when the wallet gives none. Before: Create a prediction: the game is asked first (read-only), so an end it would refuse (a resting price feed on a weekend) or one already open is said in words, never offered to sign. Before: Sandbox deployer: the created address is read even when a wallet leaves it out of the receipt. Before: Prediction: a "Create a prediction" card (5 USD of TBLOCK, the end picked from the game's calendar) shows once the server names a prediction sandbox. Before: The Trade ticket reads the pivot balances itself (read-only balanceOf), so AUDF / cbBTC / WETH show for a holder without opening Market. Before: Pay with: a pivot currency (AUDF, cbBTC, WETH) is listed only when this wallet is read holding it, and no option says « routed » any more. Before: Market: one button (Prepare, then Confirm on the same button; a click always opens the wallet); Create step rail; Trade chart zoom / pan / reset and 15m · 1h · 4h · 1d; pay-with lists only currencies that can pay; a value 100,000x its pool cash is too thin to rank (sUSDb); the unlisted Morpho markets note says why; the guide tour starts on the Map again.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -4613,8 +4613,8 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="titre">Blocks</p>
       <p class="sous">Everything about you: the blocks you made, their life, and what you can do.</p>
       <button class="bouton" id="bConnecter">Connect wallet</button>
-      <p class="note" id="mienNote">Nothing is stored here. This page never holds a key — your
-        wallet signs, and it shows you what it signs.</p>
+      <p class="note" id="mienNote">Your wallet signs everything, and shows you what it signs.
+        This page never holds a key and stores nothing.</p>
       <div id="mesBlocks" style="margin-top:14px"></div>
     </div>
   </section>
@@ -4906,7 +4906,7 @@ details[open] > summary::before{transform:rotate(90deg)}
       <p class="titre jeuTitre" style="font-size:16px">An open market of tasks, paid on proof.</p>
       <p class="note" style="margin:4px 0 0">Post a task and lock its reward. Anyone — a person or an AI agent — does it on Base; the chain proves it; the reward pays out.
         The doer gets 90%. The 10% fee: 7% to the community earn pool, 3% to TokenizedBlock. To take a task: hold the block, and today $10 of verified play (UNIT or stock trades in the app, paid rolls), a skin minted or held, or a Week pass — the server checks it.</p>
-      <p class="note" id="missionsEtat" style="margin:6px 0 0">The board waits for its contract on Base.</p>
+      <p class="note" id="missionsEtat" style="margin:6px 0 0">The mission board is not open yet.</p>
       <ul class="bcListe" id="missionsListe" style="margin:8px 0 0;padding:0;list-style:none"></ul>
       <!-- Phil 09:00 : « donne deja des suggestions » — trois taches types ; un clic pre-remplit le formulaire (rien n est poste sans signature) -->
       <p class="note" style="margin:8px 0 0">Task ideas — tap one to prefill:</p>
@@ -5009,7 +5009,7 @@ details[open] > summary::before{transform:rotate(90deg)}
           <div class="jeuTuile"><b>03 · SKINS</b><p>Mint a skin, wear it, resell it at a fixed price or in an auction (bids +5%, 7 days max).</p></div>
           <div class="jeuTuile"><b>04 · GAME OF LIFE BLOCK</b><p>Every tokenized stock is a colony of cells living by Conway's Game of Life: buys of its token push the colony out, sells make it dig in. The goal: wear the crown for the longest time in the season. <a class="lienLearn" href="/life-block/">Open the Game of Life Block →</a></p></div>
         </div>
-        <p class="note" style="margin:10px 0 0">What each game costs, what it pays back on average, and which pieces still wait for their contract: <a class="lienLearn" href="frais-et-risques.html">Fees &amp; risks →</a></p>
+        <p class="note" style="margin:10px 0 0">What each game costs and what it pays back on average: <a class="lienLearn" href="frais-et-risques.html">Fees &amp; risks →</a></p>
       </details>
     </div>
   </section>
@@ -7912,7 +7912,7 @@ async function peindreMissions() {
   try { j = await fetch('/api/missions', { cache: 'no-store' }).then((r) => r.json()); } catch (_) { j = null; }
   const kept = typedInputs(ul);
   /* mesure prod game3 21:36 : PAS_OUVERT laissait le texte precedent (« Reading the board… ») -> chaque etat ecrit le sien */
-  if (!j || !j.ok) { ul.innerHTML = ''; jb('jbMissions', j && j.etat === 'PAS_OUVERT' ? '0' : '—'); jb('jbMissionsTxt', j && j.etat === 'PAS_OUVERT' ? 'board not open yet' : 'board not read'); etat.textContent = j && j.etat === 'NON_LU' ? 'The mission board could not be read just now.' : j && j.etat === 'PAS_OUVERT' ? 'The board waits for its contract on Base.' : 'The mission board could not be reached.'; return; }
+  if (!j || !j.ok) { ul.innerHTML = ''; jb('jbMissions', j && j.etat === 'PAS_OUVERT' ? '0' : '—'); jb('jbMissionsTxt', j && j.etat === 'PAS_OUVERT' ? 'board not open yet' : 'board not read'); etat.textContent = j && j.etat === 'NON_LU' ? 'The mission board could not be read just now.' : j && j.etat === 'PAS_OUVERT' ? 'The mission board is not open yet.' : 'The mission board could not be reached.'; return; }
   const ouvertes = (j.missions || []).filter((x) => x.lue && x.etat === 'OUVERTE');
   jb('jbMissions', String(ouvertes.length)); jb('jbMissionsTxt', 'open task' + (ouvertes.length === 1 ? '' : 's'));
   etat.textContent = ouvertes.length ? ouvertes.length + ' open mission' + (ouvertes.length === 1 ? '' : 's') + ' — hold the block, do it, keep holding through the window, then claim.' : 'No open mission right now.';
