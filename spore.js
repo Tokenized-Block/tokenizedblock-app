@@ -325,6 +325,11 @@ export const SOLO_MAX_HOLD = 86400;            /* SporeSoloDesk.MAX_HOLD: past i
 export const SOLO_TRADE_MIN = 1000000n;        /* AgentVault R7 Limits.MIN_TRADE_USDC */
 export const SOLO_WINDOWS = Object.freeze([21600, 1800, 0]);   /* observe(): 6 h ago, 30 min ago, now */
 export const SOLO_MIN_MOVE_TICKS = 10;         /* ~0.10 %: a smaller 30 min vs 6 h gap is no trend: no bet (more than the 0.03-0.13 % round trip) */
+/* 2026-11-30 (fork rehearsal of the deployed factory): the R7 vault REFUSES any trade while |TWAP 30 min - TWAP 6 h| > 100 ticks
+ *   (AgentVault MAX_TWAP_DIVERGENCE_TICKS). The brain picked the strongest move (-291 bp): every buy failed, the stake came back, and the
+ *   next round opened it again (open / close loop, the daily limit spent for nothing). A move past 90 ticks (10 under the vault's line:
+ *   the price keeps moving between the decision and the buy) is not a bet the vault can take. */
+export const SOLO_MAX_MOVE_TICKS = 90;
 
 /** the trend of a stock, in ticks (~bp), from its pool's tick cumulatives at SOLO_WINDOWS. USDC is token0 (R7 rule): the STOCK price is
  *  1/1.0001^tick, so a LOWER recent average tick = the stock went UP. > 0 = rising over the last 30 min vs the last 6 h. null = unread. */
@@ -365,7 +370,7 @@ export function decideSoloStep(v, nowS) {
  *  perDay, day, today, busy } (busy = a desk vault still holds USDC or stock). trends: [{ pair, stock, move }] (soloTrend). One bet at a
  *  time. Its weather gene decides the style: a follower buys the strongest RISING stock, a contrarian buys the strongest FALLING one
  *  (the dip). No trend of at least SOLO_MIN_MOVE_TICKS: no bet (a valid, frequent answer). */
-export function decideSoloOpen(body, { nowS, trends } = {}) {
+export function decideSoloOpen(body, { nowS, trends, skip = null } = {}) {
   const s = body && body.solo;
   if (!s || !ADR.test(low(s.desk)) || /^0x0{40}$/.test(low(s.desk))) return { kind: 'none', why: 'solo is not set up' };
   if (BigInt(s.perDay || 0n) === 0n) return { kind: 'none', why: 'its owners turned solo off' };
@@ -378,9 +383,14 @@ export function decideSoloOpen(body, { nowS, trends } = {}) {
   const used = BigInt(s.day || 0n) === BigInt(Math.floor(Number(nowS) / 86400)) ? BigInt(s.today || 0n) : 0n;
   if (used + perBet > BigInt(s.perDay)) return { kind: 'none', why: 'its daily solo limit is reached' };
   const follows = genome(body.dna).weather >= 0.5;
-  const ok = (trends || []).filter((t) => t && Number.isInteger(t.move) && (follows ? t.move >= SOLO_MIN_MOVE_TICKS : t.move <= -SOLO_MIN_MOVE_TICKS));
+  /* skip: pairs whose buy just failed for THIS body (the keeper pauses them an hour) */
+  const ok = (trends || []).filter((t) => t && Number.isInteger(t.move) && Math.abs(t.move) <= SOLO_MAX_MOVE_TICKS && !(skip && skip.has(Number(t.pair)))
+    && (follows ? t.move >= SOLO_MIN_MOVE_TICKS : t.move <= -SOLO_MIN_MOVE_TICKS));
   ok.sort((x, y) => (Math.abs(y.move) - Math.abs(x.move)) || (Number(x.pair) - Number(y.pair)));
   const t = ok[0];
-  if (!t) return { kind: 'none', why: follows ? 'no stock is clearly rising' : 'no stock clearly dipped' };
+  if (!t) {
+    const tropFort = (trends || []).some((x) => x && Number.isInteger(x.move) && Math.abs(x.move) > SOLO_MAX_MOVE_TICKS && (follows ? x.move > 0 : x.move < 0));
+    return { kind: 'none', why: tropFort ? 'the only clear moves are too sharp for its vault to trade (over 0.9 % in 30 min)' : follows ? 'no stock is clearly rising' : 'no stock clearly dipped' };
+  }
   return { kind: 'soloFund', pair: Number(t.pair), amount: perBet, why: (follows ? 'it follows the trend: ' : 'it buys the dip: ') + 'pair #' + t.pair + ' moved ' + (t.move > 0 ? '+' : '') + t.move + ' bp (30 min vs 6 h)' };
 }

@@ -57,6 +57,15 @@ t('bet pot too small -> none', decideSoloOpen({ ...B(fol), cash: SOLO_MIN_BET - 
 t('still growing -> none', decideSoloOpen({ ...B(fol), grownCount: 2 }, { nowS: now, trends: T }).kind === 'none');
 t('asleep -> none', decideSoloOpen({ ...B(fol), asleep: true }, { nowS: now, trends: T }).kind === 'none');
 t('perBet under 1.30 -> none', decideSoloOpen(B(fol, { perBet: SOLO_MIN_BET - 1n }), { nowS: now, trends: T }).kind === 'none');
+/* fork rehearsal 30/11: the vault refuses |30 min - 6 h| > 100 ticks; the brain picked -291 and looped open / close */
+const TS = [{ pair: 7, move: -291 }, { pair: 3, move: -45 }, { pair: 5, move: 150 }, { pair: 1, move: 60 }];
+t('a move past 90 ticks is never picked (contrarian: -45, not -291)', decideSoloOpen(B(con), { nowS: now, trends: TS }).pair === 3);
+t('a move past 90 ticks is never picked (follower: +60, not +150)', decideSoloOpen(B(fol), { nowS: now, trends: TS }).pair === 1);
+t('exactly 90 is allowed, 91 is not', decideSoloOpen(B(fol), { nowS: now, trends: [{ pair: 0, move: 91 }, { pair: 1, move: 90 }] }).pair === 1);
+const seulTrop = decideSoloOpen(B(con), { nowS: now, trends: [{ pair: 7, move: -291 }] });
+t('only sharp moves -> none, and it says why', seulTrop.kind === 'none' && /too sharp/.test(seulTrop.why));
+t('a paused pair is skipped (the next one is taken)', decideSoloOpen(B(con), { nowS: now, trends: TS, skip: new Set([3]) }).kind === 'none'
+  && decideSoloOpen(B(con), { nowS: now, trends: [...TS, { pair: 9, move: -20 }], skip: new Set([3]) }).pair === 9);
 
 /* 4. the keeper guard: only the 3 solo calls, to targets read from the chain, exactly as planned */
 const body = '0x' + 'a'.repeat(40), desk = '0x' + 'd'.repeat(40), vault = '0x' + 'e'.repeat(40), stock = '0x' + 'f'.repeat(40);

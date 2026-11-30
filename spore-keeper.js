@@ -105,6 +105,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [], quarantaine: new Map(),
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0 } };
   let minuteur = null, enCours = false;
+  /* solo: body|pair -> chain time until which that pair is not opened again (its buy could not go through); the last trends read */
+  const soloPause = new Map(); let tendDernieres = null;
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
   const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
@@ -384,6 +386,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
                *   vault's loss stop is met: close records it (the desk calls checkStop) and brings the stock back (M3). A sell that reverts
                *   (before the hour, a >10 % move the vault refuses) waits; past 24 h the brain closes it (M2). */
               if ((buy && (q === null || q === 0n)) || (!buy && q === 0n)) {
+                /* 2026-11-30 (fork rehearsal): that stock is paused an hour for this body, or the next round would open it again */
+                if (buy) { const t = (tendDernieres || []).find((x) => x && low(x.stock) === low(v.stock)); if (t) soloPause.set(low(e.address) + '|' + t.pair, ts + 3600); }
                 r = await envoyerUn({ to: e.solo.desk, data: spData.soloClose(v.stock), quoi: 'solo close ' + e.address + ' (' + (buy ? 'the buy cannot go through: stake back' : 'its loss stop is met') + ')', base, corps: e.address, prevu: { kind: 'soloClose', desk: e.solo.desk, stock: v.stock } });
                 if (r) return r;
                 continue;
@@ -400,8 +404,11 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const ouvrables = solos.filter((e) => !e.solo.busy && BigInt(e.solo.perDay || 0n) > 0n && ADR.test(low(e.solo.r7)));
         if (ouvrables.length) {
           let tend = null; try { tend = await lireTendances(ouvrables[0].solo.r7); } catch (_) { tend = null; }
+          if (tend) tendDernieres = tend;
           for (const e of tend ? ouvrables : []) {
-            const d = decideSoloOpen(e, { nowS: ts, trends: tend });
+            const skip = new Set();
+            for (const [cle, fin] of soloPause) { if (fin <= ts) { soloPause.delete(cle); continue; } const [b, p] = cle.split('|'); if (b === low(e.address)) skip.add(Number(p)); }
+            const d = decideSoloOpen(e, { nowS: ts, trends: tend, skip });
             if (d.kind !== 'soloFund') continue;
             const r = await envoyerUn({ to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair, amount: d.amount } });
             if (r) return r;
