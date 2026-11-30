@@ -95,5 +95,20 @@ t('the keeper reports what it read for the page (no key, strings only)', k.corps
   t('not started (tests, scripts): a reveal arms no timer', k3.etat().compteurs.tours === 1);
 }
 
+/* (E) 2026-11-30: after a restart the first round reads Hatched up to the head (a deploy hid the live Spore for minutes) */
+{
+  const fromBlocks = [];
+  const rpcLoin = async (m, p) => {
+    if (m === 'eth_getBlockByNumber') return { number: '0x' + (10 + 9000 * 40).toString(16), timestamp: '0x6900000', baseFeePerGas: '0x100000' };
+    if (m === 'eth_getLogs') { fromBlocks.push(p[0].fromBlock); return []; }
+    return rpc(m, p);
+  };
+  const k4 = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc: rpcLoin, fenetresParTour: 2 });
+  await k4.tour();
+  t('first round: 41 windows read up to the head (not 2), then the per-round budget again', fromBlocks.length === 41 && k4.etat().curseur > 10 + 9000 * 40, String(fromBlocks.length));
+  await k4.tour();
+  t('second round: at most fenetresParTour windows', fromBlocks.length <= 43, String(fromBlocks.length));
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

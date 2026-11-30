@@ -179,8 +179,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     });
   }
 
+  /* 2026-11-30 (game735 deploy): a restart re-reads Hatched from the factory block, 10 windows a 120 s round; Base makes ~432,000 blocks a
+   *   day, so the page said "No Spore yet" for minutes after each deploy (and longer every day). The FIRST catch-up runs to the head in
+   *   one round (at most 500 windows = 4.5 M blocks); later rounds keep the small per-round budget. */
+  let rattrape = false;
   async function decouvrir(head) {
-    for (let n = 0; n < fenetresParTour && st.curseur <= head; n++) {
+    const max = rattrape ? fenetresParTour : 500;
+    for (let n = 0; n < max && st.curseur <= head; n++) {
       const to = Math.min(head, st.curseur + pasLogs - 1);
       const logs = await rpc('eth_getLogs', [{ address: FAC, topics: [[SP_TOPIC.Hatched, SP_TOPIC.Bred]], fromBlock: '0x' + st.curseur.toString(16), toBlock: '0x' + to.toString(16) }]);
       for (const l of Array.isArray(logs) ? logs : []) {
@@ -191,6 +196,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       }
       st.curseur = to + 1;
     }
+    if (st.curseur > head) rattrape = true;
   }
 
   /* v1.5: the desks read from the chain (a known body's soloDesk()): the only solo target the guard accepts (the desk trades its vaults) */
@@ -305,8 +311,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const jour = Math.floor(ts / 86400);
       if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
       try { await decouvrir(head); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('Hatched / Bred not read: ' + msg(e).slice(0, 80)); }
-      if (!spores.size) { st.attente = 'no Spore hatched yet'; return { fait: false, pourquoi: st.attente }; }
-      if (st.attente === 'no Spore hatched yet') st.attente = null;   /* 2026-11-30: it stayed on the page after the first hatch */
+      if (!spores.size) { st.attente = rattrape ? 'no Spore hatched yet' : 'reading the Spores'; return { fait: false, pourquoi: st.attente }; }
+      if (st.attente === 'no Spore hatched yet' || st.attente === 'reading the Spores') st.attente = null;   /* 2026-11-30: it stayed on the page after the first hatch */
       /* round-robin: at most corpsParTour bodies read per round */
       const liste = [...spores], lot = [];
       for (let k = 0; k < Math.min(corpsParTour, liste.length); k++) lot.push(liste[(st.rr + k) % liste.length]);
