@@ -114,6 +114,15 @@ No critical / high / medium. Two lows, fixed and re-proved (its tests turned int
 Verified holding by the reviewer: open never sends the new stake or anyone else's money elsewhere; close gives the keeper no new
 power over a healthy bet; no money can be stuck forever (an owner close always works). forge 99/99.
 
+## 6f. LIVE 30/11 (game727) and what the deployed bytecode really is
+- Factory v1.5 `0x64cef0ef5a500439ac59d99a04d14dbbc9db4ef4` (block 64289662), with a new router / prediction game / fee game, all four
+  signed by the Grok wallet (tx.from read on each receipt). Same live game, R7 factory and holders' vault as v1.4 (read on chain).
+- Fork run against the DEPLOYED factory (forge-spore 657bbf4, `LIVE_FACTORY=`, base-forge): 27/28. The miss: in `close()` the
+  deployed code calls `checkStop()` without the review-17 `try`, so inside 24 h a reverting checkStop refuses with its own revert
+  instead of `NotAllowed`. Same money outcome (a healthy bet is refused to the keeper before 24 h, closable after: R17_D passes live).
+- The kit was compiled from an intermediate Spore.sol: one 52-byte region of `close()` differs from commit c63eef5 (+ metadata).
+  An exact Basescan verification from c63eef5 will not match.
+
 ## 7. Open technical point (to settle while building)
 - Growing an R7 vault costs ~4.36 M gas (measured, Spore.sol CREATE_GAS note): lazy per-stock vaults keep that cost to the stocks
   really used. If the body does not fit EIP-170 with this, a linked "solo module" owns the vaults (still owned by the lineage).
