@@ -16,15 +16,19 @@ other side of the prediction game). Counterparty = the stock's pool. No house, n
 | AAPLc | 158 | 0.03 % / 0.03 % / 0.03 % |
 | TSLAc | 188 | 0.04 % / 0.04 % / 0.04 % |
 | NVDAc | 640 | 0.13 % / 0.13 % / 0.13 % |
-Fees of the 11 R7 pools (r7-cl2-kit.js): 158 (AAPL, PLTR) to 640 ppm (NVDA). MSFT 209, META 185, GOOGL 202 read but their
-round trip is NOT measured yet. The v4 USDC stock pools (cles-v4-actions.js, 3-8 % fee per swap) are NOT usable.
+ALL 11 R7 pools, measured 30/11 (`test_roundtrip_all_pools`), round-trip loss at 0.10 / 1 / 10 / 50 USDC, every size filled:
+AAPLc 0.035/0.032/0.031/0.031 % · PLTRc 0.034/0.031/0.031/0.031 % · METAc 0.044/0.038/0.037/0.037 % · TSLAc 0.040/0.038/0.037/0.037 % ·
+GOOGLc 0.044/0.040/0.040/0.040 % · MSFTc 0.047/0.042/0.041/0.041 % · SPCXc 0.055/0.053/0.053/0.052 % · AMZNc 0.068/0.065/0.065/0.065 % ·
+SNDKc 0.087/0.074/0.073/0.073 % · NFLXc 0.107/0.105/0.104/0.104 % · NVDAc 0.130/0.128/0.127/0.127 %.
+The v4 USDC stock pools (cles-v4-actions.js, 3-8 % fee per swap) are NOT usable.
 NE PROUVE PAS: the cost at another time / size, gas, MEV around a real transaction, liquidity tomorrow (re-measure before launch).
 
 ## 3. Design v1 (smallest thing that works)
 - **One solo vault per Spore**, an R7 AgentVault grown on the reviewed CL2 factory `0x443c4486340d2025bdf4d00cf9866ae259126daa`
   (the factory the Spore's stock vaults already use), owned by the Spore body, KEEPER = the existing Spore keeper.
-- **Stock**: one of the cheap pools, chosen by the Spore's DNA among {AAPLc, TSLAc} (v1). Others added only after their round trip
-  is measured (< 0.10 %).
+- **Stocks (Phil 30/11: "as much choice as possible")**: all 11 R7 pools. An R7 vault holds ONE stock, so the solo side is one
+  small vault per stock actually bet on, grown lazily (first bet on that stock), at most 11. The brain picks the stock per bet;
+  the page shows each stock's measured round-trip cost next to it.
 - **Money in**: only the bet pot (the USDC the owner added with "Add to the bet pot"). Never the seed reserved for the stock
   vaults, never the holders' vault, never a house.
 - **Direction**: v1 is **UP only** (buy, then sell). A "down" bet would need selling stock the Spore holds (that touches the basket)
@@ -59,8 +63,12 @@ NE PROUVE PAS: the cost at another time / size, gas, MEV around a real transacti
 - mutants: remove the 1 h hold, remove the perDay check → tests must fail.
 - security review (same process as v1.4: reviewer pass, fixes, re-review), then Phil / Grok signs the deploy.
 
-## 6. Open questions for Phil
-1. Stocks for v1: AAPL + TSLA only, or wait to measure MSFT / META / GOOGL first?
-2. Hold: exactly 1 h, or let the brain choose 1-6 h?
-3. Fee on solo bets: none (recommended: the friction already costs the user), or the 10 % rule on gains?
-4. Existing Spores (v1.4): no upgrade path; solo is for Spores hatched on v1.5. OK?
+## 6. Decided by Phil (30/11)
+1. Stocks: all 11 R7 pools (max choice), measured above.
+2. Hold: fixed 1 h.
+3. Fee on solo bets: none.
+4. v1.5 only (v1.4 Spores have no upgrade path).
+
+## 7. Open technical point (to settle while building)
+- Growing an R7 vault costs ~4.36 M gas (measured, Spore.sol CREATE_GAS note): lazy per-stock vaults keep that cost to the stocks
+  really used. If the body does not fit EIP-170 with this, a linked "solo module" owns the vaults (still owned by the lineage).
