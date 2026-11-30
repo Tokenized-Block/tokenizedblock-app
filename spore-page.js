@@ -8,7 +8,7 @@ import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort: a fee address shows its name (guard: test-no-fee-address-shown) */
 /* 2026-11-30 (2nd pass): the look of a Spore (its face from its DNA, its DNA strip), its progress bar and the family tree */
 import { cubeSvg, paintCube, lookOf, helix, progressBar, familyTree, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
-import { planStart, startSpore } from './spore-setup.js';
+import { planStart, startSpore, planPause, planTopUp, sendPlan, START_POT } from './spore-setup.js';
 import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -136,12 +136,11 @@ async function card(sp, kids, by) {
   if (sp.revealed) { const b = el('div', null, 'basket'); for (const i of sp.picks || []) b.append(el('span', await nameOf(i))); c.append(b); }
   const strip = helix(sp); if (strip) c.append(strip);
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + data.last.says + '”', 'voice'));
-  /* v1.4: the owner lets it BET (the game enforces the caps); only on a v1.4 factory */
-  if (V14) c.append(betBox(sp));
-  if (V15) c.append(soloBox(sp));
-  /* v1.3 (2026-11-29): the owner lets the Spore open its own price predictions, within a budget per 30 days (off by default). The price
-   *   is the one the keeper read from the game (PRICE_USDC); the setting is signed by the owner's wallet, never by the keeper. */
-  if (sp.predict && BigInt(sp.predictPrice || 0) > 0n) c.append(predictBox(sp));
+  /* 2026-11-30 (Phil: "the 3 choices don't work, we have to choose"): no menus. Start it sets the one recommended setting; once it plays,
+   *   one line says how, and two buttons: add 5 USDC to its pot, pause. The caps' risk sentences stay, folded. */
+  if (V14) c.append(playBox(sp));
+  /* price questions are no longer offered; a Spore that already has a budget keeps its control, so its owner can turn it off */
+  if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));
   const row = el('div', null, 'row');
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
   brake.onclick = () => brakeFlow(sp, kids).catch((e) => say(String(e.message || e).slice(0, 200), true));
@@ -165,7 +164,39 @@ async function card(sp, kids, by) {
 
 /* v1.4 (Phil 29/11: the Spores replace the agent prediction): per-bet / per-day caps in USDC (6 decimals), the game enforces them */
 export const BET_STEPS = Object.freeze([[0n, 0n, 'Off'], [100000n, 500000n, '0.10 a bet, 0.50 a day at most'], [500000n, 2000000n, '0.50 a bet, 2 a day at most'], [1000000n, 5000000n, '1 a bet, 5 a day at most']]);
-function betBox(sp) {
+function playBox(sp) {
+  const box = el('div', null, 'ctl');
+  const solo = sp.solo, sOn = soloOn(sp), playing = !!sp.betAdmitted || sOn;
+  const risks = [...betBox(sp, true), ...(V15 ? soloBox(sp, true) : [])];
+  if (!playing) {
+    box.append(el('p', 'Not betting yet' + (Number(sp.grown || 0) < (sp.picks || []).length ? ': it finishes growing first.' : ': press Start it above.'), 'note'));
+    box.append(fold(low(sp.address) + ':play', 'How it bets, and the risks', ...risks));
+    return box;
+  }
+  const parts = [];
+  if (sp.betAdmitted) parts.push('bets up to ' + usd(BigInt(sp.betPerBet || 0)) + ' USDC');
+  if (sOn) parts.push('solo up to ' + usd(BigInt(solo.perBet)) + ' USDC (' + usd(BigInt(solo.perDay)) + ' a day)' + (solo.busy ? ', a bet open now' : ''));
+  box.append(el('p', 'Playing: ' + parts.join(', ') + '. Bet pot: ' + usd(sp.cash || 0) + ' USDC.', 'note'));
+  const r = el('div', null, 'row');
+  const add = el('button', 'Add 5 USDC to its pot (you sign)'), stop = el('button', 'Pause its bets (you sign)');
+  const run = (b, mk, done) => async () => {
+    b.disabled = true;
+    try {
+      if (!(await onBase())) throw new Error('switch your wallet to Base first: nothing was sent');
+      const p = mk(); if (!p.ok) throw new Error(p.why);
+      if (p.pot) await assezUsdc(p.pot);
+      if (p.calls[0].to === sp.address) await eth('eth_call', [{ from: owner, to: p.calls[0].to, data: p.calls[0].data }, 'latest']); /* refused = never signed */
+      await sendPlan({ eth, owner, calls: p.calls, say });
+      say(done); await load();
+    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); b.disabled = false; }
+  };
+  add.onclick = run(add, () => planTopUp(sp, START_POT), 'Done: 5 USDC more in its bet pot.');
+  stop.onclick = run(stop, () => planPause(sp), 'Done: it bets nothing now. Its pot stays; the brake takes everything back.');
+  r.append(add, stop); box.append(r);
+  box.append(fold(low(sp.address) + ':play', 'How it bets, and the risks', ...risks));
+  return box;
+}
+function betBox(sp, risksOnly = false) {
   const box = el('div', null, 'ctl');
   const per = BigInt(sp.betPerBet || 0);
   /* Phil 30/11: bets on by default (the recommended step is preselected), the owner chooses what to put in: while it bets, the body's cash
@@ -177,6 +208,7 @@ function betBox(sp) {
    *   could steer bets to lose, up to that cap: said before the owner signs */
   el('p', 'The day cap counts per UTC day, so around midnight up to twice it can be staked within 24 hours. If the server key that runs the Spores were ever stolen, '
     + 'it could make your Spore lose its bets, up to that day cap: keep the caps small.', 'note')];
+  if (risksOnly) return why;
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
   BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (sp.betAdmitted ? b === per : i === 1) o.selected = true; sel.append(o); });
@@ -215,7 +247,7 @@ function betBox(sp) {
 export const SOLO_STEPS = Object.freeze([[0n, 0n, 'Off'], [1300000n, 3900000n, '1.30 a bet, 3.90 a day at most'], [2000000n, 6000000n, '2 a bet, 6 a day at most'], [5000000n, 15000000n, '5 a bet, 15 a day at most']]);
 /* measured 30/11 on a Base fork (forge-spore test/SoloRoundTrip.fork.t.sol): buy then sell straight back, 10 USDC */
 export const SOLO_COSTS = 'AAPL, PLTR 0.03 % · META, TSLA, GOOGL, MSFT 0.04 % · SPCX 0.05 % · AMZN, SNDK 0.07 % · NFLX 0.10 % · NVDA 0.13 %';
-function soloBox(sp) {
+function soloBox(sp, risksOnly = false) {
   const box = el('div', null, 'ctl');
   const s = sp.solo, on = soloOn(sp);
   box.append(el('p', on ? 'Solo bets: on, ' + usd(BigInt(s.perBet)) + ' USDC a bet, ' + usd(BigInt(s.perDay)) + ' a day at most. Used today: ' + usd(BigInt(s.today || 0)) + '.'
@@ -228,6 +260,7 @@ function soloBox(sp) {
     + 'The day limit counts per UTC day. If the server key that runs the Spores were ever stolen, it could move money from your Spore\'s stock vaults into its bet pot '
     + 'and make it buy at bad moments, up to that day limit, one buy per bet; each trade is still refused at a price more than 1 % worse than the stock\'s recent average, '
     + 'after the pool fee. Turning solo off stops new bets; your brake takes everything back at once, an open bet included.', 'note')];
+  if (risksOnly) return why;
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Solo bets');
   const pb = s ? BigInt(s.perBet || 0) : 0n;

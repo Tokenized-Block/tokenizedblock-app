@@ -35,6 +35,33 @@ export function planStart(sp, { potRaw = START_POT, soloAvailable = false } = {}
   return { ok: true, calls: calls.map((c) => ({ ...c, value: '0x0' })), steps, pot };
 }
 
+/** stop both kinds of bets in one signature (the pot stays; the brake takes everything back); pure */
+export function planPause(sp) {
+  if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
+  const calls = [];
+  if (sp.betAdmitted) calls.push({ to: sp.address, data: spData.setBetting(0n, 0n), value: '0x0' });
+  if (sp.solo && BigInt(sp.solo.perDay || 0) > 0n) calls.push({ to: sp.address, data: spData.setSolo(0n, 0n), value: '0x0' });
+  return calls.length ? { ok: true, calls } : { ok: false, why: 'it is not betting' };
+}
+/** add USDC to its bet pot: exact approve + topUp, one signature; pure */
+export function planTopUp(sp, potRaw = START_POT) {
+  const pot = BigInt(potRaw || 0n);
+  if (!sp || !ADR.test(String(sp.address || '').toLowerCase()) || pot <= 0n) return { ok: false, why: 'nothing to add' };
+  return { ok: true, pot, calls: [{ to: USDC, data: spData.approve(sp.address, pot), value: '0x0' }, { to: sp.address, data: spData.topUp(pot), value: '0x0' }] };
+}
+/** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */
+export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+  for (const params of [{ version: '2.0.0', chainId: '0x2105', from: owner, atomicRequired: true, calls }, { version: '1.0', chainId: '0x2105', from: owner, calls }]) {
+    try { await eth('wallet_sendCalls', [params]); say('Sent in one signature: waiting for the chain…'); await sleep(6000); return { batched: true }; } catch (e) { if (!unsupported(e)) throw e; }
+  }
+  for (const c of calls) {
+    const h = await eth('eth_sendTransaction', [{ from: owner, ...c }]);
+    let r = null; for (let i = 0; i < 90 && !r; i++) { r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (!r) await sleep(2000); }
+    if (!r || r.status !== '0x1') throw new Error('a call ' + (r ? 'failed on chain' : 'has no receipt yet') + ': stopped there, check your wallet');
+  }
+  return { batched: false };
+}
+
 const unsupported = (e) => e && (e.code === 4200 || e.code === -32601 || e.code === -32602 || /not supported|does not exist|unsupported|version/i.test(String(e.message)));
 
 /** sends the plan: simulate the setters, read the balance, one batch (or one by one), wait for the chain to show the bets on */

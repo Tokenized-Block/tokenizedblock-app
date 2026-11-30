@@ -41,5 +41,16 @@ const sleep = async () => {};
 { const w = wallet({ refuse: SP_SEL.setSolo }); let e = null; try { await startSpore({ eth: w.eth, owner: O, sp: grown, soloAvailable: true, sleep }); } catch (x) { e = x; }
   t('the chain refuses a setter: nothing is signed', e && !w.log.includes('wallet_sendCalls') && !w.log.includes('eth_sendTransaction')); }
 
+{ const { planPause, planTopUp, sendPlan } = await import('./spore-setup.js');
+  const playing = { ...grown, betAdmitted: true, solo: { perDay: '3900000' } };
+  const pp = planPause(playing);
+  t('pause: setBetting(0,0) and setSolo(0,0) only, to the Spore', pp.ok && pp.calls.length === 2 && pp.calls.every((c) => c.to === B)
+    && pp.calls[0].data === SP_SEL.setBetting + '0'.repeat(128) && pp.calls[1].data === SP_SEL.setSolo + '0'.repeat(128));
+  t('pause when not betting: nothing to sign', planPause(grown).ok === false);
+  const tu = planTopUp(playing);
+  t('add to the pot: exact approve to USDC then topUp', tu.ok && tu.calls[0].to === USDC && tu.calls[0].data.endsWith(START_POT.toString(16).padStart(64, '0')) && tu.calls[1].data.startsWith(SP_SEL.topUp));
+  const w = wallet({ batch: false }); await sendPlan({ eth: w.eth, owner: O, calls: tu.calls, sleep });
+  t('sendPlan without batch support: one send per call', w.log.filter((m) => m === 'eth_sendTransaction').length === 2); }
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

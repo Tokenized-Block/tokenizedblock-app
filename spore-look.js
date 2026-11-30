@@ -142,8 +142,8 @@ export function progress(sp, { bets = false } = {}) {
   const key = list[now][0];
   let next = key === 'dna' ? 'Next: nothing to do. It reads its DNA a few seconds after hatching.'
     : key === 'vaults' ? 'Next: nothing to do. It is creating its stock vaults (' + Math.min(k, n) + ' of ' + n + ').'
-      : key === 'bets' ? 'Next: turn its bets on below.'
-        : key === 'pot' ? 'Next: add USDC to its bet pot below' + (need > 0n ? ' (at least ' + usdc(need) + ', one bet).' : '.')
+      : key === 'bets' ? 'Next: press Start it (one signature).'
+        : key === 'pot' ? 'Next: press Add 5 USDC to its pot' + (need > 0n ? ' (at least ' + usdc(need) + ' for one bet).' : '.')
           : key === 'play' ? (sp.solo && sp.solo.busy ? 'Nothing to do: a solo bet is open now.' : 'Nothing to do: it bets by itself, within your caps.')
             : 'Nothing to do: it trades by itself.';
   if (sp.asleep) next = 'Asleep: it rests while it is down and wakes by itself.';

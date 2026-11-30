@@ -58,8 +58,9 @@ t('a v1.2 body (no PREDICT) never predicts: its v1.3 reads are in a try', kp.inc
 t('the server gives the keeper the game and the open markets', srv.includes('jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },'));
 
 const pg = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8'), ht = readFileSync(new URL('./spore.html', import.meta.url), 'utf8');
-t('page: the budget box only for a v1.3 body with a price read; steps 0/1/2/4 x the price READ; signed by the owner (setPredictBudget)',
-  pg.includes("if (sp.predict && BigInt(sp.predictPrice || 0) > 0n) c.append(predictBox(sp));") && pg.includes('PREDICT_STEPS = Object.freeze([0, 1, 2, 4])')
+/* 2026-11-30 (Phil: no menus): price questions are no longer offered; the box shows only for a body that ALREADY has a budget (to turn it off) */
+t('page: the budget box only for a v1.3 body with a price read AND a budget already set; steps 0/1/2/4 x the price READ; signed by the owner (setPredictBudget)',
+  pg.includes("if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));") && pg.includes('PREDICT_STEPS = Object.freeze([0, 1, 2, 4])')
   && pg.includes('spData.setPredictBudget(price * BigInt(k))') && pg.includes('your Spore gets nothing back from it'));
 t('page: the price-question rule is hidden unless THIS factory has a PREDICT game (a v1.2 factory never shows it)',
   ht.includes('<li id="rulePredict" hidden>') && pg.includes("$('#rulePredict').hidden = !(g && g > 0n)"));

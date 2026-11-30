@@ -90,7 +90,8 @@ t('page: v1.4 detected from the factory (MIN_DEPOSIT read; a v1.2 factory keeps 
   && pg.includes('V14 ? spData.hatchAmount(amt) : spData.hatch()'));
 t('page: the fee split is computed from FEE_BPS read on chain and said before signing', pg.includes("const fee = okA ? (a * FEEBPS) / 10000n : 0n;") && pg.includes("buys TBLOCK for the holders\\' vault, ' + usd(a - fee) + ' USDC becomes your Spore.'"));
 t('page: bets box only on a v1.4 factory, steps signed by the owner (setBetting), honest copy (no edge, can lose, Off stops at once)',
-  pg.includes('if (V14) c.append(betBox(sp));') && pg.includes('spData.setBetting(s[0], s[1])') && pg.includes('Nobody has shown this wins: treat it as a game.') && pg.includes('Setting Off stops it at once.'));
+  /* 2026-11-30: no menus; playBox (Start it / add 5 / pause) carries the same risk sentences (betBox(sp, true) returns them) */
+  pg.includes('if (V14) c.append(playBox(sp));') && pg.includes('const risks = [...betBox(sp, true)') && pg.includes('if (risksOnly) return why;') && pg.includes('Nobody has shown this wins: treat it as a game.') && pg.includes('Setting Off stops it at once.'));
 t('page: the held-basket comparison is shown only when the keeper read it (never a guess), with its approximation said', pg.includes('if (sp.held != null) {') && pg.includes('approximate: prices as 30-min and 6-h averages, fees left out'));
 t('page: the bets rule is hidden unless the factory is v1.4; predictions are per 7 days in every word', ht.includes('<li id="ruleBets" hidden>') && pg.includes("$('#ruleBets').hidden = !V14;") && !/30 days/.test(pg.slice(pg.indexOf('function predictBox'), pg.indexOf('async function brakeFlow'))));
 
