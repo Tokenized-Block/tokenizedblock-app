@@ -107,6 +107,13 @@ No critical / high. Proven on fork (its tests passed only with the defect; re-ru
 Mutants 6/6 killed by the intended test (a 6th test was added for the stake cap: a USDC gift between open and buy). forge 87/87,
 app solo test 64/64, deploy kit fork replay 13/13 (factory 8.60 M gas).
 
+## 6e. Narrow review 17 (30/11) on the review-16 diff
+No critical / high / medium. Two lows, fixed and re-proved (its tests turned into fix proofs, mutants 2/2 killed):
+- L1: a reverting checkStop also blocked the keeper's 24 h exit -> the MAX_HOLD test comes first and checkStop is in a try.
+- L2: an open whose vault did not restart armed a dead bet (money safe, a day's limit wasted) -> open reverts unless the vault runs.
+Verified holding by the reviewer: open never sends the new stake or anyone else's money elsewhere; close gives the keeper no new
+power over a healthy bet; no money can be stuck forever (an owner close always works). forge 99/99.
+
 ## 7. Open technical point (to settle while building)
 - Growing an R7 vault costs ~4.36 M gas (measured, Spore.sol CREATE_GAS note): lazy per-stock vaults keep that cost to the stocks
   really used. If the body does not fit EIP-170 with this, a linked "solo module" owns the vaults (still owned by the lineage).
