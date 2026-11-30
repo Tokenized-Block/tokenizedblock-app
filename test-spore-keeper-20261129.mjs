@@ -95,6 +95,13 @@ t('the keeper reports what it read for the page (no key, strings only)', k.corps
   t('not started (tests, scripts): a reveal arms no timer', k3.etat().compteurs.tours === 1);
 }
 
+/* (F) 2026-11-30: started, the first round runs within seconds (not after the whole long round) */
+{
+  const k5 = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc, bornes: { intervalleMs: 3600000, premierMs: 20, reveleMs: 3600000 } });
+  k5.demarrer(); await new Promise((ok) => setTimeout(ok, 200)); const n5 = k5.etat().compteurs.tours; k5.arreter();
+  t('demarrer(): a first round runs at once, without waiting intervalleMs', n5 >= 1, String(n5));
+}
+
 /* (E) 2026-11-30: after a restart the first round reads Hatched up to the head (a deploy hid the live Spore for minutes) */
 {
   const fromBlocks = [];

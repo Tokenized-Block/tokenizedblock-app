@@ -481,7 +481,10 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         inBet: String(e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n)),
         stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null })),
     tour,
-    demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },
+    demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref();
+      /* 2026-11-30 (game736 deploy): the first round waited the whole 120 s, the page showed no Spore for ~2 min after each deploy; now a few s */
+      const p = setTimeout(() => { if (minuteur) tour().catch(() => {}); }, Number(bIn && bIn.premierMs) || 5000); if (p.unref) p.unref();
+      return true; },
     arreter: () => { if (minuteur) clearInterval(minuteur); minuteur = null; },
   };
 }
