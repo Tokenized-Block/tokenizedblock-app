@@ -69,6 +69,13 @@ NE PROUVE PAS: the cost at another time / size, gas, MEV around a real transacti
 3. Fee on solo bets: none.
 4. v1.5 only (v1.4 Spores have no upgrade path).
 
+## 6b. BUILT 30/11 (forge-spore, not reviewed, not deployed)
+- `SporeSoloDesk` (one per Spore, made by `SporeFactory.makeDesk`, money only back to its body); body: `setSolo`, `soloFund`.
+- **Minimum bet 1.30 USDC** (`MIN_BET`), not 0.10: the R7 vault refuses any trade under 1 USDC, and a 1 USDC buy sells back for
+  0.9999 (fork test: DustTrade, the stock could never be sold). 1.30 covers the 20 % stop plus friction.
+- Measured: 1.30 USDC on AAPLc held 1 h → 1.299584 back (frozen fork). Tests 5/5, mutants 7/8 (the 8th equivalent), suite 76/76.
+- Next: page + keeper solo step, then security review, then Phil/Grok signs a v1.5 factory.
+
 ## 7. Open technical point (to settle while building)
 - Growing an R7 vault costs ~4.36 M gas (measured, Spore.sol CREATE_GAS note): lazy per-stock vaults keep that cost to the stocks
   really used. If the body does not fit EIP-170 with this, a linked "solo module" owns the vaults (still owned by the lineage).
