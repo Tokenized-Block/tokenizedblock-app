@@ -31,10 +31,11 @@ export function sporeFactoryFromEnv(v) { const x = low(v).trim(); return ADR.tes
 export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null, solo = null }) {
   const d = low(tx.data), to = low(tx.to);
   if (!prevu) throw new Error('spore keeper: only a planned call is ever sent');
-  if (prevu.kind === 'soloTrade') {
-    /* v1.5: a trade only in a vault of a known Spore's desk (read from the chain this round), exactly as planned */
-    if (!solo || !solo.vaults || !solo.vaults.has(to) || to !== low(prevu.vault)) throw new Error('spore keeper: a solo trade only in a known desk vault');
-    if (d !== spData.soloTrade(prevu.buy, prevu.amount, prevu.minOut, prevu.deadline)) throw new Error('spore keeper: solo trade must be exactly as planned');
+  if (prevu.kind === 'soloBuy' || prevu.kind === 'soloSell') {
+    /* v1.5 (review 15): a trade only through a known Spore's desk (read from the chain), exactly as planned; the desk trades as owner */
+    if (!solo || !solo.desks || !solo.desks.has(to) || to !== low(prevu.desk)) throw new Error('spore keeper: a solo trade only through a known desk');
+    const want = prevu.kind === 'soloBuy' ? spData.soloBuy(prevu.stock, prevu.minOut) : spData.soloSell(prevu.stock, prevu.minOut);
+    if (d !== want) throw new Error('spore keeper: solo trade must be exactly as planned');
   } else if (prevu.kind === 'soloClose') {
     if (!solo || !solo.desks || !solo.desks.has(to) || to !== low(prevu.desk) || d !== spData.soloClose(prevu.stock)) throw new Error('spore keeper: solo close only to a known desk, as planned');
   } else if (prevu.kind === 'breed') {
@@ -178,8 +179,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     }
   }
 
-  /* v1.5: the desks and desk vaults read from the chain (a body's soloDesk(), the desk's vaults(i)): the only solo targets the guard accepts */
-  const soloSets = { vaults: new Set(), desks: new Set() };
+  /* v1.5: the desks read from the chain (a known body's soloDesk()): the only solo target the guard accepts (the desk trades its vaults) */
+  const soloSets = { desks: new Set() };
 
   /** v1.5 solo fields of one body (a v1.4 body has no soloDesk(): the read reverts and it never bets solo) */
   async function lireSolo(b) {
@@ -192,9 +193,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const v = adr(await call(desk, spRead.deskVaults(i)));
       const s = decodeState(await call(v, '0x' + SP_SEL.state.replace(/^0x/, '')));
       const stock = adr(await call(v, spRead.STOCK()));
-      const openedAt = w(await call(desk, spRead.openedAt(v))) ?? 0n;
-      vaults.push({ address: v, stock, openedAt, ...s });
-      soloSets.vaults.add(low(v));
+      const [ar, ho] = await Promise.all([call(desk, spRead.armed(v)), call(desk, spRead.holding(v))]);
+      vaults.push({ address: v, stock, ...s, armed: w(ar) === 1n, holding: w(ho) === 1n });
     }
     soloSets.desks.add(low(desk));
     const busy = vaults.some((v) => BigInt(v.usdcBalance || 0n) > 0n || BigInt(v.stockBalance || 0n) > 0n);
@@ -362,10 +362,16 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             if (d.kind === 'close') {
               r = await envoyerUn({ to: e.solo.desk, data: spData.soloClose(v.stock), quoi: 'solo close ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloClose', desk: e.solo.desk, stock: v.stock } });
             } else {
-              /* keeperMinOut 0: the vault's own floor (the better of its 30 min TWAP and the block-start price, minus its 1 % slippage cap) */
-              const deadline = ts + 600;
-              r = await envoyerUn({ to: v.address, data: spData.soloTrade(d.kind === 'buy', d.amount, 0, deadline), quoi: 'solo ' + d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address,
-                prevu: { kind: 'soloTrade', vault: v.address, buy: d.kind === 'buy', amount: d.amount, minOut: 0, deadline } });
+              /* review 15 F6: minOut = what the desk call returns when simulated now, minus 0.5 % (the vault's own floor still applies under
+               *   it). An unreadable quote: no trade this round (never minOut 0). */
+              const buy = d.kind === 'buy';
+              const sim = buy ? spData.soloBuy(v.stock, 0) : spData.soloSell(v.stock, 0);
+              let q = null; try { q = w(await rpc('eth_call', [{ from: moi, to: e.solo.desk, data: sim }, 'latest'])); } catch (_) { q = null; }
+              if (q === null || q === 0n) continue;
+              const minOut = (q * 995n) / 1000n;
+              const kind = buy ? 'soloBuy' : 'soloSell';
+              r = await envoyerUn({ to: e.solo.desk, data: buy ? spData.soloBuy(v.stock, minOut) : spData.soloSell(v.stock, minOut), quoi: 'solo ' + d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address,
+                prevu: { kind, desk: e.solo.desk, stock: v.stock, minOut } });
             }
             if (r) return r;
           }

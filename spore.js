@@ -25,8 +25,10 @@ const SIGS = Object.freeze({
   minOutFloor: 'minOutFloor(uint256)', ROUTER: 'ROUTER()', USDC_SPLIT: 'USDC_SPLIT()',
   /* v1.5 (2026-11-30, SPEC-spore-solo): solo bets against the market itself, through the Spore's SoloDesk (one R7 vault per stock) */
   setSolo: 'setSolo(uint64,uint64)', soloFund: 'soloFund(uint256,uint256)', soloDesk: 'soloDesk()', perBet: 'perBet()', perDay: 'perDay()',
-  day: 'day()', today: 'today()', MIN_BET: 'MIN_BET()', vaultOf: 'vaultOf(address)', openedAt: 'openedAt(address)', close: 'close(address)',
-  deskVaults: 'vaults(uint256)', trade: 'trade(bool,uint256,uint256,uint256,bytes32)', observe: 'observe(uint32[])', deskOf: 'deskOf(address)',
+  day: 'day()', today: 'today()', MIN_BET: 'MIN_BET()', vaultOf: 'vaultOf(address)', close: 'close(address)',
+  /* review 15: the DESK trades (as the vaults' owner): buy once per open, sell all; armed / holding are its on-chain bet states */
+  deskBuy: 'buy(address,uint256)', deskSell: 'sell(address,uint256)', armed: 'armed(address)', holding: 'holding(address)',
+  deskVaults: 'vaults(uint256)', observe: 'observe(uint32[])', deskOf: 'deskOf(address)',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -51,8 +53,7 @@ export const spData = Object.freeze({
   bet: (id, side, amt) => SP_SEL.bet + u(id) + u(side) + u(amt), claimFor: (id, better) => SP_SEL.claimFor + u(id) + a(better),
   setSolo: (perBet, perDay) => SP_SEL.setSolo + u(perBet) + u(perDay), soloFund: (pair, amt) => SP_SEL.soloFund + u(pair) + u(amt),
   soloClose: (stock) => SP_SEL.close + a(stock), deskOf: (body) => SP_SEL.deskOf + a(body),
-  /* AgentVault R7 trade(buy, amountIn, keeperMinOut, deadline, decisionHash): keeperMinOut 0 = the vault's own TWAP floor (minus its slippage cap) */
-  soloTrade: (buy, amt, minOut, deadline, h = '0x0') => SP_SEL.trade + u(buy ? 1 : 0) + u(amt) + u(minOut) + u(deadline) + String(h).replace(/^0x/, '').padStart(64, '0'),
+  soloBuy: (stock, minOut) => SP_SEL.deskBuy + a(stock) + u(minOut), soloSell: (stock, minOut) => SP_SEL.deskSell + a(stock) + u(minOut),
   observe: (secs) => SP_SEL.observe + u(32) + u(secs.length) + secs.map((s) => u(s)).join(''),
 });
 export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock', 'temperament', 'picks', 'grownCount', 'vaultCount', 'principal', 'asleep',
@@ -60,7 +61,7 @@ export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
   'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
   'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount'].map((k) => [k, () => SP_SEL[k]])),
-  vaultOf: (s) => SP_SEL.vaultOf + a(s), openedAt: (v) => SP_SEL.openedAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
+  vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
   stakeOf: (id, w) => SP_SEL.stakeOf + u(id) + a(w), minOutFloor: (amt) => SP_SEL.minOutFloor + u(amt),
   vaults: (i) => SP_SEL.vaults + u(i), owners: (i) => SP_SEL.owners + u(i), weightsBps: (i) => SP_SEL.weightsBps + u(i), spores: (i) => SP_SEL.spores + u(i),
@@ -334,27 +335,27 @@ export function soloTrend(cums) {
   return Math.round(t6 - t30);
 }
 
-/** one desk vault, as read (status, usdcBalance, stockBalance, lastTradeAt, lastDir, nextTradeAt, nextReverseAt, caps.perTradeUsdc,
- *  openedAt): what the keeper does with it now: 'sell' | 'buy' | 'close' | 'none'. Never a new bet: fresh money only comes from the
- *  body through soloFund (counted in the desk's perDay). */
+/** one desk vault, as read (the desk's armed / holding flags, and the vault's status, usdcBalance, stockBalance, nextTradeAt,
+ *  nextReverseAt): what the keeper does with it now: 'sell' | 'buy' | 'close' | 'none'. The DESK enforces the same rules on chain
+ *  (review 15): buy only an armed bet (once per open), sell only a holding one, the keeper closes only a bet that is not holding (or a
+ *  stopped vault). Never a new bet here: fresh money only comes from the body through soloFund (counted in the desk's perDay). */
 export function decideSoloStep(v, nowS) {
   if (!v || nowS == null) return { kind: 'none', why: 'not read' };
-  const st = BigInt(v.stockBalance || 0n), us = BigInt(v.usdcBalance || 0n);
-  const last = BigInt(v.lastTradeAt || 0n), opened = BigInt(v.openedAt || 0n), now = BigInt(nowS);
-  if (st > 0n) {
+  const st = BigInt(v.stockBalance || 0n), us = BigInt(v.usdcBalance || 0n), now = BigInt(nowS);
+  const ready = (x) => now >= BigInt(x || 0n);
+  if (v.holding) {
     if (v.status === 3) return { kind: 'close', why: 'its loss stop stopped the vault: the stock goes back to the body' };
-    if (v.status === 1 && Number(v.lastDir) === 1 && now >= BigInt(v.nextReverseAt || 0n)) return { kind: 'sell', amount: st, why: 'the hour is over: sell it all back' };
+    if (v.status === 1 && ready(v.nextReverseAt) && ready(v.nextTradeAt)) return { kind: 'sell', why: 'the hour is over: sell it all back' };
     return { kind: 'none', why: 'holding until the hour is over' };
   }
-  if (us === 0n) return { kind: 'none', why: 'empty' };
-  if (v.status === 1 && opened > last) {
-    if (now < BigInt(v.nextTradeAt || 0n)) return { kind: 'none', why: 'waiting for the vault cooldown' };
-    const cap = BigInt((v.caps && v.caps.perTradeUsdc) || 0n);
-    const amt = cap > 0n && us > cap ? cap : us;
-    if (amt < SOLO_TRADE_MIN) return { kind: 'close', why: 'too little to trade: back to the body' };
-    return { kind: 'buy', amount: amt, why: 'a fresh bet: buy' };
+  if (v.armed) {
+    if (v.status !== 1) return { kind: 'close', why: 'the vault is not running: the money goes back to the body' };
+    if (us < SOLO_TRADE_MIN) return { kind: 'close', why: 'too little to trade: back to the body' };
+    if (!ready(v.nextTradeAt)) return { kind: 'none', why: 'waiting for the vault cooldown' };
+    return { kind: 'buy', why: 'a fresh bet: buy' };
   }
-  return { kind: 'close', why: v.status === 1 ? 'sold: everything back to the body' : 'the vault is not running: the money goes back to the body' };
+  if (us > 0n || st > 0n) return { kind: 'close', why: 'bet over: everything back to the body' };
+  return { kind: 'none', why: 'empty' };
 }
 
 /** whether the body opens a new solo bet now, and on which stock. body: dna, asleep, grownCount, pickCount, cash, solo { desk, perBet,

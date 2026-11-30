@@ -19,20 +19,18 @@ t('flat -> 0', soloTrend(cum(500, 500)) === 0);
 t('unread -> null', soloTrend([1n, null, 3n]) === null && soloTrend(null) === null && soloTrend([1n, 2n]) === null);
 
 /* 2. decideSoloStep */
-const V = (o) => ({ status: 1, usdcBalance: 0n, stockBalance: 0n, lastTradeAt: 0n, lastDir: 0, nextTradeAt: 0n, nextReverseAt: 0n, openedAt: 0n, caps: { perTradeUsdc: 1300000n }, ...o });
-t('fresh bet -> buy', decideSoloStep(V({ usdcBalance: 1300000n, openedAt: 100n, lastTradeAt: 0n }), 200).kind === 'buy');
-t('fresh bet buys the funded amount', decideSoloStep(V({ usdcBalance: 1300000n, openedAt: 100n }), 200).amount === 1300000n);
-t('buy capped at perTrade', decideSoloStep(V({ usdcBalance: 5000000n, openedAt: 100n }), 200).amount === 1300000n);
-t('fresh bet inside the cooldown -> wait', decideSoloStep(V({ usdcBalance: 1300000n, openedAt: 100n, lastTradeAt: 50n, nextTradeAt: 3650n }), 200).kind === 'none');
-t('holding before the hour -> none', decideSoloStep(V({ stockBalance: 5n, lastDir: 1, lastTradeAt: 100n, nextReverseAt: 3700n }), 3000).kind === 'none');
-const s1 = decideSoloStep(V({ stockBalance: 5n, lastDir: 1, lastTradeAt: 100n, nextReverseAt: 3700n }), 3700);
-t('after the hour -> sell ALL', s1.kind === 'sell' && s1.amount === 5n);
-t('sold (lastTradeAt > openedAt) -> close, never a second buy', decideSoloStep(V({ usdcBalance: 1299584n, openedAt: 100n, lastTradeAt: 3700n, lastDir: 2 }), 9999).kind === 'close');
-t('sold at the SAME second it was opened -> close (openedAt must be strictly newer to buy)', decideSoloStep(V({ usdcBalance: 1299584n, openedAt: 3700n, lastTradeAt: 3700n, lastDir: 2 }), 9999).kind === 'close');
-t('stopped with stock -> close', decideSoloStep(V({ status: 3, stockBalance: 5n, lastDir: 1 }), 0).kind === 'close');
-t('not running, money in -> close', decideSoloStep(V({ status: 2, usdcBalance: 1300000n, openedAt: 100n }), 200).kind === 'close');
+/* review 15: the desk's armed / holding flags drive it (the desk enforces the same rules on chain) */
+const V = (o) => ({ status: 1, usdcBalance: 0n, stockBalance: 0n, nextTradeAt: 0n, nextReverseAt: 0n, armed: false, holding: false, ...o });
+t('armed bet -> buy', decideSoloStep(V({ armed: true, usdcBalance: 1300000n }), 200).kind === 'buy');
+t('armed bet inside the cooldown -> wait', decideSoloStep(V({ armed: true, usdcBalance: 1300000n, nextTradeAt: 3650n }), 200).kind === 'none');
+t('holding before the hour -> none', decideSoloStep(V({ holding: true, stockBalance: 5n, nextReverseAt: 3700n, nextTradeAt: 3700n }), 3000).kind === 'none');
+t('after the hour -> sell', decideSoloStep(V({ holding: true, stockBalance: 5n, nextReverseAt: 3700n, nextTradeAt: 3700n }), 3700).kind === 'sell');
+t('sold (not armed, not holding, USDC in) -> close, never a second buy', decideSoloStep(V({ usdcBalance: 1299584n }), 9999).kind === 'close');
+t('stock dust sent by anyone, not holding -> close (F4)', decideSoloStep(V({ stockBalance: 1n }), 9999).kind === 'close');
+t('stopped while holding -> close', decideSoloStep(V({ status: 3, holding: true, stockBalance: 5n }), 0).kind === 'close');
+t('armed but not running -> close (money back)', decideSoloStep(V({ status: 2, armed: true, usdcBalance: 1300000n }), 200).kind === 'close');
 t('empty -> none', decideSoloStep(V({}), 0).kind === 'none');
-t('dust -> close', decideSoloStep(V({ usdcBalance: 999999n, openedAt: 100n }), 200).kind === 'close');
+t('armed dust -> close', decideSoloStep(V({ armed: true, usdcBalance: 999999n }), 200).kind === 'close');
 
 /* 3. decideSoloOpen: a follower (weather >= 0.5) buys the strongest riser, a contrarian the strongest dip */
 /* genes are read from the HIGH bits (gene i = bits 240-16i): weather is gene 9 -> bits 96..111 */
@@ -59,13 +57,15 @@ t('perBet under 1.30 -> none', decideSoloOpen(B(fol, { perBet: SOLO_MIN_BET - 1n
 /* 4. the keeper guard: only the 3 solo calls, to targets read from the chain, exactly as planned */
 const body = '0x' + 'a'.repeat(40), desk = '0x' + 'd'.repeat(40), vault = '0x' + 'e'.repeat(40), stock = '0x' + 'f'.repeat(40);
 const base = { chainId: 8453, value: 0n, gas: 300000n, maxFeePerGas: 1000000n };
-const ctx = (prevu, solo = { vaults: new Set([vault]), desks: new Set([desk]) }) => ({ spores: new Set([body]), factory: '0x' + 'c'.repeat(40), chainId: 8453, prevu, solo });
-const pt = { kind: 'soloTrade', vault, buy: true, amount: 1300000n, minOut: 0, deadline: 123 };
-t('guard: planned trade passes', verifierEnvoiSpore({ ...base, to: vault, data: spData.soloTrade(true, 1300000n, 0, 123) }, ctx(pt)) === true);
-throws('guard: trade in an unknown vault', () => verifierEnvoiSpore({ ...base, to: '0x' + '9'.repeat(40), data: spData.soloTrade(true, 1300000n, 0, 123) }, ctx({ ...pt, vault: '0x' + '9'.repeat(40) })));
-throws('guard: trade amount changed', () => verifierEnvoiSpore({ ...base, to: vault, data: spData.soloTrade(true, 9000000n, 0, 123) }, ctx(pt)));
-throws('guard: buy turned into sell', () => verifierEnvoiSpore({ ...base, to: vault, data: spData.soloTrade(false, 1300000n, 0, 123) }, ctx(pt)));
-throws('guard: no solo sets -> refused', () => verifierEnvoiSpore({ ...base, to: vault, data: spData.soloTrade(true, 1300000n, 0, 123) }, ctx(pt, null)));
+const ctx = (prevu, solo = { desks: new Set([desk]) }) => ({ spores: new Set([body]), factory: '0x' + 'c'.repeat(40), chainId: 8453, prevu, solo });
+const pt = { kind: 'soloBuy', desk, stock, minOut: 1290000n };
+t('guard: planned buy passes', verifierEnvoiSpore({ ...base, to: desk, data: spData.soloBuy(stock, 1290000n) }, ctx(pt)) === true);
+t('guard: planned sell passes', verifierEnvoiSpore({ ...base, to: desk, data: spData.soloSell(stock, 5n) }, ctx({ kind: 'soloSell', desk, stock, minOut: 5n })) === true);
+throws('guard: trade through an unknown desk', () => verifierEnvoiSpore({ ...base, to: vault, data: spData.soloBuy(stock, 1290000n) }, ctx({ ...pt, desk: vault })));
+throws('guard: minOut lowered', () => verifierEnvoiSpore({ ...base, to: desk, data: spData.soloBuy(stock, 0) }, ctx(pt)));
+throws('guard: buy turned into sell', () => verifierEnvoiSpore({ ...base, to: desk, data: spData.soloSell(stock, 1290000n) }, ctx(pt)));
+throws('guard: other stock', () => verifierEnvoiSpore({ ...base, to: desk, data: spData.soloBuy(vault, 1290000n) }, ctx(pt)));
+throws('guard: no solo sets -> refused', () => verifierEnvoiSpore({ ...base, to: desk, data: spData.soloBuy(stock, 1290000n) }, ctx(pt, null)));
 const pc = { kind: 'soloClose', desk, stock };
 t('guard: planned close passes', verifierEnvoiSpore({ ...base, to: desk, data: spData.soloClose(stock) }, ctx(pc)) === true);
 throws('guard: close to an unknown desk', () => verifierEnvoiSpore({ ...base, to: body, data: spData.soloClose(stock) }, ctx({ ...pc, desk: body })));
@@ -82,9 +82,11 @@ const OUT = 'D:/tmp/forge-spore/out/Spore.sol/';
 t('setSolo selector = ABI', abiSel(OUT + 'SporeBody.json', 'setSolo') === SP_SEL.setSolo);
 t('soloFund selector = ABI', abiSel(OUT + 'SporeBody.json', 'soloFund') === SP_SEL.soloFund);
 t('soloDesk selector = ABI', abiSel(OUT + 'SporeBody.json', 'soloDesk') === SP_SEL.soloDesk);
-for (const k of ['perBet', 'perDay', 'day', 'today', 'MIN_BET', 'vaultOf', 'openedAt', 'close']) t(k + ' selector = desk ABI', abiSel(OUT + 'SporeSoloDesk.json', k) === SP_SEL[k]);
+for (const k of ['perBet', 'perDay', 'day', 'today', 'MIN_BET', 'vaultOf', 'armed', 'holding', 'close']) t(k + ' selector = desk ABI', abiSel(OUT + 'SporeSoloDesk.json', k) === SP_SEL[k]);
 t('desk vaults(i) selector = desk ABI', abiSel(OUT + 'SporeSoloDesk.json', 'vaults') === SP_SEL.deskVaults);
-t('trade selector = AgentVault ABI', abiSel('D:/tmp/forge-agentvault/out/AgentVault.sol/AgentVault.json', 'trade') === SP_SEL.trade);
+t('desk buy selector = ABI', abiSel(OUT + 'SporeSoloDesk.json', 'buy') === SP_SEL.deskBuy);
+t('desk sell selector = ABI', abiSel(OUT + 'SporeSoloDesk.json', 'sell') === SP_SEL.deskSell);
+t('deskOf selector = factory ABI', abiSel(OUT + 'SporeFactory.json', 'deskOf') === SP_SEL.deskOf);
 t('MIN_BET in the JS = the contract constant source', /MIN_BET = 1_300_000/.test(readFileSync('D:/tmp/forge-spore/contracts/Spore.sol', 'utf8')) && SOLO_MIN_BET === 1300000n);
 
 /* 6. observe() decoding on the REAL R7 pools (fork): every pair gives a finite trend or null, never a thrown keeper */

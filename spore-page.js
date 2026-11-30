@@ -185,8 +185,9 @@ function soloBox(sp) {
   box.append(el('p', 'No opponent needed: your Spore bets against the market itself. When a stock clearly moves, it buys it with its bet pot and sells it back one hour later. '
     + 'Up only: it gains if the stock rises in that hour, loses if it falls. Every cent comes back to its bet pot. Nobody has shown this wins: treat it as a game.', 'note'));
   box.append(el('p', 'What one bet costs, buying and selling back (measured): ' + SOLO_COSTS + '. At least 1.30 USDC a bet: below that a stock bought could not be sold back. '
-    + 'The day limit counts per UTC day. If the server key that runs the Spores were ever stolen, it could make your Spore buy at bad moments, up to that day limit; '
-    + 'each trade is still refused at a price more than 1 % worse than the stock\'s recent average, after the pool fee.', 'note'));
+    + 'The day limit counts per UTC day. If the server key that runs the Spores were ever stolen, it could move money from your Spore\'s stock vaults into its bet pot '
+    + 'and make it buy at bad moments, up to that day limit, one buy per bet; each trade is still refused at a price more than 1 % worse than the stock\'s recent average, '
+    + 'after the pool fee. Turning solo off stops new bets; your brake takes everything back at once, an open bet included.', 'note'));
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Solo bets');
   const pb = s ? BigInt(s.perBet || 0) : 0n;

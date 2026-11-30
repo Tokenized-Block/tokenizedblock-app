@@ -76,6 +76,22 @@ NE PROUVE PAS: the cost at another time / size, gas, MEV around a real transacti
 - Measured: 1.30 USDC on AAPLc held 1 h → 1.299584 back (frozen fork). Tests 5/5, mutants 7/8 (the 8th equivalent), suite 76/76.
 - Next: page + keeper solo step, then security review, then Phil/Grok signs a v1.5 factory.
 
+## 6c. Security review 15 (30/11) and fixes
+An independent review proved 4 defects on fork (its tests passed only with the defect; re-run and confirmed 9/9 before fixing):
+- **F1 HIGH**: a WINNING bet could not be sold (vault perTrade = perBet; the sell is valued at the TWAP, > perBet after a gain) —
+  only flat or losing bets came back. Fix: perTrade = 2 x perBet (buys stay <= what open() put in). Proven: +40 ticks, sold, gain back.
+- **F2 MEDIUM**: revoking/rotating the body keeper did not reach the desk vaults. Fix: the DESK trades as the vaults' owner, the
+  vaults have no keeper; the desk checks the body's CURRENT keeper on every call. Proven: revoked key refused, new key works at once.
+- **F3 MEDIUM**: "one buy per open" was off-chain only; a stolen key could re-buy sale proceeds. Fix: desk `armed` (set by open,
+  spent by the one buy) and `holding` (set by buy, spent by sell), on chain. Proven: second buy and proceeds re-buy refused.
+- **F4 MEDIUM**: 1 raw stock unit sent by anyone blocked the keeper's close. Fix: the keeper may close any bet that is not holding.
+- **F6 LOW**: keeper sent minOut 0. Fix: simulated desk call x 0.995; an unreadable quote = no trade.
+- **F7 LOW**: the desk brake could revert on one token's balanceOf. Fix: low-level staticcall, skipped on failure.
+- **F5 MEDIUM, disclosed (not changed)**: the bet pot is the body's spare cash, not a separate balance; a stolen key could pull up to
+  50 % of principal a day from the stock vaults into it (same as v1.4 bets). Bounded by perDay; said on the page before signing.
+- F8 / F9 INFO: same RPC trust model as the existing keeper; a solo stock past MAX_KNOWN (32) needs withdrawToken.
+Mutants on every fix killed by the intended test (5/5). forge suite 80/80; app solo test 60/60.
+
 ## 7. Open technical point (to settle while building)
 - Growing an R7 vault costs ~4.36 M gas (measured, Spore.sol CREATE_GAS note): lazy per-stock vaults keep that cost to the stocks
   really used. If the body does not fit EIP-170 with this, a linked "solo module" owns the vaults (still owned by the lineage).
