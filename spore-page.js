@@ -26,6 +26,9 @@ let FACTORY = null, owner = null, PRICE = null, FEE = null, data = null;
 /* v1.4 (Phil 29/11): any deposit in [MIN_DEPOSIT, MAX_DEPOSIT], FEE_BPS of it buys TBLOCK for the holders' vault; V14 = this factory is v1.4
  *   (read once: a v1.2 factory has no MIN_DEPOSIT(), the read reverts and the page keeps the fixed price) */
 let V14 = null, MIN = null, MAX = null, FEEBPS = null;
+/* solo bets (SPEC-spore-solo-20261130): V15 = this factory makes solo desks (deskOf() answers; an older factory reverts) */
+let V15 = null;
+const soloOn = (sp) => !!(sp.solo && BigInt(sp.solo.perDay || 0) > 0n);
 const amountRaw = () => { const v = String($('#amount').value || '').trim(); if (!/^\d+(\.\d{1,6})?$/.test(v)) return null; const [i, f = ''] = v.split('.'); return BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6)); };
 const names = new Map(); /* R7 allowlist index -> symbol (read once) */
 
@@ -115,6 +118,7 @@ async function card(sp, kids) {
   if (sp.predict && BigInt(sp.predictPrice || 0) > 0n) c.append(predictBox(sp));
   /* v1.4: the owner lets it BET (the game enforces the caps); only on a v1.4 factory */
   if (V14) c.append(betBox(sp));
+  if (V15) c.append(soloBox(sp));
   const row = el('div', null, 'row');
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
   brake.onclick = () => brakeFlow(sp, kids).catch((e) => say(String(e.message || e).slice(0, 200), true));
@@ -150,7 +154,7 @@ function betBox(sp) {
   };
   r.append(sel, go); box.append(r);
   /* the bet pot: the owner adds USDC to the body (topUp, after an exact approve); it stays out of the stock vaults while bets are on */
-  if (sp.betAdmitted) {
+  if (sp.betAdmitted || soloOn(sp)) {
     const r2 = el('div', null, 'row');
     const amt = el('input'); amt.type = 'number'; amt.min = '1'; amt.step = '1'; amt.value = '5'; amt.setAttribute('aria-label', 'USDC to add to the bet pot');
     const add = el('button', 'Add to the bet pot (you sign)');
@@ -166,6 +170,36 @@ function betBox(sp) {
     };
     r2.append(amt, add); box.append(r2);
   }
+  return box;
+}
+
+/* solo bets (Phil 30/11): per-bet / per-day in USDC (6 decimals); 1.30 is the contract minimum (MIN_BET) */
+export const SOLO_STEPS = Object.freeze([[0n, 0n, 'Off'], [1300000n, 3900000n, '1.30 a bet, 3.90 a day at most'], [2000000n, 6000000n, '2 a bet, 6 a day at most'], [5000000n, 15000000n, '5 a bet, 15 a day at most']]);
+/* measured 30/11 on a Base fork (forge-spore test/SoloRoundTrip.fork.t.sol): buy then sell straight back, 10 USDC */
+export const SOLO_COSTS = 'AAPL, PLTR 0.03 % · META, TSLA, GOOGL, MSFT 0.04 % · SPCX 0.05 % · AMZN, SNDK 0.07 % · NFLX 0.10 % · NVDA 0.13 %';
+function soloBox(sp) {
+  const box = el('div');
+  const s = sp.solo, on = soloOn(sp);
+  box.append(el('p', on ? 'Solo bets: on, ' + usd(BigInt(s.perBet)) + ' USDC a bet, ' + usd(BigInt(s.perDay)) + ' a day at most. Used today: ' + usd(BigInt(s.today || 0)) + '.'
+    + (s.busy ? ' A bet is open now: ' + usd(BigInt(s.inBet || 0)) + ' USDC in it.' : '') : 'Solo bets: off. Turn them on below (one signature).', 'note'));
+  box.append(el('p', 'No opponent needed: your Spore bets against the market itself. When a stock clearly moves, it buys it with its bet pot and sells it back one hour later. '
+    + 'Up only: it gains if the stock rises in that hour, loses if it falls. Every cent comes back to its bet pot. Nobody has shown this wins: treat it as a game.', 'note'));
+  box.append(el('p', 'What one bet costs, buying and selling back (measured): ' + SOLO_COSTS + '. At least 1.30 USDC a bet: below that a stock bought could not be sold back. '
+    + 'The day limit counts per UTC day. If the server key that runs the Spores were ever stolen, it could make your Spore buy at bad moments, up to that day limit; '
+    + 'each trade is still refused at a price more than 1 % worse than the stock\'s recent average, after the pool fee.', 'note'));
+  const r = el('div', null, 'row');
+  const sel = el('select'); sel.setAttribute('aria-label', 'Solo bets');
+  const pb = s ? BigInt(s.perBet || 0) : 0n;
+  SOLO_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (on ? b === pb : i === 1) o.selected = true; sel.append(o); });
+  const go = el('button', 'Set (you sign)');
+  go.onclick = async () => {
+    try {
+      const st = SOLO_STEPS[Number(sel.value)]; if (!st) throw new Error('pick a value');
+      await send(sp.address, spData.setSolo(st[0], st[1]), st[0] === 0n ? 'Stop solo bets' : 'Allow solo bets: ' + st[2]);
+      say(st[0] === 0n ? 'Done: no more solo bets.' : 'Done: your Spore may bet solo, ' + st[2] + '. Fill its bet pot to start.'); await load();
+    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
+  };
+  r.append(sel, go); box.append(r);
   return box;
 }
 
@@ -235,6 +269,10 @@ async function load() {
     catch (_) { V14 = false; }
     $('#ruleBets').hidden = !V14;
     if (V14) { try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; } }
+  }
+  if (window.ethereum && V14 && V15 === null) {
+    try { V15 = word(await call(FACTORY, spData.deskOf('0x' + '0'.repeat(40)))) !== null; } catch (_) { V15 = false; }
+    if ($('#ruleSolo')) $('#ruleSolo').hidden = !V15;
   }
   if (window.ethereum && !V14 && PRICE === null) {
     try { PRICE = word(await call(FACTORY, SP_SEL.PRICE)); FEE = word(await call(FACTORY, SP_SEL.FEE)); } catch (_) { PRICE = null; }

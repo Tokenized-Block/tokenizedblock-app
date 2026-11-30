@@ -26,7 +26,7 @@ const SIGS = Object.freeze({
   /* v1.5 (2026-11-30, SPEC-spore-solo): solo bets against the market itself, through the Spore's SoloDesk (one R7 vault per stock) */
   setSolo: 'setSolo(uint64,uint64)', soloFund: 'soloFund(uint256,uint256)', soloDesk: 'soloDesk()', perBet: 'perBet()', perDay: 'perDay()',
   day: 'day()', today: 'today()', MIN_BET: 'MIN_BET()', vaultOf: 'vaultOf(address)', openedAt: 'openedAt(address)', close: 'close(address)',
-  deskVaults: 'vaults(uint256)', trade: 'trade(bool,uint256,uint256,uint256,bytes32)', observe: 'observe(uint32[])',
+  deskVaults: 'vaults(uint256)', trade: 'trade(bool,uint256,uint256,uint256,bytes32)', observe: 'observe(uint32[])', deskOf: 'deskOf(address)',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -50,7 +50,7 @@ export const spData = Object.freeze({
   hatchAmount: (amt) => SP_SEL.hatchAmount + u(amt), flushFees: (minOut) => SP_SEL.flushFees + u(minOut), setBetting: (perBet, perDay) => SP_SEL.setBetting + u(perBet) + u(perDay),
   bet: (id, side, amt) => SP_SEL.bet + u(id) + u(side) + u(amt), claimFor: (id, better) => SP_SEL.claimFor + u(id) + a(better),
   setSolo: (perBet, perDay) => SP_SEL.setSolo + u(perBet) + u(perDay), soloFund: (pair, amt) => SP_SEL.soloFund + u(pair) + u(amt),
-  soloClose: (stock) => SP_SEL.close + a(stock),
+  soloClose: (stock) => SP_SEL.close + a(stock), deskOf: (body) => SP_SEL.deskOf + a(body),
   /* AgentVault R7 trade(buy, amountIn, keeperMinOut, deadline, decisionHash): keeperMinOut 0 = the vault's own TWAP floor (minus its slippage cap) */
   soloTrade: (buy, amt, minOut, deadline, h = '0x0') => SP_SEL.trade + u(buy ? 1 : 0) + u(amt) + u(minOut) + u(deadline) + String(h).replace(/^0x/, '').padStart(64, '0'),
   observe: (secs) => SP_SEL.observe + u(32) + u(secs.length) + secs.map((s) => u(s)).join(''),
@@ -153,6 +153,8 @@ export function decideBody(body, nowBlock, nowS = null) {
   /* Phil 30/11 ("bets on by default; the user just chooses what to put on it"): while it bets, the body's cash IS its bet pot (what the
    *   owner tops up for bets): never fed to the stock vaults, and no vault money is pulled into it. Its stock vaults keep trading alone. */
   if (body.betAdmitted) return { kind: 'none', why: 'bets on: its cash is its bet pot, the stock vaults trade on their own' };
+  /* v1.5: solo on is a bet pot too: its cash is never fed to the stock vaults (nor vault money pulled into it) */
+  if (body.solo && BigInt(body.solo.perDay || 0n) > 0n) return { kind: 'none', why: 'solo bets on: its cash is its bet pot, the stock vaults trade on their own' };
   /* rebalance idle USDC toward the weights: the most overweight vault gives its idle USDC, the most underweight one receives */
   const total = value;
   if (total <= 0n) return { kind: 'none', why: 'empty' };

@@ -420,7 +420,12 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); return genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, principal: String(e.principal),
       cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu,
       /* v1.4: bets (as the game stores them) and the honest test: what the same starting basket, only held, would be worth now */
-      betAdmitted: !!e.betAdmitted, betPerBet: String(e.betPerBet || 0n), held: (() => { const h = holdValue(e); return h === null ? null : String(h); })() })),
+      betAdmitted: !!e.betAdmitted, betPerBet: String(e.betPerBet || 0n), held: (() => { const h = holdValue(e); return h === null ? null : String(h); })(),
+      /* v1.5: solo (null on a v1.4 body or before the first setSolo); inBet = what an open solo bet holds now (USDC + stock at the vault's value) */
+      solo: e.solo ? { desk: e.solo.desk, perBet: String(e.solo.perBet), perDay: String(e.solo.perDay), busy: !!e.solo.busy,
+        today: String(BigInt(e.solo.day || 0n) === BigInt(Math.floor(maintenant() / 86400000)) ? e.solo.today : 0n),
+        inBet: String(e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n)),
+        stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref(); return true; },
     arreter: () => { if (minuteur) clearInterval(minuteur); minuteur = null; },
