@@ -73,17 +73,30 @@ async function nameOf(i) {
   names.set(i, n); return n;
 }
 
-function face(sp, big = false) {
+/* 2026-11-30 (Phil: the cubes did not match, eyes off the front face): ONE cube drawing for the whole page, the hero and every card.
+ *   viewBox 0 0 100 100: front face 70 x 70 at (4,26), top and right side receding by 22; the two eyes are centred on the front face
+ *   (its centre is x = 39: eyes at 39 -/+ 12, y = 50); the "?" sits under the eyes, inside the front face (CSS shows it on .egg only);
+ *   .crack = the crack of light and .fl = the white-out, both shown while .hatching. Colours come from spore.html (.spore variables). */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, cls, attrs) => { const e = document.createElementNS(SVG_NS, tag); if (cls) e.setAttribute('class', cls); for (const k of Object.keys(attrs || {})) e.setAttribute(k, attrs[k]); return e; };
+export function cubeSvg() {
+  const s = sv('svg', 'cube', { viewBox: '0 0 100 100', focusable: 'false' });
+  const eye = (x) => { const g = sv('g', 'eye'); g.append(sv('circle', null, { cx: x, cy: 50, r: 5.5 }), sv('circle', null, { cx: x + 1.7, cy: 48.2, r: 1.7 })); return g; };
+  const q = sv('text', 'q', { x: 39, y: 88, 'text-anchor': 'middle' }); q.textContent = '?';
+  s.append(sv('polygon', 't', { points: '4,26 26,4 96,4 74,26' }), sv('polygon', 'r', { points: '74,26 96,4 96,74 74,96' }), sv('rect', 'f', { x: 4, y: 26, width: 70, height: 70 }),
+    eye(27), eye(51), q,
+    sv('polygon', 'crack', { points: '38.6,26 42.2,26 36.6,38.6 45.3,49.8 34.1,62.4 43.6,75 36.9,86.2 39,96 35.5,86.2 41.4,75 31.6,62.4 42.5,49.8 33.4,38.6' }),
+    sv('polygon', 'fl', { points: '4,26 26,4 96,4 96,74 74,96 4,96' }));
+  return s;
+}
+/** fills a .spore box: halo, ground shadow, the cube */
+const paintCube = (box) => { box.replaceChildren(el('span', null, 'g'), el('span', null, 'sh'), cubeSvg()); return box; };
+function face(sp) {
   const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && sp.asleep ? ' asleep' : ''));
   f.setAttribute('aria-hidden', 'true');
-  /* the same markup as the static hero in spore.html: halo, ground shadow, then the cube = top, right side, front (two eyes, <u> = the big "?"
-   *   shown by CSS on .egg only, <em> = the crack of light shown while .hatching) */
-  const front = el('span', null, 'f'); front.append(el('i'), el('i'), el('u'), el('em'));
-  const cube = el('span', null, 'cube'); cube.append(el('span', null, 't'), el('span', null, 'r'), front);
-  f.append(el('span', null, 'g'), el('span', null, 'sh'), cube);
-  if (big) f.id = 'heroSpore';
-  return f;
+  return paintCube(f);
 }
+paintCube($('#heroSpore')); /* the big one of the hatch card: the same drawing */
 function status(sp) {
   if (!sp.revealed) return 'Waiting for its DNA';
   if (sp.asleep) return 'Asleep (hibernating)';
@@ -241,12 +254,27 @@ async function brakeFlow(sp, kids) {
   await load();
 }
 
+/* 2026-11-30 (Phil: "Your Spores" sat under the long hatch form): an owner sees their Spores FIRST (#mineCard is above the hatch card in
+ *   spore.html and shown only then); the hatch form comes second, folded behind "Hatch another Spore". It is folded ONCE, when the first
+ *   Spore of this wallet is seen: the 30 s refresh never folds a form the owner has opened. No wallet / no Spore: the form stays open. */
+let second = false;
+function hatchOpen(open) {
+  $('#hatchBody').hidden = !open; $('#hatchMore').setAttribute('aria-expanded', String(open));
+  if (open && second) { const h = $('#heroSpore'); if (!h.classList.contains('hatching')) h.classList.add('egg'); } /* a new one to hatch: unrevealed again */
+}
+function hatchSecond(on) {
+  if (on === second) return;
+  second = on; $('#hatchCard').classList.toggle('second', on); $('#hatchMore').hidden = !on; hatchOpen(!on);
+}
+$('#hatchMore').onclick = () => hatchOpen($('#hatchBody').hidden);
+$('#hatchJump').onclick = () => hatchOpen(true); /* the link beside "Your Spores": it opens the form it jumps to */
+
 async function paintMine() {
   const box = $('#mine'); box.replaceChildren();
-  if (!owner || !data) { $('#mineCard').hidden = true; return; }
+  if (!owner || !data) { $('#mineCard').hidden = true; hatchSecond(false); return; }
   const all = data.spores || [];
   const mine = all.filter((s) => (s.owners || []).map(low).includes(owner));
-  $('#mineCard').hidden = !mine.length;
+  $('#mineCard').hidden = !mine.length; hatchSecond(mine.length > 0);
   for (const sp of mine) {
     const kids = all.filter((k) => (k.owners || []).map(low).includes(low(sp.address)));
     box.append(await card(sp, kids));
@@ -334,7 +362,7 @@ $('#hatch').onclick = async () => {
     if (allow === null || allow < amt) await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC');
     const r = await send(FACTORY, V14 ? spData.hatchAmount(amt) : spData.hatch(), 'Hatch a Spore');
     const hero = $('#heroSpore'); hero.classList.add('hatching');
-    say('Hatched! Your Spore will read its DNA in a few seconds, then grow its stock vaults.' + (V14 ? ' Next, on its card below: turn on its bets (recommended) and fill its bet pot.' : ''), false);
+    say('Hatched! Your Spore will read its DNA in a few seconds, then grow its stock vaults.' + (V14 ? ' Next, on its card under "Your Spores": turn on its bets (recommended) and fill its bet pot.' : ''), false);
     setTimeout(() => { hero.classList.remove('hatching', 'egg'); load(); }, 3000);
     return r;
   } catch (e) { say(String(e.message || e).slice(0, 200), true); }
