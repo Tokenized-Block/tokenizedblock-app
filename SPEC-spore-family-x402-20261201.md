@@ -125,3 +125,28 @@ valid signature", "no payee check", "no generation check" and "no keeper check" 
 3. A deploy kit for the v1.6 factory, the maker and the link, signed by Phil or Grok.
 4. Wire the keeper: `decideFamily` (written) calling `familyGive`, and the x402 client.
 5. One real x402 call, to prove that a facilitator accepts a contract payer.
+
+## 6. Two independent security reviews (01/12): what they found and what changed
+
+| # | Finding | Severity | Proof | Status |
+|---|---|---|---|---|
+| R1-1 | A stolen keeper breeds the victim's Spore with the attacker's, then gives the victim's money to their shared child every day | HIGH | fork test: +135 USDC to the attacker over 15 days | fixed (df9c26d), then hardened (R2-1) |
+| R1-2 | A child's purse can never be configured (its owners are bodies) | MEDIUM | fork test | fixed: the purse acts for the people behind the body (`rootsOf`) |
+| R1-3 | An approval survives budget 0, payee removal and keeper revocation | LOW | fork test | fixed; the 2 × perDay around midnight is kept (bounded) |
+| R1-4 | The keeper can act just before the brake | LOW | reasoning | documented: bounded by one day of caps; same-person rule (R2-1) |
+| R1-5 | The maker linked by DEV is fully trusted | LOW | reasoning | documented: the deploy kit must check the maker's bytecode against the compiled artifact before the link |
+| R2-1 | The same SET of people is not the same SHARES (bob 6/7 of one Spore, eve 6/7 of the other) | HIGH | fork test: 0.22 of bob's 0.26 moved to eve | fixed (d787a1a): the keeper gives only when ONE same real person stands behind both Spores |
+| R2-2 | A Spore found at MAX_DEPTH counts as a root, so very deep lineages cannot raise budgets | LOW | reasoning | open, documented |
+| R2-3 | Proposals never expire, as in the body | LOW | reasoning | open, documented |
+
+**Family "ON by default" after the fixes.**
+- **ON by default:** gifts within ONE person's family (all of one owner's Spores and their children). This is the case Phil asked for.
+- **Not automatic:** between different people's Spores. Every person behind the giving Spore must call `familyGive` with the same
+  recipient and amount on the same day.
+
+**Tests.** 44 unit and 76 fork, all green. The exploit proofs of both reviews are archived in `forge-spore/scratch/review-v16/`: they
+pass on the vulnerable code and fail on the fixed code. The mutants "no same-person check" and "sameRoots instead of soleSamePerson" both
+fail tests.
+
+**Before mainnet:** one more full review of the final diff `61e54eb..d787a1a`, since both review rounds found a HIGH. Then the deploy kit
+with the maker bytecode check, signed by Phil or Grok.
