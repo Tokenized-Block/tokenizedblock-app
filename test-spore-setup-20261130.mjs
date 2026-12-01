@@ -69,5 +69,57 @@ const sleep = async () => {};
   const art = '../forge-spore/out/Spore.sol/SporeBody.json', ART = existsSync(art) ? art : 'D:/tmp/forge-spore/out/Spore.sol/SporeBody.json';
   if (existsSync(ART)) t('revive: setBreeding selector = the compiled SporeBody', '0x' + JSON.parse(readFileSync(ART, 'utf8')).methodIdentifiers['setBreeding(uint8,uint256)'] === SEL_SET_BREEDING); }
 
+/* 01/12: Upgrade a v1.5 Spore to the v1.6 factory (forge-spore 70d9893 SporeFactory.migrate(i, amount): i = its index in the v1.5
+ *   factory, i < oldCount(); sole owner, principal 0, DNA kept, >= 10 USDC) */
+{ const { planUpgrade, upgradeBack, upgradeDefault, oldIndexOf, UPGRADE_MIN, UPGRADE_MAX, SEL_MIGRATE, SEL_OLD_FACTORY, SEL_OLD_COUNT, SEL_MIGRATED, SEL_SPORES } = await import('./spore-setup.js');
+  const { readFileSync, existsSync } = await import('node:fs');
+  const F16 = '0x' + '16'.repeat(20), F15 = '0x' + '15'.repeat(20), DNA = '0x' + '47'.repeat(32), w = (v) => BigInt(v).toString(16).padStart(64, '0');
+  const living = { address: B, owners: [O], revealed: true, dna: DNA, principal: '13500000', cash: '6000000', vaults: [{ usdc: '1500000' }, { usdc: '0' }, { usdc: '4500000' }] };
+  const braked = { ...living, principal: '0', cash: '0', vaults: [{ usdc: '0' }, { usdc: '0' }, { usdc: '0' }] };
+  const p = planUpgrade(living, { v16Factory: F16, index: 4n });
+  t('upgrade a living Spore: withdrawAll on it FIRST, then approve to USDC, then migrate on the v1.6 factory (3 calls, in that order)', p.ok && p.calls.length === 3
+    && p.calls[0].to === B && p.calls[0].data === SP_SEL.withdrawAll && p.calls[1].to === USDC && p.calls[1].data.startsWith(SP_SEL.approve) && p.calls[2].to === F16 && p.calls[2].data.startsWith(SEL_MIGRATE)
+    && p.calls.every((c) => c.value === '0x0'), JSON.stringify(p.calls));
+  t('upgrade: the default amount is the USDC it gives back (cash 6 + vault USDC 1.5 + 4.5 = 12), and the approve is EXACT, to the v1.6 factory', p.amount === 12000000n && upgradeBack(living) === 12000000n && p.back === 12000000n && p.braked === false
+    && p.calls[1].data === SP_SEL.approve + w(F16) + w(12000000n));
+  t('upgrade: migrate(its INDEX in the v1.5 factory, the same amount)', p.calls[2].data === SEL_MIGRATE + w(4) + w(12000000n) && p.index === 4n);
+  const q = planUpgrade(braked, { v16Factory: F16, index: 0n });
+  t('upgrade a braked Spore: no withdrawAll, approve then migrate(0, 10 USDC); default 10 USDC (nothing comes back)', q.ok && q.calls.length === 2 && q.braked === true && q.back === 0n && q.amount === UPGRADE_MIN && UPGRADE_MIN === 10000000n
+    && q.calls[0].to === USDC && q.calls[0].data === SP_SEL.approve + w(F16) + w(UPGRADE_MIN) && q.calls[1].data === SEL_MIGRATE + w(0) + w(UPGRADE_MIN));
+  t('upgrade: the amount typed is the amount planned (and approved)', planUpgrade(braked, { v16Factory: F16, index: 1n, amountRaw: 12345678n }).calls[0].data.endsWith(w(12345678n)));
+  t('upgrade: little back (7.50): the default is still 10 USDC; a lot back: capped at the factory MAX_DEPOSIT; upgradeDefault = the plan default',
+    upgradeDefault({ ...living, cash: '3000000' }) === UPGRADE_MIN && planUpgrade({ ...living, cash: '5000000000', vaults: [] }, { v16Factory: F16, index: 0n }).amount === UPGRADE_MAX && upgradeDefault(living) === p.amount && upgradeDefault(braked) === UPGRADE_MIN);
+  t('upgrade refused: under 10 USDC, over the max, no index read yet, without a v1.6 factory (or the same address as the Spore), two owners, no DNA yet, an egg',
+    !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 9999999n }).ok && planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 10000000n }).ok && !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: UPGRADE_MAX + 1n }).ok
+    && !planUpgrade(braked, { v16Factory: F16 }).ok && !planUpgrade(braked, { v16Factory: F16, index: -1n }).ok
+    && !planUpgrade(braked, { index: 0n }).ok && !planUpgrade(braked, { v16Factory: 'nope', index: 0n }).ok && !planUpgrade(braked, { v16Factory: B, index: 0n }).ok
+    && !planUpgrade({ ...braked, owners: [O, '0x' + '27'.repeat(20)] }, { v16Factory: F16, index: 0n }).ok && !planUpgrade({ ...braked, dna: '0x' + '0'.repeat(64) }, { v16Factory: F16, index: 0n }).ok
+    && !planUpgrade({ ...braked, revealed: false }, { v16Factory: F16, index: 0n }).ok && /at least 10\.00 USDC/.test(planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1n }).why));
+  /* oldIndexOf: oldCount() of the v1.6 factory, then spores(j) of the v1.5 one, on a scripted chain */
+  const list = ['0x' + 'a1'.repeat(20), '0x' + 'a2'.repeat(20), B, '0x' + 'a4'.repeat(20)];
+  const chain = ({ count = 3, down = false } = {}) => { const log = []; return { log, eth: async (m, [{ to, data }]) => { log.push(to + ' ' + data.slice(0, 10));
+    if (down) throw new Error('rpc down');
+    if (to === F16 && data === SEL_OLD_COUNT) return '0x' + w(count);
+    if (to === F15 && data.startsWith(SEL_SPORES)) { const j = Number(BigInt('0x' + data.slice(10))); if (j >= list.length) throw new Error('execution reverted'); return '0x' + w(list[j]); }
+    throw new Error('not scripted'); } }; };
+  { const c = chain(); const r = await oldIndexOf({ eth: c.eth, v16Factory: F16, oldFactory: F15, old: B });
+    t('oldIndexOf: reads oldCount() on the v1.6 factory, then spores(0..) on the v1.5 one until the Spore: index 2', r.index === 2n && c.log[0] === F16 + ' ' + SEL_OLD_COUNT && c.log.length === 4 && c.log.slice(1).every((x) => x.startsWith(F15 + ' ' + SEL_SPORES)), JSON.stringify(c.log)); }
+  { const c = chain({ count: 2 }); const r = await oldIndexOf({ eth: c.eth, v16Factory: F16, oldFactory: F15, old: B });
+    t('oldIndexOf: a Spore past the snapshot (oldCount 2, it is at 2): no index, says why, never reads past oldCount', r.index === null && /after the new factory opened/.test(r.why) && c.log.length === 3); }
+  { const r = await oldIndexOf({ eth: chain({ down: true }).eth, v16Factory: F16, oldFactory: F15, old: B });
+    t('oldIndexOf: the chain cannot be read: no index (never a guessed 0)', r.index === null && /could not be read/.test(r.why)); }
+  const art = '../forge-spore/out/Spore.sol/SporeFactory.json', ART = existsSync(art) ? art : 'D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json';
+  const BODY = ART.replace('SporeFactory.json', 'SporeBody.json');
+  t('upgrade: the compiled forge-spore artifacts are there (the selector checks below run)', existsSync(ART) && existsSync(BODY));
+  if (existsSync(ART)) { const mi = JSON.parse(readFileSync(ART, 'utf8')).methodIdentifiers, bi = JSON.parse(readFileSync(BODY, 'utf8')).methodIdentifiers;
+    t('upgrade selectors = the compiled SporeFactory: migrate(uint256,uint256), oldFactory(), oldCount(), migrated(address), spores(uint256); withdrawAll() = the compiled SporeBody',
+      '0x' + mi['migrate(uint256,uint256)'] === SEL_MIGRATE && '0x' + mi['oldFactory()'] === SEL_OLD_FACTORY && '0x' + mi['oldCount()'] === SEL_OLD_COUNT && '0x' + mi['migrated(address)'] === SEL_MIGRATED
+      && '0x' + mi['spores(uint256)'] === SEL_SPORES && '0x' + bi['withdrawAll()'] === SP_SEL.withdrawAll, JSON.stringify([mi['migrate(uint256,uint256)'], mi['oldCount()']])); }
+  /* the kit the deploy page deploys carries the same selectors (PUSH4 in its dispatcher): planUpgrade targets THAT factory */
+  const { SPORE_FACTORY_KIT: K } = await import('./spore-factory-kit.js');
+  t('upgrade selectors are in the kit factory code (forge-spore ' + K.source.commit.slice(0, 7) + '), the factory the deploy page deploys',
+    [SEL_MIGRATE, SEL_OLD_FACTORY, SEL_OLD_COUNT, SEL_MIGRATED].every((x) => K.factory.code.toLowerCase().includes('63' + x.slice(2))));
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

@@ -15,6 +15,8 @@
  *                   derived from a field the keeper read.
  *     reviveOffer() / reviveFlow()   a STOPPED Spore of the connected wallet: whether Revive is offered, and the checks before it is
  *                   sent (amount, Base, USDC balance), then the plan of spore-setup.js handed to the wallet.
+ *     v16FactoryOf() / upgradeOffer() / upgradeFlow()   Upgrade: a v1.5 Spore of the connected wallet (its one owner) moves to the v1.6
+ *                   factory with its DNA, offered only when the page knows a v1.6 factory; the chain checks before it is sent.
  *     hatchSteps()  the live steps after pressing Hatch: wallet -> hatched -> DNA -> stock vaults k of n -> ready.
  *     stockTiles()  its stocks one by one: what is in the stock, what is cash in that vault, bought / waiting / stopped, the total.
  *     familyTree()  parents -> child, from `owners` (a child's owners are its two parent Spores).
@@ -498,6 +500,57 @@ export async function reviveFlow({ eth, owner, sp, text, onBase, planRevive, sen
   say('Revive with ' + usdc(raw) + ' USDC: confirm in your wallet…');
   const sent = await sendPlan({ eth, owner, calls: plan.calls, say });
   return { amount: raw, batched: !!(sent && sent.batched) };
+}
+
+/* 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"): Upgrade moves a v1.5 Spore of this wallet to the v1.6 factory, same DNA
+ *   (SporeFactory.migrate(i, amount), forge-spore 70d9893: i = its index in the v1.5 factory, from 10 USDC). Offered ONLY when a v1.6 factory is known to the page (window.SPORE_V16 or the
+ *   v16Factory field of /api/spores) and differs from the factory the server serves; no v1.6 factory = no Upgrade anywhere. */
+export const UPGRADE_LINE = 'Same Spore, same DNA, new powers: it can help its family and pay for services. Its stocks come back to your wallet; it starts again from USDC.';
+const SEL_OLD_FACTORY = '0x1bd6dfe1', SEL_MIGRATED = '0x4ba0a5ee';   /* oldFactory(), migrated(address): = spore-setup.js, checked by the test */
+const ADR40 = /^0x[0-9a-f]{40}$/;
+/** pure: the v1.6 factory the page knows: window.SPORE_V16 (a config value) first, else the v16Factory field of /api/spores; null if neither */
+export function v16FactoryOf(data, win = (typeof window !== 'undefined' ? window : null)) {
+  const c = low(win && win.SPORE_V16), d = low(data && data.v16Factory);
+  return ADR40.test(c) ? c : ADR40.test(d) ? d : null;
+}
+/** pure: is Upgrade offered on this card? Only with a v1.6 factory other than the one the server serves, on a Spore whose DNA is read
+ *  and whose ONE owner is the connected wallet (migrate() refuses a Spore with two owners). Living or stopped: both can move. */
+export function upgradeOffer(sp, { owner = null, v16Factory = null, factory = null } = {}) {
+  const v = low(v16Factory), f = low(factory), o = (sp && sp.owners) || [];
+  return { show: !!sp && ADR40.test(v) && ADR40.test(f) && v !== f && !!owner && o.length === 1 && low(o[0]) === low(owner) && !!sp.revealed };
+}
+/** Upgrade, before anything is sent: the amount typed, the plan (planUpgrade of spore-setup.js, given by the page), the wallet on Base,
+ *  then the chain: the v1.6 factory must name the server's v1.5 factory as its oldFactory() and must not have moved this Spore yet
+ *  (migrated(old)); its index in the v1.5 factory is read (oldIndexOf of spore-setup.js, given by the page: only a Spore among the
+ *  oldCount() of the snapshot can move); then the wallet's USDC: when the Spore is already braked the wallet must hold the amount; when it is not, the brake
+ *  in the same batch brings back `plan.back` first, so balance + back must cover it. Refused (nothing sent) otherwise. */
+export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, onBase, planUpgrade, oldIndexOf, sendPlan, say = () => {} }) {
+  const raw = usdcRaw(text);
+  if (raw === null || raw <= 0n) throw new Error('Type an amount in USDC: nothing was sent.');
+  if (!upgradeOffer(sp, { owner, v16Factory, factory }).show) throw new Error('Only the one owner of this Spore can move it, once a new Spore factory is open: nothing was sent.');
+  /* the amount and the Spore are checked before the wallet is asked anything (index 0 stands in: the real one is read below) */
+  const pre = planUpgrade(sp, { v16Factory, amountRaw: raw, index: 0n });
+  if (!pre.ok) throw new Error('Not moved: ' + pre.why + '. Nothing was sent.');
+  if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+  const w = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
+  const rd = (to, data) => eth('eth_call', [{ to, data }, 'latest']).then(w, () => null);
+  const linked = await rd(low(v16Factory), SEL_OLD_FACTORY);
+  if (linked === null || linked !== BigInt(low(factory))) throw new Error('The new Spore factory does not take v1.5 Spores yet: nothing was sent.');
+  const moved = await rd(low(v16Factory), SEL_MIGRATED + low(sp.address).replace(/^0x/, '').padStart(64, '0'));
+  if (moved === null) throw new Error('The new Spore factory could not be read: nothing was sent.');
+  if (moved !== 0n) throw new Error('This Spore has already moved: nothing was sent.');
+  /* forge-spore 70d9893: migrate(i, amount) names the old Spore by its index in the v1.5 factory, among the oldCount() it had when linked */
+  const found = await oldIndexOf({ eth, v16Factory: low(v16Factory), oldFactory: low(factory), old: low(sp.address) });
+  if (!found || found.index === null || found.index === undefined) throw new Error('Not moved: ' + ((found && found.why) || 'its place in the old factory could not be read') + '. Nothing was sent.');
+  const plan = planUpgrade(sp, { v16Factory, amountRaw: raw, index: found.index });
+  if (!plan.ok) throw new Error('Not moved: ' + plan.why + '. Nothing was sent.');
+  const bal = await rd(USDC_BASE, SEL_BALANCE_OF + low(owner).replace(/^0x/, '').padStart(64, '0'));
+  if (bal === null) throw new Error('Your USDC balance could not be read: nothing was sent.');
+  const back = plan.braked ? 0n : plan.back;
+  if (bal + back < raw) throw new Error('Your wallet holds ' + usdc(bal) + ' USDC on Base' + (back > 0n ? ' and the brake brings back about ' + usdc(back) : '') + '; moving it needs ' + usdc(raw) + ' USDC. Nothing was sent.');
+  say((plan.braked ? '' : 'Brake, then ') + 'upgrade with ' + usdc(raw) + ' USDC: confirm in your wallet…');
+  const sent = await sendPlan({ eth, owner, calls: plan.calls, say });
+  return { amount: raw, braked: plan.braked, batched: !!(sent && sent.batched) };
 }
 
 /** pure: the live steps after pressing Hatch. phase: 'sign' (the wallet asks) | 'sent' (waiting for Base) | 'mined' (hatched); sp = the

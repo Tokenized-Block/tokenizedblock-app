@@ -72,6 +72,65 @@ export function planRevive(sp, amountRaw = REVIVE_DEFAULT) {
   calls.push({ to: sp.address, data: SEL_SET_BREEDING + hex(1) + hex(x - each * n), value: '0x0' });   /* its child: at most its cash */
   return { ok: true, amount: x, calls };
 }
+/** 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"; forge-spore 70d9893 SporeFactory.migrate(i, amount)): a v1.5 Spore's code
+ *  cannot change, so its SOLE owner moves it to the v1.6 factory, same DNA, no fee, from 10 USDC, once. The v1.6 factory names the old
+ *  Spore by its INDEX i in the v1.5 factory's spores(i), and only i < oldCount() (the v1.5 sporeCount() snapshot taken when the factories
+ *  were linked: a Spore hatched on v1.5 after that cannot move). One signature: withdrawAll() first when it is not braked yet (principal
+ *  > 0: its USDC and its stocks come back to the wallet, the stocks in kind), then an EXACT approve of the amount to the v1.6 factory,
+ *  then v16Factory.migrate(i, amount). The amount defaults to the USDC the owner gets back (its cash + the USDC of each vault, as
+ *  /api/spores read them), at least UPGRADE_MIN, at most maxRaw (the factory's MAX_DEPOSIT). planUpgrade is pure: `index` comes from
+ *  oldIndexOf() (chain reads). */
+export const UPGRADE_MIN = 10000000n;                   /* migrate() refuses under 10 USDC (70d9893, review L) */
+export const UPGRADE_MAX = 1000000000n;                 /* = MAX_DEPOSIT of the kit (migrate refuses more) */
+export const SEL_MIGRATE = '0x3e54bacb';                /* migrate(uint256,uint256): checked against the compiled SporeFactory in the test */
+export const SEL_OLD_FACTORY = '0x1bd6dfe1';            /* oldFactory() */
+export const SEL_OLD_COUNT = '0x67e87515';              /* oldCount() */
+export const SEL_MIGRATED = '0x4ba0a5ee';               /* migrated(address) */
+export const SEL_SPORES = '0xfc8735e5';                 /* spores(uint256), on the v1.5 factory */
+const big0 = (x) => { try { return BigInt(x || 0); } catch (_) { return 0n; } };
+const hex64 = (v) => BigInt(v).toString(16).padStart(64, '0');
+/** the USDC the owner gets back from the brake, as /api/spores read it: its cash + the USDC of each vault (stocks come back in kind) */
+export function upgradeBack(sp) { let v = big0(sp && sp.cash); for (const x of (sp && sp.vaults) || []) v += big0(x && x.usdc); return v; }
+/** the amount the Upgrade field starts at: what the brake gives back (0 if already braked), at least UPGRADE_MIN, at most maxRaw */
+export function upgradeDefault(sp, maxRaw = UPGRADE_MAX) {
+  const back = sp && big0(sp.principal) !== 0n ? upgradeBack(sp) : 0n;
+  const x = back > UPGRADE_MIN ? back : UPGRADE_MIN;
+  return x > BigInt(maxRaw) ? BigInt(maxRaw) : x;
+}
+export function planUpgrade(sp, { v16Factory = null, amountRaw = null, index = null, maxRaw = UPGRADE_MAX } = {}) {
+  const f = String(v16Factory || '').toLowerCase(), old = String((sp && sp.address) || '').toLowerCase();
+  if (!sp || !ADR.test(old)) return { ok: false, why: 'this Spore is not read yet' };
+  if (!ADR.test(f) || f === old) return { ok: false, why: 'the new Spore factory is not open yet' };
+  if ((sp.owners || []).length !== 1) return { ok: false, why: 'only a Spore with one owner can move' };
+  if (!sp.revealed || !/^0x[0-9a-f]{64}$/i.test(String(sp.dna || '')) || /^0x0+$/i.test(String(sp.dna))) return { ok: false, why: 'it is reading its DNA: nothing to move yet' };
+  let i = null; try { i = index == null || index === '' ? null : BigInt(index); } catch (_) { i = null; }
+  if (i === null || i < 0n) return { ok: false, why: 'its place in the old factory is not read yet' };
+  const braked = big0(sp.principal) === 0n, back = braked ? 0n : upgradeBack(sp);
+  const x = amountRaw == null ? upgradeDefault(sp, maxRaw) : big0(amountRaw);
+  if (x < UPGRADE_MIN) return { ok: false, why: 'at least ' + (Number(UPGRADE_MIN) / 1e6).toFixed(2) + ' USDC' };
+  if (x > BigInt(maxRaw)) return { ok: false, why: 'at most ' + (Number(maxRaw) / 1e6).toFixed(2) + ' USDC' };
+  const calls = [];
+  if (!braked) calls.push({ to: old, data: spData.withdrawAll(), value: '0x0' });
+  calls.push({ to: USDC, data: spData.approve(f, x), value: '0x0' });
+  calls.push({ to: f, data: SEL_MIGRATE + hex64(i) + hex64(x), value: '0x0' });
+  return { ok: true, amount: x, index: i, braked, back, calls };
+}
+/** the old Spore's index i for migrate(i, amount): read on chain (eth = (method, params) of the page). oldCount() of the v1.6 factory
+ *  first (only i < oldCount() can move), then spores(j) of the v1.5 factory for j < oldCount() until it is the old Spore. Returns
+ *  { index } (a BigInt), or { index: null, why } when the chain could not be read or the Spore is not in the snapshot. Read only. */
+export async function oldIndexOf({ eth, v16Factory, oldFactory, old, max = 5000 }) {
+  const w = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
+  const rd = (to, data) => eth('eth_call', [{ to, data }, 'latest']).then(w, () => null);
+  const n = await rd(String(v16Factory).toLowerCase(), SEL_OLD_COUNT);
+  if (n === null) return { index: null, why: 'the new Spore factory could not be read' };
+  const target = BigInt(String(old).toLowerCase());
+  for (let j = 0n; j < n && j < BigInt(max); j++) {
+    const a = await rd(String(oldFactory).toLowerCase(), SEL_SPORES + hex64(j));
+    if (a === null) return { index: null, why: 'the old Spore factory could not be read' };
+    if (a === target) return { index: j };
+  }
+  return { index: null, why: 'this Spore was hatched after the new factory opened, so it cannot move' };
+}
 /** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */
 export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
   for (const params of [{ version: '2.0.0', chainId: '0x2105', from: owner, atomicRequired: true, calls }, { version: '1.0', chainId: '0x2105', from: owner, calls }]) {

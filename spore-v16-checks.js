@@ -84,6 +84,28 @@ export async function verifierFactory(eth, a, K, c = null) {
   out.push(['purseMaker() answers (v1.6): ' + pm, pm !== null]);
   return out;
 }
+/** [label, ok] lines, step 5 (factory.linkOldFactory): is `old` the LIVE v1.5 factory, i.e. the `factory` field /api/spores serves
+ *  (`apiFactory`), a contract, that knows the Spore `sample` /api/spores lists (isSpore(sample) = true: the v1.6 factory's migrate()
+ *  asks exactly that), and uses the kit's USDC (the same USDC as the v1.6 factory `f`, whose oldFactory() must still be 0)? */
+export async function verifierOldFactory(eth, f, old, K, { apiFactory = null, sample = null } = {}) {
+  const out = [];
+  const o = low(old);
+  out.push(['the address is the v1.5 factory /api/spores serves (' + (low(apiFactory) || 'not read') + ')', ADR.test(o) && o === low(apiFactory)]);
+  out.push(['it is not the v1.6 factory itself', ADR.test(o) && o !== low(f)]);
+  if (!ADR.test(o) || low(await code(eth, o)).length <= 2) { out.push(['contract code at ' + old, false]); return out; }
+  out.push(['contract code at ' + o, true]);
+  let known = null; try { known = ADR.test(low(sample)) ? BigInt(await lire(eth, o, 'isSpore(address)', pad(sample))) === 1n : null; } catch (_) { known = null; }
+  out.push(['isSpore(' + (low(sample) || 'no Spore listed') + ') = true on it', known === true]);
+  let u = null; try { u = adr(await lire(eth, o, 'USDC()')); } catch (_) { u = null; }
+  let u16 = null; try { u16 = adr(await lire(eth, f, 'USDC()')); } catch (_) { u16 = null; }
+  /* 70d9893: linkOldFactory reverts unless the old factory already has Spores (it snapshots sporeCount() as oldCount) */
+  let n = null; try { n = BigInt(await lire(eth, o, 'sporeCount()')); } catch (_) { n = null; }
+  out.push(['its sporeCount() = ' + n + ' (> 0: the link snapshots it as oldCount)', n !== null && n > 0n]);
+  out.push(['its USDC() ' + u + ' = the kit\'s USDC = the v1.6 factory\'s USDC()', !!u && u === low(K.args.USDC) && u === u16]);
+  let cur = null; try { cur = adr(await lire(eth, f, 'oldFactory()')); } catch (_) { cur = null; }
+  out.push(['v1.6 factory oldFactory() is still 0 (it can be named once only)', cur === '0x' + '0'.repeat(40)]);
+  return out;
+}
 /** [label, ok] lines: is `m` a maker running EXACTLY the compiled SporePurseMaker (immutables masked), its immutables being its own
  *  DEPLOYER() and the kit's USDC? (the masked words are checked one by one: each must be one of the two, and both must appear) */
 export async function verifierMaker(eth, m, K) {

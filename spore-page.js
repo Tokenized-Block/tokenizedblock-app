@@ -10,7 +10,11 @@ import { displayShort } from './frais-creation.js'; /* a wallet is shortened thr
 /* 2026-12-01 (Phil, 3rd pass): its stocks as tiles, the live hatch steps, a "Next" line that does the next thing */
 /* 2026-12-01 (Phil): its DNA strip is a turning double helix; a STOPPED Spore of this wallet has one action, Revive (reviveOffer / reviveFlow) */
 import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hatchSteps, familyTree, reviveOffer, reviveFlow, REVIVE_LINE, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
+/* 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"): Upgrade, a v1.5 Spore of this wallet moves to the v1.6 factory with its DNA; only
+ *   when the page knows a v1.6 factory (window.SPORE_V16, or v16Factory in /api/spores): otherwise it is never shown */
+import { v16FactoryOf, upgradeOffer, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
 import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
+import { planUpgrade, oldIndexOf, upgradeDefault, upgradeBack, UPGRADE_MIN } from './spore-setup.js';
 import * as SETUP from './spore-setup.js'; /* reviveMin(n): the least amount planRevive accepts for n stock vaults */
 import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
@@ -168,6 +172,7 @@ function value(sp) {
  *   held" line is not drawn: −100 % would read as a loss when the money went back to its owners */
 function stopped(sp) { return !!sp && !!sp.revealed && BigInt(sp.principal || 0) === 0n && value(sp) === 0n; }
 const reviveAmt = new Map(); /* the amount typed in a Revive field, by Spore (the cards are rebuilt by each refresh) */
+const upgradeAmt = new Map(); /* the same for an Upgrade field */
 
 /* 2026-11-30 (2nd pass, Phil: too much text, and "what do I do next?"): a card reads top to bottom as: who it is (its face, its value),
  *   WHERE IT STANDS (the progress bar and the one next thing to do), then its controls, one short line each. Every explanation and every
@@ -221,6 +226,27 @@ async function card(sp, kids, by) {
     }
   }
   const nStart = noticeAt(sp, 'start'); if (nStart) slot.append(nStart);
+  /* Upgrade (spore-setup.js planUpgrade(): withdrawAll first if it is not braked, exact approve, v16Factory.migrate(its index in the v1.5 factory, amount)), one
+   *   signature, ONLY when the page knows a v1.6 factory and the connected wallet is this Spore's one owner (upgradeOffer) */
+  const V16 = v16FactoryOf(data);
+  const canUpgrade = !!window.ethereum && upgradeOffer(sp, { owner, v16Factory: V16, factory: FACTORY }).show;
+  if (canUpgrade) {
+    const least = Number(UPGRADE_MIN) / 1e6, braked = BigInt(sp.principal || 0) === 0n;
+    const amt = el('input'); amt.type = 'number'; amt.min = String(least); amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to start the new Spore with, at least ' + least);
+    amt.value = upgradeAmt.get(me) || String(Number(upgradeDefault(sp)) / 1e6); amt.oninput = () => upgradeAmt.set(me, amt.value);
+    const b = el('button', 'Upgrade', off ? null : 'prim'); b.type = 'button'; b.dataset.act = 'upgrade';
+    const lab = el('label', null, 'reviveAmt'); lab.append(amt, el('span', 'USDC · ' + least.toFixed(2) + ' or more'));
+    const r = el('div', null, 'row'); r.append(lab, b);
+    const back = !braked ? 'The brake comes first in the same signature: about ' + usd(upgradeBack(sp)) + ' USDC and its stocks come back to your wallet.' : null;
+    slot.append(el('p', UPGRADE_LINE, 'note')); if (back) slot.append(el('p', back, 'note')); slot.append(r);
+    b.onclick = () => act(b, sp, 'upgrade', async (tell) => {
+      const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: FACTORY, onBase, planUpgrade, oldIndexOf, sendPlan, say: tell });
+      upgradeAmt.delete(me);
+      return res.batched ? 'Sent: your Spore moves to the new factory with ' + usd(res.amount) + ' USDC. It shows there once Base confirms.'
+        : 'Your Spore moved to the new factory with ' + usd(res.amount) + ' USDC, same DNA.';
+    });
+    const nUp = noticeAt(sp, 'upgrade'); if (nUp) slot.append(nUp);
+  }
   /* 2026-12-01 (Phil: "Next: ..." did nothing): that line is a button. Start presses Start, Add presses "Add 5 USDC"; while the Spore
    *   works by itself it opens what is happening and checks again at once */
   const nx = prog.querySelector('button.stepNext');

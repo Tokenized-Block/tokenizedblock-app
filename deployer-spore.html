@@ -25,8 +25,8 @@
 <body>
 <main>
   <h1>Deploy Spore v1.6</h1>
-  <p class="doux">Family gifts through each Spore's purse, and a braked Spore brought back by a living sibling. Four transactions, in order.
-    Steps 1 to 3 are signed by the deploying wallet. Step 4 is signed by the DEV wallet only. This page never signs: your wallet does.</p>
+  <p class="doux">Family gifts through each Spore's purse, and a braked Spore brought back by a living sibling. Five transactions, in order.
+    Steps 1 to 3 are signed by the deploying wallet. Steps 4 and 5 are signed by that same deploying wallet (the factory's LINKER) or by the DEV wallet. This page never signs: your wallet does.</p>
   <div class="carte">
     <h2>The kit</h2>
     <div class="doux">Compiled from forge-spore commit <code id="commit"></code></div>
@@ -57,10 +57,18 @@
   </div>
   <div class="carte">
     <h2>4. Link the maker to the factory</h2>
-    <span class="signe devw"><span class="qui">Signs: the DEV wallet only</span> <span class="dev"></span><br>Switch your wallet to it before you press the button. The page refuses any other wallet.</span>
+    <span class="signe devw"><span class="qui">Signs: the deploying wallet of step 1 (LINKER) or the DEV wallet</span> <span class="dev"></span><br>The page reads LINKER() and DEV() from the factory and refuses any other wallet.</span>
     <p class="doux">Before the link, this page reads the maker's code from the chain and compares it with the compiled maker. Any difference stops the link: the maker makes every Spore's purse, and the brake runs through it.</p>
     <button id="go4">Call factory.linkPurseMaker(maker)</button>
     <ol id="checks4"></ol><p id="msg4" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>5. Link the v1.5 factory</h2>
+    <span class="signe devw"><span class="qui">Signs: the deploying wallet of step 1 (LINKER) or the DEV wallet</span> <span class="dev"></span><br>The page reads LINKER() and DEV() from the factory and refuses any other wallet.</span>
+    <p class="doux">It names the live v1.5 factory once, for good: from then on the sole owner of a braked v1.5 Spore can move it to v1.6 with its DNA. Before the call, this page checks the address is the v1.5 factory the server serves, has code, knows a listed Spore (isSpore) and uses the same USDC; it refuses anything else.</p>
+    <label class="doux" for="old15">v1.5 factory to link (read from /api/spores)</label><input id="old15" spellcheck="false" autocomplete="off">
+    <button id="go5">Call factory.linkOldFactory(v1.5 factory)</button>
+    <ol id="checks5"></ol><p id="msg5" aria-live="polite"></p>
   </div>
 </main>
 <script type="module" src="deployer-spore.js"></script>

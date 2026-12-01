@@ -357,6 +357,8 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
 
 <div class="say" id="say" aria-live="polite"></div>
 </main>
+<!-- Upgrade (a v1.5 Spore moves to the v1.6 factory, same DNA) is shown ONLY when the page knows a v1.6 factory: window.SPORE_V16 set
+     before spore-page.js loads (e.g. a script line window.SPORE_V16 = '0x...'), or a v16Factory field in /api/spores. Neither: hidden. -->
 <script type="module" src="spore-page.js"></script>
 </body>
 </html>
