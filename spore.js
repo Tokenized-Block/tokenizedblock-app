@@ -132,6 +132,7 @@ export const POT_DUST = 100000n;   /* 0.10 USDC: the smallest reserve the pot re
 export const MIN_MOVE = 1000000n;   /* 1 USDC: R7's minimum trade; below it nothing is moved */
 export const MIN_GIFT = 1000000n;
 export const STOCK_DUST = 1000000n; /* AgentVault Limits.STOCK_DUST */
+export const MIN_TRADE_USDC = 1000000n; /* AgentVault Limits.MIN_TRADE_USDC: a vault refuses a trade under it (DustTrade) */
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -178,10 +179,26 @@ export function decideBody(body, nowBlock, nowS = null) {
   const soloDay = body.solo ? BigInt(body.solo.perDay || 0n) : 0n;
   if (body.betAdmitted || soloDay > 0n) {
     const cashB = BigInt(body.cash || 0n), betB = BigInt(body.betPerBet || 0n);
-    const oneBet = soloDay > 0n ? BigInt(body.solo.perBet || 0n) : betB;
+    /* 01/12: the SMALLEST bet it can place fills its pot first (a 3 USDC Spore never reached one 1.30 solo bet, so it never filled its
+     *   pot for 0.10 bets either) */
+    const soloPer = soloDay > 0n ? BigInt(body.solo.perBet || 0n) : 0n;
+    const capShare0 = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
+    const soloUsable = soloPer > 0n && soloPer <= capShare0;   /* a solo bet its 30 % can pay at all */
+    const smallest = betB > 0n ? betB : soloPer;
+    let total0 = 0n; vs.forEach((x) => { const idle = BigInt(x.usdcBalance || 0n); if (Number(x.status) !== 3 && idle >= POT_DUST) total0 += idle; });
+    /* the pot aims at one solo bet when it can ever pay one, else at the smallest bet */
+    const oneBet = soloUsable && BigInt(body.cash || 0n) + total0 >= soloPer ? soloPer : smallest;
+    /* 01/12 (Phil: "lower the minimum to 0.50"; his 3 USDC Spore had vaults of 0.90 and 0.98 that can never trade: the vaults' own trade
+     *   floor is 1 USDC, fixed in their code): a vault holding no stock and less than 1 USDC is dust for trading but not for bets (0.10 a
+     *   bet). Its idle USDC moves to the bet pot, one vault a round, within the contract's daily pull cap. */
+    const dust = vs.map((x, i) => ({ i, idle: BigInt(x.usdcBalance || 0n), st: BigInt(x.stockBalance || 0n), status: Number(x.status) }))
+      .filter((x) => x.status !== 3 && x.st < STOCK_DUST && x.idle >= POT_DUST && x.idle < MIN_TRADE_USDC)
+      .sort((a, b) => (a.idle > b.idle ? -1 : a.idle < b.idle ? 1 : 0))[0];
+    if (betB > 0n && dust) return { kind: 'pull', i: dust.i, amount: dust.idle, why: 'vault ' + dust.i + ' holds ' + dust.idle + ' (under the 1 USDC trade floor): to its bet pot' };
     if (cashB < oneBet) {
       const capShare = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
-      const want = (soloDay + betB * 5n < capShare ? soloDay + betB * 5n : capShare) - cashB;
+      const day = (soloUsable ? soloDay : 0n) + betB * 5n;   /* a solo bet it can never pay is not pulled for */
+      const want = (day < capShare ? day : capShare) - cashB;
       if (want <= 0n || cashB + want < oneBet) return { kind: 'none', why: 'one bet is more than its pot may take from what was put in' };
       /* 2026-12-01 (fork, 15 USDC in 4 vaults): each vault's cash reserve is 0.44 to 0.87 USDC, under the old 1 USDC "minimum" (that is the
        *   TRADE minimum; a pull is a withdraw, the contract only refuses 0). It now pulls from the richest reserve, round after round, as long
