@@ -138,6 +138,12 @@ valid signature", "no payee check", "no generation check" and "no keeper check" 
 | R2-1 | The same SET of people is not the same SHARES (bob 6/7 of one Spore, eve 6/7 of the other) | HIGH | fork test: 0.22 of bob's 0.26 moved to eve | fixed (d787a1a): the keeper gives only when ONE same real person stands behind both Spores |
 | R2-2 | A Spore found at MAX_DEPTH counts as a root, so very deep lineages cannot raise budgets | LOW | reasoning | open, documented |
 | R2-3 | Proposals never expire, as in the body | LOW | reasoning | open, documented |
+| R3-1 | (final review of 61e54eb..d787a1a) An x402 approval made by a keeper later rotated still paid, and revived after revoke + new keeper; a payee removed then re-added revived its approvals | LOW | fork test: 0.10 USDC paid on old approvals | fixed (forge-spore 8a6106f): `approvedBy[digest]` must be the current keeper; removing a payee bumps the generation |
+| R3-2 | The DEV-linked maker also guards the BRAKE: a purse that reverts or burns gas in `sweep()` makes `withdrawAll` revert | INFO | reasoning | the deploy kit's maker bytecode check is mandatory, not optional |
+
+**Final review (R3):** nothing above LOW. SSTORE2 code copy proven byte for byte (same codehash and storage as `new SporeBody`).
+Suites after the fix: SporePurse 12/12, V16 10/10, X402Sig 1/1 on a Base fork. The older solo suites need their pinned anvil rigs
+(they fail the same way against the live head with or without this change).
 
 **Family "ON by default" after the fixes.**
 - **ON by default:** gifts within ONE person's family (all of one owner's Spores and their children). This is the case Phil asked for.
