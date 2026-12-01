@@ -466,9 +466,14 @@ export function holdValue(body) {
 
 /** the BLOCKS choose their partner (not a human): among healthy Spores with a breeding left and free cash, the one whose basket overlaps the
  *  least with this one (a different sector / temperament mixes the DNA). Deterministic: ties go to the lower address. */
+export const BREED_SLACK_BPS = 2500n, BREED_FLOOR_BPS = 7500n;
 export function choosePartner(me, others) {
   const perf = (b) => { const v = bodyValue(b); return v === null || BigInt(b.principal || 0n) === 0n ? 1 : Number(v) / Number(b.principal); };
-  const healthy = (b) => { const v = bodyValue(b); return v !== null && BigInt(b.principal || 0n) > 0n && v * 10000n >= BigInt(b.principal) * BigInt(genome(b.dna, perf(b)).breedHealthBps); };
+  /* 01/12 (Phil: "relax the rule for children"): its DNA threshold (100 to ~110 % of what was put in) minus BREED_SLACK_BPS, never under
+   *   BREED_FLOOR_BPS: a Spore a little under water can still have a child (his were at 85 % and 93 % for thresholds of 104.6 % / 108.4 %) */
+  const healthy = (b) => { const v = bodyValue(b); if (v === null || BigInt(b.principal || 0n) === 0n) return false;
+    const t = BigInt(genome(b.dna, perf(b)).breedHealthBps) - BREED_SLACK_BPS, need = t > BREED_FLOOR_BPS ? t : BREED_FLOOR_BPS;
+    return v * 10000n >= BigInt(b.principal) * need; };
   const gift = (b) => { const c = BigInt(b.cash || 0n), m = BigInt(b.breedMaxUsdc || 0n); return c < m ? c : m; };
   if (!me || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || gift(me) < MIN_GIFT) return null;
   const mine = new Set((me.picks || []).map(Number));
