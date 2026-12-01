@@ -99,6 +99,13 @@ function verifsPur(V) {
       !!sans.args && sans.args.amountIn === 5000000n && !!avec.args && avec.args.amountIn === 2000000n && auBord.args === null,
       [sans, avec, auBord].map((g) => g.args ? String(g.args.amountIn) : 'none').join(' / '));
     t('(C2) the reserve is part of the replayed input (keepBps recorded), absent from an owner-signed rule (unchanged input)', avec.i.keepBps === 2000 && !('keepBps' in sans.i));
+    /* 01/12 (Phil's 3 USDC Spore: META 1.12 USDC never bought: 18 % reserve left 0.92, under the 1 USDC floor): a SMALL vault (1 to 2 USDC)
+     *   spends 1 USDC, its reserve shrinks; under 1 USDC nothing; a big one keeps its reserve (20.5 above: nothing) */
+    { const small = (u) => { const i = V.holdInput({ tick: 1, owner: OWNER, stock: STOCK, row: { prix: 100, liq: 100000, ch1: 0, ch24: 0, vol24: 0 }, achetable: true,
+        st: { ...st({ usdc: u }), base: 1124100n }, cost: 0, nowSec: Math.floor(NOW / 1000), rule: { sellLossPct: 8, takeProfitPct: 9, at: NOW - 1000, keepBps: 1800 }, sold: false, shrink: 0 });
+        return V.tradeArgs(V.holdFromInput(i), i, { nowSec: i.now }).args; };
+      const a = small(1124100), b = small(900000);
+      t('(C2b) a small vault (1.12 USDC, 18 % reserve) buys 1 USDC; at 0.90 it cannot (under the floor)', !!a && a.amountIn === 1000000n && b === null, (a ? String(a.amountIn) : 'none') + ' / ' + (b ? String(b.amountIn) : 'none')); }
   }
   const sess = (logs) => V.rebuildSession(logs, { vault: VA, stock: STOCK, usdc: V.USDC_VAULT });
   return {

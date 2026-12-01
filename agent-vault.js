@@ -579,7 +579,9 @@ export function holdFromInput(x) {
   const slEff = slSigne + STRATEGY_BOUNDS.stopGapPts <= stopPct + 1e-9 ? slSigne : Math.max(STRATEGY_BOUNDS.sellLossMin, Math.round((stopPct - STRATEGY_BOUNDS.stopGapPts) * 100) / 100);
   const r = ordreGarde({
     cibles: [x.stock], stocks: new Set(x.achetable ? [x.stock] : []), tenues: tient ? { [x.stock]: qte } : {}, couts: tient && cost > 0 ? { [x.stock]: cost } : {},
-    prix: { [x.stock]: prix }, usdc: Number((() => { const u = BigInt(x.usdc), kp = x.keepBps ? (BigInt(x.base) * BigInt(x.keepBps)) / 10000n : 0n; return u > kp ? u - kp : 0n; })()) / 1e6,
+    /* 01/12 (Phil's 3 USDC Spore: META 1.12 USDC "waiting to buy" for hours): its cash reserve left 0.92 to spend, under the vault's 1 USDC
+     *   trade floor, so it never bought. A vault holding at least 1 USDC now spends at least 1 USDC (its reserve shrinks to what is left). */
+    prix: { [x.stock]: prix }, usdc: Number((() => { const u = BigInt(x.usdc), kp = x.keepBps ? (BigInt(x.base) * BigInt(x.keepBps)) / 10000n : 0n; const s = u > kp ? u - kp : 0n; return s < 1000000n && u >= 1000000n && u < 2000000n ? 1000000n : s; })()) / 1e6, /* only a SMALL vault (under 2 USDC): a big one keeps its reserve */
     jour: { day: today, today: x.tradesToday, volumes: [{ t: maintenant - 1, usdc: Number(BigInt(x.volume24h)) / 1e6 }] }, maintenant, today,
     caps: { parTrade: Number(BigInt(x.caps.perTradeUsdc)) / 1e6, volume24h: Number(BigInt(x.caps.volume24hUsdc)) / 1e6, tradesParJour: x.caps.tradesPerDay, stopPertePct: x.caps.stopLossBps / 100,
       sellLossPct: slEff, gainPct: x.takeProfitPct === null ? null : Number(x.takeProfitPct) },
