@@ -141,7 +141,7 @@ export function decideBody(body, nowBlock, nowS = null) {
   if (BigInt(body.dna || 0n) === 0n) {
     return Number(nowBlock) > Number(body.commitBlock) ? { kind: 'reveal', why: 'its DNA block is past: reveal' } : { kind: 'none', why: 'waiting for its DNA block' };
   }
-  if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'grow', why: 'growing vault ' + (Number(body.grownCount) + 1) + ' of ' + body.pickCount };
+  if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'grow', i: Number(body.grownCount), why: 'growing vault ' + (Number(body.grownCount) + 1) + ' of ' + body.pickCount };
   const value = bodyValue(body), principal = BigInt(body.principal || 0n);
   if (value === null) return { kind: 'none', why: 'a vault is not priced right now' };
   const gn = genome(body.dna, principal > 0n ? Number(value) / Number(principal) : 1);

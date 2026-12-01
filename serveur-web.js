@@ -8960,7 +8960,10 @@ function traiterRequete(req, res) {
     res.end(JSON.stringify({ ok: true, factory: SPORE_FACTORY_ADR, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
       features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
       spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
-      last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, says: qui && !(d.kind === 'reveal' && !qui.revealed) ? voixSpore(qui.temperament, d.kind) : null } : null }));
+      /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
+       *   vault (i); the server says "its 2nd stock" and the page puts the stock's name in (it reads the names) */
+      last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, i: Number.isInteger(d.i) ? d.i : null,
+        says: qui && !(d.kind === 'reveal' && !qui.revealed) ? voixSpore(qui.temperament, d.kind, Number.isInteger(d.i) ? 'its stock ' + (d.i + 1) : d.kind === 'breed' ? 'a partner' : 'its stocks') : null } : null }));
     /* 2026-11-30: a reveal tx past the 256-block window only re-commits: no "I am awake" before the DNA is really on chain */
     return;
   }

@@ -72,6 +72,12 @@ async function paintPairCount() {
     if (n !== null && n > 0n && n < 1000n) { $('#pairCount').textContent = String(n); pairsShown = true; } } catch (_) { /* stays "stocks offered" */ }
 }
 /** the symbol of R7 allowlist entry i (pairAt(i) word 0 = the stock), read once */
+/** 2026-12-01: the server says "its stock 2"; the page knows the names: "GOOGLc" */
+async function namedSays(last, sp) {
+  const s = String(last.says || ''), i = last.i, picks = (sp && sp.picks) || [];
+  if (!Number.isInteger(i) || picks[i] == null) return s;
+  return s.replace('its stock ' + (i + 1), await nameOf(picks[i]));
+}
 async function nameOf(i) {
   if (names.has(i)) return names.get(i);
   let n = 'stock #' + i;
@@ -129,7 +135,7 @@ async function card(sp, kids, by) {
   if (owner && V14 && window.ethereum) {
     const plan = planStart(sp, { soloAvailable: !!V15 });
     if (plan.ok) {
-      const b = el('button', 'Start it · free'); b.type = 'button';
+      const b = el('button', 'Start'); b.type = 'button';
       slot.append(el('p', 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
       b.onclick = async () => {
         b.disabled = true;
@@ -140,7 +146,7 @@ async function card(sp, kids, by) {
   }
   if (sp.revealed) { const b = el('div', null, 'basket'); for (const i of sp.picks || []) b.append(el('span', await nameOf(i))); c.append(b); }
   const strip = helix(sp); if (strip) c.append(strip);
-  if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + data.last.says + '”', 'voice'));
+  if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + await namedSays(data.last, sp) + '”', 'voice'));
   /* 2026-11-30 (Phil: "the 3 choices don't work, we have to choose"): no menus. Start it sets the one recommended setting; once it plays,
    *   one line says how, and two buttons: add 5 USDC to its pot, pause. The caps' risk sentences stay, folded. */
   if (V14) c.append(playBox(sp));

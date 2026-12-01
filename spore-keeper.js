@@ -146,7 +146,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
     if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
-    if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind }; journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
+    if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind, i: v.i ?? null }; journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     /* a body that reverts after our simulation (its owner withdrew / revoked) waits a UTC day; it never stops the keeper for everyone */
     else { st.compteurs.reverts += 1; if (v.corps) st.quarantaine.set(v.corps, st.jour.jour); erreur('tx ' + v.hash + ' reverted (' + v.quoi + ')'); }
   }
@@ -172,7 +172,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
       catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
       st.jour.envois += 1; st.jour.wei += gas * maxFee;
-      st.enVol = { hash: signe.hash, quoi, a: maintenant(), corps, kind: prevu.kind };
+      st.enVol = { hash: signe.hash, quoi, a: maintenant(), corps, kind: prevu.kind, i: Number.isInteger(prevu.i) ? prevu.i : null };
       st.compteurs.envois += 1;
       if (prevu.kind === 'reveal') { vite.reste = vite.n; relancer(); }
       return { fait: true, hash: signe.hash, quoi };

@@ -154,5 +154,12 @@ t('game selectors = the compiled PredictionMarketV2 (agents, payoutOf, stakeOf, 
 t('fee game / router selectors = the compiled VaultBuyGame and TblockPayRouter (PRICE_USDC, ROUTER, USDC_SPLIT, minOutFloor)', !!VB && !!RT && SP_SEL.PRICE_USDC === '0x' + VB['PRICE_USDC()'] && SP_SEL.ROUTER === '0x' + VB['ROUTER()']
   && SP_SEL.USDC_SPLIT === '0x' + VB['USDC_SPLIT()'] && SP_SEL.minOutFloor === '0x' + RT['minOutFloor(uint256)']);
 
+/* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): a line never has an empty stock */
+{ const sv = readFileSync('serveur-web.js', 'utf8'), kp = readFileSync('spore-keeper.js', 'utf8');
+  const { voice } = await import('./spore.js'); const { decideBody: db } = await import('./spore.js');
+  t('voice: the server line always names what it acts on, the keeper keeps which vault, and grow says which',
+    /voixSpore\(qui\.temperament, d\.kind, Number\.isInteger\(d\.i\)/.test(sv) && kp.includes('kind: prevu.kind, i: Number.isInteger(prevu.i)') && kp.includes('kind: v.kind, i: v.i ?? null')
+    && !/ [,.]$|: ,/.test(voice(2, 'pull', 'its stock 2')) && pg.includes("s.replace('its stock ' + (i + 1), await nameOf(picks[i]))")); }
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
