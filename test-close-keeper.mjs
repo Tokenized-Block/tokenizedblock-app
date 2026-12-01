@@ -51,5 +51,19 @@ const cle = '0x' + '42'.repeat(32);
 t('OFF with a key that is not the named keeper', /not the gas-only keeper/.test(K.creerKeeperClose({ cle, hebdo: A, keeperAttendu: X, rpc, chaine: 8453 }).etat().pourquoi));
 t('OFF with no target', K.creerKeeperClose({ cle, keeperAttendu: X, rpc }).etat().etat === 'OFF');
 t('the state never holds the key', !JSON.stringify(K.creerKeeperClose({ cle, hebdo: A, keeperAttendu: X, rpc }).etat()).includes('4242424242'));
+/* 01/12 (Phil: "an unclaimed share must go back to the holders vault"): release(e) after the claim window, to a holders vault only */
+t('release(uint256) is in TBlockVaultV2 as compiled', ids('TBlockVaultV2').has(K.SEL_RELEASE.slice(2)));
+{ const W = 1209600n, ep = (o) => ({ e: 0n, budget: 1000n, paid: 400n, closedAt: 100n, closed: true, released: false, ...o });
+  t('release: window over (+ margin) and something left -> week 0', K.deciderRelease({ epochs: [ep()], claimWindowS: W, maintenantS: 100n + W + 60n, margeS: 60n }).join() === '0');
+  t('release: window still open (1 s short) -> nothing', K.deciderRelease({ epochs: [ep()], claimWindowS: W, maintenantS: 100n + W + 59n, margeS: 60n }).length === 0);
+  t('release: nothing left (all claimed), not closed, already released, or unread -> nothing',
+    K.deciderRelease({ epochs: [ep({ paid: 1000n }), ep({ e: 1n, closed: false }), ep({ e: 2n, released: true }), ep({ e: 3n, budget: null })], claimWindowS: W, maintenantS: 10n ** 12n }).length === 0);
+  t('release: several weeks at once, each its own', K.deciderRelease({ epochs: [ep(), ep({ e: 1n })], claimWindowS: W, maintenantS: 10n ** 12n }).join() === '0,1'); }
+{ const rel = K.SEL_RELEASE + '0'.repeat(64);
+  const g = (to, data, vaults) => { try { K.verifierEnvoi({ ...tx, to, data }, { cibles: [A, B], chainId: 8453, vaults }); return null; } catch (e) { return e.message; } };
+  t('guard: release(week) to a holders vault: allowed', g(A, rel, [A]) === null, g(A, rel, [A]));
+  t('guard: release to R / R2 (a target that is not a holders vault): refused', g(B, rel, [A]) !== null);
+  t('guard: release without the vault list (older callers): refused', g(A, rel, null) !== null);
+  t('guard: release with extra bytes: refused', g(A, rel + '00', [A]) !== null); }
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

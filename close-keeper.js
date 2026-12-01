@@ -45,6 +45,23 @@ export const SEL_PHOTO = selecteur('photo(uint256)').toLowerCase();
 export const donneesPhoto = (e) => SEL_PHOTO + u(e);
 /* 2026-11-19: V3's feedContest() (no argument) and the hearts contest's public triggers */
 export const SEL_FEED = selecteur('feedContest()').toLowerCase();
+/* 2026-12-01 (Phil: "if a holder does not claim, it goes back to the holders vault: check it works"): a week's unclaimed TBLOCK stays
+ *   RESERVED until someone calls the vault's PUBLIC release(e) after closedAt + CLAIM_WINDOW; until then free() (the base of every next
+ *   budget) leaves it out. Read on Base 01/12: the hearts vault 0x6c80…afc0 held 1,018,074 TBLOCK reserved for weeks 0 and 1, and no
+ *   keeper called release. release moves no token: it only frees the leftover for the next weeks (TBlockVaultV2.sol release()). */
+export const SEL_RELEASE = selecteur('release(uint256)').toLowerCase();
+/** pure: the weeks of a holders vault whose leftover may be released now. epochs = [{ e, budget, paid, closedAt, closed, released }]
+ *  (as read); claimWindowS read on the vault; a week is released once its window is over by margeS, only if something is left. */
+export function deciderRelease({ epochs, claimWindowS, maintenantS, margeS = 0n }) {
+  const out = [];
+  for (const x of epochs || []) {
+    if (!x || !x.closed || x.released || x.budget === null || x.paid === null || x.closedAt === null) continue;
+    if (BigInt(x.budget) <= BigInt(x.paid)) continue;
+    if (BigInt(maintenantS) < BigInt(x.closedAt) + BigInt(claimWindowS) + BigInt(margeS)) continue;
+    out.push(x.e);
+  }
+  return out;
+}
 /* 2026-11-21: mark(address) too — the contest counts a registered block's hearts ONLY once mark() wrote them during its week
    (regs.hearts); without it every block had 0 hearts and submit refused NoHearts. Public, anyone, moves no token. */
 export const SEL_CONTEST = Object.freeze({ mark: selecteur('mark(address)').toLowerCase(), submit: selecteur('submit(address)').toLowerCase(), settleA: selecteur('settleA(uint256)').toLowerCase(),
@@ -126,10 +143,13 @@ export function deciderContest({ w, round, fin, maintenantS, bloc, claimPeriodS,
 /** throws BEFORE any signature unless tx is exactly one of the admitted public triggers to its admitted target:
  *  closeEpoch(uint256) to `cibles`; photo(uint256) to `garantie` (one address or a list); feedContest() to `vaultFeed`; the contest's
  *  submit(address) / settleA / armDraw / drawB / close(uint256) to `contest`. */
-export function verifierEnvoi(tx, { cibles, chainId, bornes = BORNES_DEFAUT, garantie = null, vaultFeed = null, contest = null }) {
-  const ok = liste(cibles), G = liste(garantie), VF = adr(vaultFeed), C = adr(contest);
+export function verifierEnvoi(tx, { cibles, chainId, bornes = BORNES_DEFAUT, garantie = null, vaultFeed = null, contest = null, vaults = null }) {
+  const ok = liste(cibles), G = liste(garantie), VF = adr(vaultFeed), C = adr(contest), VS = liste(vaults);
   const d = bas(tx.data), to = bas(tx.to);
-  if (G.includes(to)) {
+  if (VS.includes(to) && d.startsWith(SEL_RELEASE)) {
+    /* 01/12: release(uint256) to a HOLDERS VAULT only (never to R, R2, a guarantee or the contest) */
+    if (d.length !== 10 + 64) throw new Error('close keeper: release takes one week number');
+  } else if (G.includes(to)) {
     /* a guarantee takes photo(uint256) and nothing else (never closeEpoch, never a claim / fund / returnToVault) */
     if (!d.startsWith(SEL_PHOTO) || d.length !== 10 + 64) throw new Error('close keeper: only photo(uint256) is ever sent to the guarantee');
   } else if (C && to === C) {
@@ -235,6 +255,25 @@ export function creerKeeperClose({ cle = null, vault = null, vaultV3 = null, hor
       if (d.appeler) { fermetureV3 = true; out.push({ cible: V3, nom: 'holders vault (games) week', e: d.periode, data: donneesClose(d.periode), prix: true }); }
       /* a finished V3 week not closed because its margin has not passed is ALSO a pending close: nothing after it this round */
       if (!d.appeler && /margin/.test(String(d.pourquoi || ''))) fermetureV3 = true;
+    }
+    /* (2b) 01/12: each holders vault's weeks whose claim window is over: release the leftover (unclaimed) back to the vault's free
+     *   balance, so the next weeks' budgets include it. All weeks since the start are read (a handful), the claim window once. */
+    if (L) {
+      for (const X of [V, V3].filter(Boolean)) {
+        if (!st.rel) st.rel = {};
+        if (!st.rel[X]) st.rel[X] = { fenetre: await lit(X, 'CLAIM_WINDOW()'), faits: new Set() };
+        const epochs = [];
+        for (let e = 0n; e < cur; e++) {
+          if (st.rel[X].faits.has(String(e))) continue;
+          const h = await brut(X, 'epochs(uint256)', u(e));
+          const x = { e, budget: mot(h, 0), paid: mot(h, 1), closedAt: mot(h, 2), closed: mot(h, 3) === 1n, released: mot(h, 4) === 1n };
+          if (x.released) st.rel[X].faits.add(String(e));
+          epochs.push(x);
+        }
+        const aLiberer = deciderRelease({ epochs, claimWindowS: st.rel[X].fenetre, maintenantS: ts, margeS: 60n });
+        st.attente['release:' + X] = aLiberer.length ? 'release week ' + aLiberer.join(', ') : 'nothing to release';
+        for (const e of aLiberer) out.push({ cible: X, nom: (X === V ? 'holders vault' : 'holders vault (games)') + ' release of week', e, data: SEL_RELEASE + u(e) });
+      }
     }
     /* (3) the guarantees' photos: G of V3 after V3's close (it refuses without it), the earlier one on its own */
     for (const [i, G] of Gs.entries()) {
@@ -369,7 +408,7 @@ export function creerKeeperClose({ cle = null, vault = null, vaultV3 = null, hor
         return await exclusif(async () => {
           const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
           const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to: k.cible, value: 0n, data };
-          verifierEnvoi(tx, { cibles, chainId, bornes, garantie: Gs, vaultFeed: VF, contest: C });
+          verifierEnvoi(tx, { cibles, chainId, bornes, garantie: Gs, vaultFeed: VF, contest: C, vaults: [V, V3].filter(Boolean) });
           const signe = signerEip1559(tx, cle);
           if (bas(signe.de) !== moi) throw new Error('close keeper: the signature does not recover the keeper address');
           try { await envoi('eth_sendRawTransaction', [signe.brut]); }
