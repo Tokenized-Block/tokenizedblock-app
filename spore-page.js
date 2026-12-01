@@ -8,8 +8,10 @@ import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort: a fee address shows its name (guard: test-no-fee-address-shown) */
 /* 2026-11-30 (2nd pass): the look of a Spore (its face from its DNA, its DNA strip), its progress bar and the family tree */
 /* 2026-12-01 (Phil, 3rd pass): its stocks as tiles, the live hatch steps, a "Next" line that does the next thing */
-import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hatchSteps, familyTree, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
-import { planStart, startSpore, planPause, planTopUp, sendPlan, START_POT, START_BETS, START_SOLO } from './spore-setup.js';
+/* 2026-12-01 (Phil): its DNA strip is a turning double helix; a STOPPED Spore of this wallet has one action, Revive (reviveOffer / reviveFlow) */
+import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hatchSteps, familyTree, reviveOffer, reviveFlow, REVIVE_LINE, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
+import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
+import * as SETUP from './spore-setup.js'; /* reviveMin(n): the least amount planRevive accepts for n stock vaults */
 import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -165,6 +167,7 @@ function value(sp) {
 /* 2026-12-01: an emptied Spore (braked: nothing left in it or its vaults) shows STOPPED, not "alive, asleep", and its "same basket only
  *   held" line is not drawn: −100 % would read as a loss when the money went back to its owners */
 function stopped(sp) { return !!sp && !!sp.revealed && BigInt(sp.principal || 0) === 0n && value(sp) === 0n; }
+const reviveAmt = new Map(); /* the amount typed in a Revive field, by Spore (the cards are rebuilt by each refresh) */
 
 /* 2026-11-30 (2nd pass, Phil: too much text, and "what do I do next?"): a card reads top to bottom as: who it is (its face, its value),
  *   WHERE IT STANDS (the progress bar and the one next thing to do), then its controls, one short line each. Every explanation and every
@@ -177,11 +180,30 @@ async function card(sp, kids, by) {
   const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
   p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
   /* where it stands: Hatched -> DNA read -> Stock vaults k of n -> Bets on -> Bet pot filled -> Playing (the bet steps on a v1.4 factory only) */
-  const prog = progressBar(sp, { bets: !!V14, stopped: off, open: openFolds.has(me + ':wait') }); c.append(prog);
+  /* 2026-12-01: a stopped Spore of this wallet can be revived: its "Next" line says so and presses Revive */
+  const canRevive = !!window.ethereum && reviveOffer(sp, { owner, stopped: off }).show;
+  const prog = progressBar(sp, { bets: !!V14, stopped: off, revive: canRevive, open: openFolds.has(me + ':wait') }); c.append(prog);
   /* the hook of the one-signature "Start it" button (filled by its own module; empty = takes no room) */
   const slot = el('div', null, 'setupSlot'); slot.dataset.spore = me; c.append(slot);
   /* 2026-11-30 (Phil: "everything pre-set so I only have to sign"): one signature sets the recommended caps and fills the pot (spore-setup.js) */
-  if (owner && V14 && window.ethereum) {
+  if (canRevive) {
+    /* Revive (spore-setup.js planRevive(): approve + topUp + wake + feed each vault + one child allowed), one signature. Start comes
+     *   after: it is not offered on a stopped card. The default and the least amount are those of spore-setup.js (REVIVE_DEFAULT,
+     *   reviveMin(its number of stock vaults)); the amount typed is kept across the refreshes of the cards. */
+    const least = Math.ceil(Number(typeof SETUP.reviveMin === 'function' ? SETUP.reviveMin((sp.vaults || []).length) : 1000000n) / 1e4) / 100;
+    const amt = el('input'); amt.type = 'number'; amt.min = String(least); amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to revive it with, at least ' + least);
+    amt.value = reviveAmt.get(me) || String(Number(REVIVE_DEFAULT) / 1e6); amt.oninput = () => reviveAmt.set(me, amt.value);
+    const b = el('button', 'Revive', 'prim'); b.type = 'button'; b.dataset.act = 'revive';
+    const lab = el('label', null, 'reviveAmt'); lab.append(amt, el('span', 'USDC · ' + least.toFixed(2) + ' or more'));
+    const r = el('div', null, 'row'); r.append(lab, b);
+    slot.append(el('p', REVIVE_LINE, 'note'), r);
+    b.onclick = () => act(b, sp, 'start', async (tell) => {
+      const res = await reviveFlow({ eth, owner, sp, text: amt.value, onBase, planRevive, sendPlan, say: tell });
+      reviveAmt.delete(me);
+      return res.batched ? 'Sent: ' + usd(res.amount) + ' USDC to revive your Spore. It shows here once Base confirms.'
+        : 'Your Spore is back to life with ' + usd(res.amount) + ' USDC. It buys its stocks again by itself.';
+    });
+  } else if (owner && V14 && window.ethereum && !off) {
     const plan = planStart(sp, { soloAvailable: !!V15 });
     if (plan.ok) {
       const b = el('button', 'Start', 'prim'); b.type = 'button';
@@ -203,16 +225,16 @@ async function card(sp, kids, by) {
    *   works by itself it opens what is happening and checks again at once */
   const nx = prog.querySelector('button.stepNext');
   if (nx) nx.onclick = () => {
-    const a = nx.dataset.act, b = a === 'start' ? slot.querySelector('button') : a === 'add' ? c.querySelector('button[data-act="add"]') : null;
+    const a = nx.dataset.act, b = a === 'start' ? slot.querySelector('button:not([data-act])') : a === 'add' || a === 'revive' ? c.querySelector('button[data-act="' + a + '"]:not(.stepNext)') : null;
     if (b) { b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); b.click(); return; }
-    if (a === 'start' || a === 'add') { say('Connect your wallet on Base first, then tap again.', true); return; }
+    if (a === 'start' || a === 'add' || a === 'revive') { say('Connect your wallet on Base first, then tap again.', true); return; }
     const w = prog.querySelector('.waitBox'), open = w.hidden; w.hidden = !open; nx.setAttribute('aria-expanded', String(open));
     if (open) { openFolds.add(me + ':wait'); load(); } else openFolds.delete(me + ':wait');
   };
   /* 2026-12-01 (Phil: "I can't SEE that it bought its stocks"): one tile per stock: $ in the stock, $ cash in that vault, bought /
    *   waiting to buy / stopped, then the total (spore-look.js stockTiles(), from the vaults the keeper read) */
   if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off }); if (tiles) c.append(tiles); }
-  const strip = helix(sp); if (strip) c.append(strip);
+  const strip = helix(sp, { by, name: (p) => short(p.address) }); if (strip) c.append(strip);
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + await namedSays(data.last, sp) + '”', 'voice'));
   /* 2026-11-30 (Phil: "the 3 choices don't work, we have to choose"): no menus. Start it sets the one recommended setting; once it plays,
    *   one line says how, and two buttons: add 5 USDC to its pot, pause. The caps' risk sentences stay, folded. */
@@ -248,7 +270,8 @@ function playBox(sp) {
   const solo = sp.solo, sOn = soloOn(sp), playing = !!sp.betAdmitted || sOn;
   const risks = [...betBox(sp, true), ...(V15 ? soloBox(sp, true) : [])];
   if (!playing) {
-    box.append(el('p', 'Not betting yet' + (Number(sp.grown || 0) < (sp.picks || []).length ? ': it finishes growing first.' : ': press Start above.'), 'note'));
+    box.append(el('p', stopped(sp) ? 'Not betting: it is stopped. Revive it first, then Start.'
+      : 'Not betting yet' + (Number(sp.grown || 0) < (sp.picks || []).length ? ': it finishes growing first.' : ': press Start above.'), 'note'));
     const nP = noticeAt(sp, 'play'); if (nP) box.append(nP);
     box.append(fold(low(sp.address) + ':play', 'How it bets, and the risks', ...risks));
     return box;

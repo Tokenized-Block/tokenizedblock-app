@@ -173,19 +173,36 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .setupSlot:not(:empty){margin-top:var(--s3)}
 .ctl{margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--line)}
 .ctl>.note:first-child{margin:0;color:var(--fg)}.ctl .row{margin-top:var(--s2)}
-/* its DNA strip (2026-12-01, Phil: the strips all looked the same): one bar per gene; --g 0..1 sets the bar's height AND its colour on
- *   the whole wheel, --i its phase in the wave; .gap opens a new family of genes (trade | life | family | tastes | voice). Hover, focus
- *   or tap a bar: .dnaCap under the strip names the gene and what it means for this Spore (spore-look.js helix()). */
+/* its DNA strip (2026-12-01, Phil: "the bars do not look like DNA"): a turning DOUBLE HELIX (spore-look.js helixOf() / helix()). Inline SVG,
+ *   viewBox 320 x 64: .hxS = the two backbone strands (two sine waves in opposite phase), .hxR = one rung per gene (its colour and its
+ *   thickness = the gene 0..1; .gap opens a family: trade | life | family | tastes | voice), .hit = its tap area, .hxT = the part that
+ *   turns. The turn is two CSS animations of the same period --T (seconds), nothing computed per frame: the strands slide by one wave
+ *   length (--lam), each rung follows the cosine of its own angle (--c = its cosine at rest, --d / --t0 = where the shared clock stands,
+ *   so a card rebuilt by a refresh keeps turning from where it was). .off (out of the window) pauses it; reduced motion: it stands still,
+ *   each rung at its own angle. Hover, focus or tap a rung: .dnaCap under the strip names the gene and what it means for this Spore.
+ *   A child: its two strands wear its parents' colours (.dnaKin says which), a big base (.kin) on the side of the parent it is closest to. */
 .dnaBox{margin:var(--s3) 0 0}
-.dna{display:flex;gap:3px;height:42px;align-items:flex-end;min-width:0}
-.dna i{flex:1 1 0;min-width:2px;max-width:18px;height:calc(20% + var(--g) * 80%);border-radius:4px 4px 2px 2px;cursor:pointer;
-  background:linear-gradient(hsl(calc(var(--g) * 300 + 10) 90% 66%),hsl(calc(var(--g) * 300 + 40) 80% 46%));
-  transform-origin:50% 100%;animation:dna-w 2.8s ease-in-out infinite;animation-delay:calc(var(--i) * -.18s)}
-.dna i.gap{margin-left:6px}
-.dna i.on,.dna i:hover{filter:brightness(1.3);box-shadow:0 0 0 2px var(--fg)}
-.dna i:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-@keyframes dna-w{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.84)}}
+.helix{display:block;width:100%;max-width:440px;height:auto;overflow:hidden;border-radius:10px;background:rgb(255 255 255 / .03);touch-action:manipulation}
+.helix .hxS{pointer-events:none;animation:hx-slide calc(var(--T) * 1s) linear infinite;animation-delay:calc(var(--t0) * -1s)}
+.helix .hxS path{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.helix .hxS path.b{opacity:.8}
+.helix .hxT{transform:scaleY(var(--c));animation:hx-turn calc(var(--T) * 1s) cubic-bezier(.37,0,.63,1) infinite;animation-delay:calc(var(--d) * -1s)}
+.helix .hxT line{opacity:.92}
+.helix .hxT circle.kin{stroke:var(--card);stroke-width:1}
+.helix .hxR{cursor:pointer;outline:none}
+.helix .hit{fill:transparent}
+.helix .hxR.on .hit,.helix .hxR:hover .hit{fill:rgb(255 255 255 / .1)}
+.helix .hxR.on .hxT line,.helix .hxR:hover .hxT line{opacity:1;filter:brightness(1.25)}
+.helix .hxR:focus-visible .hit{stroke:var(--acc);stroke-width:1.5}
+.helix.off .hxS,.helix.off .hxT{animation-play-state:paused}
+@keyframes hx-slide{to{transform:translateX(calc(var(--lam) * -1px))}}
+@keyframes hx-turn{0%,100%{transform:scaleY(1)}50%{transform:scaleY(-1)}}
 .dnaCap{margin:6px 0 0;font-size:12px;color:var(--dim);min-height:18px}.dnaCap b{color:var(--fg)}
+.dnaKin{margin:2px 0 0;font-size:11px;color:var(--dim)}
+.dnaKin i{display:inline-block;width:14px;height:4px;border-radius:2px;margin:0 5px 2px 0;vertical-align:middle}
+/* Revive, on a stopped card: the amount in USDC, then the button */
+.reviveAmt{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--dim)}
+.card .row .reviveAmt input[type=number]{width:92px}
 /* its stocks, one tile each (spore-look.js tilesBox()): name, a chip (bought / waiting to buy / stopped), a bar = the share of that vault
  *   held in the stock (the rest is its cash), the two amounts, then the total */
 .stocks{margin:var(--s3) 0 0}
@@ -213,7 +230,7 @@ button.stepNext{width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6p
 button.stepNext .stepTxt{flex:1 1 170px;min-width:0}
 button.stepNext .stepGo{flex:0 0 auto;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--acc);color:#03201b}
 button.stepNext.wait .stepGo{background:transparent;color:var(--acc);border:1px solid rgb(94 234 212 / .5)}
-button.stepNext.start,button.stepNext.add{animation:next-pulse 2s ease-in-out infinite}
+button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-pulse 2s ease-in-out infinite}
 @keyframes next-pulse{50%{box-shadow:0 0 0 4px rgb(94 234 212 / .16)}}
 .waitBox{font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:var(--rs);padding:10px 12px;margin:6px 0 0}
 .waitBox p{margin:0}.waitBox .note{margin-top:4px}
@@ -260,7 +277,7 @@ button.stepNext.start,button.stepNext.add{animation:next-pulse 2s ease-in-out in
 .famNode .spore{--s:46px;margin:2px 0 12px}
 .famNode .note{margin:0;font-size:11px}
 .famSign{color:var(--dim);font-size:18px;font-weight:700;padding:0 2px}
-@media (prefers-reduced-motion:reduce){.steps li.now,.dna i,button.stepNext,.toast{animation:none}}
+@media (prefers-reduced-motion:reduce){.steps li.now,.helix .hxS,.helix .hxT,button.stepNext,.toast{animation:none}}
 </style>
 </head>
 <body>

@@ -1,9 +1,15 @@
 /* spore-look.js, the pure parts (2026-12-01, Phil: "faces and DNA strips look almost the same", "I can't see it bought its stocks",
  *   "after Hatch we don't know what is happening", "Next: does nothing"): the face a DNA draws, a child's mix, the named genes, the stock
- *   tiles, the next thing to do, the live hatch steps.
- *   NE PROUVE PAS: the drawing itself (SVG, CSS: seen in a browser, scratch/spore-faces.html), nor the wallet flows of spore-page.js. */
-import { genome } from './spore.js';
+ *   tiles, the next thing to do, the live hatch steps. 2026-12-01 (2): the DNA strip as a double helix (helixOf), and Revive on a stopped
+ *   Spore (reviveOffer, reviveFlow with a scripted wallet and the REAL planRevive / sendPlan of spore-setup.js).
+ *   NE PROUVE PAS: the drawing itself nor that it turns smoothly (SVG, CSS: seen in a browser; here only that the rules exist in
+ *   spore.html), nor the wallet flows of spore-page.js beyond Revive (the page's wiring of Revive is read as text, its flow is run).
+ *   A real wallet, a real chain: not here (fork: rehearsal-spore-revive-fork-20261201.mjs). */
+import { readFileSync } from 'node:fs';
+import { genome, SP_SEL } from './spore.js';
+import { planRevive, sendPlan, reviveMin, REVIVE_DEFAULT, USDC } from './spore-setup.js';
 import { dnaBytes, lookOf, givenBy, coloursOf, geneCards, genesOf, dnaTag, stockTiles, progress, hatchSteps, families,
+  helixOf, strandPath, HELIX, reviveOffer, reviveFlow, usdcRaw, REVIVE_LINE,
   EYES, BROWS, MOUTHS, CHEEKS, MARKS, CRESTS, SPOTS, GENE_KEYS } from './spore-look.js';
 let ok = 0, ko = 0;
 const t = (n, c, d = '') => { if (c) { ok++; console.log('  ok  ' + n); } else { ko++; console.log('KO  ' + n + ' ' + d); } };
@@ -105,6 +111,127 @@ t('revealed: growing its stock vaults, 1 of 3 then 2 of 3', (() => { const h1 = 
 t('3 of 3: ready, press Start (a factory without bets: alive)', (() => { const h = hatchSteps('mined', S, { bets: true }); return h.ready && now(h) === 'ready' && h.steps[4].label === 'Ready: press Start' && hatchSteps('mined', S).steps[4].label === 'Alive'; })());
 t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('sign', S)) === 'sign' && now(hatchSteps('sent', S)) === 'hatched'
   && hatchSteps('sign', S).steps.slice(1).every((s) => s.state === 'todo') && hatchSteps('sent', S).steps.slice(2).every((s) => s.state === 'todo') && !hatchSteps('sent', S).ready);
+
+/* (G) the DNA strip is a double helix (2026-12-01, Phil: "the bars do not look like DNA") */
+{
+  const ha = helixOf(A), hb = helixOf(B);
+  t('helix: the same DNA gives the same helix, call after call; a genome drifted by its results does not move its shape', J(helixOf(A)) === J(ha) && J(helixOf({ ...A })) === J(ha)
+    && J(helixOf({ ...A, genome: genome(D1, 1.3) }).rungs.map((r) => [r.x, r.theta, r.cos, r.hue, r.width])) === J(ha.rungs.map((r) => [r.x, r.theta, r.cos, r.hue, r.width])) && helixOf({ ...A, genome: genome(D1, 1.3) }).phase === ha.phase);
+  const shape = (h) => J([h.turns, h.phase, h.period, h.strands, h.rungs.map((r) => [r.hue, r.width, r.cos])]);
+  t('helix: two DNAs give two different helices (rung colours on ' + ha.rungs.filter((r, i) => r.hue !== hb.rungs[i].hue).length + ' of 16, phase ' + ha.phase + ' / ' + hb.phase + ', strands)', shape(ha) !== shape(hb)
+    && ha.rungs.filter((r, i) => r.hue !== hb.rungs[i].hue).length >= 12 && ha.phase !== hb.phase && ha.strands[0] !== hb.strands[0], shape(ha) + ' ' + shape(hb));
+  t('helix: 16 rungs, one per gene, in the order of the DNA, each named like its gene card', ha.rungs.length === 16 && ha.rungs.every((r, i) => r.key === GENE_KEYS[i] && r.label === ca[i].label && r.text === ca[i].text && r.value === ca[i].value));
+  t('helix: a rung is coloured and sized by its gene (hue 10..310, width 2..6), and the families of genes stay apart', ha.rungs.every((r) => r.hue === Math.round(10 + r.value * 300) && Math.abs(r.width - (2 + r.value * 4)) < 0.001)
+    && J(ha.rungs.filter((r) => r.gap).map((r) => r.key)) === J(['patience', 'breedHealth', 'tech', 'voiceTone']));
+  t('helix: the rungs go left to right inside the strip, wider apart where a family of genes opens', ha.rungs.every((r, i) => r.x >= HELIX.PAD - 0.01 && r.x <= HELIX.W - HELIX.PAD + 0.01 && (i === 0 || r.x > ha.rungs[i - 1].x))
+    && Math.abs(ha.rungs[0].x - HELIX.PAD) < 0.01 && Math.abs(ha.rungs[15].x - (HELIX.W - HELIX.PAD)) < 0.01 && (ha.rungs[3].x - ha.rungs[2].x) > (ha.rungs[2].x - ha.rungs[1].x) * 1.3);
+  /* a DOUBLE helix: at each rung the two strands are at CY -/+ AMP cos(theta): opposite phases, and the rung spans exactly between them */
+  const yAt = (h, which, x) => HELIX.CY + (which ? 1 : -1) * HELIX.AMP * Math.cos(((2 * Math.PI * h.turns) / HELIX.W) * x + h.phase);
+  t('helix: two strands in opposite phase, and each rung ends ON the two strands (its cos = their half gap / AMP)', ha.rungs.every((r) => Math.abs(yAt(ha, 0, r.x) + yAt(ha, 1, r.x) - 2 * HELIX.CY) < 1e-9
+    && Math.abs((yAt(ha, 1, r.x) - yAt(ha, 0, r.x)) / (2 * HELIX.AMP) - r.cos) < 0.003) && ha.rungs.some((r) => r.cos > 0.5) && ha.rungs.some((r) => r.cos < -0.5));
+  const pts = (d) => d.slice(1).split(' L').map((p) => p.split(',').map(Number));
+  t('helix: a strand is drawn one wave length past the strip (it slides by lambda and still covers it), and the two paths mirror each other', (() => { const p0 = pts(strandPath(ha, 0)), p1 = pts(strandPath(ha, 1));
+    return p0.length === p1.length && p0[0][0] <= 0 && p0.at(-1)[0] >= HELIX.W + ha.lambda && p0.every(([x, y], i) => p1[i][0] === x && Math.abs(y + p1[i][1] - 2 * HELIX.CY) < 0.11 && y >= HELIX.CY - HELIX.AMP - 0.01 && y <= HELIX.CY + HELIX.AMP + 0.01)
+      && Math.abs(ha.lambda * ha.turns - HELIX.W) < 0.01; })());
+  t('helix: turns 1.5..2.5, a period of 6..10 s: both from the DNA', [ha, hb, helixOf(spore('c3', D3)), helixOf(spore('d4', D4))].every((h) => h.turns >= 1.5 && h.turns <= 2.5 && h.period >= 6 && h.period <= 10 && Number.isInteger(h.period)));
+  { const hs = Array.from({ length: 200 }, (_, i) => helixOf(spore('a1', (D1 * BigInt(2 * i + 1) + D2 * BigInt(i * i + 3)) % (1n << 256n))));
+    t('helix: 200 DNAs draw 200 distinct helices; every number of turns (5) and every period (5) is drawn by some DNA', new Set(hs.map(shape)).size === 200 && new Set(hs.map((h) => h.turns)).size === 5 && new Set(hs.map((h) => h.period)).size === 5); }
+  t('helix: an egg has none; without the raw DNA, 12 rungs', helixOf({ ...A, revealed: false }) === null && helixOf({ ...A, dna: null }).rungs.length === 12);
+  /* a child (K, parents Q then P): one strand per parent */
+  const hk = helixOf(K, by), hue = (l) => 'hsl(' + l.hue + ' 88% 66%)';
+  t('helix, child: strand 0 wears the colour of its first parent, strand 1 of its second; a hatched Spore wears its own and its accent', J(hk.strands) === J([hue(lq), hue(lp)]) && J(hk.from) === J([Q.address, P.address])
+    && helixOf(P, by).from === null && J(helixOf(P, by).strands) === J([hue(lp), coloursOf(lp).accent]) && helixOf(K).from === null);
+  const gq = genesOf(Q), gp = genesOf(P), gk = genesOf(K);
+  t('helix, child: each rung leans to the parent whose gene is the closest (' + hk.rungs.filter((r) => r.near === 0).length + ' to the first, ' + hk.rungs.filter((r) => r.near === 1).length + ' to the second); a hatched Spore leans nowhere',
+    hk.rungs.every((r, i) => r.near === (Math.abs(gq[i] - gk[i]) < Math.abs(gp[i] - gk[i]) ? 0 : Math.abs(gp[i] - gk[i]) < Math.abs(gq[i] - gk[i]) ? 1 : null)) && hk.rungs.some((r) => r.near === 0) && hk.rungs.some((r) => r.near === 1)
+    && ha.rungs.every((r) => r.near === null) && J(hk.rungs.map((r) => [r.x, r.hue, r.width, r.cos])) === J(helixOf(K).rungs.map((r) => [r.x, r.hue, r.width, r.cos])));
+  /* the page: the CSS that turns it, and that stops it */
+  const css = readFileSync(new URL('./spore.html', import.meta.url), 'utf8'), look = readFileSync(new URL('./spore-look.js', import.meta.url), 'utf8');
+  const rm = [...css.matchAll(/@media \(prefers-reduced-motion:\s*reduce\)\s*\{([^@]*)\}\s*\n/g)].map((m) => m[1]).join('\n');
+  t('reduced motion: the CSS stops BOTH animations of the helix (strands and rungs)', /(^|[,{}\s])\.helix \.hxS[^{}]*\{[^}]*animation:none/.test(rm) && /\.helix \.hxT[^{}]*\{[^}]*animation:none/.test(rm), rm.slice(0, 300));
+  t('standing still, a rung keeps its own angle: its resting transform is scaleY(--c), set by helix() from the rung\'s cosine', /\.helix \.hxT\{transform:scaleY\(var\(--c\)\)/.test(css) && /setProperty\('--c', String\(r\.cos\)\)/.test(look));
+  t('the two animations share one period (--T) and exist: hx-slide by one wave length, hx-turn from 1 to -1 and back', /@keyframes hx-slide\{to\{transform:translateX\(calc\(var\(--lam\) \* -1px\)\)\}\}/.test(css) && /@keyframes hx-turn\{0%,100%\{transform:scaleY\(1\)\}50%\{transform:scaleY\(-1\)\}\}/.test(css)
+    && /\.helix \.hxS\{[^}]*animation:hx-slide calc\(var\(--T\) \* 1s\) linear infinite/.test(css) && /\.helix \.hxT\{[^}]*animation:hx-turn calc\(var\(--T\) \* 1s\)/.test(css));
+  t('out of the window it is paused (.off), and nothing is animated from JS (no requestAnimationFrame, no timer in spore-look.js)', /\.helix\.off \.hxS,\.helix\.off \.hxT\{animation-play-state:paused\}/.test(css) && /IntersectionObserver/.test(look)
+    && !/requestAnimationFrame|setInterval|setTimeout/.test(look));
+  t('the old bars are gone from the page (.dna i)', !/\.dna i/.test(css) && !/dna-w/.test(css));
+}
+
+/* (H) Revive: offered only on a stopped Spore of the connected wallet, and wired to planRevive / sendPlan of spore-setup.js */
+{
+  const ME = adr('ee'), OTHER = adr('99');
+  const Vz = [V(1, 0, 0), V(1, 0, 0), V(1, 0, 0)];
+  const dead = spore('d4', D4, { principal: '0', cash: '0', vaults: Vz });
+  t('Revive is offered on a stopped Spore of the connected wallet', reviveOffer(dead, { owner: ME, stopped: true }).show === true && reviveOffer(dead, { owner: ME.toUpperCase().replace('0X', '0x'), stopped: true }).show === true);
+  t('not on a living Spore, not without a wallet, not on someone else\'s, not on an egg, not without vaults, not while it still counts money put in',
+    reviveOffer(S, { owner: ME, stopped: false }).show === false && reviveOffer(dead, { owner: null, stopped: true }).show === false && reviveOffer(dead, { owner: OTHER, stopped: true }).show === false
+    && reviveOffer({ ...dead, revealed: false }, { owner: ME, stopped: true }).show === false && reviveOffer({ ...dead, vaults: [] }, { owner: ME, stopped: true }).show === false
+    && reviveOffer({ ...dead, principal: '5' }, { owner: ME, stopped: true }).show === false && reviveOffer(dead, { owner: ME }).show === false);
+  t('wherever Revive is offered, planRevive accepts the default amount (the two rules agree)', planRevive(dead, REVIVE_DEFAULT).ok === true && planRevive(S, REVIVE_DEFAULT).ok === false);
+  const pv = progress(dead, { bets: true, stopped: true, revive: true });
+  t('its Next line points to Revive (a button); without the offer it stays a sentence', pv.act === 'revive' && /^Stopped/.test(pv.next) && /revive it\.$/.test(pv.next) && progress(dead, { bets: true, stopped: true }).act === 'none'
+    && progress(S, { bets: true, revive: true }).act === 'start');
+  t('the amount typed: "3" -> 3000000, "2.5" -> 2500000, "1,5" -> 1500000; not an amount -> null', usdcRaw('3') === 3000000n && usdcRaw(' 2.5 ') === 2500000n && usdcRaw('1,5') === 1500000n && usdcRaw('0.000001') === 1n
+    && [null, '', 'abc', '-3', '1e3', '1.2345678', '3 USDC'].every((x) => usdcRaw(x) === null));
+  /* the amounts are those of spore-setup.js as it stands (01/12: 5 USDC by default, at least reviveMin(vaults) = 4.29 for 3 vaults) */
+  const DEF = REVIVE_DEFAULT, LEAST = reviveMin(3), txt = (raw) => (Number(raw) / 1e6).toFixed(6), u2 = (raw) => (Number(raw) / 1e6).toFixed(2), MORE = DEF + 1500000n;
+  t('the balance selector is balanceOf(address) of spore.js; planRevive accepts its least amount and refuses one unit under (' + u2(LEAST) + ' USDC for 3 vaults, default ' + u2(DEF) + ')', SP_SEL.balanceOf === '0x70a08231'
+    && planRevive(dead, LEAST).ok === true && planRevive(dead, LEAST - 1n).ok === false && DEF >= LEAST);
+  t('the line under the button is the one asked for', REVIVE_LINE === 'It comes back to life: 70 % goes back into its stocks (at least 1 USDC each), it can have a child. The brake still returns everything.');
+
+  /* a scripted wallet: it records what it is asked; `bal` = its USDC, `batch` = it takes wallet_sendCalls */
+  const wallet = ({ bal = 100_000_000n, batch = true, chainOk = true } = {}) => {
+    const log = [];
+    const eth = async (method, params) => { log.push({ method, params });
+      if (method === 'eth_call') { if (bal === null) throw new Error('rpc down'); return hex(bal); }
+      if (method === 'wallet_sendCalls') { if (!batch) { const e = new Error('Method not supported'); e.code = 4200; throw e; } return { id: '1' }; }
+      if (method === 'eth_sendTransaction') return '0x' + String(log.length).padStart(64, '0');
+      if (method === 'eth_getTransactionReceipt') return { status: '0x1' };
+      throw new Error('not scripted: ' + method); };
+    return { log, eth, onBase: async () => chainOk };
+  };
+  const fast = (o) => sendPlan({ ...o, sleep: async () => {} });
+  const signed = (w) => w.log.filter((x) => x.method === 'wallet_sendCalls' || x.method === 'eth_sendTransaction');
+  const run = async (w, text, sp = dead, send = fast) => { try { return { r: await reviveFlow({ eth: w.eth, owner: ME, sp, text, onBase: w.onBase, planRevive, sendPlan: send }) }; } catch (e) { return { e: String(e.message) }; } };
+  {
+    const w = wallet(), x = await run(w, txt(DEF)), want = planRevive(dead, DEF).calls, asked = signed(w);
+    t('Revive ' + u2(DEF) + ': ONE batch is handed to the wallet, and its calls are exactly planRevive(sp, that amount) (approve, topUp, wake, feed x 3, one child)', !!x.r && x.r.amount === DEF && x.r.batched === true && asked.length === 1 && asked[0].method === 'wallet_sendCalls'
+      && J(asked[0].params[0].calls) === J(want) && want.length === 7 && asked[0].params[0].from === ME, J(x));
+    const balRead = w.log.find((c) => c.method === 'eth_call');
+    t('before it: the wallet\'s USDC balance is read (balanceOf(owner) on Base USDC), and nothing is signed before that read', !!balRead && balRead.params[0].to === USDC && balRead.params[0].data === SP_SEL.balanceOf + ME.slice(2).padStart(64, '0')
+      && w.log.indexOf(balRead) < w.log.indexOf(asked[0]));
+  }
+  { const w = wallet(), x = await run(w, txt(MORE)); t('Revive ' + u2(MORE) + ': the amount typed is the amount planned', !!x.r && x.r.amount === MORE && J(signed(w)[0].params[0].calls) === J(planRevive(dead, MORE).calls) && J(planRevive(dead, MORE).calls) !== J(planRevive(dead, DEF).calls)); }
+  { const w = wallet({ bal: 500_000n }), x = await run(w, txt(DEF));
+    t('a wallet holding 0.50 USDC: refused in a clear sentence, NOTHING sent', !!x.e && /holds 0\.50 USDC/.test(x.e) && x.e.includes('needs ' + u2(DEF) + ' USDC') && /nothing was sent\.$/.test(x.e) && signed(w).length === 0, J(x)); }
+  { const w = wallet({ bal: DEF - 1n }), x = await run(w, txt(DEF)); t('a wallet one unit short: refused, nothing sent', !!x.e && /nothing was sent\.$/.test(x.e) && signed(w).length === 0, J(x)); }
+  { const w = wallet({ bal: DEF }), x = await run(w, txt(DEF)); t('a wallet holding exactly the amount: sent', !!x.r && signed(w).length === 1); }
+  { const w = wallet({ bal: null }), x = await run(w, txt(DEF)); t('a balance that cannot be read: refused, nothing sent', !!x.e && /could not be read: nothing was sent/.test(x.e) && signed(w).length === 0, J(x)); }
+  { const w = wallet({ chainOk: false }), x = await run(w, txt(DEF)); t('a wallet not on Base: refused before any read, nothing sent', !!x.e && /Switch your wallet to Base first: nothing was sent\./.test(x.e) && w.log.length === 0, J(x)); }
+  for (const bad of ['0', '', 'abc', '-3']) { const w = wallet(), x = await run(w, bad); t('amount "' + bad + '": refused, the wallet is not even asked', !!x.e && /^Type an amount in USDC: nothing was sent\.$/.test(x.e) && w.log.length === 0, J(x)); }
+  { const w = wallet(), x = await run(w, txt(LEAST - 1n)); t('one unit under the least amount: refused in the words of planRevive (' + (x.e || '') + '), the wallet is not even asked',
+    !!x.e && x.e === 'Not revived: ' + planRevive(dead, LEAST - 1n).why + '. Nothing was sent.' && x.e.includes('at least ' + u2(LEAST) + ' USDC') && w.log.length === 0, J(x)); }
+  { const w = wallet(), x = await run(w, txt(LEAST)); t('the least amount itself: sent', !!x.r && x.r.amount === LEAST && signed(w).length === 1, J(x)); }
+  { const w = wallet(), x = await run(w, txt(DEF), S); t('a living Spore: planRevive refuses, nothing sent', !!x.e && /not stopped/.test(x.e) && /Nothing was sent\.$/.test(x.e) && w.log.length === 0, J(x)); }
+  { const w = wallet({ batch: false }), x = await run(w, txt(DEF)), tx = w.log.filter((c) => c.method === 'eth_sendTransaction'), want = planRevive(dead, DEF).calls;
+    t('a wallet without batches: the same 7 calls, one by one, in order', !!x.r && x.r.batched === false && tx.length === 7 && tx.every((c, i) => c.params[0].to === want[i].to && c.params[0].data === want[i].data && c.params[0].from === ME), J(x)); }
+  { const w = wallet(), e4001 = Object.assign(new Error('User rejected the request.'), { code: 4001 });
+    const x = await reviveFlow({ eth: w.eth, owner: ME, sp: dead, text: txt(DEF), onBase: w.onBase, planRevive, sendPlan: async () => { throw e4001; } }).then(() => null, (e) => e);
+    t('declined in the wallet: the wallet\'s own error comes back to the page untouched (the page says "You declined")', x === e4001); }
+
+  /* the page: where the control is, and what it calls */
+  const page = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8');
+  const cardSrc = page.slice(page.indexOf('async function card(sp, kids, by)'), page.indexOf('/* v1.4 (Phil 29/11: the Spores replace the agent prediction)'));
+  t('page: Revive is built only under reviveOffer(sp, { owner, stopped }) (the page\'s own stopped(sp)), with a wallet', /const off = stopped\(sp\)|, off = stopped\(sp\)/.test(cardSrc) && /const canRevive = !!window\.ethereum && reviveOffer\(sp, \{ owner, stopped: off \}\)\.show;/.test(cardSrc)
+    && cardSrc.split('reviveFlow(').length === 2 && cardSrc.indexOf('if (canRevive) {') > 0 && cardSrc.indexOf('if (canRevive) {') < cardSrc.indexOf('reviveFlow('));
+  t('page: the button sends reviveFlow with the page\'s wallet, its onBase, and planRevive / sendPlan imported from spore-setup.js',
+    /reviveFlow\(\{ eth, owner, sp, text: amt\.value, onBase, planRevive, sendPlan, say: tell \}\)/.test(cardSrc) && /import \{[^}]*\bplanRevive\b[^}]*\bsendPlan\b[^}]*\} from '\.\/spore-setup\.js';/.test(page)
+    && /b\.onclick = \(\) => act\(b, sp, 'start', async \(tell\) => \{\s*const res = await reviveFlow/.test(cardSrc));
+  t('page: the field starts at REVIVE_DEFAULT, its minimum is reviveMin(its vaults) of spore-setup.js, and the line above it is REVIVE_LINE', /SETUP\.reviveMin\(\(sp\.vaults \|\| \[\]\)\.length\)/.test(cardSrc) && /amt\.min = String\(least\)/.test(cardSrc)
+    && /amt\.value = reviveAmt\.get\(me\) \|\| String\(Number\(REVIVE_DEFAULT\) \/ 1e6\)/.test(cardSrc) && /el\('p', REVIVE_LINE, 'note'\)/.test(cardSrc) && /import \* as SETUP from '\.\/spore-setup\.js'/.test(page));
+  t('page: Start is not offered on a stopped card (it is the else of Revive, and needs !off)', /\} else if \(owner && V14 && window\.ethereum && !off\) \{\s*const plan = planStart\(/.test(cardSrc) && cardSrc.split('planStart(').length === 2);
+  t('page: the Next line of a stopped Spore presses the Revive button', /progressBar\(sp, \{[^}]*revive: canRevive[^}]*\}\)/.test(cardSrc) && /a === 'add' \|\| a === 'revive' \? c\.querySelector\('button\[data-act="' \+ a \+ '"\]:not\(\.stepNext\)'\)/.test(cardSrc) && /b\.dataset\.act = 'revive'/.test(cardSrc));
+}
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

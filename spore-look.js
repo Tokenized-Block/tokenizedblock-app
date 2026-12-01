@@ -9,15 +9,19 @@
  *                   top, the crest of one and the shade of the other, a colour between theirs; its own DNA says which parent gives
  *                   what, and draws its spots (two children of the same parents are not twins). That mix is a DRAWING rule of this page: on chain a child reads its own DNA from a block hash like any Spore.
  *     cubeSvg()     the ONE cube drawing of the page (hero, cards, family tree, the hatch status), with that face.
- *     geneCards() / genesOf() / helix()   its DNA strip: one coloured bar per gene, each named and read on hover / tap.
- *     progress()    the steps of an owned Spore and the one next thing to do (act: start / add / wait / none), each state derived
- *                   from a field the keeper read.
+ *     geneCards() / genesOf() / helixOf() / helix()   its DNA strip: a turning double helix, one rung per gene, each named and read
+ *                   on hover / tap; a child's two strands wear its parents' colours.
+ *     progress()    the steps of an owned Spore and the one next thing to do (act: start / add / revive / wait / none), each state
+ *                   derived from a field the keeper read.
+ *     reviveOffer() / reviveFlow()   a STOPPED Spore of the connected wallet: whether Revive is offered, and the checks before it is
+ *                   sent (amount, Base, USDC balance), then the plan of spore-setup.js handed to the wallet.
  *     hatchSteps()  the live steps after pressing Hatch: wallet -> hatched -> DNA -> stock vaults k of n -> ready.
  *     stockTiles()  its stocks one by one: what is in the stock, what is cash in that vault, bought / waiting / stopped, the total.
  *     familyTree()  parents -> child, from `owners` (a child's owners are its two parent Spores).
  *     TOUR_SPORE    the first-visit tour cards (shown by guide-tour.js, the same tour as the app).
- *   Pure parts (tested by test-spore-look-20261201.mjs): dnaBytes, lookOf, geneCards, genesOf, progress, hatchSteps, stockTiles,
- *   families. Nothing here signs or reads the chain. */
+ *   Pure parts (tested by test-spore-look-20261201.mjs): dnaBytes, lookOf, geneCards, genesOf, helixOf, progress, reviveOffer,
+ *   hatchSteps, stockTiles, families. Nothing here signs; only reviveFlow() reads the chain (one USDC balance, through the wallet
+ *   the page gives it) and hands the page's own plan to the page's own sender. */
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 const sv = (tag, cls, attrs) => { const e = document.createElementNS(SVG_NS, tag); if (cls) e.setAttribute('class', cls); for (const k of Object.keys(attrs || {})) e.setAttribute(k, attrs[k]); return e; };
@@ -262,26 +266,94 @@ export function geneCards(sp) {
 export function genesOf(sp) { return geneCards(sp).map((c) => c.value); }
 /** pure: a short name for its DNA, copied from its two ends ("3fa2…9c1b"); null without the raw DNA */
 export function dnaTag(sp) { const d = sp && sp.revealed ? hexDna(sp) : null; return d ? d.slice(0, 4) + '…' + d.slice(-4) : null; }
-/** its DNA strip: one coloured bar per gene (--g = the gene: its height and its colour, --i = its place); hover, focus or tap a bar
- *  and the line under the strip names the gene and what it means. null before its DNA is read */
-export function helix(sp) {
-  const cards = geneCards(sp);
-  if (!cards.length) return null;
+/* its DNA strip (2026-12-01, Phil: "16 bars do not look like DNA"): a DOUBLE HELIX. Two backbone strands (two sine waves in opposite
+ *   phase), one rung per gene between them. viewBox HELIX.W x HELIX.H; a rung at x stands at the angle theta = k x + phase, and its length
+ *   is the gap between the two strands there: 2 AMP cos(theta). It turns: the strands slide by one wave length per period while each rung
+ *   follows cos(theta + 2 pi t / period) (CSS, spore.html .helix; nothing is computed per frame). */
+export const HELIX = Object.freeze({ W: 320, H: 64, CY: 32, AMP: 21, PAD: 15, GAP: 0.5 });
+const GENE_GAPS = Object.freeze(['patience', 'breedHealth', 'tech', 'voiceTone']); /* trade | life | family | tastes | voice */
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const strandCol = (hue) => 'hsl(' + hue + ' 88% 66%)';
+/** pure: the double helix of a Spore, from its DNA alone (the same DNA gives the same helix; its results never change it).
+ *  { turns, phase, period (s), lambda (one wave length, in viewBox units), strands: [colour, colour], from, rungs }.
+ *  turns / phase / period come from three bytes of its DNA; a rung = one gene: { key, label, text, value, x, theta, cos, hue, width,
+ *  gap (opens a family of genes), near }. A hatched Spore: one strand in its own colour, the other in its accent. A CHILD whose parents
+ *  are read (by = every Spore read): strand 0 wears the colour of its first parent, strand 1 of its second (from = their addresses), and
+ *  near = which parent's gene is the closest to its own (0 | 1, null on a tie): a resemblance drawn by this page; on chain a child reads
+ *  its own DNA from a block hash. null before its DNA is read. */
+export function helixOf(sp, by = null) {
+  const cards = geneCards(sp), b = dnaBytes(sp);
+  if (!cards.length || !b) return null;
+  const turns = 1.5 + (b[5] % 5) * 0.25, phase = r3((b[9] / 256) * 2 * Math.PI), period = 6 + (b[21] % 5);
+  const k = (2 * Math.PI * turns) / HELIX.W;
+  const gaps = cards.filter((c, i) => i > 0 && GENE_GAPS.includes(c.key)).length;
+  const unit = (HELIX.W - 2 * HELIX.PAD) / Math.max(1, cards.length - 1 + gaps * HELIX.GAP);
+  const look = lookOf(sp, by), ps = parentsOf(sp, by).filter((p) => lookOf(p, by));
+  const strands = ps.length >= 2 ? [strandCol(lookOf(ps[0], by).hue), strandCol(lookOf(ps[1], by).hue)]
+    : ps.length === 1 ? [strandCol(lookOf(ps[0], by).hue), strandCol(look.hue)]
+      : [strandCol(look.hue), coloursOf(look).accent];
+  const theirs = ps.length >= 2 ? ps.slice(0, 2).map((p) => new Map(geneCards(p).map((c) => [c.key, c.value]))) : null;
+  let u = 0;
+  const rungs = cards.map((c, i) => {
+    const gap = i > 0 && GENE_GAPS.includes(c.key);
+    if (i > 0) u += 1 + (gap ? HELIX.GAP : 0);
+    const x = r3(HELIX.PAD + u * unit), theta = r3(k * x + phase);
+    let near = null;
+    if (theirs && theirs[0].has(c.key) && theirs[1].has(c.key)) { const d0 = Math.abs(theirs[0].get(c.key) - c.value), d1 = Math.abs(theirs[1].get(c.key) - c.value); near = d0 < d1 ? 0 : d1 < d0 ? 1 : null; }
+    return { key: c.key, label: c.label, text: c.text, value: c.value, x, theta, cos: r3(Math.cos(theta)), hue: Math.round(10 + c.value * 300), width: r3(2 + c.value * 4), gap, near };
+  });
+  return { turns, phase, period, lambda: r3(HELIX.W / turns), strands, from: ps.length >= 2 ? ps.slice(0, 2).map((p) => low(p.address)) : null, rungs };
+}
+/** pure: the path of one backbone strand (0 or 1: opposite phases), drawn one wave length past its end so that it can slide */
+export function strandPath(h, which) {
+  const k = (2 * Math.PI * h.turns) / HELIX.W, sign = which ? 1 : -1, pts = [];
+  for (let x = -4; x <= HELIX.W + h.lambda + 4; x += 4) pts.push(r1(x) + ',' + r1(HELIX.CY + sign * HELIX.AMP * Math.cos(k * x + h.phase)));
+  return 'M' + pts.join(' L');
+}
+/* strips out of the window do not turn (one observer for all of them); a hidden tab stops CSS animations by itself */
+const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { for (const e of es) e.target.classList.toggle('off', !e.isIntersecting); }) : null;
+/** its DNA strip: the double helix of helixOf(), turning. Hover, focus or tap a rung and the line under the strip names the gene and
+ *  what it means. opts.by = every Spore read (a child wears its parents' colours), opts.name(sp) = a parent's short name. null before
+ *  its DNA is read */
+export function helix(sp, opts = {}) {
+  const h = helixOf(sp, opts.by || null);
+  if (!h) return null;
   const box = el('div', null, 'dnaBox');
-  const d = el('div', null, 'dna'); d.setAttribute('role', 'list'); d.setAttribute('aria-label', 'Its DNA, gene by gene');
-  const tag = dnaTag(sp), rest = 'Its DNA' + (tag ? ' ' + tag : '') + ' · ' + cards.length + ' genes · tap one';
+  const s = sv('svg', 'helix', { viewBox: '0 0 ' + HELIX.W + ' ' + HELIX.H, role: 'list', 'aria-label': 'Its DNA, gene by gene', focusable: 'false' });
+  /* every strip reads the same clock: a card rebuilt by a refresh keeps turning from where it was */
+  const T = h.period, now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+  s.style.setProperty('--T', String(T)); s.style.setProperty('--lam', String(h.lambda)); s.style.setProperty('--t0', (now % T).toFixed(3));
+  const tag = dnaTag(sp), kin = h.from && opts.by ? h.from.map((a) => opts.by.get(a)).filter(Boolean) : [];
+  const nameOf = (p) => (opts.name ? opts.name(p) : 'parent');
+  const rest = 'Its DNA' + (tag ? ' ' + tag : '') + ' · ' + h.rungs.length + ' genes · tap one';
   const cap = el('p', rest, 'dnaCap');
   let on = null;
-  cards.forEach((c, i) => {
-    const r = el('i'); r.style.setProperty('--i', String(i)); r.style.setProperty('--g', c.value.toFixed(3));
-    r.setAttribute('role', 'listitem'); r.tabIndex = 0; r.title = c.label + ': ' + c.text; r.setAttribute('aria-label', r.title);
-    if (c.key === 'patience' || c.key === 'breedHealth' || c.key === 'tech' || c.key === 'voiceTone') r.classList.add('gap'); /* trade | life | family | tastes | voice */
-    const show = () => { if (on) on.classList.remove('on'); on = r; r.classList.add('on'); cap.textContent = ''; cap.append(el('b', c.label), ' · ' + c.text); };
-    r.addEventListener('pointerenter', show); r.addEventListener('focus', show); r.addEventListener('click', show);
-    d.append(r);
-  });
-  d.addEventListener('pointerleave', () => { if (on) on.classList.remove('on'); on = null; cap.textContent = rest; });
-  box.append(d, cap);
+  const rungs = sv('g', 'hxRungs');
+  const half = (HELIX.W - 2 * HELIX.PAD) / (h.rungs.length + 1) / 2;
+  for (const r of h.rungs) {
+    const g = sv('g', 'hxR' + (r.gap ? ' gap' : ''), { transform: 'translate(' + r.x + ' ' + HELIX.CY + ')', role: 'listitem', tabindex: '0', 'aria-label': r.label + ': ' + r.text });
+    const tip = sv('title'); tip.textContent = r.label + ': ' + r.text;
+    const turn = sv('g', 'hxT');
+    turn.style.setProperty('--c', String(r.cos)); turn.style.setProperty('--d', ((now + (r.theta / (2 * Math.PI)) * T) % T).toFixed(3));
+    const col = 'hsl(' + r.hue + ' 90% 62%)';
+    turn.append(sv('line', null, { x1: 0, y1: -HELIX.AMP, x2: 0, y2: HELIX.AMP, stroke: col, 'stroke-width': r.width, 'stroke-linecap': 'round' }));
+    /* its two bases; on a child, the big one sits on the strand of the parent this gene is the closest to, in that parent's colour */
+    for (const end of [0, 1]) turn.append(sv('circle', r.near === end ? 'kin' : null, { cx: 0, cy: end ? HELIX.AMP : -HELIX.AMP, r: r.near === end ? 3.6 : r.near == null ? r1(1.6 + r.value * 1.4) : 1.6, fill: r.near === end ? h.strands[end] : col }));
+    g.append(tip, sv('rect', 'hit', { x: r1(-half), y: -HELIX.CY, width: r1(2 * half), height: HELIX.H, rx: 4 }), turn);
+    const show = () => { if (on) on.classList.remove('on'); on = g; g.classList.add('on'); cap.textContent = ''; cap.append(el('b', r.label), ' · ' + r.text + (r.near != null && kin[r.near] ? ' · closest to parent ' + nameOf(kin[r.near]) : '')); };
+    g.addEventListener('pointerenter', show); g.addEventListener('focus', show); g.addEventListener('click', show);
+    rungs.append(g);
+  }
+  const strands = sv('g', 'hxS');
+  strands.append(sv('path', 'b', { d: strandPath(h, 1), stroke: h.strands[1] }), sv('path', 'a', { d: strandPath(h, 0), stroke: h.strands[0] }));
+  s.append(rungs, strands);
+  s.addEventListener('pointerleave', () => { if (on) on.classList.remove('on'); on = null; cap.textContent = rest; });
+  if (seen) seen.observe(s);
+  box.append(s, cap);
+  if (kin.length === 2) {
+    const p = el('p', null, 'dnaKin'), a = el('i'), b2 = el('i'); a.style.background = h.strands[0]; b2.style.background = h.strands[1];
+    p.append(a, 'parent ' + nameOf(kin[0]) + ' ', b2, 'parent ' + nameOf(kin[1])); box.append(p);
+  }
   return box;
 }
 
@@ -335,10 +407,11 @@ export function tilesBox(sp, names = [], opts = {}) {
 
 /** pure: where an owned Spore stands. bets = this factory offers bets (v1.4+). Returns { steps: [{ key, label, state }], now, next,
  *  act, why }: state is 'done' | 'now' | 'todo'; `now` is the index of the current step; `next` the one thing to do (or that there is
- *  nothing to do); `act` what a tap on that line does: 'start' (the Start button), 'add' (add 5 USDC to its pot), 'wait' (it works by
- *  itself: `why` says what is happening), 'none'. Every state comes from a field the keeper read (revealed, grown, picks, betAdmitted,
+ *  nothing to do); `act` what a tap on that line does: 'start' (the Start button), 'add' (add 5 USDC to its pot), 'revive' (the Revive
+ *  button of a stopped Spore; opts.revive = Revive is offered on its card), 'wait' (it works by itself: `why` says what is happening),
+ *  'none'. Every state comes from a field the keeper read (revealed, grown, picks, betAdmitted,
  *  betPerBet, solo, cash, vaults, asleep). */
-export function progress(sp, { bets = false, stopped = false } = {}) {
+export function progress(sp, { bets = false, stopped = false, revive = false } = {}) {
   const n = Array.isArray(sp.picks) ? sp.picks.length : 0, k = Number(sp.grown || 0);
   const grown = !!sp.revealed && n > 0 && k >= n;
   const soloOn = !!(sp.solo && big(sp.solo.perDay) > 0n);
@@ -364,11 +437,11 @@ export function progress(sp, { bets = false, stopped = false } = {}) {
   else if (key === 'pot') { act = 'add'; next = 'Next: its bet pot is short of one bet (' + usdc(need) + '). Add 5 USDC to its pot.'; }
   else if (key === 'play') next = sp.solo && sp.solo.busy ? 'Nothing to do: a solo bet is open now.' : 'Nothing to do: it bets by itself, within your caps.';
   if (sp.asleep) { act = 'none'; why = ''; next = 'Asleep: it rests while it is down and wakes by itself.'; }
-  if (stopped) { act = 'none'; why = ''; next = 'Stopped: what it held went back to its owners.'; }
+  if (stopped) { act = revive ? 'revive' : 'none'; why = ''; next = 'Stopped: what it held went back to its owners.' + (revive ? ' Next: revive it.' : ''); }
   return { steps, now, next, act, why };
 }
 /** the progress bar of a card: one segment per step, the name of the current one, then the next thing to do. When there is something
- *  to do or to watch, that line is a BUTTON (data-act = start | add | wait): the page makes it do it. A waiting step also carries its
+ *  to do or to watch, that line is a BUTTON (data-act = start | add | revive | wait): the page makes it do it. A waiting step also carries its
  *  explanation (.waitBox, opened by the button; opts.open keeps it open across refreshes). */
 export function progressBar(sp, opts = {}) {
   const p = progress(sp, opts);
@@ -381,7 +454,7 @@ export function progressBar(sp, opts = {}) {
   if (p.act === 'none') { box.append(el('p', p.next, 'stepNext')); return box; }
   const b = el('button', null, 'stepNext ' + p.act); b.type = 'button'; b.dataset.act = p.act;
   if (p.act === 'wait') b.append(el('span', null, 'spin'));
-  b.append(el('span', p.next, 'stepTxt'), el('span', p.act === 'start' ? 'Start' : p.act === 'add' ? 'Add' : 'What is happening?', 'stepGo'));
+  b.append(el('span', p.next, 'stepTxt'), el('span', p.act === 'start' ? 'Start' : p.act === 'add' ? 'Add' : p.act === 'revive' ? 'Revive' : 'What is happening?', 'stepGo'));
   box.append(b);
   if (p.act === 'wait') {
     const w = el('div', null, 'waitBox'); w.hidden = !opts.open; b.setAttribute('aria-expanded', String(!!opts.open));
@@ -389,6 +462,42 @@ export function progressBar(sp, opts = {}) {
     box.append(w);
   }
   return box;
+}
+
+/* 2026-12-01 (Phil: "I can't hatch dozens of Spores"): a STOPPED Spore is brought back by its owner, one action on its card */
+export const REVIVE_LINE = 'It comes back to life: 70 % goes back into its stocks (at least 1 USDC each), it can have a child. The brake still returns everything.';
+const SEL_BALANCE_OF = '0x70a08231';     /* balanceOf(address) (= SP_SEL.balanceOf, checked by the test) */
+const USDC_BASE = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+/** pure: an amount typed in USDC ("3", "2.5") as raw units (6 decimals); null when it is not one */
+export function usdcRaw(text) {
+  const v = String(text == null ? '' : text).trim().replace(',', '.');
+  if (!/^\d+(\.\d{1,6})?$/.test(v)) return null;
+  const [i, f = ''] = v.split('.');
+  return BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6));
+}
+/** pure: is Revive offered on this card? Only on a STOPPED Spore (stopped = the page's own test: nothing left in it or its vaults)
+ *  whose DNA is read, that has its stock vaults, and that lists the connected wallet among its owners. */
+export function reviveOffer(sp, { owner = null, stopped = false } = {}) {
+  const mine = !!owner && !!sp && (sp.owners || []).map(low).includes(low(owner));
+  return { show: !!stopped && mine && !!sp.revealed && big(sp.principal) === 0n && (sp.vaults || []).length > 0 };
+}
+/** Revive, before anything is sent: the amount typed, the plan (planRevive of spore-setup.js, given by the page: IT says the least
+ *  amount, which follows the number of stock vaults), the wallet on Base (onBase of the page), then the wallet's USDC balance (too low
+ *  or not read: refused, nothing sent). Then the plan's calls go to sendPlan of spore-setup.js, unchanged. eth = (method, params) of
+ *  the page. Returns { amount, batched }. */
+export async function reviveFlow({ eth, owner, sp, text, onBase, planRevive, sendPlan, say = () => {} }) {
+  const raw = usdcRaw(text);
+  if (raw === null || raw <= 0n) throw new Error('Type an amount in USDC: nothing was sent.');
+  const plan = planRevive(sp, raw);
+  if (!plan.ok) throw new Error('Not revived: ' + plan.why + '. Nothing was sent.');
+  if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+  const hexBal = await eth('eth_call', [{ to: USDC_BASE, data: SEL_BALANCE_OF + low(owner).replace(/^0x/, '').padStart(64, '0') }, 'latest']).catch(() => null);
+  const m = String(hexBal || '').replace(/^0x/, '').slice(0, 64), bal = m.length === 64 ? BigInt('0x' + m) : null;
+  if (bal === null) throw new Error('Your USDC balance could not be read: nothing was sent.');
+  if (bal < raw) throw new Error('Your wallet holds ' + usdc(bal) + ' USDC on Base and reviving it needs ' + usdc(raw) + ' USDC. Add USDC on Base first: nothing was sent.');
+  say('Revive with ' + usdc(raw) + ' USDC: confirm in your wallet…');
+  const sent = await sendPlan({ eth, owner, calls: plan.calls, say });
+  return { amount: raw, batched: !!(sent && sent.batched) };
 }
 
 /** pure: the live steps after pressing Hatch. phase: 'sign' (the wallet asks) | 'sent' (waiting for Base) | 'mined' (hatched); sp = the
