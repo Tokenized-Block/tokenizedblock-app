@@ -12,7 +12,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
 import { SP_SEL, SP_TOPIC, newsSignal, newsGate, NEWS_FRESH_S } from './spore.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
-import { toolById, SPORE_TOOLS, tickerOf, analystSignal, earningsSignal, toolsGate } from './spore-tools.js';
+import { toolById, SPORE_TOOLS, tickerOf, analystSignal, earningsSignal, toolsGate, macroSignal, macroRisk } from './spore-tools.js';
 import { X402, XP_SEL, xpData, ERC1271_MAGIC, parsePaymentRequired, chooseBaseUsdcExact, planApproval, buildPaymentPayload, paymentHeaders,
   decodeB64Json, encodeB64Json, twaDigest, domainSeparator, serviceLeft, checksum, creerClientX402, headlinesOf, creerJournalBorne } from './x402-purse-client.js';
 
@@ -349,11 +349,12 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
 /* (T) v1.10: the x402 tools registry (spore-tools.js) and the analyst tool in the keeper */
 {
   const NOW = 1796150000, D = 86400, iso = (s) => new Date(s * 1000).toISOString().slice(0, 10);
-  t('tools: 3 tools, cheapest first; each payTo is an address, each price its 402 amount (news 3000, analyst 5000, earnings 20000)',
-    SPORE_TOOLS.map((x) => x.id).join() === 'news,analyst,earnings' && SPORE_TOOLS.every((x) => /^0x[0-9a-f]{40}$/.test(x.payTo))
-    && SPORE_TOOLS.map((x) => String(x.price)).join() === '3000,5000,20000');
+  t('tools: 4 tools; each payTo is an address, each price its 402 amount (news 3000, analyst 5000, earnings 20000, macro 3000)',
+    SPORE_TOOLS.map((x) => x.id).join() === 'news,analyst,earnings,macro' && SPORE_TOOLS.every((x) => /^0x[0-9a-f]{40}$/.test(x.payTo))
+    && SPORE_TOOLS.map((x) => String(x.price)).join() === '3000,5000,20000,3000');
   t('tools: the payTo of each tool is the one its unpaid 402 named on 01/12', toolById('news').payTo === '0xc49b157887e51c21cb655f39cf65d6a4c2a4c337'
-    && toolById('analyst').payTo === '0xe4181c7de066959bcca010525304ba68a84768e0' && toolById('earnings').payTo === '0xc45e70793c01c6ae4336dd5a5503bac958d32403');
+    && toolById('analyst').payTo === '0xe4181c7de066959bcca010525304ba68a84768e0' && toolById('earnings').payTo === '0xc45e70793c01c6ae4336dd5a5503bac958d32403'
+    && toolById('macro').payTo === '0xb9f06d2734b7e9d7b21b64c4d8b95bd774b71acf');
   t('tickerOf: NVDAc -> NVDA, GOOGLc -> GOOGL; junk -> null', tickerOf('NVDAc') === 'NVDA' && tickerOf('GOOGLc') === 'GOOGL' && tickerOf('') === null && tickerOf('0xabc') === null);
   t('tools: the analyst request is GET /analyst/<ticker>; earnings asks one release of that ticker', toolById('analyst').req({ ticker: 'NVDA' }).url === 'https://www.x402financialdata.com/analyst/NVDA'
     && toolById('analyst').req({ ticker: 'NVDA' }).method === 'GET' && /earnings\?ticker=NVDA&limit=1$/.test(toolById('earnings').req({ ticker: 'NVDA' }).url));
@@ -399,6 +400,20 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
   const a = rows.find((r) => r.tool === 'analyst');
   t('keeper: a seller whose 402 names ANOTHER payee is refused (logged), never paid; the buy then goes ahead', !!a && a.ok === false && /another payee/.test(a.why)
     && sent.filter((x) => x.includes(XP_SEL.approvePayment.slice(2))).length === 1 && sent.some((x) => !x.includes(XP_SEL.approvePayment.slice(2))), JSON.stringify(rows.map((r) => r.tool + ':' + (r.why || 'ok'))) + ' sent ' + sent.length);
+}
+
+/* (M) the macro calendar: event risk, judged at decision time, both directions */
+{
+  const NOW = 1796150000, H = 3600, iso = (t) => new Date(t * 1000).toISOString().replace('.000Z', '+00:00');
+  const cal = macroSignal({ events: [{ event: 'Consumer Price Index', date_utc: iso(NOW + 2 * H), high_impact: true }, { event: 'Minor', date_utc: iso(NOW + H), high_impact: false }] });
+  t('macro: the read keeps only the high-impact events, with their time', cal && cal.events.length === 1 && cal.events[0].name === 'Consumer Price Index');
+  t('macro: CPI in 2 h -> risk now; 4 h before it -> quiet; 30 min after -> risk; 2 h after -> quiet', macroRisk(cal, NOW).verdict === 'risk'
+    && macroRisk(cal, NOW - 2 * H).verdict === 'quiet' && macroRisk(cal, NOW + 2.5 * H).verdict === 'risk' && macroRisk(cal, NOW + 4 * H).verdict === 'quiet');
+  t('macro: an unknown shape -> null', macroSignal({ x: 1 }) === null);
+  const listed = new Set(['macro']), usable = new Set(['macro']), r = new Map([['macro', { at: NOW - H, signal: cal }]]);
+  const up = toolsGate(r, NOW, { bullish: true, listed, usable }), down = toolsGate(r, NOW, { bullish: false, listed, usable });
+  t('toolsGate: event risk makes a bet up AND a bet down wait, the release named', up.kind === 'wait' && down.kind === 'wait' && /Consumer Price Index in 120 min/.test(up.why), up.why);
+  t('toolsGate: the same read, 5 h later (release past): go', toolsGate(r, NOW + 5 * H, { listed, usable }).kind === 'go');
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

@@ -202,9 +202,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   async function suivre() {
     const v = st.enVol;
     const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
-    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment not included', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
+    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ key: n.key, tool: n.tool, spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment not included', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
-    if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { if (String(recu.status) === '0x1') NEWS.enCours.inclus = true; else { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment reverted', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } }
+    if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { if (String(recu.status) === '0x1') NEWS.enCours.inclus = true; else { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ key: n.key, tool: n.tool, spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment reverted', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } }
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind, i: v.i ?? null };
       /* 2026-12-01 (Phil: "see the transactions between them live"): every included tx is kept, the last HISTORIQUE_MAX, in memory only
        *   (a restart empties it; the page says "since the last restart"). to = the other Spore of a family gift or of a breed (the payee
@@ -307,12 +307,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
    *   listes = 'purse|tool' -> { at (s), ok } (payee(payTo) read on chain, 10 min); choix = the last decisions (memory, for the page) */
   const newsLu = new Map(), newsBesoin = new Map(), newsChoix = [], listes = new Map();
   const outil = (id) => SPORE_TOOLS.find((t) => t.id === id);
-  const quoiDe = (s) => ({ name: NEWS.nom(s), ticker: NEWS.ticker(s) });
+  const quoiDe = (s) => ({ name: NEWS.nom(s), ticker: NEWS.ticker(s), market: true });
+  /* a market-wide tool (macro calendar) is read once for every stock */
+  const cleDe = (t, s) => t.id + '|' + (t.scope === 'market' ? 'market' : low(s));
   const utilisable = (t, s) => !!quoiDe(s)[t.needs];
   function newsLog(row) {
     const r = { at: new Date(maintenant()).toISOString(), tool: row.tool || 'news', ...row }; try { NEWS.journal.ajouter(r); } catch (_) { /* logged in memory only */ }
     /* every end of a read (an answer, or a failure) is what the waiting action decides on: a failure lets it act on prices alone */
-    if (ADR.test(low(r.stock))) { const k = r.tool + '|' + low(r.stock); newsLu.set(k, { at: Math.floor(maintenant() / 1000), signal: r.ok ? r.signal || null : null }); newsBesoin.delete(k); }
+    if (r.key || ADR.test(low(r.stock))) { const k = r.key || r.tool + '|' + low(r.stock); newsLu.set(k, { at: Math.floor(maintenant() / 1000), signal: r.ok ? r.signal || null : null }); newsBesoin.delete(k); }
     journal('[spore-keeper] x402 ' + r.tool + ' ' + r.spore + ' ' + (r.symbol || r.stock) + (r.use ? ' (' + r.use + ')' : '') + ': ' + (r.ok ? (r.signal ? r.signal.verdict + ' (' + (r.signal.why || '') + ')' : 'answer not understood (keys ' + (r.keys || []).join(',') + ')') + ', cost ' + r.cost : r.why));
   }
   /** is this tool's payTo listed on that purse? read on chain, kept 10 min; unread: not listed (never assumed) */
@@ -330,12 +332,12 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     const purse = e.purse && e.purse.address && ADR.test(low(e.purse.address)) ? low(e.purse.address) : null;
     const listed = new Set(), usable = new Set();
     for (const t of SPORE_TOOLS) { if (utilisable(t, s)) usable.add(t.id); if (purse && usable.has(t.id) && await liste(purse, t, ts)) listed.add(t.id); }
-    const reads = new Map(SPORE_TOOLS.map((t) => [t.id, newsLu.get(t.id + '|' + s)]).filter(([, v]) => v));
+    const reads = new Map(SPORE_TOOLS.map((t) => [t.id, newsLu.get(cleDe(t, s))]).filter(([, v]) => v));
     const canPay = !!(purse && !e.braked && BigInt(e.purse.balance || 0n) >= 3000n);
     const g = toolsGate(reads, ts, { bullish, canPay, listed, usable });
     if (g.kind === 'fetch') {
-      const k = g.tool + '|' + s, q = quoiDe(s);
-      if (!newsBesoin.has(k)) newsBesoin.set(k, { spore: low(e.address), at: ts, tool: g.tool, stock: s, use: (q.ticker || q.name) + ', before ' + use });
+      const k = cleDe(outil(g.tool), s), q = quoiDe(s);
+      if (!newsBesoin.has(k)) newsBesoin.set(k, { key: k, spore: low(e.address), at: ts, tool: g.tool, stock: s, use: (q.ticker || q.name) + ', before ' + use });
       return g;
     }
     if ([...reads.values()].some((r) => r && r.signal)) {
@@ -360,7 +362,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     if (fin.paid) NEWS.compte.payes += 1;
     let sig = null; try { sig = fin.ok ? t.signal(fin.json, ts) : null; } catch (_) { sig = null; }
     const hl = fin.ok && t.id === 'news' ? headlinesOf(fin.json) : [];
-    newsLog({ tool: t.id, spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.req.url, ok: !!fin.ok, why: fin.ok ? null : fin.why, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title),
+    newsLog({ key: n.key, tool: t.id, spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.req.url, ok: !!fin.ok, why: fin.ok ? null : fin.why, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title),
       keys: fin.ok && fin.json && typeof fin.json === 'object' ? Object.keys(fin.json).slice(0, 12) : [],
       cost: String(fin.cost || 0n), approved: String(n.plan.value), payTo: n.plan.to, tx: fin.tx || null, approveTx: n.hash, signal: sig, use: n.use });
   }
@@ -806,8 +808,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (NEWS && st.maker && !NEWS.enCours) {
         for (const [, need] of [...newsBesoin].sort((x, y) => x[1].at - y[1].at)) {
           const t = outil(need.tool), stock = need.stock, e = etats.find((x) => low(x.address) === need.spore), b = need.spore, use = need.use, q0 = quoiDe(stock);
-          const symbol = q0.ticker || q0.name, req = t.req(q0);
-          const refus = (why) => { NEWS.compte.refus += 1; newsLog({ tool: t.id, spore: b, stock, symbol, query: req.url, ok: false, why, headlines: 0, titles: [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null, use }); };
+          const symbol = t.scope === 'market' ? 'market' : q0.ticker || q0.name, req = t.req(q0), key = need.key;
+          const refus = (why) => { NEWS.compte.refus += 1; newsLog({ key, tool: t.id, spore: b, stock, symbol, query: req.url, ok: false, why, headlines: 0, titles: [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null, use }); };
           if (ts - need.at > 1800) { refus('asked over 30 min ago: dropped'); continue; }
           if (!e || !e.purse || !e.purse.address || e.braked) { refus('its Spore cannot pay for it now'); continue; }
           NEWS.compte.essais += 1;
@@ -815,7 +817,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           let q;
           try { q = await client.quote(req); } catch (x) { refus('unpaid request failed: ' + msg(x).slice(0, 120)); break; }
           if (q.ok && q.free) { NEWS.compte.gratuits += 1; let sig = null; try { sig = t.signal(q.json, ts); } catch (_) { sig = null; }
-            newsLog({ tool: t.id, spore: b, stock, symbol, query: req.url, ok: true, why: null, headlines: 0, titles: [], keys: q.json && typeof q.json === 'object' ? Object.keys(q.json).slice(0, 12) : [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: sig, use }); break; }
+            newsLog({ key, tool: t.id, spore: b, stock, symbol, query: req.url, ok: true, why: null, headlines: 0, titles: [], keys: q.json && typeof q.json === 'object' ? Object.keys(q.json).slice(0, 12) : [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: sig, use }); break; }
           if (!q.ok) { refus(q.why); break; }
           /* the seller's 402 must name the payTo this tool was chosen with (spore-tools.js): a changed payee is refused, never followed */
           if (low(q.option && q.option.payTo) !== low(t.payTo)) { refus('the 402 names another payee (' + low(q.option && q.option.payTo) + ') than the one listed for ' + t.id); break; }
@@ -828,7 +830,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             r = await envoyerUn({ to: low(e.purse.address), data: xpData.approvePayment(plan.to, plan.value, plan.validBefore, plan.nonce), quoi: 'x402 approve ' + b + ' ' + plan.value + ' -> ' + plan.to + ' (' + t.id + ': ' + use + ')', base, corps: b,
               prevu: { kind: 'approvePayment', body: b, to: plan.to, value: plan.value, validBefore: plan.validBefore, nonce: plan.nonce, why: t.name + ' · ' + use } });
           } finally { purseSets.x402.delete(b); }
-          if (r && r.fait) { NEWS.enCours = { tool: t.id, req, spore: b, stock, symbol, quote: q, plan, purse: low(e.purse.address), hash: r.hash, inclus: false, use }; return r; }
+          if (r && r.fait) { NEWS.enCours = { key, tool: t.id, req, spore: b, stock, symbol, quote: q, plan, purse: low(e.purse.address), hash: r.hash, inclus: false, use }; return r; }
           refus('approvePayment not sent: ' + ((r && r.pourquoi) || st.attente || 'simulation refused'));
           if (r) return r;
           break;

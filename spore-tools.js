@@ -70,6 +70,26 @@ export function earningsSignal(j, nowS) {
   return { verdict: 'quiet', bad: 0, good: 0, n: 1, why: 'a release, no clear surprise' };
 }
 
+/** macro calendar (vextorium) -> { verdict: 'quiet', events: [{ t, name }] } | null. The answer is kept as the list of high-impact
+ *  events; the RISK is judged at decision time by macroRisk (the same read stays valid while the clock moves). */
+export function macroSignal(j) {
+  if (!j || typeof j !== 'object' || !Array.isArray(j.events)) return null;
+  const events = [];
+  for (const e of j.events.slice(0, 50)) {
+    if (!e || e.high_impact === false) continue;
+    const t = whenS(e.date_utc); if (t === null) continue;
+    events.push({ t, name: String(e.event || 'a macro release').slice(0, 60) });
+  }
+  return { verdict: 'quiet', events, why: events.length + ' high-impact release(s) ahead' };
+}
+export const MACRO_BEFORE_S = 3 * 3600, MACRO_AFTER_S = 3600;
+/** pure: a high-impact release in the next 3 h, or in the last hour -> { verdict: 'risk', why }; else the signal as read */
+export function macroRisk(sig, nowS) {
+  if (!sig || !Array.isArray(sig.events)) return sig;
+  const e = sig.events.find((x) => x.t - Number(nowS) <= MACRO_BEFORE_S && Number(nowS) - x.t <= MACRO_AFTER_S);
+  return e ? { ...sig, verdict: 'risk', why: e.name + (e.t > Number(nowS) ? ' in ' + Math.ceil((e.t - Number(nowS)) / 60) + ' min' : ' just out') } : { ...sig, verdict: 'quiet' };
+}
+
 /** headlines (agentsearchhq) -> the news signal, with a why */
 export function newsToolSignal(j) {
   const rows = j && Array.isArray(j.results) ? j.results : null;
@@ -89,6 +109,11 @@ export const SPORE_TOOLS = Object.freeze([
   Object.freeze({ id: 'earnings', name: 'Earnings results', price: 20000n, freshS: DAY, payTo: '0xc45e70793c01c6ae4336dd5a5503bac958d32403',
     needs: 'ticker', req: (s) => ({ url: 'https://api.financialdatasets.ai/earnings?ticker=' + s.ticker + '&limit=1', method: 'GET' }),
     signal: (j, nowS) => earningsSignal(j, nowS) }),
+  /* 01/12 (Phil: "not only news"): event risk for EVERY stock at once (FOMC, CPI, jobs report...): one read serves the whole colony,
+   *   keyed on the market, not on a stock. Probed unpaid 01/12: 3000 on Base, payTo below. */
+  Object.freeze({ id: 'macro', name: 'Macro calendar', price: 3000n, freshS: 6 * 3600, payTo: '0xb9f06d2734b7e9d7b21b64c4d8b95bd774b71acf',
+    needs: 'market', scope: 'market', req: () => ({ url: 'https://api.vextorium.com/v1/economic-calendar', method: 'POST', body: { days: 2, important: true } }),
+    signal: (j) => macroSignal(j) }),
 ]);
 export const toolById = (id) => SPORE_TOOLS.find((t) => t.id === id) || null;
 
@@ -105,7 +130,9 @@ export function toolsGate(reads, nowS, { bullish = true, canPay = false, listed 
     const r = reads && reads.get(t.id);
     const fresh = r && Number.isFinite(Number(r.at)) && Number(nowS) - Number(r.at) < t.freshS;
     if (!fresh) { if (canPay) return { kind: 'fetch', tool: t.id, why: 'it reads ' + t.name.toLowerCase() + ' on this stock first' }; continue; }
-    if (r.signal && r.signal.verdict === against) waits.push(t.name + ': ' + (r.signal.why || r.signal.verdict));
+    const s = t.id === 'macro' ? macroRisk(r.signal, nowS) : r.signal;
+    /* event risk cuts both ways: it waits whatever the direction */
+    if (s && (s.verdict === against || s.verdict === 'risk')) waits.push(t.name + ': ' + (s.why || s.verdict));
   }
   if (waits.length) return { kind: 'wait', why: 'it waits instead of going ' + (bullish ? 'up' : 'down') + ': ' + waits.join('; ') };
   return { kind: 'go', why: 'its tools found nothing against it' };
