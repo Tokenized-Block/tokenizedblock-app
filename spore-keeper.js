@@ -103,7 +103,10 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
   }
   if (BigInt(tx.value || 0) !== 0n) throw new Error('spore keeper: value must be 0');
   if (BigInt(tx.chainId) !== BigInt(chainId)) throw new Error('spore keeper: wrong chain');
-  if (BigInt(tx.gas) > BigInt(bornes.gasMaxParTx)) throw new Error('spore keeper: gas above the cap');
+  /* v1.7 (01/12, measured on a fork): a birth also admits the child to the game and makes its solo desk = 11.58 M gas; only breed may go up
+   *   to gasMaxBreed (14 M, under Base's 16,777,216 per transaction), every other call keeps gasMaxParTx */
+  const capGas = prevu && prevu.kind === 'breed' ? BigInt(bornes.gasMaxBreed ?? 14000000) : BigInt(bornes.gasMaxParTx);
+  if (BigInt(tx.gas) > capGas) throw new Error('spore keeper: gas above the cap');
   if (BigInt(tx.maxFeePerGas) > BigInt(bornes.maxFeeWei)) throw new Error('spore keeper: fee above the cap');
   return true;
 }

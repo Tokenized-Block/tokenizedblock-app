@@ -416,5 +416,19 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
   t('toolsGate: the same read, 5 h later (release past): go', toolsGate(r, NOW + 5 * H, { listed, usable }).kind === 'go');
 }
 
+/* v1.7: a birth (11.58 M gas measured on a fork) may use up to 14 M; every other call keeps the 8 M cap */
+{
+  const { spData } = await import('./spore.js');
+  const Fa = '0x' + 'f'.repeat(40), Aa = '0x' + 'a'.repeat(40), Bb = '0x' + 'b'.repeat(40);
+  const base = { chainId: 8453, value: 0n, maxFeePerGas: 1000000n };
+  const pv = { kind: 'breed', a: Aa, b: Bb, fromA: 1000000n, fromB: 1000000n };
+  const g = (gas, prevu, data) => { try { verifierEnvoiSpore({ ...base, gas, to: Fa, data }, { spores: new Set([Aa, Bb]), factory: Fa, chainId: 8453, bornes: { ...BORNES_DEFAUT, gasMaxParTx: 8000000 }, prevu }); return null; } catch (e) { return e.message; } };
+  const bd = spData.breed(Aa, Bb, 1000000n, 1000000n);
+  t('guard: a breed at 13.9 M gas (the v1.7 birth x 1.2) is allowed', g(13_900_000n, pv, bd) === null, g(13_900_000n, pv, bd));
+  t('guard: a breed above 14 M is refused', /gas above the cap/.test(String(g(14_000_001n, pv, bd))));
+  const gp = (gas) => { try { verifierEnvoiSpore({ ...base, gas, to: Aa, data: spData.pull(0, 1n) }, { spores: new Set([Aa, Bb]), factory: Fa, chainId: 8453, bornes: { ...BORNES_DEFAUT, gasMaxParTx: 8000000 }, prevu: { kind: 'pull', body: Aa, i: 0, amount: 1n } }); return null; } catch (e) { return e.message; } };
+  t('guard: any other call keeps the 8 M cap: the same valid pull passes at 7.9 M and is refused at 9 M for its gas', gp(7_900_000n) === null && /gas above the cap/.test(String(gp(9_000_000n))), gp(7_900_000n) + ' | ' + gp(9_000_000n));
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 if (ko) process.exit(1);
