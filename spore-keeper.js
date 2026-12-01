@@ -276,6 +276,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     journal: x402News.journal && typeof x402News.journal.ajouter === 'function' ? x402News.journal : { ajouter: () => 0, lignes: () => [] },
     client: creerClientX402({ fetch: x402News.fetch, call: (to, data) => call(to, data), randomBytes: x402News.randomBytes || aleaNode, maxAmount: x402News.maxAmount }),
     dernier: new Map(), rr: new Map(), enCours: null, compte: { essais: 0, payes: 0, refus: 0, gratuits: 0 } } : null;
+  const NEWS_GAP_S = 900;
   const newsReq = (q) => ({ url: NEWS.url, method: 'POST', body: { query: q, freshness: 'day', max_results: 5 } });
   function newsLog(row) { const r = { at: new Date(maintenant()).toISOString(), ...row }; try { NEWS.journal.ajouter(r); } catch (_) { /* logged in memory only */ } journal('[spore-keeper] x402 news ' + r.spore + ' ' + (r.symbol || r.stock) + ': ' + (r.ok ? r.headlines + ' headline(s), cost ' + r.cost : r.why)); }
   /** the stocks a Spore decides on (its solo desk's vaults, then its body vaults) that have a company name */
@@ -664,7 +665,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         for (const e of etats) {
           if (!e.purse || !e.purse.address || e.braked) continue;
           const b = low(e.address), last = NEWS.dernier.get(b);
-          if (last !== undefined && ts - last < 3600) continue;
+          /* 01/12 (Phil: "one an hour is a lot"): every 15 min a Spore (0.003 each: at most 0.29 USDC a day, far under its 10 USDC budget) */
+          if (last !== undefined && ts - last < NEWS_GAP_S) continue;
           const ss = stocksOf(e);
           if (!ss.length) continue;
           const k = (NEWS.rr.get(b) || 0) % ss.length; NEWS.rr.set(b, k + 1);
