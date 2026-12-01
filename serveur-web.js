@@ -6702,7 +6702,8 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
     strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null)
       /* 01/12: a vault grown by a v1.6 Spore runs that Spore's rule too */
-      || (typeof keeperSpore16 !== 'undefined' && keeperSpore16 && keeperSpore16.regleVault ? keeperSpore16.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
+      || (typeof keeperSpore16 !== 'undefined' && keeperSpore16 && keeperSpore16.regleVault ? keeperSpore16.regleVault(a) : null)
+      || (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
 
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
@@ -6745,6 +6746,18 @@ const keeperSpore16 = SPORE_V16_ADR && SPORE_V16_ADR !== SPORE_FACTORY_ADR && !E
     x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, tickerAction: (s) => TICKERS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] on' : '[spore-keeper v1.6] off: ' + keeperSpore16.etat().pourquoi);
+/* 2026-12-02: contracts v1.7 (0.50 vaults, the tools list, a child's caps at adulthood), once Phil / Grok signed the kit (deployer-spore-v17.html)
+ *   and its env lines are set. ABSENT = exactly as before. Set: new hatches and Upgrade go to v1.7; the v1.6 Spores keep being tended until
+ *   their owner moves them; same key, same lock. */
+const SPORE_V17_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V17);
+const keeperSpore17 = SPORE_V17_ADR && SPORE_V16_ADR && SPORE_V17_ADR !== SPORE_V16_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V17_ADR, Number(process.env.SPORE_FACTORY_V17_BLOCK || 0)),
+    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    liquidite: tableauLiquiditeSpore }) : null;
+if (keeperSpore17) console.log(keeperSpore17.demarrer() ? '[spore-keeper v1.7] on' : '[spore-keeper v1.7] off: ' + keeperSpore17.etat().pourquoi);
+/** the newest Spore factory served (new hatches, the Upgrade target) and the one before it (what Upgrade moves from) */
+const sporeNewest = () => (keeperSpore17 ? SPORE_V17_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR);
+const sporePrevious = () => (keeperSpore17 ? SPORE_V16_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null);
 
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.
  * ⛔ LU SUR UN MINUTEUR, JAMAIS PAR REQUETE : un tour toutes les JOURNAL_TOUR_MS, au plus JOURNAL_FENETRES_PAR_TOUR fenetres de
@@ -7403,7 +7416,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -8992,22 +9005,25 @@ function traiterRequete(req, res) {
   /* 2026-12-01: the /api/spores body as a function, read by the route AND the MCP server (tblock_spores): one source */
   function corpsSporesApi() {
       /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
-      const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null;
+      const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null, k7 = keeperSpore17 ? keeperSpore17.etat() : null;
       const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
       /* 01/12: a v1.5 Spore its owner moved (v1.6 Migrated) says where it went; the page shows it as moved, with no action */
       const moved = keeperSpore16 && keeperSpore16.deplaces ? keeperSpore16.deplaces() : {};
-      const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR)];
-      const k = k6 || k5;
-      const dd = [k5 && k5.dernier, k6 && k6.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
+      /* 2026-12-02: a v1.6 Spore moved to v1.7 (v1.7 Migrated) says where it went too */
+      const moved17 = keeperSpore17 && keeperSpore17.deplaces ? keeperSpore17.deplaces() : {};
+      const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR).map((c) => (moved17[String(c.address).toLowerCase()] ? { ...c, movedTo: moved17[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore17, SPORE_V17_ADR)];
+      const k = k7 || k6 || k5;
+      const dd = [k5 && k5.dernier, k6 && k6.dernier, k7 && k7.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
       const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
       /* 2026-12-01 (Phil: "follow the family live"): what both keepers got included since this server started, newest first, 100 at most
        *   (memory only: a restart empties it); now = this server's clock, so the page ages each line without trusting the visitor's */
-      const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []),
+      const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []), ...(keeperSpore17 && keeperSpore17.historique ? keeperSpore17.historique() : []),
         /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
         ...tableauLiquiditeSpore.historique()]
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
-      return { ok: true, now: new Date().toISOString(), feed, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR,
-        v15Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null, v16Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : null, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+      return { ok: true, now: new Date().toISOString(), feed, factory: sporeNewest(),
+        /* the page's Upgrade reads v16Factory as "the newest" and v15Factory as "the one it moves from" (with v1.7 served: v1.7 and v1.6) */
+        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
         features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
         spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
         /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
@@ -9363,7 +9379,7 @@ function traiterRequete(req, res) {
           /* 2026-11-19 (Phil): tblock_missions is removed from the MCP server (missions are gone) */
           /* 2026-12-01 (Phil: "update our MCP"): the Spores — read (the same body as /api/spores), and the unsigned hatch plan */
           tblock_spores: async (a) => (SPORE_FACTORY_ADR ? etatSpores(corpsSporesApi(), a.spore || null) : { ok: false, etat: 'REFUSE', pourquoi: 'no Spore factory is served on this server' }),
-          tblock_plan_hatch: avecBudget((a) => planHatch({ rpc: rpcRails, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR, usdc: USDC_BASE, wallet: a.wallet, amount: a.amount })),
+          tblock_plan_hatch: avecBudget((a) => planHatch({ rpc: rpcRails, factory: sporeNewest(), usdc: USDC_BASE, wallet: a.wallet, amount: a.amount })),
         } });
         if (rep === null) { res.writeHead(202, cors); res.end(); return; }
         rendreN(200, rep);
@@ -10821,6 +10837,7 @@ function traiterRequete(req, res) {
       /* 2026-11-29: the Spores' body keeper (absent while SPORE_FACTORY is not set); never the key */
       ...(keeperSpore ? { sporeKeeper: keeperSpore.etat() } : {}),
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
+      ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),

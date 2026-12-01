@@ -218,7 +218,7 @@ const F = '0x' + 'f'.repeat(40), A = '0x' + 'a'.repeat(40), S = '0x' + 'b'.repea
 const AAPL = '0xb200000000000000000000c2e324d24d7eecd1fb', V = '0x' + '5a'.repeat(20), M = '0x' + '4d'.repeat(20), P = '0x' + '11'.repeat(20);
 const cle = '0x' + randomBytes(32).toString('hex'), moi = adresseDe(cle).toLowerCase();
 function keeperChaine(o = {}) {
-  const c = { listed: true, payees: [PAYTO], tickers: false, analyst: null, analyst402PayTo: null, spent: 0n, purseBal: 50_000n, news: true, bodyCash: 0n, refuseBody: false, sims: 0, titles: ['Apple one', 'Apple two'], ...o };
+  const c = { listed: true, payees: [PAYTO], toolPayable: [], tickers: false, analyst: null, analyst402PayTo: null, spent: 0n, purseBal: 50_000n, news: true, bodyCash: 0n, refuseBody: false, sims: 0, titles: ['Apple one', 'Apple two'], ...o };
   const sent = [], approved = new Set(), reqs = [], rows = [];
   let blocs = 0;
   const state = () => '0x' + [1, 1_000_000, 0, 10, 600, 100, 0, 0, BigInt(moi), 10_000_000, 0, 5n * 10n ** 18n, 1, 10_000_000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(word).join('');
@@ -237,6 +237,8 @@ function keeperChaine(o = {}) {
       if (tl === X402.usdc) return '0x' + word(d.endsWith(PURSE.slice(2)) ? c.purseBal : d.endsWith(A.slice(2)) ? c.bodyCash : 0n);
       if (tl === PURSE) {
         if (d.startsWith(XP_SEL.payee)) return '0x' + word(c.listed && c.payees.some((p) => d.endsWith(p.slice(2).toLowerCase())) ? 1 : 0);
+        /* contracts v1.7: payable_(to, 0) = a live tool of the tools list (a v1.6 purse reverts: c.toolPayable null) */
+        if (d.startsWith(XP_SEL.payable_)) { if (c.toolPayable === null) throw new Error('execution reverted'); return '0x' + word(c.toolPayable.some((p) => d.slice(10, 74).endsWith(p.slice(2).toLowerCase())) ? 1 : 0); }
         if (d === XP_SEL.perDay) return '0x' + word(100_000n);
         if (d === XP_SEL.day) return '0x' + word(DAY);
         if (d === XP_SEL.spentToday) return '0x' + word(c.spent);
@@ -443,6 +445,19 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
   const g = (to, data, child) => { try { verifierEnvoiSpore({ chainId: 8453, value: 0n, gas: 5_000_000n, maxFeePerGas: 1000000n, to, data }, { spores: new Set([C1]), factory: Fa, chainId: 8453, bornes: { ...BORNES_DEFAUT, gasMaxParTx: 8000000 }, prevu: { kind: 'grownUp', child } }); return null; } catch (e) { return e.message; } };
   t('guard: grownUp(known child) to the factory: allowed', g(Fa, spData.grownUp(C1), C1) === null, g(Fa, spData.grownUp(C1), C1));
   t('guard: grownUp for an unknown address, to another contract, or with other calldata: refused', g(Fa, spData.grownUp(X1), X1) !== null && g(C1, spData.grownUp(C1), C1) !== null && g(Fa, spData.grownUp(X1), C1) !== null);
+}
+
+/* contracts v1.7: a tool the owners never listed but that is a LIVE tool of the tools list (payable_) is bought; a v1.6 purse (no payable_) is unchanged */
+{
+  const { k, sent, reqs, rows } = keeperChaine({ bodyCash: 5_000_000n, payees: [], toolPayable: [PAYTO] });
+  await k.tour(); await k.tour();
+  t('v1.7 purse: news not in payee[] but a live tool of the list -> bought before the buy (approval sent, read)', reqs.length === 2 && rows.length === 1 && rows[0].ok
+    && sent.some((x) => x.includes(XP_SEL.approvePayment.slice(2))), JSON.stringify(rows) + ' reqs ' + reqs.length);
+}
+{
+  const { k, sent, reqs } = keeperChaine({ bodyCash: 5_000_000n, payees: [], toolPayable: null });
+  const r1 = await k.tour();
+  t('v1.6 purse (payable_ reverts) with nothing listed: no tool asked, the buy goes ahead', reqs.length === 0 && r1.fait === true && !sent.some((x) => x.includes(XP_SEL.approvePayment.slice(2))));
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

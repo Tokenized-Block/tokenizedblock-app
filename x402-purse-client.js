@@ -40,7 +40,7 @@ export const X402 = Object.freeze({
 export const ERC1271_MAGIC = '0x1626ba7e';
 
 const SIGS = Object.freeze({
-  approvePayment: 'approvePayment(address,uint256,uint256,bytes32)', payee: 'payee(address)', perDay: 'perDay()', day: 'day()',
+  approvePayment: 'approvePayment(address,uint256,uint256,bytes32)', payee: 'payee(address)', payable_: 'payable_(address,uint256)', perDay: 'perDay()', day: 'day()',
   spentToday: 'spentToday()', isValidSignature: 'isValidSignature(bytes32,bytes)', DOMAIN_SEPARATOR: 'DOMAIN_SEPARATOR()',
   balanceOf: 'balanceOf(address)', BODY: 'BODY()', USDC: 'USDC()',
 });
@@ -56,6 +56,8 @@ const word = (hex, i = 0) => { const m = low(hex).replace(/^0x/, '').slice(64 * 
 export const xpData = Object.freeze({
   approvePayment: (to, value, validBefore, nonce) => XP_SEL.approvePayment + a(to) + u(value) + u(validBefore) + low(nonce).replace(/^0x/, '').padStart(64, '0'),
   payee: (who) => XP_SEL.payee + a(who),
+  /* contracts v1.7: listed by the owners OR a live tool of the tools list (value 0 = any amount; the ceiling is checked at approve) */
+  payable_: (who) => XP_SEL.payable_ + a(who) + u(0),
   balanceOf: (who) => XP_SEL.balanceOf + a(who),
   isValidSignature: (digest) => XP_SEL.isValidSignature + low(digest).replace(/^0x/, '') + u(64) + u(0),
 });
@@ -146,7 +148,9 @@ export function serviceLeft({ perDay, day, spentToday }, nowS) {
 export async function readPurse({ call, purse, payTo }) {
   const [py, pd, dy, st, bal, dom] = await Promise.all([call(purse, xpData.payee(payTo)), call(purse, XP_SEL.perDay), call(purse, XP_SEL.day),
     call(purse, XP_SEL.spentToday), call(X402.usdc, xpData.balanceOf(purse)), call(X402.usdc, XP_SEL.DOMAIN_SEPARATOR)]);
-  return { payeeListed: word(py) === 1n, perDay: word(pd) ?? 0n, day: word(dy) ?? 0n, spentToday: word(st) ?? 0n, balance: word(bal) ?? 0n,
+  /* contracts v1.7: a tool of the list is payable without being in payee[] (SporePurse.payable_); a v1.6 purse has no payable_: it reverts, payee alone counts */
+  let tool = false; if (word(py) !== 1n) { try { tool = word(await call(purse, xpData.payable_(payTo))) === 1n; } catch (_) { tool = false; } }
+  return { payeeListed: word(py) === 1n || tool, perDay: word(pd) ?? 0n, day: word(dy) ?? 0n, spentToday: word(st) ?? 0n, balance: word(bal) ?? 0n,
     domainSeparator: '0x' + low(dom).replace(/^0x/, '').slice(0, 64) };
 }
 

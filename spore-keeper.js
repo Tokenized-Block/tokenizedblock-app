@@ -329,6 +329,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     const k = low(purse) + '|' + t.id, c = listes.get(k);
     if (c && ts - c.at < 600) return c.ok;
     let ok = false; try { ok = BigInt(String(await call(low(purse), xpData.payee(t.payTo))) || '0x0') === 1n; } catch (_) { ok = false; }
+    /* contracts v1.7: a live tool of the tools list is payable without being in payee[] (a v1.6 purse has no payable_: it reverts) */
+    if (!ok) { try { ok = BigInt(String(await call(low(purse), xpData.payable_(t.payTo))) || '0x0') === 1n; } catch (_) { ok = false; } }
     listes.set(k, { at: ts, ok }); return ok;
   }
   /** may this Spore act on this stock now? 'fetch' = it asks a tool first (the action waits one read), 'wait' = a tool is against it
