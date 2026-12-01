@@ -290,6 +290,26 @@ async function card(sp, kids, by) {
   /* 2026-11-30 (Phil: "the 3 choices don't work, we have to choose"): no menus. Start it sets the one recommended setting; once it plays,
    *   one line says how, and two buttons: add 5 USDC to its pot, pause. The caps' risk sentences stay, folded. */
   if (V14) c.append(playBox(sp));
+  /* 01/12 (x402, first measurable service): on a v1.6 Spore of this wallet, one button lets its purse buy news (0.003 USDC a query,
+   *   within its 0.10 a day). It hides once the purse lists the service (read on chain). */
+  if (owner && window.ethereum && data && data.v16Factory && low(sp.factory || '') === low(data.v16Factory) && sp.revealed && !off
+    && (sp.owners || []).map(low).includes(owner)) {
+    const S = SETUP.NEWS_SERVICE;
+    let listed = false;
+    try { const pu = '0x' + String(await pubCall(sp.address, SETUP.SEL_PURSE)).slice(-40);
+      if (!/^0x0{40}$/.test(pu)) listed = BigInt(String(await pubCall(pu, SETUP.SEL_PAYEE + S.payTo.slice(2).padStart(64, '0'))) || '0x0') === 1n; } catch (_) { /* shown */ }
+    const box = el('div', null, 'row');
+    if (listed) c.append(el('p', 'It may buy news (' + S.price + '), within 0.10 USDC a day.', 'note'));
+    else {
+      const b = el('button', 'Let it buy news'); b.type = 'button';
+      box.append(b); c.append(el('p', 'Its first paid service: news on its stocks, ' + S.price + ', paid from its own purse, at most 0.10 USDC a day. Up to 2 signatures.', 'note'), box);
+      b.onclick = () => act(b, sp, 'news', async (tell) => {
+        if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+        await SETUP.allowService({ eth, owner, sp, say: tell });
+        return 'Done: it may buy news now, ' + S.price + ', within 0.10 USDC a day.';
+      });
+    }
+  }
   /* price questions are no longer offered; a Spore that already has a budget keeps its control, so its owner can turn it off */
   if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));
   const row = el('div', null, 'row');

@@ -243,6 +243,40 @@ export async function sendOne({ eth, owner, call, sleep = (ms) => new Promise((o
   return r;
 }
 
+/* 01/12 (x402, first measurable service): the owner lets a v1.6 Spore's purse pay ONE service. The purse is made by the body's first
+ *   fundPurse (owner or keeper); then the owner lists the service's payTo (setPayee). Two signatures at most, one at a time (the purse
+ *   address is only known once made). The service and its payTo come from the x402 Bazaar listing probed on 01/12 (unpaid 402, saved in
+ *   scratch/x402-news-402.json): 0.003 USDC per call on Base, "calls with no articles are not charged". */
+export const NEWS_SERVICE = Object.freeze({ name: 'News search', price: '0.003 USDC a query', url: 'https://api.agentsearchhq.com/x402/v1/news',
+  payTo: '0xc49b157887e51c21cb655f39cf65d6a4c2a4c337' });
+export const SEL_PURSE = '0x' + selecteur('purse()').replace(/^0x/, '').slice(0, 8);
+export const SEL_FUND_PURSE = '0x' + selecteur('fundPurse(uint256)').replace(/^0x/, '').slice(0, 8);
+export const SEL_SET_PAYEE = '0x' + selecteur('setPayee(address,bool)').replace(/^0x/, '').slice(0, 8);
+export const SEL_PAYEE = '0x' + selecteur('payee(address)').replace(/^0x/, '').slice(0, 8);
+const w64 = (v) => BigInt(v).toString(16).padStart(64, '0'), a64 = (a) => String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+/** sends what is missing so the purse of `sp` may pay NEWS_SERVICE: fundPurse(0.10) if it has no purse yet, then setPayee(payTo, true).
+ *  Resolves { purse, steps } once payee(payTo) reads true on chain. Each send is one signature, receipt read. */
+export async function allowService({ eth, owner, sp, service = NEWS_SERVICE, read, say = () => {}, sleep }) {
+  const rd = read || ((to, data) => eth('eth_call', [{ to, data }, 'latest']));
+  const adr = async () => { const h = String(await rd(sp.address, SEL_PURSE)); return '0x' + h.slice(-40).toLowerCase(); };
+  const ZERO = '0x' + '0'.repeat(40), steps = [];
+  let purse = await adr();
+  if (purse === ZERO) {
+    say('Making its purse (it moves 0.10 USDC of its own cash into it): confirm in your wallet…');
+    await sendOne({ eth, owner, call: { to: sp.address, data: SEL_FUND_PURSE + w64(100000n), value: '0x0' }, sleep });
+    steps.push('purse made');
+    for (let i = 0; i < 10 && purse === ZERO; i++) { purse = await adr(); if (purse === ZERO && sleep) await sleep(1500); }
+    if (purse === ZERO) throw new Error('its purse is not readable yet: press again in a minute (nothing more was sent)');
+  }
+  if (BigInt(String(await rd(purse, SEL_PAYEE + a64(service.payTo))) || '0x0') !== 1n) {
+    say('Allow ' + service.name + ' (' + service.price + ', within its 0.10 USDC a day): confirm in your wallet…');
+    await sendOne({ eth, owner, call: { to: purse, data: SEL_SET_PAYEE + a64(service.payTo) + w64(1), value: '0x0' }, sleep });
+    steps.push('service allowed');
+  }
+  if (BigInt(String(await rd(purse, SEL_PAYEE + a64(service.payTo))) || '0x0') !== 1n) throw new Error('the purse does not list the service yet: check your wallet');
+  return { purse, steps };
+}
+
 /* EIP-5792: 5700 unsupported capability (atomicRequired), 5750 atomic upgrade refused, 5760 atomicity not supported */
 const unsupported = (e) => e && (e.code === 4200 || e.code === -32601 || e.code === -32602 || e.code === 5700 || e.code === 5750 || e.code === 5760 || /not supported|does not exist|unsupported|version/i.test(String(e.message)));
 

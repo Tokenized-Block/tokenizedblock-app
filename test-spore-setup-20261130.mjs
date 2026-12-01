@@ -182,5 +182,28 @@ const sleep = async () => {};
     [SEL_MIGRATE, SEL_OLD_FACTORY, SEL_OLD_COUNT, SEL_MIGRATED].every((x) => K.factory.code.toLowerCase().includes('63' + x.slice(2))));
 }
 
+/* 01/12: "Let it buy news": no purse -> fundPurse(0.10) then setPayee(payTo, true) on the purse it made; a purse listing it: nothing */
+{ const { allowService, NEWS_SERVICE: N, SEL_PURSE, SEL_FUND_PURSE, SEL_SET_PAYEE, SEL_PAYEE } = await import('./spore-setup.js');
+  const PU = '0x' + '9a'.repeat(20), w = (v) => BigInt(v).toString(16).padStart(64, '0');
+  const mk = ({ purse = false, listed = false } = {}) => { const st = { purse, listed }, sent = [];
+    const eth = async (m, p) => {
+      if (m === 'eth_call') { const { to, data } = p[0];
+        if (to === B && data === SEL_PURSE) return '0x' + w(st.purse ? PU : 0);
+        if (to === PU && data === SEL_PAYEE + N.payTo.slice(2).padStart(64, '0')) return '0x' + w(st.listed ? 1 : 0);
+        throw new Error('not scripted'); }
+      if (m === 'eth_sendTransaction') { sent.push(p[0]); if (p[0].data.startsWith(SEL_FUND_PURSE)) st.purse = true; if (p[0].data.startsWith(SEL_SET_PAYEE)) st.listed = true; return '0x' + 'ab'.repeat(32); }
+      if (m === 'eth_getTransactionReceipt') return { status: '0x1' };
+      throw new Error('unexpected ' + m); };
+    return { eth, sent }; };
+  { const c = mk(); const r = await allowService({ eth: c.eth, owner: O, sp: { address: B }, sleep });
+    t('news: no purse yet: fundPurse(0.10) on the BODY, then setPayee(the service payTo, true) on the purse it made: 2 sends, in order',
+      c.sent.length === 2 && c.sent[0].to === B && c.sent[0].data === SEL_FUND_PURSE + w(100000) && c.sent[1].to === PU && c.sent[1].data === SEL_SET_PAYEE + N.payTo.slice(2).padStart(64, '0') + w(1) && r.purse === PU); }
+  { const c = mk({ purse: true }); await allowService({ eth: c.eth, owner: O, sp: { address: B }, sleep });
+    t('news: a purse already: only setPayee', c.sent.length === 1 && c.sent[0].to === PU); }
+  { const c = mk({ purse: true, listed: true }); const r = await allowService({ eth: c.eth, owner: O, sp: { address: B }, sleep });
+    t('news: already listed: nothing sent', c.sent.length === 0 && r.steps.length === 0); }
+  t('news: the payTo is the one the live 402 advertised (scratch fixture), not typed by hand',
+    (await (async () => { const { readFileSync } = await import('node:fs'); return () => { try { const j = JSON.parse(readFileSync(new URL('./scratch/x402-news-402.json', import.meta.url), 'utf8')); return JSON.stringify(j).toLowerCase().includes(N.payTo); } catch { return false; } }; })())()); }
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
