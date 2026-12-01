@@ -229,6 +229,7 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+import { creerJournalBorne } from './x402-purse-client.js';
 /* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
 import { R7_CL2_KIT } from './r7-cl2-kit.js';
 import { voice as voixSpore, TEMPERAMENTS as TEMPERAMENTS_SPORE } from './spore.js';
@@ -6714,8 +6715,25 @@ if (keeperSpore) console.log(keeperSpore.demarrer() ? '[spore-keeper] on, keeper
  *   Spores keep living until their owner moves them (Upgrade); new hatches go to v1.6. Same key, same lock (one tx at a time, nonce read
  *   inside the lock). SPORE_FACTORY_V16 absent = v1.5 only, as before. */
 const SPORE_V16_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V16);
+/* 2026-12-01: x402 news for the v1.6 Spores, MEASUREMENT ONLY (x402-purse-client.js). OFF unless SPORE_X402_NEWS=1, and only on the v1.6
+ *   keeper (the purse exists only there). A Spore pays from its purse, only a payee its owners listed, within its daily budget; the news
+ *   bought is logged here (bounded, on the volume) and read by no decision. */
+const FICHIER_X402_NEWS = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'spore-x402-news.json') : null;
+let sauverNewsMinuteur = null, newsAEcrire = null;
+const journalNewsX402 = process.env.SPORE_X402_NEWS === '1' ? creerJournalBorne({ max: 500,
+  lire: () => (FICHIER_X402_NEWS && existsSync(FICHIER_X402_NEWS) ? JSON.parse(readFileSync(FICHIER_X402_NEWS, 'utf8')) : null),
+  ecrire: (rows) => {
+    if (!FICHIER_X402_NEWS) return;
+    newsAEcrire = rows;
+    if (sauverNewsMinuteur) return;
+    sauverNewsMinuteur = setTimeout(() => { sauverNewsMinuteur = null;
+      try { writeFileSync(FICHIER_X402_NEWS + '.tmp', JSON.stringify(newsAEcrire)); renameSync(FICHIER_X402_NEWS + '.tmp', FICHIER_X402_NEWS); } catch (e) { console.warn('[spore-keeper] x402 news log not saved: ' + e.message); } }, 10000);
+  } }) : null;
+const NOMS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && x.nom).map((x) => [x.adr.toLowerCase(), String(x.nom)]));
 const keeperSpore16 = SPORE_V16_ADR && SPORE_V16_ADR !== SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore(optionsKeeperSpore(SPORE_V16_ADR, Number(process.env.SPORE_FACTORY_V16_BLOCK || 0))) : null;
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V16_ADR, Number(process.env.SPORE_FACTORY_V16_BLOCK || 0)),
+    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null }) : null;
 if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] on' : '[spore-keeper v1.6] off: ' + keeperSpore16.etat().pourquoi);
 
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.

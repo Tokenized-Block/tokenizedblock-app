@@ -559,3 +559,9 @@ export function decideSoloOpen(body, { nowS, trends, skip = null } = {}) {
   }
   return { kind: 'soloFund', pair: Number(t.pair), amount: perBet, why: (follows ? 'it follows the trend: ' : 'it buys the dip: ') + 'pair #' + t.pair + ' moved ' + (t.move > 0 ? '+' : '') + t.move + ' bp (30 min vs 6 h)' };
 }
+
+/* ------------------------------------------------------------------ v1.6: x402 news, MEASUREMENT ONLY (2026-12-01) */
+/* The keeper may buy one news query per Spore per hour (SPORE_X402_NEWS=1) and LOGS what it would have known. No decision reads it:
+ *   there is no scoring yet, and none is faked. It returns null until a rule is written, tested against the logged headlines and the
+ *   outcomes that followed (misses published next to hits). */
+export function newsSignal(headlines) { void headlines; return null; }

@@ -1,0 +1,306 @@
+/* test-spore-x402-20261201.mjs -- x402-purse-client.js (a Spore v1.6 pays an x402 resource from its purse, ERC-1271, no key) and its wiring
+ *   in spore-keeper.js (SPORE_X402_NEWS, measurement only). Scripted fetch (402 then 200) built from the REAL 402 the live endpoint answered
+ *   on 2026-12-01 (scratch/x402-news-402.json, one unpaid request, nothing paid) and a scripted chain. A throw-away key generated here.
+ *   PROVES: the 402 is read (header and body), only Base / USDC / exact / eip3009 is paid, an unlisted payTo / an empty budget / a short
+ *   purse / a foreign EIP-712 domain are refused BEFORE any approval, the PAYMENT-SIGNATURE header is the spec's PaymentPayload, the digest
+ *   is the one SporePurse records (vector cross-checked with foundry `cast`), the keeper's guard refuses approvePayment anywhere else.
+ *   NE PROUVE PAS: that a real facilitator accepts a contract payer with signature '0x' (needs one real paid call), the contract itself
+ *   (forge-spore fork tests do), a real node. */
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { adresseDe } from './signeur-secp256k1.js';
+import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
+import { SP_SEL, SP_TOPIC, newsSignal } from './spore.js';
+import { BORNES_DEFAUT } from './prediction-keeper.js';
+import { X402, XP_SEL, xpData, ERC1271_MAGIC, parsePaymentRequired, chooseBaseUsdcExact, planApproval, buildPaymentPayload, paymentHeaders,
+  decodeB64Json, encodeB64Json, twaDigest, domainSeparator, serviceLeft, checksum, creerClientX402, headlinesOf, creerJournalBorne } from './x402-purse-client.js';
+
+let ok = 0, ko = 0;
+const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
+const FIX = JSON.parse(readFileSync(new URL('./scratch/x402-news-402.json', import.meta.url), 'utf8'));
+const PR = JSON.parse(FIX.body);
+const PAYTO = PR.accepts[0].payTo;   /* read from the recorded 402, never typed */
+const USDC_DOMAIN = '0x02fa7265e7c5d81118673727957699e4d68f74cd74b7db77da710fe8a2c7834f';   /* Base USDC DOMAIN_SEPARATOR(), eth_call 2026-12-01 */
+const word = (x) => BigInt(x).toString(16).padStart(64, '0');
+const PURSE = '0x' + 'ab'.repeat(20);
+const TS = 20_000 * 86400 + 3600, DAY = BigInt(Math.floor(TS / 86400));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+/* (A) the recorded 402 */
+{
+  const h = parsePaymentRequired({ status: 402, headers: FIX.headers, bodyText: FIX.body });
+  const b = parsePaymentRequired({ status: 402, headers: {}, bodyText: FIX.body });
+  t('the live 402: PAYMENT-REQUIRED header read (canonical), x402Version 2', h.ok && h.source === 'header' && h.pr.x402Version === 2, JSON.stringify(h).slice(0, 200));
+  t('the live 402: the JSON body says the same (fallback when the header is missing)', b.ok && b.source === 'body' && JSON.stringify(b.pr) === JSON.stringify(h.pr));
+  t('a 200 or a v1 402 is not a PaymentRequired', !parsePaymentRequired({ status: 200, headers: {}, bodyText: '{}' }).ok
+    && !parsePaymentRequired({ status: 402, headers: {}, bodyText: JSON.stringify({ ...PR, x402Version: 1 }) }).ok);
+  const c = chooseBaseUsdcExact(h.pr);
+  t('the payable option: exact, eip155:8453, Base USDC, 3000, payTo as the 402 says', c.ok && c.option.amount === '3000' && c.option.payTo === PAYTO && c.option.network === 'eip155:8453', JSON.stringify(c));
+  const bad = (patch) => { const p = clone(PR); Object.assign(p.accepts[0], patch); return chooseBaseUsdcExact(p); };
+  t('refused: another network (Base Sepolia, Ethereum)', !bad({ network: 'eip155:84532' }).ok && !bad({ network: 'eip155:1' }).ok);
+  t('refused: an asset that is not Base USDC', !bad({ asset: '0x' + '12'.repeat(20) }).ok);
+  t('refused: a scheme other than exact (upto)', !bad({ scheme: 'upto' }).ok);
+  t('refused: Permit2 / ERC-7710 transfer methods, an upfront / escrow flow', !bad({ extra: { name: 'USD Coin', version: '2', assetTransferMethod: 'permit2' } }).ok
+    && !bad({ extra: { name: 'USD Coin', version: '2', paymentFlow: 'upfront' } }).ok);
+  t('refused: amount above the client ceiling (0.01), malformed, or no EIP-712 domain', !bad({ amount: '10001' }).ok && !bad({ amount: '1e3' }).ok && !bad({ extra: {} }).ok);
+  t('the refusal says why', /network eip155:1/.test(bad({ network: 'eip155:1' }).why));
+}
+
+/* (B) the digest, byte for byte what SporePurse.approvePayment records */
+{
+  t('USDC domain from the 402 (USD Coin, v2, 8453) = DOMAIN_SEPARATOR() read on Base', domainSeparator('USD Coin', '2', 8453n, X402.usdc) === USDC_DOMAIN);
+  /* vector computed independently with foundry: cast keccak(0x1901 || domain || keccak(cast abi-encode(TWA_TYPEHASH, from, to, 3000, 0, 1800000000, 0xab..ab))) */
+  const d = twaDigest({ domain: USDC_DOMAIN, from: '0x' + '11'.repeat(20), to: PAYTO, value: 3000n, validBefore: 1800000000, nonce: '0x' + 'ab'.repeat(32) });
+  t('twaDigest = the cast vector 0x8f4046aa...54b7', d === '0x8f4046aa69b162bc424552ed675036c3900976f0a7b510035f52edc026b054b7', d);
+  t('selectors = the compiled SporePurse artifact (approvePayment e316d4e7, payee e80540ae, spentToday f059cf2b, isValidSignature 1626ba7e)',
+    XP_SEL.approvePayment === '0xe316d4e7' && XP_SEL.payee === '0xe80540ae' && XP_SEL.spentToday === '0xf059cf2b' && XP_SEL.isValidSignature === ERC1271_MAGIC);
+  t('EIP-55: the USDC address checksums as the 402 writes it', checksum(X402.usdc) === PR.accepts[0].asset && checksum(PAYTO.toLowerCase()) === PAYTO);
+}
+
+/* (C) the plan: every refusal BEFORE any approval */
+{
+  const option = PR.accepts[0];
+  const reads = { payeeListed: true, perDay: 100_000n, day: DAY, spentToday: 0n, balance: 50_000n, domainSeparator: USDC_DOMAIN };
+  const nonce = '0x' + 'cd'.repeat(32);
+  const p = planApproval({ option, purse: PURSE, reads, nowS: TS, nonce });
+  t('plan: listed payee, budget and balance enough: approve 3000 to payTo, validBefore = now + 300 (402 maxTimeoutSeconds, under 600)', p.ok && p.to === PAYTO.toLowerCase() && p.value === 3000n && p.validBefore === TS + 300, JSON.stringify(p, (k, v) => typeof v === 'bigint' ? String(v) : v));
+  t('plan: the digest it will check is twaDigest(purse, payTo, 3000, 0, validBefore, nonce)', p.digest === twaDigest({ domain: USDC_DOMAIN, from: PURSE, to: PAYTO, value: 3000n, validBefore: TS + 300, nonce }));
+  t('refused: payTo not listed on the purse', !planApproval({ option, purse: PURSE, reads: { ...reads, payeeListed: false }, nowS: TS, nonce }).ok);
+  t('refused: over budget (spent 0.098 of 0.10 today)', !planApproval({ option, purse: PURSE, reads: { ...reads, spentToday: 98_000n }, nowS: TS, nonce }).ok);
+  t('a new UTC day restarts the budget (spentToday of yesterday ignored)', planApproval({ option, purse: PURSE, reads: { ...reads, day: DAY - 1n, spentToday: 100_000n }, nowS: TS, nonce }).ok
+    && serviceLeft({ perDay: 100_000n, day: DAY - 1n, spentToday: 100_000n }, TS) === 100_000n);
+  t('refused: budget 0 (the owners turned it off)', !planApproval({ option, purse: PURSE, reads: { ...reads, perDay: 0n }, nowS: TS, nonce }).ok);
+  t('refused: the purse holds less than the price', !planApproval({ option, purse: PURSE, reads: { ...reads, balance: 2_999n }, nowS: TS, nonce }).ok);
+  t('refused: a 402 domain that is not USDC\'s on chain (name "USDC")', !planApproval({ option: { ...option, extra: { name: 'USDC', version: '2' } }, purse: PURSE, reads, nowS: TS, nonce }).ok);
+  t('a long maxTimeoutSeconds is cut to 570 s (SporePurse MAX_VALIDITY 600, 30 s margin)', planApproval({ option: { ...option, maxTimeoutSeconds: 3600 }, purse: PURSE, reads, nowS: TS, nonce }).validBefore === TS + 570);
+
+  /* (D) the header, exactly per spec §5.2 + scheme_exact_evm §1 */
+  const pl = buildPaymentPayload({ pr: PR, option, purse: PURSE, plan: p });
+  const back = decodeB64Json(paymentHeaders(pl)['PAYMENT-SIGNATURE']);
+  t('PAYMENT-SIGNATURE = base64(JSON PaymentPayload), keys x402Version, resource, accepted, payload, extensions', JSON.stringify(Object.keys(back)) === JSON.stringify(['x402Version', 'resource', 'accepted', 'payload', 'extensions']));
+  t('accepted = the chosen requirement exactly as received; resource and extensions echoed unchanged', JSON.stringify(back.accepted) === JSON.stringify(option)
+    && JSON.stringify(back.resource) === JSON.stringify(PR.resource) && JSON.stringify(back.extensions) === JSON.stringify(PR.extensions));
+  const au = back.payload.authorization;
+  t('payload: signature "0x" (ERC-1271 path), authorization keys from,to,value,validAfter,validBefore,nonce as strings',
+    back.payload.signature === '0x' && JSON.stringify(Object.keys(au)) === JSON.stringify(['from', 'to', 'value', 'validAfter', 'validBefore', 'nonce']) && Object.values(au).every((v) => typeof v === 'string'));
+  t('authorization.from = the PURSE (checksummed), to = payTo, value 3000, validAfter 0, validBefore and nonce as approved',
+    au.from === checksum(PURSE) && au.to === PAYTO && au.value === '3000' && au.validAfter === '0' && au.validBefore === String(TS + 300) && au.nonce === nonce);
+  t('header round trip is plain base64 of UTF-8 JSON', encodeB64Json(back) === paymentHeaders(pl)['PAYMENT-SIGNATURE']);
+}
+
+/* (E) the client end to end: scripted fetch (the real 402, then 200) and scripted chain */
+function scripted(o = {}) {
+  const c = { listed: true, perDay: 100_000n, spent: 0n, balance: 50_000n, paidStatus: 200, settle: true, articles: 2, ...o };
+  const reqs = [], approved = new Set(), calls = [];
+  const fetch = async (url, init) => {
+    reqs.push({ url, init });
+    const paid = init && init.headers && init.headers['PAYMENT-SIGNATURE'];
+    if (!paid) return { status: 402, headers: { 'payment-required': FIX.headers['payment-required'], 'content-type': 'application/json' }, text: async () => FIX.body };
+    const pl = decodeB64Json(paid);
+    const results = Array.from({ length: c.articles }, (_, i) => ({ title: 'Headline ' + i, url: 'https://news.example/' + i, domain: 'news.example', published_date: '1 hour ago' }));
+    const h = { 'content-type': 'application/json' };
+    if (c.settle && c.articles > 0) h['payment-response'] = encodeB64Json({ success: true, transaction: '0x' + 'ee'.repeat(32), network: 'eip155:8453', payer: pl.payload.authorization.from });
+    return { status: c.paidStatus, headers: h, text: async () => JSON.stringify({ query: JSON.parse(init.body).query, result_count: results.length, results }) };
+  };
+  const call = async (to, data) => {
+    const d = data.toLowerCase(), tl = to.toLowerCase(); calls.push(d.slice(0, 10));
+    if (tl === X402.usdc && d === XP_SEL.DOMAIN_SEPARATOR) return '0x' + USDC_DOMAIN.slice(2);
+    if (tl === X402.usdc && d.startsWith(XP_SEL.balanceOf)) return '0x' + word(d.endsWith(PURSE.slice(2)) ? c.balance : 0n);
+    if (tl === PURSE && d.startsWith(XP_SEL.payee)) return '0x' + word(c.listed && d.endsWith(PAYTO.slice(2).toLowerCase()) ? 1 : 0);
+    if (tl === PURSE && d === XP_SEL.perDay) return '0x' + word(c.perDay);
+    if (tl === PURSE && d === XP_SEL.day) return '0x' + word(DAY);
+    if (tl === PURSE && d === XP_SEL.spentToday) return '0x' + word(c.spent);
+    if (tl === PURSE && d.startsWith(XP_SEL.isValidSignature)) return '0x' + (approved.has('0x' + d.slice(10, 74)) ? '1626ba7e' : 'ffffffff').padEnd(64, '0');
+    throw new Error('unexpected call ' + tl + ' ' + d.slice(0, 10));
+  };
+  /* the "chain" records the digest of what was approved, computed from the approval's own arguments (as SporePurse does) */
+  const approvals = [];
+  const approve = async (x) => { approvals.push(x); if (c.approveFails) return { ok: false, why: 'reverted' };
+    if (!c.forgetApproval) approved.add(twaDigest({ domain: USDC_DOMAIN, from: x.purse, to: x.to, value: x.value, validBefore: x.validBefore, nonce: x.nonce })); return { ok: true, hash: '0x' + 'aa'.repeat(32) }; };
+  const client = creerClientX402({ fetch, call, randomBytes: (n) => Buffer.alloc(n, 0x5c) });
+  return { c, reqs, approvals, calls, client, approve };
+}
+const REQ = { url: FIX.request.url, method: 'POST', body: { query: 'Apple stock', freshness: 'day', max_results: 5 } };
+{
+  const s = scripted();
+  const r = await s.client.payAndFetch(REQ, { purse: PURSE, nowS: TS, approve: s.approve });
+  t('pay: one approval (3000 to payTo, nonce 32 bytes), then the paid retry; JSON + settlement tx returned', r.ok && r.paid && s.approvals.length === 1 && s.approvals[0].value === 3000n
+    && s.approvals[0].to === PAYTO.toLowerCase() && /^0x[0-9a-f]{64}$/.test(s.approvals[0].nonce) && s.reqs.length === 2 && r.tx === '0x' + 'ee'.repeat(32) && r.cost === 3000n
+    && headlinesOf(r.json).length === 2, JSON.stringify(r, (k, v) => typeof v === 'bigint' ? String(v) : v).slice(0, 300));
+  t('the approval calldata is approvePayment(payTo, 3000, validBefore, nonce)', s.approvals[0].data === xpData.approvePayment(PAYTO, 3000n, TS + 300, s.approvals[0].nonce));
+  const pl = decodeB64Json(s.reqs[1].init.headers['PAYMENT-SIGNATURE']);
+  t('the paid request carries the PaymentPayload for exactly what was approved (same nonce, validBefore, value, from = purse)',
+    pl.payload.authorization.nonce === s.approvals[0].nonce && pl.payload.authorization.validBefore === String(s.approvals[0].validBefore) && pl.payload.authorization.from === checksum(PURSE)
+    && s.reqs[1].init.body === s.reqs[0].init.body);
+  t('the first request carried no payment header', !(s.reqs[0].init.headers['PAYMENT-SIGNATURE']));
+}
+{
+  const s = scripted({ listed: false });
+  const r = await s.client.payAndFetch(REQ, { purse: PURSE, nowS: TS, approve: s.approve });
+  t('unlisted payTo: refused, NO approval, NO paid request', !r.ok && s.approvals.length === 0 && s.reqs.length === 1 && /not a payee/.test(r.why), r.why);
+}
+{
+  const s = scripted({ spent: 99_000n });
+  const r = await s.client.payAndFetch(REQ, { purse: PURSE, nowS: TS, approve: s.approve });
+  t('over budget: refused, NO approval, NO paid request', !r.ok && s.approvals.length === 0 && s.reqs.length === 1 && /budget/.test(r.why), r.why);
+}
+{
+  const s = scripted({ forgetApproval: true });
+  const r = await s.client.payAndFetch(REQ, { purse: PURSE, nowS: TS, approve: s.approve });
+  t('the purse does not vouch for the digest after approval: NO paid request (header never sent)', !r.ok && s.reqs.length === 1 && /vouch/.test(r.why), r.why);
+}
+{
+  const s = scripted();
+  const r = await s.client.payAndFetch(REQ, { purse: PURSE, nowS: TS, approve: s.approve, nowAfter: async () => TS + 296 });
+  t('approval expiring (now + 6 >= validBefore) before the paid request: no paid request', !r.ok && s.reqs.length === 1 && /expired/.test(r.why), r.why);
+}
+{
+  const s = scripted({ articles: 0 });
+  const r = await s.client.payAndFetch(REQ, { purse: PURSE, nowS: TS, approve: s.approve });
+  t('no articles, no PAYMENT-RESPONSE: ok, paid false, cost 0 (the approved budget is still spent on chain)', r.ok && !r.paid && r.cost === 0n && r.tx === null);
+}
+{
+  const s = scripted({ paidStatus: 402, settle: false });
+  const r = await s.client.payAndFetch(REQ, { purse: PURSE, nowS: TS, approve: s.approve });
+  t('the facilitator refuses (402 again): ok false, why says so, no tx', !r.ok && !r.paid && /answered 402/.test(r.why) && !r.tx, r.why);
+}
+{
+  const s = scripted();
+  const r = await s.client.quote({ ...REQ, url: 'https://api.agentsearchhq.com/x402/v1/other' });
+  t('a 402 naming another resource URL: refused', !r.ok && /another resource/.test(r.why), r.why);
+}
+t('newsSignal is a stub: null (no fake scoring)', newsSignal([{ title: 'Apple soars' }]) === null && newsSignal([]) === null);
+{
+  const saved = []; const j = creerJournalBorne({ lire: () => [{ a: 1 }, { a: 2 }], ecrire: (r) => saved.push(r.length), max: 3 });
+  j.ajouter({ a: 3 }); j.ajouter({ a: 4 });
+  t('the news log is bounded (max 3: oldest dropped) and written after each add', j.lignes().length === 3 && j.lignes()[0].a === 2 && saved.join() === '3,3');
+}
+
+/* (F) the keeper's send guard: approvePayment only on a known Spore's purse, only to a payee read listed, within the budget read */
+const F = '0x' + 'f'.repeat(40), A = '0x' + 'a'.repeat(40), S = '0x' + 'b'.repeat(40), X = '0x' + 'e'.repeat(40), PS = '0x' + 'cd'.repeat(20);
+{
+  const base = { chainId: 8453, value: 0n, gas: 300000n, maxFeePerGas: 1000000n };
+  const pt = PAYTO.toLowerCase(), N = '0x' + '77'.repeat(32), VB = TS + 300;
+  const mk = (o = {}) => ({ braked: new Set(), byBody: new Map([[A, { purse: PURSE, balance: 50_000n, fundCap: 0n, budgetLeft: 0n }], [S, { purse: PS, balance: 0n, fundCap: 0n, budgetLeft: 0n }]]),
+    x402: new Map([[A, { purse: PURSE, payees: new Set([pt]), serviceLeft: 100_000n, ...o }]]) });
+  const g = (tx, prevu, ps = mk()) => { try { verifierEnvoiSpore({ ...base, ...tx }, { spores: new Set([A, S]), factory: F, chainId: 8453, bornes: { ...BORNES_DEFAUT, gasMaxParTx: 8000000 }, prevu, purses: ps }); return null; } catch (e) { return e.message; } };
+  const pv = (o = {}) => ({ kind: 'approvePayment', body: A, to: pt, value: 3000n, validBefore: VB, nonce: N, ...o });
+  const tx = (to = PURSE, payee = pt, v = 3000n) => ({ to, data: xpData.approvePayment(payee, v, VB, N) });
+  t('guard: approvePayment on A\'s purse, to the payee read listed, within budget: allowed', g(tx(), pv()) === null, g(tx(), pv()));
+  t('guard: on ANOTHER Spore\'s purse, on the body itself, on an unknown contract: refused', g(tx(PS), pv()) !== null && g(tx(A), pv()) !== null && g(tx(X), pv()) !== null);
+  t('guard: to a payee NOT read as listed: refused', g(tx(PURSE, X), pv({ to: X })) !== null);
+  t('guard: value above the service budget left read on chain: refused', g(tx(PURSE, pt, 100_001n), pv({ value: 100_001n })) !== null
+    && g(tx(), pv(), mk({ serviceLeft: 2_999n })) !== null);
+  t('guard: no x402 facts read this round (or a v1.5 factory): refused', g(tx(), pv(), { byBody: mk().byBody, braked: new Set() }) !== null && g(tx(), pv(), null) !== null);
+  t('guard: facts read for another purse than the body\'s own: refused', g(tx(), pv(), mk({ purse: PS })) !== null);
+  t('guard: an unknown body: refused', g(tx(), pv({ body: X })) !== null);
+  t('guard: calldata not as planned (other value / nonce / payee): refused', g({ to: PURSE, data: xpData.approvePayment(pt, 3001n, VB, N) }, pv()) !== null
+    && g({ to: PURSE, data: xpData.approvePayment(pt, 3000n, VB, '0x' + '78'.repeat(32)) }, pv()) !== null);
+  t('guard: a USDC transfer from the purse dressed as an approval: refused', g({ to: PURSE, data: '0xa9059cbb' + word(BigInt(pt)) + word(3000n) }, pv()) !== null);
+  t('guard: value / gas caps still apply', g({ ...tx(), value: 1n }, pv()) !== null && g({ ...tx(), gas: 9000000n }, pv()) !== null);
+}
+
+/* (G) the keeper: SPORE_X402_NEWS on a v1.6 factory, one Spore holding AAPL, nothing else to do */
+const AAPL = '0xb200000000000000000000c2e324d24d7eecd1fb', V = '0x' + '5a'.repeat(20), M = '0x' + '4d'.repeat(20), P = '0x' + '11'.repeat(20);
+const cle = '0x' + randomBytes(32).toString('hex'), moi = adresseDe(cle).toLowerCase();
+function keeperChaine(o = {}) {
+  const c = { listed: true, spent: 0n, purseBal: 50_000n, news: true, ...o };
+  const sent = [], approved = new Set(), reqs = [], rows = [];
+  let blocs = 0;
+  const state = () => '0x' + [1, 1_000_000, 0, 10, 600, 100, 0, 0, BigInt(moi), 10_000_000, 0, 5n * 10n ** 18n, 1, 10_000_000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(word).join('');
+  const rpc = async (m, p) => {
+    if (m === 'eth_chainId') return '0x2105';
+    if (m === 'eth_getBlockByNumber') { blocs += 1; return { number: '0x64', timestamp: '0x' + (TS + blocs).toString(16), baseFeePerGas: '0x100000' }; }
+    if (m === 'eth_getLogs') return p[0].fromBlock === '0xa' && p[0].address === F ? [{ topics: [SP_TOPIC.Hatched, '0x' + word(P)], data: '0x' + word(A) + word(10_000_000), blockNumber: '0xa' }] : [];
+    if (m === 'eth_call') {
+      const { to, data, from } = p[0], d = data.toLowerCase(), tl = to.toLowerCase();
+      if (from) return '0x';
+      if (tl === F && d === SP_SEL.KEEPER) return '0x' + word(moi);
+      if (tl === F && d === SP_SEL.purseMaker) return '0x' + word(M);
+      if (tl === M && d === SP_SEL.FACTORY) return '0x' + word(F);
+      if (tl === M && d.startsWith(SP_SEL.purseOf)) return '0x' + word(PURSE);
+      if (tl === X402.usdc && d === XP_SEL.DOMAIN_SEPARATOR) return '0x' + USDC_DOMAIN.slice(2);
+      if (tl === X402.usdc) return '0x' + word(d.endsWith(PURSE.slice(2)) ? c.purseBal : 0n);
+      if (tl === PURSE) {
+        if (d.startsWith(XP_SEL.payee)) return '0x' + word(c.listed && d.endsWith(PAYTO.slice(2).toLowerCase()) ? 1 : 0);
+        if (d === XP_SEL.perDay) return '0x' + word(100_000n);
+        if (d === XP_SEL.day) return '0x' + word(DAY);
+        if (d === XP_SEL.spentToday) return '0x' + word(c.spent);
+        if (d.startsWith(XP_SEL.isValidSignature)) return '0x' + (approved.has('0x' + d.slice(10, 74)) ? '1626ba7e' : 'ffffffff').padEnd(64, '0');
+        if (d === SP_SEL.familyBudget) return '0x' + word(500_000n);
+        if (d === SP_SEL.fundCap) return '0x' + word(600_000n);
+        if (d === SP_SEL.familyDay) return '0x' + word(DAY);
+        return '0x' + word(0);
+      }
+      if (tl === V) { if (d === SP_SEL.state) return state(); if (d === SP_SEL.STOCK) return '0x' + word(AAPL); return '0x' + word(0); }
+      if (tl === A) {
+        if (d === SP_SEL.dna) return '0x' + word(7n ** 90n);
+        if (d === SP_SEL.picks) return '0x' + word(32) + word(1) + word(3);
+        if (d === SP_SEL.grownCount || d === SP_SEL.vaultCount) return '0x' + word(1);
+        if (d === SP_SEL.vaults + word(0)) return '0x' + word(V);
+        if (d === SP_SEL.weightsBps + word(0)) return '0x' + word(10000);
+        if (d === SP_SEL.keeper) return '0x' + word(moi);
+        if (d === SP_SEL.principal) return '0x' + word(10_000_000n);
+        if (d === SP_SEL.owners + word(0)) return '0x' + word(P);
+        if (d === SP_SEL.purse) return '0x' + word(PURSE);
+        if (d === SP_SEL.PREDICT || d === SP_SEL.soloDesk) return '0x' + word(0);
+        return '0x' + word(0);
+      }
+      return '0x' + word(0);
+    }
+    if (m === 'eth_estimateGas') return '0x30000';
+    if (m === 'eth_maxPriorityFeePerGas') return '0x1';
+    if (m === 'eth_getTransactionCount') return '0x0';
+    if (m === 'eth_sendRawTransaction') {
+      const raw = p[0].toLowerCase(); sent.push(raw);
+      const i = raw.indexOf(XP_SEL.approvePayment.slice(2));
+      if (i >= 0) { const w2 = (k) => BigInt('0x' + raw.slice(i + 8 + 64 * k, i + 8 + 64 * (k + 1)));
+        approved.add(twaDigest({ domain: USDC_DOMAIN, from: PURSE, to: '0x' + raw.slice(i + 8 + 24, i + 8 + 64), value: w2(1), validBefore: Number(w2(2)), nonce: '0x' + raw.slice(i + 8 + 192, i + 8 + 256) })); }
+      return '0x' + 'ab'.repeat(32);
+    }
+    if (m === 'eth_getTransactionReceipt') return { status: '0x1' };
+    throw new Error('unexpected ' + m);
+  };
+  const fetch = async (url, init) => {
+    reqs.push(init);
+    if (!init.headers['PAYMENT-SIGNATURE']) return { status: 402, headers: { 'payment-required': FIX.headers['payment-required'] }, text: async () => FIX.body };
+    return { status: 200, headers: { 'payment-response': encodeB64Json({ success: true, transaction: '0x' + 'ee'.repeat(32), network: 'eip155:8453' }) },
+      text: async () => JSON.stringify({ result_count: 2, results: [{ title: 'Apple one' }, { title: 'Apple two' }] }) };
+  };
+  const journal = creerJournalBorne({ ecrire: (r) => { rows.length = 0; rows.push(...r); }, max: 50 });
+  const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: X402.usdc, cle, keeperAttendu: moi, rpc,
+    x402News: c.news ? { fetch, nomAction: (s) => (s.toLowerCase() === AAPL ? 'Apple' : null), journal } : null });
+  return { k, sent, reqs, rows, c };
+}
+{
+  const { k, sent, reqs } = keeperChaine({ news: false });
+  await k.tour(); await k.tour();
+  t('keeper, flag OFF (no x402News): no HTTP request, nothing sent, etat().news null', reqs.length === 0 && sent.length === 0 && k.etat().news === null, JSON.stringify(k.etat().attente));
+}
+{
+  const { k, sent, reqs, rows } = keeperChaine();
+  const r1 = await k.tour();
+  t('keeper, flag ON, round 1: one unpaid request ("Apple stock"), then approvePayment sent ON the purse (nothing else to do this round)',
+    r1.fait === true && reqs.length === 1 && JSON.parse(reqs[0].body).query === 'Apple stock' && sent.length === 1 && sent[0].includes(XP_SEL.approvePayment.slice(2)) && sent[0].includes(PURSE.slice(2)), JSON.stringify(r1));
+  const r2 = await k.tour();
+  t('round 2: the approval is included, the purse vouches, the paid retry is made, nothing more is sent', reqs.length === 2 && !!reqs[1].headers['PAYMENT-SIGNATURE'] && sent.length === 1 && r2.fait === false, JSON.stringify(r2));
+  const row = rows[rows.length - 1] || {};
+  t('the log: {spore, stock, headlines 2, titles, cost 3000, tx, approveTx}, signal null', rows.length === 1 && row.spore === A && row.stock === AAPL && row.headlines === 2
+    && row.titles.join('|') === 'Apple one|Apple two' && row.cost === '3000' && row.tx === '0x' + 'ee'.repeat(32) && /^0x[0-9a-f]{64}$/.test(row.approveTx) && row.signal === null, JSON.stringify(row));
+  await k.tour();
+  t('once an hour per Spore: round 3 (seconds later) makes no new request', reqs.length === 2 && sent.length === 1);
+  t('etat().news counts it', k.etat().news && k.etat().news.essais === 1 && k.etat().news.payes === 1, JSON.stringify(k.etat().news));
+}
+{
+  const { k, sent, reqs, rows } = keeperChaine({ listed: false });
+  await k.tour();
+  t('keeper: payTo not listed on the purse: logged refusal, NO approval sent', reqs.length === 1 && sent.length === 0 && rows.length === 1 && rows[0].ok === false && /not a payee/.test(rows[0].why), JSON.stringify(rows));
+}
+{
+  const { k, sent, rows } = keeperChaine({ spent: 100_000n });
+  await k.tour();
+  t('keeper: the day\'s budget spent: logged refusal, NO approval sent', sent.length === 0 && rows.length === 1 && /budget/.test(rows[0].why), JSON.stringify(rows));
+}
+
+console.log('\n' + ok + ' ok, ' + ko + ' KO');
+if (ko) process.exit(1);

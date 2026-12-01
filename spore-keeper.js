@@ -12,6 +12,9 @@
  *   - (v1.6, only when the factory answers a non-zero purseMaker() naming this factory) revive() to a known Spore read braked() = true;
  *     fundPurse(amt) to a known Spore whose purse is the maker's purseOf(body), within that purse's fundCap; familyGive(to, amt) only ON
  *     that body's own purse, only to another known Spore, within the day's family budget left and what the purse holds.
+ *   - (v1.6, only with SPORE_X402_NEWS=1 and a linked purse maker) approvePayment(to, value, validBefore, nonce) only ON a known Spore's own
+ *     purse, only to a payee the purse answered payee(to) = true this round, value <= the service budget left read on chain this round.
+ *     MEASUREMENT ONLY: the news bought is logged, no trading decision reads it (newsSignal returns null).
  * Money: the contract keeps every USDC inside the Spore family (body <-> its own vaults, a child within the breeding allowance; v1.6: a
  *   gift from a Spore's purse to a Spore of the same sole person, SporePurse.familyGive refuses any other for the keeper). */
 const ZERO = /^0x0{40}$/;
@@ -20,7 +23,9 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, purseStep, purseDefaults, familyBudgetLeft } from './spore.js';
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, purseStep, purseDefaults, familyBudgetLeft, newsSignal } from './spore.js';
+import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
+import { randomBytes as aleaNode } from 'node:crypto';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -52,6 +57,16 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
     const amt = BigInt(prevu.amount || 0n);
     if (amt <= 0n || amt > BigInt(p.budgetLeft || 0n) || amt > BigInt(p.balance || 0n)) throw new Error('spore keeper: familyGive within the day\'s family budget and the purse balance only');
     if (d !== spData.familyGive(dest, amt)) throw new Error('spore keeper: familyGive must be exactly as planned');
+  } else if (prevu.kind === 'approvePayment') {
+    /* v1.6 x402: the facts are this round's chain reads (purses.x402: body -> { purse, payees, serviceLeft }), set just before the send */
+    const body = low(prevu.body), p = pb.get(body), x = purses && purses.x402 instanceof Map ? purses.x402.get(body) : null;
+    if (!spores.has(body) || !p || !x || !ADR.test(low(p.purse)) || ZERO.test(low(p.purse)) || low(x.purse) !== low(p.purse) || to !== low(p.purse)) throw new Error('spore keeper: approvePayment only on that known Spore\'s own purse');
+    const payee = low(prevu.to);
+    if (!ADR.test(payee) || ZERO.test(payee) || !(x.payees instanceof Set) || !x.payees.has(payee)) throw new Error('spore keeper: approvePayment only to a payee the purse lists (read this round)');
+    const v = BigInt(prevu.value || 0n);
+    if (v <= 0n || x.serviceLeft === null || x.serviceLeft === undefined || v > BigInt(x.serviceLeft)) throw new Error('spore keeper: approvePayment within the service budget left read on chain only');
+    if (!Number.isSafeInteger(Number(prevu.validBefore)) || Number(prevu.validBefore) <= 0 || !/^0x[0-9a-f]{64}$/.test(low(prevu.nonce))) throw new Error('spore keeper: approvePayment needs a window and a 32-byte nonce');
+    if (d !== xpData.approvePayment(payee, v, prevu.validBefore, prevu.nonce)) throw new Error('spore keeper: approvePayment must be exactly as planned');
   } else if (prevu.kind === 'revive') {
     /* forge-spore 0f3be75: only a Spore read braked() = true on a v1.6 factory (never on v1.5: the set stays empty there) */
     const bk = purses && purses.braked instanceof Set ? purses.braked : new Set();
@@ -91,7 +106,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
-  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000 } = {}) {
+  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
   const bornes = { ...BORNES_DEFAUT, gasMaxParTx: 8000000, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, corps: () => [] });
@@ -170,8 +185,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   async function suivre() {
     const v = st.enVol;
     const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
-    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
+    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) NEWS.enCours = null; st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
+    if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { if (String(recu.status) === '0x1') NEWS.enCours.inclus = true; else { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment reverted', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null }); } }
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind, i: v.i ?? null }; journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     /* a body that reverts after our simulation (its owner withdrew / revoked) waits a UTC day; it never stops the keeper for everyone */
     else { st.compteurs.reverts += 1; if (v.corps) st.quarantaine.set(v.corps, st.jour.jour); erreur('tx ' + v.hash + ' reverted (' + v.quoi + ')'); }
@@ -228,7 +244,38 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   /* v1.5: the desks read from the chain (a known body's soloDesk()): the only solo target the guard accepts (the desk trades its vaults) */
   const soloSets = { desks: new Set() };
   /* v1.6: body -> its purse as read from the chain (the guard's only source for fundPurse / familyGive); stays empty on a v1.5 factory */
-  const purseSets = { byBody: new Map(), braked: new Set() };
+  const purseSets = { byBody: new Map(), braked: new Set(), x402: new Map() };
+
+  /* v1.6 x402 news (2026-12-01, MEASUREMENT ONLY): off unless the server passes x402News (env SPORE_X402_NEWS=1). At most one news query per
+   *   Spore per hour, at most one quote a round, only in a round that sends nothing else (a trade is never delayed by it). Two phases:
+   *   this round, the unpaid request + chain reads + approvePayment; once it is INCLUDED, the purse must vouch for the digest, then the paid
+   *   retry. What came back is logged ({spore, stock, headlines, titles, cost, tx}); no decision reads it (newsSignal is null). */
+  const NEWS = x402News && typeof x402News.fetch === 'function' ? {
+    url: x402News.url || 'https://api.agentsearchhq.com/x402/v1/news', nom: typeof x402News.nomAction === 'function' ? x402News.nomAction : () => null,
+    journal: x402News.journal && typeof x402News.journal.ajouter === 'function' ? x402News.journal : { ajouter: () => 0, lignes: () => [] },
+    client: creerClientX402({ fetch: x402News.fetch, call: (to, data) => call(to, data), randomBytes: x402News.randomBytes || aleaNode, maxAmount: x402News.maxAmount }),
+    dernier: new Map(), rr: new Map(), enCours: null, compte: { essais: 0, payes: 0, refus: 0, gratuits: 0 } } : null;
+  const newsReq = (q) => ({ url: NEWS.url, method: 'POST', body: { query: q, freshness: 'day', max_results: 5 } });
+  function newsLog(row) { const r = { at: new Date(maintenant()).toISOString(), ...row }; try { NEWS.journal.ajouter(r); } catch (_) { /* logged in memory only */ } journal('[spore-keeper] x402 news ' + r.spore + ' ' + (r.symbol || r.stock) + ': ' + (r.ok ? r.headlines + ' headline(s), cost ' + r.cost : r.why)); }
+  /** the stocks a Spore decides on (its solo desk's vaults, then its body vaults) that have a company name */
+  function stocksOf(e) {
+    const out = [];
+    for (const v of [...((e.solo && e.solo.vaults) || []), ...(e.vaults || [])]) { const s = low(v && v.stock); if (ADR.test(s) && !out.includes(s) && NEWS.nom(s)) out.push(s); }
+    return out;
+  }
+  /** phase 2: the approval is included -> the purse vouches -> the paid retry -> the log */
+  async function newsFinir(ts) {
+    const n = NEWS.enCours;
+    if (!n || !n.inclus) return;
+    NEWS.enCours = null;
+    let fin;
+    try { fin = await NEWS.client.finish(newsReq(n.query), n.quote, n.plan, { purse: n.purse, nowS: ts }); } catch (e) { fin = { ok: false, paid: false, why: 'paid request failed: ' + msg(e).slice(0, 120) }; }
+    const hl = fin.ok ? headlinesOf(fin.json) : [];
+    void newsSignal(hl);   /* null: measurement only */
+    if (fin.paid) NEWS.compte.payes += 1;
+    newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: !!fin.ok, why: fin.ok ? null : fin.why, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title),
+      cost: String(fin.cost || 0n), approved: String(n.plan.value), payTo: n.plan.to, tx: fin.tx || null, approveTx: n.hash, signal: null });
+  }
 
   /** v1.6: a body's purse: null when unread or untrusted; the contract defaults before the first fundPurse; else the purse's own reads.
    *  The purse address is trusted only when the factory's maker answers the same one for that body (purseOf). */
@@ -392,6 +439,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (base === null || head === null || ts === null) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'head not read' }; }
       const jour = Math.floor(ts / 86400);
       if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
+      if (NEWS && NEWS.enCours && NEWS.enCours.inclus) await newsFinir(ts);
       try { await decouvrir(head); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('Hatched / Bred not read: ' + msg(e).slice(0, 80)); }
       if (!spores.size) { st.attente = rattrape ? 'no Spore hatched yet' : 'reading the Spores'; return { fait: false, pourquoi: st.attente }; }
       if (st.attente === 'no Spore hatched yet' || st.attente === 'reading the Spores') st.attente = null;   /* 2026-11-30: it stayed on the page after the first hatch */
@@ -577,6 +625,37 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           }
         }
       } catch (e) { st.compteurs.lecturesRatees += 1; }
+      /* 7. (v1.6, SPORE_X402_NEWS=1 only) one news query for one Spore, measurement only, in a round that sent nothing else */
+      if (NEWS && st.maker && !NEWS.enCours) {
+        for (const e of etats) {
+          if (!e.purse || !e.purse.address || e.braked) continue;
+          const b = low(e.address), last = NEWS.dernier.get(b);
+          if (last !== undefined && ts - last < 3600) continue;
+          const ss = stocksOf(e);
+          if (!ss.length) continue;
+          const k = (NEWS.rr.get(b) || 0) % ss.length; NEWS.rr.set(b, k + 1);
+          const stock = ss[k], symbol = NEWS.nom(stock), query = symbol + ' stock';
+          NEWS.dernier.set(b, ts); NEWS.compte.essais += 1;
+          const refus = (why) => { NEWS.compte.refus += 1; newsLog({ spore: b, stock, symbol, query, ok: false, why, headlines: 0, titles: [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null }); };
+          let q;
+          try { q = await NEWS.client.quote(newsReq(query)); } catch (x) { refus('unpaid request failed: ' + msg(x).slice(0, 120)); break; }
+          if (q.ok && q.free) { NEWS.compte.gratuits += 1; const hl = headlinesOf(q.json); newsLog({ spore: b, stock, symbol, query, ok: true, why: null, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title), cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null }); break; }
+          if (!q.ok) { refus(q.why); break; }
+          let plan;
+          try { plan = await NEWS.client.check(q, { purse: e.purse.address, nowS: ts }); } catch (x) { refus('purse not read: ' + msg(x).slice(0, 120)); break; }
+          if (!plan.ok) { refus(plan.why); break; }
+          purseSets.x402.set(b, { purse: low(e.purse.address), payees: new Set([plan.to]), serviceLeft: plan.budgetLeft });
+          let r;
+          try {
+            r = await envoyerUn({ to: low(e.purse.address), data: xpData.approvePayment(plan.to, plan.value, plan.validBefore, plan.nonce), quoi: 'x402 approve ' + b + ' ' + plan.value + ' -> ' + plan.to + ' (news: ' + symbol + ', measurement only)', base, corps: b,
+              prevu: { kind: 'approvePayment', body: b, to: plan.to, value: plan.value, validBefore: plan.validBefore, nonce: plan.nonce } });
+          } finally { purseSets.x402.delete(b); }
+          if (r && r.fait) { NEWS.enCours = { spore: b, stock, symbol, query, quote: q, plan, purse: low(e.purse.address), hash: r.hash, inclus: false }; return r; }
+          refus('approvePayment not sent: ' + ((r && r.pourquoi) || st.attente || 'simulation refused'));
+          if (r) return r;
+          break;
+        }
+      }
       st.attente = 'every Spore read this round is at rest';
       return { fait: false, pourquoi: st.attente };
     } catch (e) {
@@ -588,7 +667,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   return {
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
-      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), features: st.features ? { ...st.features, purse: !!st.maker } : null }),
+      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), features: st.features ? { ...st.features, purse: !!st.maker } : null,
+      news: NEWS ? { ...NEWS.compte, enCours: NEWS.enCours ? { spore: NEWS.enCours.spore, symbol: NEWS.enCours.symbol, inclus: NEWS.enCours.inclus } : null, derniers: NEWS.journal.lignes(5) } : null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)); } return null; },
