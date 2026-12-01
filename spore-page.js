@@ -258,7 +258,7 @@ function playBox(sp) {
   if (sOn) parts.push('solo up to ' + usd(BigInt(solo.perBet)) + ' USDC (' + usd(BigInt(solo.perDay)) + ' a day)' + (solo.busy ? ', a bet open now' : ''));
   box.append(el('p', 'Playing: ' + parts.join(', ') + '. Bet pot: ' + usd(sp.cash || 0) + ' USDC.', 'note'));
   const r = el('div', null, 'row');
-  const add = el('button', 'Add 5 USDC to its pot (you sign)'), stop = el('button', 'Pause its bets (you sign)');
+  const add = el('button', 'Add 5 USDC to its pot'), stop = el('button', 'Pause its bets');
   add.dataset.act = 'add'; /* the "Next" line presses it when the pot is short */
   const run = (b, mk, said) => () => act(b, sp, 'play', async (tell) => {
     if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
@@ -291,7 +291,7 @@ function betBox(sp, risksOnly = false) {
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
   BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (sp.betAdmitted ? b === per : i === 1) o.selected = true; sel.append(o); });
-  const go = el('button', 'Set (you sign)');
+  const go = el('button', 'Set');
   go.onclick = async () => {
     try {
       const s = BET_STEPS[Number(sel.value)]; if (!s) throw new Error('pick a value');
@@ -304,7 +304,7 @@ function betBox(sp, risksOnly = false) {
   if (sp.betAdmitted || soloOn(sp)) {
     const r2 = el('div', null, 'row');
     const amt = el('input'); amt.type = 'number'; amt.min = '1'; amt.step = '1'; amt.value = '5'; amt.setAttribute('aria-label', 'USDC to add to the bet pot');
-    const add = el('button', 'Add to the bet pot (you sign)');
+    const add = el('button', 'Add to the bet pot');
     add.onclick = async () => {
       try {
         const v = String(amt.value || '').trim(); if (!/^\d+(\.\d{1,6})?$/.test(v)) throw new Error('type an amount in USDC');
@@ -338,7 +338,7 @@ function soloBox(sp, risksOnly = false) {
   const sel = el('select'); sel.setAttribute('aria-label', 'Solo bets');
   const pb = s ? BigInt(s.perBet || 0) : 0n;
   SOLO_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (on ? b === pb : i === 1) o.selected = true; sel.append(o); });
-  const go = el('button', 'Set (you sign)');
+  const go = el('button', 'Set');
   go.onclick = async () => {
     try {
       const st = SOLO_STEPS[Number(sel.value)]; if (!st) throw new Error('pick a value');
@@ -367,7 +367,7 @@ function predictBox(sp) {
   const r = el('div', null, 'row');
   const sel = el('select'); sel.setAttribute('aria-label', 'Price questions per 7 days');
   for (const k of PREDICT_STEPS) { const o = el('option', k === 0 ? 'Off' : k + ' per 7 days · ' + usd(price * BigInt(k)) + ' USDC'); o.value = String(k); if (k === n) o.selected = true; sel.append(o); }
-  const go = el('button', 'Set (you sign)');
+  const go = el('button', 'Set');
   go.onclick = async () => {
     try {
       const k = Number(sel.value); if (!PREDICT_STEPS.includes(k)) throw new Error('pick a value');
