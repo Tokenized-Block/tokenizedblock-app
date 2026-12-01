@@ -82,6 +82,15 @@ t('no breeding left -> no partner', S.choosePartner({ ...me, breedLeft: 0 }, [p2
   t('relaxed: both parents at 85 % of what was put in can breed; at 70 % (under the 75 % floor) they cannot',
     !!S.choosePartner({ ...me, ...at(85) }, [{ ...p2, ...at(85) }]) && S.choosePartner({ ...me, ...at(70) }, [{ ...p2, ...at(85) }]) === null && S.BREED_FLOOR_BPS === 7500n && S.BREED_SLACK_BPS === 2500n); }
 
+/* 01/12 (Phil): the richer sibling tops up the poorer one to the 1 USDC each parent must give, then they breed */
+{ const P = '0x' + '11'.repeat(20), Q = '0x' + '22'.repeat(20);
+  const s2 = { ...rich(A, [0, 1, 2], 1), owners: [P], cash: 2_150_000n }, s1 = { ...rich('0x' + 'e'.repeat(40), [5, 6, 7], 1), owners: [P], cash: 980_000n };
+  const h = S.decideBreedHelp(s2, [s1]);
+  t('breed help: Spore 2 (2.15 cash) gives Spore 1 (0.98) the 0.02 it lacks, same person', h && h.kind === 'give' && h.to === s1.address && h.amount === 20_000n, h);
+  t('breed help: never to another person, never when the pair has under 2 USDC together, never when the giver would fall under 1',
+    S.decideBreedHelp(s2, [{ ...s1, owners: [Q] }]) === null && S.decideBreedHelp({ ...s2, cash: 1_000_000n }, [s1]) === null && S.decideBreedHelp({ ...s2, cash: 1_010_000n }, [s1]) === null
+    && S.decideBreedHelp(s2, [{ ...s1, cash: 1_000_000n }]) === null && S.decideBreedHelp(s2, [{ ...s1, breedLeft: 0 }]) === null); }
+
 /* (E) voice */
 t('each temperament speaks its own line', S.voice(0, 'sleep') !== S.voice(2, 'sleep') && S.voice(1, 'grow', 'NVDA').includes('NVDA'));
 

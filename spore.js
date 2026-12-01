@@ -467,6 +467,30 @@ export function holdValue(body) {
 /** the BLOCKS choose their partner (not a human): among healthy Spores with a breeding left and free cash, the one whose basket overlaps the
  *  least with this one (a different sector / temperament mixes the DNA). Deterministic: ties go to the lower address. */
 export const BREED_SLACK_BPS = 2500n, BREED_FLOOR_BPS = 7500n;
+/** 01/12 (Phil: "as long as the two parents have 1 USDC on average for the child, Spore 2 can help Spore 1 to have a child"): the factory
+ *  takes at least MIN_GIFT from EACH parent (Spore.sol breed), so the richer one first gives its sibling what it lacks (a family gift,
+ *  same sole person only), then they breed. Pure: { kind: 'give', to, amount, why } or null. */
+export function decideBreedHelp(me, others) {
+  const sole = (b) => (b && Array.isArray(b.owners) && b.owners.length === 1 ? low(b.owners[0]) : null);
+  const ok = (b) => b && !b.asleep && !b.braked && Number(b.breedLeft) > 0 && BigInt(b.breedMaxUsdc || 0n) >= MIN_GIFT && healthyForBreed(b);
+  if (!ok(me) || !sole(me)) return null;
+  const cMe = BigInt(me.cash || 0n);
+  for (const o of others || []) {
+    if (!o || low(o.address) === low(me.address) || sole(o) !== sole(me) || !ok(o)) continue;
+    const cO = BigInt(o.cash || 0n);
+    if (cO >= MIN_GIFT || cMe + cO < 2n * MIN_GIFT) continue;
+    const need = MIN_GIFT - cO;
+    if (cMe - need < MIN_GIFT) continue;
+    return { kind: 'give', to: o.address, amount: need, why: 'so that ' + o.address + ' can have a child with it (each parent gives 1 USDC)' };
+  }
+  return null;
+}
+function healthyForBreed(b) {
+  const v = bodyValue(b), p = BigInt(b.principal || 0n);
+  if (v === null || p === 0n) return false;
+  const t = BigInt(genome(b.dna, Number(v) / Number(p)).breedHealthBps) - BREED_SLACK_BPS, need = t > BREED_FLOOR_BPS ? t : BREED_FLOOR_BPS;
+  return v * 10000n >= p * need;
+}
 export function choosePartner(me, others) {
   const perf = (b) => { const v = bodyValue(b); return v === null || BigInt(b.principal || 0n) === 0n ? 1 : Number(v) / Number(b.principal); };
   /* 01/12 (Phil: "relax the rule for children"): its DNA threshold (100 to ~110 % of what was put in) minus BREED_SLACK_BPS, never under

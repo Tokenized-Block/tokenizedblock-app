@@ -19,7 +19,7 @@ const SEL_SET_PAYEE_START = '0x34764f3d';   /* setPayee(address,bool): = SEL_SET
 const NEWS_PAYTO_WORD = 'c49b157887e51c21cb655f39cf65d6a4c2a4c337'.padStart(64, '0');   /* = NEWS_SERVICE.payTo, checked by the test */
 /** the calls to sign, or why not yet; pure (tested) */
 /* 2026-11-30 (Phil: "make Start it free"): no USDC by default; the Spore fills its own pot from its idle vault USDC (spore.js POT_SHARE_BPS) */
-export const X402_DAY = 1000000n;   /* Phil 01/12: 1 USDC a day for its x402 tools */
+export const X402_DAY = 10000000n;  /* Phil 01/12: 1, then 10 USDC a day for its x402 tools ("be chill on the limit") */
 const SEL_SET_BUDGET = '0xffe295c3';   /* setBudget(uint64) on the purse (cast sig), checked by the test */
 export const SEL_PER_DAY = '0x959cf2ac';  /* perDay() */
 export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, purseBudget = null } = {}) {
