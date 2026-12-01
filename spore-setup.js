@@ -285,7 +285,7 @@ export async function allowService({ eth, owner, sp, service = NEWS_SERVICE, rea
     if (purse === ZERO) throw new Error('its purse is not readable yet: press again in a minute (nothing more was sent)');
   }
   if (BigInt(String(await rd(purse, SEL_PAYEE + a64(service.payTo))) || '0x0') !== 1n) {
-    say('Allow ' + service.name + ' (' + service.price + ', within its 0.10 USDC a day): confirm in your wallet…');
+    say('Allow ' + service.name + ' (' + service.price + ', up to 10 USDC a day): confirm in your wallet…');
     await sendOne({ eth, owner, call: { to: purse, data: SEL_SET_PAYEE + a64(service.payTo) + w64(1), value: '0x0' }, sleep });
     steps.push('service allowed');
   }

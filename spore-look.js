@@ -639,10 +639,12 @@ export function familyTree(spores, { face, name }) {
 /** the first-visit tour (guide-tour.js cards: cible = the first VISIBLE selector is lit; none visible = the card is shown centred) */
 const card = (cible, titre, texte) => Object.freeze({ cible, titre, texte });
 export const TOUR_SPORE = Object.freeze([
-  card(['#heroSpore', '#mine .spore', 'h1'], 'A Spore', 'A living block that invests on its own. Its face and its stocks come from its DNA, read from a future Base block.'),
-  card(['#quick', '#how', '#hatchMore'], 'What it does', 'It picks its own stocks and trades around the clock. The full rules and every risk are under “How it works”.'),
-  card(['#hatch', '#connect', '#hatchMore', '#hatchCard'], 'Hatch', 'Connect your wallet, choose an amount, tick the box, hatch. Your wallet signs; the money can be lost.'),
-  card(['#mine .prog', '#mineCard', '#colonyCard'], 'Always the next step', 'Each of your Spores shows a progress bar and one line: what to do next, or that there is nothing to do. Tap that line to do it.'),
+  card(['#heroSpore', '#mine .spore', 'h1'], 'A Spore', 'A living block that invests on its own. Its face, its stocks and its genes come from its DNA: the hash of a future Base block.'),
+  card(['#hatch', '#connect', '#hatchMore', '#hatchCard'], 'Hatch', 'Connect your wallet, choose an amount, tick the box, hatch. Your wallet signs. It is an experiment: the money can be lost.'),
+  card(['#mine .prog', '#mineCard', '#quick', '#how'], 'One Start, then the next step', 'Start is one signature: it sets small daily caps for its bets and its paid tools. After that, this line always says what is next, or that there is nothing to do.'),
+  card(['#mine .tiles', '#quick', '#how'], 'Its stocks', 'One tile per stock it drew: what it holds, and the cash still waiting to buy. It trades them by itself, around the clock.'),
+  card(['#mine .helix', '#heroSpore', '#how'], 'Its DNA', 'Each rung is a gene: when it sells a loss, when it takes a profit, its patience, its cash reserve, its tastes. Tap one to read it.'),
+  card(['#kin', '#kinCard', '#how', '#colonyCard'], 'Your family', 'All your Spores are one family. They can help each other, and two healthy ones have a child on their own. Each of their transactions is listed just below, live, with its link.'),
   card(['#mine .stop', '#how', '#hatchCard'], 'The brake', 'One button on each Spore takes everything back to your wallet.'),
 ]);
 export const KEY_TOUR_SPORE = 'tb.tour.vu.spore';

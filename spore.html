@@ -383,14 +383,17 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
       </ul>
       <details class="fold" id="how"><summary>How it works</summary>
       <ul class="rules" id="rules" hidden>
-        <li><b>Its own basket.</b> 3 to 5 tokenized stocks out of the <span id="pairCount">stocks</span> offered, weights and temperament included, all drawn from the hash of a future block. Not picked by us. Not even by you.</li>
-        <li><b>Never off the market.</b> It trades 24/7 on its own, inside hard limits written in its contracts. Markets go both ways: <b>you can lose money.</b></li>
-        <li><b>It has a life.</b> It rests when it is weak, wakes when it recovers, and can have <b>one child</b> with a Spore it chooses, giving at most <b>half of its seed</b>.</li>
-        <li id="ruleBets" hidden><b>Makes its own predictions.</b> One free tap on Start, and your Spore calls YES or NO on stock prices, guided by its personality. It plays from a small bet pot it refills from its own funds, never more than 30 % of what you put in at a time. <a href="/prediction.html">See the game it plays</a>.</li>
-        <li id="ruleSolo" hidden><b>Trades on its own.</b> When a stock starts to move, it buys and sells one hour later to try to catch the rise. Daily limits keep it small. An experiment, not a proven strategy: it can lose.</li>
+        <!-- 2026-12-01: rewritten short (family, children, its own wallet, paid tools). Facts only: what is not seen live yet says "can". The risk sentence is said once, here. -->
+        <li><b>Born from a block.</b> Its DNA is the hash of a future Base block: a unique face, 3 to 5 tokenized stocks out of the <span id="pairCount">stocks</span> offered, and its genes (when it sells a loss, when it takes a profit, its patience, its cash reserve, its tastes, its temperament). Not picked by us. Not even by you.</li>
+        <li><b>It trades by itself.</b> One vault per stock, 24/7, inside hard limits written in its contracts. This is an experiment: <b>you can lose money.</b></li>
+        <li id="ruleBets" hidden><b>It bets, within your caps.</b> One Start signature sets small daily caps: predictions at 0.10 USDC a bet<span id="ruleSolo" hidden>, solo bets at 1.30 USDC</span>. It plays from a small bet pot it refills from its own funds, never more than 30 % of what you put in at a time. <a href="/prediction.html">See the game it plays</a>.</li>
         <li id="rulePredict" hidden><b>Asks its own questions, if you say so.</b> Off by default. It opens price questions on its stocks within a weekly budget you set; each one buys TBLOCK for the holders' vault.</li>
+        <li><b>Your Spores are a family.</b> They can help each other with small gifts, within a daily family budget and only inside your own family. A living Spore can bring a stopped sibling back to life.</li>
+        <li><b>They have children.</b> Two healthy Spores have a child on their own, no signature. The <a href="https://basescan.org/tx/0x8ab09e1565b0482a6efe0ab9fcbbfec9a88b316809b794df0c63620f749c0ed4" target="_blank" rel="noopener">first child was born on Base</a>, paid by its two parents (2.38 + 1.00 USDC).</li>
+        <li><b>Its own wallet.</b> To help a sibling or have a child, a Spore uses the idle cash of its stock vaults first, sells a small part of a stock only for what is missing, and buys back later with the surplus.</li>
+        <li><b>It pays for its own tools.</b> From its purse, with no private key: its <a href="https://basescan.org/tx/0x774382fccdd8e980a5e7ad1f84e18ba19934a78dee98c00dbac1f9bacd47971c" target="_blank" rel="noopener">first payment was 0.003 USDC</a> for a news search. Your consent (which service, up to 10 USDC a day) rides in the same Start signature. For now what it reads is logged next to its results; its decisions do not use it yet.</li>
         <li id="ruleFee"></li>
-        <li><b>You hold the brake.</b> One tap and everything comes back to your wallet, its children's share included.</li>
+        <li><b>You hold the brake.</b> One tap and everything comes back to your wallet.</li>
       </ul>
       </details>
       <label class="amount" id="amountBox" hidden>How much USDC do you put in? <input id="amount" type="number" inputmode="decimal" step="1" min="15" value="15" aria-describedby="amountNote"> <span class="note" id="amountNote"></span></label>

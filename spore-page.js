@@ -309,7 +309,7 @@ async function card(sp, kids, by) {
       if (!/^0x0{40}$/.test(pu)) listed = BigInt(String(await pubCall(pu, SETUP.SEL_PAYEE + S.payTo.slice(2).padStart(64, '0'))) || '0x0') === 1n; } catch (_) { /* shown */ }
     /* 01/12 (Phil: "no button: the Spore does it itself"): no separate button; the consent rides in Start (planStart), the rest is the
      *   keeper's (it makes the purse, buys, logs). Here only what it may do. */
-    if (listed) c.append(el('p', 'Its x402 tools: it buys news on its stocks by itself (' + S.price + ', 0.10 USDC a day at most).', 'note'));
+    if (listed) c.append(el('p', 'Its x402 tools: it buys news on its stocks by itself (' + S.price + ', 10 USDC a day at most).', 'note'));
   }
   /* price questions are no longer offered; a Spore that already has a budget keeps its control, so its owner can turn it off */
   if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));
