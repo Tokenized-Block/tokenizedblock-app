@@ -298,7 +298,10 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
             if (pT === null || Math.abs(Number(rowL.prix) - pT) * 10000 > pT * LIQ_PRICE_DEV_BPS) { st.compteurs.liquiditeRefusee += 1; v.relire = nowMs + bornes.relireInactifMs; raisons.push(V.vault + ': no sale for its Spore: the market price ' + rowL.prix + ' is more than 3 % from the vault\'s own price ' + pT); continue; }
             const pasL = pasDuVault(s), cranL = Math.floor(nowSec / (pasL / 1000));
             const sessionL = rebuildSession(index.logsDe(V.vault), { vault: V.vault, stock: V.stock, usdc: null });
-            const inputL = liquidityInput({ tick: cranL, owner: V.owner, stock: V.stock, row: rowL, achetable: false, st: s, cost: sessionL.cost, nowSec, usdc: BigInt(dem.usdc), body: dem.body });
+            /* re-review (01/12): sized at the HIGHER of the row and the TWAP price, so a market a little under the TWAP still sells (the band
+             *   was -0.45 % .. +3 %); never more units than the cap at either price */
+            const rowS = { ...rowL, prix: Math.max(Number(rowL.prix), pT) };
+            const inputL = liquidityInput({ tick: cranL, owner: V.owner, stock: V.stock, row: rowS, achetable: false, st: s, cost: sessionL.cost, nowSec, usdc: BigInt(dem.usdc), body: dem.body });
             const { args: aL, why: wL } = tradeArgs(liquidityFromInput(inputL), inputL, { nowSec });
             if (!aL || aL.buy) { v.relire = nowMs + bornes.relireInactifMs; raisons.push(V.vault + ': no sale for its Spore: ' + wL); continue; }
             const valeurL = BigInt(Math.floor(Number(aL.amountIn) / 1e8 * Number(rowL.prix) * 1e6));
@@ -312,7 +315,8 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
             st.compteurs.ordres += 1;
             const resL = await envoyer(V.vault, calldata.trade({ ...aL, decisionHash: hL }), 'trade', lire, s, autorisees);
             /* review LOW: a sale its simulation refused counts as a failure on the board (the 2nd one drops the request); the vault waits its cooldown */
-            if (!resL && typeof liquidite.echec === 'function') { try { liquidite.echec(V.vault, { id: dem.id }); } catch (_) { /* memory only */ } }
+            /* re-review (01/12): only a real refusal by the chain counts (dernierRefus set), not an RPC hiccup ("simulation not run") */
+            if (!resL && pv(V.vault).dernierRefus && typeof liquidite.echec === 'function') { try { liquidite.echec(V.vault, { id: dem.id }); } catch (_) { /* memory only */ } }
             if (resL) { if (st.enVol) st.enVol.liq = { id: dem.id, amountIn: String(aL.amountIn), usdc: String(valTwap) }; st.compteurs.ventesLiquidite += 1;
               if (typeof liquidite.envoye === 'function') { try { liquidite.envoye(V.vault, { id: dem.id, hash: resL.hash }); } catch (_) { /* memory only */ } } st.rr = (st.rr + i + 1) % liste.length; return resL; }
             continue;
@@ -396,6 +400,8 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       const g = erreurDuRevert(e);
       if (g && g.classe === 'FINAL') { st.compteurs.refusFinaux += 1; pv(vault).dernierRefus = g.nom; pv(vault).bloqueSur = empreinte(s); log(vault + ': ' + methode + ' refused by ' + g.nom + ' (final on this state: not retried until the vault changes)'); return null; }
       if (g) { st.compteurs.refusMarche += 1; pv(vault).dernierRefus = g.nom; log(vault + ': ' + methode + ' refused by ' + g.nom + ' (tried again after its cooldown)'); return null; }
+      /* re-review (01/12): an unnamed revert is still the chain refusing (counts for a liquidity sale); a transport error is not */
+      if (/revert/i.test(msg(e))) pv(vault).dernierRefus = 'revert';
       echecVault(vault, methode + ' simulation not run: ' + msg(e)); return null;
     }
     const bloc = await lire('eth_getBlockByNumber', ['latest', false]);
