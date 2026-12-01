@@ -20,4 +20,12 @@ t('cash kept for its next child is not spare', decideFamily({ ...me, breedLeft: 
 t('a healthy family: nothing', decideFamily(me, [body({ address: K, ...val(11_000_000n) })], { budgetLeft: 2_000_000n }).kind === 'none');
 t('its parent (an owner body) can be helped too', decideFamily({ ...me, children: [], owners: [K] }, [weak], { budgetLeft: 2_000_000n }).to === K);
 t('crumbs under POT_DUST: nothing', decideFamily({ ...me, cash: POT_DUST - 1n }, [weak], { budgetLeft: 2_000_000n }).kind === 'none');
+/* 01/12 (Phil): Spore 2 helps Spore 1 of the same person, no child needed; never another person's; never a braked one */
+{ const P = '0x' + '11'.repeat(20), Q = '0x' + '22'.repeat(20);
+  const me2 = { ...me, children: [], owners: [P] };
+  const sib = body({ address: X, owners: [P], asleep: true, ...val(1_000_000n) });
+  t('a sibling of the same sole person is helped', decideFamily(me2, [sib], { budgetLeft: 2_000_000n }).to === X);
+  t('another person\'s Spore is not', decideFamily(me2, [{ ...sib, owners: [Q] }], { budgetLeft: 2_000_000n }).kind === 'none');
+  t('a co-owned Spore is not a sibling', decideFamily({ ...me2, owners: [P, Q] }, [{ ...sib, owners: [P, Q] }], { budgetLeft: 2_000_000n }).kind === 'none');
+  t('a braked sibling (principal 0) is never revived', decideFamily(me2, [{ ...sib, principal: 0n, ...val(0n) }], { budgetLeft: 2_000_000n }).kind === 'none'); }
 console.log('\n' + ok + ' ok, ' + ko + ' KO'); process.exit(ko ? 1 : 0);

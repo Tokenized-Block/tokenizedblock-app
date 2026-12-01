@@ -223,9 +223,14 @@ export function decideFamily(me, family, { budgetLeft = 0n, nowS = null } = {}) 
   const gMe = genome(me.dna, Number(v) / Number(p));
   if (v * 10000n < p * BigInt(gMe.breedHealthBps)) return { kind: 'none', why: 'not healthy enough to help (under ' + gMe.breedHealthBps / 100 + ' %)' };
   const kin = new Set([...(me.children || []), ...(me.owners || [])].map(low));
+  /* 01/12 (Phil): every Spore of ONE same person is family too (SporePurse.isFamily + soleSamePerson); a braked one has principal 0
+   *   and is skipped below: the owner's brake is final, no Spore revives it */
+  const solePerson = (x) => (x && Array.isArray(x.owners) && x.owners.length === 1 ? low(x.owners[0]) : null);
+  const mine = solePerson(me), isSpore = new Set((family || []).map((o) => low(o && o.address)));
+  const sibling = (o) => !!mine && !isSpore.has(mine) && solePerson(o) === mine;
   let weakest = null;
   for (const o of family || []) {
-    if (!o || !kin.has(low(o.address)) || low(o.address) === low(me.address)) continue;
+    if (!o || !(kin.has(low(o.address)) || sibling(o)) || low(o.address) === low(me.address)) continue;
     const ov = bodyValue(o), op = BigInt(o.principal || 0n);
     if (ov === null || op === 0n) continue;
     const go = genome(o.dna, Number(ov) / Number(op));
