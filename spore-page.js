@@ -7,8 +7,9 @@ import { AGENT_VAULT_FACTORY } from './agent-vault-deploiement.js';
 import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort: a fee address shows its name (guard: test-no-fee-address-shown) */
 /* 2026-11-30 (2nd pass): the look of a Spore (its face from its DNA, its DNA strip), its progress bar and the family tree */
-import { cubeSvg, paintCube, lookOf, helix, progressBar, familyTree, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
-import { planStart, startSpore, planPause, planTopUp, sendPlan, START_POT } from './spore-setup.js';
+/* 2026-12-01 (Phil, 3rd pass): its stocks as tiles, the live hatch steps, a "Next" line that does the next thing */
+import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hatchSteps, familyTree, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
+import { planStart, startSpore, planPause, planTopUp, sendPlan, START_POT, START_BETS, START_SOLO } from './spore-setup.js';
 import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -21,7 +22,54 @@ const usd = (raw) => (Number(BigInt(raw)) / 1e6).toLocaleString('en-US', { minim
 /** a rule line: a bold lead and its text, built as nodes (never innerHTML) */
 const rule = (sel, lead, text) => { const b = document.createElement('b'); b.textContent = lead; $(sel).replaceChildren(b, ' ' + text); };
 const short = (a) => displayShort(a);
-const say = (t, warn) => { const o = $('#say'); o.textContent = t; o.className = 'say' + (warn ? ' ko' : ''); };
+/* 2026-12-01 (Phil: "the Done message is a small line at the bottom nobody sees"): what the page answers is a TOAST pinned at the top
+ *   of the window (busy: a spinner, stays until the next word; ok: green, leaves after 9 s; ko: red, stays until closed), and the same
+ *   sentence is left ON THE CARD, beside what was pressed (notices, kept across the refresh for a while). #say keeps only passive hints. */
+let toastTimer = null;
+function toast(t, kind = 'busy') {
+  const o = $('#toast'); clearTimeout(toastTimer);
+  if (!t) { o.hidden = true; return; }
+  o.className = 'toast ' + kind; $('#toastTxt').textContent = t; o.hidden = false;
+  if (kind === 'ok') toastTimer = setTimeout(() => { o.hidden = true; }, 9000);
+}
+$('#toastClose').onclick = () => toast('');
+let hush = false; /* while a hatch is signed, its live status says each step: no busy toast over it */
+const say = (t, warn) => { if (hush && !warn) return; toast(t, warn ? 'ko' : 'busy'); };
+const sayOk = (t) => toast(t, 'ok');
+const hint = (t) => { $('#say').textContent = t; };
+const humanErr = (e) => ((e && (e.code === 4001 || /user (rejected|denied)|rejected the request/i.test(String(e.message)))) ? 'You declined in your wallet: nothing was sent.' : String((e && e.message) || e).slice(0, 220));
+/* what was last answered about a Spore, shown on its card where the button was (at = start | play | brake) */
+const notices = new Map();
+let stamp = 0; /* bumped when a notice changes: the cards are repainted only when something they show changed */
+function notice(sp, text, kind, at) {
+  if (!sp) return;
+  const a = low(sp.address), n = { text, kind, at, until: Date.now() + (kind === 'ok' ? 45000 : 90000) };
+  notices.set(a, n); stamp++;
+  setTimeout(() => { if (notices.get(a) === n) { notices.delete(a); stamp++; if (!busy) load(); } }, n.until - Date.now() + 50);
+}
+function noticeAt(sp, at) {
+  const n = notices.get(low(sp.address));
+  if (!n || n.at !== at || n.until < Date.now()) return null;
+  const p = el('p', n.text, 'notice ' + n.kind); p.setAttribute('role', n.kind === 'ko' ? 'alert' : 'status');
+  return p;
+}
+const done = (sp, text, at) => { toast(text, 'ok'); notice(sp, text, 'ok', at); };
+const failed = (sp, e, at) => { const m = humanErr(e); toast(m, 'ko'); notice(sp, m, 'ko', at); return m; };
+/* a wallet action started from a button: the button waits, a live line under it says each step (the same words as the toast), the
+ *   cards are not repainted meanwhile (busy), then the answer stays on the card. fn(tell) returns the sentence of success. */
+let busy = 0;
+async function act(btn, sp, at, fn) {
+  const line = el('p', null, 'inline'); line.setAttribute('role', 'status');
+  const txt = el('span', 'Confirm in your wallet…'); line.append(el('span', null, 'spin'), txt);
+  (btn.closest('.row') || btn).after(line);
+  btn.disabled = true; busy++;
+  let ok = null, err = null;
+  try { ok = await fn((t) => { say(t); txt.textContent = t; }); } catch (e) { err = e; }
+  busy--;
+  if (err) { const m = failed(sp, err, at); line.className = 'notice ko'; line.textContent = m; btn.disabled = false; return false; }
+  done(sp, ok, at); await load(true);
+  return true;
+}
 const eth = (m, p) => window.ethereum.request({ method: m, params: p });
 const call = (to, data) => eth('eth_call', [{ to, data }, 'latest']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,11 +87,11 @@ const amountRaw = () => { const v = String($('#amount').value || '').trim(); if 
 const names = new Map(); /* R7 allowlist index -> symbol (read once) */
 
 async function receipt(h) { for (let i = 0; i < 150; i++) { const r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await sleep(2000); } return null; }
-async function send(to, d, label) {
+async function send(to, d, label, onSent = null) {
   say(label + ': confirm in your wallet…');
   await eth('eth_call', [{ from: owner, to, data: d }, 'latest']); /* refused by the chain = never signed */
   const h = await eth('eth_sendTransaction', [{ from: owner, to, data: d, value: '0x0' }]);
-  say(label + ': sent, waiting for the chain…');
+  say(label + ': sent, waiting for the chain…'); if (onSent) onSent();
   const r = await receipt(h);
   if (!r || r.status !== '0x1') throw new Error(label + (r ? ' failed on chain' : ': no receipt yet (it may still go through)'));
   return r;
@@ -95,7 +143,7 @@ export { cubeSvg };
 /** every Spore read, by lower-case address: where a child's parents are found (its owners) */
 const byAddress = () => new Map(((data && data.spores) || []).map((s) => [low(s.address), s]));
 function face(sp, by = null) {
-  const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && sp.asleep ? ' asleep' : ''));
+  const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && stopped(sp) ? ' stopped' : sp && sp.asleep ? ' asleep' : ''));
   f.setAttribute('aria-hidden', 'true');
   return paintCube(f, sp && sp.revealed ? lookOf(sp, by) : null);
 }
@@ -122,29 +170,48 @@ function stopped(sp) { return !!sp && !!sp.revealed && BigInt(sp.principal || 0)
  *   WHERE IT STANDS (the progress bar and the one next thing to do), then its controls, one short line each. Every explanation and every
  *   risk sentence is kept, folded under its own summary. */
 async function card(sp, kids, by) {
-  const c = el('div', null, 'card');
+  const c = el('div', null, 'card'), me = low(sp.address), off = stopped(sp);
+  c.dataset.card = me; if (live.on && live.addr === me) c.classList.add('fresh'); /* the one just hatched: lit */
   const top = el('div', null, 'top'); top.append(face(sp, by));
   const t = el('div'); t.append(el('b', 'Spore ' + short(sp.address)));
   const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
   p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
   /* where it stands: Hatched -> DNA read -> Stock vaults k of n -> Bets on -> Bet pot filled -> Playing (the bet steps on a v1.4 factory only) */
-  c.append(progressBar(sp, { bets: !!V14 }));
+  const prog = progressBar(sp, { bets: !!V14, stopped: off, open: openFolds.has(me + ':wait') }); c.append(prog);
   /* the hook of the one-signature "Start it" button (filled by its own module; empty = takes no room) */
-  const slot = el('div', null, 'setupSlot'); slot.dataset.spore = low(sp.address); c.append(slot);
+  const slot = el('div', null, 'setupSlot'); slot.dataset.spore = me; c.append(slot);
   /* 2026-11-30 (Phil: "everything pre-set so I only have to sign"): one signature sets the recommended caps and fills the pot (spore-setup.js) */
   if (owner && V14 && window.ethereum) {
     const plan = planStart(sp, { soloAvailable: !!V15 });
     if (plan.ok) {
-      const b = el('button', 'Start'); b.type = 'button';
+      const b = el('button', 'Start', 'prim'); b.type = 'button';
       slot.append(el('p', 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
-      b.onclick = async () => {
-        b.disabled = true;
-        try { if (!(await onBase())) throw new Error('switch your wallet to Base first: nothing was sent'); const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, say }); say('Done: your Spore is playing (' + r.steps.join(', ') + ').'); await load(); }
-        catch (e) { say(String(e && e.message || e).slice(0, 220), true); b.disabled = false; }
-      };
+      /* 2026-12-01: the answer in a human sentence, from the caps this button sets (START_BETS / START_SOLO of spore-setup.js) */
+      b.onclick = () => act(b, sp, 'start', async (tell) => {
+        if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+        const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, say: tell });
+        const parts = [];
+        if (r.steps.some((s) => s.startsWith('bets on'))) parts.push('bets up to ' + usd(START_BETS.perBet) + ' USDC');
+        if (r.steps.some((s) => s.startsWith('solo bets on'))) parts.push('solo up to ' + usd(START_SOLO.perBet) + ' USDC');
+        if (live.addr === me) liveOff();
+        return 'Your Spore is playing' + (parts.length ? ': ' + parts.join(', ') : '') + '.';
+      });
     }
   }
-  if (sp.revealed) { const b = el('div', null, 'basket'); for (const i of sp.picks || []) b.append(el('span', await nameOf(i))); c.append(b); }
+  const nStart = noticeAt(sp, 'start'); if (nStart) slot.append(nStart);
+  /* 2026-12-01 (Phil: "Next: ..." did nothing): that line is a button. Start presses Start, Add presses "Add 5 USDC"; while the Spore
+   *   works by itself it opens what is happening and checks again at once */
+  const nx = prog.querySelector('button.stepNext');
+  if (nx) nx.onclick = () => {
+    const a = nx.dataset.act, b = a === 'start' ? slot.querySelector('button') : a === 'add' ? c.querySelector('button[data-act="add"]') : null;
+    if (b) { b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); b.click(); return; }
+    if (a === 'start' || a === 'add') { say('Connect your wallet on Base first, then tap again.', true); return; }
+    const w = prog.querySelector('.waitBox'), open = w.hidden; w.hidden = !open; nx.setAttribute('aria-expanded', String(open));
+    if (open) { openFolds.add(me + ':wait'); load(); } else openFolds.delete(me + ':wait');
+  };
+  /* 2026-12-01 (Phil: "I can't SEE that it bought its stocks"): one tile per stock: $ in the stock, $ cash in that vault, bought /
+   *   waiting to buy / stopped, then the total (spore-look.js stockTiles(), from the vaults the keeper read) */
+  if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off }); if (tiles) c.append(tiles); }
   const strip = helix(sp); if (strip) c.append(strip);
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + await namedSays(data.last, sp) + '”', 'voice'));
   /* 2026-11-30 (Phil: "the 3 choices don't work, we have to choose"): no menus. Start it sets the one recommended setting; once it plays,
@@ -154,8 +221,9 @@ async function card(sp, kids, by) {
   if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));
   const row = el('div', null, 'row');
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
-  brake.onclick = () => brakeFlow(sp, kids).catch((e) => say(String(e.message || e).slice(0, 200), true));
+  brake.onclick = () => brakeFlow(sp, kids).catch((e) => { failed(sp, e, 'brake'); if (!busy) load(true); });
   row.append(brake); c.append(row);
+  const nBrake = noticeAt(sp, 'brake'); if (nBrake) c.append(nBrake);
   /* its character and the honest test, folded: nothing is dropped */
   const more = [];
   /* the honest test (Phil 29/11): its value next to the SAME starting basket only bought and held (read by the keeper from each vault's
@@ -180,7 +248,8 @@ function playBox(sp) {
   const solo = sp.solo, sOn = soloOn(sp), playing = !!sp.betAdmitted || sOn;
   const risks = [...betBox(sp, true), ...(V15 ? soloBox(sp, true) : [])];
   if (!playing) {
-    box.append(el('p', 'Not betting yet' + (Number(sp.grown || 0) < (sp.picks || []).length ? ': it finishes growing first.' : ': press Start it above.'), 'note'));
+    box.append(el('p', 'Not betting yet' + (Number(sp.grown || 0) < (sp.picks || []).length ? ': it finishes growing first.' : ': press Start above.'), 'note'));
+    const nP = noticeAt(sp, 'play'); if (nP) box.append(nP);
     box.append(fold(low(sp.address) + ':play', 'How it bets, and the risks', ...risks));
     return box;
   }
@@ -190,20 +259,20 @@ function playBox(sp) {
   box.append(el('p', 'Playing: ' + parts.join(', ') + '. Bet pot: ' + usd(sp.cash || 0) + ' USDC.', 'note'));
   const r = el('div', null, 'row');
   const add = el('button', 'Add 5 USDC to its pot (you sign)'), stop = el('button', 'Pause its bets (you sign)');
-  const run = (b, mk, done) => async () => {
-    b.disabled = true;
-    try {
-      if (!(await onBase())) throw new Error('switch your wallet to Base first: nothing was sent');
-      const p = mk(); if (!p.ok) throw new Error(p.why);
-      if (p.pot) await assezUsdc(p.pot);
-      if (p.calls[0].to === sp.address) await eth('eth_call', [{ from: owner, to: p.calls[0].to, data: p.calls[0].data }, 'latest']); /* refused = never signed */
-      await sendPlan({ eth, owner, calls: p.calls, say });
-      say(done); await load();
-    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); b.disabled = false; }
-  };
-  add.onclick = run(add, () => planTopUp(sp, START_POT), 'Done: 5 USDC more in its bet pot.');
-  stop.onclick = run(stop, () => planPause(sp), 'Done: it bets nothing now. Its pot stays; the brake takes everything back.');
+  add.dataset.act = 'add'; /* the "Next" line presses it when the pot is short */
+  const run = (b, mk, said) => () => act(b, sp, 'play', async (tell) => {
+    if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+    const p = mk(); if (!p.ok) throw new Error(p.why);
+    if (p.pot) await assezUsdc(p.pot);
+    if (p.calls[0].to === sp.address) await eth('eth_call', [{ from: owner, to: p.calls[0].to, data: p.calls[0].data }, 'latest']); /* refused = never signed */
+    tell('Confirm in your wallet…');
+    await sendPlan({ eth, owner, calls: p.calls, say: tell });
+    return said;
+  });
+  add.onclick = run(add, () => planTopUp(sp, START_POT), usd(START_POT) + ' USDC added to its bet pot.');
+  stop.onclick = run(stop, () => planPause(sp), 'Paused: it bets nothing now. Its pot stays; the brake takes everything back.');
   r.append(add, stop); box.append(r);
+  const nP = noticeAt(sp, 'play'); if (nP) box.append(nP);
   box.append(fold(low(sp.address) + ':play', 'How it bets, and the risks', ...risks));
   return box;
 }
@@ -227,7 +296,7 @@ function betBox(sp, risksOnly = false) {
     try {
       const s = BET_STEPS[Number(sel.value)]; if (!s) throw new Error('pick a value');
       await send(sp.address, spData.setBetting(s[0], s[1]), s[0] === 0n ? 'Stop the bets' : 'Allow bets: ' + s[2]);
-      say(s[0] === 0n ? 'Done: your Spore bets nothing.' : 'Done: your Spore may bet ' + s[2] + '.'); await load();
+      sayOk(s[0] === 0n ? 'Done: your Spore bets nothing.' : 'Done: your Spore may bet ' + s[2] + '.'); await load();
     } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
   };
   r.append(sel, go); box.append(r);
@@ -244,7 +313,7 @@ function betBox(sp, risksOnly = false) {
         const allow = word(await call(USDC, spData.allowance(owner, sp.address)));
         if (allow === null || allow < raw) await send(USDC, spData.approve(sp.address, raw), 'Allow exactly ' + usd(raw) + ' USDC');
         await send(sp.address, spData.topUp(raw), 'Add ' + usd(raw) + ' USDC to the bet pot');
-        say('Done: ' + usd(raw) + ' USDC is in your Spore\'s bet pot.'); await load();
+        sayOk('Done: ' + usd(raw) + ' USDC is in your Spore\'s bet pot.'); await load();
       } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
     };
     r2.append(amt, add); box.append(r2);
@@ -274,7 +343,7 @@ function soloBox(sp, risksOnly = false) {
     try {
       const st = SOLO_STEPS[Number(sel.value)]; if (!st) throw new Error('pick a value');
       await send(sp.address, spData.setSolo(st[0], st[1]), st[0] === 0n ? 'Stop solo bets' : 'Allow solo bets: ' + st[2]);
-      say(st[0] === 0n ? 'Done: no more solo bets.' : 'Done: your Spore may bet solo, ' + st[2] + '. Fill its bet pot to start.'); await load();
+      sayOk(st[0] === 0n ? 'Done: no more solo bets.' : 'Done: your Spore may bet solo, ' + st[2] + '. Fill its bet pot to start.'); await load();
     } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
   };
   r.append(sel, go); box.append(r);
@@ -303,7 +372,7 @@ function predictBox(sp) {
     try {
       const k = Number(sel.value); if (!PREDICT_STEPS.includes(k)) throw new Error('pick a value');
       await send(sp.address, spData.setPredictBudget(price * BigInt(k)), k === 0 ? 'Turn price questions off' : 'Allow ' + k + ' price questions per 7 days');
-      say(k === 0 ? 'Done: your Spore opens no price question.' : 'Done: your Spore may open up to ' + k + ' price questions per 7 days.'); await load();
+      sayOk(k === 0 ? 'Done: your Spore opens no price question.' : 'Done: your Spore may open up to ' + k + ' price questions per 7 days.'); await load();
     } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
   };
   r.append(sel, go); box.append(r);
@@ -315,8 +384,8 @@ async function brakeFlow(sp, kids) {
   if (!confirm('Stop this Spore and send everything it holds (USDC and each stock) back to your wallet? Its children send your share back first.')) return;
   for (const k of kids) await send(sp.address, spData.reclaim(k.address), 'Reclaim child ' + short(k.address));
   await send(sp.address, spData.withdrawAll(), 'Take everything back');
-  say('Done: everything is back in your wallet.');
-  await load();
+  done(sp, 'Everything is back in your wallet.', 'brake');
+  await load(true);
 }
 
 /* 2026-11-30 (Phil: "Your Spores" sat under the long hatch form): an owner sees their Spores FIRST (#mineCard is above the hatch card in
@@ -334,17 +403,62 @@ function hatchSecond(on) {
 $('#hatchMore').onclick = () => hatchOpen($('#hatchBody').hidden);
 $('#hatchJump').onclick = () => hatchOpen(true); /* the link beside "Your Spores": it opens the form it jumps to */
 
+const mineOf = () => (owner && data ? (data.spores || []).filter((s) => (s.owners || []).map(low).includes(owner)) : []);
+const cardOf = (a) => [...document.querySelectorAll('#mine .card')].find((c) => c.dataset.card === a) || null;
+/* 2026-12-01: the cards are built first, then swapped in at once (a refresh never shows a half-built list, and two refreshes never
+ *   double the cards) */
 async function paintMine() {
-  const box = $('#mine'); box.replaceChildren();
-  if (!owner || !data) { $('#mineCard').hidden = true; hatchSecond(false); return; }
-  const all = data.spores || [], by = byAddress();
-  const mine = all.filter((s) => (s.owners || []).map(low).includes(owner));
-  $('#mineCard').hidden = !mine.length; hatchSecond(mine.length > 0);
+  const box = $('#mine');
+  if (!owner || !data) { box.replaceChildren(); $('#mineCard').hidden = true; hatchSecond(false); return; }
+  const all = data.spores || [], by = byAddress(), mine = mineOf(), cards = [];
   for (const sp of mine) {
     const kids = all.filter((k) => (k.owners || []).map(low).includes(low(sp.address)));
-    box.append(await card(sp, kids, by));
+    cards.push(await card(sp, kids, by));
   }
+  box.replaceChildren(...cards);
+  $('#mineCard').hidden = !mine.length; hatchSecond(mine.length > 0);
 }
+
+/* 2026-12-01 (Phil: "after Hatch, only a small line at the bottom: we don't know what is happening"): the LIVE STATUS of a hatch, at the
+ *   top of the page: a cube that rattles like an egg about to open, and the steps ticking as they happen (spore-look.js hatchSteps():
+ *   your wallet signs -> hatched -> reading its DNA -> growing its stock vaults k of n -> ready, press Start). Once hatched, the page asks
+ *   the server every 5 s (FAST_MS at most, then the usual 30 s); the new Spore is the one this wallet did not own before; its card is
+ *   scrolled into view and lit when it appears. */
+const FAST_MS = 10 * 60 * 1000;
+const live = { on: false, phase: null, note: '', err: '', before: new Set(), addr: null, since: 0, shown: false, drawn: '' };
+const liveSpore = () => (live.addr && data ? (data.spores || []).find((s) => low(s.address) === live.addr) || null : null);
+function liveOn() {
+  Object.assign(live, { on: true, phase: 'sign', note: '', err: '', before: new Set(mineOf().map((s) => low(s.address))), addr: null, since: Date.now(), shown: false, drawn: '' });
+  paintLive(); $('#hatchLive').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function liveOff() { live.on = false; live.addr = null; paintLive(); }
+function paintLive() {
+  const box = $('#hatchLive'); box.hidden = !live.on;
+  if (!live.on) return;
+  const sp = liveSpore(), h = hatchSteps(live.phase, sp, { bets: !!V14 });
+  const late = live.phase === 'mined' && !h.ready && Date.now() - live.since > 3 * 60 * 1000;
+  box.classList.toggle('ko', !!live.err); box.classList.toggle('ready', h.ready && !live.err);
+  $('#liveTitle').textContent = live.err ? 'Not hatched' : h.title;
+  $('#liveLine').textContent = live.err || live.note || h.line + (late ? ' Still working: this page keeps checking.' : '');
+  $('#liveSteps').replaceChildren(...h.steps.map((s) => { const li = el('li', null, live.err && s.state === 'now' ? 'ko' : s.state === 'now' && s.key === 'ready' ? 'go' : s.state); li.append(el('span', null, 'dot'), el('span', s.label)); return li; }));
+  const want = sp && sp.revealed ? 'face ' + low(sp.dna) + (sp.asleep ? ' z' : '') : 'egg' + (live.err ? ' ko' : '');
+  if (want !== live.drawn) { /* the cube is redrawn only when it changes, so its animation never restarts on a refresh */
+    live.drawn = want;
+    const f = sp && sp.revealed ? face(sp, byAddress()) : face(null);
+    f.classList.add(sp && sp.revealed ? 'born' : live.err ? 'still' : 'incubating');
+    $('#liveCube').replaceChildren(f);
+  }
+  const c = live.addr ? cardOf(live.addr) : null, start = c ? c.querySelector('.setupSlot button') : null;
+  $('#liveStart').hidden = !(h.ready && !live.err && start);
+  $('#liveSee').hidden = !c;
+  $('#liveClose').hidden = !(h.ready || live.err);
+}
+$('#liveClose').onclick = liveOff;
+$('#liveSee').onclick = () => { const c = live.addr && cardOf(live.addr); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('#liveStart').onclick = () => { const c = live.addr && cardOf(live.addr), b = c && c.querySelector('.setupSlot button'); if (b) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.click(); } };
+/* a Spore of this wallet that works by itself right now (DNA, vaults, pot): the page checks faster while it does, FAST_MS at most */
+let waitFrom = 0;
+const wantFast = () => { const now = Date.now(); return (live.on && live.phase === 'mined' && now - live.since < FAST_MS) || (waitFrom > 0 && now - waitFrom < FAST_MS); };
 /* the family tree of the colony: parents -> child, read from each Spore's owners (a child's owners are its two parents); hidden while
  *   no child is read */
 function paintFamily() {
@@ -353,7 +467,14 @@ function paintFamily() {
   $('#famCard').hidden = !tree; $('#fam').replaceChildren(...(tree ? [tree] : []));
 }
 
-async function load() {
+/* one refresh at a time: a second call waits for the first (force = repaint the cards even if nothing changed) */
+let chain = Promise.resolve(), queued = 0, lastKey = '';
+function load(force = false) {
+  if (queued > 1 && !force) return chain; /* one is already waiting: it will read the same thing */
+  queued++;
+  return (chain = chain.then(() => loadOnce(force)).catch(() => { /* the next refresh tries again */ }).then(() => { queued--; }));
+}
+async function loadOnce(force) {
   let r = null;
   try { const x = await fetch('/api/spores', { cache: 'no-store' }); r = x.status === 404 ? 404 : await x.json(); } catch (_) { r = null; }
   $('#rules').hidden = false;
@@ -398,16 +519,24 @@ async function load() {
   $('#amountBox').hidden = !(owner && V14);
   if (V14) { $('#amount').min = String(Number(MIN) / 1e6); $('#amount').max = String(Number(MAX) / 1e6); paintAmount(); }
   else { $('#hatch').textContent = PRICE !== null ? 'Hatch a Spore · ' + usd(PRICE) + ' USDC' : 'Hatch a Spore'; $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; }
-  if (!window.ethereum) say('Open this page in a browser with a wallet to hatch a Spore.');
-  paintFamily();
-  await paintMine();
+  hint(window.ethereum ? '' : 'Open this page in a browser with a wallet to hatch a Spore.');
+  /* the new Spore of a hatch in progress: the one this wallet did not own before */
+  if (live.on && live.phase === 'mined' && !live.addr) { const m = mineOf().find((s) => !live.before.has(low(s.address))); if (m) live.addr = low(m.address); }
+  const waiting = mineOf().some((s) => progress(s, { bets: !!V14, stopped: stopped(s) }).act === 'wait');
+  waitFrom = waiting ? (waitFrom || Date.now()) : 0;
+  /* the cards are rebuilt only when what they show changed (or after an action: force), and never under a wallet action in progress:
+   *   an open fold, a gene being read, a button being pressed stay as they are */
+  const key = JSON.stringify([owner, V14, V15, stamp, live.on && live.addr, r.spores, r.last]);
+  if (force || (!busy && key !== lastKey)) { lastKey = key; paintFamily(); await paintMine(); }
+  paintLive();
+  if (live.on && live.addr && !live.shown) { const c = cardOf(live.addr); if (c) { live.shown = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
 }
 
 $('#connect').onclick = async () => {
   try {
     [owner] = await eth('eth_requestAccounts', []); owner = low(owner);
     if (!(await onBase())) { owner = null; say('Your wallet is not on Base: switch it to Base, then connect again.', true); return; }
-    say('Connected: ' + short(owner)); await load();
+    sayOk('Connected: ' + short(owner)); await load();
   } catch (e) { say('Wallet refused: ' + String(e.message || e).slice(0, 120), true); }
 };
 /* 2026-11-30 (seen with a test wallet holding 0.01 USDC): the USDC balance is read BEFORE any approve, so a wallet that cannot pay is
@@ -427,23 +556,37 @@ function paintAmount() {
 $('#amount').oninput = () => { if (V14) paintAmount(); };
 $('#okRisk').onchange = () => { if (V14) paintAmount(); else $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; };
 $('#hatch').onclick = async () => {
+  let held = false; /* a hatch in progress holds the cards still (busy) and shows its live status at the top */
   try {
     if (!owner || !FACTORY) throw new Error('connect your wallet first');
     const amt = V14 ? amountRaw() : PRICE;
     if (amt === null || (V14 && (amt < MIN || amt > MAX))) throw new Error(V14 ? 'type an amount between ' + usd(MIN) + ' and ' + usd(MAX) + ' USDC' : 'the price is not read yet');
+    /* from here the live status speaks (the page scrolls to it): the toast stays quiet so it never covers it */
+    held = true; busy++; hush = true; toast(''); $('#hatch').disabled = true; liveOn();
     await assezUsdc(amt);
     const allow = word(await call(USDC, spData.allowance(owner, FACTORY)));
-    if (allow === null || allow < amt) await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC');
-    const r = await send(FACTORY, V14 ? spData.hatchAmount(amt) : spData.hatch(), 'Hatch a Spore');
+    if (allow === null || allow < amt) {
+      live.note = 'First confirmation: allow exactly ' + usd(amt) + ' USDC. The hatch comes right after.'; paintLive();
+      await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC', () => { live.note = 'Allowance sent, waiting for Base. Then your wallet asks once more, for the hatch.'; paintLive(); });
+    }
+    live.note = 'Confirm the hatch in your wallet: ' + usd(amt) + ' USDC.'; paintLive();
+    const r = await send(FACTORY, V14 ? spData.hatchAmount(amt) : spData.hatch(), 'Hatch a Spore', () => { live.phase = 'sent'; live.note = ''; paintLive(); });
+    Object.assign(live, { phase: 'mined', note: '', since: Date.now() }); paintLive();
+    $('#hatchLive').scrollIntoView({ behavior: 'smooth', block: 'start' });
     const hero = $('#heroSpore'); hero.classList.add('hatching');
-    say('Hatched! Your Spore will read its DNA in a few seconds, then grow its stock vaults.' + (V14 ? ' Next, on its card under "Your Spores": turn on its bets (recommended) and fill its bet pot.' : ''), false);
-    setTimeout(() => { hero.classList.remove('hatching', 'egg'); load(); }, 3000);
+    setTimeout(() => { hero.classList.remove('hatching', 'egg'); load(true); }, 3000);
     return r;
-  } catch (e) { say(String(e.message || e).slice(0, 200), true); }
+  } catch (e) {
+    const m = humanErr(e);
+    if (live.on && live.phase !== 'mined') { live.err = m; paintLive(); $('#hatchLive').scrollIntoView({ behavior: 'smooth', block: 'start' }); } else say(m, true);
+  }
+  finally { hush = false; if (held) { busy--; if (V14) paintAmount(); else $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; } }
 };
 
 load();
 setInterval(load, 30000);
+/* while a Spore of this wallet is hatching or working by itself, the page asks every 5 s (wantFast: FAST_MS at most); not in a hidden tab */
+setInterval(() => { if (!document.hidden && wantFast()) load(); }, 5000);
 /* the first-visit tour (5 cards, each lights the part it talks about); "seen" is remembered in localStorage by guide-tour.js (try/catch:
  *   a private window shows it again); its "Guide tour" button replays it */
 tourDePage({ etapes: TOUR_SPORE, cle: KEY_TOUR_SPORE, nom: 'tour_spore', ancre: '#tourAnchor' });

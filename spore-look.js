@@ -1,132 +1,344 @@
 /* spore-look.js -- 2026-11-30 (Phil, 2nd UX pass on spore.html). What a Spore LOOKS like and where it stands, from what /api/spores
  *   already says (no new read, no number typed in):
- *     lookOf()      its face, from its genome: eyes, mouth, a mark on its side, a hue inside the blue family. Same genome -> same face.
- *                   Only the genes that do NOT drift with its results are used (curiosity, voiceTone, tastes, weather, mateLike), so a
- *                   face never changes while it trades. A CHILD wears its parents' looks (the two Spores listed as its owners): eyes
- *                   of one, mouth of the other, both their marks, the hue between theirs. That mix is a DRAWING rule of this page: on
- *                   chain a child reads its own DNA from a block hash like any Spore.
- *     cubeSvg()     the ONE cube drawing of the page (hero, cards, family tree), with that face.
- *     genesOf() / helix()   its DNA strip: one rung per gene, looping (CSS in spore.html, paused under prefers-reduced-motion).
- *     progress()    the steps of an owned Spore and the one next thing to do, each state derived from a field the keeper read.
+ *     lookOf()      its face, from its DNA. Same DNA -> same face, and the face never changes while it trades (the 32 bytes of its DNA
+ *                   are used, never a trait that drifts with its results; without the raw DNA, only the genes that do not drift).
+ *                   2026-12-01 (Phil: "faces and DNA strips look almost the same"): many more traits, so a Spore is told at a glance:
+ *                   body colour on the whole wheel and its shade, eye shape / size / spacing, brows, mouth, cheeks, a mark on its
+ *                   side (its strongest taste), a crest on its head, spots on its front. A CHILD wears its parents' looks (the two
+ *                   Spores listed as its owners): the eyes of one, the mouth of the other, the side mark of one and the other's on its
+ *                   top, the crest of one and the shade of the other, a colour between theirs; its own DNA says which parent gives
+ *                   what, and draws its spots (two children of the same parents are not twins). That mix is a DRAWING rule of this page: on chain a child reads its own DNA from a block hash like any Spore.
+ *     cubeSvg()     the ONE cube drawing of the page (hero, cards, family tree, the hatch status), with that face.
+ *     geneCards() / genesOf() / helix()   its DNA strip: one coloured bar per gene, each named and read on hover / tap.
+ *     progress()    the steps of an owned Spore and the one next thing to do (act: start / add / wait / none), each state derived
+ *                   from a field the keeper read.
+ *     hatchSteps()  the live steps after pressing Hatch: wallet -> hatched -> DNA -> stock vaults k of n -> ready.
+ *     stockTiles()  its stocks one by one: what is in the stock, what is cash in that vault, bought / waiting / stopped, the total.
  *     familyTree()  parents -> child, from `owners` (a child's owners are its two parent Spores).
  *     TOUR_SPORE    the first-visit tour cards (shown by guide-tour.js, the same tour as the app).
- *   Pure parts: lookOf, genesOf, progress, families. Nothing here signs or reads the chain. */
+ *   Pure parts (tested by test-spore-look-20261201.mjs): dnaBytes, lookOf, geneCards, genesOf, progress, hatchSteps, stockTiles,
+ *   families. Nothing here signs or reads the chain. */
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 const sv = (tag, cls, attrs) => { const e = document.createElementNS(SVG_NS, tag); if (cls) e.setAttribute('class', cls); for (const k of Object.keys(attrs || {})) e.setAttribute(k, attrs[k]); return e; };
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e; };
 const num = (x, d = 0) => { const n = Number(x); return Number.isFinite(n) ? n : d; };
-const step4 = (x) => Math.max(0, Math.min(3, Math.floor(num(x, 0.5) * 4)));
+const r1 = (x) => Math.round(x * 10) / 10;
 
-export const EYES = Object.freeze(['sleepy', 'round', 'tall', 'wide']);
-export const MOUTHS = Object.freeze(['flat', 'smile', 'open', 'wavy']);
+export const EYES = Object.freeze(['sleepy', 'round', 'tall', 'wide', 'square', 'lidded']);
+export const BROWS = Object.freeze(['none', 'flat', 'stern', 'worried', 'arched']);
+export const MOUTHS = Object.freeze(['flat', 'smile', 'open', 'wavy', 'grin', 'smirk', 'pout', 'cat']);
+export const CHEEKS = Object.freeze(['none', 'blush', 'freckles', 'stripes']);
 export const MARKS = Object.freeze(['tech', 'consumer', 'media', 'chips']); /* the four taste genes: the strongest one is the mark */
+export const CRESTS = Object.freeze(['none', 'horns', 'crest', 'ears', 'sprout', 'fin']);
+export const SPOTS = Object.freeze(['none', 'dots', 'patch', 'stripes']);
+/* the 16 genes of a DNA, 2 bytes each, in the order spore.js reads them */
+export const GENE_KEYS = Object.freeze(['sellLoss', 'takeProfit', 'drift', 'patience', 'sleepAt', 'wakeAt', 'breedHealth', 'breedEager', 'mateLike', 'weather',
+  'tech', 'consumer', 'media', 'chips', 'voiceTone', 'curiosity']);
+/* without the raw DNA: the genes of a genome that do not drift with its results */
+const STABLE_KEYS = Object.freeze(['patience', 'sleepAt', 'wakeAt', 'breedEager', 'mateLike', 'weather', 'tech', 'consumer', 'media', 'chips', 'voiceTone', 'curiosity']);
 
-/** the look a genome draws by itself; null without a genome (not revealed) */
-function ownLook(g) {
-  if (!g) return null;
+const hexDna = (sp) => { const d = low(sp && sp.dna).replace(/^0x/, ''); return /^[0-9a-f]{64}$/.test(d) && !/^0+$/.test(d) ? d : null; };
+const c01 = (x) => Math.max(0, Math.min(1, num(x)));
+/** a stable gene of a genome as 0..1 (the same scale as its 2 bytes) */
+function stableGene(g, key) {
   const t = g.tastes || {};
-  let mark = 0; for (let i = 1; i < MARKS.length; i++) if (num(t[MARKS[i]]) > num(t[MARKS[mark]])) mark = i; /* a tie keeps the first */
-  return { eyes: step4(g.curiosity), mouth: step4(g.voiceTone), mark, mark2: null, hue: 200 + Math.round(num(g.weather, 0.5) * 10) * 3 + (num(g.mateLike) >= 0.5 ? 6 : 0) };
+  if (key === 'patience') return c01(num(g.patienceRounds) / 30);
+  if (key === 'sleepAt') return c01((num(g.sleepAtBps, 5000) - 5000) / 2000);
+  if (key === 'wakeAt') return c01((num(g.wakeAtBps, 7000) - 7000) / 1500);
+  if (key in t) return c01(t[key]);
+  return c01(g[key]);
+}
+/** pure: 32 bytes that never change for this Spore. Its raw DNA when the server gives it; otherwise its stable genes, stretched by a
+ *  small hash (so a Spore read without its DNA still has ONE face). null before its DNA is read. */
+export function dnaBytes(sp) {
+  if (!sp || !sp.revealed) return null;
+  const d = hexDna(sp);
+  if (d) return Array.from({ length: 32 }, (_, i) => parseInt(d.slice(2 * i, 2 * i + 2), 16));
+  const g = sp.genome; if (!g) return null;
+  const seed = STABLE_KEYS.map((k) => stableGene(g, k).toFixed(3)).join('|');
+  let h = 2166136261; const out = [];
+  for (let i = 0; i < 32; i++) { for (const ch of seed + ':' + i) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } out.push((h >>> 13) & 255); }
+  return out;
+}
+/* trait k out of n choices: three bytes of the DNA mixed, so two traits never follow the same byte */
+const pick = (b, k, n) => (b[k % 32] * 31 + b[(k * 7 + 3) % 32] * 17 + b[31 - (k % 32)] * 5 + k * 13) % n;
+
+/** the look a Spore draws by itself; null before its DNA is read */
+function ownLook(sp) {
+  const b = dnaBytes(sp);
+  if (!b) return null;
+  const g = sp.genome || null;
+  const taste = (i) => (g && g.tastes ? num(g.tastes[MARKS[i]]) : (b[20 + 2 * i] * 256 + b[21 + 2 * i]) / 65535);
+  let mark = 0; for (let i = 1; i < MARKS.length; i++) if (taste(i) > taste(mark)) mark = i; /* a tie keeps the first */
+  return { hue: (b[0] * 256 + b[1] + b[17] * 7) % 360, shade: pick(b, 2, 3), accent: pick(b, 3, 3),
+    eyes: pick(b, 4, EYES.length), eyeSize: pick(b, 5, 3), gap: pick(b, 6, 3), brows: pick(b, 7, BROWS.length),
+    mouth: pick(b, 8, MOUTHS.length), cheeks: pick(b, 9, CHEEKS.length),
+    mark, markV: pick(b, 10, 2), mark2: null, mark2V: 0,
+    crest: pick(b, 11, CRESTS.length), spots: pick(b, 12, SPOTS.length), spotAt: pick(b, 13, 4), from: null };
 }
 /** the Spores of `by` (Map of lower-case address -> spore) listed as owners of sp: its parents, lower address first */
 export function parentsOf(sp, by) {
   if (!sp || !by) return [];
   return [...new Set((sp.owners || []).map(low))].filter((a) => a !== low(sp.address) && by.has(a)).sort().map((a) => by.get(a));
 }
-/** pure: the face of a Spore. by = every Spore read (to find its parents); a hatched Spore has none and wears its own genome. */
+/* the colour half way between two hues, the short way round the wheel */
+const mixHue = (a, b, t = 0.5) => { const d = ((b - a + 540) % 360) - 180; return Math.round(a + d * t + 360) % 360; };
+const midHue = (a, b) => mixHue(a, b, 0.5);
+/** pure: the face of a Spore. by = every Spore read (to find its parents); a hatched Spore has none and wears its own DNA.
+ *  `from` says where each trait of a child comes from (0 = first parent, 1 = second, 'both', 'own'); null for a hatched Spore. */
 export function lookOf(sp, by = null, seen = new Set()) {
-  const own = ownLook(sp && sp.revealed ? sp.genome : null);
+  const own = ownLook(sp);
   if (!own) return null;
   const me = low(sp.address);
   if (seen.has(me) || seen.size > 8) return own;
   const next = new Set(seen).add(me);
   const ps = parentsOf(sp, by).map((p) => lookOf(p, by, next)).filter(Boolean);
-  if (ps.length >= 2) return { eyes: ps[0].eyes, mouth: ps[1].mouth, mark: ps[0].mark, mark2: ps[1].mark, hue: Math.round((ps[0].hue + ps[1].hue) / 2) };
-  if (ps.length === 1) return { ...own, eyes: ps[0].eyes, mark: ps[0].mark, mark2: own.mark };
+  if (ps.length >= 2) {
+    /* BOTH parents always show: the eyes of one and the mouth of the other, the side mark of one and the other's on its top, the crest
+     *   of one and the shade of the other, a colour between theirs. WHICH parent gives what (and the brows, the cheeks, how far its
+     *   colour leans) is read from the child's own DNA, so two children of the same parents are not twins. Its spots, the size of its
+     *   eyes and its accent are its own. */
+    const b = dnaBytes(sp), bit = (k) => pick(b, k, 2);
+    const e = bit(14), m = bit(15), c = bit(16), w = bit(17), k = bit(18), lean = [1 / 3, 1 / 2, 2 / 3][pick(b, 19, 3)];
+    return { ...own, hue: mixHue(ps[0].hue, ps[1].hue, lean), shade: ps[1 - c].shade,
+      eyes: ps[e].eyes, gap: ps[e].gap, mouth: ps[1 - e].mouth, brows: ps[w].brows, cheeks: ps[k].cheeks,
+      mark: ps[m].mark, markV: ps[m].markV, mark2: ps[1 - m].mark, mark2V: ps[1 - m].markV, crest: ps[c].crest,
+      from: { eyes: e, mouth: 1 - e, brows: w, cheeks: k, mark: m, mark2: 1 - m, crest: c, shade: 1 - c, hue: 'both', spots: 'own', eyeSize: 'own', accent: 'own' } };
+  }
+  if (ps.length === 1) return { ...own, eyes: ps[0].eyes, eyeSize: ps[0].eyeSize, gap: ps[0].gap, brows: ps[0].brows, mark: ps[0].mark, markV: ps[0].markV, mark2: own.mark, mark2V: own.markV,
+    hue: midHue(ps[0].hue, own.hue), from: { eyes: 0, brows: 0, mark: 0, mark2: 'own', hue: 'both', mouth: 'own', cheeks: 'own', crest: 'own', shade: 'own', spots: 'own' } };
   return own;
 }
 
-/* the cube: viewBox 0 0 100 100, front face 70 x 70 at (4,26), top and right side receding by 22. Front centre x = 39: eyes at 39 -/+ 12,
- *   y = 50; the mouth at y = 70; the "?" of an egg in the mouth's place. side() / top() place a shape ON the slanted faces. */
+/* the cube: viewBox 0 0 100 100, front face 70 x 70 at (4,26), top and right side receding by 22. Front centre x = 39: eyes at 39 -/+ gap,
+ *   y = 50; the mouth at y = 72; the "?" of an egg under the eyes. side() / top() place a shape ON the slanted faces. */
 const side = (x1, y1, x2, y2) => [[x1, y1 - (x1 - 74)], [x2, y1 - (x2 - 74)], [x2, y2 - (x2 - 74)], [x1, y2 - (x1 - 74)]].map((p) => p.join(',')).join(' ');
 const top = (u1, v1, u2, v2) => [[4 + u1 + v1, 26 - v1], [4 + u2 + v1, 26 - v1], [4 + u2 + v2, 26 - v2], [4 + u1 + v2, 26 - v2]].map((p) => p.join(',')).join(' ');
-function eye(x, kind) {
+const EYE_SIZE = [0.82, 1, 1.18], EYE_GAP = [10.5, 12, 14];
+/* how far an eye of this kind rises above y = 50 (where its brow sits) */
+const eyeTop = (kind, s) => (kind === 0 ? 2.3 * s : kind === 1 ? 5.5 * s : kind === 2 ? 6.9 * s : kind === 3 ? 7 * s : kind === 4 ? 5 * s : 1.5);
+function eye(x, kind, s = 1) {
   const g = sv('g', 'eye');
-  const shape = kind === 0 ? sv('ellipse', 'p', { cx: x, cy: 51, rx: 6, ry: 3.3 })
-    : kind === 2 ? sv('ellipse', 'p', { cx: x, cy: 50, rx: 4.3, ry: 6.9 })
-      : sv('circle', 'p', { cx: x, cy: 50, r: kind === 3 ? 7.2 : 5.5 });
-  g.append(shape, sv('circle', 'h', { cx: x + (kind === 3 ? 2.3 : 1.7), cy: kind === 0 ? 50.2 : kind === 3 ? 47.6 : 48.2, r: kind === 3 ? 2.3 : kind === 0 ? 1.2 : 1.7 }));
+  const shape = kind === 0 ? sv('ellipse', 'p', { cx: x, cy: 51, rx: r1(6 * s), ry: r1(3.3 * s) })
+    : kind === 2 ? sv('ellipse', 'p', { cx: x, cy: 50, rx: r1(4.3 * s), ry: r1(6.9 * s) })
+      : kind === 4 ? sv('rect', 'p', { x: r1(x - 5 * s), y: r1(50 - 5 * s), width: r1(10 * s), height: r1(10 * s), rx: 2 })
+        : kind === 5 ? sv('path', 'p', { d: 'M' + r1(x - 6.4 * s) + ',48.5 A' + r1(6.4 * s) + ',' + r1(6.4 * s) + ' 0 0 0 ' + r1(x + 6.4 * s) + ',48.5 Z' })
+          : sv('circle', 'p', { cx: x, cy: 50, r: r1((kind === 3 ? 7 : 5.5) * s) });
+  g.append(shape, sv('circle', 'h', { cx: r1(x + (kind === 3 ? 2.3 : 1.7) * s), cy: kind === 0 ? 50.2 : kind === 5 ? 50.6 : r1(50 - (kind === 3 ? 2.4 : 1.8) * s), r: r1((kind === 3 ? 2.3 : kind === 0 ? 1.2 : 1.7) * s) }));
   return g;
 }
-function mouth(kind) {
-  if (kind === 0) return sv('path', 'm', { d: 'M33,70 L45,70' });
-  if (kind === 1) return sv('path', 'm', { d: 'M31.5,67.5 Q39,75.5 46.5,67.5' });
-  if (kind === 2) return sv('ellipse', 'm o', { cx: 39, cy: 70, rx: 3.6, ry: 4.3 });
-  return sv('path', 'm', { d: 'M30,70.5 L34.5,67.5 L39,70.5 L43.5,67.5 L48,70.5' });
+/* one brow above the eye at x; dir = -1 for the left eye, +1 for the right (stern / worried are mirrored) */
+function brow(x, kind, y, dir) {
+  if (kind === 1) return sv('path', 'b', { d: 'M' + (x - 5) + ',' + y + ' L' + (x + 5) + ',' + y });
+  if (kind === 2) return sv('path', 'b', { d: 'M' + (x - 5 * dir) + ',' + r1(y + 1.6) + ' L' + (x + 5 * dir) + ',' + r1(y - 1.8) });
+  if (kind === 3) return sv('path', 'b', { d: 'M' + (x - 5 * dir) + ',' + r1(y - 1.8) + ' L' + (x + 5 * dir) + ',' + r1(y + 1.6) });
+  return sv('path', 'b', { d: 'M' + (x - 5) + ',' + r1(y + 1) + ' Q' + x + ',' + r1(y - 3.6) + ' ' + (x + 5) + ',' + r1(y + 1) });
 }
-function markSide(kind) {
-  const g = sv('g', 'k');
+function mouth(kind) {
+  if (kind === 0) return [sv('path', 'm', { d: 'M33,72 L45,72' })];
+  if (kind === 1) return [sv('path', 'm', { d: 'M31.5,69.5 Q39,77.5 46.5,69.5' })];
+  if (kind === 2) return [sv('ellipse', 'm o', { cx: 39, cy: 72, rx: 3.6, ry: 4.3 })];
+  if (kind === 3) return [sv('path', 'm', { d: 'M30,72.5 L34.5,69.5 L39,72.5 L43.5,69.5 L48,72.5' })];
+  if (kind === 4) return [sv('path', 'm o', { d: 'M29.5,68.5 L48.5,68.5 Q39,82 29.5,68.5 Z' }), sv('rect', 'tooth', { x: 36.6, y: 68.5, width: 4.8, height: 3.4 })];
+  if (kind === 5) return [sv('path', 'm', { d: 'M32,72.5 Q41,74 46.5,67.5' })];
+  if (kind === 6) return [sv('path', 'm', { d: 'M34,74.5 Q39,69 44,74.5' })];
+  return [sv('path', 'm', { d: 'M30.5,69.5 Q34.8,75.5 39,70.5 Q43.2,75.5 47.5,69.5' })];
+}
+function cheeks(kind, gap) {
+  const g = sv('g', 'ck');
+  for (const d of [-1, 1]) {
+    const x = 39 + d * (gap + 8.5);
+    if (kind === 1) g.append(sv('ellipse', null, { cx: x, cy: 62, rx: 4, ry: 2.3 }));
+    else if (kind === 2) for (const [dx, dy] of [[-2.4, -1], [0, 1.4], [2.4, -1]]) g.append(sv('circle', null, { cx: r1(x + dx), cy: 62 + dy, r: 1 }));
+    else for (const dx of [-1.6, 1.6]) g.append(sv('path', 'ln', { d: 'M' + r1(x + dx - 1) + ',64.4 L' + r1(x + dx + 1) + ',59.6' }));
+  }
+  return g;
+}
+function markSide(kind, v) {
+  const g = sv('g', 'k' + (v ? ' ka' : ''));
   if (kind === 0) for (const y of [46, 60, 74]) g.append(sv('polygon', null, { points: side(82, y, 88, y + 6) }));           /* tech: three lights */
   else if (kind === 1) for (const y of [44, 62]) g.append(sv('polygon', null, { points: side(74, y, 96, y + 7) }));          /* consumer: two bands */
   else if (kind === 2) g.append(sv('polygon', 'ring', { points: side(79, 50, 91, 76) }));                                     /* media: a screen */
   else for (const [x, y] of [[78, 48], [86, 48], [78, 62], [86, 62]]) g.append(sv('polygon', null, { points: side(x, y, x + 6, y + 10) })); /* chips: a 2 x 2 grid */
   return g;
 }
-function markTop(kind) {
-  const g = sv('g', 'k kt');
+function markTop(kind, v) {
+  const g = sv('g', 'k kt' + (v ? ' ka' : ''));
   if (kind === 0) for (const u of [18, 32, 46]) g.append(sv('polygon', null, { points: top(u, 8, u + 6, 14) }));
   else if (kind === 1) for (const u of [16, 40]) g.append(sv('polygon', null, { points: top(u, 0, u + 8, 22) }));
   else if (kind === 2) g.append(sv('polygon', 'ring', { points: top(22, 5, 48, 17) }));
-  else for (const [u, v] of [[22, 4], [36, 4], [22, 13], [36, 13]]) g.append(sv('polygon', null, { points: top(u, v, u + 10, v + 5) }));
+  else for (const [u, v2] of [[22, 4], [36, 4], [22, 13], [36, 13]]) g.append(sv('polygon', null, { points: top(u, v2, u + 10, v2 + 5) }));
   return g;
 }
-/** the cube, with the face of `look` (null: the plain face, two round eyes: an egg, or a Spore whose genome is not read) */
+/* what it wears on its head, standing on the top face (its middle line is y = 15) */
+function crest(kind) {
+  const g = sv('g', 'cr');
+  if (kind === 1) g.append(sv('polygon', null, { points: '27,16 37,16 29,-1' }), sv('polygon', null, { points: '63,16 73,16 74,-1' }));
+  else if (kind === 2) for (const [x, y] of [[36, 4], [47, -1], [58, 4]]) g.append(sv('polygon', null, { points: (x - 5) + ',16 ' + (x + 6) + ',16 ' + (x + 3) + ',' + y }));
+  else if (kind === 3) g.append(sv('rect', 'ear', { x: 25, y: 3, width: 11, height: 14, rx: 3 }), sv('rect', 'ear', { x: 62, y: 3, width: 11, height: 14, rx: 3 }));
+  else if (kind === 4) g.append(sv('path', 'stem', { d: 'M50,16 Q49,9 51,3' }), sv('path', 'leaf', { d: 'M51,4 Q59,-3 64,3 Q57,8 51,4 Z' }), sv('path', 'leaf', { d: 'M50,8 Q42,3 38,8 Q44,13 50,8 Z' }));
+  else g.append(sv('polygon', 'fin', { points: '38,16 64,16 61,-2' }));
+  return g;
+}
+/* spots on its front face, in one corner (clear of the eyes and the mouth) */
+const SPOT_AT = [[12, 34], [66, 34], [12, 88], [66, 88]];
+function spots(kind, at) {
+  const g = sv('g', 'sp'), [x, y] = SPOT_AT[at] || SPOT_AT[0], ix = x < 39 ? 1 : -1, iy = y < 61 ? 1 : -1;
+  if (kind === 1) g.append(sv('circle', null, { cx: x, cy: y, r: 3.2 }), sv('circle', null, { cx: x + 7.5 * ix, cy: y - 1.5 * iy, r: 2 }), sv('circle', null, { cx: x + 2 * ix, cy: y + 6.5 * iy, r: 1.6 }));
+  else if (kind === 2) g.append(sv('rect', null, { x: x - 5.5, y: y - 5.5, width: 12, height: 12, rx: 3.5 }));
+  else for (const k of [0, 1, 2]) g.append(sv('path', 'ln', { d: 'M' + (x - 5) + ',' + (y - 4 + 4 * k) + ' L' + (x + 7 - 3 * k) + ',' + (y - 4 + 4 * k) }));
+  return g;
+}
+/** the cube, with the face of `look` (null: the plain face, two round eyes: an egg, or a Spore whose DNA is not read) */
 export function cubeSvg(look = null) {
   const s = sv('svg', 'cube', { viewBox: '0 0 100 100', focusable: 'false' });
   const q = sv('text', 'q', { x: 39, y: 88, 'text-anchor': 'middle' }); q.textContent = '?';
   s.append(sv('polygon', 't', { points: '4,26 26,4 96,4 74,26' }), sv('polygon', 'r', { points: '74,26 96,4 96,74 74,96' }), sv('rect', 'f', { x: 4, y: 26, width: 70, height: 70 }));
-  if (look) { s.append(markSide(look.mark)); if (look.mark2 != null) s.append(markTop(look.mark2)); }
-  s.append(eye(27, look ? look.eyes : 1), eye(51, look ? look.eyes : 1));
-  if (look) s.append(mouth(look.mouth));
+  if (!look) { s.append(eye(27, 1), eye(51, 1)); }
+  else {
+    const sz = EYE_SIZE[look.eyeSize] || 1, gap = EYE_GAP[look.gap] || 12;
+    s.append(markSide(look.mark, look.markV));
+    if (look.mark2 != null) s.append(markTop(look.mark2, look.mark2V));
+    if (look.crest) s.append(crest(look.crest));
+    if (look.spots) s.append(spots(look.spots, look.spotAt));
+    if (look.cheeks) s.append(cheeks(look.cheeks, gap));
+    s.append(eye(39 - gap, look.eyes, sz), eye(39 + gap, look.eyes, sz));
+    if (look.brows) { const y = r1(50 - eyeTop(look.eyes, sz) - 3); const bw = sv('g', 'bw'); bw.append(brow(39 - gap, look.brows, y, -1), brow(39 + gap, look.brows, y, 1)); s.append(bw); }
+    s.append(...mouth(look.mouth));
+  }
   s.append(q,
     sv('polygon', 'crack', { points: '38.6,26 42.2,26 36.6,38.6 45.3,49.8 34.1,62.4 43.6,75 36.9,86.2 39,96 35.5,86.2 41.4,75 31.6,62.4 42.5,49.8 33.4,38.6' }),
     sv('polygon', 'fl', { points: '4,26 26,4 96,4 96,74 74,96 4,96' }));
   return s;
 }
-/** fills a .spore box: halo, ground shadow, the cube; a look sets its three blues (the same hue on the three faces) */
+/* three shades of one hue: [top, front, side] as [saturation, lightness] */
+const SHADES = [[[100, 68], [76, 50], [88, 37]], [[88, 58], [70, 41], [80, 29]], [[86, 78], [62, 61], [58, 46]]];
+const ACCENT = [150, 180, 60];
+/** pure: the colours of a look: its three faces and its accent (cheeks, some marks, the fin) */
+export function coloursOf(look) {
+  const h = look.hue, s = SHADES[look.shade] || SHADES[0], c = (i) => 'hsl(' + h + ' ' + s[i][0] + '% ' + s[i][1] + '%)';
+  return { top: c(0), front: c(1), side: c(2), accent: 'hsl(' + ((h + (ACCENT[look.accent] || 150)) % 360) + ' 92% 70%)' };
+}
+/** fills a .spore box: halo, ground shadow, the cube; a look sets its colours (the same hue on the three faces, its accent) */
 export function paintCube(box, look = null) {
   box.replaceChildren(el('span', null, 'g'), el('span', null, 'sh'), cubeSvg(look));
-  if (look) { const h = look.hue; box.style.setProperty('--top', 'hsl(' + h + ' 100% 68%)'); box.style.setProperty('--front', 'hsl(' + h + ' 76% 50%)'); box.style.setProperty('--side', 'hsl(' + h + ' 88% 37%)'); }
+  if (look) { const c = coloursOf(look); box.style.setProperty('--top', c.top); box.style.setProperty('--front', c.front); box.style.setProperty('--side', c.side); box.style.setProperty('--acc2', c.accent); }
   return box;
 }
 
-/** pure: its genes as numbers 0..1. The raw DNA when the server gives it (`dna`, 32 bytes hex: 16 genes of 2 bytes, as spore.js reads
- *  them); otherwise the genes of its genome that do not drift with its results. [] before its DNA is read. */
-export function genesOf(sp) {
+/* each gene in words: its name, and what it means for THIS Spore (from its genome when the keeper read it) */
+const lvl = (v) => Math.round(v * 100) + ' / 100';
+const GENE_TEXT = Object.freeze({
+  sellLoss: ['Sell loss', (g) => 'sells a falling stock at −' + g.sellLossPct + ' %'],
+  takeProfit: ['Take profit', (g) => 'takes its gain at +' + g.takeProfitPct + ' %'],
+  drift: ['Rebalance', (g) => 'rebalances past ' + g.driftBps / 100 + ' %'],
+  patience: ['Patience', (g) => 'rests ' + g.patienceRounds + ' rounds before re-entering'],
+  sleepAt: ['Sleep', (g) => 'falls asleep under ' + g.sleepAtBps / 100 + ' % of its start'],
+  wakeAt: ['Wake', (g) => 'wakes back at ' + g.wakeAtBps / 100 + ' %'],
+  breedHealth: ['Family health', (g) => 'may have a child once at ' + g.breedHealthBps / 100 + ' %'],
+  breedEager: ['Family wish', null],
+  mateLike: ['Partner', (g) => (g.mateLike >= 0.5 ? 'likes similar partners' : 'likes different partners')],
+  weather: ['Market mood', (g) => (g.weather >= 0.5 ? 'follows the mood' : 'goes against the mood')],
+  tech: ['Taste for tech', null], consumer: ['Taste for consumer', null], media: ['Taste for media', null], chips: ['Taste for chips', null],
+  voiceTone: ['Voice', null], curiosity: ['Curiosity', null],
+});
+/** pure: its genes, named: [{ key, label, value 0..1, text }]. The raw DNA when the server gives it (32 bytes hex: 16 genes of 2 bytes,
+ *  as spore.js reads them); otherwise the genes of its genome that do not drift with its results. [] before its DNA is read. */
+export function geneCards(sp) {
   if (!sp || !sp.revealed) return [];
-  const d = low(sp.dna).replace(/^0x/, '');
-  if (/^[0-9a-f]{64}$/.test(d) && !/^0+$/.test(d)) return Array.from({ length: 16 }, (_, i) => parseInt(d.slice(4 * i, 4 * i + 4), 16) / 65535);
-  const g = sp.genome; if (!g) return [];
-  const t = g.tastes || {}, c = (x) => Math.max(0, Math.min(1, num(x)));
-  return [c(num(g.patienceRounds) / 30), c((num(g.sleepAtBps, 5000) - 5000) / 2000), c((num(g.wakeAtBps, 7000) - 7000) / 1500), c(g.breedEager), c(g.mateLike), c(g.weather),
-    c(t.tech), c(t.consumer), c(t.media), c(t.chips), c(g.voiceTone), c(g.curiosity)];
+  const d = hexDna(sp), g = sp.genome || null;
+  if (!d && !g) return [];
+  const keys = d ? GENE_KEYS : STABLE_KEYS;
+  return keys.map((key, i) => {
+    const value = d ? parseInt(d.slice(4 * i, 4 * i + 4), 16) / 65535 : stableGene(g, key);
+    const [label, say] = GENE_TEXT[key];
+    let text = lvl(value);
+    if (g && say) { try { const s = say(g); if (!/undefined|NaN/.test(s)) text = s; } catch (_) { /* keeps the level */ } }
+    return { key, label, value, text };
+  });
 }
-/** its DNA strip: a small double helix, one rung per gene (--g = the gene, --i = its place); null before its DNA is read */
+/** pure: its genes as numbers 0..1 (see geneCards) */
+export function genesOf(sp) { return geneCards(sp).map((c) => c.value); }
+/** pure: a short name for its DNA, copied from its two ends ("3fa2…9c1b"); null without the raw DNA */
+export function dnaTag(sp) { const d = sp && sp.revealed ? hexDna(sp) : null; return d ? d.slice(0, 4) + '…' + d.slice(-4) : null; }
+/** its DNA strip: one coloured bar per gene (--g = the gene: its height and its colour, --i = its place); hover, focus or tap a bar
+ *  and the line under the strip names the gene and what it means. null before its DNA is read */
 export function helix(sp) {
-  const genes = genesOf(sp);
-  if (!genes.length) return null;
-  const d = el('div', null, 'dna'); d.setAttribute('aria-hidden', 'true');
-  genes.forEach((g, i) => { const r = el('i'); r.style.setProperty('--i', String(i)); r.style.setProperty('--g', g.toFixed(3)); d.append(r); });
-  return d;
+  const cards = geneCards(sp);
+  if (!cards.length) return null;
+  const box = el('div', null, 'dnaBox');
+  const d = el('div', null, 'dna'); d.setAttribute('role', 'list'); d.setAttribute('aria-label', 'Its DNA, gene by gene');
+  const tag = dnaTag(sp), rest = 'Its DNA' + (tag ? ' ' + tag : '') + ' · ' + cards.length + ' genes · tap one';
+  const cap = el('p', rest, 'dnaCap');
+  let on = null;
+  cards.forEach((c, i) => {
+    const r = el('i'); r.style.setProperty('--i', String(i)); r.style.setProperty('--g', c.value.toFixed(3));
+    r.setAttribute('role', 'listitem'); r.tabIndex = 0; r.title = c.label + ': ' + c.text; r.setAttribute('aria-label', r.title);
+    if (c.key === 'patience' || c.key === 'breedHealth' || c.key === 'tech' || c.key === 'voiceTone') r.classList.add('gap'); /* trade | life | family | tastes | voice */
+    const show = () => { if (on) on.classList.remove('on'); on = r; r.classList.add('on'); cap.textContent = ''; cap.append(el('b', c.label), ' · ' + c.text); };
+    r.addEventListener('pointerenter', show); r.addEventListener('focus', show); r.addEventListener('click', show);
+    d.append(r);
+  });
+  d.addEventListener('pointerleave', () => { if (on) on.classList.remove('on'); on = null; cap.textContent = rest; });
+  box.append(d, cap);
+  return box;
 }
 
 const big = (x) => { try { return BigInt(x || 0); } catch (_) { return 0n; } };
 const usdc = (raw) => (Number(raw) / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** pure: where an owned Spore stands. bets = this factory offers bets (v1.4+). Returns { steps: [{ key, label, state }], now, next }:
- *  state is 'done' | 'now' | 'todo'; `now` is the index of the current step; `next` the one thing to do (or that there is nothing to do).
- *  Every state comes from a field the keeper read (revealed, grown, picks, betAdmitted, betPerBet, solo, cash, asleep). */
-export function progress(sp, { bets = false } = {}) {
+const DUST = 10000n; /* 0.01 USDC: under it, a vault holds no stock worth showing */
+/** pure: its stocks, vault by vault (vault j holds pick j). Each tile: { j, pick, state, stock, cash, value, priced } in raw USDC;
+ *  `value - usdc` of a vault is what it holds in its stock. state: 'growing' (no vault yet) | 'stopped' | 'paused' | 'bought' |
+ *  'waiting' (cash only, nothing bought yet). Totals: stock, cash (in the vaults), pot (the body's own USDC), total. */
+export function stockTiles(sp, { stopped = false } = {}) {
+  const picks = Array.isArray(sp && sp.picks) ? sp.picks : [], vs = (sp && sp.vaults) || [];
+  let stock = 0n, cash = 0n;
+  const tiles = picks.map((pick, j) => {
+    const v = vs[j];
+    if (!v) return { j, pick, state: stopped ? 'stopped' : 'growing', stock: 0n, cash: 0n, value: 0n, priced: false };
+    const c = big(v.usdc), val = v.priced ? big(v.value) : c, s = val > c ? val - c : 0n;
+    stock += s; cash += c;
+    const st = Number(v.status);
+    return { j, pick, state: stopped || st === 3 ? 'stopped' : s > DUST ? 'bought' : st === 2 ? 'paused' : 'waiting', stock: s, cash: c, value: s + c, priced: !!v.priced };
+  });
+  const pot = big(sp && sp.cash);
+  return { tiles, stock, cash, pot, total: stock + cash + pot };
+}
+export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 'Stopped', paused: 'Paused', bought: 'Bought', waiting: 'Waiting to buy' });
+/** its stocks as small tiles: name, $ in the stock vs $ cash in that vault, bought / waiting to buy / stopped, then the total.
+ *  names[j] = the name of pick j (read by the page). null before its DNA is read. */
+export function tilesBox(sp, names = [], opts = {}) {
+  if (!sp || !sp.revealed) return null;
+  const t = stockTiles(sp, opts);
+  if (!t.tiles.length) return null;
+  const box = el('div', null, 'stocks');
+  const grid = el('div', null, 'tiles');
+  for (const x of t.tiles) {
+    const tile = el('div', null, 'tile ' + x.state);
+    const head = el('div', null, 'tileHead'); head.append(el('b', names[x.j] || 'Stock ' + (x.j + 1)), el('span', TILE_WORDS[x.state], 'chip'));
+    tile.append(head);
+    if (x.state !== 'growing') {
+      const bar = el('div', null, 'tileBar'); const fill = el('i'); fill.style.width = (x.value > 0n ? Math.round(Number(x.stock) * 100 / Number(x.value)) : 0) + '%'; bar.append(fill);
+      bar.setAttribute('aria-hidden', 'true');
+      const nums = el('div', null, 'tileNums');
+      nums.append(el('span', x.priced ? '$' + usdc(x.stock) + ' in stock' : 'stock price not read', 'inStock'), el('span', '$' + usdc(x.cash) + ' cash', 'inCash'));
+      tile.append(bar, nums);
+    } else tile.append(el('div', 'It opens one vault per stock, by itself.', 'tileNums'));
+    grid.append(tile);
+  }
+  const tot = el('p', null, 'tot');
+  tot.append(el('b', 'Total $' + usdc(t.total)), ' · $' + usdc(t.stock) + ' in stocks · $' + usdc(t.cash) + ' cash in its vaults' + (t.pot > 0n ? ' · $' + usdc(t.pot) + ' bet pot' : ''));
+  box.append(grid, tot);
+  return box;
+}
+
+/** pure: where an owned Spore stands. bets = this factory offers bets (v1.4+). Returns { steps: [{ key, label, state }], now, next,
+ *  act, why }: state is 'done' | 'now' | 'todo'; `now` is the index of the current step; `next` the one thing to do (or that there is
+ *  nothing to do); `act` what a tap on that line does: 'start' (the Start button), 'add' (add 5 USDC to its pot), 'wait' (it works by
+ *  itself: `why` says what is happening), 'none'. Every state comes from a field the keeper read (revealed, grown, picks, betAdmitted,
+ *  betPerBet, solo, cash, vaults, asleep). */
+export function progress(sp, { bets = false, stopped = false } = {}) {
   const n = Array.isArray(sp.picks) ? sp.picks.length : 0, k = Number(sp.grown || 0);
   const grown = !!sp.revealed && n > 0 && k >= n;
   const soloOn = !!(sp.solo && big(sp.solo.perDay) > 0n);
@@ -140,31 +352,74 @@ export function progress(sp, { bets = false } = {}) {
   const now = list.findIndex((s) => !s[2]);
   const steps = list.map(([key, label, done], i) => ({ key, label, state: done ? 'done' : i === now ? 'now' : 'todo' }));
   const key = list[now][0];
-  let next = key === 'dna' ? 'Next: nothing to do. It reads its DNA a few seconds after hatching.'
-    : key === 'vaults' ? 'Next: nothing to do. It is creating its stock vaults (' + Math.min(k, n) + ' of ' + n + ').'
-      : key === 'bets' ? 'Next: press Start it (one signature).'
-        : key === 'pot' ? 'Next: nothing to do. It fills its bet pot from its own vaults' + (need > 0n ? ' (one bet: ' + usdc(need) + ').' : '.')
-          : key === 'play' ? (sp.solo && sp.solo.busy ? 'Nothing to do: a solo bet is open now.' : 'Nothing to do: it bets by itself, within your caps.')
-            : 'Nothing to do: it trades by itself.';
-  if (sp.asleep) next = 'Asleep: it rests while it is down and wakes by itself.';
-  return { steps, now, next };
+  /* the spare USDC its running vaults hold: what it can move into its bet pot by itself */
+  let spare = 0n; for (const v of sp.vaults || []) if (Number(v.status) !== 3) spare += big(v.usdc);
+  const selfFill = need === 0n || big(sp.cash) + spare >= need;
+  let act = 'none', why = '';
+  let next = 'Nothing to do: it trades by itself.';
+  if (key === 'dna') { act = 'wait'; next = 'Next: nothing to do. It reads its DNA a few seconds after hatching.'; why = 'Its DNA comes from a Base block mined just after it hatched. Its face and its stocks appear here by themselves.'; }
+  else if (key === 'vaults') { act = 'wait'; next = 'Next: nothing to do. It is creating its stock vaults (' + Math.min(k, n) + ' of ' + n + ').'; why = 'It opens one vault per stock, one after the other, then buys. Nothing to sign.'; }
+  else if (key === 'bets') { act = 'start'; next = 'Next: press Start (one signature).'; }
+  else if (key === 'pot' && selfFill) { act = 'wait'; next = 'Next: nothing to do. It fills its bet pot from its own vaults' + (need > 0n ? ' (one bet: ' + usdc(need) + ').' : '.'); why = 'It moves a little spare USDC from its vaults into its bet pot, then places its first bet. Nothing to sign.'; }
+  else if (key === 'pot') { act = 'add'; next = 'Next: its bet pot is short of one bet (' + usdc(need) + '). Add 5 USDC to its pot.'; }
+  else if (key === 'play') next = sp.solo && sp.solo.busy ? 'Nothing to do: a solo bet is open now.' : 'Nothing to do: it bets by itself, within your caps.';
+  if (sp.asleep) { act = 'none'; why = ''; next = 'Asleep: it rests while it is down and wakes by itself.'; }
+  if (stopped) { act = 'none'; why = ''; next = 'Stopped: what it held went back to its owners.'; }
+  return { steps, now, next, act, why };
 }
-/** the progress bar of a card: one segment per step, the name of the current one, the next thing to do */
-export function progressBar(sp, opts) {
+/** the progress bar of a card: one segment per step, the name of the current one, then the next thing to do. When there is something
+ *  to do or to watch, that line is a BUTTON (data-act = start | add | wait): the page makes it do it. A waiting step also carries its
+ *  explanation (.waitBox, opened by the button; opts.open keeps it open across refreshes). */
+export function progressBar(sp, opts = {}) {
   const p = progress(sp, opts);
   const box = el('div', null, 'prog');
   const bar = el('ol', null, 'steps');
   for (const s of p.steps) { const li = el('li', null, s.state); li.title = s.label; li.append(el('span', s.label + (s.state === 'done' ? ' (done)' : s.state === 'now' ? ' (current step)' : ''), 'vh')); bar.append(li); }
   const cur = p.steps[p.now];
   const cap = el('p', null, 'stepNow'); cap.append(el('b', cur.label), el('span', ' · step ' + (p.now + 1) + ' of ' + p.steps.length));
-  box.append(bar, cap, el('p', p.next, 'stepNext'));
+  box.append(bar, cap);
+  if (p.act === 'none') { box.append(el('p', p.next, 'stepNext')); return box; }
+  const b = el('button', null, 'stepNext ' + p.act); b.type = 'button'; b.dataset.act = p.act;
+  if (p.act === 'wait') b.append(el('span', null, 'spin'));
+  b.append(el('span', p.next, 'stepTxt'), el('span', p.act === 'start' ? 'Start' : p.act === 'add' ? 'Add' : 'What is happening?', 'stepGo'));
+  box.append(b);
+  if (p.act === 'wait') {
+    const w = el('div', null, 'waitBox'); w.hidden = !opts.open; b.setAttribute('aria-expanded', String(!!opts.open));
+    w.append(el('p', p.why), el('p', 'This page refreshes by itself: no need to reload.', 'note'));
+    box.append(w);
+  }
   return box;
+}
+
+/** pure: the live steps after pressing Hatch. phase: 'sign' (the wallet asks) | 'sent' (waiting for Base) | 'mined' (hatched); sp = the
+ *  new Spore once the keeper lists it (null before). Returns { steps: [{ key, label, state }], now, key, title, line, ready }. */
+export function hatchSteps(phase, sp = null, { bets = false } = {}) {
+  const mined = phase === 'mined';
+  const n = sp && Array.isArray(sp.picks) ? sp.picks.length : 0, k = Math.min(Number((sp && sp.grown) || 0), n);
+  const dna = mined && !!sp && !!sp.revealed, grown = dna && n > 0 && k >= n;
+  const list = [['sign', 'Your wallet signs', phase === 'sent' || mined], ['hatched', 'Hatched on Base', mined], ['dna', 'Reading its DNA', dna],
+    ['vaults', 'Growing its stock vaults' + (dna && n > 0 ? ' · ' + k + ' of ' + n : ''), grown], ['ready', bets ? 'Ready: press Start' : 'Alive', false]];
+  const now = list.findIndex((s) => !s[2]);
+  const steps = list.map(([key, label, done], i) => ({ key, label, state: done ? 'done' : i === now ? 'now' : 'todo' }));
+  const key = list[now][0];
+  const [title, line] = key === 'sign' ? ['Confirm in your wallet', 'Your wallet shows what you sign. Nothing moves before you confirm.']
+    : key === 'hatched' ? ['Hatching…', 'Sent. Waiting for Base to confirm it.']
+      : key === 'dna' ? ['Hatched! It is reading its DNA', 'A few seconds: its face and its stocks come from a Base block.']
+        : key === 'vaults' ? ['It is growing its stock vaults' + (n > 0 ? ': ' + k + ' of ' + n : ''), 'One vault per stock, one after the other. Nothing to sign.']
+          : bets ? ['Your Spore is ready', 'Press Start: one signature, and it plays by itself within small daily limits.'] : ['Your Spore is alive', 'It trades by itself. You keep the brake.'];
+  return { steps, now, key, title, line, ready: key === 'ready' };
 }
 
 /** pure: the families read: every Spore with at least one parent among the Spores read -> { child, parents: [1 or 2] } */
 export function families(spores) {
   const by = new Map((spores || []).map((s) => [low(s.address), s]));
   return (spores || []).map((child) => ({ child, parents: parentsOf(child, by) })).filter((f) => f.parents.length > 0);
+}
+/** pure: what a child's look takes from each parent, in words: ['eyes, crest', 'mouth, brows'] (['', ''] for a hatched Spore) */
+export function givenBy(look) {
+  const out = [[], []], f = look && look.from;
+  if (f) for (const k of ['eyes', 'mouth', 'brows', 'cheeks', 'crest']) if (f[k] === 0 || f[k] === 1) out[f[k]].push(k);
+  return out.map((x) => x.join(', '));
 }
 /** the family tree: one row per child, its parents on the left, an arrow, the child. face(sp) draws a cube; name(sp) its short name.
  *  null when no child is read. */
@@ -173,11 +428,13 @@ export function familyTree(spores, { face, name }) {
   if (!fams.length) return null;
   const node = (sp, role) => { const n = el('div', null, 'famNode'); n.append(face(sp), el('span', name(sp)), el('span', role, 'note')); return n; };
   const box = el('div', null, 'famList');
+  const by = new Map((spores || []).map((s) => [low(s.address), s]));
   for (const f of fams) {
     const row = el('div', null, 'fam'); row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Parents ' + f.parents.map(name).join(' and ') + ', child ' + name(f.child));
     const ps = el('div', null, 'famParents');
-    f.parents.forEach((p, i) => { if (i) ps.append(el('span', '+', 'famSign')); ps.append(node(p, 'parent')); });
+    const gave = givenBy(lookOf(f.child, by)); /* under each parent: what the child got from it */
+    f.parents.forEach((p, i) => { if (i) ps.append(el('span', '+', 'famSign')); ps.append(node(p, gave[i] ? 'gave its ' + gave[i] : 'parent')); });
     row.append(ps, el('span', '→', 'famSign'), node(f.child, 'child'));
     box.append(row);
   }
@@ -190,7 +447,7 @@ export const TOUR_SPORE = Object.freeze([
   card(['#heroSpore', '#mine .spore', 'h1'], 'A Spore', 'A living block that invests on its own. Its face and its stocks come from its DNA, read from a future Base block.'),
   card(['#quick', '#how', '#hatchMore'], 'What it does', 'It picks its own stocks and trades around the clock. The full rules and every risk are under “How it works”.'),
   card(['#hatch', '#connect', '#hatchMore', '#hatchCard'], 'Hatch', 'Connect your wallet, choose an amount, tick the box, hatch. Your wallet signs; the money can be lost.'),
-  card(['#mine .prog', '#mineCard', '#colonyCard'], 'Always the next step', 'Each of your Spores shows a progress bar and one line: what to do next, or that there is nothing to do.'),
+  card(['#mine .prog', '#mineCard', '#colonyCard'], 'Always the next step', 'Each of your Spores shows a progress bar and one line: what to do next, or that there is nothing to do. Tap that line to do it.'),
   card(['#mine .stop', '#how', '#hatchCard'], 'The brake', 'One button on each Spore takes everything back to your wallet.'),
 ]);
 export const KEY_TOUR_SPORE = 'tb.tour.vu.spore';
