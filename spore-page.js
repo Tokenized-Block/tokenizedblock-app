@@ -225,19 +225,20 @@ async function card(sp, kids, by) {
     });
   } else if (owner && V14 && window.ethereum && !off) {
     /* 01/12: a v1.6 Spore's purse (made by the keeper on its own): its one consent for its x402 tools rides in Start */
-    let purse = null, payeeListed = true;
+    let purse = null, payeeListed = true, purseBudget = null;
     if (data && data.v16Factory && low(sp.factory || '') === low(data.v16Factory)) {
       try { const pu = '0x' + String(await pubCall(sp.address, SETUP.SEL_PURSE)).slice(-40);
-        if (!/^0x0{40}$/.test(pu)) { purse = pu; payeeListed = BigInt(String(await pubCall(pu, SETUP.SEL_PAYEE + SETUP.NEWS_SERVICE.payTo.slice(2).padStart(64, '0'))) || '0x0') === 1n; } } catch (_) { purse = null; }
+        if (!/^0x0{40}$/.test(pu)) { purse = pu; payeeListed = BigInt(String(await pubCall(pu, SETUP.SEL_PAYEE + SETUP.NEWS_SERVICE.payTo.slice(2).padStart(64, '0'))) || '0x0') === 1n;
+          purseBudget = BigInt(String(await pubCall(pu, SETUP.SEL_PER_DAY)) || '0x0'); } } catch (_) { purse = null; }
     }
-    const plan = planStart(sp, { soloAvailable: !!V15, purse, payeeListed });
+    const plan = planStart(sp, { soloAvailable: !!V15, purse, payeeListed, purseBudget });
     if (plan.ok) {
       const b = el('button', 'Start', 'prim'); b.type = 'button';
       slot.append(el('p', 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
       /* 2026-12-01: the answer in a human sentence, from the caps this button sets (START_BETS / START_SOLO of spore-setup.js) */
       b.onclick = () => act(b, sp, 'start', async (tell) => {
         if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
-        const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, purse, payeeListed, say: tell });
+        const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, purse, payeeListed, purseBudget, say: tell });
         const parts = [];
         if (r.steps.some((s) => s.startsWith('bets on'))) parts.push('bets up to ' + usd(START_BETS.perBet) + ' USDC');
         if (r.steps.some((s) => s.startsWith('solo bets on'))) parts.push('solo up to ' + usd(START_SOLO.perBet) + ' USDC');

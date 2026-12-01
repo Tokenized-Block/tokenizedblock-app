@@ -212,7 +212,12 @@ const sleep = async () => {};
     p.ok && p.calls.length === 1 && p.calls[0].to === P && p.calls[0].data === m.SEL_SET_PAYEE + m.NEWS_SERVICE.payTo.slice(2).padStart(64, '0') + '1'.padStart(64, '0'));
   t('Start: service already listed, or no purse yet (the keeper makes it): nothing added', !m.planStart(playing, { soloAvailable: true, purse: P, payeeListed: true }).ok
     && !m.planStart(playing, { soloAvailable: true, purse: null, payeeListed: false }).ok);
-  t('Start on a new Spore: bets, solo AND its x402 tools, one signature', m.planStart(grown, { soloAvailable: true, purse: P, payeeListed: false }).calls.length === 3); }
+  t('Start on a new Spore: bets, solo AND its x402 tools, one signature', m.planStart(grown, { soloAvailable: true, purse: P, payeeListed: false, purseBudget: 1000000n }).calls.length === 3);
+  /* 01/12 (Phil: "1 USDC a day"): a purse at its 0.10 default gets setBudget(1.00) in the same Start; one at 1.00 does not */
+  const b = m.planStart(playing, { soloAvailable: true, purse: P, payeeListed: true, purseBudget: 100000n });
+  t('Start: purse budget 0.10 -> setBudget(1 USDC) on the purse, selector = setBudget(uint64)', b.ok && b.calls.length === 1 && b.calls[0].to === P && b.calls[0].data === m.SEL_SET_PAYEE.replace(m.SEL_SET_PAYEE, '0xffe295c3') + (1000000).toString(16).padStart(64, '0')
+    && (await import('./keccak.js')).selecteur('setBudget(uint64)').slice(0, 10) === '0xffe295c3' && m.X402_DAY === 1000000n);
+  t('Start: budget already 1 USDC and service listed: nothing', !m.planStart(playing, { soloAvailable: true, purse: P, payeeListed: true, purseBudget: 1000000n }).ok); }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

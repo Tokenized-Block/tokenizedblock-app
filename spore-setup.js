@@ -19,7 +19,10 @@ const SEL_SET_PAYEE_START = '0x34764f3d';   /* setPayee(address,bool): = SEL_SET
 const NEWS_PAYTO_WORD = 'c49b157887e51c21cb655f39cf65d6a4c2a4c337'.padStart(64, '0');   /* = NEWS_SERVICE.payTo, checked by the test */
 /** the calls to sign, or why not yet; pure (tested) */
 /* 2026-11-30 (Phil: "make Start it free"): no USDC by default; the Spore fills its own pot from its idle vault USDC (spore.js POT_SHARE_BPS) */
-export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true } = {}) {
+export const X402_DAY = 1000000n;   /* Phil 01/12: 1 USDC a day for its x402 tools */
+const SEL_SET_BUDGET = '0xffe295c3';   /* setBudget(uint64) on the purse (cast sig), checked by the test */
+export const SEL_PER_DAY = '0x959cf2ac';  /* perDay() */
+export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, purseBudget = null } = {}) {
   if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
   const picks = Array.isArray(sp.picks) ? sp.picks.length : 0, grown = Number(sp.grown || 0);
   if (!sp.revealed) return { ok: false, why: 'it is reading its DNA: nothing to do yet' };
@@ -39,7 +42,12 @@ export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null
    *   (its purse may pay the news service, within 0.10 USDC a day) rides in the same Start signature, never a separate button */
   if (purse && ADR.test(String(purse).toLowerCase()) && !payeeListed) {
     calls.push({ to: purse, data: SEL_SET_PAYEE_START + NEWS_PAYTO_WORD + '1'.padStart(64, '0') });
-    steps.push('its x402 tools on (news, 0.003 USDC a query, 0.10 a day at most)');
+    steps.push('its x402 tools on (news, 0.003 USDC a query)');
+  }
+  /* 01/12 (Phil: "raise it to 1 USDC a day"): its x402 budget, set in the same signature (the purse's default is 0.10) */
+  if (purse && ADR.test(String(purse).toLowerCase()) && BigInt(purseBudget ?? X402_DAY) < X402_DAY) {
+    calls.push({ to: purse, data: SEL_SET_BUDGET + X402_DAY.toString(16).padStart(64, '0') });
+    steps.push('its x402 budget: ' + (Number(X402_DAY) / 1e6).toFixed(2) + ' USDC a day at most');
   }
   if (!calls.length) return { ok: false, why: 'already playing: nothing to sign' };
   return { ok: true, calls: calls.map((c) => ({ ...c, value: '0x0' })), steps, pot };
@@ -425,8 +433,8 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
 }
 
 /** sends the plan: simulate the setters, read the balance, one batch (or one by one), wait for the chain to show the bets on */
-export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
-  const p = planStart(sp, { potRaw, soloAvailable, purse, payeeListed });
+export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, purseBudget = null, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+  const p = planStart(sp, { potRaw, soloAvailable, purse, payeeListed, purseBudget });
   if (!p.ok) throw new Error(p.why);
   const word = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
   if (p.pot > 0n) {

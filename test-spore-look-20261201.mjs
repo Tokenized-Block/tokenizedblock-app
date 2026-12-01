@@ -229,7 +229,7 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
     && /b\.onclick = \(\) => act\(b, sp, 'start', async \(tell\) => \{\s*const res = await reviveFlow/.test(cardSrc));
   t('page: the field starts at REVIVE_DEFAULT, its minimum is reviveMin(its vaults) of spore-setup.js, and the line above it is REVIVE_LINE', /SETUP\.reviveMin\(\(sp\.vaults \|\| \[\]\)\.length\)/.test(cardSrc) && /amt\.min = String\(least\)/.test(cardSrc)
     && /amt\.value = reviveAmt\.get\(me\) \|\| String\(Number\(REVIVE_DEFAULT\) \/ 1e6\)/.test(cardSrc) && /el\('p', REVIVE_LINE, 'note'\)/.test(cardSrc) && /import \* as SETUP from '\.\/spore-setup\.js'/.test(page));
-  t('page: Start is not offered on a stopped card (it is the else of Revive, and needs !off)', /\} else if \(owner && V14 && window\.ethereum && !off\) \{[\s\S]{0,900}?const plan = planStart\(sp, \{ soloAvailable: !!V15, purse, payeeListed \}\);/.test(cardSrc) && cardSrc.split('planStart(').length === 2);
+  t('page: Start is not offered on a stopped card (it is the else of Revive, and needs !off)', /\} else if \(owner && V14 && window\.ethereum && !off\) \{[\s\S]{0,900}?const plan = planStart\(sp, \{ soloAvailable: !!V15, purse, payeeListed, purseBudget \}\);/.test(cardSrc) && cardSrc.split('planStart(').length === 2);
   t('page: the Next line of a stopped Spore presses the Revive button', /progressBar\(sp, \{[^}]*revive: canRevive[^}]*\}\)/.test(cardSrc) && /a === 'add' \|\| a === 'revive' \? c\.querySelector\('button\[data-act="' \+ a \+ '"\]:not\(\.stepNext\)'\)/.test(cardSrc) && /b\.dataset\.act = 'revive'/.test(cardSrc));
 }
 
