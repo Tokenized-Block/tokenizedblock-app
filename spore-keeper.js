@@ -197,7 +197,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   async function envoyerUn({ to, data, quoi, base, prevu, corps }) {
     let estime;
     try { await rpc('eth_call', [{ from: moi, to, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to, data }])); }
-    catch (e) { st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80); return null; }
+    catch (e) {
+      st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80);
+      /* 01/12: the reason was overwritten by "at rest" the same round (6 refusals, no reason seen): kept in the log and in the last 5 errors */
+      st.derniersRefus = [...(st.derniersRefus || []), { a: new Date(maintenant()).toISOString(), t: st.attente }].slice(-5);
+      journal('[spore-keeper] ' + st.attente);
+      return null;
+    }
     let prio = 0n;
     try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
     if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
@@ -672,7 +678,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     deplaces: () => Object.fromEntries(deplaces),
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
-      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), features: st.features ? { ...st.features, purse: !!st.maker } : null,
+      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), refus: st.derniersRefus || [], features: st.features ? { ...st.features, purse: !!st.maker } : null,
       news: NEWS ? { ...NEWS.compte, enCours: NEWS.enCours ? { spore: NEWS.enCours.spore, symbol: NEWS.enCours.symbol, inclus: NEWS.enCours.inclus } : null, derniers: NEWS.journal.lignes(5) } : null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
