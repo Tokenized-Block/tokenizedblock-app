@@ -159,7 +159,10 @@ export const SALE_DEADLINE_S = 1200;
 const SELX = Object.freeze({ vaultCount: selecteur('vaultCount()'), vaults: selecteur('vaults(uint256)'), soloDesk: selecteur('soloDesk()'), knownCount: selecteur('knownCount()'),
   known: selecteur('known(uint256)'), STOCK: selecteur('STOCK()'), POOL: selecteur('POOL()'), CL_FACTORY: selecteur('CL_FACTORY()'), tickSpacing: selecteur('tickSpacing()'),
   getPool: selecteur('getPool(address,address,int24)'), slot0: selecteur('slot0()'), balanceOf: selecteur('balanceOf(address)') });
-export async function readUpgradeSales({ rpc, sp, owner, now = Math.floor(Date.now() / 1000), slippageBps = SALE_SLIPPAGE_BPS }) {
+/* 01/12 (EOA, step by step): `amounts` = { token: units } sells exactly those units (the deltas the brake returned, already in the
+ *   owner's wallet) through the same route / quoter / calldata, without reading the body's balances; `tokens` = every stock token of the
+ *   Spore (known() + its vaults' STOCK()), USDC excluded: the list the step-by-step Upgrade measures in the wallet before and after. */
+export async function readUpgradeSales({ rpc, sp, owner, now = Math.floor(Date.now() / 1000), slippageBps = SALE_SLIPPAGE_BPS, amounts = null }) {
   const L = await import('./liquidite-actions.js'), A = await import('./calldata-aerodrome.js'), R = await import('./rolls-en-action.js');
   const lo = (x) => String(x || '').toLowerCase(), body = lo(sp && sp.address), me = lo(owner);
   if (!ADR.test(body) || !ADR.test(me)) throw new Error('this Spore or your wallet is not read yet');
@@ -183,13 +186,14 @@ export async function readUpgradeSales({ rpc, sp, owner, now = Math.floor(Date.n
   const kc = await opt(body, SELX.knownCount), tokens = [];
   if (kc !== null) { const n = word(kc); for (let i = 0n; i < n && i < 64n; i++) tokens.push(adr(await rd(body, SELX.known + hex64(i)))); }
   tokens.push(...route.keys());
-  let back = 0n; for (const h of holders) back += await bal(USDC, h);
+  const given = amounts ? new Map(Object.entries(amounts).map(([k, v]) => [lo(k), big0(v)])) : null;
+  let back = 0n; if (!given) for (const h of holders) back += await bal(USDC, h);
   const venues = { [lo(L.FACTORY_AERO_NOUVELLE)]: { venue: 'aero-new', router: lo(L.ROUTEUR_AERO_NOUVEAU), patched: true },
     [lo(A.FACTORY_AERODROME_CL)]: { venue: 'aero-old', router: lo(A.ROUTEUR_AERODROME_CL), patched: false } };
-  let code = null; const sales = [], kind = [];
-  for (const t of [...new Set(tokens.map(lo))]) {
-    if (t === USDC) continue;
-    let units = 0n; for (const h of holders) units += await bal(t, h);
+  let code = null; const sales = [], kind = [], all = [...new Set(tokens.map(lo))].filter((t) => t !== USDC);
+  for (const t of all) {
+    let units = 0n;
+    if (given) units = given.get(t) || 0n; else for (const h of holders) units += await bal(t, h);
     if (units === 0n) continue;
     const r = route.get(t), V = r && venues[lo(r.factory)];
     if (!V) { kind.push({ token: t, units, why: 'no sale route in this app' }); continue; }
@@ -215,7 +219,7 @@ export async function readUpgradeSales({ rpc, sp, owner, now = Math.floor(Date.n
     sales.push({ token: t, units, venue: V.venue, router: V.router, pool: lo(r.pool), tickSpacing: Number(ts), quoted, minOut,
       calls: [{ to: lo(ap.to), data: ap.data, value: '0x0' }, { to: lo(sw.to), data: sw.data, value: '0x0' }] });
   }
-  return { back, sales, kind };
+  return { back, sales, kind, tokens: all };
 }
 
 /** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */
@@ -227,16 +231,156 @@ export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms)
   for (const params of tries) {
     try { await eth('wallet_sendCalls', [params]); say('Sent in one signature: waiting for the chain…'); await sleep(6000); return { batched: true }; } catch (e) { if (!unsupported(e)) throw e; }
   }
-  if (atomicOnly) throw new Error('Your wallet cannot send these steps as one all-or-nothing batch (try the Coinbase / Base wallet): nothing was sent.');
-  for (const c of calls) {
-    const h = await eth('eth_sendTransaction', [{ from: owner, ...c }]);
-    let r = null; for (let i = 0; i < 90 && !r; i++) { r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (!r) await sleep(2000); }
-    if (!r || r.status !== '0x1') throw new Error('a call ' + (r ? 'failed on chain' : 'has no receipt yet') + ': stopped there, check your wallet');
-  }
+  if (atomicOnly) { const e = new Error('Your wallet cannot send these steps as one all-or-nothing batch (try the Coinbase / Base wallet): nothing was sent.'); e.code = 'NO_ATOMIC'; throw e; }
+  for (const c of calls) await sendOne({ eth, owner, call: c, sleep });
   return { batched: false };
 }
+/** one transaction, its receipt read until status 1 (throws otherwise: 'failed on chain' / 'no receipt yet'); returns the receipt */
+export async function sendOne({ eth, owner, call, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+  const h = await eth('eth_sendTransaction', [{ from: owner, ...call }]);
+  let r = null; for (let i = 0; i < 90 && !r; i++) { r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (!r) await sleep(2000); }
+  if (!r || r.status !== '0x1') { const e = new Error('a call ' + (r ? 'failed on chain' : 'has no receipt yet') + ': stopped there, check your wallet'); e.receipt = r; throw e; }
+  return r;
+}
 
-const unsupported = (e) => e && (e.code === 4200 || e.code === -32601 || e.code === -32602 || /not supported|does not exist|unsupported|version/i.test(String(e.message)));
+/* EIP-5792: 5700 unsupported capability (atomicRequired), 5750 atomic upgrade refused, 5760 atomicity not supported */
+const unsupported = (e) => e && (e.code === 4200 || e.code === -32601 || e.code === -32602 || e.code === 5700 || e.code === 5750 || e.code === 5760 || /not supported|does not exist|unsupported|version/i.test(String(e.message)));
+
+/* 2026-12-01 (Phil's wallet is a plain EOA: "Your wallet cannot send these steps as one all-or-nothing batch"; most users have EOAs):
+ *   Upgrade of a LIVING Spore, ONE STEP AT A TIME, RESUMABLE, never selling anything the Spore did not just return.
+ *   1. the owner's wallet balance of USDC and of every stock token of the Spore (readUpgradeSales().tokens) is read BEFORE; a record
+ *      { step: 'brake', before, held } is saved (localStorage) before anything is signed;
+ *   2. withdrawAll alone, its receipt (status 1);
+ *   3. the same balances AFTER, at the receipt's block, against the block before it (the pre-send reads if that block cannot be read):
+ *      the deltas are exactly what the brake returned. Saved { step: 'sell', deltas };
+ *   4. each stock delta > 0, at most what the wallet holds now: a fresh quote (readUpgradeSales({ amounts }), same pool / router / quoter),
+ *      exact approve, exactIn swap with minOut = quote - 2 %, each with its receipt; the USDC it brought is MEASURED (balance at the swap's
+ *      block minus the block before). A failed sale stops there: the stock stays in the wallet, the record says where to go on from;
+ *   5. exact USDC approve + migrate(i, amount), amount = USDC delta + USDC measured from the sales, at most what the wallet holds now and
+ *      at most maxRaw; under UPGRADE_MIN: refused in one sentence, the record cleared (everything is in the wallet; the braked path, a
+ *      typed amount, stays). Done: the record is cleared.
+ *   Resume: a BRAKED Spore with a record for it and this owner goes on from the recorded step with ONLY the recorded deltas. A record still
+ *   at 'brake' (the receipt was never seen) measures now against the recorded BEFORE, capped at what the Spore held when read.
+ *   NE PROUVE PAS: a stock sent to the wallet by someone else in the very block of the brake is counted in its delta (only that block). */
+export const UPGRADE_KEY = (a) => 'spore-upgrade:' + String(a || '').toLowerCase();
+/** localStorage, every access in try/catch (a private window, blocked storage: get answers null, set answers false) */
+export function upgradeStore(ls = null) {
+  const S = () => { if (ls) return ls; try { return globalThis.localStorage || null; } catch (_) { return null; } };
+  return { get(k) { try { const s = S() && S().getItem(k); return s ? JSON.parse(s) : null; } catch (_) { return null; } },
+    set(k, v) { try { const x = S(); if (!x) return false; x.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } },
+    del(k) { try { const x = S(); if (x) x.removeItem(k); } catch (_) { /* nothing to clear */ } } };
+}
+/** the pending step-by-step Upgrade of this Spore by this owner, or null; pure over the store */
+export function pendingUpgrade(store, sp, owner) {
+  const lo = (x) => String(x || '').toLowerCase(), r = store && sp ? store.get(UPGRADE_KEY(sp.address)) : null;
+  if (!r || r.v !== 1 || lo(r.spore) !== lo(sp.address) || !owner || lo(r.owner) !== lo(owner) || !['brake', 'sell', 'move'].includes(r.step)) return null;
+  return r;
+}
+/** the signatures still to give for a record (2 per stock still to sell, 2 for the move) */
+export function upgradeStepsLeft(rec) {
+  if (!rec) return 0;
+  if (rec.step === 'move') return 2;
+  const d = (rec.deltas && rec.deltas.stocks) || rec.held && rec.held.stocks || {}, done = rec.done || {};
+  return 2 * Object.keys(d).filter((t) => big0(d[t]) > 0n && !done[t]).length + 2;
+}
+const shortT = (a) => String(a).slice(0, 6) + '…' + String(a).slice(-4);
+const usd6 = (raw) => (Number(raw) / 1e6).toFixed(2);
+export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factory, index, readSales, pre = null, store = upgradeStore(), say = () => {},
+  sleep = (ms) => new Promise((o) => setTimeout(o, ms)), now = () => Math.floor(Date.now() / 1000), maxRaw = UPGRADE_MAX }) {
+  const lo = (x) => String(x || '').toLowerCase(), me = lo(owner), body = lo(sp && sp.address), key = UPGRADE_KEY(body), rd = read || eth;
+  if (!ADR.test(me) || !ADR.test(body)) throw new Error('this Spore or your wallet is not read yet');
+  const word = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); if (m.length !== 64) throw new Error('short'); return BigInt('0x' + m); };
+  /* a balance at a block tag; a node that has not seen that block yet is asked again (8 x 1.5 s) */
+  const bal = async (t, tag = 'latest') => { let last = null;
+    for (let i = 0; i < 8; i++) { try { return word(await rd('eth_call', [{ to: t, data: SP_SEL.balanceOf + hex64(BigInt(me)) }, tag])); } catch (e) { last = e; await sleep(1500); } }
+    throw new Error('your wallet balance could not be read (' + String((last && last.message) || last).slice(0, 60) + ')'); };
+  const tags = (r) => { const b = r && r.blockNumber ? BigInt(r.blockNumber) : null; return { at: b === null ? 'latest' : '0x' + b.toString(16), before: b === null || b === 0n ? null : '0x' + (b - 1n).toString(16) }; };
+  /* what one tx brought to the wallet: at its block minus the block before (fallback: the read taken before sending) */
+  const gained = async (t, r, fallback) => { const g = tags(r), a = await bal(t, g.at); let b = fallback;
+    if (g.before) { try { b = await bal(t, g.before); } catch (_) { /* the pre-send read stands */ } } return a > b ? a - b : 0n; };
+  const S = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
+  let rec = pendingUpgrade(store, sp, me);
+  const save = () => store.set(key, rec);
+  const braked = big0(sp.principal) === 0n;
+  if (!braked) {
+    /* a fresh start (a record left by a brake that never went through is replaced) */
+    if (!pre) pre = await readSales({ sp, owner: me });
+    const tokens = (pre.tokens || [...(pre.sales || []), ...(pre.kind || [])].map((q) => q.token)).map(lo).filter((t) => t !== USDC);
+    const held = { usdc: big0(pre.back), stocks: {} };
+    for (const q of [...(pre.sales || []), ...(pre.kind || [])]) held.stocks[lo(q.token)] = (held.stocks[lo(q.token)] || 0n) + big0(q.units);
+    const before = { usdc: await bal(USDC), stocks: {} };
+    for (const t of tokens) before.stocks[t] = await bal(t);
+    rec = { v: 1, spore: body, owner: me, step: 'brake', tokens, before: { usdc: String(before.usdc), stocks: S(before.stocks) }, held: { usdc: String(held.usdc), stocks: S(held.stocks) }, deltas: null, done: {} };
+    const kept = save();
+    const n = 1 + 2 * (pre.sales || []).length + 2;
+    say('Your wallet signs one step at a time: ' + n + ' signatures. Stopping halfway is safe: what came back stays in your wallet, and pressing Upgrade again goes on from there.'
+      + (kept ? '' : ' (This browser cannot keep notes: if you stop, the stocks stay in your wallet unsold.)'));
+    say('The brake: everything comes back to your wallet. Confirm in your wallet (' + n + ' signatures left)…');
+    const r = await sendOne({ eth, owner: me, call: { to: body, data: spData.withdrawAll(), value: '0x0' }, sleep });
+    const deltas = { usdc: await gained(USDC, r, before.usdc), stocks: {} };
+    for (const t of tokens) deltas.stocks[t] = await gained(t, r, before.stocks[t]);
+    rec.deltas = { usdc: String(deltas.usdc), stocks: S(deltas.stocks) }; rec.step = 'sell'; save();
+  } else {
+    if (!rec) throw new Error('no upgrade of this Spore was stopped halfway');
+    if (rec.step === 'brake') {
+      /* braked, but its receipt was never seen here: what came back = now - before, at most what the Spore held when read */
+      const cap = (a, b, h) => { const d = a > b ? a - b : 0n; return d > h ? h : d; };
+      const deltas = { usdc: cap(await bal(USDC), big0(rec.before.usdc), big0(rec.held.usdc)), stocks: {} };
+      for (const t of rec.tokens || []) deltas.stocks[t] = cap(await bal(t), big0(rec.before.stocks[t]), big0(rec.held.stocks[t]));
+      rec.deltas = { usdc: String(deltas.usdc), stocks: S(deltas.stocks) }; rec.step = 'sell'; save();
+    }
+  }
+  rec.done = rec.done || {};
+  let left = upgradeStepsLeft(rec);
+  if (rec.step === 'sell') {
+    for (const t of Object.keys(rec.deltas.stocks)) {
+      if (rec.done[t]) continue;
+      const d = big0(rec.deltas.stocks[t]);
+      if (d === 0n) continue;
+      const have = await bal(t), units = d < have ? d : have;   /* never more than the brake returned, never more than the wallet holds */
+      if (units === 0n) { rec.done[t] = { received: '0', none: true }; save(); left -= 2; continue; }
+      let q = null;
+      try { q = await readSales({ sp, owner: me, amounts: { [t]: units }, now: now() }); }
+      catch (e) { throw new Error('The price of ' + shortT(t) + ' could not be read: it stays in your wallet. Press Upgrade again to go on from there.'); }
+      const s = (q.sales || []).find((x) => lo(x.token) === t);
+      if (!s || big0(s.units) !== units || !(big0(s.minOut) > 0n)) {
+        const why = ((q.kind || []).find((x) => lo(x.token) === t) || {}).why || 'no sale for this amount';
+        rec.done[t] = { received: '0', kind: why }; save(); left -= 2;
+        say(shortT(t) + ' cannot be sold here (' + why + '): it stays in your wallet.'); continue;
+      }
+      try {
+        say('Sell ' + shortT(t) + ' for at least ' + usd6(s.minOut) + ' USDC: approve. Confirm in your wallet (' + left + ' signatures left)…');
+        await sendOne({ eth, owner: me, call: s.calls[0], sleep }); left--;
+        const u0 = await bal(USDC);
+        say('Sell ' + shortT(t) + ': the swap. Confirm in your wallet (' + left + ' signatures left)…');
+        const r = await sendOne({ eth, owner: me, call: s.calls[1], sleep }); left--;
+        rec.done[t] = { received: String(await gained(USDC, r, u0)), units: String(units) }; save();
+      } catch (e) {
+        throw new Error('Selling ' + shortT(t) + ' did not go through (' + String((e && e.message) || e).slice(0, 80) + '): it stays in your wallet. Press Upgrade again to go on from there.');
+      }
+    }
+    rec.step = 'move'; save();
+  }
+  /* the move: the USDC the brake returned + the USDC the sales brought, never more than the wallet holds now */
+  let amount = big0(rec.deltas.usdc);
+  for (const t of Object.keys(rec.done)) amount += big0(rec.done[t].received);
+  const have = await bal(USDC);
+  if (amount > have) amount = have;
+  if (amount > BigInt(maxRaw)) amount = BigInt(maxRaw);
+  if (amount < UPGRADE_MIN) {
+    store.del(key);
+    throw new Error('Only ' + usd6(amount) + ' USDC came back from the brake and the sales, and the new Spore needs at least ' + usd6(UPGRADE_MIN) + '. Everything is in your wallet: type an amount and press Upgrade to add the rest from it.');
+  }
+  const plan = planUpgrade({ ...sp, principal: '0' }, { v16Factory, index, amountRaw: amount, maxRaw });
+  if (!plan.ok) throw new Error('Not moved: ' + plan.why + '. What came back is in your wallet; press Upgrade again to go on.');
+  say('Upgrade with ' + usd6(amount) + ' USDC: approve. Confirm in your wallet (2 signatures left)…');
+  await sendOne({ eth, owner: me, call: plan.calls[0], sleep });
+  say('Upgrade: the move. Confirm in your wallet (last signature)…');
+  await sendOne({ eth, owner: me, call: plan.calls[1], sleep });
+  store.del(key);
+  const sold = Object.values(rec.done).filter((x) => big0(x.received) > 0n).length, inKind = Object.values(rec.done).filter((x) => x.kind).length;
+  return { amount, sold, inKind, batched: false, deltas: rec.deltas, done: rec.done };
+}
 
 /** sends the plan: simulate the setters, read the balance, one batch (or one by one), wait for the chain to show the bets on */
 export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {

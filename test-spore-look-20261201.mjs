@@ -316,6 +316,106 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
   { const w = wallet(), x = await go(w, '10', mine, OTHER);
     t('another wallet: refused before any read', !!x.e && /one owner/.test(x.e) && w.log.length === 0, J(x)); }
 
+  /* 01/12 (Phil's wallet is a plain EOA: "cannot send these steps as one all-or-nothing batch"): a wallet WITHOUT batching upgrades a
+   *   living Spore one signature at a time, on a chain that keeps the wallet's balances block by block. The Spore returns 5.44 USDC,
+   *   764691 of ST1 and 300 of ST3; the wallet ALREADY holds 500 ST1 and 1000 ST2 of its own (never to be sold). A swap pays 3 USDC units
+   *   per stock unit to the wallet. The REAL upgradeStepByStep / pendingUpgrade / sendPlan of spore-setup.js, a Map as localStorage. */
+  { const { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft, UPGRADE_KEY } = SETUP;
+    const RT = '0x9ee35bf1bd69a03c6f0393582030fce8bb93d418', ST1 = adr('b1'), ST2 = adr('b2'), ST3 = adr('b3'), pad = (v) => BigInt(v).toString(16).padStart(64, '0');
+    const living = { ...mine, principal: '13500000', cash: '5440000', vaults: [{ usdc: '0' }] };
+    const chainW = ({ give = { [USDC]: 5_440_000n, [ST1]: 764_691n, [ST3]: 300n }, own = { [USDC]: 0n, [ST1]: 500n, [ST2]: 1000n, [ST3]: 0n }, failSwap = new Set(), batch = false } = {}) => {
+      const log = [], sends = [], cur = { ...own }, hist = {}, receipts = {}; let block = 100, body = { ...give };
+      hist[block] = { ...cur };
+      const mineTx = (ok) => { block++; hist[block] = { ...cur }; return { status: ok ? '0x1' : '0x0', blockNumber: '0x' + block.toString(16) }; };
+      const w = { log, sends, cur, onBase: async () => true };
+      w.eth = async (method, params) => { log.push({ method, params });
+        if (method === 'eth_call') { const { to, data } = params[0], tag = params[1];
+          if (to === F16 && data === SEL_OLD_FACTORY) return word(F15);
+          if (to === F16 && data.startsWith(SEL_MIGRATED)) return word(0);
+          if (to === F16 && data === SEL_OLD_COUNT) return word(3);
+          if (to === F15 && data.startsWith(SEL_SPORES)) return word([adr('a0'), mine.address, adr('a2')][Number(BigInt('0x' + data.slice(10)))] || 0);
+          if (data.startsWith(SP_SEL.balanceOf)) { const snap = tag && tag !== 'latest' ? hist[Number(BigInt(tag))] : cur; if (!snap) throw new Error('header not found'); return word(snap[to] || 0n); }
+          throw new Error('not scripted ' + to + ' ' + data.slice(0, 10)); }
+        if (method === 'wallet_sendCalls') { if (!batch) { const e = new Error('Method not supported'); e.code = 4200; throw e; } sends.push({ batch: params[0].calls }); return { id: '1' }; }
+        if (method === 'eth_sendTransaction') { const { to, data } = params[0]; let ok = true, what = 'other';
+          if (to === living.address && data === SP_SEL.withdrawAll) { for (const [k, v] of Object.entries(body)) cur[k] = (cur[k] || 0n) + v; body = {}; what = 'withdrawAll'; }
+          else if (data.startsWith(SP_SEL.approve)) what = 'approve ' + to + ' ' + BigInt('0x' + data.slice(74));
+          else if (to === RT) { const tk = '0x' + data.slice(34, 74), units = BigInt('0x' + data.slice(74, 138)); what = 'swap ' + tk + ' ' + units;
+            if (failSwap.has(tk)) { failSwap.delete(tk); ok = false; } else { if ((cur[tk] || 0n) < units) throw new Error('sim: selling more than held'); cur[tk] -= units; cur[USDC] += units * 3n; } }
+          else if (to === F16 && data.startsWith(SEL_MIGRATE)) { const amt = BigInt('0x' + data.slice(74)); if (cur[USDC] < amt) ok = false; else cur[USDC] -= amt; what = 'migrate ' + amt; }
+          const h = '0x' + String(sends.length + 1).padStart(64, '0'); sends.push({ what, to, data }); receipts[h] = mineTx(ok); return h; }
+        if (method === 'eth_getTransactionReceipt') return receipts[params[0]] || null;
+        throw new Error('not scripted: ' + method); };
+      return w;
+    };
+    const readSalesOf = (pre) => async (o) => { if (!o.amounts) return pre;
+      const sales = Object.entries(o.amounts).map(([tk, units]) => ({ token: tk, units: BigInt(units), minOut: BigInt(units) * 2n, quoted: BigInt(units) * 2n, venue: 'aero-new',
+        calls: [{ to: tk, data: SP_SEL.approve + pad(RT) + pad(units), value: '0x0' }, { to: RT, data: '0xa026383e' + pad(tk) + pad(units), value: '0x0' }] }));
+      return { back: 0n, sales, kind: [], tokens: [ST1, ST2, ST3] }; };
+    const preOf = (back = 5_440_000n) => ({ back, tokens: [ST1, ST2, ST3], kind: [], sales: [
+      { token: ST1, units: 764_691n, minOut: 1_529_382n, venue: 'aero-new', calls: [{ to: ST1, data: SP_SEL.approve + pad(RT) + pad(764_691n) }, { to: RT, data: '0xa026383e' + pad(ST1) + pad(764_691n) }] },
+      { token: ST3, units: 300n, minOut: 600n, venue: 'aero-new', calls: [{ to: ST3, data: SP_SEL.approve + pad(RT) + pad(300n) }, { to: RT, data: '0xa026383e' + pad(ST3) + pad(300n) }] }] });
+    const memStore = () => { const m = new Map(); return { m, st: upgradeStore({ getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }) }; };
+    const runFlow = async (w, sp, store, pre, said, text = '') => { try { return { r: await upgradeFlow({ eth: w.eth, owner: ME, sp, text, v16Factory: F16, factory: F15, onBase: w.onBase, planUpgrade, oldIndexOf, sendPlan: fast,
+      readSales: readSalesOf(pre), stepByStep: (o) => upgradeStepByStep({ ...o, store, sleep: async () => {} }), pendingOf: (s2, o2) => pendingUpgrade(store, s2, o2), say: (m) => said.push(m) }) }; } catch (e) { return { e: String(e.message) }; } };
+    const TOTAL = 5_440_000n + 764_691n * 3n + 900n;
+    /* 1. the whole path, no failure */
+    { const w = chainW(), { st } = memStore(), said = [], x = await runFlow(w, living, st, preOf(), said);
+      const order = w.sends.map((s2) => s2.what);
+      const want = ['withdrawAll', 'approve ' + ST1 + ' 764691', 'swap ' + ST1 + ' 764691', 'approve ' + ST3 + ' 300', 'swap ' + ST3 + ' 300', 'approve ' + USDC + ' ' + TOTAL, 'migrate ' + TOTAL];
+      t('EOA (no batch): the atomic batch is tried first, then ONE transaction at a time in this order: withdrawAll, approve+swap ST1, approve+swap ST3, approve USDC, migrate',
+        !!x.r && x.r.stepByStep === true && J(order) === J(want) && w.log.filter((l) => l.method === 'wallet_sendCalls').length === 1, J({ x, order }));
+      t('EOA: the move = USDC the brake returned (5.44) + USDC MEASURED from the sales (2.294073 + 0.0009) = 7.734973; the wallet keeps its own 500 ST1 and 1000 ST2 (never sold)',
+        !!x.r && x.r.amount === TOTAL && TOTAL === 7_734_973n && w.cur[ST1] === 500n && w.cur[ST2] === 1000n && w.cur[ST3] === 0n && w.cur[USDC] === 0n && x.r.sold === 2, J({ x, cur: w.cur }));
+      t('EOA: one line says how many signatures (7) and that a stop is safe; each step says the signatures left', said.some((m) => /one step at a time: 7 signatures\. Stopping halfway is safe/.test(m) && /pressing Upgrade again goes on from there/.test(m))
+        && said.some((m) => /\(7 signatures left\)/.test(m)) && said.some((m) => /\(2 signatures left\)/.test(m)) && said.some((m) => /last signature/.test(m)), J(said));
+      t('EOA: done, the record is cleared', pendingUpgrade(st, { ...living, principal: '0' }, ME) === null); }
+    /* 2. a failed swap stops there; Upgrade again on the BRAKED Spore goes on with ONLY the recorded deltas */
+    { const w = chainW({ failSwap: new Set([ST3]) }), { st, m } = memStore(), said = [], x = await runFlow(w, living, st, preOf(), said);
+      const rec = pendingUpgrade(st, { ...living, principal: '0' }, ME);
+      t('EOA: the ST3 swap fails on chain: stopped there, says the stock stays in the wallet and Upgrade goes on; nothing moved, the record at "sell", ST1 sold, ST3 in the wallet',
+        !!x.e && /^Selling 0xb3b3…b3b3 did not go through/.test(x.e) && /it stays in your wallet\. Press Upgrade again to go on from there\.$/.test(x.e) && !w.sends.some((s2) => /^migrate/.test(s2.what))
+        && !!rec && rec.step === 'sell' && rec.deltas.stocks[ST1] === '764691' && rec.deltas.stocks[ST3] === '300' && rec.deltas.stocks[ST2] === '0' && rec.deltas.usdc === '5440000'
+        && !!rec.done[ST1] && !rec.done[ST3] && w.cur[ST3] === 300n && m.has(UPGRADE_KEY(living.address)) && upgradeStepsLeft(rec) === 4, J({ x, rec }));
+      /* 50 more ST3 arrive from elsewhere: the resume must still sell only the 300 the brake returned */
+      w.cur[ST3] += 50n;
+      const n0 = w.sends.length, said2 = [], braked = { ...living, principal: '0' };
+      const y = await runFlow(w, braked, st, null, said2), order = w.sends.slice(n0).map((s2) => s2.what);
+      t('resume on the braked Spore, no amount typed: approve+swap ST3 (300 only, not the 50 that arrived since), approve USDC, migrate; ST1 not sold again',
+        !!y.r && y.r.braked === true && J(order) === J(['approve ' + ST3 + ' 300', 'swap ' + ST3 + ' 300', 'approve ' + USDC + ' ' + TOTAL, 'migrate ' + TOTAL]) && w.cur[ST3] === 50n && w.cur[ST1] === 500n && w.cur[ST2] === 1000n
+        && said2.some((m2) => /stopped halfway/.test(m2)) && pendingUpgrade(st, braked, ME) === null, J({ y, order, said2 }));
+      t('the atomic batch is not tried again on resume (the Spore is braked)', w.log.filter((l) => l.method === 'wallet_sendCalls').length === 1); }
+    /* 3. the brake returns less than read (it traded meanwhile): under 3 USDC after the sales -> refused in one sentence, the record cleared */
+    { const w = chainW({ give: { [USDC]: 1_000_000n, [ST1]: 100n } }), { st } = memStore(), said = [], x = await runFlow(w, living, st, preOf(), said);
+      t('under 3 USDC after the brake and the sales (1 + 0.0003): refused in one clear sentence, no USDC approve / migrate, the record cleared',
+        !!x.e && /^Only 1\.00 USDC came back from the brake and the sales, and the new Spore needs at least 3\.00\. Everything is in your wallet/.test(x.e)
+        && J(w.sends.map((s2) => s2.what)) === J(['withdrawAll', 'approve ' + ST1 + ' 100', 'swap ' + ST1 + ' 100'])
+        && pendingUpgrade(st, { ...living, principal: '0' }, ME) === null && w.cur[ST1] === 500n, J({ x, s: w.sends.map((s2) => s2.what) })); }
+    /* 4. a braked Spore WITHOUT a record: the braked path, unchanged (typed amount, no stock touched) */
+    { const w = chainW({ give: {}, own: { [USDC]: 20_000_000n, [ST1]: 500n } }), { st } = memStore(), x = await runFlow(w, { ...living, principal: '0' }, st, preOf(), [], '4');
+      t('braked, no record: the typed 4 USDC from the wallet, approve + migrate one by one (no batch), no stock sold', !!x.r && x.r.amount === 4_000_000n && !x.r.stepByStep
+        && J(w.sends.map((s2) => s2.what)) === J(['approve ' + USDC + ' 4000000', 'migrate 4000000']) && w.cur[ST1] === 500n, J({ x, s: w.sends })); }
+    /* 5. the atomic path is unchanged when the wallet batches: one wallet_sendCalls, no eth_sendTransaction, no record */
+    { const w = chainW({ batch: true }), { st, m } = memStore(), x = await runFlow(w, living, st, preOf(), []);
+      const sc = w.log.find((l) => l.method === 'wallet_sendCalls');
+      t('a wallet that batches: ONE atomic wallet_sendCalls (withdrawAll, 2 sales, approve, migrate), nothing one by one, nothing recorded', !!x.r && x.r.batched === true && !x.r.stepByStep
+        && w.sends.length === 1 && w.sends[0].batch.length === 7 && w.sends[0].batch[0].data === SP_SEL.withdrawAll && sc.params[0].atomicRequired === true
+        && !w.log.some((l) => l.method === 'eth_sendTransaction') && m.size === 0, J({ x, s: w.sends.length })); }
+    /* 6. the brake signature refused: nothing moved; Upgrade on the still LIVING Spore starts again from the brake */
+    { const w = chainW(), { st } = memStore(), eth0 = w.eth; let refuse = true;
+      w.eth = async (mth, p) => { if (mth === 'eth_sendTransaction' && refuse) { refuse = false; const e = new Error('User rejected the request.'); e.code = 4001; throw e; } return eth0(mth, p); };
+      const x = await runFlow(w, living, st, preOf(), []);
+      t('the brake signature refused: an error, nothing sent, the Spore still living', !!x.e && /rejected/i.test(x.e) && w.sends.length === 0, J(x));
+      const y = await runFlow(w, living, st, preOf(), []);
+      t('pressed again: the whole path from the brake, the same 7 steps', !!y.r && w.sends.length === 7 && w.sends[0].what === 'withdrawAll', J(y)); }
+    /* 7. the store: a blocked localStorage never throws; a record of another owner or Spore is not a pending upgrade */
+    { const bad = upgradeStore({ getItem: () => { throw new Error('SecurityError'); }, setItem: () => { throw new Error('QuotaExceeded'); }, removeItem: () => { throw new Error('x'); } });
+      const { st } = memStore(); st.set(UPGRADE_KEY(living.address), { v: 1, spore: living.address, owner: OTHER, step: 'sell', deltas: { usdc: '1', stocks: {} }, done: {} });
+      t('the store: a blocked localStorage answers null / false and never throws; a record of another owner is ignored',
+        bad.get('k') === null && bad.set('k', { a: 1 }) === false && bad.del('k') === undefined && upgradeStore(null).get('k') === null
+        && pendingUpgrade(st, living, ME) === null && pendingUpgrade(st, living, OTHER) !== null && pendingUpgrade(st, { ...living, address: adr('c9') }, OTHER) === null); }
+  }
+
   /* the page: hidden unless a v1.6 factory is known, only through upgradeOffer, wired to the spore-setup.js plan / index / sender */
   const page = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8');
   const cardSrc = page.slice(page.indexOf('async function card(sp, kids, by)'), page.indexOf('/* v1.4 (Phil 29/11: the Spores replace the agent prediction)'));
@@ -325,8 +425,10 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
     && /const canUpgrade = !!window\.ethereum && \(!sp\.factory \|\| low\(sp\.factory\) === OLD\) && upgradeOffer\(sp, \{ owner, v16Factory: V16, factory: OLD \}\)\.show;/.test(cardSrc)
     && cardSrc.split('upgradeFlow(').length === 2 && cardSrc.indexOf('if (canUpgrade) {') > 0 && cardSrc.indexOf('if (canUpgrade) {') < cardSrc.indexOf('upgradeFlow('));
   t('page: the button sends upgradeFlow with planUpgrade / oldIndexOf / readUpgradeSales (public node) of spore-setup.js and the page\'s sendPlan; the field (braked only) starts at upgradeDefault(sp), min UPGRADE_MIN',
-    /upgradeFlow\(\{ eth, owner, sp, text: amt\.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, say: tell \}\)/.test(cardSrc)
-    && /const readSales = \(o\) => readUpgradeSales\(\{ \.\.\.o, rpc: pubRpc \}\);/.test(cardSrc) && /if \(braked\) r\.append\(lab\);/.test(cardSrc) && /You pay only gas/.test(cardSrc)
+    /upgradeFlow\(\{ eth, owner, sp, text: amt\.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, stepByStep, pendingOf, say: tell \}\)/.test(cardSrc)
+    && /const readSales = \(o\) => readUpgradeSales\(\{ \.\.\.o, rpc: pubRpc \}\);/.test(cardSrc) && /if \(braked && !pending\) r\.append\(lab\);/.test(cardSrc) && /You pay only gas/.test(cardSrc)
+    && /const stepByStep = \(o\) => upgradeStepByStep\(\{ \.\.\.o, read: pubRpc, store: UPGRADE_STORE \}\);/.test(cardSrc) && /const pendingOf = \(s, o\) => pendingUpgrade\(UPGRADE_STORE, s, o\);/.test(cardSrc)
+    && /const pending = braked \? pendingUpgrade\(UPGRADE_STORE, sp, owner\) : null;/.test(cardSrc) && /const UPGRADE_STORE = upgradeStore\(\);/.test(page)
     && /import \{[^}]*\bplanUpgrade\b[^}]*\boldIndexOf\b[^}]*\} from '\.\/spore-setup\.js';/.test(page) && /upgradeDefault\(sp\)/.test(cardSrc) && /UPGRADE_MIN/.test(cardSrc)
     && /el\('p', UPGRADE_LINE, 'note'\)/.test(cardSrc) && /el\('button', 'Upgrade'/.test(cardSrc));
   t('page: no v1.6 factory is hardcoded (it comes only from window.SPORE_V16 or data.v16Factory)', !/v16Factory\s*[:=]/.test(page.replace(/v16Factory: V16/g, '')));

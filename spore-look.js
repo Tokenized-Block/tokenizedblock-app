@@ -528,13 +528,19 @@ export function upgradeOffer(sp, { owner = null, v16Factory = null, factory = nu
  *   by the page) types no amount: the batch brakes it, sells its stocks to USDC (at most SALE_SLIPPAGE 2 % under a fresh quote) and moves
  *   with all of it; the wallet's own USDC is not touched. A stock with no route comes back in kind (said in one line). A braked Spore keeps
  *   the typed amount, paid from the wallet. */
-export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, onBase, planUpgrade, oldIndexOf, sendPlan, readSales = null, say = () => {} }) {
+/* 2026-12-01 (Phil's wallet is a plain EOA: the atomic batch was refused, he could not upgrade): `stepByStep` (upgradeStepByStep of
+ *   spore-setup.js, given by the page with its store and its read node) runs the Upgrade of a living Spore one signature at a time when
+ *   the wallet answers it cannot batch atomically (sendPlan's NO_ATOMIC); `pendingOf(sp, owner)` (pendingUpgrade over the page's store)
+ *   names an Upgrade stopped halfway: on a BRAKED Spore with such a record, Upgrade goes on from the recorded step with only what the
+ *   brake returned (no amount typed). Without a record the braked path is unchanged (a typed amount from the wallet; its stocks untouched). */
+export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, onBase, planUpgrade, oldIndexOf, sendPlan, readSales = null, stepByStep = null, pendingOf = null, say = () => {} }) {
   const living = !!sp && BigInt(sp.principal || 0) !== 0n, selling = living && typeof readSales === 'function';
-  const raw = selling ? null : usdcRaw(text);
-  if (!selling && (raw === null || raw <= 0n)) throw new Error('Type an amount in USDC: nothing was sent.');
+  const resuming = !living && typeof readSales === 'function' && typeof stepByStep === 'function' && typeof pendingOf === 'function' && !!pendingOf(sp, owner);
+  const raw = selling || resuming ? null : usdcRaw(text);
+  if (!selling && !resuming && (raw === null || raw <= 0n)) throw new Error('Type an amount in USDC: nothing was sent.');
   if (!upgradeOffer(sp, { owner, v16Factory, factory }).show) throw new Error('Only the one owner of this Spore can move it, once a new Spore factory is open: nothing was sent.');
   /* the amount and the Spore are checked before the wallet is asked anything (index 0 stands in: the real one is read below) */
-  const pre = planUpgrade(sp, { v16Factory, amountRaw: selling ? null : raw, index: 0n });
+  const pre = planUpgrade(sp, { v16Factory, amountRaw: selling || resuming ? null : raw, index: 0n });
   if (!pre.ok) throw new Error('Not moved: ' + pre.why + '. Nothing was sent.');
   if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
   const w = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
@@ -547,6 +553,11 @@ export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, o
   /* forge-spore 70d9893: migrate(i, amount) names the old Spore by its index in the v1.5 factory, among the oldCount() it had when linked */
   const found = await oldIndexOf({ eth, v16Factory: low(v16Factory), oldFactory: low(factory), old: low(sp.address) });
   if (!found || found.index === null || found.index === undefined) throw new Error('Not moved: ' + ((found && found.why) || 'its place in the old factory could not be read') + '. Nothing was sent.');
+  if (resuming) {
+    say('The upgrade of this Spore stopped halfway: it goes on from there, with only what its brake returned.');
+    const r = await stepByStep({ eth, owner: low(owner), sp, v16Factory: low(v16Factory), index: found.index, readSales, say });
+    return { amount: r.amount, braked: true, sold: r.sold, inKind: r.inKind, batched: false, stepByStep: true, deltas: r.deltas, done: r.done };
+  }
   if (selling) {
     let sales = null;
     try { sales = await readSales({ sp, owner: low(owner) }); } catch (e) { throw new Error('Not moved: ' + String((e && e.message) || e) + '. Nothing was sent.'); }
@@ -554,7 +565,14 @@ export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, o
     if (!plan.ok) throw new Error('Not moved: ' + plan.why + '. Nothing was sent.');
     if (plan.inKind.length) say(plan.inKind.length + ' stock' + (plan.inKind.length > 1 ? 's have' : ' has') + ' no sale route: ' + (plan.inKind.length > 1 ? 'they come' : 'it comes') + ' back to your wallet as ' + (plan.inKind.length > 1 ? 'they are' : 'it is') + '.');
     say('Brake, sell its stocks (2 % slippage at most), upgrade with ' + usdc(plan.amount) + ' USDC. You pay only gas: confirm in your wallet…');
-    const sent = await sendPlan({ eth, owner, calls: plan.calls, say, atomicOnly: true });
+    let sent = null;
+    try { sent = await sendPlan({ eth, owner, calls: plan.calls, say, atomicOnly: true }); }
+    catch (e) {
+      /* the wallet cannot batch atomically (nothing was sent): one signature at a time, only with what the brake returns */
+      if (!(e && e.code === 'NO_ATOMIC') || typeof stepByStep !== 'function') throw e;
+      const r = await stepByStep({ eth, owner: low(owner), sp, v16Factory: low(v16Factory), index: found.index, readSales, pre: sales, say });
+      return { amount: r.amount, braked: false, sold: r.sold, inKind: r.inKind, batched: false, stepByStep: true, deltas: r.deltas, done: r.done };
+    }
     return { amount: plan.amount, braked: false, sold: plan.sold.length, inKind: plan.inKind.length, batched: !!(sent && sent.batched) };
   }
   const plan = planUpgrade(sp, { v16Factory, amountRaw: raw, index: found.index });

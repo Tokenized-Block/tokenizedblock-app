@@ -149,7 +149,13 @@ const sleep = async () => {};
     t('readUpgradeSales: the chain cannot be read: it throws (never a guessed number)', await readUpgradeSales({ rpc: down, sp: { address: B }, owner: OWN }).then(() => false, (e) => /could not be read/.test(e.message)));
     const above = async (m, p) => (p[0] && p[0].to === R.QUOTEUR_AERODROME_CL ? word(800000n) : rpc(m, p));
     const r2 = await readUpgradeSales({ rpc: above, sp: { address: B }, owner: OWN, now: 1000 });
-    t('readUpgradeSales: a quote ABOVE the pool\'s own price (the override was ignored) is not sold: in kind', r2.sales.length === 0 && r2.kind.some((k) => k.token === ST1 && /above/.test(k.why))); }
+    t('readUpgradeSales: a quote ABOVE the pool\'s own price (the override was ignored) is not sold: in kind', r2.sales.length === 0 && r2.kind.some((k) => k.token === ST1 && /above/.test(k.why)));
+    /* 01/12 (EOA, step by step): `amounts` sells exactly the units given (the brake's delta in the wallet), the body's balances unread */
+    t('readUpgradeSales: tokens = every stock of the Spore (known() + its vaults), USDC excluded', JSON.stringify(r.tokens) === JSON.stringify([ST1, ST2]));
+    const n0 = log.length, r3 = await readUpgradeSales({ rpc, sp: { address: B }, owner: OWN, now: 1000, amounts: { [ST1.toUpperCase().replace('0X', '0x')]: 764500n } }), q3 = r3.sales[0];
+    t('readUpgradeSales({ amounts }): sells exactly those units (764500, not the 764691 held), same router / quoter, approve exact; no balance read; a stock not given is not sold',
+      r3.sales.length === 1 && q3.token === ST1 && q3.units === 764500n && q3.router === L.ROUTEUR_AERO_NOUVEAU && q3.calls[0].data === SP_SEL.approve + w(L.ROUTEUR_AERO_NOUVEAU) + w(764500n)
+      && r3.back === 0n && r3.kind.length === 0 && log.slice(n0).includes('eth_call+override') && q3.calls[1].data.includes(w(764500n)), JSON.stringify(r3, (k, v) => typeof v === 'bigint' ? String(v) : v)); }
   /* oldIndexOf: oldCount() of the v1.6 factory, then spores(j) of the v1.5 one, on a scripted chain */
   const list = ['0x' + 'a1'.repeat(20), '0x' + 'a2'.repeat(20), B, '0x' + 'a4'.repeat(20)];
   const chain = ({ count = 3, down = false } = {}) => { const log = []; return { log, eth: async (m, [{ to, data }]) => { log.push(to + ' ' + data.slice(0, 10));

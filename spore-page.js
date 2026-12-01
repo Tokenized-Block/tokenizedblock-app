@@ -15,6 +15,10 @@ import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hat
 import { v16FactoryOf, upgradeOffer, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
 import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN } from './spore-setup.js';
+import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } from './spore-setup.js';
+/* 01/12 (EOA wallets): the step-by-step Upgrade keeps where it stopped in localStorage (every access try/catch: a blocked storage only
+ *   loses the resume, the stocks then stay in the wallet unsold) */
+const UPGRADE_STORE = upgradeStore();
 import * as SETUP from './spore-setup.js'; /* reviveMin(n): the least amount planRevive accepts for n stock vaults */
 import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
@@ -240,19 +244,24 @@ async function card(sp, kids, by) {
   const canUpgrade = !!window.ethereum && (!sp.factory || low(sp.factory) === OLD) && upgradeOffer(sp, { owner, v16Factory: V16, factory: OLD }).show;
   if (canUpgrade) {
     const least = Number(UPGRADE_MIN) / 1e6, braked = BigInt(sp.principal || 0) === 0n;
+    const pending = braked ? pendingUpgrade(UPGRADE_STORE, sp, owner) : null;   /* an Upgrade stopped halfway: goes on, no amount typed */
     const amt = el('input'); amt.type = 'number'; amt.min = String(least); amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to start the new Spore with, at least ' + least);
     amt.value = upgradeAmt.get(me) || String(Number(upgradeDefault(sp)) / 1e6); amt.oninput = () => upgradeAmt.set(me, amt.value);
     const b = el('button', 'Upgrade', off ? null : 'prim'); b.type = 'button'; b.dataset.act = 'upgrade';
     const lab = el('label', null, 'reviveAmt'); lab.append(amt, el('span', 'USDC · ' + least.toFixed(2) + ' or more'));
-    const r = el('div', null, 'row'); if (braked) r.append(lab); r.append(b);
-    const back = !braked ? 'One signature: the brake, its stocks sold for USDC (2 % slippage at most), and all of it starts the new Spore. You pay only gas.' : null;
+    const r = el('div', null, 'row'); if (braked && !pending) r.append(lab); r.append(b);
+    const back = pending ? 'Its upgrade stopped halfway: press Upgrade to go on (' + upgradeStepsLeft(pending) + ' signatures left), with only what its brake returned.'
+      : !braked ? 'The brake, its stocks sold for USDC (2 % slippage at most), and all of it starts the new Spore. You pay only gas: one signature, or one per step if your wallet cannot batch.' : null;
     slot.append(el('p', UPGRADE_LINE, 'note')); if (back) slot.append(el('p', back, 'note')); slot.append(r);
     const readSales = (o) => readUpgradeSales({ ...o, rpc: pubRpc });
+    const stepByStep = (o) => upgradeStepByStep({ ...o, read: pubRpc, store: UPGRADE_STORE });
+    const pendingOf = (s, o) => pendingUpgrade(UPGRADE_STORE, s, o);
     b.onclick = () => act(b, sp, 'upgrade', async (tell) => {
-      const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, say: tell });
+      const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, stepByStep, pendingOf, say: tell });
       upgradeAmt.delete(me);
+      const kept = res.inKind ? ' ' + res.inKind + (res.inKind > 1 ? ' stocks' : ' stock') + ' could not be sold and stayed in your wallet.' : '';
       return res.batched ? 'Sent: your Spore moves to the new factory with ' + usd(res.amount) + ' USDC. It shows there once Base confirms.'
-        : 'Your Spore moved to the new factory with ' + usd(res.amount) + ' USDC, same DNA.';
+        : 'Your Spore moved to the new factory with ' + usd(res.amount) + ' USDC, same DNA.' + kept;
     });
     const nUp = noticeAt(sp, 'upgrade'); if (nUp) slot.append(nUp);
   }

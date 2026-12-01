@@ -11,11 +11,23 @@
  *   Run: base-anvil --fork-url https://mainnet.base.org --port 9617 --gas-limit 300000000 ; node rehearsal-spore-upgrade-fork-20261201.mjs http://127.0.0.1:9617
  *   NE PROUVE PAS: a wallet showing / executing this as ONE atomic batch (EIP-5792; here 7 separate transactions); mainnet prices at the
  *   moment Phil signs (the quotes are of the fork block); the purse maker link (step 4 of the kit, not needed by migrate); the v1.6
- *   keeper then running the new Spore. */
+ *   keeper then running the new Spore.
+ * 2026-12-01 (Phil's wallet is a plain EOA: the atomic batch was refused): MODE `seq` (3rd argument) runs the STEP-BY-STEP Upgrade
+ *   instead, through the page's own upgradeFlow + upgradeStepByStep, with a wallet that answers wallet_sendCalls "not supported" (4200)
+ *   and signs one eth_sendTransaction at a time (the owner impersonated on the fork only), against the LIVE v1.6 factory 0x18b4…d190
+ *   (already linked to the v1.5 factory). Before: the owner's wallet is given a pre-existing balance of one of the Spore's stocks (moved
+ *   from its pool on the fork) that must NOT be sold. The first swap is refused by the wallet (a stop halfway): the Spore is braked, the
+ *   record says 'sell'; Upgrade again on the braked Spore goes on with only the recorded deltas.
+ *   Run: node rehearsal-spore-upgrade-fork-20261201.mjs http://127.0.0.1:<port> seq
+ *   NE PROUVE PAS: a real wallet's prompts (here a scripted wallet over anvil), mainnet prices when Phil signs, localStorage itself
+ *   (a Map stands in), the public Base node lagging the wallet's node (here one fork node answers both). */
 import { SPORE_FACTORY_KIT as K } from './spore-factory-kit.js';
 import { configV15, donneesFactory } from './spore-v16-checks.js';
-import { planUpgrade, oldIndexOf, readUpgradeSales } from './spore-setup.js';
+import { planUpgrade, oldIndexOf, readUpgradeSales, sendPlan, upgradeStepByStep, upgradeStore, pendingUpgrade, UPGRADE_KEY } from './spore-setup.js';
+import { upgradeFlow } from './spore-look.js';
 import { selecteur } from './keccak.js';
+const MODE = process.argv[3] || 'atomic';
+const LIVE16 = '0x18b4bc6f721e5bb1656364885120bc1938f1d190';
 
 const RPC = process.argv[2] || 'http://127.0.0.1:9617';
 const OLD = '0xffc76ab0dcebcae60f7428923809cb73e367ffe7';
@@ -46,7 +58,79 @@ const code0 = await rpc('eth_getCode', [OLD, 'latest']);
 if (chainId !== 8453 || code0.length <= 2) { console.log('not a Base fork with the Spore: refused'); process.exit(2); }
 /* never mainnet: a fork answers anvil_* ; the public node does not */
 try { await rpc('anvil_nodeInfo'); } catch (_) { console.log('not an anvil fork: refused'); process.exit(2); }
-console.log('fork', RPC, 'chain', chainId, 'block', block);
+console.log('fork', RPC, 'chain', chainId, 'block', block, 'mode', MODE);
+
+if (MODE === 'seq') {
+  const F16 = LIVE16;
+  t('the LIVE v1.6 factory is there and linked to the live v1.5 factory; this Spore not moved yet', (await rpc('eth_getCode', [F16, 'latest'])).length > 2
+    && (await A(F16, 'oldFactory()')) === F15 && (await W(F16, 'migrated(address)', pad(OLD))) === 0n, 'oldCount ' + await W(F16, 'oldCount()'));
+  const dnaOld = await call(OLD, selecteur('dna()')), principal0 = await W(OLD, 'principal()');
+  t('the old Spore is Phil\'s, living (principal > 0), one owner', (await A(OLD, 'owners(uint256)', pad(0))) === OWNER && principal0 > 0n, 'principal ' + f6(principal0));
+  const pre = await readUpgradeSales({ rpc, sp: { address: OLD }, owner: OWNER });
+  console.log('  read before: USDC in the Spore ' + f6(pre.back) + ', stocks ' + pre.tokens.length + ', sales ' + pre.sales.length + ', in kind ' + pre.kind.length);
+  for (const q of pre.sales) console.log('  will sell ' + q.token + ' units ' + q.units + ' via ' + q.venue + ' pool ' + q.pool + ' quote ' + f6(q.quoted));
+  for (const k of pre.kind) console.log('  IN KIND ' + k.token + ' units ' + k.units + ': ' + k.why);
+  if (!pre.sales.length) { t('at least one stock to sell (else the deltas proof is empty)', false); console.log('\n' + ok + ' PASS, ' + ko + ' FAIL'); process.exit(1); }
+  /* a pre-existing balance of the first sold stock in the owner's wallet (taken from its pool, on the fork only): it must NOT be sold */
+  const T = pre.sales[0].token, POOL = pre.sales[0].pool, GIFT = pre.sales[0].units / 2n + 1n;
+  await rpc('anvil_impersonateAccount', [POOL]); await rpc('anvil_setBalance', [POOL, '0xde0b6b3a7640000']);
+  const g = await send(POOL, { to: T, data: selecteur('transfer(address,uint256)') + pad(OWNER) + GIFT.toString(16).padStart(64, '0') }, 'fork setup: ' + GIFT + ' units of ' + T + ' to the owner (pre-existing, not the Spore\'s)');
+  await rpc('anvil_impersonateAccount', [OWNER]); await rpc('anvil_setBalance', [OWNER, '0xde0b6b3a7640000']);
+  const usdc0 = await bal(USDC, OWNER), eth0 = BigInt(await rpc('eth_getBalance', [OWNER, 'latest']));
+  const st0 = {}; for (const tk of pre.tokens) st0[tk] = await bal(tk, OWNER);
+  t('the owner holds a pre-existing balance of ' + T, g.status === '0x1' && st0[T] >= GIFT, 'owner ' + st0[T] + ' units, USDC ' + f6(usdc0));
+  /* the wallet: no batch (4200), one transaction at a time; the 3rd send (the first swap) refused by the user once */
+  const sent = []; let refuseAt = 3, nSend = 0;
+  const eth = async (m, p) => {
+    if (m === 'wallet_sendCalls') { const e = new Error('Method not supported'); e.code = 4200; throw e; }
+    if (m === 'eth_sendTransaction') { nSend++;
+      if (nSend === refuseAt) { refuseAt = -1; const e = new Error('User rejected the request.'); e.code = 4001; throw e; }
+      const h = await rpc('eth_sendTransaction', [{ ...p[0], from: OWNER, gas: '0x' + (12_000_000).toString(16) }]);
+      let r = null; for (let i = 0; i < 20 && !r; i++) { r = await rpc('eth_getTransactionReceipt', [h]); if (!r) await rpc('evm_mine', []); }
+      sent.push({ to: p[0].to, sel: p[0].data.slice(0, 10), status: r && r.status, gas: r ? BigInt(r.gasUsed) : 0n });
+      console.log('  tx ' + (r && r.status === '0x1' ? 'status 1' : 'status 0') + '  gas ' + String(r ? BigInt(r.gasUsed) : '-').padStart(8) + '  ' + p[0].to + ' ' + p[0].data.slice(0, 10));
+      return h; }
+    return rpc(m, p);
+  };
+  const m = new Map(), store = upgradeStore({ getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) });
+  const readSales = (o) => readUpgradeSales({ ...o, rpc });
+  const stepByStep = (o) => upgradeStepByStep({ ...o, read: rpc, store, sleep: async () => {} });
+  const pendingOf = (s, o) => pendingUpgrade(store, s, o);
+  const said = [];
+  const flow = (sp) => upgradeFlow({ eth, owner: OWNER, sp, text: '', v16Factory: F16, factory: F15, onBase: async () => true, planUpgrade, oldIndexOf, sendPlan, readSales, stepByStep, pendingOf, say: (x) => { said.push(x); console.log('  say: ' + x); } });
+  const sp = { address: OLD, owners: [OWNER], revealed: true, dna: dnaOld, principal: String(principal0), cash: '0', vaults: [] };
+  let e1 = null; try { await flow(sp); } catch (e) { e1 = e; }
+  const rec = pendingOf({ address: OLD }, OWNER), mid = await bal(T, OWNER);
+  t('first press: stopped at the first swap (refused in the wallet), says the stock stays in the wallet', !!e1 && /did not go through/.test(e1.message) && /stays in your wallet/.test(e1.message), e1 && e1.message);
+  t('after the stop: the Spore is braked (principal 0), not migrated; the record is at "sell" with the brake\'s deltas', (await W(OLD, 'principal()')) === 0n && (await W(F16, 'migrated(address)', pad(OLD))) === 0n
+    && !!rec && rec.step === 'sell', rec ? 'deltas USDC ' + f6(BigInt(rec.deltas.usdc)) + ', ' + Object.entries(rec.deltas.stocks).map(([k, v]) => k.slice(0, 8) + ' ' + v).join(', ') : 'no record');
+  t('the delta of ' + T.slice(0, 8) + ' is what the brake returned (= the units read in the Spore), not the wallet total', !!rec && BigInt(rec.deltas.stocks[T]) === pre.sales[0].units && mid === st0[T] + pre.sales[0].units,
+    'delta ' + (rec && rec.deltas.stocks[T]) + ', read in the Spore ' + pre.sales[0].units + ', wallet now ' + mid);
+  t('the first line said how many signatures and that a stop is safe', said.some((x) => /one step at a time: \d+ signatures\. Stopping halfway is safe/.test(x)));
+  /* second press, on the BRAKED Spore: it goes on from the record */
+  const n0 = await W(F16, 'sporeCount()');
+  let r2 = null, e2 = null; try { r2 = await flow({ ...sp, principal: '0' }); } catch (e) { e2 = e; }
+  t('second press on the braked Spore: goes on and moves it, step by step', !!r2 && r2.stepByStep === true && r2.braked === true, e2 ? e2.message : 'amount ' + f6(r2.amount) + ', sold ' + r2.sold + ', in kind ' + r2.inKind);
+  if (!r2) { console.log('\n' + ok + ' PASS, ' + ko + ' FAIL'); process.exit(1); }
+  const n1 = await W(F16, 'sporeCount()'), NEW = await A(F16, 'spores(uint256)', pad(n1 - 1n));
+  const usdc1 = await bal(USDC, OWNER), eth1 = BigInt(await rpc('eth_getBalance', [OWNER, 'latest']));
+  t('one new Spore on the LIVE v1.6 factory, holding the amount (balance and principal)', n1 === n0 + 1n && (await bal(USDC, NEW)) === r2.amount && (await W(NEW, 'principal()')) === r2.amount, NEW + ' USDC ' + f6(await bal(USDC, NEW)));
+  t('the amount = the brake\'s USDC delta + the USDC measured from the sales', r2.amount === BigInt(rec.deltas.usdc) + Object.values(r2.done).reduce((a, x) => a + BigInt(x.received), 0n),
+    'delta ' + f6(BigInt(rec.deltas.usdc)) + ' + sales ' + Object.values(r2.done).map((x) => f6(BigInt(x.received))).join(' + '));
+  t('the owner\'s USDC is exactly where it was (all that came back went into the new Spore; nothing added)', usdc1 === usdc0, 'before ' + f6(usdc0) + ', after ' + f6(usdc1));
+  let same = true; for (const tk of pre.tokens) { const b = await bal(tk, OWNER); if (b !== st0[tk]) same = false; console.log('  ' + tk + ' owner before ' + st0[tk] + ', after ' + b); }
+  t('every stock balance of the owner is back to before: the pre-existing ' + GIFT + ' units of ' + T.slice(0, 8) + ' were NOT sold', same && (await bal(T, OWNER)) === st0[T]);
+  t('only gas in ETH', eth0 - eth1 > 0n && eth0 - eth1 < 10n ** 16n, (Number(eth0 - eth1) / 1e18).toFixed(8) + ' ETH');
+  t('every transaction sent succeeded (status 1); count = 1 brake + 2 per sale + 1 approve again after the refusal + 2 move', sent.every((x) => x.status === '0x1') && sent.length === 1 + 2 * pre.sales.length + 1 + 2,
+    sent.length + ' tx, gas ' + sent.reduce((a, x) => a + x.gas, 0n));
+  t('the old Spore marked migrated; the record cleared', (await W(F16, 'migrated(address)', pad(OLD))) === 1n && !m.has(UPGRADE_KEY(OLD)));
+  const KEEPER = await A(F16, 'KEEPER()');
+  await rpc('anvil_impersonateAccount', [KEEPER]); await rpc('anvil_setBalance', [KEEPER, '0xde0b6b3a7640000']); await rpc('evm_mine', []);
+  const rv = await send(KEEPER, { to: NEW, data: selecteur('reveal()') }, 'keeper: reveal() of the new Spore');
+  t('after reveal(), its DNA = the old Spore\'s DNA', rv.status === '0x1' && (await call(NEW, selecteur('dna()'))) === dnaOld);
+  console.log('\n' + ok + ' PASS, ' + ko + ' FAIL');
+  process.exit(ko ? 1 : 0);
+}
 
 /* ---- 1. a fresh v1.6 stack (kit 566f43d), linked to the live v1.5 factory ---- */
 const [DEPLOYER] = (await rpc('eth_accounts')).map((x) => x.toLowerCase());
