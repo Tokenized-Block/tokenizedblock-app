@@ -54,19 +54,22 @@ export function planTopUp(sp, potRaw = START_POT) {
  *   Base fork, scratch/sim-spore-revive-fork-20261201.mjs: topUp wakes nothing alone; wake then feed restarts a stopped vault).
  *   approve + topUp(X) + wake() + feed(i, 70 % / n) on each vault + setBreeding(1, X / 2): it trades again and may have a child.
  *   Bets and solo stay off (Start turns them on). Pure. */
-export const REVIVE_DEFAULT = 3000000n;
+/* base-anvil rehearsal (01/12): an R7 vault refuses a trade under 1 USDC (DustTrade), so each vault gets >= 1 USDC: with 3 vaults the
+ *   least is 4.29 USDC (70 % / 3); 5 by default keeps 1.50 in cash, which is what its child may take */
+export const REVIVE_DEFAULT = 5000000n;
+export const reviveMin = (n) => (BigInt(n) * 1000000n * 10n + 6n) / 7n;
 export const SEL_SET_BREEDING = '0x7af1af6c';   /* setBreeding(uint8,uint256), checked against the compiled SporeBody in the test */
 export function planRevive(sp, amountRaw = REVIVE_DEFAULT) {
   const x = BigInt(amountRaw || 0n);
   if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
   if (!sp.revealed || BigInt(sp.principal || 0) !== 0n) return { ok: false, why: 'it is not stopped' };
   const n = BigInt((sp.vaults || []).length);
-  if (x < 1000000n || n === 0n) return { ok: false, why: 'at least 1 USDC' };
+  if (n === 0n || x < reviveMin(n)) return { ok: false, why: 'at least ' + (Number(reviveMin(n || 1n)) / 1e6).toFixed(2) + ' USDC (each stock vault needs 1 USDC to trade)' };
   const each = (x * 7n) / 10n / n, hex = (v) => BigInt(v).toString(16).padStart(64, '0');
   const calls = [{ to: USDC, data: spData.approve(sp.address, x), value: '0x0' }, { to: sp.address, data: spData.topUp(x), value: '0x0' },
     { to: sp.address, data: SP_SEL.wake, value: '0x0' }];
   for (let i = 0n; i < n; i++) calls.push({ to: sp.address, data: spData.feed(i, each), value: '0x0' });
-  calls.push({ to: sp.address, data: SEL_SET_BREEDING + hex(1) + hex(x / 2n), value: '0x0' });
+  calls.push({ to: sp.address, data: SEL_SET_BREEDING + hex(1) + hex(x - each * n), value: '0x0' });   /* its child: at most its cash */
   return { ok: true, amount: x, calls };
 }
 /** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */

@@ -59,10 +59,13 @@ const sleep = async () => {};
   const { readFileSync, existsSync } = await import('node:fs');
   const braked = { address: B, revealed: true, principal: '0', vaults: [{}, {}, {}] };
   const p = planRevive(braked);
-  t('revive: approve, topUp, wake, feed each of 3 vaults, setBreeding (7 calls, 3 USDC default)', p.ok && p.calls.length === 7 && p.amount === REVIVE_DEFAULT
+  t('revive: approve, topUp, wake, feed each of 3 vaults, setBreeding (7 calls, 5 USDC default)', p.ok && p.calls.length === 7 && p.amount === REVIVE_DEFAULT
     && p.calls[0].to === USDC && p.calls[1].data.startsWith(SP_SEL.topUp) && p.calls[2].data === SP_SEL.wake && p.calls.slice(3, 6).every((c) => c.data.startsWith(SP_SEL.feed)) && p.calls[6].data.startsWith(SEL_SET_BREEDING));
-  t('revive: 70 % into the vaults, a child of at most half', BigInt('0x' + p.calls[3].data.slice(74)) === 700000n && BigInt('0x' + p.calls[6].data.slice(74)) === 1500000n);
-  t('revive: refused for a living Spore, an egg, under 1 USDC', !planRevive({ ...braked, principal: '13500000' }).ok && !planRevive({ ...braked, revealed: false }).ok && !planRevive(braked, 999999n).ok);
+  /* base-anvil rehearsal 01/12: under 1 USDC a vault refuses to trade (DustTrade); a child takes at most the cash kept */
+  const each = BigInt('0x' + p.calls[3].data.slice(74)), kid = BigInt('0x' + p.calls[6].data.slice(74));
+  t('revive: each vault gets >= 1 USDC (70 % / 3 = 1.166666), its child at most the cash kept (1.500002)', each === 1166666n && each >= 1000000n && kid === 5000000n - 3n * each);
+  t('revive: refused for a living Spore, an egg, and under 4.29 USDC for 3 vaults', !planRevive({ ...braked, principal: '13500000' }).ok && !planRevive({ ...braked, revealed: false }).ok
+    && !planRevive(braked, 4285713n).ok && planRevive(braked, 4285715n).ok && BigInt('0x' + planRevive(braked, 4285715n).calls[3].data.slice(74)) >= 1000000n);
   const art = '../forge-spore/out/Spore.sol/SporeBody.json', ART = existsSync(art) ? art : 'D:/tmp/forge-spore/out/Spore.sol/SporeBody.json';
   if (existsSync(ART)) t('revive: setBreeding selector = the compiled SporeBody', '0x' + JSON.parse(readFileSync(ART, 'utf8')).methodIdentifiers['setBreeding(uint8,uint256)'] === SEL_SET_BREEDING); }
 

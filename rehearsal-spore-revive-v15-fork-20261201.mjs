@@ -35,8 +35,18 @@ console.log('after: principal', w(await call(BODY, SEL.principal)), 'asleep', w(
 t('awake', w(await call(BODY, SEL.asleep)) === 0n);
 t('principal = what was put in', w(await call(BODY, SEL.principal)) === plan.amount);
 t('every vault running again (status 1)', after.every((s) => s === 1), JSON.stringify(after));
+/* 01/12 (the v1.6 rehearsal found DustTrade under 1 USDC): each revived vault must BUY again, as the R7 vault keeper would */
+const vk = '0x' + (await call(vaults[0], '0xaced1661')).slice(26);   /* keeper() — selectors by `cast sig` */
+await rpc('anvil_impersonateAccount', [vk]); await rpc('anvil_setBalance', [vk, '0xde0b6b3a7640000']);
+await rpc('evm_increaseTime', [14400]); await rpc('evm_mine', []);
+const now = BigInt((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp);
+const each = BigInt('0x' + plan.calls[3].data.slice(74)), DH = '7265766976652d7631352d72656865617273616c' .padEnd(64, '0');
+let bought = 0;
+for (const v of vaults) { const r = await tx(vk, { to: v, data: '0x304d4828' + '1'.padStart(64, '0') + each.toString(16).padStart(64, '0') + '0'.padStart(64, '0') + (now + 900n).toString(16).padStart(64, '0') + DH });
+  if (r.status === '0x1') bought++; console.log('  trade(buy ' + Number(each) / 1e6 + ') on ' + v.slice(0, 10) + ': ' + (r.status === '0x1' ? 'bought, gas ' + BigInt(r.gasUsed) : 'reverted')); }
+t('revived vaults buy their stock again (>= 2 of 3; a pool guard may refuse one)', bought >= 2, bought + ' of ' + vaults.length);
 const b1 = w(await call(USDC, SEL.balanceOf + owner.slice(2).padStart(64, '0')));
 const r = await tx(owner, { to: BODY, data: '0x853828b6' });
 const b2 = w(await call(USDC, SEL.balanceOf + owner.slice(2).padStart(64, '0')));
-t('the brake still brings it all back', r.status === '0x1' && b2 - b1 >= plan.amount - 2n, 'back ' + (Number(b2 - b1) / 1e6) + ' USDC');
+t('the brake still works after it bought (USDC back, its stocks paid out in kind)', r.status === '0x1' && w(await call(BODY, SEL.principal)) === 0n, 'USDC back ' + (Number(b2 - b1) / 1e6));
 console.log('\n' + ok + ' PASS, ' + ko + ' FAIL'); process.exit(ko ? 1 : 0);
