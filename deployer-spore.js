@@ -108,11 +108,14 @@ async function lireApi() {
     const s = await fetch('/api/spores', { cache: 'no-store' }).then((x) => x.json());
     /* 01/12: since v1.6 is served, `factory` IS v1.6 and the old one is v15Factory (Phil's redeploy showed 0xd16e… in the v1.5 field) */
     const v15 = s && ADR.test(low(s.v15Factory)) ? s.v15Factory : s && s.factory;
-    if (s && ADR.test(low(v15))) { api.factory = low(v15); if (!$('#v15').value) $('#v15').value = api.factory; if (!$('#old15').value) $('#old15').value = api.factory; }
+    /* 01/12 (Phil: "pre-filled wrong"): the browser restored old values after a reload: the v1.5 fields ALWAYS take the server's reading */
+    if (s && ADR.test(low(v15))) { api.factory = low(v15); $('#v15').value = api.factory; $('#old15').value = api.factory; }
     const one = s && Array.isArray(s.spores) ? s.spores.find((x) => x && ADR.test(low(x.address)) && (!x.factory || low(x.factory) === api.factory)) : null; if (one) api.sample = low(one.address);
   } catch (_) { /* step 1 can be pasted by hand; step 5 refuses without the server's reading */ }
 }
 await lireApi();
+/* 01/12: a new deployment starts from empty fields (the browser may restore the previous run's addresses after a reload) */
+if ($('#clearAll')) $('#clearAll').onclick = () => { for (const id of ['chunk1', 'chunk2', 'factory', 'maker']) $('#' + id).value = ''; for (const id of ['checks1a', 'checks1b', 'checks1c', 'checks2', 'checks3', 'checks4', 'checks5']) { const e = $('#' + id); if (e) e.textContent = ''; } };
 
 /* 1a, 1b. the body's creation code, stored as two data contracts (forge-spore fe9903d). Resume: an address already in the field is
  *   checked (its code must be 0x00 ++ that chunk, byte for byte) and nothing is sent; a field holding anything else is refused. */

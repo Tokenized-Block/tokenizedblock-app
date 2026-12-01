@@ -36,6 +36,7 @@
   <div class="carte">
     <h2>1. The Spore factory (three transactions)</h2>
     <span class="signe"><span class="qui">Signs:</span> the deploying wallet, for 1a, 1b and 1c.</span>
+    <p><button id="clearAll" type="button">Start a new deployment (clear every address field)</button></p>
     <p class="doux">The Spore body's code is too large to fit in one transaction with the factory, so it is stored first, in two halves (1a, 1b). After each one, this page reads the code back from the chain and checks it byte for byte. The gas estimate and the cap are shown before each transaction.</p>
     <h2>1a. Store the first half of the body code</h2>
     <label class="doux" for="chunk1">Chunk 1 (filled by 1a, or paste an address already made to resume: it is checked, nothing is sent)</label><input id="chunk1" spellcheck="false" autocomplete="off">
