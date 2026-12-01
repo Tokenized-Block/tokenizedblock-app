@@ -13,7 +13,7 @@ const vis = visible(APP);
 const htmlFiles = readdirSync(new URL('./', import.meta.url)).filter((f) => f.endsWith('.html'));
 
 t('(1) the old dev note is gone from app.html', !/TBLOCK is not forced/i.test(APP) && !/Pick any listed block\s+[—-]\s+TBLOCK is not forced/i.test(vis));
-t('(1) the Brain card keeps a clean user line', /128 spiking neurons per block, seeded by its address\./.test(vis) && /Not an LLM/.test(vis) && /never signs anything/.test(vis) && /Pick any listed block\./.test(vis));
+t('(1) the Brain card keeps a clean user line', /128 spiking neurons per block, seeded by its address\./.test(vis) && /A real neuron brain/.test(vis) && !/Not an LLM/.test(vis) /* Phil 01/12: say what it is, not what it is not */ && /never signs anything/.test(vis) && /Pick any listed block\./.test(vis));
 t('(1) the Brain card no longer trails into a forced-TBLOCK aside', !/Pick any listed block[^<]{0,80}TBLOCK/i.test(vis));
 
 const leaks = [];
