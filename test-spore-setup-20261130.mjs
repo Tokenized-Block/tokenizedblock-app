@@ -205,5 +205,14 @@ const sleep = async () => {};
   t('news: the payTo is the one the live 402 advertised (scratch fixture), not typed by hand',
     (await (async () => { const { readFileSync } = await import('node:fs'); return () => { try { const j = JSON.parse(readFileSync(new URL('./scratch/x402-news-402.json', import.meta.url), 'utf8')); return JSON.stringify(j).toLowerCase().includes(N.payTo); } catch { return false; } }; })())()); }
 
+/* 01/12 (Phil: "no button, the Spore does it itself"): the owner's one consent for its x402 tools rides in Start */
+{ const m = await import('./spore-setup.js'); const P = '0x' + '9a'.repeat(20), playing = { ...grown, betAdmitted: true, solo: { perDay: '3900000' } };
+  const p = m.planStart(playing, { soloAvailable: true, purse: P, payeeListed: false });
+  t('Start on a playing v1.6 Spore whose purse does not list the news service: ONE call, setPayee(payTo, true) on its purse',
+    p.ok && p.calls.length === 1 && p.calls[0].to === P && p.calls[0].data === m.SEL_SET_PAYEE + m.NEWS_SERVICE.payTo.slice(2).padStart(64, '0') + '1'.padStart(64, '0'));
+  t('Start: service already listed, or no purse yet (the keeper makes it): nothing added', !m.planStart(playing, { soloAvailable: true, purse: P, payeeListed: true }).ok
+    && !m.planStart(playing, { soloAvailable: true, purse: null, payeeListed: false }).ok);
+  t('Start on a new Spore: bets, solo AND its x402 tools, one signature', m.planStart(grown, { soloAvailable: true, purse: P, payeeListed: false }).calls.length === 3); }
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

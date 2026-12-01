@@ -15,9 +15,11 @@ export const START_SOLO = Object.freeze({ perBet: 1300000n, perDay: 3900000n });
 export const START_POT = 5000000n;                                                  /* a day of both caps (0.50 + 3.90 = 4.40), rounded up */
 const ADR = /^0x[0-9a-f]{40}$/;
 
+const SEL_SET_PAYEE_START = '0x34764f3d';   /* setPayee(address,bool): = SEL_SET_PAYEE below (cast sig), checked by the test */
+const NEWS_PAYTO_WORD = 'c49b157887e51c21cb655f39cf65d6a4c2a4c337'.padStart(64, '0');   /* = NEWS_SERVICE.payTo, checked by the test */
 /** the calls to sign, or why not yet; pure (tested) */
 /* 2026-11-30 (Phil: "make Start it free"): no USDC by default; the Spore fills its own pot from its idle vault USDC (spore.js POT_SHARE_BPS) */
-export function planStart(sp, { potRaw = 0n, soloAvailable = false } = {}) {
+export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true } = {}) {
   if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
   const picks = Array.isArray(sp.picks) ? sp.picks.length : 0, grown = Number(sp.grown || 0);
   if (!sp.revealed) return { ok: false, why: 'it is reading its DNA: nothing to do yet' };
@@ -32,6 +34,12 @@ export function planStart(sp, { potRaw = 0n, soloAvailable = false } = {}) {
     calls.push({ to: USDC, data: spData.approve(sp.address, pot) });
     calls.push({ to: sp.address, data: spData.topUp(pot) });
     steps.push((Number(pot) / 1e6).toFixed(2) + ' USDC in its bet pot');
+  }
+  /* 01/12 (Phil: "the Spore handles its x402 tools itself"): the keeper makes a v1.6 Spore's purse on its own; the owner's ONE consent
+   *   (its purse may pay the news service, within 0.10 USDC a day) rides in the same Start signature, never a separate button */
+  if (purse && ADR.test(String(purse).toLowerCase()) && !payeeListed) {
+    calls.push({ to: purse, data: SEL_SET_PAYEE_START + NEWS_PAYTO_WORD + '1'.padStart(64, '0') });
+    steps.push('its x402 tools on (news, 0.003 USDC a query, 0.10 a day at most)');
   }
   if (!calls.length) return { ok: false, why: 'already playing: nothing to sign' };
   return { ok: true, calls: calls.map((c) => ({ ...c, value: '0x0' })), steps, pot };
@@ -417,8 +425,8 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
 }
 
 /** sends the plan: simulate the setters, read the balance, one batch (or one by one), wait for the chain to show the bets on */
-export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
-  const p = planStart(sp, { potRaw, soloAvailable });
+export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+  const p = planStart(sp, { potRaw, soloAvailable, purse, payeeListed });
   if (!p.ok) throw new Error(p.why);
   const word = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
   if (p.pot > 0n) {

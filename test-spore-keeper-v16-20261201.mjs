@@ -128,7 +128,8 @@ const PURSE_SELS = [SP_SEL.braked, SP_SEL.purse, SP_SEL.familyBudget, SP_SEL.fun
 { /* no purse yet: the body makes it on its first fundPurse; the defaults (5 % of principal) bound it */
   const { k, sent } = chaine({ purseA: '0x' + '0'.repeat(40) });
   const r = await k.tour();
-  t('v1.6: no purse yet: fundPurse(0.50) (5 % of a 10 USDC principal) sent to A', r.fait === true && sent.length === 1 && has(sent[0], spData.fundPurse(500_000n)), JSON.stringify(r));
+  /* 01/12 (Phil: "the Spore handles its x402 tools itself"): a grown awake Spore with no purse makes it first, 0.10 of its own cash */
+  t('v1.6: no purse yet: the Spore makes its purse by itself, fundPurse(0.10) sent to A', r.fait === true && sent.length === 1 && has(sent[0], spData.fundPurse(100_000n)) && /make purse/.test(r.quoi), JSON.stringify(r));
 }
 { /* the braked Spore holds 1 USDC: revive() first */
   const { k, sent } = chaine({ cashS: 1_000_000n });

@@ -224,14 +224,20 @@ async function card(sp, kids, by) {
         : 'Your Spore is back to life with ' + usd(res.amount) + ' USDC. It buys its stocks again by itself.';
     });
   } else if (owner && V14 && window.ethereum && !off) {
-    const plan = planStart(sp, { soloAvailable: !!V15 });
+    /* 01/12: a v1.6 Spore's purse (made by the keeper on its own): its one consent for its x402 tools rides in Start */
+    let purse = null, payeeListed = true;
+    if (data && data.v16Factory && low(sp.factory || '') === low(data.v16Factory)) {
+      try { const pu = '0x' + String(await pubCall(sp.address, SETUP.SEL_PURSE)).slice(-40);
+        if (!/^0x0{40}$/.test(pu)) { purse = pu; payeeListed = BigInt(String(await pubCall(pu, SETUP.SEL_PAYEE + SETUP.NEWS_SERVICE.payTo.slice(2).padStart(64, '0'))) || '0x0') === 1n; } } catch (_) { purse = null; }
+    }
+    const plan = planStart(sp, { soloAvailable: !!V15, purse, payeeListed });
     if (plan.ok) {
       const b = el('button', 'Start', 'prim'); b.type = 'button';
       slot.append(el('p', 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
       /* 2026-12-01: the answer in a human sentence, from the caps this button sets (START_BETS / START_SOLO of spore-setup.js) */
       b.onclick = () => act(b, sp, 'start', async (tell) => {
         if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
-        const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, say: tell });
+        const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, purse, payeeListed, say: tell });
         const parts = [];
         if (r.steps.some((s) => s.startsWith('bets on'))) parts.push('bets up to ' + usd(START_BETS.perBet) + ' USDC');
         if (r.steps.some((s) => s.startsWith('solo bets on'))) parts.push('solo up to ' + usd(START_SOLO.perBet) + ' USDC');
@@ -298,17 +304,9 @@ async function card(sp, kids, by) {
     let listed = false;
     try { const pu = '0x' + String(await pubCall(sp.address, SETUP.SEL_PURSE)).slice(-40);
       if (!/^0x0{40}$/.test(pu)) listed = BigInt(String(await pubCall(pu, SETUP.SEL_PAYEE + S.payTo.slice(2).padStart(64, '0'))) || '0x0') === 1n; } catch (_) { /* shown */ }
-    const box = el('div', null, 'row');
-    if (listed) c.append(el('p', 'It may buy news (' + S.price + '), within 0.10 USDC a day.', 'note'));
-    else {
-      const b = el('button', 'Let it buy news'); b.type = 'button';
-      box.append(b); c.append(el('p', 'Its first paid service: news on its stocks, ' + S.price + ', paid from its own purse, at most 0.10 USDC a day. Up to 2 signatures.', 'note'), box);
-      b.onclick = () => act(b, sp, 'news', async (tell) => {
-        if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
-        await SETUP.allowService({ eth, owner, sp, say: tell });
-        return 'Done: it may buy news now, ' + S.price + ', within 0.10 USDC a day.';
-      });
-    }
+    /* 01/12 (Phil: "no button: the Spore does it itself"): no separate button; the consent rides in Start (planStart), the rest is the
+     *   keeper's (it makes the purse, buys, logs). Here only what it may do. */
+    if (listed) c.append(el('p', 'Its x402 tools: it buys news on its stocks by itself (' + S.price + ', 0.10 USDC a day at most).', 'note'));
   }
   /* price questions are no longer offered; a Spore that already has a budget keeps its control, so its owner can turn it off */
   if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));

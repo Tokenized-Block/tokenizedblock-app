@@ -473,6 +473,15 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (st.maker) {
         for (const e of etats) { if (e.braked) purseSets.braked.add(low(e.address)); else purseSets.braked.delete(low(e.address)); }
         for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), { purse: e.purse.address, balance: e.purse.balance, fundCap: e.purse.fundCap, budgetLeft: familyBudgetLeft(e.purse, ts) });
+        /* (a0) 01/12 (Phil: "the Spore handles its x402 tools itself"): a grown, awake Spore with no purse yet makes it by itself (0.10 of
+         *   its own cash moves into it), so its owner's one consent (the service listed) is all that is ever needed */
+        for (const e of etats) {
+          if (!e.purse || e.purse.address || e.braked || e.asleep || BigInt(e.dna || 0n) === 0n || Number(e.grownCount) < Number(e.pickCount)) continue;
+          if (BigInt(e.cash || 0n) < 100000n) continue;
+          const r = await envoyerUn({ to: e.address, data: spData.fundPurse(100000n), quoi: 'make purse ' + e.address + ' (0.10 of its cash)', base, corps: e.address,
+            prevu: { kind: 'fundPurse', body: e.address, amount: 100000n } });
+          if (r) return r;
+        }
         /* (a) a braked Spore holding >= 1 USDC again, its keeper still this key: revive() (setKeeper(0) = never) */
         for (const e of etats) {
           const d = decideReviveSelf(e);
