@@ -22,7 +22,9 @@ export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. The planning to
   + 'A plan is simulated when it is built, not executed: read `etat` (PRET, APPROBATIONS, REFUSE, NON_MESURE) and `pourquoi` before signing. '
   + 'The Game (tblock_game_state, tblock_plan_roll, tblock_plan_settle, tblock_plan_task): the classic roll is 0.50 USDC a roll, up to 10 in one batch, '
   + 'paid in USDC on the BlockRolls contract when one is served; without it the game is practice (free, nothing to sign) and the roll tools answer REFUSE with that state. '
-  + 'Game plans are NOT simulated.';
+  + 'Game plans are NOT simulated. '
+  + 'Spores (tblock_spores, tblock_plan_hatch): living blocks that invest on their own; a Spore\'s DNA (the hash of a Base block mined after the hatch) picks its stocks and genes. '
+  + 'tblock_spores reads the colony or one Spore; tblock_plan_hatch plans the unsigned approve + hatch for the user\'s wallet. A Spore can lose money; its owner keeps the brake.';
 
 /* ── LE WIDGET (MCP Apps, 2026-10-04) : une carte affichee DANS le chat par les clients qui savent le faire. Lu dans le paquet
  *   officiel @modelcontextprotocol/ext-apps 2.0.3 (server/index.js) : l outil porte `_meta.ui.resourceUri` ET l ancienne cle
@@ -147,6 +149,22 @@ export const OUTILS = Object.freeze([
       hold: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'Minimum holding of the block during the 24 h window, raw units.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
   /* 2026-11-19 (Phil): tblock_missions (read the mission board) is removed — missions are gone from the app */
+  /* ── SPORES (2026-12-01, mcp-spores.js): the living blocks. Same doctrine: read, or plan unsigned calls for the user's wallet ── */
+  { name: 'tblock_spores', title: 'Read the Spores: the colony, or one Spore',
+    description: 'Reads the Spore colony as the server serves it (GET /api/spores: the Spore keepers\' own reads of the chain). Without `spore`: every living Spore '
+      + '(address, stage egg/baby/young/adult, temperament, value in USDC, child or not, owners) and the colony\'s latest on-chain moves (tx hashes). With `spore`: that Spore in full '
+      + '(value, principal, cash, each stock vault with its USDC and stock value, its 16 genes, its bet and solo caps, its purse) and its own latest moves. Raw USDC units (6 decimals). Read-only.',
+    inputSchema: { type: 'object', properties: { spore: { ...ADRESSE, description: 'Optional: one Spore\'s address.' } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_plan_hatch', title: 'Plan the hatch of a Spore',
+    description: 'Returns the unsigned calls that hatch a Spore with `amount` raw USDC, signed by `wallet`: an approve of EXACTLY that amount when the allowance is short, then hatch(amount) on the '
+      + 'Spore factory this server serves. The factory\'s minimum and maximum, the wallet\'s USDC and its allowance are read on chain first: out of bounds or not enough USDC = REFUSE. '
+      + 'With no approve needed, the hatch is simulated from the wallet (PRET or REFUSE with the reason); with an approve first, etat = APPROBATIONS (sign in order). '
+      + '`split` says what buys TBLOCK for the holders\' vault and what becomes the Spore. A Spore trades by itself and can lose money; its owner keeps a one-tap brake.',
+    inputSchema: { type: 'object', required: ['wallet', 'amount'], additionalProperties: false, properties: {
+      wallet: { ...ADRESSE, description: 'The wallet that signs and owns the Spore.' },
+      amount: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'USDC to put in, raw units (6 decimals): 15000000 = 15 USDC.' } } },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ]);
 
 const erreur = (id, code, message) => ({ jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } });

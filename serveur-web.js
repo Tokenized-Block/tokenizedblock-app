@@ -230,6 +230,7 @@ import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGE
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
 import { tickerOf } from './spore-tools.js';
+import { etatSpores, planHatch } from './mcp-spores.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
 import { creerJournalBorne } from './x402-purse-client.js';
 /* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
@@ -8988,33 +8989,37 @@ function traiterRequete(req, res) {
     });
     return;
   }
+  /* 2026-12-01: the /api/spores body as a function, read by the route AND the MCP server (tblock_spores): one source */
+  function corpsSporesApi() {
+      /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
+      const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null;
+      const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
+      /* 01/12: a v1.5 Spore its owner moved (v1.6 Migrated) says where it went; the page shows it as moved, with no action */
+      const moved = keeperSpore16 && keeperSpore16.deplaces ? keeperSpore16.deplaces() : {};
+      const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR)];
+      const k = k6 || k5;
+      const dd = [k5 && k5.dernier, k6 && k6.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
+      const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
+      /* 2026-12-01 (Phil: "follow the family live"): what both keepers got included since this server started, newest first, 100 at most
+       *   (memory only: a restart empties it); now = this server's clock, so the page ages each line without trusting the visitor's */
+      const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []),
+        /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
+        ...tableauLiquiditeSpore.historique()]
+        .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
+      return { ok: true, now: new Date().toISOString(), feed, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR,
+        v15Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null, v16Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : null, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+        features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
+        spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
+        /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
+         *   vault (i); the server says "its 2nd stock" and the page puts the stock's name in (it reads the names) */
+        last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, i: Number.isInteger(d.i) ? d.i : null,
+          says: qui && !(d.kind === 'reveal' && !qui.revealed) ? voixSpore(qui.temperament, d.kind, Number.isInteger(d.i) ? 'its stock ' + (d.i + 1) : d.kind === 'breed' ? 'a partner' : 'its stocks') : null } : null };
+      /* 2026-11-30: a reveal tx past the 256-block window only re-commits: no "I am awake" before the DNA is really on chain */
+  }
   if (SPORE_FACTORY_ADR && chemin === '/api/spores') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     if (req.method !== 'GET') { res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
-    /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
-    const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null;
-    const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
-    /* 01/12: a v1.5 Spore its owner moved (v1.6 Migrated) says where it went; the page shows it as moved, with no action */
-    const moved = keeperSpore16 && keeperSpore16.deplaces ? keeperSpore16.deplaces() : {};
-    const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR)];
-    const k = k6 || k5;
-    const dd = [k5 && k5.dernier, k6 && k6.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
-    const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
-    /* 2026-12-01 (Phil: "follow the family live"): what both keepers got included since this server started, newest first, 100 at most
-     *   (memory only: a restart empties it); now = this server's clock, so the page ages each line without trusting the visitor's */
-    const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []),
-      /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
-      ...tableauLiquiditeSpore.historique()]
-      .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
-    res.end(JSON.stringify({ ok: true, now: new Date().toISOString(), feed, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR,
-      v15Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null, v16Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : null, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
-      features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
-      spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
-      /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
-       *   vault (i); the server says "its 2nd stock" and the page puts the stock's name in (it reads the names) */
-      last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, i: Number.isInteger(d.i) ? d.i : null,
-        says: qui && !(d.kind === 'reveal' && !qui.revealed) ? voixSpore(qui.temperament, d.kind, Number.isInteger(d.i) ? 'its stock ' + (d.i + 1) : d.kind === 'breed' ? 'a partner' : 'its stocks') : null } : null }));
-    /* 2026-11-30: a reveal tx past the 256-block window only re-commits: no "I am awake" before the DNA is really on chain */
+    res.end(JSON.stringify(corpsSporesApi()));
     return;
   }
   /* 2026-11-29: the sandbox card's config: its address and the next END each period may take (the game's own calendar, US closures
@@ -9356,6 +9361,9 @@ function traiterRequete(req, res) {
           tblock_plan_task: avecBudget(async (a) => planTaskAgent({ contrat: MISSIONS_DEPLOIEMENT.adresse, block: a.block, reward: a.reward, maxDone: a.maxDone, hold: a.hold,
             cles: MISSIONS_DEPLOIEMENT.adresse ? await clesRails(a.block) : [], poolManager: V4_ADRESSES[8453].poolm })),
           /* 2026-11-19 (Phil): tblock_missions is removed from the MCP server (missions are gone) */
+          /* 2026-12-01 (Phil: "update our MCP"): the Spores — read (the same body as /api/spores), and the unsigned hatch plan */
+          tblock_spores: async (a) => (SPORE_FACTORY_ADR ? etatSpores(corpsSporesApi(), a.spore || null) : { ok: false, etat: 'REFUSE', pourquoi: 'no Spore factory is served on this server' }),
+          tblock_plan_hatch: avecBudget((a) => planHatch({ rpc: rpcRails, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR, usdc: USDC_BASE, wallet: a.wallet, amount: a.amount })),
         } });
         if (rep === null) { res.writeHead(202, cors); res.end(); return; }
         rendreN(200, rep);

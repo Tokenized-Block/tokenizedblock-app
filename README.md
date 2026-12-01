@@ -117,8 +117,9 @@ tools return *unsigned* calls for the user's own wallet to sign, and each plan s
 (`etat`: `PRET`, `APPROBATIONS`, `REFUSE`, `NON_MESURE`) and why (`pourquoi`) before anything is signed.
 
 - Endpoint: `https://tokenizedblock.space/mcp` — streamable HTTP, stateless (one POST, one JSON answer).
-- Code: [`mcp-tblock.js`](mcp-tblock.js) (the protocol only; the planners it calls decide), with its
-  tests `test-mcp-naissance-20261004.mjs` and `test-mcp-game-20261018.mjs`.
+- Code: [`mcp-tblock.js`](mcp-tblock.js) (the protocol only; the planners it calls decide) and
+  [`mcp-spores.js`](mcp-spores.js) (the Spore tools), with their tests `test-mcp-naissance-20261004.mjs`,
+  `test-mcp-game-20261018.mjs` and `test-mcp-spores-20261201.mjs`.
 
 Add it to an MCP client (for example Claude Code's `.mcp.json`):
 
@@ -126,7 +127,7 @@ Add it to an MCP client (for example Claude Code's `.mcp.json`):
 { "mcpServers": { "tokenizedblock": { "type": "http", "url": "https://tokenizedblock.space/mcp" } } }
 ```
 
-The 12 tools, as `tools/list` answers today:
+The 13 tools, as `tools/list` answers today:
 
 | Tool | What it does |
 |---|---|
@@ -141,6 +142,8 @@ The 12 tools, as `tools/list` answers today:
 | `tblock_plan_roll` | the unsigned calls for 1 to 10 BlockRolls rolls |
 | `tblock_plan_settle` | says which rolls can be settled, and the calls to do it |
 | `tblock_plan_task` | the unsigned calls that post a mission for a block |
+| `tblock_spores` | reads the Spores (living blocks that invest on their own): the colony, or one Spore with its vaults, genes and latest on-chain moves |
+| `tblock_plan_hatch` | the unsigned calls that hatch a Spore: an exact USDC approve when needed, then the hatch, checked against the factory bounds and simulated |
 
 Clients that support MCP Apps also get a small panel inside the chat; the others read the same answer as text.
 
