@@ -30,10 +30,11 @@ const node = (g, x) => g.nodes.find((n) => n.address === x);
   t('a grandchild is found (generation 2); its other parent, another person\'s Spore, is shown as a partner, one row above it',
     node(g, GKID) && node(g, GKID).gen === 2 && has(g, KID, GKID, 'parent') && node(g, THEIRS).role === 'partner' && node(g, THEIRS).gen === 1 && has(g, THEIRS, GKID, 'parent'), j(g.nodes.map((n) => [n.address.slice(0, 6), n.role, n.gen])));
   t('a partner brings none of its own family in (its other child stays out)', !node(g, KID2));
-  t('upgraded: old body -> new body (faded), both ways round never doubled', has(g, OLD1, S1, 'upgraded') && has(g, OLD2, S2, 'upgraded') && node(g, OLD1).role === 'old' && g.edges.filter((e) => e.kind === 'upgraded').length === 2);
+  /* 01/12 (Phil: "do not add the upgraded ones"): an old body that moved is not drawn, its new body stands for it */
+  t('upgraded: the old bodies are NOT drawn, no upgraded link; their new bodies are', !node(g, OLD1) && !node(g, OLD2) && !!node(g, S1) && !!node(g, S2) && g.edges.filter((e) => e.kind === 'upgraded').length === 0);
   t('every link joins two nodes of the graph', g.edges.every((e) => node(g, e.from) && node(g, e.to)));
   t('no wallet, an unknown wallet, no Spore: an empty graph', familyGraph(spores, null).nodes.length === 0 && familyGraph(spores, a('77')).nodes.length === 0 && familyGraph(null, ME).nodes.length === 0 && familyGraph([], ME).edges.length === 0);
-  t('a moved body whose new body is not read: shown as old, no link', (() => { const g2 = familyGraph([sp(OLD1, [ME], { movedTo: S1 })], ME); return g2.nodes.length === 1 && g2.nodes[0].role === 'old' && g2.edges.length === 0; })());
+  t('a moved body whose new body is not read yet: not drawn either', (() => { const g2 = familyGraph([sp(OLD1, [ME], { movedTo: S1 })], ME); return g2.nodes.length === 0 && g2.edges.length === 0; })());
   t('one Spore alone: one node, no link', (() => { const g1 = familyGraph([sp(S1, [ME])], ME); return g1.nodes.length === 1 && g1.edges.length === 0; })());
   t('Spores that list each other as owners (malformed): the build ends', (() => { const g3 = familyGraph([sp(S1, [ME]), sp(KID, [S1, GKID]), sp(GKID, [KID])], ME); return g3.nodes.length === 3; })());
 
@@ -43,8 +44,8 @@ const node = (g, x) => g.nodes.find((n) => n.address === x);
     const xs = [...L.pos.values()];
     t(width + ' px: every node is placed, inside the box (48 px = half a node each side), nothing wider than the box', L.pos.size === g.nodes.length && xs.every((p) => p.x >= 48 && p.x <= width - 48 && p.y >= 28 && p.y <= L.height - 60) && L.width === width, j({ L: [...L.pos], h: L.height }));
     t(width + ' px: no two nodes share a place (at least 96 px apart on a row)', xs.every((p, i) => xs.every((q, k) => k === i || p.y !== q.y || Math.abs(p.x - q.x) >= 96)), j(xs));
-    t(width + ' px: generations go down: a child sits under its parents, an old body right above the body it became',
-      L.pos.get(KID).y > L.pos.get(S1).y && L.pos.get(KID).y > L.pos.get(S2).y && L.pos.get(GKID).y > L.pos.get(KID).y && L.pos.get(OLD1).x === L.pos.get(S1).x && L.pos.get(OLD1).y < L.pos.get(S1).y && L.pos.get(OLD2).x === L.pos.get(S2).x);
+    t(width + ' px: generations go down: a child sits under its parents (old bodies are not drawn since 01/12)',
+      L.pos.get(KID).y > L.pos.get(S1).y && L.pos.get(KID).y > L.pos.get(S2).y && L.pos.get(GKID).y > L.pos.get(KID).y && !L.pos.has(OLD1) && !L.pos.has(OLD2));
   }
   t('375 px wide panel (311 px inside): 3 per row, the 4 Spores of the wallet wrap onto a second row', kinLayout(g, 311).cols === 3 && new Set([S1, S2, S3, CO].map((x) => kinLayout(g, 311).pos.get(x).y)).size === 2);
   t('a wrapped row keeps its LAST row full: the two parents stand on the same row, the one right above their child', (() => { const p = kinLayout(g, 311).pos; return p.get(S1).y === p.get(S2).y && p.get(S3).y < p.get(S1).y && p.get(KID).y - p.get(S1).y === 142; })(), j([...kinLayout(g, 311).pos]));

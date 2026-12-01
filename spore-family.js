@@ -31,7 +31,8 @@ export function familyGraph(spores, owner) {
   const own = (s) => (s.owners || []).map(low);
   const nodes = new Map(), edges = [];
   if (!ADR.test(me)) return { nodes: [], edges };
-  for (const sp of all) if (own(sp).includes(me)) nodes.set(low(sp.address), { address: low(sp.address), sp, role: sp.movedTo ? 'old' : 'mine', gen: 0 });
+  /* 01/12 (Phil: "do not add the upgraded ones"): an old body that moved is not drawn; its new body stands for it */
+  for (const sp of all) if (own(sp).includes(me) && !sp.movedTo) nodes.set(low(sp.address), { address: low(sp.address), sp, role: 'mine', gen: 0 });
   if (!nodes.size) return { nodes: [], edges };
   /* descendants, generation after generation (a child's owners are Spores); 8 passes bound a malformed loop */
   for (let pass = 0, grew = true; grew && pass < 8; pass++) {
