@@ -157,7 +157,7 @@ t('page: the recommended bet step is preselected when off; the bet pot shown and
   pg.includes("if (sp.betAdmitted ? b === per : i === 1) o.selected = true;") && pg.includes("spData.approve(sp.address, raw), 'Allow exactly '") && pg.includes('spData.topUp(raw)')
   /* 2026-11-30: the pot refills from its own vaults; the copy must say it (and must no longer claim the vaults are never used) */
   && pg.includes('your Spore refills it from its own funds, never more than 30 % of what you put in at a time') && !pg.includes('Its stock vaults are never used for bets')
-  && ht.includes('It plays from a small bet pot it refills from its own funds, never more than 30 % of what you put in at a time.'));
+  && ht.includes('It pays from a small pot it refills by itself, never more than 30 % of what you put in at a time.'));
 
 { const BD = JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeBody.json', 'utf8')).methodIdentifiers; t('topUp(uint256) = the compiled SporeBody ABI', SP_SEL.topUp === '0x' + BD['topUp(uint256)']); }
 

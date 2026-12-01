@@ -46,8 +46,10 @@ t('(A) CSS hides the card unless the section is chosen (and the four other rules
   && ['#v-wallet:not([data-w="hold"]) #wVault', '#v-wallet:not([data-w="actifs"]) #wActifsCarte', '#v-wallet:not([data-w="fiat"]) #wFiat', '#v-wallet:not([data-w="bank"]) #wBankCarte'].every((x) => APP.includes(x)));
 const carte = APP.slice(iAuto, APP.indexOf('</section>', iAuto));
 t('(A) the card: its title, the list host, the two footer links', carte.includes('<p class="titre">Spore Block</p>') && carte.includes('<div id="wAutoListe"></div>')
-  && carte.includes('<a class="bouton sec" href="/agent.html" target="_blank" rel="noopener">Start an agent on another block</a>')
-  && carte.includes('<a class="bouton sec" href="/autonomous-dashboard.html" target="_blank" rel="noopener">Spore Block dashboard</a>'));
+  /* 01/12 night (Phil: "agent.html sends to an old one"): the older agent's links are named as such, inside the "Older agents" fold */
+  && carte.includes('<a class="bouton sec" href="/agent.html" target="_blank" rel="noopener">Start an older agent</a>')
+  && carte.includes('<a class="bouton sec" href="/autonomous-dashboard.html" target="_blank" rel="noopener">Older agents dashboard</a>')
+  && carte.indexOf('Start an older agent') > carte.indexOf('<details id="wAutoAnciens"') && carte.indexOf('Start an older agent') < carte.indexOf('</details>'));
 t('(A) the Market ghost card is gone (no paper ranking on the app)', !APP.includes('id="fantomeCarte"') && !APP.includes('id="bcFantome"') && !APP.includes('function lireFantome') && !APP.includes('function peindreFantome'));
 t('(A) the Wallet help sentence names the Autonomous section', /d: 'Holders: lock TBLOCK[^\n]*Spore Block: the trading agents you started in this browser[^\n]*' \},/.test(APP));
 const P = painter(APP);
@@ -107,7 +109,7 @@ const net = (url) => (url === '/api/fly/account/' + AG ? { ok: true, usdc: '2000
   const apres = r.liste.textContent;
   /* 2 USDC + 0.005 NVDAc (8 decimals) at $200 = $3.00 against a base of $3 -> flat */
   t('(C) executed, after the reads: USDC, ETH, the held stock priced, value, result since Start', /USDC\s+2\.00/.test(apres) && apres.includes('0.00015') && apres.includes('NVDAc $1.00') && apres.includes('$3.00') && apres.includes('0.0 % flat') && apres.includes('since its last Start, from this browser'), apres.slice(0, 600));
-  t('(C) executed: verified trades and listing come from GET /api/agents/agent/<address>', apres.includes('1 trade verified on chain · Listed on the Spore Block dashboard'));
+  t('(C) executed: verified trades and listing come from GET /api/agents/agent/<address>', apres.includes('1 trade verified on chain · Listed on the older agents dashboard'));
   t('(C) executed: exactly three reads for this agent, all GET with no body, in order', r.urls.length === 3 && r.urls.every((u) => u.method === 'GET' && u.body === undefined)
     && r.urls[0].url === '/api/fly/account/' + AG && r.urls[1].url === '/api/fly/account/' + AG + '?token=' + TOK && r.urls[2].url === '/api/agents/agent/' + AG, JSON.stringify(r.urls.map((u) => u.url)));
   t('(C) executed: the reads start at least 1.1 s apart', r.urls[1].at - r.urls[0].at >= 1100 && r.urls[2].at - r.urls[1].at >= 1100, r.urls.map((u) => u.at - r.urls[0].at).join(','));
@@ -135,8 +137,8 @@ const net = (url) => (url === '/api/fly/account/' + AG ? { ok: true, usdc: '2000
 }
 
 /* (D) */
-t('(D) the page title is exactly "Spore Block dashboard"', (HTML.match(/<title>([^<]*)<\/title>/) || [])[1] === 'Spore Block dashboard');
-t('(D) one h1, exactly "Spore Block dashboard"', (HTML.match(/<h1\b/g) || []).length === 1 && /<h1>Spore Block dashboard<\/h1>/.test(HTML));
+t('(D) the page title is exactly "Older agents dashboard" (01/12: the Spores have their own page)', (HTML.match(/<title>([^<]*)<\/title>/) || [])[1] === 'Older agents dashboard');
+t('(D) one h1, exactly "Older agents dashboard"', (HTML.match(/<h1\b/g) || []).length === 1 && /<h1>Older agents dashboard<\/h1>/.test(HTML));
 t('(D) meta viewport, a back link "TokenizedBlock" to "/"', /<meta name="viewport" content="width=device-width, initial-scale=1">/.test(HTML) && /<a class="retour" href="\/">← TokenizedBlock<\/a>/.test(HTML));
 t('(D) no inline script, no inline handler: one external module', cHtmlScripts(HTML));
 t('(D) the figures strip is announced politely; the controls exist', /<section class="stats" id="figures" aria-live="polite"/.test(HTML) && /id="q"/.test(HTML) && /id="runningOnly"> Running only/.test(HTML) && ['running', 'value', 'result'].every((v) => HTML.includes('<option value="' + v + '">')));
@@ -201,7 +203,7 @@ const copieHtml = HTML.replace(/<style>[\s\S]*?<\/style>/, '');
 t('(F) forbidden words absent from the dashboard page and its module', cMots(copieHtml) && cMots(JS), (copieHtml + JS).match(INTERDITS) && (copieHtml + JS).match(INTERDITS)[0]);
 t('(F) forbidden words absent from the Wallet card and its painter', cMots(carte) && cMots(P), (carte + P).match(INTERDITS) && (carte + P).match(INTERDITS)[0]);
 t('(F) the three labels are the contract\'s words', JS.includes('verified on chain') && JS.includes('read on chain') && JS.includes('reported by the agent') && P.includes('verified on chain') && P.includes('read on chain'));
-t('(F) the link text and the section label, exactly', (APP.match(/>Spore Block dashboard<\/a>/g) || []).length === 1 && APP.includes('>Spore Block</button>') && P.includes("'Listed on the Spore Block dashboard'"));
+t('(F) the link text and the section label, exactly', (APP.match(/>Older agents dashboard<\/a>/g) || []).length === 1 && APP.includes('>Spore Block</button>') && P.includes("'Listed on the older agents dashboard'"));
 
 /* (G) mutants: each must turn its check red */
 const mutants = [

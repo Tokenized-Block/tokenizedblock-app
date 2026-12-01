@@ -706,8 +706,11 @@ async function loadOnce(force) {
   else rule('#ruleFee', 'A fair start.', 'Hatching has a price in USDC, read from the contract once your wallet is connected.');
   $('#liveNote').textContent = 'Born from the hash of a future block: its DNA draws its face and picks its stocks.';
   $('#quickBets').hidden = !V14;
-  $('#connect').hidden = !!owner || !window.ethereum; $('#okBox').hidden = !owner; $('#hatch').hidden = !owner;
-  $('#amountBox').hidden = !(owner && V14);
+  /* 2026-12-01 night (Phil: "the user has as little as possible to do: just validate"): no separate Connect step. The amount (15 by
+   *   default, one-tap amounts) and the risk box show at once; Hatch connects the wallet itself when needed, then goes on. */
+  $('#connect').hidden = true; $('#okBox').hidden = !window.ethereum; $('#hatch').hidden = !window.ethereum;
+  $('#amountBox').hidden = !(V14 && window.ethereum);
+  if (V14 && window.ethereum && MIN !== null) paintChips();
   if (V14) { $('#amount').min = String(Number(MIN) / 1e6); $('#amount').max = String(Number(MAX) / 1e6); paintAmount(); }
   else { $('#hatch').textContent = PRICE !== null ? 'Hatch a Spore · ' + usd(PRICE) + ' USDC' : 'Hatch a Spore'; $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; }
   hint(window.ethereum ? '' : 'Open this page in a browser with a wallet to hatch a Spore.');
@@ -724,13 +727,24 @@ async function loadOnce(force) {
   if (live.on && live.addr && !live.shown) { const c = cardOf(live.addr); if (c) { live.shown = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
 }
 
-$('#connect').onclick = async () => {
+/** the wallet, asked once: true when connected on Base (Hatch calls it by itself when no wallet is connected yet) */
+async function connectWallet() {
   try {
     [owner] = await eth('eth_requestAccounts', []); owner = low(owner);
-    if (!(await onBase())) { owner = null; say('Your wallet is not on Base: switch it to Base, then connect again.', true); return; }
+    if (!(await onBase())) { owner = null; say('Your wallet is not on Base: switch it to Base, then try again.', true); return false; }
     sayOk('Connected: ' + short(owner)); await load();
-  } catch (e) { say('Wallet refused: ' + String(e.message || e).slice(0, 120), true); }
-};
+    return true;
+  } catch (e) { say('Wallet refused: ' + String(e.message || e).slice(0, 120), true); return false; }
+}
+$('#connect').onclick = () => connectWallet();
+/* one-tap amounts inside the factory's bounds (15 / 25 / 50 / 100 USDC when allowed); the field stays the truth */
+function paintChips() {
+  const box = $('#amountChips'), opts = [15, 25, 50, 100].filter((x) => BigInt(x) * 1000000n >= MIN && BigInt(x) * 1000000n <= MAX);
+  const key = opts.join(','); if (box.dataset.k === key) return; box.dataset.k = key;
+  box.replaceChildren(...opts.map((x) => { const b = el('button', x + ' USDC', 'amtChip'); b.type = 'button';
+    b.onclick = () => { $('#amount').value = String(x); paintAmount(); for (const o of box.children) o.setAttribute('aria-pressed', String(o === b)); }; return b; }));
+  box.hidden = !opts.length;
+}
 /* 2026-11-30 (seen with a test wallet holding 0.01 USDC): the USDC balance is read BEFORE any approve, so a wallet that cannot pay is
  *   told so and never pays gas for an approve followed by a hatch / top-up that reverts. An unreadable balance does not block. */
 async function assezUsdc(raw) {
@@ -750,7 +764,8 @@ $('#okRisk').onchange = () => { if (V14) paintAmount(); else $('#hatch').disable
 $('#hatch').onclick = async () => {
   let held = false; /* a hatch in progress holds the cards still (busy) and shows its live status at the top */
   try {
-    if (!owner || !FACTORY) throw new Error('connect your wallet first');
+    if (!FACTORY) throw new Error('the Spore factory is not read yet: try again in a moment');
+    if (!owner && !(await connectWallet())) return;   /* one button: it connects first when needed, then hatches */
     const amt = V14 ? amountRaw() : PRICE;
     if (amt === null || (V14 && (amt < MIN || amt > MAX))) throw new Error(V14 ? 'type an amount between ' + usd(MIN) + ' and ' + usd(MAX) + ' USDC' : 'the price is not read yet');
     /* from here the live status speaks (the page scrolls to it): the toast stays quiet so it never covers it */

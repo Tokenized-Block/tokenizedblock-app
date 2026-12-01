@@ -209,6 +209,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:12px;min-width:0}
 .tileHead{display:flex;justify-content:space-between;align-items:center;gap:4px 6px;flex-wrap:wrap}.tileHead b{font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.amtChip{font:inherit;font-size:13px;font-weight:650;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;min-height:36px}
+.amtChip[aria-pressed="true"]{border-color:var(--acc);color:var(--acc)}
+.amtChip:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .chip{font-size:10px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
 .tile.bought{border-color:rgb(94 234 212 / .45)}.tile.bought .chip{background:var(--acc);color:#03201b;border-color:transparent}
 .tile.waiting .chip,.tile.paused .chip{color:var(--warn);border-color:rgb(251 191 36 / .5)}
@@ -392,24 +396,26 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
         <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V10M10 16V4M16 16v-4"/></svg>Picks its own stocks</li>
         <li><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>Trades 24/7, can lose money</li>
         <li id="quickBets" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.5"/></svg>Bets for you, within your caps</li>
-        <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4 4 8l4 4M4 8h8a4 4 0 0 1 0 8H9"/></svg>One tap brake: all back</li>
+        <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z"/><circle cx="10" cy="10" r="2"/></svg>Reads the news before it acts</li>
+        <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4 4 8l4 4M4 8h8a4 4 0 0 1 0 8H9"/></svg>One tap brake: everything back</li>
       </ul>
       <details class="fold" id="how"><summary>How it works</summary>
       <ul class="rules" id="rules" hidden>
-        <!-- 2026-12-01: rewritten short (family, children, its own wallet, paid tools). Facts only: what is not seen live yet says "can". The risk sentence is said once, here. -->
-        <li><b>Born from a block.</b> Its DNA is the hash of a future Base block: a unique face, 3 to 5 tokenized stocks out of the <span id="pairCount">stocks</span> offered, and its genes (when it sells a loss, when it takes a profit, its patience, its cash reserve, its tastes, its temperament). Not picked by us. Not even by you.</li>
-        <li><b>It trades by itself.</b> One vault per stock, 24/7, inside hard limits written in its contracts. This is an experiment: <b>you can lose money.</b></li>
-        <li id="ruleBets" hidden><b>It bets, within your caps.</b> One Start signature sets small daily caps: predictions at 0.10 USDC a bet<span id="ruleSolo" hidden>, solo bets at 1.30 USDC</span>. It plays from a small bet pot it refills from its own funds, never more than 30 % of what you put in at a time. <a href="/prediction.html">See the game it plays</a>.</li>
+        <!-- 2026-12-01 night (Phil: "write this face better"): the same facts in seven blocks, shortest first. Facts only: what is not seen live
+             yet says "can". The risk sentence is said once, here. -->
+        <li><b>A face from a block.</b> Its DNA is the hash of a Base block mined right after you hatch. It draws its face, picks 3 to 5 tokenized stocks out of the <span id="pairCount">ones</span> offered, and sets its 16 genes: when it cuts a loss, when it takes a profit, how patient it is, how much cash it keeps. Nobody picks them. Not us, not you.</li>
+        <li><b>It invests on its own.</b> One vault per stock, trading 24/7 inside hard limits written in its contracts. It is an experiment: <b>you can lose money.</b></li>
+        <li id="ruleBets" hidden><b>It bets within your caps.</b> One Start signature sets small daily caps: 0.10 USDC a prediction<span id="ruleSolo" hidden>, 1.30 USDC a solo bet</span>. It pays from a small pot it refills by itself, never more than 30 % of what you put in at a time. <a href="/prediction.html">See the game it plays</a>.</li>
         <li id="rulePredict" hidden><b>Asks its own questions, if you say so.</b> Off by default. It opens price questions on its stocks within a weekly budget you set; each one buys TBLOCK for the holders' vault.</li>
-        <li><b>Your Spores are a family.</b> They can help each other with small gifts, within a daily family budget and only inside your own family. A living Spore can bring a stopped sibling back to life.</li>
-        <li><b>They have children.</b> Two healthy Spores have a child on their own, no signature. The <a href="https://basescan.org/tx/0x8ab09e1565b0482a6efe0ab9fcbbfec9a88b316809b794df0c63620f749c0ed4" target="_blank" rel="noopener">first child was born on Base</a>, paid by its two parents (2.38 + 1.00 USDC).</li>
-        <li><b>Its own wallet.</b> To help a sibling or have a child, a Spore uses the idle cash of its stock vaults first, sells a small part of a stock only for what is missing, and buys back later with the surplus.</li>
-        <li><b>It pays for its own tools.</b> From its purse, with no private key: its <a href="https://basescan.org/tx/0x774382fccdd8e980a5e7ad1f84e18ba19934a78dee98c00dbac1f9bacd47971c" target="_blank" rel="noopener">first payment was 0.003 USDC</a> for a news search. Its tools: the day's news (0.003 USDC), analyst rating changes (0.005), the latest earnings (0.02) and the macro calendar (0.003: a Fed decision, inflation or jobs figure due within 3 hours makes it wait, up or down). Your consent (which services, up to 10 USDC a day) rides in the same Start signature. It buys a tool only when it is about to act on a stock (a bet, or cash into a stock), and reads it first: a clear warning (bad headlines, a downgrade this week, results that just missed) makes it wait rather than bet up or buy, and the opposite makes it wait rather than bet down. A caution, not a forecast: a tool can only make it wait, never make it act.</li>
+        <li><b>It reads before it acts.</b> Right before a bet or a buy, it can pay one tool from its own purse, with no private key: the day's news (0.003 USDC), analyst rating changes (0.005), the latest earnings (0.02) or the macro calendar (0.003). A clear warning makes it wait: bad headlines, a downgrade this week, results that just missed, a Fed or inflation figure due within 3 hours. A tool never makes it act. Up to 10 USDC a day, agreed in your Start. <a href="https://basescan.org/tx/0x774382fccdd8e980a5e7ad1f84e18ba19934a78dee98c00dbac1f9bacd47971c" target="_blank" rel="noopener">Its first payment</a>: 0.003 USDC for a news search.</li>
+        <li><b>A family that looks after itself.</b> Your Spores send each other small gifts (only inside your own family, within a daily budget), bring a stopped sibling back to life, and have children on their own, with no signature: the <a href="https://basescan.org/tx/0x8ab09e1565b0482a6efe0ab9fcbbfec9a88b316809b794df0c63620f749c0ed4" target="_blank" rel="noopener">first child was born on Base</a>, paid by its two parents (2.38 + 1.00 USDC). For that cash a Spore uses its idle cash first, sells only what is missing, and buys back later.</li>
         <li id="ruleFee"></li>
         <li><b>You hold the brake.</b> One tap and everything comes back to your wallet.</li>
       </ul>
       </details>
       <label class="amount" id="amountBox" hidden>How much USDC do you put in? <input id="amount" type="number" inputmode="decimal" step="1" min="15" value="15" aria-describedby="amountNote"> <span class="note" id="amountNote"></span></label>
+      <!-- 2026-12-01 night (Phil: "prefilled, the user only validates"): one tap sets the amount; the field stays editable -->
+      <div class="chips" id="amountChips" hidden role="group" aria-label="Quick amounts"></div>
       <label class="ok" id="okBox" hidden><input type="checkbox" id="okRisk"> <span>I understand: my Spore decides by itself, and the money can be lost.</span></label>
       <div class="row"><button id="connect" class="prim" hidden>Connect wallet</button><button id="hatch" class="prim" hidden disabled>Hatch a Spore</button></div>
     </div>

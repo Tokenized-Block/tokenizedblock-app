@@ -22,7 +22,7 @@ t('(1) no frontend fetch of /api/fantome', !APP.includes("fetch('/api/fantome'")
 t('(1) no lireFantome / peindreFantome / peindreFantomePanneau', !APP.includes('function lireFantome') && !APP.includes('function peindreFantome') && !APP.includes('function peindreFantomePanneau') && !APP.includes('void peindreFantome') && !APP.includes('peindreFantomePanneau()'));
 t('(1) no user-visible ghost-mode copy on the home page', !/Autonomous blocks\s*·\s*ghost mode/i.test(appVisible) && !/Reading the ghost ledgers/i.test(appVisible) && !/Ghost mode \(virtual\)/i.test(appVisible) && !/ghost ledgers/i.test(appVisible) && !/x402 earned/i.test(appVisible) && !/virtual treasury fed by its trading fees/i.test(appVisible));
 t('(1) no user-visible ghost-mode copy on the Spore Block dashboard page', !/ghost mode/i.test(dashVisible) && !/mode fant[oô]me/i.test(dashVisible) && !/fantomeCarte/.test(DASH));
-t('(1) the Wallet > Spore Block dashboard link remains once (not via the removed Market card)', (APP.match(/>Spore Block dashboard<\/a>/g) || []).length === 1 && APP.includes('id="wAutoCarte"') && APP.includes('href="/autonomous-dashboard.html"'));
+t('(1) the Wallet > Spore Block dashboard link remains once (not via the removed Market card)', (APP.match(/>Older agents dashboard<\/a>/g) || []).length === 1 && APP.includes('id="wAutoCarte"') && APP.includes('href="/autonomous-dashboard.html"'));
 
 t('(2) the engine file is still there', existsSync(new URL('./mode-fantome.js', import.meta.url)));
 t('(2) the server still imports the engine', /from '\.\/mode-fantome\.js'/.test(SRV));
