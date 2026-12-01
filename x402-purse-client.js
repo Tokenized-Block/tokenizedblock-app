@@ -171,7 +171,12 @@ export function planApproval({ option, purse, reads, nowS, nonce, maxAmount = X4
 }
 
 /** the PaymentPayload, exactly per spec §5.2 + scheme_exact_evm §1 (from = the purse; signature '0x': ERC-1271 path) */
-export function buildPaymentPayload({ pr, option, purse, plan, signature = '0x' }) {
+/* 01/12, first live attempt (Spore 1, approve tx 0x4152…e173 included): the service answered 402 "invalid_payment" to signature '0x'
+ *   (no reason given). Some facilitators refuse an EMPTY signature before any ERC-1271 call. A 65-byte placeholder (v = 27) passes such
+ *   format checks; the purse ignores the bytes (its approval IS the signature) and USDC v2.2 checks a contract through ERC-1271 on both
+ *   overloads. NOT PROVEN until the next live attempt. */
+export const PURSE_SIG_PLACEHOLDER = '0x' + '01'.repeat(32) + '02'.repeat(32) + '1b';
+export function buildPaymentPayload({ pr, option, purse, plan, signature = PURSE_SIG_PLACEHOLDER }) {
   const p = { x402Version: X402.version };
   if (pr.resource !== undefined) p.resource = pr.resource;
   p.accepted = option;

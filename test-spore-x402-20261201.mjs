@@ -81,8 +81,9 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
   t('accepted = the chosen requirement exactly as received; resource and extensions echoed unchanged', JSON.stringify(back.accepted) === JSON.stringify(option)
     && JSON.stringify(back.resource) === JSON.stringify(PR.resource) && JSON.stringify(back.extensions) === JSON.stringify(PR.extensions));
   const au = back.payload.authorization;
-  t('payload: signature "0x" (ERC-1271 path), authorization keys from,to,value,validAfter,validBefore,nonce as strings',
-    back.payload.signature === '0x' && JSON.stringify(Object.keys(au)) === JSON.stringify(['from', 'to', 'value', 'validAfter', 'validBefore', 'nonce']) && Object.values(au).every((v) => typeof v === 'string'));
+  /* 01/12: '0x' got "invalid_payment" live; a 65-byte placeholder (v 27) is sent, the purse ignores the bytes (ERC-1271 by its approval) */
+  t('payload: a 65-byte placeholder signature (v = 27), authorization keys from,to,value,validAfter,validBefore,nonce as strings',
+    back.payload.signature.length === 2 + 130 && back.payload.signature.endsWith('1b') && JSON.stringify(Object.keys(au)) === JSON.stringify(['from', 'to', 'value', 'validAfter', 'validBefore', 'nonce']) && Object.values(au).every((v) => typeof v === 'string'));
   t('authorization.from = the PURSE (checksummed), to = payTo, value 3000, validAfter 0, validBefore and nonce as approved',
     au.from === checksum(PURSE) && au.to === PAYTO && au.value === '3000' && au.validAfter === '0' && au.validBefore === String(TS + 300) && au.nonce === nonce);
   t('header round trip is plain base64 of UTF-8 JSON', encodeB64Json(back) === paymentHeaders(pl)['PAYMENT-SIGNATURE']);
