@@ -487,7 +487,10 @@ async function loadOnce(force) {
   }
   data = r; FACTORY = low(r.factory); paintPairCount();
   const all = r.spores || [], off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
-  $('#colony').textContent = all.length ? n + ' Spore' + (n === 1 ? '' : 's') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + (off ? ', ' + off + ' stopped' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off') : 'No Spore yet: be the first.';
+  $('#colony').textContent = all.length ? n + ' Spore' + (n === 1 ? '' : 's') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + (off ? ', ' + off + ' stopped' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off')
+    /* 01/12: right after a restart the keeper has not read the chain yet (list empty, waiting null): never "be the first" then */
+    : r.waiting === 'no Spore hatched yet' ? 'No Spore yet: be the first.' : 'Reading the colony…';
+  if (!all.length && r.waiting !== 'no Spore hatched yet') setTimeout(() => load().catch(() => {}), 5000);
   const lv = $('#lastVoice'); lv.hidden = !(r.last && r.last.says); if (r.last && r.last.says) lv.textContent = short(r.last.spore) + ': “' + r.last.says + '”';
   if (window.ethereum && V14 === null) {
     try { MIN = word(await call(FACTORY, SP_SEL.MIN_DEPOSIT)); MAX = word(await call(FACTORY, SP_SEL.MAX_DEPOSIT)); FEEBPS = word(await call(FACTORY, SP_SEL.FEE_BPS)); V14 = MIN !== null && MAX !== null && FEEBPS !== null; }
