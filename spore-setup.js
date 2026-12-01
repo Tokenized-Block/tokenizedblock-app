@@ -50,6 +50,25 @@ export function planTopUp(sp, potRaw = START_POT) {
   if (!sp || !ADR.test(String(sp.address || '').toLowerCase()) || pot <= 0n) return { ok: false, why: 'nothing to add' };
   return { ok: true, pot, calls: [{ to: USDC, data: spData.approve(sp.address, pot), value: '0x0' }, { to: sp.address, data: spData.topUp(pot), value: '0x0' }] };
 }
+/** 2026-12-01 (Phil: "I can't hatch dozens of Spores"): bring a BRAKED Spore back to life, one signature, owner calls only (proved on a
+ *   Base fork, scratch/sim-spore-revive-fork-20261201.mjs: topUp wakes nothing alone; wake then feed restarts a stopped vault).
+ *   approve + topUp(X) + wake() + feed(i, 70 % / n) on each vault + setBreeding(1, X / 2): it trades again and may have a child.
+ *   Bets and solo stay off (Start turns them on). Pure. */
+export const REVIVE_DEFAULT = 3000000n;
+export const SEL_SET_BREEDING = '0x7af1af6c';   /* setBreeding(uint8,uint256), checked against the compiled SporeBody in the test */
+export function planRevive(sp, amountRaw = REVIVE_DEFAULT) {
+  const x = BigInt(amountRaw || 0n);
+  if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
+  if (!sp.revealed || BigInt(sp.principal || 0) !== 0n) return { ok: false, why: 'it is not stopped' };
+  const n = BigInt((sp.vaults || []).length);
+  if (x < 1000000n || n === 0n) return { ok: false, why: 'at least 1 USDC' };
+  const each = (x * 7n) / 10n / n, hex = (v) => BigInt(v).toString(16).padStart(64, '0');
+  const calls = [{ to: USDC, data: spData.approve(sp.address, x), value: '0x0' }, { to: sp.address, data: spData.topUp(x), value: '0x0' },
+    { to: sp.address, data: SP_SEL.wake, value: '0x0' }];
+  for (let i = 0n; i < n; i++) calls.push({ to: sp.address, data: spData.feed(i, each), value: '0x0' });
+  calls.push({ to: sp.address, data: SEL_SET_BREEDING + hex(1) + hex(x / 2n), value: '0x0' });
+  return { ok: true, amount: x, calls };
+}
 /** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */
 export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
   for (const params of [{ version: '2.0.0', chainId: '0x2105', from: owner, atomicRequired: true, calls }, { version: '1.0', chainId: '0x2105', from: owner, calls }]) {

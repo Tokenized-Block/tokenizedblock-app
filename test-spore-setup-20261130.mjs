@@ -54,5 +54,17 @@ const sleep = async () => {};
   const w = wallet({ batch: false }); await sendPlan({ eth: w.eth, owner: O, calls: tu.calls, sleep });
   t('sendPlan without batch support: one send per call', w.log.filter((m) => m === 'eth_sendTransaction').length === 2); }
 
+/* 01/12: Revive a braked v1.5 Spore in one signature (proved on a Base fork: rehearsal-spore-revive-v15-fork-20261201.mjs, 13/13) */
+{ const { planRevive, SEL_SET_BREEDING, REVIVE_DEFAULT } = await import('./spore-setup.js');
+  const { readFileSync, existsSync } = await import('node:fs');
+  const braked = { address: B, revealed: true, principal: '0', vaults: [{}, {}, {}] };
+  const p = planRevive(braked);
+  t('revive: approve, topUp, wake, feed each of 3 vaults, setBreeding (7 calls, 3 USDC default)', p.ok && p.calls.length === 7 && p.amount === REVIVE_DEFAULT
+    && p.calls[0].to === USDC && p.calls[1].data.startsWith(SP_SEL.topUp) && p.calls[2].data === SP_SEL.wake && p.calls.slice(3, 6).every((c) => c.data.startsWith(SP_SEL.feed)) && p.calls[6].data.startsWith(SEL_SET_BREEDING));
+  t('revive: 70 % into the vaults, a child of at most half', BigInt('0x' + p.calls[3].data.slice(74)) === 700000n && BigInt('0x' + p.calls[6].data.slice(74)) === 1500000n);
+  t('revive: refused for a living Spore, an egg, under 1 USDC', !planRevive({ ...braked, principal: '13500000' }).ok && !planRevive({ ...braked, revealed: false }).ok && !planRevive(braked, 999999n).ok);
+  const art = '../forge-spore/out/Spore.sol/SporeBody.json', ART = existsSync(art) ? art : 'D:/tmp/forge-spore/out/Spore.sol/SporeBody.json';
+  if (existsSync(ART)) t('revive: setBreeding selector = the compiled SporeBody', '0x' + JSON.parse(readFileSync(ART, 'utf8')).methodIdentifiers['setBreeding(uint8,uint256)'] === SEL_SET_BREEDING); }
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
