@@ -192,6 +192,12 @@ async function card(sp, kids, by) {
   const top = el('div', null, 'top'); top.append(face(sp, by));
   const t = el('div'); t.append(el('b', 'Spore ' + short(sp.address)));
   const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
+  /* 01/12 (Phil's moved Spore 2 still offered Revive and Upgrade): a Spore moved to the new factory shows where it lives now, no action */
+  if (sp.movedTo) {
+    p.append(el('span', 'Upgraded', 'pill')); t.append(p); top.append(t); c.append(top);
+    c.append(el('p', 'It lives on as Spore ' + short(sp.movedTo) + ', same DNA, on the new factory. Nothing left here.', 'note'));
+    return c;
+  }
   p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
   /* where it stands: Hatched -> DNA read -> Stock vaults k of n -> Bets on -> Bet pot filled -> Playing (the bet steps on a v1.4 factory only) */
   /* 2026-12-01: a stopped Spore of this wallet can be revived: its "Next" line says so and presses Revive */

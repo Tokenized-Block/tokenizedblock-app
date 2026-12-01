@@ -55,6 +55,7 @@ function chaine(o = {}) {
   const rpc = async (m, p) => {
     if (m === 'eth_chainId') return '0x2105';
     if (m === 'eth_getBlockByNumber') { c.blocs = (c.blocs || 0) + 1; return { number: '0x64', timestamp: '0x' + (TS + c.blocs).toString(16), baseFeePerGas: '0x100000' }; }
+    if (m === 'eth_getLogs' && c.logs) return p[0].fromBlock === '0xa' ? c.logs : [];
     if (m === 'eth_getLogs') return p[0].fromBlock === '0xa' ? [A, S].map((s) => ({ topics: [SP_TOPIC.Hatched, '0x' + word(P)], data: '0x' + word(s) + word(15000000), blockNumber: '0xa' })) : [];
     if (m === 'eth_call') {
       const { to, data, from } = p[0], d = data.toLowerCase(), tl = to.toLowerCase();
@@ -165,6 +166,14 @@ const PURSE_SELS = [SP_SEL.braked, SP_SEL.purse, SP_SEL.familyBudget, SP_SEL.fun
   const { k, sent, lus } = chaine({ makerFactory: X });
   await k.tour();
   t('v1.6: a purseMaker naming another factory: no purse read, nothing sent', sent.length === 0 && !lus.some((s) => s === SP_SEL.purse));
+}
+{ /* 01/12: Phil's Spore 2 moved (Migrated(old indexed, spore indexed, amount)) and the keeper, reading only Hatched/Bred, never saw it */
+  const OLD = '0x' + 'cc'.repeat(20);
+  const logs = [{ topics: [SP_TOPIC.Migrated, '0x' + word(OLD), '0x' + word(A)], data: '0x' + word(13188200), blockNumber: '0xa' },
+    { topics: [SP_TOPIC.Hatched, '0x' + word(P)], data: '0x' + word(S) + word(15000000), blockNumber: '0xa' }];
+  const { k } = chaine({ logs });
+  await k.tour();
+  t('a MIGRATED Spore is found (topic 2), next to a hatched one; old -> new is kept for the page', k.etat().spores === 2 && k.deplaces()[OLD] === A, JSON.stringify({ n: k.etat().spores, d: k.deplaces() }));
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

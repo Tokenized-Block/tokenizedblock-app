@@ -124,6 +124,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
   const chainId = Number(chaine);
   const spores = new Set();
+  const deplaces = new Map();   /* v1.6 Migrated: old body -> new body */
   const lus = new Map(); /* body -> last read (for the page / feed) */
   /* the honest test (Phil 29/11: "vs keeping the basket"): each vault's FIRST Started (base0 USDC, anchor0 tick), read once from the
    *   body's birth block (Hatched / Bred log), a few log windows at most; null until found (the page then shows no comparison) */
@@ -229,12 +230,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     const max = rattrape ? fenetresParTour : 500;
     for (let n = 0; n < max && st.curseur <= head; n++) {
       const to = Math.min(head, st.curseur + pasLogs - 1);
-      const logs = await rpc('eth_getLogs', [{ address: FAC, topics: [[SP_TOPIC.Hatched, SP_TOPIC.Bred]], fromBlock: '0x' + st.curseur.toString(16), toBlock: '0x' + to.toString(16) }]);
+      const logs = await rpc('eth_getLogs', [{ address: FAC, topics: [[SP_TOPIC.Hatched, SP_TOPIC.Bred, SP_TOPIC.Migrated]], fromBlock: '0x' + st.curseur.toString(16), toBlock: '0x' + to.toString(16) }]);
       for (const l of Array.isArray(logs) ? logs : []) {
         const t0 = low(l.topics && l.topics[0]);
-        /* Hatched(owner indexed, spore, paid): the spore is data word 0. Bred(a indexed, b indexed, child, fromA, fromB): child is data word 0. */
-        const s = adr(l.data, 0);
-        if ((t0 === SP_TOPIC.Hatched || t0 === SP_TOPIC.Bred) && s && ADR.test(s) && spores.size < maxSpores) { spores.add(s); if (l.blockNumber) nes.set(low(s), Number(BigInt(l.blockNumber))); }
+        /* Hatched(owner indexed, spore, paid): the spore is data word 0. Bred(a indexed, b indexed, child, fromA, fromB): child is data word 0.
+         *   v1.6 Migrated(old indexed, spore indexed, amount): the spore is topic 2 (01/12: Phil's moved Spore was never seen) */
+        const s = t0 === SP_TOPIC.Migrated ? (l.topics && l.topics[2] ? '0x' + low(l.topics[2]).slice(26) : null) : adr(l.data, 0);
+        if (t0 === SP_TOPIC.Migrated && s && l.topics[1]) deplaces.set('0x' + low(l.topics[1]).slice(26), s);   /* old v1.5 body -> its new body */
+        if ((t0 === SP_TOPIC.Hatched || t0 === SP_TOPIC.Bred || t0 === SP_TOPIC.Migrated) && s && ADR.test(s) && spores.size < maxSpores) { spores.add(s); if (l.blockNumber) nes.set(low(s), Number(BigInt(l.blockNumber))); }
       }
       st.curseur = to + 1;
     }
@@ -665,6 +668,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   }
 
   return {
+    /** v1.6: old v1.5 body -> the body it moved to (from this factory's Migrated logs) */
+    deplaces: () => Object.fromEntries(deplaces),
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), features: st.features ? { ...st.features, purse: !!st.maker } : null,

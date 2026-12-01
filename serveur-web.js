@@ -8985,7 +8985,9 @@ function traiterRequete(req, res) {
     /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
     const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null;
     const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
-    const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR), ...tag(keeperSpore16, SPORE_V16_ADR)];
+    /* 01/12: a v1.5 Spore its owner moved (v1.6 Migrated) says where it went; the page shows it as moved, with no action */
+    const moved = keeperSpore16 && keeperSpore16.deplaces ? keeperSpore16.deplaces() : {};
+    const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR)];
     const k = k6 || k5;
     const dd = [k5 && k5.dernier, k6 && k6.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
     const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;

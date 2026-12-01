@@ -40,6 +40,8 @@ export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(
 export const SP_TOPIC = Object.freeze({
   Hatched: topic('Hatched(address,address,uint256)').toLowerCase(),
   Bred: topic('Bred(address,address,address,uint256,uint256)').toLowerCase(),
+  /* v1.6 (01/12, Phil's Spore 2 moved and the keeper never saw it): Migrated(old indexed, spore indexed, amount): the spore is topic 2 */
+  Migrated: topic('Migrated(address,address,uint256)').toLowerCase(),
   /* AgentVault R7: Started(uint256 base, int24 anchorTick), both in data; the FIRST one of a vault is the held-basket reference */
   Started: topic('Started(uint256,int24)').toLowerCase(),
 });
