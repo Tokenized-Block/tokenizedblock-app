@@ -265,6 +265,7 @@ async function card(sp, kids, by) {
     b.onclick = () => act(b, sp, 'upgrade', async (tell) => {
       const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, stepByStep, pendingOf, say: tell });
       upgradeAmt.delete(me);
+      if (!res.batched) movedHere.add(me);   /* receipts read: it has moved; its card goes, the new one comes with the next reading */
       const kept = res.inKind ? ' ' + res.inKind + (res.inKind > 1 ? ' stocks' : ' stock') + ' could not be sold and stayed in your wallet.' : '';
       return res.batched ? 'Sent: your Spore moves to the new factory with ' + usd(res.amount) + ' USDC. It shows there once Base confirms.'
         : 'Your Spore moved to the new factory with ' + usd(res.amount) + ' USDC, same DNA.' + kept;
@@ -476,7 +477,10 @@ function hatchSecond(on) {
 $('#hatchMore').onclick = () => hatchOpen($('#hatchBody').hidden);
 $('#hatchJump').onclick = () => hatchOpen(true); /* the link beside "Your Spores": it opens the form it jumps to */
 
-const mineOf = () => (owner && data ? (data.spores || []).filter((s) => (s.owners || []).map(low).includes(owner)) : []);
+/* 01/12 (Phil: the moved card still asked to revive, and the "Upgraded" card is clutter): a Spore moved to the new factory is not listed
+ *   among yours (its new body is); one the page just upgraded is hidden at once, before the server sees the move */
+const movedHere = new Set();
+const mineOf = () => (owner && data ? (data.spores || []).filter((s) => (s.owners || []).map(low).includes(owner) && !s.movedTo && !movedHere.has(low(s.address))) : []);
 const cardOf = (a) => [...document.querySelectorAll('#mine .card')].find((c) => c.dataset.card === a) || null;
 /* 2026-12-01: the cards are built first, then swapped in at once (a refresh never shows a half-built list, and two refreshes never
  *   double the cards) */
@@ -559,7 +563,7 @@ async function loadOnce(force) {
     return;
   }
   data = r; FACTORY = low(r.factory); paintPairCount();
-  const all = r.spores || [], off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
+  const all = (r.spores || []).filter((s) => !s.movedTo) /* an upgraded Spore is counted once, by its new body */, off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
   $('#colony').textContent = all.length ? n + ' Spore' + (n === 1 ? '' : 's') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + (off ? ', ' + off + ' stopped' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off')
     /* 01/12: right after a restart the keeper has not read the chain yet (list empty, waiting null): never "be the first" then */
     : r.waiting === 'no Spore hatched yet' ? 'No Spore yet: be the first.' : 'Reading the colony…';
