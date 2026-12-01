@@ -9044,7 +9044,7 @@ function traiterRequete(req, res) {
       lecteurPrediction.read().then((r) => send(200, r && typeof r === 'object' ? { ...r, usHoliday: ferieDuJour(Math.floor(Date.now() / 1000)), ...(Array.isArray(r.open) ? { open: r.open.map((m) => { const h = feriePourMarche(m.kindIdx, m.obsEnd); return h ? { ...m, betting: false, holiday: h } : m; }) } : {}) } : r)).catch((e) => send(200, { ok: false, deployed: !!PREDICTION_ADR, why: 'the chain was not read: ' + String((e && e.message) || e).slice(0, 120) }));
       return;
     }
-    if (!PREDICTION_ADR) { send(403, { ok: false, why: 'the prediction game is not deployed' }); return; }
+    if (!PREDICTION_ADR) { send(403, { ok: false, why: 'there is no prediction game on this server' }); return; }
     lireCorpsMouche(req, 16 * 1024).then(async (b) => {
       if (!b || typeof b.raw !== 'string') { send(400, { ok: false, why: 'body: {raw: "0x02..."}' }); return; }
       let t; try { t = parseTx(b.raw); } catch (e) { send(400, { ok: false, why: 'not a signed type-2 transaction: ' + String(e.message).slice(0, 80) }); return; }

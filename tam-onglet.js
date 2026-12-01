@@ -659,6 +659,40 @@ const CSS = `
 #v-tam details summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 #v-tam .tamReglage{margin:2px 0}#v-tam .tamReglage output{font-variant-numeric:tabular-nums;font-size:.86rem}
 #v-tam *{box-sizing:border-box}#v-tam{overflow-x:hidden}
+/* 2026-12-01 night (Phil: "redo a nice UX, it is very raw next to the rest of the app"): the same controls, the app's look. The
+   browser's own blue sliders and grey menus become the app's teal; cards, menus, buttons and sliders share one finish. Style only:
+   no control, id or behaviour changes. */
+#v-tam{--tam-acc:#5eead4;--tam-acc2:#38bdf8;--tam-carte:linear-gradient(180deg,rgba(94,234,212,.055),rgba(255,255,255,.02));--tam-bord:rgba(94,234,212,.16)}
+#v-tam .tamCarte{border-radius:18px;padding:18px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 10px 30px rgba(0,0,0,.25)}
+#v-tam h2{font-size:1.3rem;letter-spacing:.01em;background:linear-gradient(90deg,#e8fffb,#7fe9da 60%,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
+#v-tam h3{letter-spacing:.01em}
+#v-tam .tamDoux{line-height:1.5}
+#v-tam .tamRang{gap:10px}
+#v-tam button,#v-tam select{border-radius:12px;transition:border-color .15s,background-color .15s,transform .1s,box-shadow .15s}
+#v-tam button:hover{border-color:var(--tam-acc);background:rgba(94,234,212,.08)}
+#v-tam button:active{transform:translateY(1px)}
+#v-tam button:focus-visible,#v-tam select:focus-visible,#v-tam input:focus-visible,#v-tam summary:focus-visible{outline:2px solid var(--tam-acc);outline-offset:2px}
+#v-tam select{appearance:none;-webkit-appearance:none;padding-right:38px;background:#121626 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%235eead4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center;cursor:pointer}
+#v-tam select:hover{border-color:var(--tam-acc)}
+#v-tam input[type="search"]:focus,#v-tam input[type="text"]:focus,#v-tam input[type="number"]:focus,#v-tam select:focus{border-color:var(--tam-acc);box-shadow:0 0 0 3px rgba(94,234,212,.15)}
+#v-tam #tamCerveau,#v-tam #tamFormCerveau{background:linear-gradient(135deg,rgba(94,234,212,.22),rgba(56,189,248,.18));border-color:rgba(94,234,212,.55);font-weight:600}
+#v-tam .tamPrim{background:linear-gradient(135deg,#5eead4,#38bdf8);border-color:transparent;box-shadow:0 6px 18px rgba(56,189,248,.25)}
+#v-tam .tamReglagesHaut>summary,#v-tam .tamLegende summary{list-style:none;gap:8px}
+#v-tam .tamReglagesHaut>summary::-webkit-details-marker,#v-tam .tamLegende summary::-webkit-details-marker{display:none}
+#v-tam .tamReglagesHaut>summary::before,#v-tam .tamLegende summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--tam-acc);border-bottom:2px solid var(--tam-acc);transform:rotate(-45deg);transition:transform .15s;flex:0 0 auto;margin-right:4px}
+#v-tam .tamReglagesHaut[open]>summary::before,#v-tam .tamLegende[open] summary::before{transform:rotate(45deg)}
+/* sliders: a thin teal track, a round thumb with a soft halo */
+#v-tam input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;accent-color:var(--tam-acc)}
+#v-tam input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(90deg,rgba(94,234,212,.55),rgba(56,189,248,.35));border:0}
+#v-tam input[type=range]::-moz-range-track{height:6px;border-radius:999px;background:rgba(94,234,212,.25);border:0}
+#v-tam input[type=range]::-moz-range-progress{height:6px;border-radius:999px;background:linear-gradient(90deg,#5eead4,#38bdf8)}
+#v-tam input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:#e8fffb;border:3px solid var(--tam-acc);box-shadow:0 0 0 4px rgba(94,234,212,.18)}
+#v-tam input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#e8fffb;border:3px solid var(--tam-acc);box-shadow:0 0 0 4px rgba(94,234,212,.18)}
+#v-tam input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 6px rgba(94,234,212,.35)}
+#v-tam output{display:inline-block;min-width:3.2em;padding:2px 8px;border-radius:999px;background:rgba(94,234,212,.1);color:#cffaf1;font-variant-numeric:tabular-nums;font-size:.82rem;text-align:center}
+#v-tam .tamReglage{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+#v-tam .tamScene{border:1px solid var(--tam-bord);box-shadow:0 0 0 1px rgba(0,0,0,.3) inset,0 12px 36px rgba(0,0,0,.35)}
+@media (prefers-reduced-motion: reduce){#v-tam button,#v-tam select,#v-tam .tamReglagesHaut>summary::before{transition:none}}
 `;
 
 const el = (tag, attrs = {}, ...kids) => {
