@@ -1,0 +1,271 @@
+fork http://127.0.0.1:8641 block 64662577 | keeper 0x6a351191bba05d7b1376a2a3b2a1c019f34ccfb4 | alice 0x16ee35efd40b0675d3d39d4f990cf3e7c1b3df9f | eve 0xed614dd31fedd3e19edf162fa7da2754126f8745
+alice USDC 100.000000 | eve USDC 100.000000
+
+== 1. deploy SporeFactory (live R7) + SporePurseMaker, link ==
+  tx  status 1  gas  15987795  deploy SporeFactory
+  tx  status 1  gas   2298911  deploy SporePurseMaker(USDC)
+  tx  status 1  gas     44122  maker.init(factory)
+  tx  status 1  gas     49532  factory.linkPurseMaker(maker) from DEV
+  factory 0x52bf8f6119e5725516d00a19081a4398decbf697 | maker 0xe5c0b0f3c350658f6f5634d367defe7b4c411568 | deployer 0x6a590402bd989261f58ccc76916972e9914b9ff7 | CODE1 size 12758
+  PASS  [1] factory linked to maker, KEEPER and R7 as configured  -- purseMaker 0xe5c0b0f3c350658f6f5634d367defe7b4c411568 keeper 0x6a351191bba05d7b1376a2a3b2a1c019f34ccfb4 r7 0x443c4486340d2025bdf4d00cf9866ae259126daa
+
+== 2. alice hatches A and S (15 USDC each) + control B; reveal; grow; vaults buy ==
+  tx  status 1  gas     55437  A: approve 15 USDC
+  tx  status 1  gas   5326930  A: factory.hatch(15 USDC)
+  A = 0xfc8e9044a9f0101ce9e81f814aebe4883229bbe7
+  tx  status 1  gas     55437  S: approve 15 USDC
+  tx  status 1  gas   5309830  S: factory.hatch(15 USDC)
+  S = 0x39e2bd353cb32cb6bc9dd0ab707d5a0bedd17256
+  tx  status 1  gas     55437  B (control): approve 15 USDC
+  tx  status 1  gas   5309830  B (control): factory.hatch(15 USDC)
+  B (control) = 0x5dad7e76000a94f1f5fda1590dc9f92d8b55ccf7
+  tx  status 1  gas    244318  A: reveal()
+  tx  status 1  gas    238985  S: reveal()
+  tx  status 1  gas    289492  B: reveal()
+  tx  status 1  gas   4618958  A: grow() #1/4
+  tx  status 1  gas   4546647  A: grow() #2/4
+  tx  status 1  gas   4559353  A: grow() #3/4
+  tx  status 1  gas   4536947  A: grow() #4/4
+  tx  status 1  gas   4605614  S: grow() #1/3
+  tx  status 1  gas   4565522  S: grow() #2/3
+  tx  status 1  gas   4553145  S: grow() #3/3
+  tx  status 1  gas   4597861  B: grow() #1/5
+  tx  status 1  gas   4555120  B: grow() #2/5
+  tx  status 1  gas   4550030  B: grow() #3/5
+  tx  status 1  gas   4551990  B: grow() #4/5
+  tx  status 1  gas   4533991  B: grow() #5/5
+  DNA picks: A 4, S 3, B 5 (the contract picks 3..5 stocks; every pick is grown, so no seed stays reserved)
+    A vault 0xa6421c91 stock 0xb2000000 status 1 USDC 1.939950 stockBal 0 cooldown 18210s
+    A vault 0x9f74ef2b stock 0xb2000000 status 1 USDC 4.060800 stockBal 0 cooldown 18210s
+    A vault 0x6aaf3428 stock 0xb2000000 status 1 USDC 5.602500 stockBal 0 cooldown 18210s
+    A vault 0x7348680f stock 0xb2000000 status 1 USDC 1.896750 stockBal 0 cooldown 18210s
+    A body USDC 0.000000 principal 13.500000 asleep 0 breedLeft 1 breedMax 6.750000
+    S vault 0x137297e3 stock 0xb2000000 status 1 USDC 3.175200 stockBal 0 cooldown 2820s
+    S vault 0xbc5d7205 stock 0xb2000000 status 1 USDC 5.985900 stockBal 0 cooldown 2820s
+    S vault 0x3ec3df0e stock 0xb2000000 status 1 USDC 4.338900 stockBal 0 cooldown 2820s
+    S body USDC 0.000000 principal 13.500000 asleep 0 breedLeft 1 breedMax 6.750000
+    B vault 0x9a4ede4e stock 0xb2000000 status 1 USDC 2.793150 stockBal 0 cooldown 6654s
+    B vault 0xd9482eaa stock 0xb2000000 status 1 USDC 2.497500 stockBal 0 cooldown 6654s
+    B vault 0x2be87ae2 stock 0xb2000000 status 1 USDC 1.904850 stockBal 0 cooldown 6654s
+    B vault 0x2e64e678 stock 0xb2000000 status 1 USDC 2.720250 stockBal 0 cooldown 6654s
+    B vault 0x5c4d9c94 stock 0xb2000000 status 1 USDC 3.584250 stockBal 0 cooldown 6654s
+    B body USDC 0.000000 principal 13.500000 asleep 0 breedLeft 1 breedMax 6.750000
+  PASS  [2] A, S, B: every vault created and Running with USDC  -- A: 4 vaults, status 1/1/1/1; S: 3 vaults, status 1/1/1; B: 5 vaults, status 1/1/1/1/1
+  tx  status 1  gas    725365  A vault 0xa6421c91 trade(buy, 1.939950 USDC)
+  tx  status 1  gas    690279  A vault 0x9f74ef2b trade(buy, 4.060800 USDC)
+  tx  status 1  gas    726255  A vault 0x6aaf3428 trade(buy, 5.602500 USDC)
+  tx  status 1  gas    697336  A vault 0x7348680f trade(buy, 1.896750 USDC)
+  tx  status 1  gas    650827  S vault 0x137297e3 trade(buy, 3.175200 USDC)
+  tx  status 0  gas    291794  S vault 0xbc5d7205 trade(buy, 5.985900 USDC)  REVERT: TwapDivergence(int24,int24) [-4523, -4284]
+  tx  status 1  gas    658792  S vault 0x3ec3df0e trade(buy, 4.338900 USDC)
+  tx  status 1  gas    592832  B vault 0x9a4ede4e trade(buy, 2.793150 USDC)
+  tx  status 1  gas    658962  B vault 0xd9482eaa trade(buy, 2.497500 USDC)
+  tx  status 1  gas    606630  B vault 0x2be87ae2 trade(buy, 1.904850 USDC)
+  tx  status 1  gas    615053  B vault 0x2e64e678 trade(buy, 2.720250 USDC)
+  tx  status 1  gas    669908  B vault 0x5c4d9c94 trade(buy, 3.584250 USDC)
+  PASS  [2] A: every vault BOUGHT its stock (trade by the keeper)  -- stock 1397256; stock 1150473; stock 1885573; stock 1107438
+  FAIL  [2-info] S: every vault BOUGHT its stock (trade by the keeper)  -- stock 5161812; REVERT TwapDivergence(int24,int24) [-4523, -4284]; stock 891050
+  PASS  [2-info] B: every vault BOUGHT its stock (trade by the keeper)  -- stock 791332; stock 390909; stock 1112166; stock 915525; stock 2581706
+    A vault 0xa6421c91 stock 0xb2000000 status 1 USDC 0.000000 stockBal 1397256 cooldown 18210s
+    A vault 0x9f74ef2b stock 0xb2000000 status 1 USDC 0.000000 stockBal 1150473 cooldown 18210s
+    A vault 0x6aaf3428 stock 0xb2000000 status 1 USDC 0.000000 stockBal 1885573 cooldown 18210s
+    A vault 0x7348680f stock 0xb2000000 status 1 USDC 0.000000 stockBal 1107438 cooldown 18210s
+    A body USDC 0.000000 principal 13.500000 asleep 0 breedLeft 1 breedMax 6.750000
+
+== 3. alice brakes A (withdrawAll) ==
+  tx  status 1  gas    417777  A: withdrawAll() by alice
+    A vault 0xa6421c91 stock 0xb2000000 status 3 USDC 0.000000 stockBal 0 cooldown 18210s
+    A vault 0x9f74ef2b stock 0xb2000000 status 3 USDC 0.000000 stockBal 0 cooldown 18210s
+    A vault 0x6aaf3428 stock 0xb2000000 status 3 USDC 0.000000 stockBal 0 cooldown 18210s
+    A vault 0x7348680f stock 0xb2000000 status 3 USDC 0.000000 stockBal 0 cooldown 18210s
+    A body USDC 0.000000 principal 0.000000 asleep 1 breedLeft 0 breedMax 6.750000
+  PASS  [3] A principal 0
+  PASS  [3] A braked = true (forge-spore 0f3be75 flag)
+  PASS  [3] A vaults status 3 (Stopped), empty  -- 3/3/3/3
+    alice got stock 0xb2000000: 1397256 (vaults held 1397256)
+    alice got stock 0xb2000000: 1150473 (vaults held 1150473)
+    alice got stock 0xb2000000: 1885573 (vaults held 1885573)
+    alice got stock 0xb2000000: 1107438 (vaults held 1107438)
+  PASS  [3] alice got her stocks back (exact units the vaults held)
+  PASS  [3] alice got USDC back (dust left unbought)  -- +0.000000 USDC
+  PASS  [3] A body holds 0 USDC after the brake
+  tx  status 1  gas    444607  B (control): withdrawAll() by alice
+
+== 4. S purse: fund, family budget 2 USDC, familyGive(A, 2 USDC) ==
+  S body USDC before 0.000000 (all seed is in its vaults: no spare cash; alice tops it up 5 USDC, an owner action)
+  tx  status 1  gas     55437  S: alice approve 5 USDC
+  tx  status 1  gas     78348  S: topUp(5 USDC) by alice
+  tx  status 1  gas   1985606  S: keeper fundPurse(0.10 USDC) (makes the purse)
+  S purse 0xe35e891d9dd0925499561e71b1e008b392c2c8ef | familyBudget default 0.925000 | fundCap 1.025000
+  tx  status 1  gas     62860  S purse: alice setFamilyBudget(2 USDC)
+  familyBudget now 2.000000 | fundCap 2.100000
+  tx  status 1  gas     74517  S: keeper fundPurse(2 USDC)
+  purse USDC 2.100000 | isFamily(A) 1n
+  tx  status 1  gas    125343  S purse: keeper familyGive(A, 2 USDC)
+  PASS  [4] S purse family budget raised to 2 USDC
+  PASS  [4] A received exactly 2 USDC from S purse  -- A USDC 0.000000 -> 2.000000
+
+== 5. keeper A.revive() ==
+  tx  status 1  gas   1144186  A: keeper revive()
+    A vault 0xa6421c91 stock 0xb2000000 status 1 USDC 0.350000 stockBal 0 cooldown 18210s
+    A vault 0x9f74ef2b stock 0xb2000000 status 1 USDC 0.350000 stockBal 0 cooldown 18210s
+    A vault 0x6aaf3428 stock 0xb2000000 status 1 USDC 0.350000 stockBal 0 cooldown 18210s
+    A vault 0x7348680f stock 0xb2000000 status 1 USDC 0.350000 stockBal 0 cooldown 18210s
+    A body USDC 0.600000 principal 2.000000 asleep 0 breedLeft 1 breedMax 1.000000
+  PASS  [5] A principal = 2 USDC
+  PASS  [5] A asleep false
+  PASS  [5] A braked = false after revive
+  PASS  [5] A breedLeft 1, breedMaxUsdc 1 USDC
+  PASS  [5] A's vaults Running again with USDC in them  -- status 1 USDC 0.350000; status 1 USDC 0.350000; status 1 USDC 0.350000; status 1 USDC 0.350000
+  control B: alice sends B 8 USDC directly (revive accepts "anyone's" USDC), keeper revives
+  tx  status 1  gas     62135  B: alice transfer 8 USDC to B
+  tx  status 1  gas   1400172  B: keeper revive()
+    B vault 0x9a4ede4e stock 0xb2000000 status 1 USDC 1.120000 stockBal 0 cooldown 6654s
+    B vault 0xd9482eaa stock 0xb2000000 status 1 USDC 1.120000 stockBal 0 cooldown 6654s
+    B vault 0x2be87ae2 stock 0xb2000000 status 1 USDC 1.120000 stockBal 0 cooldown 6654s
+    B vault 0x2e64e678 stock 0xb2000000 status 1 USDC 1.120000 stockBal 0 cooldown 6654s
+    B vault 0x5c4d9c94 stock 0xb2000000 status 1 USDC 1.120000 stockBal 0 cooldown 6654s
+    B body USDC 2.400000 principal 8.000000 asleep 0 breedLeft 1 breedMax 4.000000
+  PASS  [5-control] B's vaults Running again with USDC
+  warp 18215s (the longest cooldown of A's and B's vaults) then re-buy
+  tx  status 0  gas    232208  A (revived) vault 0xa6421c91 trade(buy, 0.350000 USDC)  REVERT: DustTrade(uint256) [350000]
+  tx  status 0  gas    232376  A (revived) vault 0x9f74ef2b trade(buy, 0.350000 USDC)  REVERT: DustTrade(uint256) [350000]
+  tx  status 0  gas    223647  A (revived) vault 0x6aaf3428 trade(buy, 0.350000 USDC)  REVERT: DustTrade(uint256) [350000]
+  tx  status 0  gas    213397  A (revived) vault 0x7348680f trade(buy, 0.350000 USDC)  REVERT: DustTrade(uint256) [350000]
+  FAIL  [5] A's revived vaults BUY their stock again  -- REVERT DustTrade(uint256) [350000]; REVERT DustTrade(uint256) [350000]; REVERT DustTrade(uint256) [350000]; REVERT DustTrade(uint256) [350000]
+  tx  status 1  gas    599180  B (revived control) vault 0x9a4ede4e trade(buy, 1.120000 USDC)
+  tx  status 1  gas    598156  B (revived control) vault 0xd9482eaa trade(buy, 1.120000 USDC)
+  tx  status 1  gas    582099  B (revived control) vault 0x2be87ae2 trade(buy, 1.120000 USDC)
+  tx  status 1  gas    596940  B (revived control) vault 0x2e64e678 trade(buy, 1.120000 USDC)
+  tx  status 1  gas    599008  B (revived control) vault 0x5c4d9c94 trade(buy, 1.120000 USDC)
+  PASS  [5-control] B's revived vaults (>= 1 USDC each) BUY their stock again  -- stock 317309; stock 175302; stock 653923; stock 376946; stock 806727
+
+== 6. keeper factory.breed(S, A, 1 USDC, 1 USDC) ==
+  A body USDC 0.600000 | S body USDC 2.900000
+  tx  status 0  gas   5348394  factory.breed(S, A, 1e6, 1e6) by keeper  REVERT: Error("ERC20: transfer amount exceeds balance")
+  FAIL  [6] breed(S, A, 1e6, 1e6) right after revive  -- Error("ERC20: transfer amount exceeds balance")
+  6b. diagnostic (NOT the scenario as specified): the keeper pulls the missing USDC back from A vaults to the body (pull cap 50 % of principal a day = 1 USDC), then breeds again
+  tx  status 1  gas    263195  A: keeper pull(0, 0.350000 USDC)
+  tx  status 1  gas    238169  A: keeper pull(1, 0.050000 USDC)
+  A body USDC 1.000000
+  tx  status 1  gas   5500477  factory.breed(S, A, 1e6, 1e6) by keeper (after the pull)
+  child 0x300040261f9878a2df44749164cbef32cc5a2413 owners 0x39e2bd353cb32cb6bc9dd0ab707d5a0bedd17256 0xfc8e9044a9f0101ce9e81f814aebe4883229bbe7 | principal 2.000000
+  PASS  [6] child created, owners = [S, A]
+  tx  status 1  gas    284161  child: reveal()
+  PASS  [6] child revealed (dna != 0)
+
+== 7. negatives ==
+  tx  status 1  gas     55437  E (eve): approve 15 USDC
+  tx  status 1  gas   5309830  E (eve): factory.hatch(15 USDC)
+  E (eve) = 0x67fc94c772c31ad8b98f582ac6c554de3100d08a
+  tx  status 1  gas    289493  E: reveal()
+  S purse isFamily(E) 0n
+  tx  status 0  gas     65747  S purse: keeper familyGive(eve's Spore, 0.01 USDC)  REVERT: NotFamily()  (expected to fail)
+  PASS  [7] eve's Spore cannot be gifted from S (NotFamily)  -- NotFamily()
+  tx  status 0  gas     65747  S purse: alice familyGive(eve's Spore, 0.01 USDC)  REVERT: NotFamily()  (expected to fail)
+  PASS  [7] ...not even by alice (NotFamily)  -- NotFamily()
+  tx  status 1  gas     90973  A: alice setKeeper(0)
+  tx  status 1  gas    273065  A: alice withdrawAll() (brake again)
+  tx  status 1  gas     62159  A: alice transfer 2 USDC to A (so only the kill switch stands in the way)
+  A principal 0.000000 | keeper 0x0000000000000000000000000000000000000000 | body USDC 2.000000
+  tx  status 0  gas     32907  A: old keeper revive()  REVERT: NotKeeper()  (expected to fail)
+  PASS  [7] revoked keeper: revive refused (NotKeeper)  -- NotKeeper()
+  tx  status 0  gas     45684  A: alice revive()  REVERT: Zero()  (expected to fail)
+  PASS  [7] revoked keeper: even alice cannot revive (Zero)  -- Zero()
+  PASS  [7] A vaults stay Stopped  -- 3/3/3/3
+
+== gas (gasUsed) ==
+  ok    15987795  deploy SporeFactory
+  ok     2298911  deploy SporePurseMaker(USDC)
+  ok       44122  maker.init(factory)
+  ok       49532  factory.linkPurseMaker(maker) from DEV
+  ok       55437  A: approve 15 USDC
+  ok     5326930  A: factory.hatch(15 USDC)
+  ok       55437  S: approve 15 USDC
+  ok     5309830  S: factory.hatch(15 USDC)
+  ok       55437  B (control): approve 15 USDC
+  ok     5309830  B (control): factory.hatch(15 USDC)
+  ok      244318  A: reveal()
+  ok      238985  S: reveal()
+  ok      289492  B: reveal()
+  ok     4618958  A: grow() #1/4
+  ok     4546647  A: grow() #2/4
+  ok     4559353  A: grow() #3/4
+  ok     4536947  A: grow() #4/4
+  ok     4605614  S: grow() #1/3
+  ok     4565522  S: grow() #2/3
+  ok     4553145  S: grow() #3/3
+  ok     4597861  B: grow() #1/5
+  ok     4555120  B: grow() #2/5
+  ok     4550030  B: grow() #3/5
+  ok     4551990  B: grow() #4/5
+  ok     4533991  B: grow() #5/5
+  ok      725365  A vault 0xa6421c91 trade(buy, 1.939950 USDC)
+  ok      690279  A vault 0x9f74ef2b trade(buy, 4.060800 USDC)
+  ok      726255  A vault 0x6aaf3428 trade(buy, 5.602500 USDC)
+  ok      697336  A vault 0x7348680f trade(buy, 1.896750 USDC)
+  ok      650827  S vault 0x137297e3 trade(buy, 3.175200 USDC)
+  FAIL    291794  S vault 0xbc5d7205 trade(buy, 5.985900 USDC)  [TwapDivergence(int24,int24) [-4523, -4284]]
+  ok      658792  S vault 0x3ec3df0e trade(buy, 4.338900 USDC)
+  ok      592832  B vault 0x9a4ede4e trade(buy, 2.793150 USDC)
+  ok      658962  B vault 0xd9482eaa trade(buy, 2.497500 USDC)
+  ok      606630  B vault 0x2be87ae2 trade(buy, 1.904850 USDC)
+  ok      615053  B vault 0x2e64e678 trade(buy, 2.720250 USDC)
+  ok      669908  B vault 0x5c4d9c94 trade(buy, 3.584250 USDC)
+  ok      417777  A: withdrawAll() by alice
+  ok      444607  B (control): withdrawAll() by alice
+  ok       55437  S: alice approve 5 USDC
+  ok       78348  S: topUp(5 USDC) by alice
+  ok     1985606  S: keeper fundPurse(0.10 USDC) (makes the purse)
+  ok       62860  S purse: alice setFamilyBudget(2 USDC)
+  ok       74517  S: keeper fundPurse(2 USDC)
+  ok      125343  S purse: keeper familyGive(A, 2 USDC)
+  ok     1144186  A: keeper revive()
+  ok       62135  B: alice transfer 8 USDC to B
+  ok     1400172  B: keeper revive()
+  FAIL    232208  A (revived) vault 0xa6421c91 trade(buy, 0.350000 USDC)  [DustTrade(uint256) [350000]]
+  FAIL    232376  A (revived) vault 0x9f74ef2b trade(buy, 0.350000 USDC)  [DustTrade(uint256) [350000]]
+  FAIL    223647  A (revived) vault 0x6aaf3428 trade(buy, 0.350000 USDC)  [DustTrade(uint256) [350000]]
+  FAIL    213397  A (revived) vault 0x7348680f trade(buy, 0.350000 USDC)  [DustTrade(uint256) [350000]]
+  ok      599180  B (revived control) vault 0x9a4ede4e trade(buy, 1.120000 USDC)
+  ok      598156  B (revived control) vault 0xd9482eaa trade(buy, 1.120000 USDC)
+  ok      582099  B (revived control) vault 0x2be87ae2 trade(buy, 1.120000 USDC)
+  ok      596940  B (revived control) vault 0x2e64e678 trade(buy, 1.120000 USDC)
+  ok      599008  B (revived control) vault 0x5c4d9c94 trade(buy, 1.120000 USDC)
+  FAIL   5348394  factory.breed(S, A, 1e6, 1e6) by keeper  [Error("ERC20: transfer amount exceeds balance")]
+  ok      263195  A: keeper pull(0, 0.350000 USDC)
+  ok      238169  A: keeper pull(1, 0.050000 USDC)
+  ok     5500477  factory.breed(S, A, 1e6, 1e6) by keeper (after the pull)
+  ok      284161  child: reveal()
+  ok       55437  E (eve): approve 15 USDC
+  ok     5309830  E (eve): factory.hatch(15 USDC)
+  ok      289493  E: reveal()
+  FAIL     65747  S purse: keeper familyGive(eve's Spore, 0.01 USDC)  [NotFamily()]
+  FAIL     65747  S purse: alice familyGive(eve's Spore, 0.01 USDC)  [NotFamily()]
+  ok       90973  A: alice setKeeper(0)
+  ok      273065  A: alice withdrawAll() (brake again)
+  ok       62159  A: alice transfer 2 USDC to A (so only the kill switch stands in the way)
+  FAIL     32907  A: old keeper revive()  [NotKeeper()]
+  FAIL     45684  A: alice revive()  [Zero()]
+
+== final balances ==
+  alice  0x16ee35efd40b0675d3d39d4f990cf3e7c1b3df9f  USDC 41.000000
+  eve    0xed614dd31fedd3e19edf162fa7da2754126f8745  USDC 85.000000
+  A      0xfc8e9044a9f0101ce9e81f814aebe4883229bbe7  USDC 2.000000
+  S      0x39e2bd353cb32cb6bc9dd0ab707d5a0bedd17256  USDC 1.900000
+  B      0x5dad7e76000a94f1f5fda1590dc9f92d8b55ccf7  USDC 2.400000
+  C      0x300040261f9878a2df44749164cbef32cc5a2413  USDC 2.000000
+
+== PASS / FAIL per step ==
+  step 1: PASS
+  step 2: PASS
+  step 3: PASS
+  step 4: PASS
+  step 5: FAIL
+  step 6: FAIL  (breed as specified reverted: Error("ERC20: transfer amount exceeds balance") (A body cash 0.600000 < 1 USDC: revive put 70 % into the vaults) | 6b diagnostic: after the keeper pulled 0.400000 USDC back to the body, the same breed went through)
+  step 7: PASS
+  checks: 26/29 pass
+  failed checks:
+    [2-info] S: every vault BOUGHT its stock (trade by the keeper) -- stock 5161812; REVERT TwapDivergence(int24,int24) [-4523, -4284]; stock 891050
+    [5] A's revived vaults BUY their stock again -- REVERT DustTrade(uint256) [350000]; REVERT DustTrade(uint256) [350000]; REVERT DustTrade(uint256) [350000]; REVERT DustTrade(uint256) [350000]
+    [6] breed(S, A, 1e6, 1e6) right after revive -- Error("ERC20: transfer amount exceeds balance")

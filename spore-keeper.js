@@ -9,13 +9,18 @@
  *   - breed(a, b, fromA, fromB) to the factory, both listed, exactly as choosePartner planned it;
  *   - (v1.3) predict(assetId, 0, end) to a listed Spore, exactly as decidePredict planned it: the CONTRACT pays only within the budget
  *     its owners set (0 by default), once a UTC day; the game's own rules decide if the market may open (simulated first).
- * Money: the contract keeps every USDC inside the Spore family (body <-> its own vaults, a child within the breeding allowance). */
+ *   - (v1.6, only when the factory answers a non-zero purseMaker() naming this factory) revive() to a known Spore read braked() = true;
+ *     fundPurse(amt) to a known Spore whose purse is the maker's purseOf(body), within that purse's fundCap; familyGive(to, amt) only ON
+ *     that body's own purse, only to another known Spore, within the day's family budget left and what the purse holds.
+ * Money: the contract keeps every USDC inside the Spore family (body <-> its own vaults, a child within the breeding allowance; v1.6: a
+ *   gift from a Spore's purse to a Spore of the same sole person, SporePurse.familyGive refuses any other for the keeper). */
+const ZERO = /^0x0{40}$/;
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS } from './spore.js';
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, purseStep, purseDefaults, familyBudgetLeft } from './spore.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -28,10 +33,31 @@ const words = (hex) => { const n = Number(w(hex, 1) ?? 0n); const out = []; for 
 export function sporeFactoryFromEnv(v) { const x = low(v).trim(); return ADR.test(x) ? x : null; }
 
 /** throws BEFORE any signature unless tx is exactly the planned call, to a known Spore (or the factory for breed) */
-export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null, solo = null }) {
+export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null, solo = null, purses = null }) {
   const d = low(tx.data), to = low(tx.to);
   if (!prevu) throw new Error('spore keeper: only a planned call is ever sent');
-  if (prevu.kind === 'soloBuy' || prevu.kind === 'soloSell') {
+  /* v1.6: purses.byBody = body -> { purse (the maker's purseOf(body), or null before the first fundPurse), balance, fundCap, budgetLeft },
+   *   filled only from the chain and only on a v1.6 factory; empty on v1.5, so no purse call can pass there */
+  const pb = purses && purses.byBody instanceof Map ? purses.byBody : new Map();
+  if (prevu.kind === 'fundPurse') {
+    const body = low(prevu.body), p = pb.get(body);
+    if (to !== body || !spores.has(to) || !p) throw new Error('spore keeper: fundPurse only to a known Spore of a v1.6 factory');
+    const amt = BigInt(prevu.amount || 0n);
+    if (amt <= 0n || p.fundCap === null || p.fundCap === undefined || BigInt(p.balance || 0n) + amt > BigInt(p.fundCap)) throw new Error('spore keeper: fundPurse within the purse fundCap only');
+    if (d !== spData.fundPurse(amt)) throw new Error('spore keeper: fundPurse must be exactly as planned');
+  } else if (prevu.kind === 'familyGive') {
+    const body = low(prevu.body), p = pb.get(body), dest = low(prevu.to);
+    if (!spores.has(body) || !p || !ADR.test(low(p.purse)) || ZERO.test(low(p.purse)) || to !== low(p.purse)) throw new Error('spore keeper: familyGive only on that known Spore\'s own purse');
+    if (!ADR.test(dest) || !spores.has(dest) || dest === body || dest === to) throw new Error('spore keeper: familyGive only to another known Spore');
+    const amt = BigInt(prevu.amount || 0n);
+    if (amt <= 0n || amt > BigInt(p.budgetLeft || 0n) || amt > BigInt(p.balance || 0n)) throw new Error('spore keeper: familyGive within the day\'s family budget and the purse balance only');
+    if (d !== spData.familyGive(dest, amt)) throw new Error('spore keeper: familyGive must be exactly as planned');
+  } else if (prevu.kind === 'revive') {
+    /* forge-spore 0f3be75: only a Spore read braked() = true on a v1.6 factory (never on v1.5: the set stays empty there) */
+    const bk = purses && purses.braked instanceof Set ? purses.braked : new Set();
+    if (to !== low(prevu.body) || !spores.has(to) || !bk.has(to)) throw new Error('spore keeper: revive only to a known Spore read braked');
+    if (d !== spData.revive()) throw new Error('spore keeper: revive must be exactly as planned');
+  } else if (prevu.kind === 'soloBuy' || prevu.kind === 'soloSell') {
     /* v1.5 (review 15): a trade only through a known Spore's desk (read from the chain), exactly as planned; the desk trades as owner */
     if (!solo || !solo.desks || !solo.desks.has(to) || to !== low(prevu.desk)) throw new Error('spore keeper: a solo trade only through a known desk');
     const want = prevu.kind === 'soloBuy' ? spData.soloBuy(prevu.stock, prevu.minOut) : spData.soloSell(prevu.stock, prevu.minOut);
@@ -166,7 +192,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     return await exclusif(async () => {
       const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
       const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data };
-      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu, jeu: JEU, solo: soloSets });
+      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu, jeu: JEU, solo: soloSets, purses: purseSets });
       const signe = signerEip1559(tx, cle);
       if (low(signe.de) !== moi) throw new Error('spore keeper: the signature does not recover the keeper address');
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
@@ -201,6 +227,43 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
 
   /* v1.5: the desks read from the chain (a known body's soloDesk()): the only solo target the guard accepts (the desk trades its vaults) */
   const soloSets = { desks: new Set() };
+  /* v1.6: body -> its purse as read from the chain (the guard's only source for fundPurse / familyGive); stays empty on a v1.5 factory */
+  const purseSets = { byBody: new Map(), braked: new Set() };
+
+  /** v1.6: a body's purse: null when unread or untrusted; the contract defaults before the first fundPurse; else the purse's own reads.
+   *  The purse address is trusted only when the factory's maker answers the same one for that body (purseOf). */
+  async function lirePurse(b, principal) {
+    const pa = adr(await call(b, spRead.purse()));
+    if (!pa) return null;
+    if (ZERO.test(pa)) return purseDefaults({ principal });
+    if (low(adr(await call(st.maker, spRead.purseOf(b)))) !== low(pa)) { erreur('purse of ' + b + ' is not the maker\'s purseOf: ignored'); return null; }
+    const [fb, fc, fd, ft, bal] = await Promise.all([call(pa, spRead.familyBudget()), call(pa, spRead.fundCap()), call(pa, spRead.familyDay()), call(pa, spRead.familyToday()), call(usdc, spRead.balanceOf(pa))]);
+    return { address: low(pa), balance: w(bal) ?? 0n, familyBudget: w(fb) ?? 0n, fundCap: w(fc) ?? 0n, familyDay: w(fd) ?? 0n, familyToday: w(ft) ?? 0n };
+  }
+  /** v1.6: the people behind a Spore as last read (owners that are known Spores are looked through, 3 levels), or null if unknown */
+  function racinesLues(x, depth = 0) {
+    const out = new Set();
+    for (const o of (x && x.owners) || []) {
+      const lo = low(o);
+      if (!spores.has(lo)) { out.add(lo); continue; }
+      const p = lus.get(lo);
+      if (depth >= 3 || !p) return null;
+      const r = racinesLues(p, depth + 1);
+      if (!r) return null;
+      for (const v of r) out.add(v);
+    }
+    return out.size ? out : null;
+  }
+  /** v1.6: may the keeper give from `e` to `to`? The purse answers (isFamily and soleSamePerson, as familyGive checks them for the keeper);
+   *  before the purse exists, the last reads must show ONE same person behind both (else nothing is put in a purse for a gift that reverts) */
+  async function donPossible(e, to) {
+    if (e.purse && e.purse.address) {
+      const [f, s] = await Promise.all([call(e.purse.address, spRead.isFamily(to)), call(e.purse.address, spRead.soleSamePerson(e.address, to))]);
+      return w(f) === 1n && w(s) === 1n;
+    }
+    const a = racinesLues(e), b = racinesLues(lus.get(low(to)));
+    return !!a && !!b && a.size === 1 && b.size === 1 && [...a][0] === [...b][0];
+  }
 
   /** v1.5 solo fields of one body (a v1.4 body has no soloDesk(): the read reverts and it never bets solo) */
   async function lireSolo(b) {
@@ -275,7 +338,15 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     } catch (_) { /* v1.2 / v1.3 body */ }
     let solo = null;
     try { solo = await lireSolo(b); if (solo) solo.r7 = adr(await call(b, spRead.R7())); } catch (_) { solo = null; /* unread: no solo action this round */ }
-    return { address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
+    /* v1.6 (only on a factory with a linked purse maker; a v1.5 factory gets no read here): its purse and its children */
+    let purse = null, children = [], braked = false;
+    if (st.maker) {
+      /* forge-spore 0f3be75: braked() (set by withdrawAll, cleared by revive) is the revive test; unread = not braked (nothing revived) */
+      try { braked = w(await call(b, spRead.braked())) === 1n; } catch (_) { braked = false; }
+      try { purse = await lirePurse(b, w(pr) ?? 0n); } catch (_) { purse = null; /* unread: no gift from it this round */ }
+      try { const n2 = Number(w(await call(b, spRead.childCount())) ?? 0n); for (let i = 0; i < n2 && i < 8; i++) { const c = adr(await call(b, spRead.children(i))); if (c) children.push(low(c)); } } catch (_) { children = []; }
+    }
+    return { purse, children, braked, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
       principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris, solo };
   }
 
@@ -304,6 +375,17 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (k !== moi) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: 'the factory KEEPER is ' + k + ', not this key: stopped' }; erreur(st.arret.pourquoi); return { fait: false, pourquoi: st.arret.pourquoi }; }
         st.chaineVue = true;
       }
+      /* v1.6 feature detection: purseMaker() reverts on a v1.5 factory (cached: never read again, no purse read ever); 0 = a v1.6 factory
+       *   not linked yet (read again next round); a transport failure = unknown (read again). The maker must name THIS factory. */
+      if (st.maker === undefined || (st.maker === null && !st.sansPurse)) {
+        try {
+          const m = adr(await call(FAC, spRead.purseMaker()));
+          if (m && !ZERO.test(m)) {
+            const f = adr(await call(m, spRead.FACTORY()));
+            if (low(f) === FAC) st.maker = low(m); else { st.maker = null; st.sansPurse = true; erreur('purseMaker ' + m + ' names another factory: no purse is used'); }
+          } else st.maker = null;
+        } catch (e) { if (/revert|execution/i.test(msg(e))) { st.maker = null; st.sansPurse = true; } }
+      }
       if (st.enVol) { await suivre(); if (st.enVol || st.etat !== 'ON') return { fait: false, pourquoi: st.enVol ? 'waiting for the transaction in flight' : st.etat }; }
       const bloc = await rpc('eth_getBlockByNumber', ['latest', false]);
       const base = bloc && bloc.baseFeePerGas ? BigInt(bloc.baseFeePerGas) : null, head = bloc && bloc.number ? Number(BigInt(bloc.number)) : null, ts = bloc && bloc.timestamp ? Number(BigInt(bloc.timestamp)) : null;
@@ -329,6 +411,48 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
         const r = await envoyerUn({ to: e.address, data, quoi: d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: d.kind, body: e.address, i: d.i, amount: d.amount } });
         if (r) return r;
+      }
+      /* 1b. (v1.6, a factory with a linked purse maker only) revive first, then family gifts */
+      if (st.maker) {
+        for (const e of etats) { if (e.braked) purseSets.braked.add(low(e.address)); else purseSets.braked.delete(low(e.address)); }
+        for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), { purse: e.purse.address, balance: e.purse.balance, fundCap: e.purse.fundCap, budgetLeft: familyBudgetLeft(e.purse, ts) });
+        /* (a) a braked Spore holding >= 1 USDC again, its keeper still this key: revive() (setKeeper(0) = never) */
+        for (const e of etats) {
+          const d = decideReviveSelf(e);
+          if (d.kind !== 'revive') continue;
+          const r = await envoyerUn({ to: e.address, data: spData.revive(), quoi: 'revive ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'revive', body: e.address } });
+          if (r) return r;
+        }
+        /* the family as last read (this keeper's Spores); a braked member's cash, principal and braked() are read again now (a stale 0 would over-give) */
+        const fam = [];
+        let relus = 0;
+        for (const x of lus.values()) {
+          if (x.keeper !== moi) continue;
+          if (!x.braked || x.lu === ts) { fam.push(x); continue; }
+          if (relus++ >= 20) continue;   /* a braked member not re-read this round is left out (never decided on a stale balance) */
+          try { const [c, p, bk] = await Promise.all([call(usdc, spRead.balanceOf(x.address)), call(x.address, spRead.principal()), call(x.address, spRead.braked())]); fam.push({ ...x, cash: w(c) ?? 0n, principal: w(p) ?? 0n, braked: w(bk) === 1n }); } catch (_) { /* left out */ }
+        }
+        /* (b) a living sibling refills a braked one toward 1 USDC; (c) a healthy member helps the weakest awake-but-weak one */
+        for (const regle of ['revive', 'family']) {
+          for (const e of etats) {
+            if (!e.purse) continue;
+            const budgetLeft = familyBudgetLeft(e.purse, ts);
+            const d = regle === 'revive' ? decideRevive(e, fam, { budgetLeft, purse: e.purse, nowS: ts }) : decideFamily(e, fam, { budgetLeft, purse: e.purse, nowS: ts });
+            if (d.kind !== 'give' || !spores.has(low(d.to)) || low(d.to) === low(e.address)) continue;
+            let okDon = false; try { okDon = await donPossible(e, low(d.to)); } catch (_) { okDon = false; }
+            if (!okDon) continue;
+            const s = purseStep(e.purse, low(d.to), d.amount);
+            let r = null;
+            if (s.kind === 'familyGive') {
+              r = await envoyerUn({ to: e.purse.address, data: spData.familyGive(s.to, s.amount), quoi: 'family gift ' + e.address + ' -> ' + s.to + ' ' + s.amount + ' (' + d.why + ')', base, corps: e.address,
+                prevu: { kind: 'familyGive', body: e.address, to: s.to, amount: s.amount } });
+            } else if (s.kind === 'fundPurse') {
+              r = await envoyerUn({ to: e.address, data: spData.fundPurse(s.amount), quoi: 'fund purse ' + e.address + ' ' + s.amount + ' (for: ' + d.why + ')', base, corps: e.address,
+                prevu: { kind: 'fundPurse', body: e.address, amount: s.amount } });
+            }
+            if (r) return r;
+          }
+        }
       }
       /* 2. the blocks choose a partner (no human): the first body of the round that finds one breeds */
       for (const e of etats) {
@@ -464,7 +588,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   return {
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
-      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), features: st.features || null }),
+      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), features: st.features ? { ...st.features, purse: !!st.maker } : null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)); } return null; },
@@ -479,7 +603,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       solo: e.solo ? { desk: e.solo.desk, perBet: String(e.solo.perBet), perDay: String(e.solo.perDay), busy: !!e.solo.busy,
         today: String(BigInt(e.solo.day || 0n) === BigInt(Math.floor(maintenant() / 86400000)) ? e.solo.today : 0n),
         inBet: String(e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n)),
-        stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null })),
+        stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null,
+      /* v1.6: its purse (null on a v1.5 factory or unread); address null = not made yet (the contract defaults are shown) */
+      purse: e.purse ? { address: e.purse.address, balance: String(e.purse.balance), familyBudget: String(e.purse.familyBudget), budgetLeft: String(familyBudgetLeft(e.purse, e.lu)) } : null })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref();
       /* 2026-11-30 (game736 deploy): the first round waited the whole 120 s, the page showed no Spore for ~2 min after each deploy; now a few s */

@@ -3,34 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Deploy SporeFactory</title>
+<title>Deploy Spore v1.6</title>
 <meta name="robots" content="noindex">
 <style>
-  :root { --fond:#04090c; --carte:#081218; --ligne:#16323c; --texte:#f2fbff; --doux:#9cc3cf; --bleu:#1f5bff; --vert:#3ddc97; --rouge:#ff6b6b; }
+  :root { --fond:#04090c; --carte:#081218; --ligne:#16323c; --texte:#f2fbff; --doux:#9cc3cf; --bleu:#1f5bff; --vert:#3ddc97; --rouge:#ff6b6b; --ambre:#ffc857; }
   body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 system-ui, sans-serif; }
-  main { max-width:680px; margin:0 auto; padding:24px 16px; }
+  main { max-width:720px; margin:0 auto; padding:24px 16px; }
   .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:16px; padding:16px; margin:12px 0; }
-  h1 { font-size:22px; margin:0 0 4px; } .doux { color:var(--doux); font-size:13px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 6px; } .doux { color:var(--doux); font-size:13px; }
   code { word-break:break-all; font-size:12px; color:var(--doux); }
+  .signe { display:block; margin:6px 0 10px; padding:8px 10px; border-radius:10px; border:1px solid var(--ligne); font-size:14px; }
+  .signe.devw { border-color:var(--ambre); color:var(--ambre); word-break:break-all; }
+  .qui { font-weight:700; }
+  input { width:100%; box-sizing:border-box; background:#020507; color:var(--texte); border:1px solid var(--ligne); border-radius:8px; padding:8px; font:13px ui-monospace, monospace; margin:4px 0 10px; }
   button { background:var(--bleu); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:15px; cursor:pointer; }
   button:disabled { opacity:.45; cursor:default; }
   .ok { color:var(--vert); } .ko { color:var(--rouge); }
-  li { margin:3px 0; }
+  li { margin:3px 0; word-break:break-word; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Deploy SporeFactory</h1>
-  <p class="doux">The living Spores (contract D:\tmp\forge-spore, reviewed twice, forge 20/20, end-to-end fork 11/11). Hatching costs PRICE USDC: FEE to the dev wallet, the rest becomes the Spore. Each Spore owns AgentVault R7 vaults (the reviewed one-stock vault); the KEEPER is the gas-only key of those vaults. No owner of the factory, no upgrade, nothing to withdraw from it. Your connected wallet signs ONE contract creation on Base; this page never signs.</p>
+  <h1>Deploy Spore v1.6</h1>
+  <p class="doux">Family gifts through each Spore's purse, and a braked Spore brought back by a living sibling. Four transactions, in order.
+    Steps 1 to 3 are signed by the deploying wallet. Step 4 is signed by the DEV wallet only. This page never signs: your wallet does.</p>
   <div class="carte">
-    <div><b>Constructor (copied from the app's own files by kit.mjs)</b></div>
+    <h2>The kit</h2>
+    <div class="doux">Compiled from forge-spore commit <code id="commit"></code></div>
     <ul id="args"></ul>
-    <div class="doux">Creation code sha256 <code id="sha"></code></div>
+    <ol id="checks0"></ol><p id="msg0" aria-live="polite"></p>
   </div>
   <div class="carte">
-    <ol id="checks"></ol>
-    <button id="go" disabled>Connect wallet</button>
-    <p id="msg" aria-live="polite"></p>
+    <h2>1. The Spore factory</h2>
+    <span class="signe"><span class="qui">Signs:</span> the deploying wallet (Grok's).</span>
+    <p class="doux">One contract creation. It also creates the body deployer and the body's two code contracts. BET_R7, GAME, PREDICT and FEE_GAME are copied from the live v1.5 factory below, which must carry the same constants as the kit.</p>
+    <label class="doux" for="v15">Live v1.5 factory</label><input id="v15" spellcheck="false" autocomplete="off">
+    <button id="go1">Deploy the factory</button>
+    <ol id="checks1"></ol><p id="msg1" aria-live="polite"></p>
+    <label class="doux" for="factory">v1.6 factory (filled by step 1, or paste it to resume)</label><input id="factory" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="carte">
+    <h2>2. The purse maker</h2>
+    <span class="signe"><span class="qui">Signs:</span> the same deploying wallet as step 1.</span>
+    <button id="go2">Deploy the purse maker</button>
+    <ol id="checks2"></ol><p id="msg2" aria-live="polite"></p>
+    <label class="doux" for="maker">Purse maker (filled by step 2, or paste it to resume)</label><input id="maker" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="carte">
+    <h2>3. Point the maker at the factory</h2>
+    <span class="signe"><span class="qui">Signs:</span> the wallet that deployed the maker in step 2. No other wallet can.</span>
+    <button id="go3">Call maker.init(factory)</button>
+    <ol id="checks3"></ol><p id="msg3" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>4. Link the maker to the factory</h2>
+    <span class="signe devw"><span class="qui">Signs: the DEV wallet only</span> <span class="dev"></span><br>Switch your wallet to it before you press the button. The page refuses any other wallet.</span>
+    <p class="doux">Before the link, this page reads the maker's code from the chain and compares it with the compiled maker. Any difference stops the link: the maker makes every Spore's purse, and the brake runs through it.</p>
+    <button id="go4">Call factory.linkPurseMaker(maker)</button>
+    <ol id="checks4"></ol><p id="msg4" aria-live="polite"></p>
   </div>
 </main>
 <script type="module" src="deployer-spore.js"></script>

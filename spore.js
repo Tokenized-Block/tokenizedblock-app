@@ -29,6 +29,12 @@ const SIGS = Object.freeze({
   /* review 15: the DESK trades (as the vaults' owner): buy once per open, sell all; armed / holding are its on-chain bet states */
   deskBuy: 'buy(address,uint256)', deskSell: 'sell(address,uint256)', armed: 'armed(address)', holding: 'holding(address)', boughtAt: 'boughtAt(address)',
   deskVaults: 'vaults(uint256)', observe: 'observe(uint32[])', deskOf: 'deskOf(address)',
+  /* v1.6 (2026-12-01, SPEC-spore-family-x402): the purse (SporePurse) pays family gifts; a braked Spore a sibling refilled comes back */
+  revive: 'revive()', fundPurse: 'fundPurse(uint256)', familyGive: 'familyGive(address,uint256)', purse: 'purse()', purseMaker: 'purseMaker()',
+  purseOf: 'purseOf(address)', familyBudget: 'familyBudget()', fundCap: 'fundCap()', familyDay: 'familyDay()', familyToday: 'familyToday()',
+  isFamily: 'isFamily(address)', soleSamePerson: 'soleSamePerson(address,address)', BODY: 'BODY()', FACTORY: 'FACTORY()',
+  linkPurseMaker: 'linkPurseMaker(address)', makerInit: 'init(address)', DEPLOYER: 'DEPLOYER()',
+  childCount: 'childCount()', children: 'children(uint256)', braked: 'braked()',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -55,17 +61,21 @@ export const spData = Object.freeze({
   soloClose: (stock) => SP_SEL.close + a(stock), deskOf: (body) => SP_SEL.deskOf + a(body),
   soloBuy: (stock, minOut) => SP_SEL.deskBuy + a(stock) + u(minOut), soloSell: (stock, minOut) => SP_SEL.deskSell + a(stock) + u(minOut),
   observe: (secs) => SP_SEL.observe + u(32) + u(secs.length) + secs.map((s) => u(s)).join(''),
+  revive: () => SP_SEL.revive, fundPurse: (amt) => SP_SEL.fundPurse + u(amt), familyGive: (to, amt) => SP_SEL.familyGive + a(to) + u(amt),
+  linkPurseMaker: (m) => SP_SEL.linkPurseMaker + a(m), makerInit: (f) => SP_SEL.makerInit + a(f),
 });
 export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock', 'temperament', 'picks', 'grownCount', 'vaultCount', 'principal', 'asleep',
   'keeper', 'breedLeft', 'breedMaxUsdc', 'constitution', 'PRICE', 'FEE', 'KEEPER', 'sporeCount', 'state',
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
   'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
-  'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount'].map((k) => [k, () => SP_SEL[k]])),
+  'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount',
+  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked'].map((k) => [k, () => SP_SEL[k]])),
   vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), boughtAt: (v) => SP_SEL.boughtAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
   stakeOf: (id, w) => SP_SEL.stakeOf + u(id) + a(w), minOutFloor: (amt) => SP_SEL.minOutFloor + u(amt),
   vaults: (i) => SP_SEL.vaults + u(i), owners: (i) => SP_SEL.owners + u(i), weightsBps: (i) => SP_SEL.weightsBps + u(i), spores: (i) => SP_SEL.spores + u(i),
-  balanceOf: (w) => SP_SEL.balanceOf + a(w), assetInfo: (i) => SP_SEL.assetInfo + u(i) });
+  balanceOf: (w) => SP_SEL.balanceOf + a(w), assetInfo: (i) => SP_SEL.assetInfo + u(i),
+  children: (i) => SP_SEL.children + u(i), purseOf: (b) => SP_SEL.purseOf + a(b), isFamily: (x) => SP_SEL.isFamily + a(x), soleSamePerson: (x, y) => SP_SEL.soleSamePerson + a(x) + a(y) });
 
 export const TEMPERAMENTS = Object.freeze(['calm', 'balanced', 'nervous']);
 /* 2026-11-29 (Phil: "the 13.50 USDC buys tokenized stocks"): each vault of a Spore runs the HOLD rule (agent-vault.js holdFromInput: buy its
@@ -216,8 +226,8 @@ export function decideBody(body, nowBlock, nowS = null) {
  *   10 % of the giver's value, its spare cash (minus what it keeps for a prediction or a child), and what lifts the receiver to its
  *   wakeAtBps. Under POT_DUST: nothing. */
 export const FAMILY_GIFT_MAX_BPS = 1000n;
-export function decideFamily(me, family, { budgetLeft = 0n, nowS = null } = {}) {
-  if (!me || me.asleep || BigInt(budgetLeft) <= 0n) return { kind: 'none', why: me && me.asleep ? 'asleep' : 'no family budget' };
+export function decideFamily(me, family, { budgetLeft = 0n, nowS = null, purse = null } = {}) {
+  if (!me || me.asleep || me.braked === true || BigInt(budgetLeft) <= 0n) return { kind: 'none', why: me && me.asleep ? 'asleep' : 'no family budget' };
   const v = bodyValue(me), p = BigInt(me.principal || 0n);
   if (v === null || p === 0n) return { kind: 'none', why: 'not priced' };
   const gMe = genome(me.dna, Number(v) / Number(p));
@@ -230,7 +240,7 @@ export function decideFamily(me, family, { budgetLeft = 0n, nowS = null } = {}) 
   const sibling = (o) => !!mine && !isSpore.has(mine) && solePerson(o) === mine;
   let weakest = null;
   for (const o of family || []) {
-    if (!o || !(kin.has(low(o.address)) || sibling(o)) || low(o.address) === low(me.address)) continue;
+    if (!o || o.braked === true || !(kin.has(low(o.address)) || sibling(o)) || low(o.address) === low(me.address)) continue;   /* braked: decideRevive's job */
     const ov = bodyValue(o), op = BigInt(o.principal || 0n);
     if (ov === null || op === 0n) continue;
     const go = genome(o.dna, Number(ov) / Number(op));
@@ -241,11 +251,101 @@ export function decideFamily(me, family, { budgetLeft = 0n, nowS = null } = {}) 
     if (need > 0n && (!weakest || ratio < weakest.ratio)) weakest = { o, need, ratio };
   }
   if (!weakest) return { kind: 'none', why: 'no weak member in its family' };
-  const spare = BigInt(me.cash || 0n) - (Number(me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) - predictReserve(me, nowS);
+  /* v1.6 keeper: what the purse already holds counts, plus the spare cash the body may still put in it (fundCap); no purse = spare cash */
+  const spare = giftRoom(me, purse, nowS);
   const caps = [BigInt(budgetLeft), (v * FAMILY_GIFT_MAX_BPS) / 10000n, spare, weakest.need];
   const amount = caps.reduce((a, b) => (b < a ? b : a));
   if (amount < POT_DUST) return { kind: 'none', why: 'too little to give' };
   return { kind: 'give', to: weakest.o.address, amount, why: 'helping ' + weakest.o.address + ' (worth ' + Math.round(weakest.ratio * 100) + ' % of what was put in)' };
+}
+
+/* ------------------------------------------------------------------ v1.6: the purse, and a braked Spore brought back by a sibling */
+/* SporePurse.sol: FAMILY_DEFAULT_BPS (5 % of the body's principal a UTC day until its owners set their own figure) and the maker's
+ *   DEFAULT_PER_DAY for x402 services (0.10 USDC). fundCap() = services per day + family budget. Spore.sol revive(): cash >= 1 USDC. */
+export const FAMILY_DEFAULT_BPS = 500n;
+export const PURSE_DEFAULT_PER_DAY = 100000n;
+export const REVIVE_MIN = 1000000n;
+const isZeroAdr = (x) => !x || /^0x0{40}$/.test(low(x));
+const minB = (...xs) => xs.reduce((m, x) => (x < m ? x : m));
+/** the ONE person behind a Spore: a single owner that is not itself a Spore of this list (as decideFamily), or null */
+const solePersonOf = (x, spores) => (x && Array.isArray(x.owners) && x.owners.length === 1 && !spores.has(low(x.owners[0])) ? low(x.owners[0]) : null);
+
+/** the purse a body will get on its first fundPurse (no purse yet): the contract's defaults, read nowhere else */
+export function purseDefaults(body) {
+  const fb = (BigInt((body && body.principal) || 0n) * FAMILY_DEFAULT_BPS) / 10000n;
+  return { address: null, balance: 0n, familyBudget: fb, fundCap: PURSE_DEFAULT_PER_DAY + fb, familyDay: 0n, familyToday: 0n };
+}
+/** what is left of today's family budget (SporePurse.familyGive: familyToday restarts on a new UTC day) */
+export function familyBudgetLeft(purse, nowS) {
+  if (!purse || nowS === null || nowS === undefined) return 0n;
+  const today = BigInt(Math.floor(Number(nowS) / 86400));
+  const used = BigInt(purse.familyDay || 0n) === today ? BigInt(purse.familyToday || 0n) : 0n;
+  const b = BigInt(purse.familyBudget || 0n);
+  return b > used ? b - used : 0n;
+}
+/** what a giver can hand over now: what its purse holds + the spare body cash (minus what it keeps for a child or a prediction) it may
+ *  still put in, never above the purse's fundCap (Spore.sol fundPurse). No purse given: its spare cash only. */
+export function giftRoom(me, purse = null, nowS = null) {
+  let spare = BigInt((me && me.cash) || 0n) - (Number(me && me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) - predictReserve(me, nowS);
+  if (spare < 0n) spare = 0n;
+  if (!purse) return spare;
+  const bal = BigInt(purse.balance || 0n);
+  if (purse.fundCap === null || purse.fundCap === undefined) return bal + spare;
+  const cap = BigInt(purse.fundCap), room = cap > bal ? cap - bal : 0n;
+  return bal + minB(spare, room);
+}
+/** the ONE call that moves a planned gift forward: familyGive when the purse exists and holds enough, else fundPurse of what is missing
+ *  (within fundCap); the gift itself goes on a later round, once the funding is included. */
+export function purseStep(purse, to, amount) {
+  const amt = BigInt(amount || 0n);
+  if (amt <= 0n || !purse) return { kind: 'none', why: 'nothing to give' };
+  const bal = BigInt(purse.balance || 0n);
+  if (purse.address && bal >= amt) return { kind: 'familyGive', to, amount: amt, why: 'its purse holds it' };
+  const cap = BigInt(purse.fundCap || 0n), room = cap > bal ? cap - bal : 0n;
+  const f = minB(amt - bal, room);
+  if (f <= 0n) return { kind: 'none', why: 'its purse is full for today' };
+  return { kind: 'fundPurse', amount: f, why: 'putting ' + f + ' into its purse first' };
+}
+/** a braked Spore (its owner pulled the brake: braked() true, v1.6) that holds >= 1 USDC again and still names a keeper comes back: revive().
+ *  setKeeper(0) is the kill switch: never revived. Without its DNA there is nothing to revive into (the contract refuses it too). */
+export function decideReviveSelf(body) {
+  if (!body || !ADR.test(low(body.address))) return { kind: 'none', why: 'not read' };
+  /* forge-spore 0f3be75 (review R4): only a Spore its owners BRAKED (braked(), set by withdrawAll, cleared by revive) is revived; principal
+   *   is no longer the test (a 1-unit topUp, or a Spore its child emptied, must not decide it) */
+  if (body.braked !== true) return { kind: 'none', why: 'not braked' };
+  if (isZeroAdr(body.keeper)) return { kind: 'none', why: 'its keeper was revoked: never revived' };
+  if (BigInt(body.dna || 0n) === 0n || Number(body.pickCount || (body.picks || []).length || 0) === 0) return { kind: 'none', why: 'no DNA' };
+  if (BigInt(body.cash || 0n) < REVIVE_MIN) return { kind: 'none', why: 'holds under 1 USDC' };
+  return { kind: 'revive', why: 'braked, holds ' + body.cash + ' again: back to life' };
+}
+/** a HEALTHY living Spore (awake, a keeper, worth >= its breedHealthBps) refills a BRAKED sibling (the same sole person, braked() true, a
+ *  keeper still named, a DNA) toward 1 USDC, within today's family budget and what it can hand over: the braked one comes back over days.
+ *  Which one: the braked sibling closest to 1 USDC, then the lowest address (replayable). */
+export function decideRevive(me, family, { budgetLeft = 0n, purse = null, nowS = null } = {}) {
+  if (!me || !ADR.test(low(me.address))) return { kind: 'none', why: 'not read' };
+  if (me.braked === true || me.asleep || BigInt(me.principal || 0n) === 0n || isZeroAdr(me.keeper)) return { kind: 'none', why: 'not a living Spore' };
+  if (BigInt(budgetLeft) <= 0n) return { kind: 'none', why: 'no family budget left today' };
+  const v = bodyValue(me), p = BigInt(me.principal);
+  if (v === null) return { kind: 'none', why: 'not priced' };
+  const gMe = genome(me.dna, Number(v) / Number(p));
+  if (v * 10000n < p * BigInt(gMe.breedHealthBps)) return { kind: 'none', why: 'not healthy enough to help (under ' + gMe.breedHealthBps / 100 + ' %)' };
+  const spores = new Set((family || []).map((o) => low(o && o.address)));
+  spores.add(low(me.address));
+  const mine = solePersonOf(me, spores);
+  if (!mine) return { kind: 'none', why: 'no sole person behind it' };
+  let best = null;
+  for (const o of family || []) {
+    if (!o || !ADR.test(low(o.address)) || low(o.address) === low(me.address) || solePersonOf(o, spores) !== mine) continue;
+    if (o.braked !== true || isZeroAdr(o.keeper) || BigInt(o.dna || 0n) === 0n) continue;
+    const cash = BigInt(o.cash || 0n);
+    if (cash >= REVIVE_MIN) continue;   /* already enough: decideReviveSelf brings it back */
+    if (!best || cash > best.cash || (cash === best.cash && low(o.address) < low(best.o.address))) best = { o, cash };
+  }
+  if (!best) return { kind: 'none', why: 'no braked sibling' };
+  const need = REVIVE_MIN - best.cash;
+  const amount = minB(BigInt(budgetLeft), giftRoom(me, purse, nowS), need);
+  if (amount <= 0n || (amount < need && amount < POT_DUST)) return { kind: 'none', why: 'too little to give' };
+  return { kind: 'give', to: best.o.address, amount, revive: true, why: 'bringing its braked sibling ' + best.o.address + ' back (' + (best.cash + amount) + ' of 1 USDC)' };
 }
 
 /* ------------------------------------------------------------------ v1.3: the block opens its own price predictions */
