@@ -108,6 +108,9 @@ function value(sp) {
   for (const x of sp.vaults || []) v += BigInt(x.priced ? x.value : x.usdc || 0);
   return v;
 }
+/* 2026-12-01: an emptied Spore (braked: nothing left in it or its vaults) shows STOPPED, not "alive, asleep", and its "same basket only
+ *   held" line is not drawn: −100 % would read as a loss when the money went back to its owners */
+function stopped(sp) { return !!sp && !!sp.revealed && BigInt(sp.principal || 0) === 0n && value(sp) === 0n; }
 
 /* 2026-11-30 (2nd pass, Phil: too much text, and "what do I do next?"): a card reads top to bottom as: who it is (its face, its value),
  *   WHERE IT STANDS (the progress bar and the one next thing to do), then its controls, one short line each. Every explanation and every
@@ -117,7 +120,7 @@ async function card(sp, kids, by) {
   const top = el('div', null, 'top'); top.append(face(sp, by));
   const t = el('div'); t.append(el('b', 'Spore ' + short(sp.address)));
   const p = el('div'); if (sp.revealed) p.append(el('span', TEMPERAMENTS[sp.temperament] || '?', 'pill'));
-  p.append(el('span', '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
+  p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
   /* where it stands: Hatched -> DNA read -> Stock vaults k of n -> Bets on -> Bet pot filled -> Playing (the bet steps on a v1.4 factory only) */
   c.append(progressBar(sp, { bets: !!V14 }));
   /* the hook of the one-signature "Start it" button (filled by its own module; empty = takes no room) */
@@ -151,7 +154,7 @@ async function card(sp, kids, by) {
   const more = [];
   /* the honest test (Phil 29/11): its value next to the SAME starting basket only bought and held (read by the keeper from each vault's
    *   first start and the pool price now); shown only when every vault was read, never a guess */
-  if (sp.held != null) { const v = Number(value(sp)), h = Number(sp.held), d = h > 0 ? (v / h - 1) * 100 : 0;
+  if (sp.held != null && !stopped(sp)) { const v = Number(value(sp)), h = Number(sp.held), d = h > 0 ? (v / h - 1) * 100 : 0;
     more.push(el('p', 'Same basket only held: $' + usd(sp.held) + ' · your Spore is ' + (d >= 0 ? '+' : '') + d.toFixed(1) + ' % against it (approximate: prices as 30-min and 6-h averages, fees left out).', 'note')); }
   /* its character, from its genome (read by the keeper from the DNA on chain, drifted by its own results): continuous traits, its own */
   if (sp.genome) { const g = sp.genome;
@@ -356,8 +359,8 @@ async function load() {
     return;
   }
   data = r; FACTORY = low(r.factory); paintPairCount();
-  const n = (r.spores || []).length, asleep = (r.spores || []).filter((s) => s.asleep).length;
-  $('#colony').textContent = n ? n + ' Spore' + (n > 1 ? 's' : '') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off') : 'No Spore yet: be the first.';
+  const all = r.spores || [], off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
+  $('#colony').textContent = all.length ? n + ' Spore' + (n === 1 ? '' : 's') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + (off ? ', ' + off + ' stopped' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off') : 'No Spore yet: be the first.';
   const lv = $('#lastVoice'); lv.hidden = !(r.last && r.last.says); if (r.last && r.last.says) lv.textContent = short(r.last.spore) + ': “' + r.last.says + '”';
   if (window.ethereum && V14 === null) {
     try { MIN = word(await call(FACTORY, SP_SEL.MIN_DEPOSIT)); MAX = word(await call(FACTORY, SP_SEL.MAX_DEPOSIT)); FEEBPS = word(await call(FACTORY, SP_SEL.FEE_BPS)); V14 = MIN !== null && MAX !== null && FEEBPS !== null; }

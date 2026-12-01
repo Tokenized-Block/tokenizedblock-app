@@ -93,7 +93,16 @@ t('page: bets box only on a v1.4 factory, steps signed by the owner (setBetting)
   /* 2026-11-30: no menus; playBox (Start it / add 5 / pause) carries the same risk sentences (betBox(sp, true) returns them) */
   pg.includes('if (V14) c.append(playBox(sp));') && pg.includes('const risks = [...betBox(sp, true)') && pg.includes('if (risksOnly) return why;') /* 2026-12-01: product copy (Phil); the essentials must stay: experiment, can lose, pause, brake */
   && pg.includes('This is an experiment, not a proven strategy: you can lose the money it bets.') && pg.includes('Pause it anytime, or pull the brake to get everything back.'));
-t('page: the held-basket comparison is shown only when the keeper read it (never a guess), with its approximation said', pg.includes('if (sp.held != null) {') && pg.includes('approximate: prices as 30-min and 6-h averages, fees left out'));
+t('page: the held-basket comparison is shown only when the keeper read it (never a guess), with its approximation said', pg.includes('if (sp.held != null && !stopped(sp)) {') && pg.includes('approximate: prices as 30-min and 6-h averages, fees left out'));
+/* 2026-12-01: Phil's braked Spore read "1 alive, 1 asleep" and "−100 % against the held basket": an emptied Spore is STOPPED */
+{ const i0 = pg.indexOf('function stopped('), src = pg.slice(i0, pg.indexOf('}\n', i0) + 1);
+  const value = (sp) => { let v = BigInt(sp.cash || 0); for (const x of sp.vaults || []) v += BigInt(x.priced ? x.value : x.usdc || 0); return v; };
+  const stopped = new Function('value', src + '; return stopped;')(value);
+  const braked = { revealed: true, principal: '0', cash: '0', vaults: [{ priced: true, value: '0' }, { priced: true, value: '0' }] };
+  t('page: a braked Spore (nothing in it nor its vaults) is stopped; one with any value, an egg, or principal left is not',
+    stopped(braked) && !stopped({ ...braked, vaults: [{ priced: true, value: '1' }] }) && !stopped({ ...braked, revealed: false }) && !stopped({ ...braked, principal: '15000000' }) && !stopped({ ...braked, cash: '1' }));
+  t('page: the colony line counts stopped Spores apart, and the card says Stopped instead of $0',
+    pg.includes("(off ? ', ' + off + ' stopped' : '')") && pg.includes("stopped(sp) ? 'Stopped · empty'")); }
 t('page: the bets rule is hidden unless the factory is v1.4; predictions are per 7 days in every word', ht.includes('<li id="ruleBets" hidden>') && pg.includes("$('#ruleBets').hidden = !V14;") && !/30 days/.test(pg.slice(pg.indexOf('function predictBox'), pg.indexOf('async function brakeFlow'))));
 
 /* (D3) Phil 30/11: bets on by default, the owner chooses what to put in: while it bets, its cash is its bet pot */
