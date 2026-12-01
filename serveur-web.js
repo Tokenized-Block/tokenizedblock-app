@@ -229,6 +229,7 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+import { creerTableauLiquidite } from './spore-liquidity.js';
 import { creerJournalBorne } from './x402-purse-client.js';
 /* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
 import { R7_CL2_KIT } from './r7-cl2-kit.js';
@@ -6653,10 +6654,14 @@ async function marcheAgentVault() {
 }
 /* 2026-11-29: the gas-only agent keeper key, read from the env ONCE, by name; the three keepers on it (R7, R7-2, Spore bodies) share it */
 const CLE_KEEPER_AGENT = process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEEPER_KEY || null;
+/* 2026-12-01 (v1.7, Phil: "the Spores manage their own wallet"): the in-process board between the v1.6 Spore keeper (posts a bounded request
+ *   when a family need finds no idle USDC) and the R7 vault keepers (sell part of THAT Spore's vault through its trade() and caps). Memory
+ *   only, no HTTP route, no key; spore-liquidity.js checks every request (spore.js verifierDemandeLiquidite). */
+const tableauLiquiditeSpore = creerTableauLiquidite({ journal: (t) => console.log(t) });
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
 const keeperAgentVault = indexAgentVault && CLE_KEEPER_AGENT
   ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
-    marche: marcheAgentVault, journal: (t) => console.log(t), exclusif: verrouCleKeeper, /* 2026-11-29: a vault grown by a Spore runs the Spore's HOLD rule (by temperament) unless its owner signed one; keeperSpore is created below,
+    marche: marcheAgentVault, liquidite: tableauLiquiditeSpore, journal: (t) => console.log(t), exclusif: verrouCleKeeper, /* 2026-11-29: a vault grown by a Spore runs the Spore's HOLD rule (by temperament) unless its owner signed one; keeperSpore is created below,
      *   so it is read at call time */
     strategie: (a) => (strategiesAgentVault && strategiesAgentVault.pourKeeper(a)) || (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
 if (keeperAgentVault) {
@@ -6695,7 +6700,7 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
     strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null)
       /* 01/12: a vault grown by a v1.6 Spore runs that Spore's rule too */
-      || (typeof keeperSpore16 !== 'undefined' && keeperSpore16 && keeperSpore16.regleVault ? keeperSpore16.regleVault(a) : null) }) : null;
+      || (typeof keeperSpore16 !== 'undefined' && keeperSpore16 && keeperSpore16.regleVault ? keeperSpore16.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
 
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
@@ -6733,7 +6738,8 @@ const journalNewsX402 = process.env.SPORE_X402_NEWS === '1' ? creerJournalBorne(
 const NOMS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && x.nom).map((x) => [x.adr.toLowerCase(), String(x.nom)]));
 const keeperSpore16 = SPORE_V16_ADR && SPORE_V16_ADR !== SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V16_ADR, Number(process.env.SPORE_FACTORY_V16_BLOCK || 0)),
-    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null }) : null;
+    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] on' : '[spore-keeper v1.6] off: ' + keeperSpore16.etat().pourquoi);
 
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.
@@ -8993,7 +8999,9 @@ function traiterRequete(req, res) {
     const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
     /* 2026-12-01 (Phil: "follow the family live"): what both keepers got included since this server started, newest first, 100 at most
      *   (memory only: a restart empties it); now = this server's clock, so the page ages each line without trusting the visitor's */
-    const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : [])]
+    const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []),
+      /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
+      ...tableauLiquiditeSpore.historique()]
       .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
     res.end(JSON.stringify({ ok: true, now: new Date().toISOString(), feed, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR,
       v15Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null, v16Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : null, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,

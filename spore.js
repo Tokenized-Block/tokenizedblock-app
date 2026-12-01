@@ -35,6 +35,8 @@ const SIGS = Object.freeze({
   isFamily: 'isFamily(address)', soleSamePerson: 'soleSamePerson(address,address)', BODY: 'BODY()', FACTORY: 'FACTORY()',
   linkPurseMaker: 'linkPurseMaker(address)', makerInit: 'init(address)', DEPLOYER: 'DEPLOYER()',
   childCount: 'childCount()', children: 'children(uint256)', braked: 'braked()',
+  /* v1.7 (2026-12-01, the Spore's own wallet): the body's daily pull counter (Spore.sol pull: PULL_BPS_PER_DAY of principal a UTC day) */
+  pullDay: 'pullDay()', pulledToday: 'pulledToday()',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -71,7 +73,7 @@ export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
   'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
   'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount',
-  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked'].map((k) => [k, () => SP_SEL[k]])),
+  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked', 'pullDay', 'pulledToday'].map((k) => [k, () => SP_SEL[k]])),
   vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), boughtAt: (v) => SP_SEL.boughtAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
   stakeOf: (id, w) => SP_SEL.stakeOf + u(id) + a(w), minOutFloor: (amt) => SP_SEL.minOutFloor + u(amt),
@@ -209,6 +211,11 @@ export function decideBody(body, nowBlock, nowS = null) {
       const take = best.idle < want ? best.idle : want;
       return { kind: 'pull', i: best.i, amount: take, why: 'filling its own bet pot from the cash reserve of vault ' + best.i };
     }
+    /* v1.7 (2026-12-01, Phil: "buy back at the right time"): only the SURPLUS above its pot target (what the refill above aims at), its
+     *   reserves (a child, a prediction) and the cash it holds for a family need (cashHold, the keeper's cash plan) goes back to its most
+     *   underweight vault; the vault's own HOLD rule then decides when it buys (its anchor / TWAP guards). Never under 1 USDC. */
+    const fb = buyBack(body, nowS, value, vs, potTarget(body));
+    if (fb) return fb;
     return { kind: 'none', why: 'bets on: its cash is its bet pot, the stock vaults trade on their own' };
   }
   /* rebalance idle USDC toward the weights: the most overweight vault gives its idle USDC, the most underweight one receives */
@@ -226,7 +233,8 @@ export function decideBody(body, nowBlock, nowS = null) {
   });
   const cash = BigInt(body.cash || 0n);
   /* v1.3: the price of its next prediction stays in cash while its owners' budget allows one (else feeding would spend it first) */
-  const reserve = (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS);
+  /* v1.7: plus the cash it holds for a family need (cashHold): what was pulled or sold for a gift is never fed back before the gift */
+  const reserve = cashHoldOf(body) + (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS);
   if (under && cash - reserve >= MIN_MOVE) {
     const want = (under.d * total) / 10000n, give = cash - reserve < want ? cash - reserve : want;
     if (give >= MIN_MOVE) return { kind: 'feed', i: under.i, amount: give, why: 'feeding vault ' + under.i + ' (under its weight)' };
@@ -245,7 +253,7 @@ export function decideBody(body, nowBlock, nowS = null) {
  *   10 % of the giver's value, its spare cash (minus what it keeps for a prediction or a child), and what lifts the receiver to its
  *   wakeAtBps. Under POT_DUST: nothing. */
 export const FAMILY_GIFT_MAX_BPS = 1000n;
-export function decideFamily(me, family, { budgetLeft = 0n, nowS = null, purse = null } = {}) {
+export function decideFamily(me, family, { budgetLeft = 0n, nowS = null, purse = null, room = null } = {}) {
   if (!me || me.asleep || me.braked === true || BigInt(budgetLeft) <= 0n) return { kind: 'none', why: me && me.asleep ? 'asleep' : 'no family budget' };
   const v = bodyValue(me), p = BigInt(me.principal || 0n);
   if (v === null || p === 0n) return { kind: 'none', why: 'not priced' };
@@ -271,7 +279,8 @@ export function decideFamily(me, family, { budgetLeft = 0n, nowS = null, purse =
   }
   if (!weakest) return { kind: 'none', why: 'no weak member in its family' };
   /* v1.6 keeper: what the purse already holds counts, plus the spare cash the body may still put in it (fundCap); no purse = spare cash */
-  const spare = giftRoom(me, purse, nowS);
+  /* v1.7: `room` (bigint) replaces what it can hand over now: the cash plan asks what it WOULD give with enough cash (cashWant) */
+  const spare = room !== null && room !== undefined ? BigInt(room) : giftRoom(me, purse, nowS);
   const caps = [BigInt(budgetLeft), (v * FAMILY_GIFT_MAX_BPS) / 10000n, spare, weakest.need];
   const amount = caps.reduce((a, b) => (b < a ? b : a));
   if (amount < POT_DUST) return { kind: 'none', why: 'too little to give' };
@@ -340,7 +349,7 @@ export function decideReviveSelf(body) {
 /** a HEALTHY living Spore (awake, a keeper, worth >= its breedHealthBps) refills a BRAKED sibling (the same sole person, braked() true, a
  *  keeper still named, a DNA) toward 1 USDC, within today's family budget and what it can hand over: the braked one comes back over days.
  *  Which one: the braked sibling closest to 1 USDC, then the lowest address (replayable). */
-export function decideRevive(me, family, { budgetLeft = 0n, purse = null, nowS = null } = {}) {
+export function decideRevive(me, family, { budgetLeft = 0n, purse = null, nowS = null, room = null } = {}) {
   if (!me || !ADR.test(low(me.address))) return { kind: 'none', why: 'not read' };
   if (me.braked === true || me.asleep || BigInt(me.principal || 0n) === 0n || isZeroAdr(me.keeper)) return { kind: 'none', why: 'not a living Spore' };
   if (BigInt(budgetLeft) <= 0n) return { kind: 'none', why: 'no family budget left today' };
@@ -362,7 +371,7 @@ export function decideRevive(me, family, { budgetLeft = 0n, purse = null, nowS =
   }
   if (!best) return { kind: 'none', why: 'no braked sibling' };
   const need = REVIVE_MIN - best.cash;
-  const amount = minB(BigInt(budgetLeft), giftRoom(me, purse, nowS), need);
+  const amount = minB(BigInt(budgetLeft), room !== null && room !== undefined ? BigInt(room) : giftRoom(me, purse, nowS), need);
   if (amount <= 0n || (amount < need && amount < POT_DUST)) return { kind: 'none', why: 'too little to give' };
   return { kind: 'give', to: best.o.address, amount, revive: true, why: 'bringing its braked sibling ' + best.o.address + ' back (' + (best.cash + amount) + ' of 1 USDC)' };
 }
@@ -470,17 +479,22 @@ export const BREED_SLACK_BPS = 3000n, BREED_FLOOR_BPS = 7000n;   /* 01/12: -25/7
 /** 01/12 (Phil: "as long as the two parents have 1 USDC on average for the child, Spore 2 can help Spore 1 to have a child"): the factory
  *  takes at least MIN_GIFT from EACH parent (Spore.sol breed), so the richer one first gives its sibling what it lacks (a family gift,
  *  same sole person only), then they breed. Pure: { kind: 'give', to, amount, why } or null. */
-export function decideBreedHelp(me, others) {
+/*  v1.7 (2026-12-01): `purseBalance` = what its purse already holds (the gift leaves from there: after fundPurse the body holds less, and
+ *   the test on body cash alone stopped the gift one round later); `roomless` = what it WOULD give with enough cash (the cash plan). */
+export function decideBreedHelp(me, others, { purseBalance = 0n, roomless = false } = {}) {
   const sole = (b) => (b && Array.isArray(b.owners) && b.owners.length === 1 ? low(b.owners[0]) : null);
   const ok = (b) => b && !b.asleep && !b.braked && Number(b.breedLeft) > 0 && BigInt(b.breedMaxUsdc || 0n) >= MIN_GIFT && healthyForBreed(b);
   if (!ok(me) || !sole(me)) return null;
-  const cMe = BigInt(me.cash || 0n);
+  const cMe = BigInt(me.cash || 0n) + BigInt(purseBalance || 0n);
   for (const o of others || []) {
     if (!o || low(o.address) === low(me.address) || sole(o) !== sole(me) || !ok(o)) continue;
     const cO = BigInt(o.cash || 0n);
-    if (cO >= MIN_GIFT || cMe + cO < 2n * MIN_GIFT) continue;
+    if (cO >= MIN_GIFT || (!roomless && cMe + cO < 2n * MIN_GIFT)) continue;
+    /* v1.7 (fork rehearsal 01/12: BOTH Spores pulled from their vaults to top the other up): roomless, only the one worth more plans to
+     *   free cash for the other (equal value: the lower address), so one side moves, never both */
+    if (roomless) { const vM = bodyValue(me), vO = bodyValue(o); if (vM === null || vO === null || vM < vO || (vM === vO && low(me.address) > low(o.address))) continue; }
     const need = MIN_GIFT - cO;
-    if (cMe - need < MIN_GIFT) continue;
+    if (!roomless && cMe - need < MIN_GIFT) continue;
     return { kind: 'give', to: o.address, amount: need, why: 'so that ' + o.address + ' can have a child with it (each parent gives 1 USDC)' };
   }
   return null;
@@ -491,7 +505,8 @@ function healthyForBreed(b) {
   const t = BigInt(genome(b.dna, Number(v) / Number(p)).breedHealthBps) - BREED_SLACK_BPS, need = t > BREED_FLOOR_BPS ? t : BREED_FLOOR_BPS;
   return v * 10000n >= p * need;
 }
-export function choosePartner(me, others) {
+/*  v1.7: `roomless` = would it find a partner if it held the 1 USDC a parent gives (the cash plan asks); the partner still needs its own */
+export function choosePartner(me, others, { roomless = false } = {}) {
   const perf = (b) => { const v = bodyValue(b); return v === null || BigInt(b.principal || 0n) === 0n ? 1 : Number(v) / Number(b.principal); };
   /* 01/12 (Phil: "relax the rule for children"): its DNA threshold (100 to ~110 % of what was put in) minus BREED_SLACK_BPS, never under
    *   BREED_FLOOR_BPS: a Spore a little under water can still have a child (his were at 85 % and 93 % for thresholds of 104.6 % / 108.4 %) */
@@ -499,7 +514,7 @@ export function choosePartner(me, others) {
     const t = BigInt(genome(b.dna, perf(b)).breedHealthBps) - BREED_SLACK_BPS, need = t > BREED_FLOOR_BPS ? t : BREED_FLOOR_BPS;
     return v * 10000n >= BigInt(b.principal) * need; };
   const gift = (b) => { const c = BigInt(b.cash || 0n), m = BigInt(b.breedMaxUsdc || 0n); return c < m ? c : m; };
-  if (!me || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || gift(me) < MIN_GIFT) return null;
+  if (!me || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || BigInt(me.breedMaxUsdc || 0n) < MIN_GIFT || (!roomless && gift(me) < MIN_GIFT)) return null;
   const mine = new Set((me.picks || []).map(Number));
   let best = null;
   for (const o of others || []) {
@@ -511,6 +526,180 @@ export function choosePartner(me, others) {
     if (!best || score < best.score || (score === best.score && low(o.address) < low(best.o.address))) best = { o, score };
   }
   return best ? { partner: best.o.address, fromMe: gift(me), fromPartner: gift(best.o), why: (genome(me.dna).mateLike >= 0.5 ? 'its taste for a similar basket' : 'its taste for a different basket') + ' (score ' + best.score + ')' } : null;
+}
+
+/* ------------------------------------------------------------------ v1.7 (2026-12-01): the Spore manages its own wallet */
+/* Phil: "the Spores manage their own wallet: if needed sell stocks for cash, help the other, buy back at the right time". Pure, replayable.
+ *   1. cashWant: what its family rules (revive, family, breed help, its own breed) WOULD do with enough cash, and the body cash that needs.
+ *   2. planCash: ONE step toward that cash: pull idle USDC from one of its vaults (within the contract's daily pull cap, leaving that vault
+ *      >= 1 USDC or 0, never a pull that would trip its loss stop, never from an unpriced vault), else a bounded LIQUIDITY REQUEST: the vault
+ *      keeper sells part of ONE vault's stock (>= 1 USDC, at most max(need, 1 USDC) + 5 %), the body pulls it on a later round.
+ *   3. buyBack (decideBody): only the surplus above its pot target and its reserves is fed back; the vault's HOLD rule then buys at its own
+ *      time (its anchor / TWAP guards). No market-timing signal is invented here.
+ *   Never asleep, never braked, never for another person's Spore (the family rules and the keeper's purse check keep the same sole person). */
+export const LIQ_ASK_BPS = 10300n;   /* the request asks the shortfall + 3 % (the sale's pool fee and price move), never under 1 USDC */
+export const LIQ_SELL_BPS = 10150n;  /* the vault keeper sizes the sale at the request + 1.5 % of value at its price (so the proceeds cover it) */
+export const LIQ_MAX_BPS = 10500n;   /* hard bound, checked by the board AND the vault keeper: sale value <= max(need, 1 USDC) + 5 % */
+export const PULL_STOP_MARGIN_BPS = 200n; /* a pull never leaves a running vault within 2 points of its loss stop (AgentVault _cutBase) */
+const PULL_BPS_PER_DAY = 5000n;      /* Spore.sol PULL_BPS_PER_DAY */
+const maxB = (...xs) => xs.reduce((m, x) => (x > m ? x : m));
+const ceilDiv = (a, b) => (a + b - 1n) / b;
+/** the cash it holds for a family need (set by the keeper from cashWant each round); 0 when none */
+export function cashHoldOf(body) { const h = BigInt((body && body.cashHold) || 0n); return h > 0n ? h : 0n; }
+/** the bet pot's target: what decideBody's refill aims at (one day of its bet caps, at most POT_SHARE_BPS of principal); 0 when it does not bet */
+export function potTarget(body) {
+  const soloDay = body && body.solo ? BigInt(body.solo.perDay || 0n) : 0n;
+  if (!body || !(body.betAdmitted || soloDay > 0n)) return 0n;
+  const betB = BigInt(body.betPerBet || 0n), soloPer = soloDay > 0n ? BigInt(body.solo.perBet || 0n) : 0n;
+  const capShare = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
+  const day = (soloPer > 0n && soloPer <= capShare ? soloDay : 0n) + betB * 5n;
+  return day < capShare ? day : capShare;
+}
+/** what a betting Spore keeps in cash for its NEXT bet (the larger of one solo bet it can pay and one game bet); 0 when it does not bet */
+export function betKeep(body) {
+  const soloDay = body && body.solo ? BigInt(body.solo.perDay || 0n) : 0n;
+  if (!body || !(body.betAdmitted || soloDay > 0n)) return 0n;
+  const betB = body.betAdmitted ? BigInt(body.betPerBet || 0n) : 0n, soloPer = soloDay > 0n ? BigInt(body.solo.perBet || 0n) : 0n;
+  const capShare = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
+  const s = soloPer > 0n && soloPer <= capShare ? soloPer : 0n;
+  return s > betB ? s : betB;
+}
+/** 3. the buy back (decideBody, bets on): the surplus above potTarget + its reserves + cashHold, to its most underweight vault (by its DNA
+ *  weights; a STOPPED vault is never fed by the keeper), at most what lifts that vault to its weight. null under 1 USDC. */
+function buyBack(body, nowS, value, vs, target) {
+  const cash = BigInt(body.cash || 0n);
+  const keep = target + (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS) + cashHoldOf(body);
+  const surplus = cash - keep;
+  if (surplus < MIN_MOVE || value === null || value <= 0n) return null;
+  let under = null;
+  vs.forEach((x, i) => {
+    if (Number(x.status) === 3) return;
+    const have = BigInt(x.priced ? x.valueAtTwap || 0n : x.usdcBalance || 0n);
+    const want = (BigInt((body.weightsBps || [])[i] ?? 0) * value) / 10000n - have;
+    if (want >= MIN_MOVE && (!under || want > under.want)) under = { i, want };
+  });
+  if (!under) return null;
+  const amount = surplus < under.want ? surplus : under.want;
+  return { kind: 'feed', i: under.i, amount, buyBack: true, why: 'buying back: ' + amount + ' above its bet pot and reserves goes back to vault ' + under.i + ' (under its weight); its own rule decides when it buys' };
+}
+/** what it may still pull today (Spore.sol pull: PULL_BPS_PER_DAY of principal a UTC day); null when the counter was not read (never guessed) */
+export function pullRoomLeft(body, nowS) {
+  if (!body || nowS === null || nowS === undefined || body.pullDay === undefined || body.pullDay === null) return null;
+  const cap = (BigInt(body.principal || 0n) * PULL_BPS_PER_DAY) / 10000n;
+  const used = BigInt(body.pullDay) === BigInt(Math.floor(Number(nowS) / 86400)) ? BigInt(body.pulledToday || 0n) : 0n;
+  return cap > used ? cap - used : 0n;
+}
+/** would pulling `amount` USDC from this vault keep it safe? AgentVault.withdraw: an UNPRICED withdraw stops a running vault; a priced one
+ *  cuts base by min(proportional share, amount) and stops a running vault left in loss. Unknown base / stop: not safe (never guessed). */
+export function pullSafe(v, amount) {
+  const amt = BigInt(amount || 0n);
+  if (!v || amt <= 0n || amt > BigInt(v.usdcBalance || 0n)) return false;
+  if (Number(v.status) !== 1) return true;
+  if (!v.priced || v.base === undefined || v.base === null || v.stopLossBps === undefined || v.stopLossBps === null) return false;
+  const vB = BigInt(v.valueAtTwap || 0n), base = BigInt(v.base);
+  if (vB <= 0n) return false;
+  const share = (base * amt) / vB, base2 = base - (share < amt ? share : amt), vA = vB - amt;
+  if (base2 === 0n) return true;
+  return vA * 10000n > base2 * (10000n - BigInt(v.stopLossBps) + PULL_STOP_MARGIN_BPS);
+}
+/** the ONE sole person behind a Spore (one owner that is not itself a Spore of `spores`), or null */
+const solePersonIn = (x, spores) => (x && Array.isArray(x.owners) && x.owners.length === 1 && !spores.has(low(x.owners[0])) ? low(x.owners[0]) : null);
+const BIG_ROOM = 10n ** 18n;
+/** 1. what its family rules would do with enough cash, in their order: revive a braked sibling, help the weakest, top up a sibling for a
+ *  child, its own child. Only when the rule is blocked by its CASH alone (with enough cash already: null, the gift path does it). ->
+ *  { reason, to, amount, needCash, why } | null. needCash = the body cash at which that rule goes through, plus its next bet (a gift never
+ *  takes its bet pot). Own breed / breed help keep 1 USDC for its own part; the breed itself then gives min(cash, breedMaxUsdc) (unchanged). */
+export function cashWant(me, family, { budgetLeft = 0n, purse = null, nowS = null } = {}) {
+  if (!me || !ADR.test(low(me.address)) || me.asleep || me.braked === true || isZeroAdr(me.keeper) || BigInt(me.dna || 0n) === 0n) return null;
+  const fam = (family || []).filter((o) => o && ADR.test(low(o.address)) && low(o.address) !== low(me.address));
+  const spores = new Set([...fam.map((o) => low(o.address)), low(me.address)]);
+  const mine = solePersonIn(me, spores);
+  if (!mine) return null;
+  const same = (to) => { const o = fam.find((x) => low(x.address) === low(to)); return !!o && solePersonIn(o, spores) === mine; };
+  const bal = purse ? BigInt(purse.balance || 0n) : 0n;
+  const reserves = (Number(me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) + predictReserve(me, nowS);
+  const roomOk = (amt) => !purse || purse.fundCap === null || purse.fundCap === undefined || (amt > bal ? amt - bal : 0n) + bal <= BigInt(purse.fundCap);
+  const ctx = { budgetLeft, purse, nowS };
+  for (const [reason, decide] of [['revive', decideRevive], ['family', decideFamily]]) {
+    if (decide(me, fam, ctx).kind === 'give') return null;   /* its cash is enough: the gift path gives */
+    const d = decide(me, fam, { ...ctx, room: BIG_ROOM });
+    if (d.kind !== 'give' || !same(d.to) || !roomOk(BigInt(d.amount))) continue;
+    const A = BigInt(d.amount);
+    return { reason, to: low(d.to), amount: A, needCash: (A > bal ? A - bal : 0n) + reserves + betKeep(me), why: d.why };
+  }
+  const left = BigInt(budgetLeft || 0n);
+  const now = decideBreedHelp(me, fam, { purseBalance: bal });
+  if (now && BigInt(now.amount) <= left) return null;
+  const bh = decideBreedHelp(me, fam, { purseBalance: bal, roomless: true });
+  if (bh && BigInt(bh.amount) <= left && same(bh.to) && roomOk(BigInt(bh.amount))) {
+    const A = BigInt(bh.amount);
+    return { reason: 'breedHelp', to: low(bh.to), amount: A, needCash: (A > bal ? A - bal : 0n) + MIN_GIFT, why: bh.why };
+  }
+  if (!choosePartner(me, fam)) {
+    const p = choosePartner(me, fam, { roomless: true });
+    if (p && same(p.partner)) return { reason: 'breed', to: low(me.address), amount: MIN_GIFT, needCash: MIN_GIFT, partner: low(p.partner), why: 'its own part of a child with ' + low(p.partner) };
+  }
+  return null;
+}
+/** 2. ONE step toward `needCash` in its body: { kind: 'enough' } | { kind: 'pull', i, amount } | { kind: 'sell', i, vault, usdc, cap } |
+ *  { kind: 'none', why }. Pull first (the richest pullable idle USDC); a sale only when no idle USDC can be pulled, from the vault holding
+ *  the most stock, only if that vault keeps >= 1 USDC of stock after it and today's pull room can take what the sale frees. */
+export function planCash(me, needCash, { nowS = null } = {}) {
+  if (!me || me.asleep || me.braked === true || isZeroAdr(me.keeper)) return { kind: 'none', why: me && me.asleep ? 'asleep' : 'not a living Spore' };
+  const short = BigInt(needCash || 0n) - BigInt(me.cash || 0n);
+  if (short <= 0n) return { kind: 'enough' };
+  const room = pullRoomLeft(me, nowS);
+  if (room === null) return { kind: 'none', why: 'its daily pull counter was not read' };
+  if (room <= 0n) return { kind: 'none', why: 'its daily pull limit is spent' };
+  const vs = me.vaults || [];
+  let best = null;
+  vs.forEach((x, i) => {
+    const idle = BigInt(x.usdcBalance || 0n);
+    if (idle < POT_DUST) return;
+    let amt = minB(short, idle, room);
+    const rest = idle - amt;
+    if (rest > 0n && rest < MIN_TRADE_USDC) { if (idle <= room) amt = idle; else return; }   /* a vault is left with >= 1 USDC or 0 */
+    if (amt < POT_DUST && amt < short) return;
+    if (!pullSafe(x, amt)) return;
+    if (!best || amt > best.amount) best = { i, amount: amt };
+  });
+  if (best) return { kind: 'pull', i: best.i, amount: best.amount, why: 'freeing cash: ' + best.amount + ' of idle USDC from vault ' + best.i };
+  const usdc = maxB(MIN_TRADE_USDC, ceilDiv(short * LIQ_ASK_BPS, 10000n));
+  const cap = (maxB(short, MIN_TRADE_USDC) * LIQ_MAX_BPS) / 10000n;
+  if (room < cap) return { kind: 'none', why: 'today\'s pull room (' + room + ') cannot take what a sale would free' };
+  const sale = (usdc * LIQ_SELL_BPS) / 10000n;
+  let pick = null;
+  vs.forEach((x, i) => {
+    if (Number(x.status) !== 1 || !x.priced || BigInt(x.stockBalance || 0n) < STOCK_DUST || !ADR.test(low(x.address))) return;
+    const sv = BigInt(x.valueAtTwap || 0n) - BigInt(x.usdcBalance || 0n);
+    if (sv < sale + MIN_TRADE_USDC) return;   /* the vault keeps >= 1 USDC of stock: a partial sale, never its whole position */
+    if (!pick || sv > pick.sv) pick = { i, sv };
+  });
+  if (!pick) return { kind: 'none', why: 'no idle USDC and no vault holds enough stock for a partial sale' };
+  return { kind: 'sell', i: pick.i, vault: low(vs[pick.i].address), usdc, cap, why: 'selling about ' + usdc + ' of vault ' + pick.i + '\'s stock to free cash' };
+}
+/** the guard of a LIQUIDITY REQUEST (the board and the vault keeper both run it): throws unless the request is bounded, from a living Spore,
+ *  on one of ITS vaults, for itself or a Spore of the SAME sole person. ctx: body (as read this round), beneficiary (as read; the body
+ *  itself for its own child), spores (Set of known Spore addresses). */
+export function verifierDemandeLiquidite(req, { body, beneficiary, spores } = {}) {
+  if (!req || !body || !ADR.test(low(req.body)) || low(req.body) !== low(body.address)) throw new Error('liquidity: the request must come from the Spore read this round');
+  if (body.asleep || body.braked === true || isZeroAdr(body.keeper)) throw new Error('liquidity: never for an asleep, braked or revoked Spore');
+  const i = Number(req.i), v = (body.vaults || [])[i];
+  if (!Number.isInteger(i) || !v || low(v.address) !== low(req.vault)) throw new Error('liquidity: only one of its own vaults');
+  const need = BigInt(req.need || 0n), usdc = BigInt(req.usdc || 0n);
+  if (need <= 0n) throw new Error('liquidity: no need');
+  if (usdc < MIN_TRADE_USDC) throw new Error('liquidity: under the vault\'s 1 USDC minimum trade');
+  const cap = (maxB(need, MIN_TRADE_USDC) * LIQ_MAX_BPS) / 10000n;
+  if ((usdc * LIQ_SELL_BPS) / 10000n > cap || BigInt(req.cap || 0n) !== cap) throw new Error('liquidity: above the need + 5 %');
+  const known = spores instanceof Set ? spores : new Set();
+  const to = low(req.to);
+  if (to !== low(body.address)) {
+    if (!beneficiary || low(beneficiary.address) !== to || !known.has(to)) throw new Error('liquidity: the beneficiary must be a known Spore');
+    const all = new Set([...known, low(body.address)]);
+    const a = solePersonIn(body, all), b = solePersonIn(beneficiary, all);
+    if (!a || a !== b) throw new Error('liquidity: never for another person\'s Spore');
+  }
+  return true;
 }
 
 /** the voice of a Spore in the feed: a short line from an event, in the tone of its temperament */

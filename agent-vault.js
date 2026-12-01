@@ -448,7 +448,12 @@ export function decisionInput({ tick, owner, stock, row, achetable, st, cost, no
   };
 }
 const utf8 = (s) => new TextEncoder().encode(s);
-export const decisionHash = (input) => keccak256Hex(utf8(JSON.stringify(input))).toLowerCase();
+/* 2026-12-01 (v1.7, a Spore frees cash): a LIQUIDITY sale's decision hash starts with LIQ_TAG ("LIQ1"), the other 28 bytes are the input's
+ *   keccak, so its Traded event says on chain, after any restart, that it was a sale for the body's cash and not the HOLD rule's exit
+ *   (soldSinceStart skips it: a partial sale for cash never starts a full exit). */
+export const LIQ_TAG = '0x4c495131';
+export const isLiquidityHash = (h) => typeof h === 'string' && h.toLowerCase().startsWith(LIQ_TAG);
+export const decisionHash = (input) => { const h = keccak256Hex(utf8(JSON.stringify(input))).toLowerCase(); return isLiquidityInput(input) ? LIQ_TAG + h.slice(LIQ_TAG.length) : h; };
 
 /** the decider run on a decision input (pure, replayable: the page re-runs it on the record the server kept) -> ordreAgent's answer */
 export function brainFromInput(x) {
@@ -559,7 +564,24 @@ export function holdInput({ rule, sold, shrink = 0, ...rest }) {
 export function soldSinceStart(session) {
   if (!session) return false;
   const s = session.lastStart, k = (e) => Number(e.blockNumber) * 1e6 + Number(e.logIndex);
-  return (session.trades || []).some((t) => !t.buy && (!s || k(t) > k(s)));
+  /* v1.7: a sale for the body's cash (LIQ_TAG decision hash) is not the rule's exit */
+  return (session.trades || []).some((t) => !t.buy && !isLiquidityHash(t.decisionHash) && (!s || k(t) > k(s)));
+}
+/* ── v1.7 (2026-12-01, Phil: "the Spores manage their own wallet"): a LIQUIDITY sale. The Spore keeper posts a bounded request (spore.js
+ *   planCash / verifierDemandeLiquidite) and the vault keeper sells part of the vault's stock through the vault's own trade() and caps. The
+ *   input (version 3) records the request, so verifyTrade replays it: sell usdc x LIQ_SELL_BPS of value at the row's price, at most what
+ *   it holds (tradeArgs then applies the per-trade cap and the 1 USDC floor). ── */
+export const LIQ_SELL_BPS_VAULT = 10150;   /* = spore.js LIQ_SELL_BPS (the test checks they stay equal) */
+export const isLiquidityInput = (x) => !!x && x.v === 3 && x.strategy === 'liquidity';
+export function liquidityInput({ usdc, body, ...rest }) {
+  return { ...decisionInput(rest), v: 3, strategy: 'liquidity', liqUsdc: BigInt(usdc).toString(), body: bas(body) };
+}
+export function liquidityFromInput(x) {
+  const prix = Number(x.row.prix), held = BigInt(x.held);
+  if (!(prix > 0) || held < LIMITS.STOCK_DUST) return { ordre: null, pourquoi: 'nothing to sell for its Spore' };
+  const val = Number(BigInt(x.liqUsdc)) / 1e6 * LIQ_SELL_BPS_VAULT / 10000;
+  const qte = Math.min(Number(held) / 10 ** DEC_STOCK, val / prix);
+  return { ordre: { side: 'sell', token: x.stock, qte }, decision: { action: 'sell', cible: x.stock, qte, raison: 'cash for its Spore' }, pourquoi: 'sells part of its stock: its Spore needs cash' };
 }
 /**
  * Buy and hold on a vault (pure, replayable): agent-bloc.js ordreGarde on the vault's ONE stock, plus one rule of the vault: once it sold
@@ -625,6 +647,10 @@ export function tradeArgs(r, x, { nowSec, deadlineS = 300 } = {}) {
 export function verifyTrade(trade, record) {
   if (!record || !record.input) return { verdict: 'UNCHECKED', why: 'the decision record was not kept (server restarted, or older than its memory)' };
   if (decisionHash(record.input) !== bas(trade.decisionHash)) return { verdict: 'MISMATCH', why: 'the record does not hash to the trade\'s decision hash' };
+  if (isLiquidityInput(record.input)) {
+    const lq = tradeArgs(liquidityFromInput(record.input), record.input, { nowSec: record.input.now }).args;
+    return lq && lq.buy === trade.buy && lq.amountIn === trade.amountIn ? { verdict: 'MATCH', why: null } : { verdict: 'MISMATCH', why: 'its liquidity request ordered another trade at that time' };
+  }
   /* 2026-11-23: a hold decision (version 2) is replayed with the hold rule it recorded; every other record with the brain, as before */
   const r = isHoldInput(record.input) ? holdFromInput(record.input) : brainFromInput(record.input);
   const { args } = tradeArgs(r, record.input, { nowSec: record.input.now });

@@ -41,7 +41,10 @@
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, TOPIC, POOL_SEL, LIMITS, ANCHOR_ALERT_TICKS, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
-  decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, STRATEGY_BOUNDS, COPY } from './agent-vault.js';
+  decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, STRATEGY_BOUNDS, COPY,
+  liquidityInput, liquidityFromInput } from './agent-vault.js';
+/* v1.7 (2026-12-01): spore.js LIQ_MAX_BPS (a liquidity sale is worth at most max(need, 1 USDC) + 5 %), checked again here */
+const LIQ_MAX_BPS = 10500n, MIN_TRADE_USDC_LIQ = 1000000n;
 
 export const BORNES_DEFAUT = Object.freeze({
   intervalleMs: 60000, budgetParTour: 60, vaultsParTour: 20, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
@@ -157,7 +160,7 @@ export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1
  *   same mapping as the page's marche() (agent-page.js).
  */
 export function creerKeeperAgentVault({ cle = null, factory = null, index = null, chainId = 8453, rpc = null, rpcEnvoi = null, marche = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null } = {}) {
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, decision: () => null });
   if (desactive) return off(String(desactive));
@@ -170,7 +173,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
   try { moi = bas(adresseDe(cle)); } catch (_) { return off('the keeper key (AGENT_KEEPER_KEY, else BUYBACK_KEEPER_KEY) is malformed (its value is never shown)'); }
   const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
   const st = { etat: 'ON', adresse: moi, verifie: false, gasBas: false, ethWei: null, rr: 0, enVol: null, echecsSuite: 0, reculGlobalJusqua: 0, arret: null,
-    parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0, retraitsTranche: 0, ventesArretees: 0 },
+    parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0, retraitsTranche: 0, ventesArretees: 0, ventesLiquidite: 0, liquiditeRefusee: 0 },
     erreurs: [], dernier: null };
   const decisions = new Map(), alertes = new Map();
   let minuteur = null, enCours = false;
@@ -217,10 +220,14 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         try { recu = await lire('eth_getTransactionReceipt', [v.hash]); } catch (e) { if (e && e.budget) throw e; recu = null; }
         if (!recu) {
           if (maintenant() - v.a <= bornes.inclusionMaxMs) return { fait: false, pourquoi: 'waiting for the transaction in flight' };
+          if (v.liq && liquidite && typeof liquidite.rouvrir === 'function') { try { liquidite.rouvrir(v.to, { id: v.liq.id }); } catch (_) { /* memory only */ } }
           st.enVol = null; st.compteurs.nonInclus += 1; echecGlobal(v.methode + ' on ' + v.to + ' tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms');
         } else {
           st.enVol = null;
-          if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { ...v, mine: true }; log(v.methode + ' mined on ' + v.to + ' tx ' + v.hash); }
+          if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { ...v, mine: true }; log(v.methode + ' mined on ' + v.to + ' tx ' + v.hash);
+            /* v1.7: a liquidity sale included: the board holds that vault's USDC for its Spore until the body pulls it */
+            if (v.liq && liquidite && typeof liquidite.vendu === 'function') { try { liquidite.vendu(v.to, { id: v.liq.id, hash: v.hash, amountIn: v.liq.amountIn, usdc: v.liq.usdc }); } catch (_) { /* the board is memory only */ } } }
+          else if (v.liq && liquidite && typeof liquidite.rouvrir === 'function') { try { liquidite.rouvrir(v.to, { id: v.liq.id }); } catch (_) { /* memory only */ } }
           else { st.compteurs.reverts += 1; echecVault(v.to, 'mined revert tx ' + v.hash); echecGlobal(v.methode + ' tx ' + v.hash + ' reverted on chain'); }
         }
         if (st.etat !== 'ON') return { fait: false, pourquoi: st.etat };
@@ -247,6 +254,10 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         /* a new event of this vault (Started, CapsSet, Traded, …) makes it due at once; its decision is still held to one per cooldown below */
         const recus = typeof index.recusDe === 'function' ? index.recusDe(V.vault) : 0;
         if (recus !== v.recus) { v.recus = recus; v.relire = 0; }
+        /* v1.7: a NEW liquidity request on this vault (from its own Spore body) makes it due at once; the vault's own cadence still applies */
+        let dem = null;
+        try { dem = liquidite && typeof liquidite.pour === 'function' ? liquidite.pour(V.vault) : null; } catch (_) { dem = null; }
+        if (dem && dem.etat === 'open' && v.demVue !== dem.id) { v.demVue = dem.id; v.relire = 0; }
         if (nowMs < v.relire) continue;
         const s = decodeState(await lire('eth_call', [{ to: V.vault, data: SEL.state }, 'latest']));
         lusCeTour += 1; st.compteurs.lus += 1;
@@ -261,6 +272,37 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
           const r = await envoyer(V.vault, calldata.checkStop(), 'checkStop', lire, s, autorisees);
           if (r) { st.rr = (st.rr + i + 1) % liste.length; return r; }
           continue;
+        }
+        /* v1.7 (Phil: "if needed sell stocks for cash"): its OWN Spore body asked for cash. A real sell through trade() and the vault's caps,
+         *   sized by liquidityFromInput (request + 1.5 %), refused above max(need, 1 USDC) + 5 %, only when the vault allows a sell now. */
+        if (dem && dem.etat === 'open') {
+          const capOk = BigInt(dem.cap) <= ((BigInt(dem.need) > MIN_TRADE_USDC_LIQ ? BigInt(dem.need) : MIN_TRADE_USDC_LIQ) * LIQ_MAX_BPS) / 10000n;
+          if (bas(dem.body) !== V.owner || !capOk || BigInt(dem.usdc) < MIN_TRADE_USDC_LIQ) { st.compteurs.liquiditeRefusee += 1; raisons.push(V.vault + ': liquidity request refused (not from its owner, or unbounded)'); }
+          else {
+            const attL = s.lastDir !== 0 && s.lastDir !== 2 ? s.nextReverseAt : s.nextTradeAt;
+            if (BigInt(nowSec) < attL) { v.relire = Math.min(Number(attL) * 1000, nowMs + bornes.relireMaxMs); raisons.push(V.vault + ': a sale for its Spore is allowed at ' + attL); continue; }
+            if (!marcheLu) {
+              try { marcheLu = await marche(); } catch (e) { raisons.push('market not read: ' + msg(e)); break; }
+              if (!marcheLu || !Array.isArray(marcheLu.lignes)) { marcheLu = null; raisons.push('market not read'); break; }
+            }
+            const rowL = marcheLu.lignes.find((l) => l.adr === V.stock) || null;
+            if (!rowL || !(rowL.prix > 0)) { raisons.push(V.vault + ': no market price right now'); continue; }
+            const pasL = pasDuVault(s), cranL = Math.floor(nowSec / (pasL / 1000));
+            const sessionL = rebuildSession(index.logsDe(V.vault), { vault: V.vault, stock: V.stock, usdc: null });
+            const inputL = liquidityInput({ tick: cranL, owner: V.owner, stock: V.stock, row: rowL, achetable: false, st: s, cost: sessionL.cost, nowSec, usdc: BigInt(dem.usdc), body: dem.body });
+            const { args: aL, why: wL } = tradeArgs(liquidityFromInput(inputL), inputL, { nowSec });
+            if (!aL || aL.buy) { v.relire = nowMs + bornes.relireInactifMs; raisons.push(V.vault + ': no sale for its Spore: ' + wL); continue; }
+            const valeurL = BigInt(Math.floor(Number(aL.amountIn) / 1e8 * Number(rowL.prix) * 1e6));
+            if (valeurL > BigInt(dem.cap)) { st.compteurs.liquiditeRefusee += 1; raisons.push(V.vault + ': a sale for its Spore would be worth ' + valeurL + ', above its cap ' + dem.cap); continue; }
+            v.decideA = nowMs; v.relire = nowMs + pasL; st.compteurs.decisions += 1;
+            const hL = decisionHash(inputL);
+            garder(hL, inputL, { liquidite: dem.id });
+            st.compteurs.ordres += 1;
+            const resL = await envoyer(V.vault, calldata.trade({ ...aL, decisionHash: hL }), 'trade', lire, s, autorisees);
+            if (resL) { if (st.enVol) st.enVol.liq = { id: dem.id, amountIn: String(aL.amountIn), usdc: String(valeurL) }; st.compteurs.ventesLiquidite += 1;
+              if (typeof liquidite.envoye === 'function') { try { liquidite.envoye(V.vault, { id: dem.id, hash: resL.hash }); } catch (_) { /* memory only */ } } st.rr = (st.rr + i + 1) % liste.length; return resL; }
+            continue;
+          }
         }
         const prochain = s.nextTradeAt < s.nextReverseAt ? s.nextTradeAt : s.nextReverseAt;
         if (prochain === MAX_U64) { v.relire = nowMs + bornes.relireInactifMs; continue; }
@@ -291,6 +333,8 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
           if (hold && r && r.fini) v.relire = Math.max(v.relire, nowMs + bornes.relireMaxMs);
           raisons.push(V.vault + ': ' + why); continue;
         }
+        /* v1.7: the USDC a liquidity sale freed is its Spore's until the body pulls it: no buy with it meanwhile */
+        if (args.buy && dem && (dem.etat === 'sold' || dem.etat === 'sent')) { raisons.push(V.vault + ': its USDC is held for its Spore (sold for cash, not pulled yet)'); continue; }
         const dir = args.buy ? 1 : 2, attente = s.lastDir !== 0 && dir !== s.lastDir ? s.nextReverseAt : s.nextTradeAt;
         if (BigInt(nowSec) < attente) { raisons.push(V.vault + ': its next ' + (args.buy ? 'buy' : 'sell') + ' is allowed at ' + attente); continue; }
         /* 2026-11-23 (Claude's review): a hold SELL refused by the vault's PerTradeCap (its part, sized at the server's price, is worth more

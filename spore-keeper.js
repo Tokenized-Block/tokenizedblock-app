@@ -23,7 +23,8 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal } from './spore.js';
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal,
+  cashWant, planCash } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { randomBytes as aleaNode } from 'node:crypto';
 
@@ -108,7 +109,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
-  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null } = {}) {
+  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
   const bornes = { ...BORNES_DEFAUT, gasMaxParTx: 8000000, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, corps: () => [] });
@@ -195,7 +196,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       /* 2026-12-01 (Phil: "see the transactions between them live"): every included tx is kept, the last HISTORIQUE_MAX, in memory only
        *   (a restart empties it; the page says "since the last restart"). to = the other Spore of a family gift or of a breed (the payee
        *   of an approvePayment); amount = raw USDC when the planned call carries one. */
-      st.historique.push({ at: st.dernier.a, hash: v.hash, kind: v.kind === 'fundPurse' && /^make purse /.test(String(v.quoi)) ? 'makePurse' : v.kind, body: v.corps || null, to: v.to || null, amount: v.amount ?? null, i: v.i ?? null, why: v.why || null });
+      st.historique.push({ at: st.dernier.a, hash: v.hash, kind: v.kind === 'fundPurse' && /^make purse /.test(String(v.quoi)) ? 'makePurse' : v.kind === 'pull' && /^free cash /.test(String(v.quoi)) ? 'cashPull'
+        : v.kind === 'feed' && /^buy back /.test(String(v.quoi)) ? 'buyBack' : v.kind, body: v.corps || null, to: v.to || null, amount: v.amount ?? null, i: v.i ?? null, why: v.why || null });
       if (st.historique.length > HISTORIQUE_MAX) st.historique.splice(0, st.historique.length - HISTORIQUE_MAX);
       journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     /* a body that reverts after our simulation (its owner withdrew / revoked) waits a UTC day; it never stops the keeper for everyone */
@@ -385,7 +387,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       let stock = null; try { stock = adr(await call(v, spRead.STOCK())); } catch (_) { stock = null; }
       const an = await ancre(v, nes.get(low(b)));
       vaults.push({ address: v, stock, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap, tradeCount: s.tradeCount,
-        twapTick: s.twapTick, base0: an ? an.base0 : null, anchor0: an ? an.anchor0 : null });
+        twapTick: s.twapTick, base0: an ? an.base0 : null, anchor0: an ? an.anchor0 : null, base: s.base, stopLossBps: s.caps.stopLossBps });
     }
     for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
     /* v1.3 fields: a v1.2 body has none of them (the read reverts): it never predicts */
@@ -408,6 +410,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     let solo = null;
     try { solo = await lireSolo(b); if (solo) solo.r7 = adr(await call(b, spRead.R7())); } catch (_) { solo = null; /* unread: no solo action this round */ }
     /* v1.6 (only on a factory with a linked purse maker; a v1.5 factory gets no read here): its purse and its children */
+    /* v1.7: the body's daily pull counter (spore.js pullRoomLeft); unread = null: no cash plan from it this round (never guessed) */
+    let pullDay = null, pulledToday = null;
+    try { const [pd, pt] = await Promise.all([call(b, spRead.pullDay()), call(b, spRead.pulledToday())]); pullDay = w(pd); pulledToday = w(pt) ?? 0n; } catch (_) { pullDay = null; }
     let purse = null, children = [], braked = false;
     if (st.maker) {
       /* forge-spore 0f3be75: braked() (set by withdrawAll, cleared by revive) is the revive test; unread = not braked (nothing revived) */
@@ -415,7 +420,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       try { purse = await lirePurse(b, w(pr) ?? 0n); } catch (_) { purse = null; /* unread: no gift from it this round */ }
       try { const n2 = Number(w(await call(b, spRead.childCount())) ?? 0n); for (let i = 0; i < n2 && i < 8; i++) { const c = adr(await call(b, spRead.children(i))); if (c) children.push(low(c)); } } catch (_) { children = []; }
     }
-    return { purse, children, braked, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
+    return { purse, children, braked, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
       principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris, solo };
   }
 
@@ -474,12 +479,41 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (st.quarantaine.get(b) === st.jour.jour) continue;
         try { const e = await lireCorps(b); const prev = lus.get(b); e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); if (e.keeper === moi) etats.push(e); } catch (e) { st.compteurs.lecturesRatees += 1; }
       }
-      /* 1. each body's own action (reveal, grow, sleep / wake, rebalance) */
+      /* the family as last read (this keeper's Spores); a braked member's cash, principal and braked() are read again now (a stale 0 would
+       *   over-give). v1.7: read BEFORE the body actions, so the cash a Spore holds for a family need is known to its own brain (cashHold). */
+      const fam = [];
+      const wants = new Map();
+      if (st.maker) {
+        let relus = 0;
+        for (const x of lus.values()) {
+          if (x.keeper !== moi) continue;
+          if (!x.braked || x.lu === ts) { fam.push(x); continue; }
+          if (relus++ >= 20) continue;   /* a braked member not re-read this round is left out (never decided on a stale balance) */
+          try { const [c, p, bk] = await Promise.all([call(usdc, spRead.balanceOf(x.address)), call(x.address, spRead.principal()), call(x.address, spRead.braked())]); fam.push({ ...x, cash: w(c) ?? 0n, principal: w(p) ?? 0n, braked: w(bk) === 1n }); } catch (_) { /* left out */ }
+        }
+        /* v1.7 (Phil: "the Spores manage their own wallet"): what each Spore's family rules would do with enough cash (spore.js cashWant),
+         *   kept only when its purse vouches for the gift (the same sole person); that cash is held (cashHold) and never fed back first */
+        for (const e of etats) {
+          if (!e.purse) continue;
+          const want = cashWant(e, fam, { budgetLeft: familyBudgetLeft(e.purse, ts), purse: e.purse, nowS: ts });
+          if (!want) continue;
+          if (want.to !== low(e.address)) { let ok2 = false; try { ok2 = spores.has(want.to) && await donPossible(e, want.to); } catch (_) { ok2 = false; } if (!ok2) continue; }
+          else if (!want.partner || !spores.has(want.partner)) continue;
+          wants.set(low(e.address), want);
+          e.cashHold = want.needCash;
+        }
+      }
+      /* 1. each body's own action (reveal, grow, sleep / wake, rebalance; v1.7: buy back the surplus above its pot) */
       for (const e of etats) {
         const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
-        const r = await envoyerUn({ to: e.address, data, quoi: d.kind + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: d.kind, body: e.address, i: d.i, amount: d.amount } });
+        /* v1.7 (fork rehearsal 01/12: its pot refill pulled the proceeds of a sale for cash first): a pull from the vault whose sale for
+         *   its Spore is done says so in the feed (cashPull) and clears the board */
+        let vendu = null; try { vendu = d.kind === 'pull' && liquidite ? liquidite.deCorps(e.address) : null; } catch (_) { vendu = null; }
+        const libre = !!vendu && (vendu.etat === 'sold' || vendu.etat === 'sent') && vendu.i === d.i;
+        const r = await envoyerUn({ to: e.address, data, quoi: (d.buyBack ? 'buy back' : libre ? 'free cash' : d.kind) + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: d.kind, body: e.address, i: d.i, amount: d.amount } });
+        if (r && r.fait && libre) { try { liquidite.effacer(e.address); } catch (_) { /* memory only */ } }
         if (r) return r;
       }
       /* 1b. (v1.6, a factory with a linked purse maker only) revive first, then family gifts */
@@ -502,22 +536,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           const r = await envoyerUn({ to: e.address, data: spData.revive(), quoi: 'revive ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'revive', body: e.address } });
           if (r) return r;
         }
-        /* the family as last read (this keeper's Spores); a braked member's cash, principal and braked() are read again now (a stale 0 would over-give) */
-        const fam = [];
-        let relus = 0;
-        for (const x of lus.values()) {
-          if (x.keeper !== moi) continue;
-          if (!x.braked || x.lu === ts) { fam.push(x); continue; }
-          if (relus++ >= 20) continue;   /* a braked member not re-read this round is left out (never decided on a stale balance) */
-          try { const [c, p, bk] = await Promise.all([call(usdc, spRead.balanceOf(x.address)), call(x.address, spRead.principal()), call(x.address, spRead.braked())]); fam.push({ ...x, cash: w(c) ?? 0n, principal: w(p) ?? 0n, braked: w(bk) === 1n }); } catch (_) { /* left out */ }
-        }
         /* (b) a living sibling refills a braked one toward 1 USDC; (c) a healthy member helps the weakest awake-but-weak one */
         /* 01/12 (Phil): 'breed' = the richer sibling tops up the poorer to the 1 USDC each parent gives (decideBreedHelp), within its family budget */
         for (const regle of ['revive', 'family', 'breed']) {
           for (const e of etats) {
             if (!e.purse) continue;
             const budgetLeft = familyBudgetLeft(e.purse, ts);
-            const bh = regle === 'breed' ? decideBreedHelp(e, fam) : null;
+            /* v1.7: what its purse already holds counts toward the gift (else the gift stalled after its fundPurse) */
+            const bh = regle === 'breed' ? decideBreedHelp(e, fam, { purseBalance: e.purse.address ? BigInt(e.purse.balance || 0n) : 0n }) : null;
             const d = regle === 'revive' ? decideRevive(e, fam, { budgetLeft, purse: e.purse, nowS: ts })
               : regle === 'family' ? decideFamily(e, fam, { budgetLeft, purse: e.purse, nowS: ts })
               : bh && BigInt(bh.amount) <= budgetLeft ? bh : { kind: 'none' };
@@ -534,6 +560,32 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
                 prevu: { kind: 'fundPurse', body: e.address, amount: s.amount } });
             }
             if (r) return r;
+          }
+        }
+      }
+      /* 1c. (v1.7, a v1.6 factory) the cash plan: a Spore whose family rule is blocked by its cash alone frees cash, ONE step a round: it pulls
+       *   idle USDC from one of its vaults (spore.js planCash), else posts a bounded liquidity request the vault keeper honours by selling part
+       *   of ONE vault's stock (in process, the board checks it: spore.js verifierDemandeLiquidite); the body pulls the proceeds a later round */
+      if (st.maker) {
+        for (const e of etats) {
+          const want = wants.get(low(e.address));
+          if (!want) { if (liquidite) { try { liquidite.effacer(e.address); } catch (_) { /* memory only */ } } continue; }
+          const pl = planCash(e, want.needCash, { nowS: ts });
+          if (pl.kind === 'enough') { if (liquidite) { try { const x = liquidite.deCorps(e.address); if (x && x.etat === 'open') liquidite.effacer(e.address); } catch (_) { /* memory only */ } } continue; }
+          if (pl.kind === 'pull') {
+            const r = await envoyerUn({ to: e.address, data: spData.pull(pl.i, pl.amount), quoi: 'free cash ' + e.address + ' (' + pl.why + ', for ' + want.reason + ')', base, corps: e.address,
+              prevu: { kind: 'pull', body: e.address, i: pl.i, amount: pl.amount } });
+            if (r && r.fait && liquidite) { try { const x = liquidite.deCorps(e.address); if (x && (x.etat === 'sold' || x.etat === 'sent') && x.i === pl.i) liquidite.effacer(e.address); } catch (_) { /* memory only */ } }
+            if (r) return r;
+            continue;
+          }
+          if (pl.kind === 'sell' && liquidite) {
+            const ben = want.to === low(e.address) ? e : fam.find((x) => low(x.address) === want.to) || null;
+            try {
+              const x = liquidite.poser({ body: e.address, vault: pl.vault, i: pl.i, usdc: pl.usdc, need: BigInt(want.needCash) - BigInt(e.cash || 0n), cap: pl.cap, to: want.to, reason: want.reason },
+                { body: e, beneficiary: ben, spores });
+              st.attente = 'liquidity request ' + x.id + ' (' + x.etat + '): ' + e.address + ' asks ' + x.usdc + ' from vault ' + x.i;
+            } catch (err) { erreur('liquidity request refused: ' + msg(err).slice(0, 120)); }
           }
         }
       }

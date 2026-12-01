@@ -109,7 +109,11 @@ t('page: the bets rule is hidden unless the factory is v1.4; predictions are per
 const { decideBody } = await import('./spore.js');
 const bb = { address: B, dna: 7n, commitBlock: 1, grownCount: 2, pickCount: 2, principal: 10_000_000n, asleep: false, cash: 5_000_000n, breedLeft: 0, breedMaxUsdc: 0n, weightsBps: [5000, 5000],
   vaults: [{ priced: true, valueAtTwap: 1_000_000n, usdcBalance: 2_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_000_000n, usdcBalance: 0n, status: 1, tradeCount: 0n, stockBalance: 0n }] };
-t('bets off: its spare cash is fed to an underweight vault; bets on: the cash stays (bet pot), nothing fed or pulled', decideBody(bb, 100, NOW).kind === 'feed' && decideBody({ ...bb, betAdmitted: true }, 100, NOW).kind === 'none');
+/* 2026-12-01 (v1.7, Phil: "buy back at the right time"): bets on, the cash up to its pot target stays (bet pot); only the SURPLUS above it
+ *   (here: 1.00 a bet -> a day of 5.00, capped at 30 % of 10 = 3.00) goes back to an underweight vault. Was: bets on, never fed at all. */
+t('bets off: its spare cash is fed to an underweight vault; bets on: the cash up to its pot target stays, only the surplus is fed', decideBody(bb, 100, NOW).kind === 'feed'
+  && decideBody({ ...bb, betAdmitted: true, betPerBet: 1_000_000n, cash: 3_000_000n }, 100, NOW).kind === 'none'
+  && (() => { const d = decideBody({ ...bb, betAdmitted: true, betPerBet: 1_000_000n }, 100, NOW); return d.kind === 'feed' && d.amount === 2_000_000n && d.buyBack === true; })());
 t('bets on: it still hibernates and grows (only the rebalance is off)', decideBody({ ...bb, betAdmitted: true, grownCount: 1 }, 100, NOW).kind === 'grow');
 /* (D5) 2026-12-01: the cash-reserve trait (derived from sellLoss + patience), 10 % to 30 %, handed to the vault's HOLD rule */
 {
@@ -139,7 +143,8 @@ t('bets on: it still hibernates and grows (only the rebalance is off)', decideBo
     const d = decideBody({ ...play, principal: 3_000_000n, cash: 2_000_000n, vaults: [dv(1_120_000n), dv(900_000n), dv(980_000n)] }, 100, NOW);
     t('dust vaults (0.90, 0.98, no stock): the richest dust goes to the bet pot even when the pot is full; a vault holding stock is not dust',
       d.kind === 'pull' && d.i === 2 && d.amount === 980_000n
-      && decideBody({ ...play, principal: 3_000_000n, cash: 2_000_000n, vaults: [dv(1_120_000n), { ...dv(900_000n), stockBalance: 5_000_000n }] }, 100, NOW).kind === 'none'); }
+      /* v1.7: that cash (2.00) is above its pot target (0.50): the surplus may be fed back (buy back), but nothing is PULLED from it */
+      && decideBody({ ...play, principal: 3_000_000n, cash: 2_000_000n, vaults: [dv(1_120_000n), { ...dv(900_000n), stockBalance: 5_000_000n }] }, 100, NOW).kind !== 'pull'); }
   t('bets only (0.10 a bet): pulls a day of bets, 0.50 (a pull is a withdraw: no 1 USDC trade minimum)', decideBody({ ...play, solo: null }, 100, NOW).amount === 500_000n);
   /* the real case on the fork (2026-12-01): 15 USDC in 4 vaults, reserves 0.73 / 0.60 / 0.45 / 0.87 USDC, each under 1 USDC */
   const small = { ...play, vaults: [731_400n, 601_800n, 445_850n, 870_950n].map((u) => ({ priced: true, valueAtTwap: 3_000_000n, usdcBalance: u, status: 1, tradeCount: 1n, stockBalance: 5_000_000n })) };

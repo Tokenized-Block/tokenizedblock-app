@@ -119,6 +119,10 @@ export function feedLine(ev, name = (a) => a) {
     case 'grow': return who + ' grew a stock vault';
     case 'feed': return who + (usdc ? ' put ' + usdc + ' into a stock' : ' added to a stock');
     case 'pull': return who + (usdc ? ' took ' + usdc + ' out of a stock' : ' took money out of a stock');
+    /* v1.7 (the Spore's own wallet): a sale for cash, the cash taken out for a family need, and the surplus put back to be bought again */
+    case 'liquiditySell': return who + (usdc ? ' sold ' + usdc + ' of a stock to free cash' : ' sold part of a stock to free cash');
+    case 'cashPull': return who + (usdc ? ' took ' + usdc + ' out of a stock to free cash' : ' took cash out of a stock');
+    case 'buyBack': return who + (usdc ? ' put ' + usdc + ' back into a stock to buy back' : ' put money back into a stock to buy back');
     case 'sleep': return who + ' went to rest';
     case 'wake': return who + ' woke up';
     case 'bet': return who + (usdc ? ' placed a bet of ' + usdc : ' placed a bet');
