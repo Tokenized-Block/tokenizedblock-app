@@ -466,7 +466,7 @@ export function holdValue(body) {
 
 /** the BLOCKS choose their partner (not a human): among healthy Spores with a breeding left and free cash, the one whose basket overlaps the
  *  least with this one (a different sector / temperament mixes the DNA). Deterministic: ties go to the lower address. */
-export const BREED_SLACK_BPS = 2500n, BREED_FLOOR_BPS = 7500n;
+export const BREED_SLACK_BPS = 3000n, BREED_FLOOR_BPS = 7000n;   /* 01/12: -25/75 % first, then -30/70 % (Phil wants the first child; Spore 1 was at 79.5 % for 83.4 %) */
 /** 01/12 (Phil: "as long as the two parents have 1 USDC on average for the child, Spore 2 can help Spore 1 to have a child"): the factory
  *  takes at least MIN_GIFT from EACH parent (Spore.sol breed), so the richer one first gives its sibling what it lacks (a family gift,
  *  same sole person only), then they breed. Pure: { kind: 'give', to, amount, why } or null. */

@@ -80,7 +80,7 @@ t('no breeding left -> no partner', S.choosePartner({ ...me, breedLeft: 0 }, [p2
 /* 01/12 (Phil: "relax the rule for children"): DNA threshold - 25 points, never under 75 %: 85 % now breeds, 70 % still does not */
 { const at = (pct) => ({ vaults: [V(0n, BigInt(Math.round(13_500_000 * pct / 100)) - 3_000_000n)] });   /* its 3 USDC cash counts in its value */
   t('relaxed: both parents at 85 % of what was put in can breed; at 70 % (under the 75 % floor) they cannot',
-    !!S.choosePartner({ ...me, ...at(85) }, [{ ...p2, ...at(85) }]) && S.choosePartner({ ...me, ...at(70) }, [{ ...p2, ...at(85) }]) === null && S.BREED_FLOOR_BPS === 7500n && S.BREED_SLACK_BPS === 2500n); }
+    !!S.choosePartner({ ...me, ...at(85) }, [{ ...p2, ...at(85) }]) && S.choosePartner({ ...me, ...at(70) }, [{ ...p2, ...at(85) }]) === null && S.BREED_FLOOR_BPS === 7000n && S.BREED_SLACK_BPS === 3000n); }
 
 /* 01/12 (Phil): the richer sibling tops up the poorer one to the 1 USDC each parent must give, then they breed */
 { const P = '0x' + '11'.repeat(20), Q = '0x' + '22'.repeat(20);
