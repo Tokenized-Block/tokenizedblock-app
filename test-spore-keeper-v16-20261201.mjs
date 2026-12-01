@@ -5,7 +5,7 @@
  *   NE PROUVE PAS: a real node, the contracts themselves (forge-spore fork tests do), the page. */
 import { randomBytes } from 'node:crypto';
 import { adresseDe } from './signeur-secp256k1.js';
-import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
+import { verifierEnvoiSpore, creerKeeperSpore, HISTORIQUE_MAX } from './spore-keeper.js';
 import { SP_SEL, SP_TOPIC, spData } from './spore.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
 
@@ -93,7 +93,7 @@ function chaine(o = {}) {
     if (m === 'eth_maxPriorityFeePerGas') return '0x1';
     if (m === 'eth_getTransactionCount') return '0x0';
     if (m === 'eth_sendRawTransaction') { sent.push(p[0].toLowerCase()); return '0x' + 'ab'.repeat(32); }
-    if (m === 'eth_getTransactionReceipt') return { status: '0x1' };
+    if (m === 'eth_getTransactionReceipt') return c.recu === undefined ? { status: '0x1' } : c.recu;
     throw new Error('unexpected ' + m);
   };
   const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc, corpsParTour: c.corpsParTour || 12 });
@@ -175,6 +175,39 @@ const PURSE_SELS = [SP_SEL.braked, SP_SEL.purse, SP_SEL.familyBudget, SP_SEL.fun
   const { k } = chaine({ logs });
   await k.tour();
   t('a MIGRATED Spore is found (topic 2), next to a hatched one; old -> new is kept for the page', k.etat().spores === 2 && k.deplaces()[OLD] === A, JSON.stringify({ n: k.etat().spores, d: k.deplaces() }));
+}
+
+/* (C) 01/12 (Phil: "see the transactions between them live"): what got INCLUDED is kept for the page, in memory, HISTORIQUE_MAX at most */
+{
+  const { k, sent } = chaine();
+  t('history: empty before anything is sent', Array.isArray(k.historique()) && k.historique().length === 0);
+  const r = await k.tour();
+  t('history: a gift SENT but not yet seen included is not in it', r.fait === true && sent.length === 1 && k.historique().length === 0, JSON.stringify(k.historique()));
+  await k.tour();   /* this round follows the transaction in flight: its receipt says included */
+  const h = k.historique(), g = h.find((x) => x.kind === 'familyGive');
+  t('history: the included familyGive is there with its giver, its recipient Spore and its raw USDC amount (a string)', !!g && g.body === A && g.to === S && g.amount === '750000' && g.hash === r.hash && /^0x[0-9a-f]{64}$/.test(g.hash) && Number.isFinite(Date.parse(g.at)), JSON.stringify(h));
+  t('history: it carries the reason the keeper gave, and its newest line is what etat().dernier says', !!g && typeof g.why === 'string' && g.why.length > 0 && k.etat().dernier.hash === h[0].hash, JSON.stringify(g));
+  t('history: a copy is handed out (a reader cannot write the keeper\'s own)', (() => { const x = k.historique(); const n = x.length; x.length = 0; if (k.historique()[0]) k.historique()[0].kind = 'x'; return n > 0 && k.historique().length === n && k.historique()[0].kind !== 'x'; })());
+}
+{ /* a reverted transaction is not history; nor one never included */
+  const { k, sent } = chaine({ recu: { status: '0x0' } });
+  await k.tour(); await k.tour();
+  t('history: a REVERTED gift is not in it', sent.length >= 1 && k.historique().length === 0, JSON.stringify(k.historique()));
+  const b = chaine({ recu: null });
+  await b.k.tour(); await b.k.tour();
+  t('history: a gift with no receipt yet is not in it', b.sent.length === 1 && b.k.historique().length === 0);
+}
+{ /* the first fundPurse of a Spore is told apart: it made its purse */
+  const { k } = chaine({ purseA: '0x' + '0'.repeat(40) });
+  await k.tour(); await k.tour();
+  const m = k.historique().find((x) => x.kind === 'makePurse');
+  t('history: a Spore making its purse is kept as "makePurse", 0.10, no recipient', !!m && m.body === A && m.amount === '100000' && m.to === null, JSON.stringify(k.historique()));
+}
+{ /* bounded: each round sees the last gift included and sends one more */
+  const { k, sent } = chaine();
+  for (let i = 0; i < HISTORIQUE_MAX + 60 && sent.length < HISTORIQUE_MAX + 15; i++) await k.tour();
+  const h = k.historique();
+  t('history: bounded to ' + HISTORIQUE_MAX + ' (' + sent.length + ' sent here), newest first', HISTORIQUE_MAX === 200 && sent.length > HISTORIQUE_MAX && h.length === HISTORIQUE_MAX && h.every((x, i) => i === 0 || Date.parse(h[i - 1].at) >= Date.parse(x.at)), sent.length + ' sent, ' + h.length + ' kept, waiting ' + JSON.stringify(k.etat().attente) + ' ' + k.etat().etat);
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

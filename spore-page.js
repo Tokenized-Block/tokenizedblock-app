@@ -13,6 +13,8 @@ import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hat
 /* 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"): Upgrade, a v1.5 Spore of this wallet moves to the v1.6 factory with its DNA; only
  *   when the page knows a v1.6 factory (window.SPORE_V16, or v16Factory in /api/spores): otherwise it is never shown */
 import { v16FactoryOf, upgradeOffer, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
+/* 2026-12-01 (Phil: "see the family tree, whether they interact, and the transactions between them live"): the "Your family" panel */
+import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './spore-family.js';
 import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } from './spore-setup.js';
@@ -563,6 +565,37 @@ function paintFamily() {
   $('#famCard').hidden = !tree; $('#fam').replaceChildren(...(tree ? [tree] : []));
 }
 
+/* 2026-12-01 "Your family": the graph of the connected wallet's Spores (siblings, parent -> child, upgraded) and, under it, what they
+ *   did, from the feed of /api/spores (what the keepers got included since the server's last restart; no other host is asked). A fresh
+ *   transaction (2 min) lights the graph: a family gift travels from the giver to the receiver with its amount, a revive rings, a child
+ *   pops in. The graph is redrawn only when it changes (its animations never restart on a plain refresh); the times of the list are
+ *   rewritten at each refresh. The server's clock (r.now) ages the lines, not the visitor's. */
+let clockOff = 0, kinKey = '', kinTimer = null;
+const nowMs = () => Date.now() + clockOff;
+const noMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+function paintKin() {
+  const g = owner && data ? familyGraph(data.spores || [], owner) : { nodes: [], edges: [] };
+  const show = g.nodes.some((n) => n.role === 'mine');
+  $('#kinCard').hidden = !show;
+  if (!show) { kinKey = ''; $('#kin').replaceChildren(); return; }
+  const by = byAddress(), evs = familyFeed(data.feed, g), now = nowMs(), mk = marks(evs, g, now);
+  const width = Math.floor($('#kin').clientWidth), lay = kinLayout(g, width);
+  const key = JSON.stringify([width, noMotion(), g.nodes.map((n) => [n.address, n.role, n.gen, n.sp.dna, n.sp.asleep, String(value(n.sp)), n.sp.revealed]), g.edges,
+    mk.gifts, [...mk.revived], [...mk.born], [...mk.acted]]);
+  if (key !== kinKey && width > 0) {
+    kinKey = key;
+    $('#kin').replaceChildren(kinPanel(g, lay, mk, { face: (sp) => face(sp, by), name: short, reduced: noMotion(),
+      label: (n) => (!n.sp.revealed ? 'egg' : stopped(n.sp) ? 'stopped' : '$' + usd(value(n.sp))),
+      pick: (n) => { const c = cardOf(n.address); if (c) c.scrollIntoView({ behavior: noMotion() ? 'auto' : 'smooth', block: 'center' }); } }));
+    for (const li of document.querySelectorAll('#kinKey li')) li.hidden = !g.edges.some((e) => e.kind === li.dataset.kind);
+  }
+  $('#kinFeed').replaceChildren(...kinFeed(evs, { name: short, nowMs: now }));
+  $('#kinFeed').hidden = !evs.length; $('#kinNone').hidden = evs.length > 0;
+  clearTimeout(kinTimer); /* what is lit goes out by itself, without waiting for the next refresh */
+  if (mk.until) kinTimer = setTimeout(paintKin, Math.max(1000, mk.until - now + 200));
+}
+if (window.ResizeObserver) new ResizeObserver(() => { if (!$('#kinCard').hidden && Math.floor($('#kin').clientWidth) > 0) paintKin(); }).observe($('#kin'));
+
 /* one refresh at a time: a second call waits for the first (force = repaint the cards even if nothing changed) */
 let chain = Promise.resolve(), queued = 0, lastKey = '';
 function load(force = false) {
@@ -582,6 +615,7 @@ async function loadOnce(force) {
     return;
   }
   data = r; FACTORY = low(r.factory); paintPairCount();
+  if (r.now && Number.isFinite(Date.parse(r.now))) clockOff = Date.parse(r.now) - Date.now();
   const all = (r.spores || []).filter((s) => !s.movedTo) /* an upgraded Spore is counted once, by its new body */, off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
   $('#colony').textContent = all.length ? n + ' Spore' + (n === 1 ? '' : 's') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + (off ? ', ' + off + ' stopped' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off')
     /* 01/12: right after a restart the keeper has not read the chain yet (list empty, waiting null): never "be the first" then */
@@ -627,6 +661,7 @@ async function loadOnce(force) {
    *   an open fold, a gene being read, a button being pressed stay as they are */
   const key = JSON.stringify([owner, V14, V15, stamp, live.on && live.addr, r.spores, r.last]);
   if (force || (!busy && key !== lastKey)) { lastKey = key; paintFamily(); await paintMine(); }
+  paintKin(); /* its own key: never rebuilt for nothing, and it touches no card (so it may run under a wallet action) */
   paintLive();
   if (live.on && live.addr && !live.shown) { const c = cardOf(live.addr); if (c) { live.shown = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
 }

@@ -23,7 +23,7 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, purseStep, purseDefaults, familyBudgetLeft, newsSignal } from './spore.js';
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { randomBytes as aleaNode } from 'node:crypto';
 
@@ -37,6 +37,8 @@ const words = (hex) => { const n = Number(w(hex, 1) ?? 0n); const out = []; for 
 
 export function sporeFactoryFromEnv(v) { const x = low(v).trim(); return ADR.test(x) ? x : null; }
 
+/** how many included transactions a keeper keeps for the page's live feed (memory only) */
+export const HISTORIQUE_MAX = 200;
 /** throws BEFORE any signature unless tx is exactly the planned call, to a known Spore (or the factory for breed) */
 export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null, solo = null, purses = null }) {
   const d = low(tx.data), to = low(tx.to);
@@ -144,7 +146,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     return null;
   }
   const st = { etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null, rr: 0,
-    jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [], quarantaine: new Map(),
+    jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, historique: [], erreurs: [], quarantaine: new Map(),
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0 } };
   let minuteur = null, enCours = false;
   /* 2026-11-30 (first live Spore): blockhash() only reaches 256 blocks back = ~51 s on Base at 0.2 s a block, and the keeper's round is
@@ -189,7 +191,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) NEWS.enCours = null; st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
     if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { if (String(recu.status) === '0x1') NEWS.enCours.inclus = true; else { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment reverted', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null }); } }
-    if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind, i: v.i ?? null }; journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
+    if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind, i: v.i ?? null };
+      /* 2026-12-01 (Phil: "see the transactions between them live"): every included tx is kept, the last HISTORIQUE_MAX, in memory only
+       *   (a restart empties it; the page says "since the last restart"). to = the other Spore of a family gift or of a breed (the payee
+       *   of an approvePayment); amount = raw USDC when the planned call carries one. */
+      st.historique.push({ at: st.dernier.a, hash: v.hash, kind: v.kind === 'fundPurse' && /^make purse /.test(String(v.quoi)) ? 'makePurse' : v.kind, body: v.corps || null, to: v.to || null, amount: v.amount ?? null, i: v.i ?? null, why: v.why || null });
+      if (st.historique.length > HISTORIQUE_MAX) st.historique.splice(0, st.historique.length - HISTORIQUE_MAX);
+      journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     /* a body that reverts after our simulation (its owner withdrew / revoked) waits a UTC day; it never stops the keeper for everyone */
     else { st.compteurs.reverts += 1; if (v.corps) st.quarantaine.set(v.corps, st.jour.jour); erreur('tx ' + v.hash + ' reverted (' + v.quoi + ')'); }
   }
@@ -221,7 +229,11 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
       catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
       st.jour.envois += 1; st.jour.wei += gas * maxFee;
-      st.enVol = { hash: signe.hash, quoi, a: maintenant(), corps, kind: prevu.kind, i: Number.isInteger(prevu.i) ? prevu.i : null };
+      st.enVol = { hash: signe.hash, quoi, a: maintenant(), corps, kind: prevu.kind, i: Number.isInteger(prevu.i) ? prevu.i : null,
+        to: ADR.test(low(prevu.to)) ? low(prevu.to) : prevu.kind === 'breed' && ADR.test(low(prevu.b)) ? low(prevu.b) : null,
+        /* for the page's feed only (never read back by a decision): a value that is not a whole number is left out, it never throws here */
+        amount: /^\d+$/.test(String(prevu.amount ?? '')) ? String(prevu.amount) : prevu.kind === 'approvePayment' && /^\d+$/.test(String(prevu.value ?? '')) ? String(prevu.value) : null,
+        why: (/^[^(]*\((.*)\)\s*$/.exec(String(quoi)) || [])[1] || null };
       st.compteurs.envois += 1;
       if (prevu.kind === 'reveal') { vite.reste = vite.n; relancer(); }
       return { fait: true, hash: signe.hash, quoi };
@@ -499,11 +511,15 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           try { const [c, p, bk] = await Promise.all([call(usdc, spRead.balanceOf(x.address)), call(x.address, spRead.principal()), call(x.address, spRead.braked())]); fam.push({ ...x, cash: w(c) ?? 0n, principal: w(p) ?? 0n, braked: w(bk) === 1n }); } catch (_) { /* left out */ }
         }
         /* (b) a living sibling refills a braked one toward 1 USDC; (c) a healthy member helps the weakest awake-but-weak one */
-        for (const regle of ['revive', 'family']) {
+        /* 01/12 (Phil): 'breed' = the richer sibling tops up the poorer to the 1 USDC each parent gives (decideBreedHelp), within its family budget */
+        for (const regle of ['revive', 'family', 'breed']) {
           for (const e of etats) {
             if (!e.purse) continue;
             const budgetLeft = familyBudgetLeft(e.purse, ts);
-            const d = regle === 'revive' ? decideRevive(e, fam, { budgetLeft, purse: e.purse, nowS: ts }) : decideFamily(e, fam, { budgetLeft, purse: e.purse, nowS: ts });
+            const bh = regle === 'breed' ? decideBreedHelp(e, fam) : null;
+            const d = regle === 'revive' ? decideRevive(e, fam, { budgetLeft, purse: e.purse, nowS: ts })
+              : regle === 'family' ? decideFamily(e, fam, { budgetLeft, purse: e.purse, nowS: ts })
+              : bh && BigInt(bh.amount) <= budgetLeft ? bh : { kind: 'none' };
             if (d.kind !== 'give' || !spores.has(low(d.to)) || low(d.to) === low(e.address)) continue;
             let okDon = false; try { okDon = await donPossible(e, low(d.to)); } catch (_) { okDon = false; }
             if (!okDon) continue;
@@ -685,6 +701,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   return {
     /** v1.6: old v1.5 body -> the body it moved to (from this factory's Migrated logs) */
     deplaces: () => Object.fromEntries(deplaces),
+    /** the included transactions of this keeper since it started, newest first (HISTORIQUE_MAX at most; memory only, never on disk) */
+    historique: () => st.historique.map((h) => ({ ...h })).reverse(),
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), refus: st.derniersRefus || [], features: st.features ? { ...st.features, purse: !!st.maker } : null,

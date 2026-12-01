@@ -7393,7 +7393,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-setup.js', 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -8991,7 +8991,11 @@ function traiterRequete(req, res) {
     const k = k6 || k5;
     const dd = [k5 && k5.dernier, k6 && k6.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
     const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
-    res.end(JSON.stringify({ ok: true, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR,
+    /* 2026-12-01 (Phil: "follow the family live"): what both keepers got included since this server started, newest first, 100 at most
+     *   (memory only: a restart empties it); now = this server's clock, so the page ages each line without trusting the visitor's */
+    const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : [])]
+      .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
+    res.end(JSON.stringify({ ok: true, now: new Date().toISOString(), feed, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR,
       v15Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null, v16Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : null, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
       features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
       spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),

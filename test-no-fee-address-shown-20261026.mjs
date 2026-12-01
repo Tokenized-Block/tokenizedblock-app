@@ -210,6 +210,9 @@ const REVIEWED = [
   ['app.html', "String(r.hash).slice(0, 10) + '…' + String", 'transaction hash'],
   ['index.html', "hash.slice(0, 10) + '…' + hash.slice(-6)", 'transaction hash (x2)'],
   ['index.html', "a.block.slice(0, 10) + '…' + a.block.slice(-4)", 'market block'],
+  /* 01/12 reviewed: a Spore's DNA (a 32-byte hash, never an address) and a stock token in the Upgrade sale lines */
+  ['spore-look.js', "d.slice(0, 4) + '…' + d.slice(-4)", 'Spore DNA tag'],
+  ['spore-setup.js', "String(a).slice(0, 6) + '…' + String(a).slice(-4)", 'stock token (Upgrade sales)'],
 ];
 let linesRead = 0;
 const leaks = [];

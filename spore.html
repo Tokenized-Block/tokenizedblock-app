@@ -277,7 +277,50 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
 .famNode .spore{--s:46px;margin:2px 0 12px}
 .famNode .note{margin:0;font-size:11px}
 .famSign{color:var(--dim);font-size:18px;font-weight:700;padding:0 2px}
-@media (prefers-reduced-motion:reduce){.steps li.now,.helix .hxS,.helix .hxT,button.stepNext,.toast{animation:none}}
+/* 2026-12-01 (Phil: "see the family, and the transactions between them, live"): "Your family": the owner's Spores as a graph (drawn by
+ *   spore-family.js: the links in one SVG, each node a button over it, placed in px for the width at hand) and the list of what they did */
+#kinCard{border-color:rgb(94 234 212 / .5)}
+#kinCard h2{font-size:1.25rem;margin:0}
+#kinCard h3{font-size:.95rem;margin:var(--s4) 0 0}
+.kinLive{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--acc)}
+.kinLive i{width:8px;height:8px;border-radius:50%;background:var(--acc);animation:kin-live 2s ease-in-out infinite}
+.kin{margin-top:var(--s3);background:var(--card2);border:1px solid var(--line);border-radius:var(--rs);overflow:hidden}
+.kinGraph{position:relative;width:100%}
+.kinLinks{position:absolute;left:0;top:0;display:block;overflow:visible}
+.kE{stroke:var(--dim);stroke-width:2;fill:none;stroke-linecap:round}
+.kE.sibling{stroke-dasharray:1 7}
+.kE.upgraded{stroke-opacity:.35;stroke-dasharray:6 5}
+.kE.lit{stroke:var(--acc);stroke-width:3}
+.kGift{stroke:var(--warn);stroke-width:2.5;fill:none;stroke-linecap:round;stroke-dasharray:5 6;animation:kin-flow 1s linear infinite}
+.kDot{fill:var(--warn);filter:drop-shadow(0 0 5px rgb(251 191 36 / .9))}
+.kAmt{fill:var(--warn);font-size:12px;font-weight:700;paint-order:stroke;stroke:rgb(var(--fond2Rgb));stroke-width:4px;stroke-linejoin:round;font-variant-numeric:tabular-nums}
+.kNode{position:absolute;transform:translate(-50%,-28px);width:96px;min-height:0;padding:0;border:0;background:none;border-radius:var(--rs);
+  display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:500;line-height:1.3;text-align:center}
+.kNode .spore{--s:56px;margin:0 0 12px;flex:0 0 auto}
+.kNode .kName{font-weight:650;white-space:nowrap}
+.kNode .kVal{color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kNode.old .spore,.kNode.old .kName{opacity:.45}
+.kNode.partner .spore{opacity:.75}
+.kNode.acted .spore::after,.kNode.revived .spore::after{content:'';position:absolute;inset:-9px;border-radius:50%;border:2px solid var(--acc);opacity:.7;pointer-events:none;animation:kin-ring 1.8s ease-out infinite}
+.kNode.revived .spore::after{border-color:var(--warn);border-width:3px}
+.kNode.born .spore{animation:kin-born .9s cubic-bezier(.2,1.4,.4,1) both}
+.kinKey{display:flex;flex-wrap:wrap;gap:6px var(--s4);list-style:none;margin:var(--s2) 0 0;padding:0;color:var(--dim);font-size:12px}
+.kinKey li{display:inline-flex;align-items:center;gap:6px}
+.kinKey svg{width:30px;height:8px;flex:0 0 auto;overflow:visible}
+.kinFeed{list-style:none;margin:var(--s2) 0 0;padding:0}
+.kinFeed li{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:var(--s2);align-items:baseline;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.kinFeed li:first-child{border-top:0}
+.kinFeed li.inside .kWhat{color:var(--warn)}
+.kinFeed .kWhen{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.kinFeed .kWhat{overflow-wrap:anywhere}
+.kinFeed .kTx{font-size:12px;white-space:nowrap;min-height:var(--tap);display:inline-flex;align-items:center}
+.kinFeed .kTx::after{content:'↗';margin-left:4px}
+@media (max-width:480px){#kinCard{padding:var(--s3)}.kinFeed li{grid-template-columns:minmax(0,1fr) auto}.kinFeed .kWhen{grid-column:1 / -1;margin-bottom:-6px}}
+@keyframes kin-live{50%{opacity:.35}}
+@keyframes kin-flow{to{stroke-dashoffset:-11}}
+@keyframes kin-ring{from{transform:scale(.8);opacity:.8}to{transform:scale(1.25);opacity:0}}
+@keyframes kin-born{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.steps li.now,.helix .hxS,.helix .hxT,button.stepNext,.toast,.kinLive i,.kGift,.kNode .spore,.kNode .spore::after{animation:none!important}}
 </style>
 </head>
 <body>
@@ -305,6 +348,22 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
 <section class="card" id="mineCard" hidden aria-labelledby="mineTitle">
   <div class="head"><h2 id="mineTitle">Your Spores</h2><a href="#hatchCard" id="hatchJump">Hatch another ↓</a></div>
   <div class="grid mine" id="mine"></div>
+</section>
+
+<!-- 2026-12-01: shown with "Your Spores": the family as a graph and what its members did, live (spore-page.js paintKin(), spore-family.js) -->
+<section class="card" id="kinCard" hidden aria-labelledby="kinTitle">
+  <div class="head"><h2 id="kinTitle">Your family</h2><span class="kinLive"><i></i>Live</span></div>
+  <p class="note">Your Spores and how they are linked. A line lights up when one of them helps another.</p>
+  <div class="kin" id="kin"></div>
+  <ul class="kinKey" id="kinKey">
+    <li data-kind="sibling"><svg viewBox="0 0 30 8" aria-hidden="true"><line class="kE sibling" x1="2" y1="4" x2="28" y2="4"/></svg>Siblings: yours alone</li>
+    <li data-kind="parent"><svg viewBox="0 0 30 8" aria-hidden="true"><line class="kE parent" x1="2" y1="4" x2="28" y2="4"/></svg>Parent and child</li>
+    <li data-kind="upgraded"><svg viewBox="0 0 30 8" aria-hidden="true"><line class="kE upgraded" x1="2" y1="4" x2="28" y2="4"/></svg>Upgraded: old body, new body</li>
+  </ul>
+  <h3 id="kinFeedTitle">What they did</h3>
+  <p class="note" id="kinSince">Each transaction of your family on Base, newest first, since the last restart of our server.</p>
+  <ol class="kinFeed" id="kinFeed" aria-labelledby="kinFeedTitle"></ol>
+  <p class="note" id="kinNone" hidden>Nothing yet since the last restart. Each move of your family shows here as soon as it lands on Base.</p>
 </section>
 
 <section class="card hero" id="hatchCard" aria-labelledby="hatchTitle">
