@@ -134,6 +134,15 @@ export const POT_DUST = 100000n;   /* 0.10 USDC: the smallest reserve the pot re
 export const MIN_MOVE = 1000000n;   /* 1 USDC: R7's minimum trade; below it nothing is moved */
 export const MIN_GIFT = 1000000n;
 export const STOCK_DUST = 1000000n; /* AgentVault Limits.STOCK_DUST */
+/** does this vault hold stock that matters? 01/12 (live: the child's NVDA vault held 718,022 units = 1.12 USDC, under STOCK_DUST = 0.01
+ *  share = 1.5 USDC of NVDA, 7 USDC of SNDK): raw units said "no stock". Now by value: stock worth >= POT_DUST at its TWAP counts;
+ *  an unpriced vault with any unit counts (never assumed empty). STOCK_DUST stays what the VAULT uses for start() only. */
+export function holdsStock(x) {
+  const st = BigInt((x && x.stockBalance) || 0n);
+  if (st === 0n) return false;
+  if (!x.priced) return true;
+  return BigInt(x.valueAtTwap || 0n) - BigInt(x.usdcBalance || 0n) >= POT_DUST;
+}
 export const MIN_TRADE_USDC = 1000000n; /* AgentVault Limits.MIN_TRADE_USDC: a vault refuses a trade under it (DustTrade) */
 
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -182,7 +191,7 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
   /* every vault traded since it grew and is back to USDC (its hold rule sold): the Spore rests one round, then wakes (wake() restarts each
    *   vault, a new Start, so the hold rule buys again): it re-enters the market by itself */
   const vsAll = body.vaults || [];
-  if (vsAll.length && vsAll.every((x) => BigInt(x.tradeCount || 0n) > 0n && BigInt(x.stockBalance || 0n) < STOCK_DUST && BigInt(x.usdcBalance || 0n) >= MIN_MOVE))
+  if (vsAll.length && vsAll.every((x) => BigInt(x.tradeCount || 0n) > 0n && !holdsStock(x) && BigInt(x.usdcBalance || 0n) >= MIN_MOVE))
     return { kind: 'sleep', why: 'every vault sold out: resting, then re-entering' };
   const vs = body.vaults || [];
   if (!vs.length) return { kind: 'none', why: 'no vault grew' };
@@ -206,8 +215,8 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
     /* 01/12 (Phil: "lower the minimum to 0.50"; his 3 USDC Spore had vaults of 0.90 and 0.98 that can never trade: the vaults' own trade
      *   floor is 1 USDC, fixed in their code): a vault holding no stock and less than 1 USDC is dust for trading but not for bets (0.10 a
      *   bet). Its idle USDC moves to the bet pot, one vault a round, within the contract's daily pull cap. */
-    const dust = vs.map((x, i) => ({ i, idle: BigInt(x.usdcBalance || 0n), st: BigInt(x.stockBalance || 0n), status: Number(x.status) }))
-      .filter((x) => x.status !== 3 && x.st < STOCK_DUST && x.idle >= POT_DUST && x.idle < MIN_TRADE_USDC)
+    const dust = vs.map((x, i) => ({ i, idle: BigInt(x.usdcBalance || 0n), held: holdsStock(x), status: Number(x.status) }))
+      .filter((x) => x.status !== 3 && !x.held && x.idle >= POT_DUST && x.idle < MIN_TRADE_USDC)
       .sort((a, b) => (a.idle > b.idle ? -1 : a.idle < b.idle ? 1 : 0))[0];
     /* (01/12 live: Spore 0x6df7 retried this 0.8967 pull every 2 min, reverted PullCap(20800): decideBody() now cuts every pull to the cap) */
     if (betB > 0n && dust) return { kind: 'pull', i: dust.i, amount: dust.idle, why: 'vault ' + dust.i + ' holds ' + dust.idle + ' (under the 1 USDC trade floor): to its bet pot' };
@@ -815,7 +824,7 @@ export function decideConcentrate(body, nowS = null) {
   const hold = cashHoldOf(body) + predictReserve(body, nowS);
   const usable = value > hold ? value - hold : 0n;
   const have = (x) => BigInt(x.priced ? x.valueAtTwap || 0n : x.usdcBalance || 0n);
-  const alive = (x) => BigInt(x.stockBalance || 0n) >= STOCK_DUST || BigInt(x.usdcBalance || 0n) >= MIN_TRADE_USDC;
+  const alive = (x) => holdsStock(x) || BigInt(x.usdcBalance || 0n) >= MIN_TRADE_USDC;
   const feedable = vs.map((x, i) => i).filter((i) => Number(vs[i].status) !== 3);
   let k = Number(usable / target); if (k === 0 && usable >= MIN_TRADE_USDC) k = 1;
   if (k > feedable.length) k = feedable.length;
@@ -840,14 +849,14 @@ export function decideConcentrate(body, nowS = null) {
   if (room === null) return none('its daily pull counter was not read', keptL);
   let best = null;
   vs.forEach((x, i) => {
-    if (kept.has(i) || BigInt(x.stockBalance || 0n) >= STOCK_DUST) return;
+    if (kept.has(i) || holdsStock(x)) return;
     const idle = BigInt(x.usdcBalance || 0n);
     if (idle <= 0n || idle >= MIN_TRADE_USDC || idle > room || !pullSafe(x, idle)) return;   /* all of it (0 left), or nothing */
     if (!best || idle > best.idle) best = { i, idle };
   });
   if (best) return { kind: 'pull', i: best.i, amount: best.idle, kept: keptL, target, concentrate: true, why: 'growing up: vault ' + best.i + ' holds ' + best.idle + ', under the 1 USDC a trade needs: back to its body for the ' + keptL.length + ' it keeps' };
   const short = keptL.filter((i) => have(vs[i]) < target).length;
-  const later = vs.some((x, i) => !kept.has(i) && BigInt(x.stockBalance || 0n) < STOCK_DUST && BigInt(x.usdcBalance || 0n) > 0n && BigInt(x.usdcBalance || 0n) < MIN_TRADE_USDC);
+  const later = vs.some((x, i) => !kept.has(i) && !holdsStock(x) && BigInt(x.usdcBalance || 0n) > 0n && BigInt(x.usdcBalance || 0n) < MIN_TRADE_USDC);
   if (later) return none('growing up: a dust vault waits for its next pull room (the contract allows ' + (BigInt(body.principal || 0n) / 2n) + ' a UTC day)', keptL);
   return none(short ? 'growing up: ' + short + ' of the vaults it keeps wait for more cash' : 'growing up: its ' + keptL.length + ' kept vaults can trade', keptL);
 }

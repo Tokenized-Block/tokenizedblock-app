@@ -144,7 +144,7 @@ t('bets on: it still hibernates and grows (only the rebalance is off)', decideBo
     t('dust vaults (0.90, 0.98, no stock): the richest dust goes to the bet pot even when the pot is full; a vault holding stock is not dust',
       d.kind === 'pull' && d.i === 2 && d.amount === 980_000n
       /* v1.7: that cash (2.00) is above its pot target (0.50): the surplus may be fed back (buy back), but nothing is PULLED from it */
-      && decideBody({ ...play, principal: 3_000_000n, cash: 2_000_000n, vaults: [dv(1_120_000n), { ...dv(900_000n), stockBalance: 5_000_000n }] }, 100, NOW).kind !== 'pull'); }
+      && decideBody({ ...play, principal: 3_000_000n, cash: 2_000_000n, vaults: [dv(1_120_000n), { ...dv(900_000n), stockBalance: 5_000_000n, valueAtTwap: 8_400_000n }] }, 100, NOW).kind !== 'pull'); }
   t('bets only (0.10 a bet): pulls a day of bets, 0.50 (a pull is a withdraw: no 1 USDC trade minimum)', decideBody({ ...play, solo: null }, 100, NOW).amount === 500_000n);
   /* the real case on the fork (2026-12-01): 15 USDC in 4 vaults, reserves 0.73 / 0.60 / 0.45 / 0.87 USDC, each under 1 USDC */
   const small = { ...play, vaults: [731_400n, 601_800n, 445_850n, 870_950n].map((u) => ({ priced: true, valueAtTwap: 3_000_000n, usdcBalance: u, status: 1, tradeCount: 1n, stockBalance: 5_000_000n })) };

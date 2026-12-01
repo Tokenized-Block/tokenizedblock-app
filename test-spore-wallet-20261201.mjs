@@ -366,5 +366,17 @@ t('feed: "took ... out of a stock to free cash", "put ... back into a stock to b
   t('pull cap: no pull decideBody returns is ever over the room left', [0n, 500_000n, 979_200n, 1_000_000n].every((pt) => { const d = S.decideBody(live({ pulledToday: pt }), 100, NOW_S); return d.kind !== 'pull' || d.amount <= S.pullRoomLeft(live({ pulledToday: pt }), NOW_S); }));
 }
 
+/* (Y) 01/12 live: the child's NVDA vault (0xe74c) after its first buy: 718,022 units (8 decimals) = 1.124 USDC + 0.193 cash */
+{
+  const nv = vault(2, { usdcBalance: 193_186n, stockBalance: 718_022n, valueAtTwap: 1_317_555n, base: 1_323_186n, tradeCount: 1n });
+  t('holdsStock: 718,022 units worth 1.12 USDC hold stock (under the vault raw STOCK_DUST 1e6)', S.holdsStock(nv) && 718_022n < S.STOCK_DUST);
+  t('holdsStock: no unit -> no; stock worth under 0.10 -> no; unpriced with any unit -> yes (never assumed empty)', !S.holdsStock(vault(0, { stockBalance: 0n }))
+    && !S.holdsStock(vault(0, { stockBalance: 30_000n, usdcBalance: 1_000_000n, valueAtTwap: 1_050_000n })) && S.holdsStock(vault(0, { stockBalance: 1n, priced: false })));
+  const small = body({ principal: 2_000_000n, cash: 0n, breedMaxUsdc: 0n, betAdmitted: false, betPerBet: 0n,
+    vaults: [vault(0, { usdcBalance: 1_000_000n, stockBalance: 718_022n, valueAtTwap: 2_124_369n, base: 2_124_369n }), vault(1, { usdcBalance: 1_000_000n, stockBalance: 0n, valueAtTwap: 1_000_000n, base: 1_000_000n })] });
+  const d = S.decideBody(small, 100, NOW_S);
+  t('an adult whose holding is under 0.01 share is NOT "sold out" (no sleep): it holds 1.12 USDC of stock', d.kind !== 'sleep', j(d));
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);
