@@ -103,11 +103,14 @@ async function signeurLien(f, box) {
 /* the live v1.5 factory: named by the server, or pasted */
 /* step 5 links ONLY the factory /api/spores serves (api.factory), checked against a Spore it lists (api.sample) */
 const api = { factory: null, sample: null };
-try {
-  const s = await fetch('/api/spores', { cache: 'no-store' }).then((x) => x.json());
-  if (s && ADR.test(low(s.factory))) { api.factory = low(s.factory); if (!$('#v15').value) $('#v15').value = api.factory; if (!$('#old15').value) $('#old15').value = api.factory; }
-  const one = s && Array.isArray(s.spores) ? s.spores.find((x) => x && ADR.test(low(x.address))) : null; if (one) api.sample = low(one.address);
-} catch (_) { /* step 1 can be pasted by hand; step 5 refuses without the server's reading */ }
+async function lireApi() {
+  try {
+    const s = await fetch('/api/spores', { cache: 'no-store' }).then((x) => x.json());
+    if (s && ADR.test(low(s.factory))) { api.factory = low(s.factory); if (!$('#v15').value) $('#v15').value = api.factory; if (!$('#old15').value) $('#old15').value = api.factory; }
+    const one = s && Array.isArray(s.spores) ? s.spores.find((x) => x && ADR.test(low(x.address))) : null; if (one) api.sample = low(one.address);
+  } catch (_) { /* step 1 can be pasted by hand; step 5 refuses without the server's reading */ }
+}
+await lireApi();
 
 /* 1a, 1b. the body's creation code, stored as two data contracts (forge-spore fe9903d). Resume: an address already in the field is
  *   checked (its code must be 0x00 ++ that chunk, byte for byte) and nothing is sent; a field holding anything else is refused. */
@@ -207,7 +210,10 @@ $('#go5').onclick = async () => {
   try {
     const f = low($('#factory').value.trim()), old = low($('#old15').value.trim());
     if (!tous('#checks5', await verifierFactory(req, f, K))) throw new Error('that address is not this kit\'s v1.6 factory: nothing was sent');
-    if (!tous('#checks5', await verifierOldFactory(req, f, old, K, api))) throw new Error('that address is not the live v1.5 factory (or the v1.6 factory is already linked): refused, nothing was sent');
+    /* 01/12 (Phil's step 5 refused "not read"): the reading was passed as {factory} where the check reads {apiFactory}, and was taken only
+     *   at page load (an empty Spore list right after a server restart). Read again now, and pass the names the check reads. */
+    await lireApi();
+    if (!tous('#checks5', await verifierOldFactory(req, f, old, K, { apiFactory: api.factory, sample: api.sample }))) throw new Error('that address is not the live v1.5 factory (or the v1.6 factory is already linked): refused, nothing was sent');
     const me = await signeurLien(f, '#checks5');
     const tx = await appeler(me, f, selecteur('linkOldFactory(address)') + pad(old), '#checks5', 'linkOldFactory(' + old + ')');
     done.t5 = tx;

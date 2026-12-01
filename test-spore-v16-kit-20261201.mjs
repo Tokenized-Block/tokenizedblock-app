@@ -126,7 +126,10 @@ const hex = (b) => '0x' + Buffer.from(b).toString('hex');
   const js = readFileSync(new URL('./deployer-spore.js', import.meta.url), 'utf8'), html = readFileSync(new URL('./deployer-spore.html', import.meta.url), 'utf8');
   const i4 = js.indexOf("$('#go4')"), i5 = js.indexOf("$('#go5')"), s5 = js.slice(i5);
   t('page: step 5 comes after step 4', i4 > 0 && i5 > i4);
-  t('page step 5: the v1.5 check (refuses on any failed line) comes BEFORE the signer check (LINKER or DEV), which comes before the send', /if \(!tous\('#checks5', await verifierOldFactory\(req, f, old, K, api\)\)\) throw/.test(s5)
+  t('page step 5: the v1.5 check (refuses on any failed line) comes BEFORE the signer check (LINKER or DEV), which comes before the send', /if \(!tous\('#checks5', await verifierOldFactory\(req, f, old, K, \{ apiFactory: api\.factory, sample: api\.sample \}\)\)\) throw/.test(s5)
+    /* 01/12: this test used to pin `K, api` ({factory}), the check reads {apiFactory}: Phil's real step 5 was refused "not read" */
+    && /\{ apiFactory = null, sample = null \}/.test(readFileSync(new URL('./spore-v16-checks.js', import.meta.url), 'utf8'))
+    && s5.indexOf('await lireApi()') > 0 && s5.indexOf('await lireApi()') < s5.indexOf('verifierOldFactory')
     && s5.indexOf('verifierOldFactory') < s5.indexOf("signeurLien(f, '#checks5')") && s5.indexOf("signeurLien(f, '#checks5')") < s5.indexOf('appeler('));
   t('page step 5: it sends linkOldFactory(the checked address) and reads oldFactory() back after', /selecteur\('linkOldFactory\(address\)'\) \+ pad\(old\)/.test(s5) && s5.indexOf("'oldFactory()'") > s5.indexOf('appeler('));
   t('page step 5: the address is the one /api/spores serves (api.factory) and the Spore checked is one it lists (api.sample)', /api\.factory = low\(s\.factory\)/.test(js) && /api\.sample = low\(one\.address\)/.test(js));
