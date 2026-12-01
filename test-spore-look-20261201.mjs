@@ -229,7 +229,7 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
     && /b\.onclick = \(\) => act\(b, sp, 'start', async \(tell\) => \{\s*const res = await reviveFlow/.test(cardSrc));
   t('page: the field starts at REVIVE_DEFAULT, its minimum is reviveMin(its vaults) of spore-setup.js, and the line above it is REVIVE_LINE', /SETUP\.reviveMin\(\(sp\.vaults \|\| \[\]\)\.length\)/.test(cardSrc) && /amt\.min = String\(least\)/.test(cardSrc)
     && /amt\.value = reviveAmt\.get\(me\) \|\| String\(Number\(REVIVE_DEFAULT\) \/ 1e6\)/.test(cardSrc) && /el\('p', REVIVE_LINE, 'note'\)/.test(cardSrc) && /import \* as SETUP from '\.\/spore-setup\.js'/.test(page));
-  t('page: Start is not offered on a stopped card (it is the else of Revive, and needs !off)', /\} else if \(owner && V14 && window\.ethereum && !off\) \{[\s\S]{0,1800}?const plan = planStart\(sp, \{ soloAvailable: !!V15, purse, payeesMissing, purseBudget \}\);/.test(cardSrc) && cardSrc.split('planStart(').length === 2);
+  t('page: Start is not offered on a stopped card (it is the else of Revive, and needs !off)', /\} else if \(owner && V14 && window\.ethereum && !off\) \{[\s\S]{0,2400}?const plan0 = planStart\(sp, \{ soloAvailable: !!V15, purse, payeesMissing, purseBudget \}\);/.test(cardSrc) && cardSrc.split('planStart(').length === 2);
   t('page: the Next line of a stopped Spore presses the Revive button', /progressBar\(sp, \{[^}]*revive: canRevive[^}]*\}\)/.test(cardSrc) && /a === 'add' \|\| a === 'revive' \? c\.querySelector\('button\[data-act="' \+ a \+ '"\]:not\(\.stepNext\)'\)/.test(cardSrc) && /b\.dataset\.act = 'revive'/.test(cardSrc));
 }
 
@@ -432,6 +432,20 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
     && /import \{[^}]*\bplanUpgrade\b[^}]*\boldIndexOf\b[^}]*\} from '\.\/spore-setup\.js';/.test(page) && /upgradeDefault\(sp\)/.test(cardSrc) && /UPGRADE_MIN/.test(cardSrc)
     && /el\('p', UPGRADE_LINE, 'note'\)/.test(cardSrc) && /el\('button', 'Upgrade'/.test(cardSrc));
   t('page: no v1.6 factory is hardcoded (it comes only from window.SPORE_V16 or data.v16Factory)', !/v16Factory\s*[:=]/.test(page.replace(/v16Factory: V16/g, '')));
+}
+
+/* 01/12 live: Spore 0x6df7 spun on "it fills its bet pot" all evening: its daily pull limit was used (0.0208 left) */
+{
+  const L = await import('./spore-look.js');
+  const sp = { address: '0x' + '1'.repeat(40), revealed: true, picks: [1, 2, 3], grown: 3, betAdmitted: true, betPerBet: '100000', cash: '0', principal: '2000000',
+    vaults: [{ usdc: '896700', value: '896700', status: 1 }], pullLeft: '20800' };
+  const p = L.progress(sp, { bets: true }), q = L.progress({ ...sp, pullLeft: '1000000' }, { bets: true }), r = L.progress({ ...sp, pullLeft: null }, { bets: true });
+  t('progress: pull limit used -> the card says so and when (after 00:00 UTC), not "it fills its bet pot"', /daily limit/.test(p.next) && /00:00 UTC/.test(p.next) && p.act === 'wait', p.next);
+  t('progress: room left, or pullLeft unread -> the usual "it fills its bet pot"', /fills its bet pot from its own vaults/.test(q.next) && /fills its bet pot from its own vaults/.test(r.next));
+}
+{
+  const page = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8');
+  t('page: no tools-only button for a Spore already playing (Phil: the Spore does it itself, no button)', !/Give it its new tools/.test(page) && page.includes("plan0.calls.every((c) => low(c.to) === low(purse || ''))"));
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

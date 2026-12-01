@@ -275,19 +275,18 @@ async function card(sp, kids, by) {
         try { if (BigInt(String(await pubCall(purse, SETUP.SEL_PAYEE + tl.payTo.slice(2).padStart(64, '0'))) || '0x0') !== 1n) payeesMissing.push(tl.payTo); } catch (_) { /* unread: not offered */ }
       }
     }
-    const plan = planStart(sp, { soloAvailable: !!V15, purse, payeesMissing, purseBudget });
+    /* 01/12 (Phil: "I must not sign with a button: the Spore does it itself"): the deployed purse lists a payee only on its owner's
+     *   signature, so a Spore ALREADY playing is never offered a tools-only button: it keeps its news, and gets the other tools with the
+     *   next contract version (a tools list its one Start consent covers). A Spore not started yet gets every tool in its Start. */
+    const plan0 = planStart(sp, { soloAvailable: !!V15, purse, payeesMissing, purseBudget });
+    const plan = plan0.ok && plan0.calls.every((c) => low(c.to) === low(purse || '')) ? { ok: false, why: 'already playing' } : plan0;
     if (plan.ok) {
-      /* a Spore already playing whose only missing step is its new tools: the same slot, said for what it is */
-      const toolsOnly = plan.calls.every((c) => low(c.to) === low(purse || ''));
-      const names = SPORE_TOOLS.filter((tl) => payeesMissing.includes(tl.payTo)).map((tl) => tl.name.toLowerCase() + ' (' + Number(tl.price) / 1e6 + ' USDC)');
-      const b = el('button', toolsOnly ? 'Give it its new tools' : 'Start', 'prim'); b.type = 'button';
-      slot.append(el('p', toolsOnly ? 'New paid tools for your Spore: ' + names.join(', ') + '. Its purse pays them only right before a decision on a stock, within its daily budget, and they can only make it wait. Network gas only to sign.'
-        : 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
+      const b = el('button', 'Start', 'prim'); b.type = 'button';
+      slot.append(el('p', 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
       /* 2026-12-01: the answer in a human sentence, from the caps this button sets (START_BETS / START_SOLO of spore-setup.js) */
       b.onclick = () => act(b, sp, 'start', async (tell) => {
         if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
         const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, purse, payeesMissing, purseBudget, say: tell });
-        if (toolsOnly) return 'Done: your Spore can use ' + names.join(', ') + ' before its decisions.';
         const parts = [];
         if (r.steps.some((s) => s.startsWith('bets on'))) parts.push('bets up to ' + usd(START_BETS.perBet) + ' USDC');
         if (r.steps.some((s) => s.startsWith('solo bets on'))) parts.push('solo up to ' + usd(START_SOLO.perBet) + ' USDC');

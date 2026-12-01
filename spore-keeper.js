@@ -23,7 +23,7 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal,
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { SPORE_TOOLS, toolsGate } from './spore-tools.js';
@@ -863,6 +863,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu,
       /* v1.4: bets (as the game stores them) and the honest test: what the same starting basket, only held, would be worth now */
       betAdmitted: !!e.betAdmitted, betPerBet: String(e.betPerBet || 0n), held: (() => { const h = holdValue(e); return h === null ? null : String(h); })(),
+      /* 01/12 (Phil: a card spun on "fills its bet pot" all evening): what it may still move out of its vaults today (null: unread) */
+      pullLeft: (() => { const r = pullRoomLeft(e, Math.floor(maintenant() / 1000)); return r === null ? null : String(r); })(),
       /* v1.5: solo (null on a v1.4 body or before the first setSolo); inBet = what an open solo bet holds now (USDC + stock at the vault's value) */
       solo: e.solo ? { desk: e.solo.desk, perBet: String(e.solo.perBet), perDay: String(e.solo.perDay), busy: !!e.solo.busy,
         today: String(BigInt(e.solo.day || 0n) === BigInt(Math.floor(maintenant() / 86400000)) ? e.solo.today : 0n),
