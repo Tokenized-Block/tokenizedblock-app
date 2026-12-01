@@ -365,7 +365,9 @@ const DUST = 10000n; /* 0.01 USDC: under it, a vault holds no stock worth showin
 /** pure: its stocks, vault by vault (vault j holds pick j). Each tile: { j, pick, state, stock, cash, value, priced } in raw USDC;
  *  `value - usdc` of a vault is what it holds in its stock. state: 'growing' (no vault yet) | 'stopped' | 'paused' | 'bought' |
  *  'waiting' (cash only, nothing bought yet). Totals: stock, cash (in the vaults), pot (the body's own USDC), total. */
-export function stockTiles(sp, { stopped = false } = {}) {
+/*  v1.8 (a child grows up): growing = a baby / young child: an EMPTY vault is one it set aside while it gathers its money ('saving'),
+ *   and its body cash is saved for its next stock (it does not bet) */
+export function stockTiles(sp, { stopped = false, growing = false } = {}) {
   const picks = Array.isArray(sp && sp.picks) ? sp.picks : [], vs = (sp && sp.vaults) || [];
   let stock = 0n, cash = 0n;
   const tiles = picks.map((pick, j) => {
@@ -374,12 +376,12 @@ export function stockTiles(sp, { stopped = false } = {}) {
     const c = big(v.usdc), val = v.priced ? big(v.value) : c, s = val > c ? val - c : 0n;
     stock += s; cash += c;
     const st = Number(v.status);
-    return { j, pick, state: stopped || st === 3 ? 'stopped' : s > DUST ? 'bought' : st === 2 ? 'paused' : 'waiting', stock: s, cash: c, value: s + c, priced: !!v.priced };
+    return { j, pick, state: stopped || st === 3 ? 'stopped' : s > DUST ? 'bought' : st === 2 ? 'paused' : growing && c === 0n ? 'saving' : 'waiting', stock: s, cash: c, value: s + c, priced: !!v.priced };
   });
   const pot = big(sp && sp.cash);
   return { tiles, stock, cash, pot, total: stock + cash + pot };
 }
-export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 'Stopped', paused: 'Paused', bought: 'Bought', waiting: 'Waiting to buy' });
+export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 'Stopped', paused: 'Paused', bought: 'Bought', waiting: 'Waiting to buy', saving: 'Set aside for now' });
 /** its stocks as small tiles: name, $ in the stock vs $ cash in that vault, bought / waiting to buy / stopped, then the total.
  *  names[j] = the name of pick j (read by the page). null before its DNA is read. */
 export function tilesBox(sp, names = [], opts = {}) {
@@ -402,7 +404,7 @@ export function tilesBox(sp, names = [], opts = {}) {
     grid.append(tile);
   }
   const tot = el('p', null, 'tot');
-  tot.append(el('b', 'Total $' + usdc(t.total)), ' · $' + usdc(t.stock) + ' in stocks · $' + usdc(t.cash) + ' cash in its vaults' + (t.pot > 0n ? ' · $' + usdc(t.pot) + ' bet pot' : ''));
+  tot.append(el('b', 'Total $' + usdc(t.total)), ' · $' + usdc(t.stock) + ' in stocks · $' + usdc(t.cash) + ' cash in its vaults' + (t.pot > 0n ? ' · $' + usdc(t.pot) + (opts.growing ? ' saved for its next stock' : ' bet pot') : ''));
   box.append(grid, tot);
   return box;
 }

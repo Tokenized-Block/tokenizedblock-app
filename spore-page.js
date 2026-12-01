@@ -15,6 +15,8 @@ import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hat
 import { v16FactoryOf, upgradeOffer, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
 /* 2026-12-01 (Phil: "see the family tree, whether they interact, and the transactions between them live"): the "Your family" panel */
 import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './spore-family.js';
+/* v1.8 (Phil: "a child grows up"): its stage and its bar toward adult; the cards of a wallet include its Spores' children */
+import { growth, familyCards } from './spore-family.js';
 import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } from './spore-setup.js';
@@ -159,8 +161,11 @@ async function nameOf(i) {
 export { cubeSvg };
 /** every Spore read, by lower-case address: where a child's parents are found (its owners) */
 const byAddress = () => new Map(((data && data.spores) || []).map((s) => [low(s.address), s]));
+/* v1.8 (Phil: "a child grows up"): a baby child is drawn smaller, a young one a little smaller; adult (and every hatched Spore): full size */
+const stageOf = (sp) => growth(sp, (data && data.spores) || []);
 function face(sp, by = null) {
-  const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + (sp && stopped(sp) ? ' stopped' : sp && sp.asleep ? ' asleep' : ''));
+  const g = sp && sp.revealed ? stageOf(sp) : null, small = g && g.child && (g.stage === 'baby' || g.stage === 'young') ? ' ' + g.stage : '';
+  const f = el('div', null, 'spore ' + (!sp || !sp.revealed ? 'egg' : (TEMPERAMENTS[sp.temperament] || 'balanced')) + small + (sp && stopped(sp) ? ' stopped' : sp && sp.asleep ? ' asleep' : ''));
   f.setAttribute('aria-hidden', 'true');
   return paintCube(f, sp && sp.revealed ? lookOf(sp, by) : null);
 }
@@ -200,7 +205,29 @@ async function card(sp, kids, by) {
     c.append(el('p', 'It lives on as Spore ' + short(sp.movedTo) + ', same DNA, on the new factory. Nothing left here.', 'note'));
     return c;
   }
-  p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(value(sp)) + ' now', 'pill')); t.append(p); top.append(t); c.append(top);
+  p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(value(sp)) + ' now', 'pill'));
+  /* v1.8: a child says its stage (baby / young / adult) and, until adult, how far it is from 15 USDC */
+  const gr = sp.revealed ? stageOf(sp) : null;
+  if (gr && gr.child) p.append(el('span', gr.stage, 'pill stage ' + gr.stage));
+  t.append(p); top.append(t); c.append(top);
+  /* v1.8: a child's owners are its two parent Spores: the wallet cannot sign for it (no Start, Revive, Upgrade or brake on its card); it
+   *   is shown because it is the family's */
+  const ownsIt = (sp.owners || []).map(low).includes(owner);
+  if (gr && gr.line) {
+    const box = el('div', null, 'grow'); const bar = el('div', null, 'growBar'); const fill = el('i'); fill.style.width = gr.pct + '%'; bar.append(fill);
+    bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-valuenow', String(gr.pct)); bar.setAttribute('aria-label', gr.line);
+    box.append(el('p', gr.line, 'growLine'), bar,
+      el('p', gr.stage === 'baby' ? 'A baby: it gathers its money into the stocks it can trade, and its parents feed it a little every day.' : 'Young: it trades a few stocks, spreads to its whole basket as it grows, and its parents feed it a little every day.', 'note'));
+    c.append(box);
+  }
+  if (!ownsIt) {
+    c.append(el('p', 'Its owners are its two parent Spores: it lives on its own and with what they give it. Nothing here for you to sign.', 'note'));
+    if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off, growing: !!(gr && gr.line) }); if (tiles) c.append(tiles); }
+    const strip0 = helix(sp, { by, name: (q) => short(q.address) }); if (strip0) c.append(strip0);
+    const a0 = el('a', 'Basescan ↗'); a0.href = 'https://basescan.org/address/' + sp.address; a0.target = '_blank'; a0.rel = 'noopener';
+    const pa0 = el('p', null, 'note'); pa0.append(a0); c.append(pa0);
+    return c;
+  }
   /* where it stands: Hatched -> DNA read -> Stock vaults k of n -> Bets on -> Bet pot filled -> Playing (the bet steps on a v1.4 factory only) */
   /* 2026-12-01: a stopped Spore of this wallet can be revived: its "Next" line says so and presses Revive */
   const canRevive = !!window.ethereum && reviveOffer(sp, { owner, stopped: off }).show;
@@ -500,7 +527,7 @@ $('#hatchJump').onclick = () => hatchOpen(true); /* the link beside "Your Spores
 
 /* 01/12 (Phil: the moved card still asked to revive, and the "Upgraded" card is clutter): a Spore moved to the new factory is not listed
  *   among yours (its new body is); one the page just upgraded is hidden at once, before the server sees the move */
-const movedHere = new Set();
+const movedHere = new Set(), movedChain = new Map();   /* movedChain: old body -> migrated(old) read on the new factory */
 const mineOf = () => (owner && data ? (data.spores || []).filter((s) => (s.owners || []).map(low).includes(owner) && !s.movedTo && !movedHere.has(low(s.address))) : []);
 const cardOf = (a) => [...document.querySelectorAll('#mine .card')].find((c) => c.dataset.card === a) || null;
 /* 2026-12-01: the cards are built first, then swapped in at once (a refresh never shows a half-built list, and two refreshes never
@@ -508,7 +535,17 @@ const cardOf = (a) => [...document.querySelectorAll('#mine .card')].find((c) => 
 async function paintMine() {
   const box = $('#mine');
   if (!owner || !data) { box.replaceChildren(); $('#mineCard').hidden = true; hatchSecond(false); return; }
-  const all = data.spores || [], by = byAddress(), mine = mineOf(), cards = [];
+  /* v1.8: the wallet's own Spores, then their children (a child's owners are its parent Spores: it is the family's) */
+  const all = data.spores || [], by = byAddress(), cards = [];
+  /* 01/12 (Phil: "why did it crash"): after a server restart the keeper re-reads the chain; until then the old bodies came back as
+   *   "Stopped" with Revive/Upgrade. The page asks the new factory itself: migrated(old) = true -> not shown (cached) */
+  const v16 = data.v16Factory, v15 = low(data.v15Factory || '');
+  for (const s of all) {
+    const a = low(s.address);
+    if (!v16 || low(s.factory || '') !== v15 || movedChain.has(a)) continue;
+    try { movedChain.set(a, BigInt(String(await pubCall(v16, SETUP.SEL_MIGRATED + a.slice(2).padStart(64, '0'))) || '0x0') === 1n); } catch (_) { /* unread: shown */ }
+  }
+  const mine = familyCards(all, owner).filter((s) => !movedHere.has(low(s.address)) && movedChain.get(low(s.address)) !== true);
   for (const sp of mine) {
     const kids = all.filter((k) => (k.owners || []).map(low).includes(low(sp.address)));
     cards.push(await card(sp, kids, by));
@@ -580,12 +617,13 @@ function paintKin() {
   if (!show) { kinKey = ''; $('#kin').replaceChildren(); return; }
   const by = byAddress(), evs = familyFeed(data.feed, g), now = nowMs(), mk = marks(evs, g, now);
   const width = Math.floor($('#kin').clientWidth), lay = kinLayout(g, width);
-  const key = JSON.stringify([width, noMotion(), g.nodes.map((n) => [n.address, n.role, n.gen, n.sp.dna, n.sp.asleep, String(value(n.sp)), n.sp.revealed]), g.edges,
+  const key = JSON.stringify([width, noMotion(), g.nodes.map((n) => [n.address, n.role, n.gen, n.sp.dna, n.sp.asleep, String(value(n.sp)), n.sp.revealed, n.sp.stage || null]), g.edges,
     mk.gifts, [...mk.revived], [...mk.born], [...mk.acted]]);
   if (key !== kinKey && width > 0) {
     kinKey = key;
     $('#kin').replaceChildren(kinPanel(g, lay, mk, { face: (sp) => face(sp, by), name: short, reduced: noMotion(),
-      label: (n) => (!n.sp.revealed ? 'egg' : stopped(n.sp) ? 'stopped' : '$' + usd(value(n.sp))),
+      label: (n) => { const g = n.sp.revealed ? stageOf(n.sp) : null; return !n.sp.revealed ? 'egg' : stopped(n.sp) ? 'stopped' : '$' + usd(value(n.sp)) + (g && g.child ? ' · ' + g.stage : ''); },
+      grow: (n) => (n.sp.revealed && !stopped(n.sp) ? stageOf(n.sp) : null),
       pick: (n) => { const c = cardOf(n.address); if (c) c.scrollIntoView({ behavior: noMotion() ? 'auto' : 'smooth', block: 'center' }); } }));
     for (const li of document.querySelectorAll('#kinKey li')) li.hidden = !g.edges.some((e) => e.kind === li.dataset.kind);
   }
@@ -616,7 +654,7 @@ async function loadOnce(force) {
   }
   data = r; FACTORY = low(r.factory); paintPairCount();
   if (r.now && Number.isFinite(Date.parse(r.now))) clockOff = Date.parse(r.now) - Date.now();
-  const all = (r.spores || []).filter((s) => !s.movedTo) /* an upgraded Spore is counted once, by its new body */, off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
+  const all = (r.spores || []).filter((s) => !s.movedTo && movedChain.get(low(s.address)) !== true) /* an upgraded Spore is counted once, by its new body */, off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
   $('#colony').textContent = all.length ? n + ' Spore' + (n === 1 ? '' : 's') + ' alive' + (asleep ? ', ' + asleep + ' asleep' : '') + (off ? ', ' + off + ' stopped' : '') + ' · keeper ' + (r.keeper ? 'on' : 'off')
     /* 01/12: right after a restart the keeper has not read the chain yet (list empty, waiting null): never "be the first" then */
     : r.waiting === 'no Spore hatched yet' ? 'No Spore yet: be the first.' : 'Reading the colony…';

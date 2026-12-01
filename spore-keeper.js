@@ -24,7 +24,7 @@ import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal,
-  cashWant, planCash, giftRoom, planGiftKeep } from './spore.js';
+  cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { randomBytes as aleaNode } from 'node:crypto';
 
@@ -166,6 +166,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   /* v1.7 review F1b: body -> the UTC day it last freed cash (a free-cash pull, or a sale asked): no feed / buy back that day (memory; the
    *   board's live entry says the same after a restart while a sale is pending) */
   const liberes = new Map();
+  /* v1.8 (a child grows up): the UTC day's nurture gifts (giver -> raw, child -> raw), counted when sent (memory: a restart forgets them;
+   *   each parent's purse still caps its family gifts a day on chain); and the birth time of each child (its Bred block's timestamp) */
+  let nourris = null; const naissances = new Map();
+  async function neLe(b) {
+    if (naissances.has(b)) return naissances.get(b);
+    const n = nes.get(low(b)); if (!Number.isInteger(n)) return null;
+    try { const bl = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), false]); const t = bl && bl.timestamp ? Number(BigInt(bl.timestamp)) : null; if (t !== null) naissances.set(b, t); return t; } catch (_) { return null; }
+  }
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
   const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
@@ -199,7 +207,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       /* 2026-12-01 (Phil: "see the transactions between them live"): every included tx is kept, the last HISTORIQUE_MAX, in memory only
        *   (a restart empties it; the page says "since the last restart"). to = the other Spore of a family gift or of a breed (the payee
        *   of an approvePayment); amount = raw USDC when the planned call carries one. */
-      st.historique.push({ at: st.dernier.a, hash: v.hash, kind: v.kind === 'fundPurse' && /^make purse /.test(String(v.quoi)) ? 'makePurse' : v.kind === 'pull' && /^free cash /.test(String(v.quoi)) ? 'cashPull'
+      st.historique.push({ at: st.dernier.a, hash: v.hash, kind: v.kind === 'familyGive' && /^nurture /.test(String(v.quoi)) ? 'nurture' : v.kind === 'feed' && /^grow up /.test(String(v.quoi)) ? 'growFeed' : v.kind === 'pull' && /^grow up /.test(String(v.quoi)) ? 'growPull' : v.kind === 'fundPurse' && /^make purse /.test(String(v.quoi)) ? 'makePurse' : v.kind === 'pull' && /^free cash /.test(String(v.quoi)) ? 'cashPull'
         : v.kind === 'feed' && /^buy back /.test(String(v.quoi)) ? 'buyBack' : v.kind, body: v.corps || null, to: v.to || null, amount: v.amount ?? null, i: v.i ?? null, why: v.why || null });
       if (st.historique.length > HISTORIQUE_MAX) st.historique.splice(0, st.historique.length - HISTORIQUE_MAX);
       journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
@@ -254,7 +262,10 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     for (let n = 0; n < max && st.curseur <= head; n++) {
       const to = Math.min(head, st.curseur + pasLogs - 1);
       const logs = await rpc('eth_getLogs', [{ address: FAC, topics: [[SP_TOPIC.Hatched, SP_TOPIC.Bred, SP_TOPIC.Migrated]], fromBlock: '0x' + st.curseur.toString(16), toBlock: '0x' + to.toString(16) }]);
-      for (const l of Array.isArray(logs) ? logs : []) {
+      /* 01/12 (Phil: "why did it crash", hotfix cf9b3533 merged): an unread window (not an array) was skipped as if empty, the cursor moved
+       *   on and the births/moves in it were lost. Unread = stop here, retry next round. */
+      if (!Array.isArray(logs)) throw new Error('logs ' + st.curseur + '..' + to + ' not read');
+      for (const l of logs) {
         const t0 = low(l.topics && l.topics[0]);
         /* Hatched(owner indexed, spore, paid): the spore is data word 0. Bred(a indexed, b indexed, child, fromA, fromB): child is data word 0.
          *   v1.6 Migrated(old indexed, spore indexed, amount): the spore is topic 2 (01/12: Phil's moved Spore was never seen) */
@@ -480,7 +491,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const etats = [];
       for (const b of lot) {
         if (st.quarantaine.get(b) === st.jour.jour) continue;
-        try { const e = await lireCorps(b); const prev = lus.get(b); e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); if (e.keeper === moi) etats.push(e); } catch (e) { st.compteurs.lecturesRatees += 1; }
+        try { const e = await lireCorps(b); const prev = lus.get(b);
+          /* v1.8: a child (its owners are Spores) has a stage: baby / young until adult (spore.js lifeStage); a hatched one is adult */
+          e.isChild = e.owners.some((o) => spores.has(low(o))); e.bornAt = e.isChild ? await neLe(b) : null; e.stage = lifeStage(e, ts).stage; e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); if (e.keeper === moi) etats.push(e); } catch (e) { st.compteurs.lecturesRatees += 1; }
       }
       /* the family as last read (this keeper's Spores); a braked member's cash, principal and braked() are read again now (a stale 0 would
        *   over-give). v1.7: read BEFORE the body actions, so the cash a Spore holds for a family need is known to its own brain (cashHold). */
@@ -502,7 +515,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         }
         for (const e of etats) {
           if (!e.purse) continue;
-          const want = cashWant(e, fam, { budgetLeft: familyBudgetLeft(e.purse, ts), purse: e.purse, nowS: ts });
+          const want = cashWant(e, fam, { budgetLeft: familyBudgetLeft(e.purse, ts), purse: e.purse, nowS: ts, nurtured: nourris });
           if (!want) continue;
           if (want.to !== low(e.address)) { let ok2 = false; try { ok2 = spores.has(want.to) && await donPossible(e, want.to); } catch (_) { ok2 = false; } if (!ok2) continue; }
           else if (!want.partner || !spores.has(want.partner)) continue;
@@ -520,7 +533,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
          *   its Spore is done says so in the feed (cashPull) and clears the board */
         let vendu = null; try { vendu = d.kind === 'pull' && liquidite ? liquidite.deCorps(e.address) : null; } catch (_) { vendu = null; }
         const libre = !!vendu && (vendu.etat === 'sold' || vendu.etat === 'sent') && vendu.i === d.i;
-        const r = await envoyerUn({ to: e.address, data, quoi: (d.buyBack ? 'buy back' : libre ? 'free cash' : d.kind) + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: d.kind, body: e.address, i: d.i, amount: d.amount } });
+        const r = await envoyerUn({ to: e.address, data, quoi: (d.buyBack ? 'buy back' : d.concentrate ? 'grow up' : libre ? 'free cash' : d.kind) + ' ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: d.kind, body: e.address, i: d.i, amount: d.amount } });
         if (r && r.fait && libre) { liberes.set(low(e.address), jour); try { liquidite.effacer(e.address); } catch (_) { /* memory only */ } }
         if (r) return r;
       }
@@ -533,6 +546,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         for (const e of etats) {
           if (!e.purse || e.purse.address || e.braked || e.asleep || BigInt(e.dna || 0n) === 0n || Number(e.grownCount) < Number(e.pickCount)) continue;
           if (BigInt(e.cash || 0n) < 100000n) continue;
+          if (e.stage && e.stage !== 'adult') continue;   /* v1.8: a growing child keeps its cash for its own vaults (it gives and buys nothing yet) */
           const r = await envoyerUn({ to: e.address, data: spData.fundPurse(100000n), quoi: 'make purse ' + e.address + ' (0.10 of its cash)', base, corps: e.address,
             prevu: { kind: 'fundPurse', body: e.address, amount: 100000n } });
           if (r) return r;
@@ -546,7 +560,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         }
         /* (b) a living sibling refills a braked one toward 1 USDC; (c) a healthy member helps the weakest awake-but-weak one */
         /* 01/12 (Phil): 'breed' = the richer sibling tops up the poorer to the 1 USDC each parent gives (decideBreedHelp), within its family budget */
-        for (const regle of ['revive', 'family', 'breed']) {
+        /* v1.8: 'nurture' = a healthy parent feeds its growing child (2 % of its value a day at most, the same person only) */
+        for (const regle of ['revive', 'family', 'nurture', 'breed']) {
           for (const e of etats) {
             if (!e.purse) continue;
             const budgetLeft = familyBudgetLeft(e.purse, ts);
@@ -557,6 +572,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const room = wq && wq.planned && wq.reason === regle ? giftRoom(e, e.purse, ts, { keep: planGiftKeep(e, ts) }) : null;
             const d = regle === 'revive' ? decideRevive(e, fam, { budgetLeft, purse: e.purse, nowS: ts, room })
               : regle === 'family' ? decideFamily(e, fam, { budgetLeft, purse: e.purse, nowS: ts, room })
+              : regle === 'nurture' ? decideNurture(e, fam, { budgetLeft, purse: e.purse, nowS: ts, room, nurtured: nourris })
               : bh && BigInt(bh.amount) <= budgetLeft ? bh : { kind: 'none' };
             if (d.kind !== 'give' || !spores.has(low(d.to)) || low(d.to) === low(e.address)) continue;
             let okDon = false; try { okDon = await donPossible(e, low(d.to)); } catch (_) { okDon = false; }
@@ -564,8 +580,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const s = purseStep(e.purse, low(d.to), d.amount);
             let r = null;
             if (s.kind === 'familyGive') {
-              r = await envoyerUn({ to: e.purse.address, data: spData.familyGive(s.to, s.amount), quoi: 'family gift ' + e.address + ' -> ' + s.to + ' ' + s.amount + ' (' + d.why + ')', base, corps: e.address,
+              r = await envoyerUn({ to: e.purse.address, data: spData.familyGive(s.to, s.amount), quoi: (regle === 'nurture' ? 'nurture ' : 'family gift ') + e.address + ' -> ' + s.to + ' ' + s.amount + ' (' + d.why + ')', base, corps: e.address,
                 prevu: { kind: 'familyGive', body: e.address, to: s.to, amount: s.amount } });
+              if (r && r.fait && regle === 'nurture') nourris = countNurture(nourris, { nowS: ts, from: e.address, to: s.to, amount: s.amount });
             } else if (s.kind === 'fundPurse') {
               r = await envoyerUn({ to: e.address, data: spData.fundPurse(s.amount), quoi: 'fund purse ' + e.address + ' ' + s.amount + ' (for: ' + d.why + ')', base, corps: e.address,
                 prevu: { kind: 'fundPurse', body: e.address, amount: s.amount } });
@@ -592,7 +609,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             if (r) return r;
             continue;
           }
-          if (pl.kind === 'sell' && liquidite) {
+          /* v1.8: a parent never sells stock to nurture a child (noSale): it waits for idle USDC */
+          if (pl.kind === 'sell' && liquidite && !want.noSale) {
             const ben = want.to === low(e.address) ? e : fam.find((x) => low(x.address) === want.to) || null;
             try {
               const x = liquidite.poser({ body: e.address, vault: pl.vault, i: pl.i, usdc: pl.usdc, need: BigInt(want.needCash) - BigInt(e.cash || 0n), cap: pl.cap, to: want.to, reason: want.reason },
@@ -791,7 +809,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         inBet: String(e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n)),
         stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null,
       /* v1.6: its purse (null on a v1.5 factory or unread); address null = not made yet (the contract defaults are shown) */
-      purse: e.purse ? { address: e.purse.address, balance: String(e.purse.balance), familyBudget: String(e.purse.familyBudget), budgetLeft: String(familyBudgetLeft(e.purse, e.lu)) } : null })),
+      purse: e.purse ? { address: e.purse.address, balance: String(e.purse.balance), familyBudget: String(e.purse.familyBudget), budgetLeft: String(familyBudgetLeft(e.purse, e.lu)) } : null,
+      /* v1.8: its life stage (egg / baby / young / adult; a hatched Spore is adult), and how far a child is from adult (15 USDC) */
+      stage: e.stage || null, isChild: !!e.isChild, bornAt: e.bornAt ?? null, adultAt: String(ADULT_VALUE) })),
     tour,
     demarrer: () => { if (minuteur) return true; minuteur = setInterval(() => { tour().catch(() => {}); }, bornes.intervalleMs); if (minuteur.unref) minuteur.unref();
       /* 2026-11-30 (game736 deploy): the first round waited the whole 120 s, the page showed no Spore for ~2 min after each deploy; now a few s */

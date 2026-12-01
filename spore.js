@@ -166,6 +166,9 @@ export function decideBody(body, nowBlock, nowS = null) {
     if (body.asleep && value * 10000n >= principal * BigInt(gn.wakeAtBps) && Number(body.asleepRounds || 0) >= gn.patienceRounds) return { kind: 'wake', why: 'back above ' + gn.wakeAtBps / 100 + ' % after ' + gn.patienceRounds + ' rounds of rest: waking up' };
   }
   if (body.asleep) return { kind: 'none', why: 'asleep' };
+  /* v1.8 (2026-12-01, Phil: "a child grows up"): a baby / young child never bets, never rebalances by weight: it CONCENTRATES its dust
+   *   vaults into the few it can fill to a tradable size (decideConcentrate), and re-spreads as it grows. An adult goes on as before. */
+  if (!isAdult(body, nowS)) return decideConcentrate(body, nowS);
   /* every vault traded since it grew and is back to USDC (its hold rule sold): the Spore rests one round, then wakes (wake() restarts each
    *   vault, a new Start, so the hold rule buys again): it re-enters the market by itself */
   const vsAll = body.vaults || [];
@@ -255,6 +258,7 @@ export function decideBody(body, nowBlock, nowS = null) {
 export const FAMILY_GIFT_MAX_BPS = 1000n;
 export function decideFamily(me, family, { budgetLeft = 0n, nowS = null, purse = null, room = null } = {}) {
   if (!me || me.asleep || me.braked === true || BigInt(budgetLeft) <= 0n) return { kind: 'none', why: me && me.asleep ? 'asleep' : 'no family budget' };
+  if (!isAdult(me, nowS, new Set([...(family || []).map((o) => low(o && o.address)), low(me.address)]))) return { kind: 'none', why: 'a child that is still growing up gives nothing away' };   /* v1.8 */
   const v = bodyValue(me), p = BigInt(me.principal || 0n);
   if (v === null || p === 0n) return { kind: 'none', why: 'not priced' };
   const gMe = genome(me.dna, Number(v) / Number(p));
@@ -355,6 +359,7 @@ export function decideRevive(me, family, { budgetLeft = 0n, purse = null, nowS =
   if (!me || !ADR.test(low(me.address))) return { kind: 'none', why: 'not read' };
   if (me.braked === true || me.asleep || BigInt(me.principal || 0n) === 0n || isZeroAdr(me.keeper)) return { kind: 'none', why: 'not a living Spore' };
   if (BigInt(budgetLeft) <= 0n) return { kind: 'none', why: 'no family budget left today' };
+  if (!isAdult(me, nowS, new Set([...(family || []).map((o) => low(o && o.address)), low(me.address)]))) return { kind: 'none', why: 'a child that is still growing up gives nothing away' };   /* v1.8 */
   const v = bodyValue(me), p = BigInt(me.principal);
   if (v === null) return { kind: 'none', why: 'not priced' };
   const gMe = genome(me.dna, Number(v) / Number(p));
@@ -485,7 +490,9 @@ export const BREED_SLACK_BPS = 3000n, BREED_FLOOR_BPS = 7000n;   /* 01/12: -25/7
  *   the test on body cash alone stopped the gift one round later); `roomless` = what it WOULD give with enough cash (the cash plan). */
 export function decideBreedHelp(me, others, { purseBalance = 0n, roomless = false } = {}) {
   const sole = (b) => (b && Array.isArray(b.owners) && b.owners.length === 1 ? low(b.owners[0]) : null);
-  const ok = (b) => b && !b.asleep && !b.braked && Number(b.breedLeft) > 0 && BigInt(b.breedMaxUsdc || 0n) >= MIN_GIFT && healthyForBreed(b);
+  /* v1.8: a child breeds (and is topped up for it) only once it is adult; its parents' own Spores count it as a child (known) */
+  const known = new Set([...(others || []).map((o) => low(o && o.address)), low(me && me.address)]);
+  const ok = (b) => b && !b.asleep && !b.braked && Number(b.breedLeft) > 0 && BigInt(b.breedMaxUsdc || 0n) >= MIN_GIFT && healthyForBreed(b) && isAdult(b, null, known);
   if (!ok(me) || !sole(me)) return null;
   const cMe = BigInt(me.cash || 0n) + BigInt(purseBalance || 0n);
   for (const o of others || []) {
@@ -520,11 +527,12 @@ export function choosePartner(me, others, { roomless = false } = {}) {
   const gift = (b) => { const h = b.cashHoldForBreed ? 0n : cashHoldOf(b); let c = BigInt(b.cash || 0n) - h; if (c < 0n) c = 0n; const m = BigInt(b.breedMaxUsdc || 0n); return c < m ? c : m; };
   const known = new Set([...(others || []).map((o) => low(o && o.address)), low(me && me.address)]);
   const soleOf = (b) => (b && Array.isArray(b.owners) && b.owners.length === 1 && !known.has(low(b.owners[0])) ? low(b.owners[0]) : null);
-  if (!me || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || BigInt(me.breedMaxUsdc || 0n) < MIN_GIFT || (!roomless && gift(me) < MIN_GIFT)) return null;
+  /* v1.8: no child before adult, on either side (a child's owners are Spores of this list: known) */
+  if (!me || !isAdult(me, null, known) || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || BigInt(me.breedMaxUsdc || 0n) < MIN_GIFT || (!roomless && gift(me) < MIN_GIFT)) return null;
   const mine = new Set((me.picks || []).map(Number));
   let best = null;
   for (const o of others || []) {
-    if (!o || low(o.address) === low(me.address) || o.asleep || Number(o.breedLeft) <= 0 || !healthy(o) || gift(o) < MIN_GIFT) continue;
+    if (!o || low(o.address) === low(me.address) || o.asleep || !isAdult(o, null, known) || Number(o.breedLeft) <= 0 || !healthy(o) || gift(o) < MIN_GIFT) continue;
     if ((me.cashFreedToday === true || o.cashFreedToday === true) && (!soleOf(me) || soleOf(me) !== soleOf(o))) continue;
     const overlap = (o.picks || []).map(Number).filter((p) => mine.has(p)).length;
     /* its own taste: mateLike 0 seeks the most different basket, 1 the most similar (a continuous gene, not a rule) */
@@ -618,7 +626,7 @@ export function planGiftKeep(me, nowS = null) { return predictReserve(me, nowS) 
  *  child, its own child. Only when the rule is blocked by its CASH alone (with enough cash already: null, the gift path does it). ->
  *  { reason, to, amount, needCash, why } | null. needCash = the body cash at which that rule goes through, plus its next bet (a gift never
  *  takes its bet pot). Own breed / breed help keep 1 USDC for its own part; the breed itself then gives min(cash, breedMaxUsdc) (unchanged). */
-export function cashWant(me, family, { budgetLeft = 0n, purse = null, nowS = null } = {}) {
+export function cashWant(me, family, { budgetLeft = 0n, purse = null, nowS = null, nurtured = null } = {}) {
   if (!me || !ADR.test(low(me.address)) || me.asleep || me.braked === true || isZeroAdr(me.keeper) || BigInt(me.dna || 0n) === 0n) return null;
   const fam = (family || []).filter((o) => o && ADR.test(low(o.address)) && low(o.address) !== low(me.address));
   const spores = new Set([...fam.map((o) => low(o.address)), low(me.address)]);
@@ -629,18 +637,23 @@ export function cashWant(me, family, { budgetLeft = 0n, purse = null, nowS = nul
   const reserves = (Number(me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) + predictReserve(me, nowS);
   const keepP = planGiftKeep(me, nowS);
   const roomOk = (amt) => !purse || purse.fundCap === null || purse.fundCap === undefined || (amt > bal ? amt - bal : 0n) + bal <= BigInt(purse.fundCap);
-  const ctx = { budgetLeft, purse, nowS };
-  for (const [reason, decide] of [['revive', decideRevive], ['family', decideFamily]]) {
+  const ctx = { budgetLeft, purse, nowS, nurtured };
+  /* v1.8: a parent nurtures its growing child (decideNurture). The child's owners are Spores: one same person is looked for THROUGH them
+   *   (personOf, as the purse's soleSamePerson does). Never with a stock sale (noSale): only idle USDC is pulled for it. */
+  const byA = new Map([...fam, me].map((o) => [low(o.address), o]));
+  const samePerson = (to) => { const a = personOf(me, byA); return !!a && a === personOf(byA.get(low(to)), byA); };
+  for (const [reason, decide] of [['revive', decideRevive], ['family', decideFamily], ['nurture', decideNurture]]) {
+    const ok = reason === 'nurture' ? samePerson : same, ns = reason === 'nurture' ? { noSale: true } : {};
     /* review F1b: its cash is enough and the gift path gives: still returned (now: true), so the keeper holds that cash (cashHold) and the
      *   body brain never feeds it back before the gift is sent */
     const d0 = decide(me, fam, ctx);
-    if (d0.kind === 'give') { if (!same(d0.to)) return null; const A0 = BigInt(d0.amount); return { reason, to: low(d0.to), amount: A0, needCash: (A0 > bal ? A0 - bal : 0n) + reserves, now: true, why: d0.why }; }
+    if (d0.kind === 'give') { if (!ok(d0.to)) return null; const A0 = BigInt(d0.amount); return { reason, to: low(d0.to), amount: A0, needCash: (A0 > bal ? A0 - bal : 0n) + reserves, now: true, ...ns, why: d0.why }; }
     /* review F2: a PLANNED gift asks only its shortfall (+ its next prediction and next bet); the gift path then uses that same reserve
      *   (giftRoom keep = planGiftKeep), never the whole breed allowance */
     const d = decide(me, fam, { ...ctx, room: BIG_ROOM });
-    if (d.kind !== 'give' || !same(d.to) || !roomOk(BigInt(d.amount))) continue;
+    if (d.kind !== 'give' || !ok(d.to) || !roomOk(BigInt(d.amount))) continue;
     const A = BigInt(d.amount);
-    return { reason, to: low(d.to), amount: A, needCash: (A > bal ? A - bal : 0n) + keepP, planned: true, why: d.why };
+    return { reason, to: low(d.to), amount: A, needCash: (A > bal ? A - bal : 0n) + keepP, planned: true, ...ns, why: d.why };
   }
   const left = BigInt(budgetLeft || 0n);
   const now = decideBreedHelp(me, fam, { purseBalance: bal });
@@ -717,6 +730,181 @@ export function verifierDemandeLiquidite(req, { body, beneficiary, spores } = {}
     if (!a || a !== b) throw new Error('liquidity: never for another person\'s Spore');
   }
   return true;
+}
+
+/* ------------------------------------------------------------------ v1.8 (2026-12-01): a child grows up */
+/* Phil: "a child grows up to become an adult". Off-chain brain only (no contract change), pure and replayable.
+ *   Life stages (lifeStage): egg (no DNA) -> baby -> young -> adult. Only a CHILD (a Spore bred by two Spores: its owners are Spores) has a
+ *   childhood; a HATCHED Spore is adult from the start, whatever it holds (its owner chose its size and signs for it; a small hatched
+ *   Spore keeps its old rules: its dust goes to its bet pot).
+ *   A baby / young child: concentrates its dust vaults into the ones it can fill to a tradable size (decideConcentrate), never breeds,
+ *   never gives, and its healthy parents of the SAME person nurture it every day (decideNurture), until it is adult. */
+export const ADULT_VALUE = 15000000n;           /* 15 USDC: a child worth this much is adult */
+export const ADULT_AGE_S = 30 * 86400;          /* or 30 days old and worth at least what was put in */
+export const BABY_AGE_S = 3 * 86400;            /* under 3 days since its birth block (or never traded): a baby */
+/* What a kept vault must hold so that its FIRST BUY can still be sold back at its own sell-loss: an R7 vault refuses any trade under
+ *   1 USDC (AgentVault DustTrade, a sale valued at its TWAP), so a 1.00 USDC buy that drops 1 % can never be sold. The buy must be
+ *   >= 1 / (1 - 9.5 % (the highest sell-loss a genome allows) - 1.5 % (pool fee and slippage)) = 1.1236 USDC, rounded up to 1.13.
+ *   The vault keeps its genome's cash reserve (cashReserveBps) and buys with the rest, so it must hold KEPT_MIN_BUY / (1 - reserve). */
+export const KEPT_MIN_BUY = 1130000n;
+export const NURTURE_BPS = 200n;                /* a parent gives its growing child at most 2 % of its own value a UTC day */
+export const NURTURE_CHILD_DAY_MAX = 500000n;   /* a child receives at most 0.50 USDC a UTC day from all its parents together */
+
+const ownersOf = (b) => (b && Array.isArray(b.owners) ? b.owners.map(low).filter((o) => ADR.test(o) && !/^0x0{40}$/.test(o)) : []);
+/** is it a child (bred by two Spores)? The keeper says so (isChild); else its owners are Spores of `known` (a Set of addresses) */
+export function isChildBody(b, known = null) {
+  if (!b) return false;
+  if (b.isChild === true || b.isChild === false) return b.isChild;
+  return !!known && ownersOf(b).some((o) => known.has(o));
+}
+/** the stage of a Spore: { stage: 'egg' | 'baby' | 'young' | 'adult', child, value, adultAt, frac (0..1 toward ADULT_VALUE), why }.
+ *  body: dna, owners, isChild, bornAt (seconds, the block time of its birth; null = unknown), principal, cash, vaults (tradeCount).
+ *  nowS null: the age rules are not used (only the value decides adult). Order: egg, hatched, adult, baby, young. */
+export function lifeStage(body, nowS = null, known = null) {
+  const value = body ? bodyValue(body) : null;
+  const frac = value === null ? 0 : Math.max(0, Math.min(1, Number(value) / Number(ADULT_VALUE)));
+  const out = (stage, why, child) => ({ stage, child, value, adultAt: ADULT_VALUE, frac, why });
+  if (!body || BigInt(body.dna || 0n) === 0n) return out('egg', 'its DNA is not read yet', isChildBody(body, known));
+  if (!isChildBody(body, known)) return out('adult', 'hatched: adult from the start', false);
+  if (value !== null && value >= ADULT_VALUE) return out('adult', 'worth 15 USDC or more', true);
+  const age = body.bornAt !== null && body.bornAt !== undefined && Number.isFinite(Number(body.bornAt)) && nowS !== null && nowS !== undefined ? Number(nowS) - Number(body.bornAt) : null;
+  if (value !== null && age !== null && age >= ADULT_AGE_S && value >= BigInt(body.principal || 0n)) return out('adult', '30 days old and worth what was put in', true);
+  const vs = body.vaults || [];
+  const neverTraded = vs.length > 0 && vs.every((x) => x.tradeCount !== undefined && x.tradeCount !== null && BigInt(x.tradeCount) === 0n);
+  if ((age !== null && age < BABY_AGE_S) || neverTraded) return out('baby', neverTraded ? 'none of its stocks has traded yet' : 'born less than 3 days ago', true);
+  return out('young', value === null ? 'a vault is not priced right now' : 'worth under 15 USDC', true);
+}
+/** adult? The keeper's stage of this round when it set one (body.stage), else lifeStage */
+export function isAdult(body, nowS = null, known = null) {
+  if (body && typeof body.stage === 'string') return body.stage === 'adult';
+  return lifeStage(body, nowS, known).stage === 'adult';
+}
+/** what each vault it keeps must hold (its first buy then stays sellable): KEPT_MIN_BUY / (1 - its genome's cash reserve), rounded up */
+export function keptVaultMin(dna) {
+  const keep = BigInt(genome(dna).cashReserveBps);   /* not drifted by its results: the same target every round (no churn) */
+  return ceilDiv(KEPT_MIN_BUY * 10000n, 10000n - keep);
+}
+/** the CONCENTRATION of a growing child, pure: -> { kind: 'feed', i, amount } | { kind: 'pull', i, amount } | { kind: 'none', why },
+ *  plus `kept` (the indexes it keeps, strongest first) and `target`. One action a round:
+ *  - target = keptVaultMin(dna); it keeps k = floor(what it may use / target) vaults (at least 1 when it holds >= 1 USDC), at most every
+ *    vault it may feed (a STOPPED vault is refilled only by an owner: never kept for a feed). A vault already holding stock or >= 1 USDC
+ *    is always kept and never pulled (no churn); the rest are the strongest DNA weights first (ties: the lower index).
+ *  - feed (first): its cash (minus cashHold and its prediction reserve; never the day cash was freed for a family need) goes to the
+ *    strongest kept vault under target, up to target, only if that vault then holds >= 1 USDC.
+ *  - pull: a DUST vault it does not keep (no stock, under 1 USDC) is emptied to 0, the largest first, within the contract's daily pull
+ *    room (unread: no pull). A pull never leaves a vault between 0 and 1 USDC; a feed never leaves one under 1 USDC.
+ *  As it grows (gifts, gains), k rises and it re-spreads: a vault kept again is fed once its cash can bring it to >= 1 USDC. */
+export function decideConcentrate(body, nowS = null) {
+  const vs = body.vaults || [];
+  const target = keptVaultMin(body.dna);
+  const none = (why, kept = []) => ({ kind: 'none', why, kept, target });
+  if (!vs.length) return none('no vault grew');
+  const value = bodyValue(body);
+  if (value === null) return none('a vault is not priced right now');
+  const hold = cashHoldOf(body) + predictReserve(body, nowS);
+  const usable = value > hold ? value - hold : 0n;
+  const have = (x) => BigInt(x.priced ? x.valueAtTwap || 0n : x.usdcBalance || 0n);
+  const alive = (x) => BigInt(x.stockBalance || 0n) >= STOCK_DUST || BigInt(x.usdcBalance || 0n) >= MIN_TRADE_USDC;
+  const feedable = vs.map((x, i) => i).filter((i) => Number(vs[i].status) !== 3);
+  let k = Number(usable / target); if (k === 0 && usable >= MIN_TRADE_USDC) k = 1;
+  if (k > feedable.length) k = feedable.length;
+  const w = (i) => Number((body.weightsBps || [])[i] ?? 0);
+  const kept = new Set(vs.map((x, i) => i).filter((i) => alive(vs[i])));
+  for (const i of [...feedable].sort((a, b) => w(b) - w(a) || a - b)) { if (kept.size >= k) break; kept.add(i); }
+  const keptL = [...kept].sort((a, b) => w(b) - w(a) || a - b);
+  /* feed: the strongest kept vault under target that its spare cash can lift to >= 1 USDC */
+  const cash = BigInt(body.cash || 0n), spare = cash > hold ? cash - hold : 0n;
+  if (spare > 0n && body.cashFreedToday !== true) {
+    for (const i of keptL) {
+      if (Number(vs[i].status) === 3) continue;
+      const h = have(vs[i]); if (h >= target) continue;
+      const amt = minB(spare, target - h);
+      if (h + amt < MIN_TRADE_USDC) continue;              /* never a vault fed to under 1 USDC */
+      if (amt < POT_DUST && amt < target - h) continue;    /* no crumbs, unless it completes the target */
+      return { kind: 'feed', i, amount: amt, kept: keptL, target, concentrate: true, why: 'growing up: vault ' + i + ' (one of the ' + keptL.length + ' it keeps) to ' + target + ' so it can trade' };
+    }
+  }
+  /* pull: empty the largest dust vault it does not keep, within today's pull room */
+  const room = pullRoomLeft(body, nowS);
+  if (room === null) return none('its daily pull counter was not read', keptL);
+  let best = null;
+  vs.forEach((x, i) => {
+    if (kept.has(i) || BigInt(x.stockBalance || 0n) >= STOCK_DUST) return;
+    const idle = BigInt(x.usdcBalance || 0n);
+    if (idle <= 0n || idle >= MIN_TRADE_USDC || idle > room || !pullSafe(x, idle)) return;   /* all of it (0 left), or nothing */
+    if (!best || idle > best.idle) best = { i, idle };
+  });
+  if (best) return { kind: 'pull', i: best.i, amount: best.idle, kept: keptL, target, concentrate: true, why: 'growing up: vault ' + best.i + ' holds ' + best.idle + ', under the 1 USDC a trade needs: back to its body for the ' + keptL.length + ' it keeps' };
+  const short = keptL.filter((i) => have(vs[i]) < target).length;
+  const later = vs.some((x, i) => !kept.has(i) && BigInt(x.stockBalance || 0n) < STOCK_DUST && BigInt(x.usdcBalance || 0n) > 0n && BigInt(x.usdcBalance || 0n) < MIN_TRADE_USDC);
+  if (later) return none('growing up: a dust vault waits for its next pull room (the contract allows ' + (BigInt(body.principal || 0n) / 2n) + ' a UTC day)', keptL);
+  return none(short ? 'growing up: ' + short + ' of the vaults it keeps wait for more cash' : 'growing up: its ' + keptL.length + ' kept vaults can trade', keptL);
+}
+
+/** the ONE real person behind a Spore, looking THROUGH owners that are Spores of `byAddr` (Map address -> body as read), 3 levels at
+ *  most, as SporePurse.rootsOf; null when none, more than one, or deeper than 3 levels. */
+export function personOf(b, byAddr, depth = 0) {
+  if (!b) return null;
+  const out = new Set();
+  for (const o of ownersOf(b)) {
+    const sp = byAddr && byAddr.get(o);
+    if (!sp) { out.add(o); continue; }
+    if (depth >= 3) return null;
+    const p = personOf(sp, byAddr, depth + 1);
+    if (!p) return null;
+    out.add(p);
+  }
+  return out.size === 1 ? [...out][0] : null;
+}
+/** a healthy parent NURTURES its growing child: { kind: 'give', to, amount, nurture: true, why } | { kind: 'none', why }.
+ *  The giver: adult, awake, not braked, a keeper, healthy (healthyForBreed, the rule a parent breeds with). The child: one of its own
+ *  (its `children`, or a Spore it owns), revealed, not braked, baby or young, the SAME one person behind both (personOf). Which child:
+ *  the poorest (then the lower address). Amount: the least of its family budget left today, what it can hand over (giftRoom / room),
+ *  NURTURE_BPS of its value less what it nurtured today, NURTURE_CHILD_DAY_MAX less what the child got today, and what the child lacks
+ *  to be adult. `nurtured` = { day, given: Map giver -> raw, received: Map child -> raw } (the keeper's count of the UTC day). */
+export function decideNurture(me, family, { budgetLeft = 0n, purse = null, nowS = null, room = null, nurtured = null } = {}) {
+  if (!me || !ADR.test(low(me.address))) return { kind: 'none', why: 'not read' };
+  if (me.asleep || me.braked === true || isZeroAdr(me.keeper) || BigInt(me.principal || 0n) === 0n) return { kind: 'none', why: 'not a living Spore' };
+  if (BigInt(budgetLeft) <= 0n) return { kind: 'none', why: 'no family budget left today' };
+  const fam = (family || []).filter((o) => o && ADR.test(low(o.address)) && low(o.address) !== low(me.address));
+  const known = new Set([...fam.map((o) => low(o.address)), low(me.address)]);
+  if (!isAdult(me, nowS, known)) return { kind: 'none', why: 'a child that is still growing up gives nothing away' };
+  if (!healthyForBreed(me)) return { kind: 'none', why: 'not healthy enough to feed a child' };
+  const v = bodyValue(me);
+  const today = nowS === null || nowS === undefined ? null : Math.floor(Number(nowS) / 86400);
+  const ofDay = (m, a) => (nurtured && today !== null && Number(nurtured.day) === today && m && m.get ? BigInt(m.get(low(a)) || 0n) : 0n);
+  const giverLeft = (v * NURTURE_BPS) / 10000n - ofDay(nurtured && nurtured.given, me.address);
+  if (giverLeft < POT_DUST) return { kind: 'none', why: 'it fed its children enough today (or 2 % of its value is under 0.10)' };
+  const byA = new Map([...fam, me].map((o) => [low(o.address), o]));
+  const mine = personOf(me, byA);
+  if (!mine) return { kind: 'none', why: 'no one same person behind it' };
+  const kids = new Set((me.children || []).map(low));
+  let best = null;
+  for (const o of fam) {
+    const a = low(o.address);
+    if (!(kids.has(a) || ownersOf(o).includes(low(me.address)))) continue;
+    if (o.braked === true || BigInt(o.dna || 0n) === 0n) continue;
+    const st = typeof o.stage === 'string' ? { ...lifeStage(o, nowS, known), stage: o.stage } : lifeStage(o, nowS, known);
+    if (st.stage !== 'baby' && st.stage !== 'young') continue;
+    if (st.value === null) continue;
+    if (personOf(o, byA) !== mine) continue;   /* never across people (a co-owned child is partly another person's) */
+    if (!best || st.value < best.value || (st.value === best.value && a < low(best.o.address))) best = { o, value: st.value, stage: st.stage };
+  }
+  if (!best) return { kind: 'none', why: 'no growing child of the same person' };
+  const childLeft = NURTURE_CHILD_DAY_MAX - ofDay(nurtured && nurtured.received, best.o.address);
+  const need = ADULT_VALUE - best.value;
+  const spare = room !== null && room !== undefined ? BigInt(room) : giftRoom(me, purse, nowS);
+  const amount = minB(BigInt(budgetLeft), spare, giverLeft, childLeft, need);
+  if (amount < POT_DUST) return { kind: 'none', why: childLeft < POT_DUST ? 'its child got enough today' : 'too little to give' };
+  return { kind: 'give', to: low(best.o.address), amount, nurture: true, why: 'feeding its ' + best.stage + ' child ' + low(best.o.address) + ' (' + best.value + ' of 15 USDC)' };
+}
+/** the keeper's count of the UTC day's nurture gifts, after one is sent: a NEW object (pure; a new day starts from zero) */
+export function countNurture(nurtured, { nowS, from, to, amount }) {
+  const day = Math.floor(Number(nowS) / 86400);
+  const n = nurtured && Number(nurtured.day) === day ? nurtured : { day, given: new Map(), received: new Map() };
+  const given = new Map(n.given), received = new Map(n.received), a = BigInt(amount || 0n);
+  given.set(low(from), BigInt(given.get(low(from)) || 0n) + a); received.set(low(to), BigInt(received.get(low(to)) || 0n) + a);
+  return { day, given, received };
 }
 
 /** the voice of a Spore in the feed: a short line from an event, in the tone of its temperament */

@@ -212,6 +212,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .chip{font-size:10px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
 .tile.bought{border-color:rgb(94 234 212 / .45)}.tile.bought .chip{background:var(--acc);color:#03201b;border-color:transparent}
 .tile.waiting .chip,.tile.paused .chip{color:var(--warn);border-color:rgb(251 191 36 / .5)}
+.tile.saving .chip{color:var(--dim)}.tile.saving{opacity:.7}
 .tile.stopped{opacity:.72}.tile.stopped .chip{color:var(--danger);border-color:rgb(252 165 165 / .4)}
 .tile.growing .chip{color:var(--acc);border-color:rgb(94 234 212 / .4)}
 .tileBar{height:6px;border-radius:999px;background:rgb(251 191 36 / .4);margin:8px 0 6px;overflow:hidden}
@@ -299,6 +300,12 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
 .kNode .spore{--s:56px;margin:0 0 12px;flex:0 0 auto}
 .kNode .kName{font-weight:650;white-space:nowrap}
 .kNode .kVal{color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* v1.8 (a child grows up): a baby is drawn smaller, a young one a little smaller (scale keeps its feet on the ground); its bar toward adult */
+.spore.baby{scale:.62;transform-origin:50% 100%}.spore.young{scale:.8;transform-origin:50% 100%}
+.kNode .kGrow{display:block;width:64px;height:4px;margin-top:3px;border-radius:999px;background:var(--line);overflow:hidden}.kNode .kGrow i{display:block;height:100%;background:var(--acc)}
+.grow{margin:var(--s2) 0}.grow .growLine{margin:0 0 4px;font-weight:650;font-variant-numeric:tabular-nums}
+.growBar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}.growBar i{display:block;height:100%;background:var(--acc)}
+.pill.stage.baby,.pill.stage.young{border-color:var(--acc)}
 .kNode.old .spore,.kNode.old .kName{opacity:.45}
 .kNode.partner .spore{opacity:.75}
 .kNode.acted .spore::after,.kNode.revived .spore::after{content:'';position:absolute;inset:-9px;border-radius:50%;border:2px solid var(--acc);opacity:.7;pointer-events:none;animation:kin-ring 1.8s ease-out infinite}

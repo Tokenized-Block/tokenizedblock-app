@@ -63,6 +63,35 @@ export function familyGraph(spores, owner) {
   return { nodes: ordered, edges };
 }
 
+/* ---------------------------------------------------------------- v1.8 (2026-12-01, Phil: "a child grows up") */
+/** the adult value a child grows toward (spore.js ADULT_VALUE: 15 USDC), raw USDC */
+export const ADULT_USDC = 15000000n;
+const big = (x) => { try { return BigInt(x == null ? 0 : x); } catch (_) { return 0n; } };
+/** pure: a Spore's value as /api/spores gives it (its cash + each vault's value at its price, its USDC when unpriced) */
+export function spValue(sp) {
+  let v = big(sp && sp.cash);
+  for (const x of (sp && sp.vaults) || []) v += big(x.priced ? x.value : x.usdc);
+  return v;
+}
+/** pure: its stage as the page shows it: the keeper's (sp.stage), else egg / adult (hatched) / young (a child under 15 USDC) / adult.
+ *  -> { stage, child, value, adultAt, pct (0..100, toward 15 USDC), line ('Growing up: $3.38 / 15 USDC'; '' once adult) } */
+export function growth(sp, spores = []) {
+  const known = new Set((spores || []).map((s) => low(s && s.address)));
+  const child = !!sp && (sp.isChild === true || (sp.isChild !== false && (sp.owners || []).map(low).some((o) => known.has(o))));
+  const value = spValue(sp || {}), adultAt = big(sp && sp.adultAt) > 0n ? big(sp.adultAt) : ADULT_USDC;
+  let stage = sp && ['egg', 'baby', 'young', 'adult'].includes(sp.stage) ? sp.stage : null;
+  if (!stage) stage = !sp || !sp.revealed ? 'egg' : !child ? 'adult' : value >= adultAt ? 'adult' : 'young';
+  const pct = Math.max(0, Math.min(100, Math.floor(Number((value * 1000n) / adultAt) / 10)));
+  const usd = (raw) => (Number(raw) / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const line = child && (stage === 'baby' || stage === 'young') ? 'Growing up: $' + usd(value) + ' / ' + Number(adultAt) / 1e6 + ' USDC' : '';
+  return { stage, child, value, adultAt, pct, line };
+}
+/** pure: the Spores the cards of this wallet show: the ones it owns (not moved), then their descendants (a child's owners are its two
+ *  parent Spores: it belongs to the family, though the wallet cannot sign for it), in the order of the family graph */
+export function familyCards(spores, owner) {
+  return familyGraph(spores, owner).nodes.filter((n) => n.role === 'mine' || n.role === 'child').map((n) => n.sp);
+}
+
 /** pure: where each node sits. -> { width, height, cols, pos: Map(address -> { x, y }) }, x / y = the centre of its face, in px.
  *  One band per generation, top to bottom; a band wraps after `cols` nodes; the first old body of a Spore sits right above it. */
 export function kinLayout(graph, width, { cell = 100, rowH = 142, top = 40, foot = 84 } = {}) {
@@ -109,6 +138,10 @@ export function feedLine(ev, name = (a) => a) {
   const who = 'Spore ' + name(low(ev && ev.body)), other = ev && ADR.test(low(ev.to)) ? 'Spore ' + name(low(ev.to)) : null;
   const amt = usdcWords(ev && ev.amount), usdc = amt ? amt + ' USDC' : '';
   switch (ev && ev.kind) {
+    /* v1.8 (a child grows up): a parent's daily gift to its growing child, and the child gathering its money into the stocks it keeps */
+    case 'nurture': return who + ' fed its child' + (other ? ' ' + other : '') + (usdc ? ' ' + usdc : '');
+    case 'growPull': return who + (usdc ? ' took ' + usdc + ' out of a stock too small to trade' : ' took money out of a stock too small to trade');
+    case 'growFeed': return who + (usdc ? ' put ' + usdc + ' into a stock it keeps, to grow up' : ' put money into a stock it keeps, to grow up');
     case 'familyGive': return who + ' gave ' + (usdc || 'USDC') + (other ? ' to ' + other : ' to a member of its family');
     case 'makePurse': return who + ' made its purse';
     case 'fundPurse': return who + (usdc ? ' put ' + usdc + ' in its purse' : ' filled its purse');
@@ -165,7 +198,7 @@ export function marks(events, graph, nowMs) {
     if (!(age < FRESH_MS) || age < -FRESH_MS) continue;
     out.until = out.until ? Math.min(out.until, at + FRESH_MS) : at + FRESH_MS;
     if (has.has(e.body)) out.acted.add(e.body);
-    if (e.kind === 'familyGive' && has.has(e.body) && has.has(e.to) && !out.gifts.some((g) => g.from === e.body && g.to === e.to)) out.gifts.push({ from: e.body, to: e.to, amount: e.amount ?? null, hash: e.hash });
+    if ((e.kind === 'familyGive' || e.kind === 'nurture') && has.has(e.body) && has.has(e.to) && !out.gifts.some((g) => g.from === e.body && g.to === e.to)) out.gifts.push({ from: e.body, to: e.to, amount: e.amount ?? null, hash: e.hash });
     if (e.kind === 'revive' && has.has(e.body)) out.revived.add(e.body);
     if (e.kind === 'breed') for (const n of nodes) { const o = (n.sp.owners || []).map(low); if (n.role === 'child' && o.includes(e.body) && (!e.to || o.includes(e.to))) out.born.add(n.address); }
   }
@@ -174,7 +207,7 @@ export function marks(events, graph, nowMs) {
 
 /** the graph, drawn: an SVG of the links under the nodes (each node: the Spore's face, its short name, its value line).
  *  opts: face(sp) -> element, name(address) -> text, label(node) -> text, reduced (no particle), pick(node) (a node was pressed). */
-export function kinPanel(graph, layout, mk, { face, name, label, reduced = false, pick = null }) {
+export function kinPanel(graph, layout, mk, { face, name, label, reduced = false, pick = null, grow = null }) {
   const box = el('div', null, 'kinGraph'); box.style.height = layout.height + 'px';
   const svg = sv('svg', 'kinLinks', { viewBox: '0 0 ' + layout.width + ' ' + layout.height, width: layout.width, height: layout.height, 'aria-hidden': 'true', focusable: 'false' });
   const lit = new Set(mk.gifts.map((g) => edgeKey(g.from, g.to)));
@@ -209,6 +242,9 @@ export function kinPanel(graph, layout, mk, { face, name, label, reduced = false
     const line = label(n);
     b.setAttribute('aria-label', 'Spore ' + name(n.address) + (role ? ', ' + role : '') + (line ? ', ' + line : ''));
     b.append(face(n.sp), el('span', name(n.address), 'kName'), el('span', role && n.role !== 'child' ? role : line, 'kVal'));
+    /* v1.8: a growing child carries its bar toward adult (15 USDC) under its value */
+    const gr = typeof grow === 'function' ? grow(n) : null;
+    if (gr && gr.line) { const bar = el('span', null, 'kGrow'); bar.title = gr.line; const fill = el('i'); fill.style.width = gr.pct + '%'; bar.append(fill); b.append(bar); b.setAttribute('aria-label', b.getAttribute('aria-label') + ', ' + gr.line); }
     if (pick) b.onclick = () => pick(n);
     box.append(b);
   }
