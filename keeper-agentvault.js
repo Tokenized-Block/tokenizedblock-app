@@ -42,9 +42,15 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, TOPIC, POOL_SEL, LIMITS, ANCHOR_ALERT_TICKS, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
   decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, STRATEGY_BOUNDS, COPY,
-  liquidityInput, liquidityFromInput } from './agent-vault.js';
+  liquidityInput, liquidityFromInput, isLiquidityHash, DEC_STOCK } from './agent-vault.js';
 /* v1.7 (2026-12-01): spore.js LIQ_MAX_BPS (a liquidity sale is worth at most max(need, 1 USDC) + 5 %), checked again here */
 const LIQ_MAX_BPS = 10500n, MIN_TRADE_USDC_LIQ = 1000000n;
+/* review F4: the market row may not differ from the vault's own TWAP price by more than this, for a sale for a Spore */
+export const LIQ_PRICE_DEV_BPS = 300;
+/* review (MEDIUM): no HOLD buy for 24 h after the vault's last trade was a sale for its Spore's cash (read from its own trades: survives a restart) */
+export const LIQ_HOLD_PAUSE_S = 86400;
+/** the vault's own TWAP price per whole share (USDC), from state(): (value - idle USDC) / stock; null when unpriced or no stock */
+export function prixTwap(s) { if (!s || !s.priced || !(s.stockBalance > 0n) || s.valueAtTwap <= s.usdcBalance) return null; return Number(s.valueAtTwap - s.usdcBalance) / 1e6 / (Number(s.stockBalance) / 10 ** DEC_STOCK); }
 
 export const BORNES_DEFAUT = Object.freeze({
   intervalleMs: 60000, budgetParTour: 60, vaultsParTour: 20, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
@@ -287,19 +293,27 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
             }
             const rowL = marcheLu.lignes.find((l) => l.adr === V.stock) || null;
             if (!rowL || !(rowL.prix > 0)) { raisons.push(V.vault + ': no market price right now'); continue; }
+            /* review F4: the row sizes the sale; a row far from the vault's own TWAP price (a bad feed) sells nothing */
+            const pT = prixTwap(s);
+            if (pT === null || Math.abs(Number(rowL.prix) - pT) * 10000 > pT * LIQ_PRICE_DEV_BPS) { st.compteurs.liquiditeRefusee += 1; v.relire = nowMs + bornes.relireInactifMs; raisons.push(V.vault + ': no sale for its Spore: the market price ' + rowL.prix + ' is more than 3 % from the vault\'s own price ' + pT); continue; }
             const pasL = pasDuVault(s), cranL = Math.floor(nowSec / (pasL / 1000));
             const sessionL = rebuildSession(index.logsDe(V.vault), { vault: V.vault, stock: V.stock, usdc: null });
             const inputL = liquidityInput({ tick: cranL, owner: V.owner, stock: V.stock, row: rowL, achetable: false, st: s, cost: sessionL.cost, nowSec, usdc: BigInt(dem.usdc), body: dem.body });
             const { args: aL, why: wL } = tradeArgs(liquidityFromInput(inputL), inputL, { nowSec });
             if (!aL || aL.buy) { v.relire = nowMs + bornes.relireInactifMs; raisons.push(V.vault + ': no sale for its Spore: ' + wL); continue; }
             const valeurL = BigInt(Math.floor(Number(aL.amountIn) / 1e8 * Number(rowL.prix) * 1e6));
+            /* review F4: the bound is checked at the vault's own TWAP value too, and the vault keeps >= 1 USDC of stock after the sale */
+            const stockVal = s.valueAtTwap - s.usdcBalance, valTwap = (aL.amountIn * stockVal) / s.stockBalance;
+            if (valTwap > BigInt(dem.cap) || stockVal - valTwap < MIN_TRADE_USDC_LIQ) { st.compteurs.liquiditeRefusee += 1; raisons.push(V.vault + ': a sale for its Spore would be worth ' + valTwap + ' at its TWAP (cap ' + dem.cap + ') or leave under 1 USDC of stock'); continue; }
             if (valeurL > BigInt(dem.cap)) { st.compteurs.liquiditeRefusee += 1; raisons.push(V.vault + ': a sale for its Spore would be worth ' + valeurL + ', above its cap ' + dem.cap); continue; }
             v.decideA = nowMs; v.relire = nowMs + pasL; st.compteurs.decisions += 1;
             const hL = decisionHash(inputL);
             garder(hL, inputL, { liquidite: dem.id });
             st.compteurs.ordres += 1;
             const resL = await envoyer(V.vault, calldata.trade({ ...aL, decisionHash: hL }), 'trade', lire, s, autorisees);
-            if (resL) { if (st.enVol) st.enVol.liq = { id: dem.id, amountIn: String(aL.amountIn), usdc: String(valeurL) }; st.compteurs.ventesLiquidite += 1;
+            /* review LOW: a sale its simulation refused counts as a failure on the board (the 2nd one drops the request); the vault waits its cooldown */
+            if (!resL && typeof liquidite.echec === 'function') { try { liquidite.echec(V.vault, { id: dem.id }); } catch (_) { /* memory only */ } }
+            if (resL) { if (st.enVol) st.enVol.liq = { id: dem.id, amountIn: String(aL.amountIn), usdc: String(valTwap) }; st.compteurs.ventesLiquidite += 1;
               if (typeof liquidite.envoye === 'function') { try { liquidite.envoye(V.vault, { id: dem.id, hash: resL.hash }); } catch (_) { /* memory only */ } } st.rr = (st.rr + i + 1) % liste.length; return resL; }
             continue;
           }
@@ -335,6 +349,11 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         }
         /* v1.7: the USDC a liquidity sale freed is its Spore's until the body pulls it: no buy with it meanwhile */
         if (args.buy && dem && (dem.etat === 'sold' || dem.etat === 'sent')) { raisons.push(V.vault + ': its USDC is held for its Spore (sold for cash, not pulled yet)'); continue; }
+        /* review (MEDIUM): after a restart the board is empty: the vault's OWN last trade says it (a LIQ1 sale less than 24 h ago: no buy) */
+        if (args.buy && s.lastDir === 2 && BigInt(nowSec) < s.lastTradeAt + BigInt(LIQ_HOLD_PAUSE_S)) {
+          const last = (session.trades || []).slice().sort((x, y) => (x.blockNumber - y.blockNumber) || (x.logIndex - y.logIndex)).pop();
+          if (last && !last.buy && isLiquidityHash(last.decisionHash)) { raisons.push(V.vault + ': its last trade was a sale for its Spore\'s cash: no buy for 24 h'); continue; }
+        }
         const dir = args.buy ? 1 : 2, attente = s.lastDir !== 0 && dir !== s.lastDir ? s.nextReverseAt : s.nextTradeAt;
         if (BigInt(nowSec) < attente) { raisons.push(V.vault + ': its next ' + (args.buy ? 'buy' : 'sell') + ' is allowed at ' + attente); continue; }
         /* 2026-11-23 (Claude's review): a hold SELL refused by the vault's PerTradeCap (its part, sized at the server's price, is worth more

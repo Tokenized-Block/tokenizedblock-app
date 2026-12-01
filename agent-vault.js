@@ -649,7 +649,10 @@ export function verifyTrade(trade, record) {
   if (decisionHash(record.input) !== bas(trade.decisionHash)) return { verdict: 'MISMATCH', why: 'the record does not hash to the trade\'s decision hash' };
   if (isLiquidityInput(record.input)) {
     const lq = tradeArgs(liquidityFromInput(record.input), record.input, { nowSec: record.input.now }).args;
-    return lq && lq.buy === trade.buy && lq.amountIn === trade.amountIn ? { verdict: 'MATCH', why: null } : { verdict: 'MISMATCH', why: 'its liquidity request ordered another trade at that time' };
+    /* review F5: the minimum received is replayed too when the trade carries it (the keeper's own record / the calldata) */
+    const mo = trade.keeperMinOut ?? trade.minOut;
+    const minOk = mo === undefined || mo === null || (lq && BigInt(mo) === lq.keeperMinOut);
+    return lq && lq.buy === trade.buy && lq.amountIn === trade.amountIn && minOk ? { verdict: 'MATCH', why: null } : { verdict: 'MISMATCH', why: 'its liquidity request ordered another trade at that time' };
   }
   /* 2026-11-23: a hold decision (version 2) is replayed with the hold rule it recorded; every other record with the brain, as before */
   const r = isHoldInput(record.input) ? holdFromInput(record.input) : brainFromInput(record.input);

@@ -235,7 +235,7 @@ export function decideBody(body, nowBlock, nowS = null) {
   /* v1.3: the price of its next prediction stays in cash while its owners' budget allows one (else feeding would spend it first) */
   /* v1.7: plus the cash it holds for a family need (cashHold): what was pulled or sold for a gift is never fed back before the gift */
   const reserve = cashHoldOf(body) + (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS);
-  if (under && cash - reserve >= MIN_MOVE) {
+  if (under && cash - reserve >= MIN_MOVE && body.cashFreedToday !== true) {   /* v1.7 review F1b: never fed back the day cash was freed */
     const want = (under.d * total) / 10000n, give = cash - reserve < want ? cash - reserve : want;
     if (give >= MIN_MOVE) return { kind: 'feed', i: under.i, amount: give, why: 'feeding vault ' + under.i + ' (under its weight)' };
   }
@@ -313,8 +313,10 @@ export function familyBudgetLeft(purse, nowS) {
 }
 /** what a giver can hand over now: what its purse holds + the spare body cash (minus what it keeps for a child or a prediction) it may
  *  still put in, never above the purse's fundCap (Spore.sol fundPurse). No purse given: its spare cash only. */
-export function giftRoom(me, purse = null, nowS = null) {
-  let spare = BigInt((me && me.cash) || 0n) - (Number(me && me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) - predictReserve(me, nowS);
+/*  v1.7 review F2: `keep` (bigint) replaces its reserves when the gift was PLANNED by the cash plan (cash freed for it): only its next
+ *   prediction and its next bet are kept then (planGiftKeep), never its whole breed allowance, so the sale is sized for the gift alone. */
+export function giftRoom(me, purse = null, nowS = null, { keep = null } = {}) {
+  let spare = BigInt((me && me.cash) || 0n) - (keep !== null && keep !== undefined ? BigInt(keep) : (Number(me && me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) + predictReserve(me, nowS));
   if (spare < 0n) spare = 0n;
   if (!purse) return spare;
   const bal = BigInt(purse.balance || 0n);
@@ -513,12 +515,17 @@ export function choosePartner(me, others, { roomless = false } = {}) {
   const healthy = (b) => { const v = bodyValue(b); if (v === null || BigInt(b.principal || 0n) === 0n) return false;
     const t = BigInt(genome(b.dna, perf(b)).breedHealthBps) - BREED_SLACK_BPS, need = t > BREED_FLOOR_BPS ? t : BREED_FLOOR_BPS;
     return v * 10000n >= BigInt(b.principal) * need; };
-  const gift = (b) => { const c = BigInt(b.cash || 0n), m = BigInt(b.breedMaxUsdc || 0n); return c < m ? c : m; };
+  /* v1.7 review F2b: the cash a Spore holds for a family GIFT (cashHold, not for a breed) is not given to a child; a Spore whose cash was
+   *   freed today (a pull or a sale for a family need: cashFreedToday) has a child only with a Spore of its own sole person */
+  const gift = (b) => { const h = b.cashHoldForBreed ? 0n : cashHoldOf(b); let c = BigInt(b.cash || 0n) - h; if (c < 0n) c = 0n; const m = BigInt(b.breedMaxUsdc || 0n); return c < m ? c : m; };
+  const known = new Set([...(others || []).map((o) => low(o && o.address)), low(me && me.address)]);
+  const soleOf = (b) => (b && Array.isArray(b.owners) && b.owners.length === 1 && !known.has(low(b.owners[0])) ? low(b.owners[0]) : null);
   if (!me || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || BigInt(me.breedMaxUsdc || 0n) < MIN_GIFT || (!roomless && gift(me) < MIN_GIFT)) return null;
   const mine = new Set((me.picks || []).map(Number));
   let best = null;
   for (const o of others || []) {
     if (!o || low(o.address) === low(me.address) || o.asleep || Number(o.breedLeft) <= 0 || !healthy(o) || gift(o) < MIN_GIFT) continue;
+    if ((me.cashFreedToday === true || o.cashFreedToday === true) && (!soleOf(me) || soleOf(me) !== soleOf(o))) continue;
     const overlap = (o.picks || []).map(Number).filter((p) => mine.has(p)).length;
     /* its own taste: mateLike 0 seeks the most different basket, 1 the most similar (a continuous gene, not a rule) */
     const like = genome(me.dna).mateLike;
@@ -570,7 +577,7 @@ function buyBack(body, nowS, value, vs, target) {
   const cash = BigInt(body.cash || 0n);
   const keep = target + (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS) + cashHoldOf(body);
   const surplus = cash - keep;
-  if (surplus < MIN_MOVE || value === null || value <= 0n) return null;
+  if (surplus < MIN_MOVE || value === null || value <= 0n || body.cashFreedToday === true) return null;   /* review F1b: not the day cash was freed */
   let under = null;
   vs.forEach((x, i) => {
     if (Number(x.status) === 3) return;
@@ -605,6 +612,8 @@ export function pullSafe(v, amount) {
 /** the ONE sole person behind a Spore (one owner that is not itself a Spore of `spores`), or null */
 const solePersonIn = (x, spores) => (x && Array.isArray(x.owners) && x.owners.length === 1 && !spores.has(low(x.owners[0])) ? low(x.owners[0]) : null);
 const BIG_ROOM = 10n ** 18n;
+/** review F2: what a Spore keeps in cash around a PLANNED gift (one the cash plan freed cash for): its next prediction and its next bet */
+export function planGiftKeep(me, nowS = null) { return predictReserve(me, nowS) + betKeep(me); }
 /** 1. what its family rules would do with enough cash, in their order: revive a braked sibling, help the weakest, top up a sibling for a
  *  child, its own child. Only when the rule is blocked by its CASH alone (with enough cash already: null, the gift path does it). ->
  *  { reason, to, amount, needCash, why } | null. needCash = the body cash at which that rule goes through, plus its next bet (a gift never
@@ -618,27 +627,33 @@ export function cashWant(me, family, { budgetLeft = 0n, purse = null, nowS = nul
   const same = (to) => { const o = fam.find((x) => low(x.address) === low(to)); return !!o && solePersonIn(o, spores) === mine; };
   const bal = purse ? BigInt(purse.balance || 0n) : 0n;
   const reserves = (Number(me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) + predictReserve(me, nowS);
+  const keepP = planGiftKeep(me, nowS);
   const roomOk = (amt) => !purse || purse.fundCap === null || purse.fundCap === undefined || (amt > bal ? amt - bal : 0n) + bal <= BigInt(purse.fundCap);
   const ctx = { budgetLeft, purse, nowS };
   for (const [reason, decide] of [['revive', decideRevive], ['family', decideFamily]]) {
-    if (decide(me, fam, ctx).kind === 'give') return null;   /* its cash is enough: the gift path gives */
+    /* review F1b: its cash is enough and the gift path gives: still returned (now: true), so the keeper holds that cash (cashHold) and the
+     *   body brain never feeds it back before the gift is sent */
+    const d0 = decide(me, fam, ctx);
+    if (d0.kind === 'give') { if (!same(d0.to)) return null; const A0 = BigInt(d0.amount); return { reason, to: low(d0.to), amount: A0, needCash: (A0 > bal ? A0 - bal : 0n) + reserves, now: true, why: d0.why }; }
+    /* review F2: a PLANNED gift asks only its shortfall (+ its next prediction and next bet); the gift path then uses that same reserve
+     *   (giftRoom keep = planGiftKeep), never the whole breed allowance */
     const d = decide(me, fam, { ...ctx, room: BIG_ROOM });
     if (d.kind !== 'give' || !same(d.to) || !roomOk(BigInt(d.amount))) continue;
     const A = BigInt(d.amount);
-    return { reason, to: low(d.to), amount: A, needCash: (A > bal ? A - bal : 0n) + reserves + betKeep(me), why: d.why };
+    return { reason, to: low(d.to), amount: A, needCash: (A > bal ? A - bal : 0n) + keepP, planned: true, why: d.why };
   }
   const left = BigInt(budgetLeft || 0n);
   const now = decideBreedHelp(me, fam, { purseBalance: bal });
-  if (now && BigInt(now.amount) <= left) return null;
+  if (now && BigInt(now.amount) <= left) return same(now.to) ? { reason: 'breedHelp', to: low(now.to), amount: BigInt(now.amount), needCash: (BigInt(now.amount) > bal ? BigInt(now.amount) - bal : 0n) + MIN_GIFT, now: true, forBreed: true, why: now.why } : null;
   const bh = decideBreedHelp(me, fam, { purseBalance: bal, roomless: true });
   if (bh && BigInt(bh.amount) <= left && same(bh.to) && roomOk(BigInt(bh.amount))) {
     const A = BigInt(bh.amount);
-    return { reason: 'breedHelp', to: low(bh.to), amount: A, needCash: (A > bal ? A - bal : 0n) + MIN_GIFT, why: bh.why };
+    return { reason: 'breedHelp', to: low(bh.to), amount: A, needCash: (A > bal ? A - bal : 0n) + MIN_GIFT, forBreed: true, why: bh.why };
   }
-  if (!choosePartner(me, fam)) {
-    const p = choosePartner(me, fam, { roomless: true });
-    if (p && same(p.partner)) return { reason: 'breed', to: low(me.address), amount: MIN_GIFT, needCash: MIN_GIFT, partner: low(p.partner), why: 'its own part of a child with ' + low(p.partner) };
-  }
+  const pNow = choosePartner(me, fam);
+  if (pNow) return same(pNow.partner) ? { reason: 'breed', to: low(me.address), amount: MIN_GIFT, needCash: MIN_GIFT, partner: low(pNow.partner), now: true, forBreed: true, why: 'its own part of a child with ' + low(pNow.partner) } : null;
+  const p = choosePartner(me, fam, { roomless: true });
+  if (p && same(p.partner)) return { reason: 'breed', to: low(me.address), amount: MIN_GIFT, needCash: MIN_GIFT, partner: low(p.partner), forBreed: true, why: 'its own part of a child with ' + low(p.partner) };
   return null;
 }
 /** 2. ONE step toward `needCash` in its body: { kind: 'enough' } | { kind: 'pull', i, amount } | { kind: 'sell', i, vault, usdc, cap } |
@@ -673,6 +688,8 @@ export function planCash(me, needCash, { nowS = null } = {}) {
     if (Number(x.status) !== 1 || !x.priced || BigInt(x.stockBalance || 0n) < STOCK_DUST || !ADR.test(low(x.address))) return;
     const sv = BigInt(x.valueAtTwap || 0n) - BigInt(x.usdcBalance || 0n);
     if (sv < sale + MIN_TRADE_USDC) return;   /* the vault keeps >= 1 USDC of stock: a partial sale, never its whole position */
+    /* review F3: never sell where the proceeds could not be pulled (a vault near its loss stop): the same value, its idle + the sale */
+    if (!pullSafe({ ...x, usdcBalance: BigInt(x.usdcBalance || 0n) + sale }, BigInt(x.usdcBalance || 0n) + sale)) return;
     if (!pick || sv > pick.sv) pick = { i, sv };
   });
   if (!pick) return { kind: 'none', why: 'no idle USDC and no vault holds enough stock for a partial sale' };

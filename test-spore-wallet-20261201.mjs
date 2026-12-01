@@ -15,7 +15,7 @@ import * as S from './spore.js';
 import * as V from './agent-vault.js';
 import * as K from './keeper-agentvault.js';
 import * as D from './agent-vault-deploiement.js';
-import { creerTableauLiquidite, LIQ_TTL_MS, LIQ_SOLD_TTL_MS } from './spore-liquidity.js';
+import { creerTableauLiquidite, LIQ_TTL_MS, LIQ_SOLD_TTL_MS, LIQ_COOLDOWN_MS } from './spore-liquidity.js';
 import { feedLine } from './spore-family.js';
 import { parseTx } from './fly-tx.js';
 
@@ -57,7 +57,9 @@ const purseR = { address: A(0xee01), balance: 88_000n, familyBudget: 650_000n, f
   const w = S.cashWant(body(), [poor()], { budgetLeft: 650_000n, purse: purseR, nowS: NOW_S });
   t('cashWant: the poor sibling lacks 0.62 for its child; the rich one is short of cash: it wants 0.62 for it + 1 USDC for its own part (purse 0.088 counted)',
     !!w && w.reason === 'breedHelp' && w.to === P && w.amount === 620_000n && w.needCash === 620_000n - 88_000n + 1_000_000n, j(w));
-  t('cashWant: with enough cash already, null (the gift path gives at once)', S.cashWant(body({ cash: 2_000_000n }), [poor()], { budgetLeft: 650_000n, purse: purseR, nowS: NOW_S }) === null);
+  /* review F1b (01/12): a gift its cash already allows is RETURNED too (now: true), so the keeper holds that cash and never feeds it back first */
+  t('cashWant: with enough cash already, the gift is still returned (now: true) so its cash is held', (() => { const x = S.cashWant(body({ cash: 2_000_000n }), [poor()], { budgetLeft: 650_000n, purse: purseR, nowS: NOW_S });
+    return !!x && x.now === true && x.reason === 'breedHelp' && x.amount === 620_000n && x.forBreed === true; })());
   t('cashWant: never for ANOTHER person\'s Spore (the same poor one owned by a stranger): null', S.cashWant(body(), [poor({ owners: [STRANGER] })], { budgetLeft: 650_000n, purse: purseR, nowS: NOW_S }) === null);
   t('cashWant: above the family budget left today: null; asleep, braked, revoked or not revealed: null',
     S.cashWant(body(), [poor()], { budgetLeft: 619_999n, purse: purseR, nowS: NOW_S }) === null && S.cashWant(body({ asleep: true }), [poor()], { budgetLeft: 650_000n, purse: purseR, nowS: NOW_S }) === null
@@ -188,13 +190,13 @@ const etatMot = (x = {}) => {
 /* (D) keeper-agentvault.js on a fake chain */
 {
   const prix = 4;   /* the row price = the vault's own value / stock (4.00 a share) */
-  function chaine(etat) {
+  function chaine(etat, logs = []) {
     const c = { envoyes: [], etat };
     c.rpc = async (m, p) => {
       if (m === 'eth_chainId') return '0x2105';
       if (m === 'eth_blockNumber') return '0x64';
       if (m === 'eth_getBalance') return '0x' + (10n ** 16n).toString(16);
-      if (m === 'eth_getLogs') { const q = p[0]; if (q.address === F) return [{ address: F, topics: [V.TOPIC.VaultCreated, '0x' + wa(BODY), '0x' + wa(STOCK)], data: '0x' + wa(VA) + wa(POOL), blockNumber: '0x10', logIndex: '0x0', transactionHash: '0x' + '01'.repeat(32) }]; return []; }
+      if (m === 'eth_getLogs') { const q = p[0]; if (q.address === F) return [{ address: F, topics: [V.TOPIC.VaultCreated, '0x' + wa(BODY), '0x' + wa(STOCK)], data: '0x' + wa(VA) + wa(POOL), blockNumber: '0x10', logIndex: '0x0', transactionHash: '0x' + '01'.repeat(32) }]; return logs; }
       if (m === 'eth_call') { const { to, data, from } = p[0]; if (to === F && data === V.SEL.KEEPER) return '0x' + wa(MOI); if (to === VA && data === V.SEL.state) return c.etat; if (from === MOI && to === VA) return '0x' + w64(1); throw new Error('unexpected eth_call'); }
       if (m === 'eth_estimateGas') return '0x30000';
       if (m === 'eth_getBlockByNumber') return { timestamp: '0x' + NOW_S.toString(16), baseFeePerGas: '0x1000000' };
@@ -208,13 +210,13 @@ const etatMot = (x = {}) => {
   }
   const ctxB = { body: body({ address: BODY, vaults: [{ ...vault(0), address: VA }] }), beneficiary: poor(), spores: new Set([BODY, P]) };
   const reqB = { body: BODY, vault: VA, i: 0, usdc: 1_000_000n, need: 632_000n, cap: 1_050_000n, to: P, reason: 'breedHelp' };
-  const run = async ({ etat = {}, dem = reqB, board = null, regle = null } = {}) => {
-    const c = chaine(etatMot(etat));
+  const run = async ({ etat = {}, dem = reqB, board = null, regle = null, logs = [], prixRow = null } = {}) => {
+    const c = chaine(etatMot(etat), logs);
     const bd = board || creerTableauLiquidite({ maintenant: () => NOW });
     if (dem && !board) { try { bd.poser(dem, ctxB); } catch (_) { /* the test injects raw entries below when needed */ } }
     const dits = [];
     const k = K.creerKeeperAgentVault({ cle: CLE, factory: F, index: K.creerIndexAgentVault({ factory: F, factoryBlock: 16, pas: 999 }), rpc: c.rpc, maintenant: () => NOW, journal: (x) => dits.push(x),
-      marche: async () => ({ lignes: [{ adr: STOCK, sym: 'X', prix, liq: 1e5, ch1: 0, ch24: 0, vol24: 0, agent: false }], achetables: new Set([STOCK]) }),
+      marche: async () => ({ lignes: [{ adr: STOCK, sym: 'X', prix: prixRow ?? prix, liq: 1e5, ch1: 0, ch24: 0, vol24: 0, agent: false }], achetables: new Set([STOCK]) }),
       strategie: regle ? () => regle : null, liquidite: bd });
     const r1 = await k.tour();
     const tx = c.envoyes.map((raw) => parseTx(raw)), d = tx.length ? tx[0].data.toLowerCase() : '';
@@ -241,6 +243,112 @@ const etatMot = (x = {}) => {
   t('vault keeper: while its USDC is held for its Spore (sold, not pulled), the HOLD rule does not buy with it', e1.tx.length === 0 && /held for its Spore/.test(e1.r1.pourquoi), j(e1.r1));
   const e2 = await run({ dem: null, etat: { usdc: 50e6, stock: 0, value: 50e6, lastDir: 2, count: 2 }, regle: { strategy: 'hold', sellLossPct: 8, takeProfitPct: 9, at: NOW - 1000, message: 'm', signature: '0x' } });
   t('vault keeper: no request: the HOLD rule runs as before (it buys)', e2.tx.length === 1 && e2.buy === 1n, j(e2.r1));
+
+  /* ---- regressions of the independent review (scratch/review-wallet/review-wallet.test.mjs), each red on 5b196d8b ---- */
+  /* F4: a market row 20x under the vault's own TWAP price would have sold the whole position: refused (> 3 % from the TWAP price) */
+  const f4 = await run({ prixRow: 0.2 });
+  const f4b = await run({ prixRow: 4.1 });   /* 2.5 % off: allowed */
+  t('REVIEW F4: a market row 20x under the vault\'s TWAP price: no sale (refused); 2.5 % off: one bounded sale', f4.tx.length === 0 && f4.k.etat().compteurs.liquiditeRefusee === 1 && /more than 3 %/.test(f4.r1.pourquoi)
+    && f4b.tx.length === 1 && f4b.buy === 0n, j({ a: f4.r1, b: f4b.r1 }));
+  const f4c = await run({ etat: { stock: 0.5e8, value: 2e6, base: 2e6 } });   /* 2.00 USDC of stock: a 1.015 sale leaves 0.985 < 1 USDC */
+  const f4d = await run({ board: raw({ usdc: 1_040_000n }), prixRow: 4.115 });   /* 2.9 % over the TWAP price: worth 1.0249 at TWAP (<= cap), 1.0556 at the row price (> cap) */
+  t('REVIEW F4: the bound still holds at the row price too (a sale worth 1.0556 at the row, 1.026 at TWAP, cap 1.05): no trade', f4d.tx.length === 0 && /above its cap/.test(f4d.r1.pourquoi), j(f4d.r1));
+  t('REVIEW F4: a sale that would leave under 1 USDC of stock (valued at the TWAP): refused', f4c.tx.length === 0 && /under 1 USDC of stock/.test(f4c.r1.pourquoi), j(f4c.r1));
+  /* MEDIUM: after a restart (empty board) the vault's own last trade, a LIQ1 sale < 24 h ago, stops a HOLD buy */
+  const liqH = V.LIQ_TAG + '00'.repeat(28);
+  const traded = (bn, h) => ({ address: VA, topics: [V.TOPIC.Traded], data: '0x' + w64(0) + w64(25_000_000) + w64(1_000_000) + w64(-12481) + w64(-12470) + w64(-12480) + w64(-12481) + w64(500) + w64(3e6) + h.slice(2),
+    blockNumber: '0x' + bn.toString(16), logIndex: '0x0', transactionHash: '0x' + bn.toString(16).padStart(64, '0') });
+  const started = (bn) => ({ address: VA, topics: [V.TOPIC.Started], data: '0x' + w64(4e6) + w64(-12481), blockNumber: '0x' + bn.toString(16), logIndex: '0x0', transactionHash: '0x' + bn.toString(16).padStart(64, '0') });
+  const regle = { strategy: 'hold', sellLossPct: 8, takeProfitPct: 9, at: NOW - 1000, message: 'm', signature: '0x' };
+  const held = { usdc: 50e6, stock: 0, value: 50e6, lastDir: 2, count: 2, last: NOW_S - 3600 };
+  const m1 = await run({ dem: null, etat: held, regle, logs: [started(20), traded(30, liqH)] });
+  const m2 = await run({ dem: null, etat: { ...held, last: NOW_S - 86401 }, regle, logs: [started(20), traded(30, liqH)] });
+  t('REVIEW MEDIUM: board forgotten (restart): its last trade a LIQ1 sale 1 h ago -> no HOLD buy; 24 h later -> it buys again', m1.tx.length === 0 && /no buy for 24 h/.test(m1.r1.pourquoi) && m2.tx.length === 1 && m2.buy === 1n, j({ a: m1.r1, b: m2.r1 }));
+  /* LOW: a sale its simulation refuses counts; the 2nd refusal drops the request (and the vault cools down) */
+  const bdL = creerTableauLiquidite({ maintenant: () => NOW });
+  bdL.poser(reqB, ctxB);
+  const sim = { refus: true };
+  const cR = chaine(etatMot({}));
+  const rpcR = async (m, p) => { if (m === 'eth_call' && p[0].from === MOI && p[0].to === VA && sim.refus) throw Object.assign(new Error('execution reverted'), { data: '0x12345678' }); return cR.rpc(m, p); };
+  const mkK = () => K.creerKeeperAgentVault({ cle: CLE, factory: F, index: K.creerIndexAgentVault({ factory: F, factoryBlock: 16, pas: 999 }), rpc: rpcR, maintenant: () => NOW, journal: () => {},
+    marche: async () => ({ lignes: [{ adr: STOCK, sym: 'X', prix, liq: 1e5, ch1: 0, ch24: 0, vol24: 0, agent: false }], achetables: new Set([STOCK]) }), liquidite: bdL });
+  await mkK().tour(); const after1 = bdL.deCorps(BODY);
+  await mkK().tour(); const after2 = bdL.deCorps(BODY);
+  let cooled = null; try { bdL.poser(reqB, ctxB); } catch (e) { cooled = e.message; }
+  t('REVIEW LOW: a refused sale counts; the 2nd drops the request; that body + vault then cools down (no re-post)', !!after1 && after1.essais === 1 && after2 === null && /recently/.test(String(cooled)), j({ after1, after2, cooled }));
+}
+
+/* ---- regressions of the independent review, pure half ---- */
+{
+  const big = (k, o = {}) => vault(k, { valueAtTwap: 15_000_000n, base: 15_000_000n, ...o });
+  const meF = (o = {}) => ({ address: R, owners: [PERSON], keeper: KEEP, dna: 7n, commitBlock: 1, pickCount: 3, grownCount: 3, picks: [1, 2, 3], temperament: 1, asleep: false, braked: false,
+    principal: 40_000_000n, cash: 7_500_000n, breedLeft: 1, breedMaxUsdc: 7_500_000n, weightsBps: [3333, 3333, 3334], pullDay: BigInt(TODAY), pulledToday: 0n,
+    vaults: [big(0, { usdcBalance: 4_000_000n }), big(1), big(2)], ...o });
+  const sibF = { address: P, owners: [PERSON], keeper: KEEP, dna: 9n, asleep: true, braked: false, principal: 10_000_000n, cash: 0n, breedLeft: 0, breedMaxUsdc: 0n, picks: [4], vaults: [vault(10, { valueAtTwap: 3_000_000n, base: 3_000_000n })] };
+  /* F1b: the keeper's own order (cashWant -> cashHold, decideBody, gifts with the planned room, cash plan), 12 rounds, bets on */
+  let b = meF({ betAdmitted: true, betPerBet: 100_000n }), sib = { ...sibF }, pu = { address: A(0xee01), balance: 0n, familyBudget: 10_000_000n, fundCap: 10_100_000n, familyDay: BigInt(TODAY), familyToday: 0n };
+  let pulled = 0n, fed = 0n, given = 0n, freed = false; const log = [];
+  const applyV = (me, d) => { const vs = me.vaults.map((x) => ({ ...x })); if (d.kind === 'pull') { vs[d.i].usdcBalance -= d.amount; vs[d.i].valueAtTwap -= d.amount; vs[d.i].base -= d.amount; return { ...me, cash: me.cash + d.amount, pulledToday: me.pulledToday + d.amount, vaults: vs }; }
+    if (d.kind === 'feed') { vs[d.i].usdcBalance += d.amount; vs[d.i].valueAtTwap += d.amount; vs[d.i].base += d.amount; return { ...me, cash: me.cash - d.amount, vaults: vs }; } return me; };
+  for (let k = 0; k < 12; k++) {
+    const bl = S.familyBudgetLeft(pu, NOW_S);
+    const want = S.cashWant(b, [sib], { budgetLeft: bl, purse: pu, nowS: NOW_S });
+    const e = { ...b, cashHold: want ? want.needCash : undefined, cashHoldForBreed: !!(want && want.forBreed), cashFreedToday: freed };
+    let d = S.decideBody(e, 10 ** 9, NOW_S), step = '1';
+    if (d.kind === 'none') { const room = want && want.planned && want.reason === 'family' ? S.giftRoom(e, pu, NOW_S, { keep: S.planGiftKeep(e, NOW_S) }) : null; d = S.decideFamily(e, [sib], { budgetLeft: bl, purse: pu, nowS: NOW_S, room }); step = '1b'; }
+    if (d.kind === 'none' && want) { d = S.planCash(e, want.needCash, { nowS: NOW_S }); step = '1c'; if (d.kind === 'pull') freed = true; }
+    log.push(step + ':' + d.kind + (d.amount !== undefined ? '(' + d.amount + ')' : ''));
+    if (d.kind === 'pull') pulled += d.amount; if (d.kind === 'feed') fed += d.amount;
+    if (d.kind === 'give') { given += d.amount; b = { ...b, cash: b.cash - d.amount }; sib = { ...sib, cash: sib.cash + d.amount }; pu = { ...pu, familyToday: pu.familyToday + d.amount }; } else b = applyV(b, d);
+  }
+  t('REVIEW F1b: no pull / feed churn: the freed cash is given, nothing is fed back the day it was freed (12 rounds, the keeper\'s order)', fed === 0n && given > 0n && pulled <= given + 1_000_000n,
+    'pulled ' + pulled + ' fed ' + fed + ' given ' + given + ' | ' + log.join(' '));
+  t('REVIEW F1b: decideBody never feeds nor buys back the day its cash was freed (cashFreedToday)', S.decideBody({ ...meF({ betAdmitted: true, betPerBet: 100_000n, breedLeft: 0, cash: 9_000_000n }) }, 10 ** 9, NOW_S).kind === 'feed'
+    && S.decideBody({ ...meF({ betAdmitted: true, betPerBet: 100_000n, breedLeft: 0, cash: 9_000_000n }), cashFreedToday: true }, 10 ** 9, NOW_S).kind === 'none'
+    && S.decideBody({ ...meF({ breedLeft: 0, cash: 9_000_000n }), cashFreedToday: true }, 10 ** 9, NOW_S).kind !== 'feed');
+  t('REVIEW F1b: a FAMILY gift its cash allows now is returned (now: true): its cash is held, never fed back before the gift',
+    (() => { const x = S.cashWant(meF({ breedLeft: 0, cash: 7_500_000n }), [sibF], { budgetLeft: 2_000_000n, purse: { address: A(0xee01), balance: 0n, familyBudget: 2_000_000n, fundCap: 2_100_000n, familyDay: BigInt(TODAY), familyToday: 0n }, nowS: NOW_S });
+      return !!x && x.now === true && x.reason === 'family' && x.needCash >= x.amount; })());
+  /* F2: the sale is sized for the gift's shortfall (+ its next bet / prediction), not the 7.5 breed allowance */
+  const pf = { address: A(0xee01), balance: 0n, familyBudget: 2_000_000n, fundCap: 2_100_000n, familyDay: BigInt(TODAY), familyToday: 0n };
+  const w2 = S.cashWant(meF({ cash: 0n, vaults: [big(0), big(1), big(2)] }), [sibF], { budgetLeft: 2_000_000n, purse: pf, nowS: NOW_S });
+  const pl2 = w2 && S.planCash(meF({ cash: 0n, vaults: [big(0), big(1), big(2)] }), w2.needCash, { nowS: NOW_S });
+  t('REVIEW F2: a 2.00 gift asks a sale of 2.06 (shortfall + 3 %), not 9.785 (the breed allowance is not sold for)', !!w2 && w2.planned === true && w2.needCash === 2_000_000n && pl2.kind === 'sell' && pl2.usdc === 2_060_000n, j({ w2, pl2 }));
+  t('REVIEW F2: with that cash the gift goes (the planned room keeps only its next bet / prediction)', S.decideFamily(meF({ cash: 2_000_000n }), [sibF], { budgetLeft: 2_000_000n, purse: pf, nowS: NOW_S,
+    room: S.giftRoom(meF({ cash: 2_000_000n }), pf, NOW_S, { keep: S.planGiftKeep(meF({ cash: 2_000_000n }), NOW_S) }) }).kind === 'give'
+    && S.decideFamily(meF({ cash: 2_000_000n }), [sibF], { budgetLeft: 2_000_000n, purse: pf, nowS: NOW_S }).kind === 'none');
+  /* F2b: cash freed today never funds a child with another person's Spore; the cash held for a gift is not a breed gift */
+  const stranger = { ...sibF, address: A(0xc3), owners: [A(0x2222)], asleep: false, breedLeft: 1, breedMaxUsdc: 1_000_000n, cash: 1_000_000n, principal: 2_000_000n, dna: 7n, vaults: [vault(20, { valueAtTwap: 2_300_000n })] };
+  const kin = { ...stranger, address: A(0xc4), owners: [PERSON] };
+  t('REVIEW F2b: cash freed today: no child with a stranger\'s Spore, a child with its own person\'s still possible', S.choosePartner({ ...meF({ cash: 9_500_000n }), cashFreedToday: true }, [stranger]) === null
+    && !!S.choosePartner({ ...meF({ cash: 9_500_000n }), cashFreedToday: true }, [kin]) && !!S.choosePartner(meF({ cash: 9_500_000n }), [stranger]));
+  t('REVIEW F2b: the cash held for a family gift (cashHold) is not given to a child; a breed\'s own hold is', S.choosePartner({ ...meF({ cash: 1_500_000n }), cashHold: 1_000_000n }, [kin]) === null
+    && !!S.choosePartner({ ...meF({ cash: 1_500_000n }), cashHold: 1_000_000n, cashHoldForBreed: true }, [kin]));
+  /* F3: never sell from a vault whose proceeds could not be pulled (near its loss stop); the board cools a body + vault down after a sale */
+  const near = vault(0, { valueAtTwap: 12_400_000n, base: 15_000_000n, stopLossBps: 2000 });
+  const pn = S.planCash({ ...meF({ cash: 0n }), vaults: [near] }, 2_000_000n, { nowS: NOW_S });
+  t('REVIEW F3: a vault 2.7 points above its stop is not sold from (its proceeds could not be pulled)', pn.kind === 'none', j(pn));
+  const clock = { t: 1_000_000 };
+  const bd = creerTableauLiquidite({ maintenant: () => clock.t, verifier: () => true });
+  const rq = { body: R, vault: A(0x9000), i: 0, usdc: 2_060_000n, need: 2_000_000n, cap: 2_100_000n, to: R };
+  const r1 = bd.poser(rq, {}); bd.envoye(A(0x9000), { id: r1.id, hash: '0x01' }); bd.vendu(A(0x9000), { id: r1.id, hash: '0x01' });
+  bd.annuler(R);
+  const keptSold = bd.pour(A(0x9000));
+  clock.t += LIQ_SOLD_TTL_MS + 1;
+  let again = null; try { bd.poser(rq, {}); } catch (e) { again = e.message; }
+  clock.t += LIQ_COOLDOWN_MS + 1;
+  const later = bd.poser(rq, {});
+  t('REVIEW F3b / MEDIUM: a need gone keeps a SOLD entry (annuler drops only open ones); after it expires, no new sale on that vault for 24 h; then allowed',
+    !!keptSold && keptSold.etat === 'sold' && /recently/.test(String(again)) && later.etat === 'open' && later.id !== r1.id, j({ keptSold, again, later }));
+  const id1 = bd.poser({ ...rq, vault: A(0x9001), i: 1 }, {}).id, id2 = bd.poser({ ...rq, vault: A(0x9001), i: 1, usdc: 2_100_000n, need: 2_040_000n, cap: 2_142_000n }, {});
+  t('REVIEW LOW: a request whose amount changes keeps its id (the vault keeper is not re-armed every round)', id2.id === id1 && id2.usdc === 2_100_000n);
+  /* F5 */
+  const st = V.decodeState(etatMot({ stock: 1e7, value: 20e6 }));
+  const inp = V.liquidityInput({ tick: 1, owner: R, stock: STOCK, row: { prix: 200 }, achetable: false, st, cost: 20, nowSec: NOW_S, usdc: 1_030_000n, body: R });
+  const a5 = V.tradeArgs(V.liquidityFromInput(inp), inp, { nowSec: NOW_S }).args, h5 = V.decisionHash(inp);
+  t('REVIEW F5: the replay of a liquidity sale also checks its minimum received when the trade carries it', V.verifyTrade({ decisionHash: h5, buy: false, amountIn: a5.amountIn, keeperMinOut: 1n }, { input: inp }).verdict === 'MISMATCH'
+    && V.verifyTrade({ decisionHash: h5, buy: false, amountIn: a5.amountIn, keeperMinOut: a5.keeperMinOut }, { input: inp }).verdict === 'MATCH'
+    && V.verifyTrade({ decisionHash: h5, buy: false, amountIn: a5.amountIn }, { input: inp }).verdict === 'MATCH');
 }
 
 /* (E) plain words for the family feed */
