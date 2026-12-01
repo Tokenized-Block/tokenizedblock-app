@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { adresseDe } from './signeur-secp256k1.js';
 import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
-import { SP_SEL, SP_TOPIC, newsSignal } from './spore.js';
+import { SP_SEL, SP_TOPIC, newsSignal, newsGate, NEWS_FRESH_S } from './spore.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
 import { X402, XP_SEL, xpData, ERC1271_MAGIC, parsePaymentRequired, chooseBaseUsdcExact, planApproval, buildPaymentPayload, paymentHeaders,
   decodeB64Json, encodeB64Json, twaDigest, domainSeparator, serviceLeft, checksum, creerClientX402, headlinesOf, creerJournalBorne } from './x402-purse-client.js';
@@ -170,7 +170,19 @@ const REQ = { url: FIX.request.url, method: 'POST', body: { query: 'Apple stock'
   const r = await s.client.quote({ ...REQ, url: 'https://api.agentsearchhq.com/x402/v1/other' });
   t('a 402 naming another resource URL: refused', !r.ok && /another resource/.test(r.why), r.why);
 }
-t('newsSignal is a stub: null (no fake scoring)', newsSignal([{ title: 'Apple soars' }]) === null && newsSignal([]) === null);
+t('newsSignal: 2 bad headlines, 0 good -> bad', newsSignal([{ title: 'Apple shares plunge' }, { title: 'Apple sued in EU probe' }, { title: 'Apple event today' }]).verdict === 'bad');
+t('newsSignal: one bad one good -> mixed; none -> quiet; a headline with both kinds counts for neither', newsSignal([{ title: 'Apple falls' }, { title: 'Apple beats' }]).verdict === 'mixed'
+  && newsSignal([{ title: 'Apple event' }]).verdict === 'quiet' && newsSignal([{ title: 'Apple falls then rallies' }, { title: 'Apple falls' }]).verdict === 'mixed' && newsSignal([]).verdict === 'quiet');
+t('newsSignal: clear needs 2 AND a lead of 2 (3 bad vs 2 good: mixed)', newsSignal(['plunge', 'sinks', 'drops', 'surges', 'soars'].map((w) => ({ title: 'Apple ' + w }))).verdict === 'mixed');
+t('newsSignal: words are whole words ("risk" is not "ris", "falls" in "waterfalls" not)', newsSignal([{ title: 'risk talk' }, { title: 'waterfalls' }]).verdict === 'quiet');
+{
+  const bad = { at: TS, signal: newsSignal([{ title: 'Apple plunges' }, { title: 'Apple probe' }]) }, good = { at: TS, signal: newsSignal([{ title: 'Apple soars' }, { title: 'Apple beats' }]) };
+  t('newsGate: no read + a purse -> fetch; no read, no purse -> go (prices alone)', newsGate(undefined, TS, { canPay: true }).kind === 'fetch' && newsGate(undefined, TS, { canPay: false }).kind === 'go');
+  t('newsGate: bad news -> a bullish action waits, a bearish one goes', newsGate(bad, TS + 60, { bullish: true }).kind === 'wait' && newsGate(bad, TS + 60, { bullish: false }).kind === 'go');
+  t('newsGate: good news -> a bearish action waits, a bullish one goes', newsGate(good, TS, { bullish: false }).kind === 'wait' && newsGate(good, TS, { bullish: true }).kind === 'go');
+  t('newsGate: a read that failed (signal null) -> go; a read older than NEWS_FRESH_S -> fetch again', newsGate({ at: TS, signal: null }, TS).kind === 'go'
+    && newsGate(bad, TS + NEWS_FRESH_S, { canPay: true }).kind === 'fetch');
+}
 {
   const saved = []; const j = creerJournalBorne({ lire: () => [{ a: 1 }, { a: 2 }], ecrire: (r) => saved.push(r.length), max: 3 });
   j.ajouter({ a: 3 }); j.ajouter({ a: 4 });
@@ -205,7 +217,7 @@ const F = '0x' + 'f'.repeat(40), A = '0x' + 'a'.repeat(40), S = '0x' + 'b'.repea
 const AAPL = '0xb200000000000000000000c2e324d24d7eecd1fb', V = '0x' + '5a'.repeat(20), M = '0x' + '4d'.repeat(20), P = '0x' + '11'.repeat(20);
 const cle = '0x' + randomBytes(32).toString('hex'), moi = adresseDe(cle).toLowerCase();
 function keeperChaine(o = {}) {
-  const c = { listed: true, spent: 0n, purseBal: 50_000n, news: true, ...o };
+  const c = { listed: true, spent: 0n, purseBal: 50_000n, news: true, bodyCash: 0n, refuseBody: false, sims: 0, titles: ['Apple one', 'Apple two'], ...o };
   const sent = [], approved = new Set(), reqs = [], rows = [];
   let blocs = 0;
   const state = () => '0x' + [1, 1_000_000, 0, 10, 600, 100, 0, 0, BigInt(moi), 10_000_000, 0, 5n * 10n ** 18n, 1, 10_000_000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(word).join('');
@@ -215,13 +227,13 @@ function keeperChaine(o = {}) {
     if (m === 'eth_getLogs') return p[0].fromBlock === '0xa' && p[0].address === F ? [{ topics: [SP_TOPIC.Hatched, '0x' + word(P)], data: '0x' + word(A) + word(10_000_000), blockNumber: '0xa' }] : [];
     if (m === 'eth_call') {
       const { to, data, from } = p[0], d = data.toLowerCase(), tl = to.toLowerCase();
-      if (from) return '0x';
+      if (from) { if (tl === A) { c.sims += 1; if (c.refuseBody) throw new Error('execution reverted'); } return '0x'; }
       if (tl === F && d === SP_SEL.KEEPER) return '0x' + word(moi);
       if (tl === F && d === SP_SEL.purseMaker) return '0x' + word(M);
       if (tl === M && d === SP_SEL.FACTORY) return '0x' + word(F);
       if (tl === M && d.startsWith(SP_SEL.purseOf)) return '0x' + word(PURSE);
       if (tl === X402.usdc && d === XP_SEL.DOMAIN_SEPARATOR) return '0x' + USDC_DOMAIN.slice(2);
-      if (tl === X402.usdc) return '0x' + word(d.endsWith(PURSE.slice(2)) ? c.purseBal : 0n);
+      if (tl === X402.usdc) return '0x' + word(d.endsWith(PURSE.slice(2)) ? c.purseBal : d.endsWith(A.slice(2)) ? c.bodyCash : 0n);
       if (tl === PURSE) {
         if (d.startsWith(XP_SEL.payee)) return '0x' + word(c.listed && d.endsWith(PAYTO.slice(2).toLowerCase()) ? 1 : 0);
         if (d === XP_SEL.perDay) return '0x' + word(100_000n);
@@ -266,7 +278,7 @@ function keeperChaine(o = {}) {
     reqs.push(init);
     if (!init.headers['PAYMENT-SIGNATURE']) return { status: 402, headers: { 'payment-required': FIX.headers['payment-required'] }, text: async () => FIX.body };
     return { status: 200, headers: { 'payment-response': encodeB64Json({ success: true, transaction: '0x' + 'ee'.repeat(32), network: 'eip155:8453' }) },
-      text: async () => JSON.stringify({ result_count: 2, results: [{ title: 'Apple one' }, { title: 'Apple two' }] }) };
+      text: async () => JSON.stringify({ result_count: c.titles.length, results: c.titles.map((title) => ({ title })) }) };
   };
   const journal = creerJournalBorne({ ecrire: (r) => { rows.length = 0; rows.push(...r); }, max: 50 });
   const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: X402.usdc, cle, keeperAttendu: moi, rpc,
@@ -279,28 +291,49 @@ function keeperChaine(o = {}) {
   t('keeper, flag OFF (no x402News): no HTTP request, nothing sent, etat().news null', reqs.length === 0 && sent.length === 0 && k.etat().news === null, JSON.stringify(k.etat().attente));
 }
 {
-  const { k, sent, reqs, rows } = keeperChaine();
+  /* v1.9 (Phil 01/12: "x402 as a tool, not just a test"): nothing to act on -> NO news bought (it used to buy every 15 min) */
+  const { k, sent, reqs } = keeperChaine();
+  await k.tour(); await k.tour();
+  t('keeper, flag ON, a Spore with nothing to act on: no news request, nothing sent', reqs.length === 0 && sent.length === 0, JSON.stringify(k.etat().news));
+}
+const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
+{
+  const { k, sent, reqs, rows } = keeperChaine({ bodyCash: 5_000_000n });
   const r1 = await k.tour();
-  t('keeper, flag ON, round 1: one unpaid request ("Apple stock"), then approvePayment sent ON the purse (nothing else to do this round)',
-    r1.fait === true && reqs.length === 1 && JSON.parse(reqs[0].body).query === 'Apple stock' && sent.length === 1 && sent[0].includes(XP_SEL.approvePayment.slice(2)) && sent[0].includes(PURSE.slice(2)), JSON.stringify(r1));
+  t('a Spore about to put cash into its AAPL vault: round 1 asks the news first ("Apple stock"), approvePayment on its purse, NO feed yet',
+    r1.fait === true && reqs.length === 1 && JSON.parse(reqs[0].body).query === 'Apple stock' && sent.length === 1 && sent[0].includes(XP_SEL.approvePayment.slice(2)) && sent[0].includes(PURSE.slice(2)), JSON.stringify(r1) + ' ' + reqs.length + ' ' + sent.length);
   const r2 = await k.tour();
-  t('round 2: the approval is included, the purse vouches, the paid retry is made, nothing more is sent', reqs.length === 2 && !!reqs[1].headers['PAYMENT-SIGNATURE'] && sent.length === 1 && r2.fait === false, JSON.stringify(r2));
   const row = rows[rows.length - 1] || {};
-  t('the log: {spore, stock, headlines 2, titles, cost 3000, tx, approveTx}, signal null', rows.length === 1 && row.spore === A && row.stock === AAPL && row.headlines === 2
-    && row.titles.join('|') === 'Apple one|Apple two' && row.cost === '3000' && row.tx === '0x' + 'ee'.repeat(32) && /^0x[0-9a-f]{64}$/.test(row.approveTx) && row.signal === null, JSON.stringify(row));
-  await k.tour();
-  t('once an hour per Spore: round 3 (seconds later) makes no new request', reqs.length === 2 && sent.length === 1);
-  t('etat().news counts it', k.etat().news && k.etat().news.essais === 1 && k.etat().news.payes === 1, JSON.stringify(k.etat().news));
+  t('round 2: paid retry, the log carries the signal (quiet) and what it was for', reqs.length === 2 && !!reqs[1].headers['PAYMENT-SIGNATURE'] && row.signal && row.signal.verdict === 'quiet'
+    && /Apple, before buying it/.test(row.use) && row.cost === '3000' && row.stock === AAPL, JSON.stringify(row));
+  t('round 2: nothing against it -> the feed goes in the same round', r2.fait === true && sent.length === 2 && !sent[1].includes(XP_SEL.approvePayment.slice(2)), JSON.stringify(r2));
+  t('etat().news: 1 try, 1 paid, 1 go-ahead, 0 waits', k.etat().news.essais === 1 && k.etat().news.payes === 1 && k.etat().news.feuVert === 1 && k.etat().news.attentes === 0, JSON.stringify(k.etat().news));
+  t('the feed history says why the news was bought', (k.historique ? k.historique() : []).some((h) => h.kind === 'approvePayment' && /Apple, before buying it/.test(h.why || '')), JSON.stringify(k.historique && k.historique()));
 }
 {
-  const { k, sent, reqs, rows } = keeperChaine({ listed: false });
-  await k.tour();
-  t('keeper: payTo not listed on the purse: logged refusal, NO approval sent', reqs.length === 1 && sent.length === 0 && rows.length === 1 && rows[0].ok === false && /not a payee/.test(rows[0].why), JSON.stringify(rows));
+  const { k, sent, reqs } = keeperChaine({ bodyCash: 5_000_000n, titles: ['Apple shares plunge', 'Apple sued in EU probe', 'Apple keynote'] });
+  await k.tour(); const r2 = await k.tour(); const r3 = await k.tour();
+  t('bad news on AAPL: it WAITS (no feed in rounds 2 and 3), one news read only, the wait counted with its reason', sent.length === 1 && reqs.length === 2 && r2.fait === false && r3.fait === false
+    && k.etat().news.attentes === 1 && /bad headline/.test(k.etat().news.choix[0].why), JSON.stringify(k.etat().news));
 }
 {
-  const { k, sent, rows } = keeperChaine({ spent: 100_000n });
-  await k.tour();
-  t('keeper: the day\'s budget spent: logged refusal, NO approval sent', sent.length === 0 && rows.length === 1 && /budget/.test(rows[0].why), JSON.stringify(rows));
+  const { k, sent, rows } = keeperChaine({ bodyCash: 5_000_000n, listed: false });
+  await k.tour(); const r2 = await k.tour();
+  t('keeper: payTo not listed on the purse: logged refusal, NO approval sent, and the buy goes ahead on prices alone', rows.length === 1 && rows[0].ok === false && /not a payee/.test(rows[0].why)
+    && !sent.some((x) => x.includes(XP_SEL.approvePayment.slice(2))) && sent.length >= 1, JSON.stringify(rows) + ' ' + sent.length + ' ' + JSON.stringify(r2));
+}
+{
+  const { k, sent, rows } = keeperChaine({ bodyCash: 5_000_000n, spent: 100_000n });
+  await k.tour(); await k.tour();
+  t('keeper: the day budget spent: logged refusal, NO approval sent', !sent.some((x) => x.includes(XP_SEL.approvePayment.slice(2))) && rows.length === 1 && /budget/.test(rows[0].why), JSON.stringify(rows));
+}
+
+{
+  /* 01/12 live: a refused action was simulated again every round (Spore 0x1423's bet, PerDayCap, all evening) */
+
+  const { k, sent, c } = keeperChaine({ bodyCash: 5_000_000n, news: false, refuseBody: true });
+  await k.tour(); const n1 = c.sims; await k.tour(); await k.tour();
+  t('a body action the chain refused is NOT simulated again in the next rounds (nothing sent)', n1 >= 1 && c.sims === n1 && sent.length === 0, n1 + ' ' + c.sims);
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

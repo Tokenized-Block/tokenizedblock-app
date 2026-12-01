@@ -216,8 +216,15 @@ async function card(sp, kids, by) {
   if (gr && gr.line) {
     const box = el('div', null, 'grow'); const bar = el('div', null, 'growBar'); const fill = el('i'); fill.style.width = gr.pct + '%'; bar.append(fill);
     bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-valuenow', String(gr.pct)); bar.setAttribute('aria-label', gr.line);
-    box.append(el('p', gr.line, 'growLine'), bar,
-      el('p', gr.stage === 'baby' ? 'A baby: it gathers its money into the stocks it can trade, and its parents feed it a little every day.' : 'Young: it trades a few stocks, spreads to its whole basket as it grows, and its parents feed it a little every day.', 'note'));
+    /* 01/12 (Phil: "we do not see the child's progress"): the whole path, the step it is on marked; same rules as spore.js lifeStage() */
+    const path = el('ol', null, 'growPath'); path.setAttribute('aria-label', 'How it grows up');
+    for (const [k, name, what] of [
+      ['baby', 'Baby', 'Its first 3 days, or until one of its stocks trades: it gathers its money into the stocks it can trade. Its parents feed it a little every day.'],
+      ['young', 'Young', 'It trades, and spreads to its whole basket as it grows. Its parents still feed it.'],
+      ['adult', 'Adult', 'At 15 USDC, or 30 days old and worth what was put in: it can have children and help its family.']]) {
+      const li = el('li', null, k === gr.stage ? 'now' : ''); li.append(el('b', name + (k === gr.stage ? ' · now' : '')), el('span', what)); path.append(li);
+    }
+    box.append(el('p', gr.line, 'growLine'), bar, path);
     c.append(box);
   }
   if (!ownsIt) {
@@ -624,7 +631,8 @@ function paintKin() {
     $('#kin').replaceChildren(kinPanel(g, lay, mk, { face: (sp) => face(sp, by), name: short, reduced: noMotion(),
       label: (n) => { const g = n.sp.revealed ? stageOf(n.sp) : null; return !n.sp.revealed ? 'egg' : stopped(n.sp) ? 'stopped' : '$' + usd(value(n.sp)) + (g && g.child ? ' · ' + g.stage : ''); },
       grow: (n) => (n.sp.revealed && !stopped(n.sp) ? stageOf(n.sp) : null),
-      pick: (n) => { const c = cardOf(n.address); if (c) c.scrollIntoView({ behavior: noMotion() ? 'auto' : 'smooth', block: 'center' }); } }));
+      pick: (n) => { const c = cardOf(n.address); if (!c) return; c.scrollIntoView({ behavior: noMotion() ? 'auto' : 'smooth', block: 'start' });
+        c.classList.remove('picked'); void c.offsetWidth; c.classList.add('picked'); } }));
     for (const li of document.querySelectorAll('#kinKey li')) li.hidden = !g.edges.some((e) => e.kind === li.dataset.kind);
   }
   $('#kinFeed').replaceChildren(...kinFeed(evs, { name: short, nowMs: now }));

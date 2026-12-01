@@ -77,7 +77,7 @@ const node = (g, x) => g.nodes.find((n) => n.address === x);
   const L = (e) => feedLine(e, name);
   t('a family gift: "Spore 0xb1b1… gave 0.50 USDC to Spore 0xb2b2…"', L(feed[1]) === 'Spore 0xb1b1… gave 0.50 USDC to Spore 0xb2b2…', L(feed[1]));
   t('made its purse / put USDC in its purse', L({ kind: 'makePurse', body: S1, amount: '100000' }) === 'Spore 0xb1b1… made its purse' && L(feed[0]) === 'Spore 0xb1b1… put 0.65 USDC in its purse', L(feed[0]));
-  t('news: the transaction is an approval, said as one, with its amount (under a cent: 4 decimals)', L(feed[8]) === 'Spore 0xb3b3… approved 0.0075 USDC to buy news', L(feed[8]));
+  t('news: the transaction is an approval, said as one, with its amount (under a cent: 4 decimals)', L(feed[8]) === 'Spore 0xb3b3… paid 0.0075 USDC to read the news', L(feed[8]));
   t('revived / had a child with', L({ kind: 'revive', body: S2 }) === 'Spore 0xb2b2… revived' && L(feed[7]) === 'Spore 0xb1b1… had a child with Spore 0xb2b2…', L(feed[7]));
   t('the other kinds the keeper sends each have their words', ['reveal', 'grow', 'feed', 'pull', 'sleep', 'wake', 'bet', 'claim', 'predict', 'soloFund', 'soloBuy', 'soloSell', 'soloClose'].every((k) => { const s = L({ kind: k, body: S1, amount: '1000000' }); return s.startsWith('Spore 0xb1b1… ') && !/made a move/.test(s); }));
   t('an amount not read is never shown as 0 or NaN', !/NaN|undefined|null| 0\.00/.test(['familyGive', 'fundPurse', 'approvePayment', 'feed', 'pull', 'bet', 'soloFund'].map((k) => L({ kind: k, body: S1, amount: null })).join(' | ')) && usdcWords('abc') === '' && usdcWords(null) === '', ['familyGive', 'fundPurse', 'bet'].map((k) => L({ kind: k, body: S1 })).join(' | '));

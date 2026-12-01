@@ -355,5 +355,16 @@ const etatMot = (x = {}) => {
 t('feed: "took ... out of a stock to free cash", "put ... back into a stock to buy back"', feedLine({ kind: 'cashPull', body: R, amount: '700000' }) === 'Spore ' + R + ' took 0.70 USDC out of a stock to free cash'
   && feedLine({ kind: 'buyBack', body: R, amount: '2000000' }) === 'Spore ' + R + ' put 2.00 USDC back into a stock to buy back');
 
+/* (Z) 01/12 live: Spore 0x6df7 (principal 2.00, 0.9792 already pulled today) retried a 0.8967 dust pull every 2 min: PullCap(20800) */
+{
+  const live = (o = {}) => body({ principal: 2_000_000n, cash: 0n, breedMaxUsdc: 0n, pulledToday: 979_200n, betAdmitted: true, betPerBet: 100_000n,
+    vaults: [vault(0, { usdcBalance: 896_700n, stockBalance: 0n, valueAtTwap: 896_700n, base: 896_700n }), vault(1, { valueAtTwap: 500_000n, base: 500_000n }), vault(2, { valueAtTwap: 500_000n, base: 500_000n })], ...o });
+  const d0 = S.decideBody(live(), 100, NOW_S), d1 = S.decideBody(live({ pulledToday: 900_000n }), 100, NOW_S), d2 = S.decideBody(live({ pulledToday: 0n }), 100, NOW_S);
+  t('pull cap: 0.0208 left today -> NO pull (it waits for tomorrow, said why)', d0.kind === 'none' && /pull cap/.test(d0.why), j(d0));
+  t('pull cap: 0.10 left -> the pull is cut to 0.10', d1.kind === 'pull' && d1.amount === 100_000n && /pull cap/.test(d1.why), j(d1));
+  t('pull cap: a new day (nothing pulled) -> the whole 0.8967', d2.kind === 'pull' && d2.amount === 896_700n, j(d2));
+  t('pull cap: no pull decideBody returns is ever over the room left', [0n, 500_000n, 979_200n, 1_000_000n].every((pt) => { const d = S.decideBody(live({ pulledToday: pt }), 100, NOW_S); return d.kind !== 'pull' || d.amount <= S.pullRoomLeft(live({ pulledToday: pt }), NOW_S); }));
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

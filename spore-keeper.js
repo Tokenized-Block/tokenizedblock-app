@@ -14,7 +14,7 @@
  *     that body's own purse, only to another known Spore, within the day's family budget left and what the purse holds.
  *   - (v1.6, only with SPORE_X402_NEWS=1 and a linked purse maker) approvePayment(to, value, validBefore, nonce) only ON a known Spore's own
  *     purse, only to a payee the purse answered payee(to) = true this round, value <= the service budget left read on chain this round.
- *     MEASUREMENT ONLY: the news bought is logged, no trading decision reads it (newsSignal returns null).
+ *     v1.9: news is bought only before an action on a stock (bet, solo bet, cash into a stock vault) and read by spore.js newsGate().
  * Money: the contract keeps every USDC inside the Spore family (body <-> its own vaults, a child within the breeding allowance; v1.6: a
  *   gift from a Spore's purse to a Spore of the same sole person, SporePurse.familyGive refuses any other for the keeper). */
 const ZERO = /^0x0{40}$/;
@@ -23,7 +23,7 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal,
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, newsGate,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { randomBytes as aleaNode } from 'node:crypto';
@@ -163,6 +163,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   }
   /* solo: body|pair -> chain time until which that pair is not opened again (its buy could not go through); the last trends read */
   const soloPause = new Map(); let tendDernieres = null;
+  const refusPause = new Map();   /* 01/12: action key -> ms until it may be simulated again (envoyerUn) */
   /* v1.7 review F1b: body -> the UTC day it last freed cash (a free-cash pull, or a sale asked): no feed / buy back that day (memory; the
    *   board's live entry says the same after a restart while a sale is pending) */
   const liberes = new Map();
@@ -200,9 +201,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   async function suivre() {
     const v = st.enVol;
     const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
-    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) NEWS.enCours = null; st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
+    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment not included', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
-    if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { if (String(recu.status) === '0x1') NEWS.enCours.inclus = true; else { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment reverted', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null }); } }
+    if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { if (String(recu.status) === '0x1') NEWS.enCours.inclus = true; else { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment reverted', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } }
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi, corps: v.corps, kind: v.kind, i: v.i ?? null };
       /* 2026-12-01 (Phil: "see the transactions between them live"): every included tx is kept, the last HISTORIQUE_MAX, in memory only
        *   (a restart empties it; the page says "since the last restart"). to = the other Spore of a family gift or of a breed (the payee
@@ -216,9 +217,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   }
 
   async function envoyerUn({ to, data, quoi, base, prevu, corps }) {
+    /* 01/12 (live: Spore 0x1423 re-tried a bet the game refused, PerDayCap, every 2 min all evening): an action the chain refused is not
+     *   tried again before REFUS_PAUSE_MS (a bet: any bet of that Spore, 1 h; anything else: that same action, 10 min) */
+    const cleRefus = prevu && prevu.kind ? prevu.kind + '|' + low(corps || prevu.body || '') + '|' + (prevu.kind === 'bet' ? '' : String(prevu.i ?? prevu.pair ?? prevu.stock ?? '')) : null;
+    if (cleRefus && (refusPause.get(cleRefus) || 0) > maintenant()) return null;
     let estime;
     try { await rpc('eth_call', [{ from: moi, to, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to, data }])); }
     catch (e) {
+      if (cleRefus) { refusPause.set(cleRefus, maintenant() + (prevu.kind === 'bet' ? 3600000 : 600000)); if (refusPause.size > 500) refusPause.delete(refusPause.keys().next().value); }
       st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80);
       /* 01/12: the reason was overwritten by "at rest" the same round (6 refusals, no reason seen): kept in the log and in the last 5 errors */
       st.derniersRefus = [...(st.derniersRefus || []), { a: new Date(maintenant()).toISOString(), t: st.attente }].slice(-5);
@@ -243,6 +249,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
       st.jour.envois += 1; st.jour.wei += gas * maxFee;
       st.enVol = { hash: signe.hash, quoi, a: maintenant(), corps, kind: prevu.kind, i: Number.isInteger(prevu.i) ? prevu.i : null,
+        /* v1.9: what a news purchase was for ("META, before a bet up"), shown in the family feed */
+        why: prevu.kind === 'approvePayment' && typeof prevu.why === 'string' ? prevu.why.slice(0, 80) : null,
         to: ADR.test(low(prevu.to)) ? low(prevu.to) : prevu.kind === 'breed' && ADR.test(low(prevu.b)) ? low(prevu.b) : null,
         /* for the page's feed only (never read back by a decision): a value that is not a whole number is left out, it never throws here */
         amount: /^\d+$/.test(String(prevu.amount ?? '')) ? String(prevu.amount) : prevu.kind === 'approvePayment' && /^\d+$/.test(String(prevu.value ?? '')) ? String(prevu.value) : null,
@@ -291,15 +299,35 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     url: x402News.url || 'https://api.agentsearchhq.com/x402/v1/news', nom: typeof x402News.nomAction === 'function' ? x402News.nomAction : () => null,
     journal: x402News.journal && typeof x402News.journal.ajouter === 'function' ? x402News.journal : { ajouter: () => 0, lignes: () => [] },
     client: creerClientX402({ fetch: x402News.fetch, call: (to, data) => call(to, data), randomBytes: x402News.randomBytes || aleaNode, maxAmount: x402News.maxAmount }),
-    dernier: new Map(), rr: new Map(), enCours: null, compte: { essais: 0, payes: 0, refus: 0, gratuits: 0 } } : null;
-  const NEWS_GAP_S = 900;
+    enCours: null, compte: { essais: 0, payes: 0, refus: 0, gratuits: 0, attentes: 0, feuVert: 0 } } : null;
+  /* v1.9 (news as a tool): lu = stock -> { at (s), signal | null } — the last read, shared by the colony; besoin = stock -> the action that
+   *   asked for it ({ spore, at, use }), served by step 7; choix = the last decisions it changed or allowed (memory only, for the page) */
+  const newsLu = new Map(), newsBesoin = new Map(), newsChoix = [];
   const newsReq = (q) => ({ url: NEWS.url, method: 'POST', body: { query: q, freshness: 'day', max_results: 5 } });
-  function newsLog(row) { const r = { at: new Date(maintenant()).toISOString(), ...row }; try { NEWS.journal.ajouter(r); } catch (_) { /* logged in memory only */ } journal('[spore-keeper] x402 news ' + r.spore + ' ' + (r.symbol || r.stock) + ': ' + (r.ok ? r.headlines + ' headline(s), cost ' + r.cost : r.why)); }
-  /** the stocks a Spore decides on (its solo desk's vaults, then its body vaults) that have a company name */
-  function stocksOf(e) {
-    const out = [];
-    for (const v of [...((e.solo && e.solo.vaults) || []), ...(e.vaults || [])]) { const s = low(v && v.stock); if (ADR.test(s) && !out.includes(s) && NEWS.nom(s)) out.push(s); }
-    return out;
+  function newsLog(row) {
+    const r = { at: new Date(maintenant()).toISOString(), ...row }; try { NEWS.journal.ajouter(r); } catch (_) { /* logged in memory only */ }
+    /* every end of a read (headlines, or a failure) is what the waiting action decides on: a failure lets it act on prices alone */
+    if (ADR.test(low(r.stock))) { newsLu.set(low(r.stock), { at: Math.floor(maintenant() / 1000), signal: r.ok ? r.signal || null : null }); newsBesoin.delete(low(r.stock)); }
+    journal('[spore-keeper] x402 news ' + r.spore + ' ' + (r.symbol || r.stock) + (r.use ? ' (' + r.use + ')' : '') + ': ' + (r.ok ? r.headlines + ' headline(s), ' + (r.signal ? r.signal.verdict : '?') + ', cost ' + r.cost : r.why));
+  }
+  /** v1.9: may this Spore act on this stock now? 'fetch' = it asks for the news first (the action waits one read), 'wait' = the news is
+   *  against it (logged), 'go' = act. Without the news tool (env off, no purse maker, no name for the stock): always 'go'. */
+  function porteNews(e, stock, bullish, use, ts) {
+    const s = low(stock);
+    if (!NEWS || !st.maker || !ADR.test(s) || !NEWS.nom(s)) return { kind: 'go', why: 'no news tool for this stock' };
+    const canPay = !!(e.purse && e.purse.address && !e.braked && BigInt(e.purse.balance || 0n) >= 3000n);
+    const g = newsGate(newsLu.get(s), ts, { bullish, canPay });
+    if (g.kind === 'fetch' && !newsBesoin.has(s)) newsBesoin.set(s, { spore: low(e.address), at: ts, use: NEWS.nom(s) + ', before ' + use });
+    if (g.kind !== 'fetch' && newsLu.has(s) && newsLu.get(s).signal) {
+      const k = low(e.address) + '|' + s + '|' + use + '|' + newsLu.get(s).at;
+      if (!newsChoix.some((c) => c.k === k)) {
+        if (g.kind === 'wait') NEWS.compte.attentes += 1; else NEWS.compte.feuVert += 1;
+        newsChoix.push({ k, at: new Date(maintenant()).toISOString(), spore: low(e.address), symbol: NEWS.nom(s), use, decision: g.kind, why: g.why });
+        if (newsChoix.length > 50) newsChoix.splice(0, newsChoix.length - 50);
+        if (g.kind === 'wait') journal('[spore-keeper] news ' + e.address + ' ' + NEWS.nom(s) + ': ' + g.why);
+      }
+    }
+    return g;
   }
   /** phase 2: the approval is included -> the purse vouches -> the paid retry -> the log */
   async function newsFinir(ts) {
@@ -309,10 +337,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     let fin;
     try { fin = await NEWS.client.finish(newsReq(n.query), n.quote, n.plan, { purse: n.purse, nowS: ts }); } catch (e) { fin = { ok: false, paid: false, why: 'paid request failed: ' + msg(e).slice(0, 120) }; }
     const hl = fin.ok ? headlinesOf(fin.json) : [];
-    void newsSignal(hl);   /* null: measurement only */
     if (fin.paid) NEWS.compte.payes += 1;
     newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: !!fin.ok, why: fin.ok ? null : fin.why, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title),
-      cost: String(fin.cost || 0n), approved: String(n.plan.value), payTo: n.plan.to, tx: fin.tx || null, approveTx: n.hash, signal: null });
+      cost: String(fin.cost || 0n), approved: String(n.plan.value), payTo: n.plan.to, tx: fin.tx || null, approveTx: n.hash, signal: fin.ok ? newsSignal(hl) : null, use: n.use });
   }
 
   /** v1.6: a body's purse: null when unread or untrusted; the contract defaults before the first fundPurse; else the purse's own reads.
@@ -528,6 +555,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       for (const e of etats) {
         const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
+        /* v1.9: cash put into a stock vault buys that stock: the Spore reads the news on it first (porteNews) */
+        if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts).kind !== 'go') continue; }
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
         /* v1.7 (fork rehearsal 01/12: its pot refill pulled the proceeds of a sale for cash first): a pull from the vault whose sale for
          *   its Spore is done says so in the feed (cashPull) and clears the board */
@@ -671,6 +700,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             for (const m of vis) { try { const s = await call(JEU, spRead.stakeOf(m.id, e.address)); if ((w(s, 0) ?? 0n) + (w(s, 1) ?? 0n) > 0n) staked.add(Number(m.id)); } catch (_) { staked.add(Number(m.id)); } }
             const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked });
             if (d.kind !== 'bet') continue;
+            { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;
+              if (st0 && porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'bet', body: e.address, id: d.id, side: d.side, amount: d.amount } });
             if (r) return r;
           }
@@ -720,6 +751,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             for (const [cle, fin] of soloPause) { if (fin <= ts) { soloPause.delete(cle); continue; } const [b, p] = cle.split('|'); if (b === low(e.address)) skip.add(Number(p)); }
             const d = decideSoloOpen(e, { nowS: ts, trends: tend, skip });
             if (d.kind !== 'soloFund') continue;
+            { const t = (tend || []).find((x) => x && Number(x.pair) === Number(d.pair));
+              if (t && porteNews(e, t.stock, true, 'a solo bet', ts).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair, amount: d.amount } });
             if (r) return r;
           }
@@ -744,22 +777,19 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           }
         }
       } catch (e) { st.compteurs.lecturesRatees += 1; }
-      /* 7. (v1.6, SPORE_X402_NEWS=1 only) one news query for one Spore, measurement only, in a round that sent nothing else */
+      /* 7. (v1.9, SPORE_X402_NEWS=1 only) news is bought ONLY for an action that asked for it this round or a recent one (porteNews):
+       *   one query at a time, for the oldest need; a need its Spore cannot serve any more ends as "not read" (the action goes ahead).
+       *   Before v1.9 it was every 15 min per Spore and nothing read it (Phil 01/12: "x402 as a tool, not just a test"). */
       if (NEWS && st.maker && !NEWS.enCours) {
-        for (const e of etats) {
-          if (!e.purse || !e.purse.address || e.braked) continue;
-          const b = low(e.address), last = NEWS.dernier.get(b);
-          /* 01/12 (Phil: "one an hour is a lot"): every 15 min a Spore (0.003 each: at most 0.29 USDC a day, far under its 10 USDC budget) */
-          if (last !== undefined && ts - last < NEWS_GAP_S) continue;
-          const ss = stocksOf(e);
-          if (!ss.length) continue;
-          const k = (NEWS.rr.get(b) || 0) % ss.length; NEWS.rr.set(b, k + 1);
-          const stock = ss[k], symbol = NEWS.nom(stock), query = symbol + ' stock';
-          NEWS.dernier.set(b, ts); NEWS.compte.essais += 1;
-          const refus = (why) => { NEWS.compte.refus += 1; newsLog({ spore: b, stock, symbol, query, ok: false, why, headlines: 0, titles: [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null }); };
+        for (const [stock, need] of [...newsBesoin].sort((x, y) => x[1].at - y[1].at)) {
+          const e = etats.find((x) => low(x.address) === need.spore), b = need.spore, symbol = NEWS.nom(stock), query = symbol + ' stock', use = need.use;
+          const refus = (why) => { NEWS.compte.refus += 1; newsLog({ spore: b, stock, symbol, query, ok: false, why, headlines: 0, titles: [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null, use }); };
+          if (ts - need.at > 1800) { refus('asked over 30 min ago: dropped'); continue; }
+          if (!e || !e.purse || !e.purse.address || e.braked) { refus('its Spore cannot pay for it now'); continue; }
+          NEWS.compte.essais += 1;
           let q;
           try { q = await NEWS.client.quote(newsReq(query)); } catch (x) { refus('unpaid request failed: ' + msg(x).slice(0, 120)); break; }
-          if (q.ok && q.free) { NEWS.compte.gratuits += 1; const hl = headlinesOf(q.json); newsLog({ spore: b, stock, symbol, query, ok: true, why: null, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title), cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null }); break; }
+          if (q.ok && q.free) { NEWS.compte.gratuits += 1; const hl = headlinesOf(q.json); newsLog({ spore: b, stock, symbol, query, ok: true, why: null, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title), cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: newsSignal(hl), use }); break; }
           if (!q.ok) { refus(q.why); break; }
           let plan;
           try { plan = await NEWS.client.check(q, { purse: e.purse.address, nowS: ts }); } catch (x) { refus('purse not read: ' + msg(x).slice(0, 120)); break; }
@@ -767,10 +797,10 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           purseSets.x402.set(b, { purse: low(e.purse.address), payees: new Set([plan.to]), serviceLeft: plan.budgetLeft });
           let r;
           try {
-            r = await envoyerUn({ to: low(e.purse.address), data: xpData.approvePayment(plan.to, plan.value, plan.validBefore, plan.nonce), quoi: 'x402 approve ' + b + ' ' + plan.value + ' -> ' + plan.to + ' (news: ' + symbol + ', measurement only)', base, corps: b,
-              prevu: { kind: 'approvePayment', body: b, to: plan.to, value: plan.value, validBefore: plan.validBefore, nonce: plan.nonce } });
+            r = await envoyerUn({ to: low(e.purse.address), data: xpData.approvePayment(plan.to, plan.value, plan.validBefore, plan.nonce), quoi: 'x402 approve ' + b + ' ' + plan.value + ' -> ' + plan.to + ' (news: ' + use + ')', base, corps: b,
+              prevu: { kind: 'approvePayment', body: b, to: plan.to, value: plan.value, validBefore: plan.validBefore, nonce: plan.nonce, why: use } });
           } finally { purseSets.x402.delete(b); }
-          if (r && r.fait) { NEWS.enCours = { spore: b, stock, symbol, query, quote: q, plan, purse: low(e.purse.address), hash: r.hash, inclus: false }; return r; }
+          if (r && r.fait) { NEWS.enCours = { spore: b, stock, symbol, query, quote: q, plan, purse: low(e.purse.address), hash: r.hash, inclus: false, use }; return r; }
           refus('approvePayment not sent: ' + ((r && r.pourquoi) || st.attente || 'simulation refused'));
           if (r) return r;
           break;
@@ -792,7 +822,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), refus: st.derniersRefus || [], features: st.features ? { ...st.features, purse: !!st.maker } : null,
-      news: NEWS ? { ...NEWS.compte, enCours: NEWS.enCours ? { spore: NEWS.enCours.spore, symbol: NEWS.enCours.symbol, inclus: NEWS.enCours.inclus } : null, derniers: NEWS.journal.lignes(5) } : null }),
+      news: NEWS ? { ...NEWS.compte, enCours: NEWS.enCours ? { spore: NEWS.enCours.spore, symbol: NEWS.enCours.symbol, inclus: NEWS.enCours.inclus } : null, derniers: NEWS.journal.lignes(5), besoins: newsBesoin.size, choix: newsChoix.slice(-10).reverse().map(({ k, ...c }) => c) } : null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)); } return null; },

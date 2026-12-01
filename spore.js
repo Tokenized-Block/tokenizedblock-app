@@ -150,8 +150,18 @@ export function bodyValue(body) {
 }
 
 /** the BODY BRAIN: one action for one Spore, or { kind: 'none', why }. `body` = the chain reads; `nowBlock` = the head block number.
- *  Never a stock trade (the vaults trade on their own). Every action it returns is one the contract allows the keeper. */
+ *  Never a stock trade (the vaults trade on their own). Every action it returns is one the contract allows the keeper.
+ *  01/12: every PULL it returns fits what is left of the contract's daily pull cap (a pull over it reverts PullCap, and the keeper used to
+ *  retry it every round): cut to what is left, or 'none' under 0.10 left; an unread counter (pullDay null) leaves the pull as decided. */
 export function decideBody(body, nowBlock, nowS = null) {
+  const d = decideBodyUncapped(body, nowBlock, nowS);
+  if (!d || d.kind !== 'pull') return d;
+  const room = pullRoomLeft(body, nowS);
+  if (room === null || BigInt(d.amount) <= room) return d;
+  if (room < POT_DUST) return { kind: 'none', why: 'its pull cap for today is used (' + room + ' left): ' + d.why + ' waits for tomorrow' };
+  return { ...d, amount: room, why: d.why + ' (' + room + ' of it: today\'s pull cap)' };
+}
+function decideBodyUncapped(body, nowBlock, nowS = null) {
   if (!body || !ADR.test(low(body.address))) return { kind: 'none', why: 'not read' };
   if (BigInt(body.dna || 0n) === 0n) {
     return Number(nowBlock) > Number(body.commitBlock) ? { kind: 'reveal', why: 'its DNA block is past: reveal' } : { kind: 'none', why: 'waiting for its DNA block' };
@@ -199,6 +209,7 @@ export function decideBody(body, nowBlock, nowS = null) {
     const dust = vs.map((x, i) => ({ i, idle: BigInt(x.usdcBalance || 0n), st: BigInt(x.stockBalance || 0n), status: Number(x.status) }))
       .filter((x) => x.status !== 3 && x.st < STOCK_DUST && x.idle >= POT_DUST && x.idle < MIN_TRADE_USDC)
       .sort((a, b) => (a.idle > b.idle ? -1 : a.idle < b.idle ? 1 : 0))[0];
+    /* (01/12 live: Spore 0x6df7 retried this 0.8967 pull every 2 min, reverted PullCap(20800): decideBody() now cuts every pull to the cap) */
     if (betB > 0n && dust) return { kind: 'pull', i: dust.i, amount: dust.idle, why: 'vault ' + dust.i + ' holds ' + dust.idle + ' (under the 1 USDC trade floor): to its bet pot' };
     if (cashB < oneBet) {
       const capShare = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
@@ -1002,8 +1013,38 @@ export function decideSoloOpen(body, { nowS, trends, skip = null } = {}) {
   return { kind: 'soloFund', pair: Number(t.pair), amount: perBet, why: (follows ? 'it follows the trend: ' : 'it buys the dip: ') + 'pair #' + t.pair + ' moved ' + (t.move > 0 ? '+' : '') + t.move + ' bp (30 min vs 6 h)' };
 }
 
-/* ------------------------------------------------------------------ v1.6: x402 news, MEASUREMENT ONLY (2026-12-01) */
-/* The keeper may buy one news query per Spore per hour (SPORE_X402_NEWS=1) and LOGS what it would have known. No decision reads it:
- *   there is no scoring yet, and none is faked. It returns null until a rule is written, tested against the logged headlines and the
- *   outcomes that followed (misses published next to hits). */
-export function newsSignal(headlines) { void headlines; return null; }
+/* ------------------------------------------------------------------ v1.9: x402 news as a TOOL (2026-12-01) */
+/* Phil 01/12: "the Spore must use x402 as a tool, not just as a test". Before, the keeper bought news every 15 min and nothing read it.
+ *   Now a Spore buys news ONLY when it is about to act on a stock (a bet, a solo bet, cash put into a stock vault), and it reads it:
+ *   clearly bad headlines make it WAIT rather than bet up or buy; clearly good ones make it wait rather than bet down. Mixed or quiet
+ *   news: it acts as it would have. One read serves the whole colony for NEWS_FRESH_S (news is about the stock, not the Spore).
+ *   It is a risk filter on headline words, NOT a forecast: every read and what the Spore did with it is logged, misses next to hits. */
+export const NEWS_FRESH_S = 7200;
+const NEWS_BAD = /\b(plunge[sd]?|plummet(s|ed)?|tumble[sd]?|slump(s|ed)?|sink(s)?|sank|crash(es|ed)?|fall(s)?|fell|drop(s|ped)?|slide[sd]?|downgrade[sd]?|lawsuit|sue[sd]?|probe|investigation|fraud|recall(s|ed)?|layoffs?|miss(es|ed)?|warns?|warning|halt(s|ed)?|bankrupt(cy)?|selloff|sell-off)\b/;
+const NEWS_GOOD = /\b(surge[sd]?|soar(s|ed)?|jump(s|ed)?|rall(y|ies|ied)|climb(s|ed)?|ris(e|es|ing)|rose|gain(s|ed)?|beat(s)?|upgrade[sd]?|record|raise[sd]?|boost(s|ed)?|approval|approved|wins?|won|outperform(s|ed)?)\b/;
+/** pure: headlines -> { bad, good, n, verdict: 'bad' | 'good' | 'mixed' | 'quiet' }. A headline counts once, on the side its words lean to
+ *   (both kinds of words in one headline: it counts for neither). Clear = at least 2 on one side AND 2 more than the other side. */
+export function newsSignal(headlines) {
+  let bad = 0, good = 0;
+  for (const h of headlines || []) {
+    const t = String((h && h.title) || '').toLowerCase(); if (!t) continue;
+    const b = NEWS_BAD.test(t), g = NEWS_GOOD.test(t);
+    if (b && !g) bad += 1; else if (g && !b) good += 1;
+  }
+  const n = (headlines || []).length;
+  const verdict = bad >= 2 && bad >= good + 2 ? 'bad' : good >= 2 && good >= bad + 2 ? 'good' : bad + good > 0 ? 'mixed' : 'quiet';
+  return { bad, good, n, verdict };
+}
+/** pure: what the Spore does about an action on a stock, given the news it has.
+ *   read = { at, signal | null } (null signal: the news could not be read) or undefined; bullish = the action wins if the stock goes up
+ *   (a YES bet, a trend-following solo bet, cash into a stock vault). canPay = it has a purse with budget for this service.
+ *   -> { kind: 'go' | 'wait' | 'fetch', why } */
+export function newsGate(read, nowS, { bullish = true, canPay = false } = {}) {
+  const fresh = read && Number.isFinite(Number(read.at)) && Number(nowS) - Number(read.at) < NEWS_FRESH_S;
+  if (!fresh) return canPay ? { kind: 'fetch', why: 'it reads the news on this stock first' } : { kind: 'go', why: 'no news tool (no purse or budget): it acts on prices alone' };
+  const s = read.signal;
+  if (!s) return { kind: 'go', why: 'the news could not be read: it acts on prices alone' };
+  if (bullish && s.verdict === 'bad') return { kind: 'wait', why: 'it read ' + s.bad + ' bad headline(s) out of ' + s.n + ': it waits instead of going up' };
+  if (!bullish && s.verdict === 'good') return { kind: 'wait', why: 'it read ' + s.good + ' good headline(s) out of ' + s.n + ': it waits instead of going down' };
+  return { kind: 'go', why: 'news read (' + s.verdict + '): nothing against it' };
+}

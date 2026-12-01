@@ -54,7 +54,9 @@ export function prixTwap(s) { if (!s || !s.priced || !(s.stockBalance > 0n) || s
 
 export const BORNES_DEFAUT = Object.freeze({
   intervalleMs: 60000, budgetParTour: 60, vaultsParTour: 20, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
-  ethMinWei: 300000000000000n /* 0.0003 ETH */, echecsMax: 5, inclusionMaxMs: 180000, retardIndexMax: 50,
+  /* 01/12: 0.00005 ETH (was 0.0003). Measured on Base 01/12: a keeper tx costs 0.0000006-0.0000007 ETH, so the old floor stopped every
+   *   trade (buys AND loss stops) with ~350 txs of gas left; this one still keeps ~70 txs back for the loss stops */
+  ethMinWei: 50000000000000n /* 0.00005 ETH */, echecsMax: 5, inclusionMaxMs: 180000, retardIndexMax: 50,
   reculVaultMs: 3600000, reculVaultMaxMs: 86400000, reculGlobalMs: 60000, reculGlobalMaxMs: 3600000, decisionsGardees: 500,
   /* round 7: when a vault that is not due is read again (see the header) */
   relireInactifMs: 300000, relireMaxMs: 3600000,

@@ -304,6 +304,12 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
 .spore.baby{scale:.62;transform-origin:50% 100%}.spore.young{scale:.8;transform-origin:50% 100%}
 .kNode .kGrow{display:block;width:64px;height:4px;margin-top:3px;border-radius:999px;background:var(--line);overflow:hidden}.kNode .kGrow i{display:block;height:100%;background:var(--acc)}
 .grow{margin:var(--s2) 0}.grow .growLine{margin:0 0 4px;font-weight:650;font-variant-numeric:tabular-nums}
+.growPath{list-style:none;margin:var(--s2) 0 0;padding:0;display:grid;gap:4px;font-size:13px;color:var(--dim)}
+.growPath li{padding:4px 8px;border-left:3px solid var(--line)}.growPath li b{display:block;font-weight:650}
+.growPath li.now{border-left-color:var(--acc);color:inherit}
+.card.picked{animation:sp-picked 1.6s ease-out 1}
+@keyframes sp-picked{0%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.card.picked{animation:none;outline:2px solid var(--acc)}}
 .growBar{height:8px;border-radius:999px;background:var(--line);overflow:hidden}.growBar i{display:block;height:100%;background:var(--acc)}
 .pill.stage.baby,.pill.stage.young{border-color:var(--acc)}
 .kNode.old .spore,.kNode.old .kName{opacity:.45}
@@ -360,7 +366,7 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
 <!-- 2026-12-01: shown with "Your Spores": the family as a graph and what its members did, live (spore-page.js paintKin(), spore-family.js) -->
 <section class="card" id="kinCard" hidden aria-labelledby="kinTitle">
   <div class="head"><h2 id="kinTitle">Your family</h2><span class="kinLive"><i></i>Live</span></div>
-  <p class="note">Your Spores and how they are linked. A line lights up when one of them helps another.</p>
+  <p class="note">Your Spores and how they are linked. A line lights up when one of them helps another. Tap a Spore to open its card: its DNA, its stocks, how it grows.</p>
   <div class="kin" id="kin"></div>
   <ul class="kinKey" id="kinKey">
     <li data-kind="sibling"><svg viewBox="0 0 30 8" aria-hidden="true"><line class="kE sibling" x1="2" y1="4" x2="28" y2="4"/></svg>Siblings: yours alone</li>
@@ -398,7 +404,7 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
         <li><b>Your Spores are a family.</b> They can help each other with small gifts, within a daily family budget and only inside your own family. A living Spore can bring a stopped sibling back to life.</li>
         <li><b>They have children.</b> Two healthy Spores have a child on their own, no signature. The <a href="https://basescan.org/tx/0x8ab09e1565b0482a6efe0ab9fcbbfec9a88b316809b794df0c63620f749c0ed4" target="_blank" rel="noopener">first child was born on Base</a>, paid by its two parents (2.38 + 1.00 USDC).</li>
         <li><b>Its own wallet.</b> To help a sibling or have a child, a Spore uses the idle cash of its stock vaults first, sells a small part of a stock only for what is missing, and buys back later with the surplus.</li>
-        <li><b>It pays for its own tools.</b> From its purse, with no private key: its <a href="https://basescan.org/tx/0x774382fccdd8e980a5e7ad1f84e18ba19934a78dee98c00dbac1f9bacd47971c" target="_blank" rel="noopener">first payment was 0.003 USDC</a> for a news search. Your consent (which service, up to 10 USDC a day) rides in the same Start signature. For now what it reads is logged next to its results; its decisions do not use it yet.</li>
+        <li><b>It pays for its own tools.</b> From its purse, with no private key: its <a href="https://basescan.org/tx/0x774382fccdd8e980a5e7ad1f84e18ba19934a78dee98c00dbac1f9bacd47971c" target="_blank" rel="noopener">first payment was 0.003 USDC</a> for a news search. Your consent (which service, up to 10 USDC a day) rides in the same Start signature. It buys the news only when it is about to act on a stock (a bet, or cash into a stock), and reads it first: clearly bad headlines make it wait rather than bet up or buy, clearly good ones make it wait rather than bet down. It reads headline words: a caution, not a forecast.</li>
         <li id="ruleFee"></li>
         <li><b>You hold the brake.</b> One tap and everything comes back to your wallet.</li>
       </ul>
