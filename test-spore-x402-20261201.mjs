@@ -430,5 +430,20 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
   t('guard: any other call keeps the 8 M cap: the same valid pull passes at 7.9 M and is refused at 9 M for its gas', gp(7_900_000n) === null && /gas above the cap/.test(String(gp(9_000_000n))), gp(7_900_000n) + ' | ' + gp(9_000_000n));
 }
 
+/* contracts v1.7: grownUp(child) — the keeper's decision mirrors SporeFactory.grownUp, and the guard admits it to the factory only */
+{
+  const { decideGrownUp, spData } = await import('./spore.js');
+  const base = { bornAt: 1000n, started: 0n, principal: 3_000_000n, nowS: 1000n, adultPrincipal: 15_000_000n, adultAge: 30n * 86400n };
+  t('grownUp: a fresh child (3 USDC, born now): not yet', decideGrownUp(base).kind === 'none');
+  t('grownUp: 30 days after birth: yes (by age); 1 s before: no', decideGrownUp({ ...base, nowS: 1000n + 30n * 86400n }).kind === 'grownUp' && decideGrownUp({ ...base, nowS: 1000n + 30n * 86400n - 1n }).kind === 'none');
+  t('grownUp: 15 USDC of principal: yes (by principal)', decideGrownUp({ ...base, principal: 15_000_000n }).kind === 'grownUp');
+  t('grownUp: already started, not a child of this factory, or unread: never', decideGrownUp({ ...base, started: 1n, principal: 99_000_000n }).kind === 'none'
+    && decideGrownUp({ ...base, bornAt: 0n, principal: 99_000_000n }).kind === 'none' && decideGrownUp({ ...base, bornAt: null }).kind === 'none');
+  const Fa = '0x' + 'f'.repeat(40), C1 = '0x' + 'c'.repeat(40), X1 = '0x' + '9'.repeat(40);
+  const g = (to, data, child) => { try { verifierEnvoiSpore({ chainId: 8453, value: 0n, gas: 5_000_000n, maxFeePerGas: 1000000n, to, data }, { spores: new Set([C1]), factory: Fa, chainId: 8453, bornes: { ...BORNES_DEFAUT, gasMaxParTx: 8000000 }, prevu: { kind: 'grownUp', child } }); return null; } catch (e) { return e.message; } };
+  t('guard: grownUp(known child) to the factory: allowed', g(Fa, spData.grownUp(C1), C1) === null, g(Fa, spData.grownUp(C1), C1));
+  t('guard: grownUp for an unknown address, to another contract, or with other calldata: refused', g(Fa, spData.grownUp(X1), X1) !== null && g(C1, spData.grownUp(C1), C1) !== null && g(Fa, spData.grownUp(X1), C1) !== null);
+}
+
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 if (ko) process.exit(1);

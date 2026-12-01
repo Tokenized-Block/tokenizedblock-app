@@ -24,7 +24,7 @@ import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
-  cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE } from './spore.js';
+  cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { SPORE_TOOLS, toolsGate } from './spore-tools.js';
 import { randomBytes as aleaNode } from 'node:crypto';
@@ -83,6 +83,10 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
     if (d !== want) throw new Error('spore keeper: solo trade must be exactly as planned');
   } else if (prevu.kind === 'soloClose') {
     if (!solo || !solo.desks || !solo.desks.has(to) || to !== low(prevu.desk) || d !== spData.soloClose(prevu.stock)) throw new Error('spore keeper: solo close only to a known desk, as planned');
+  } else if (prevu.kind === 'grownUp') {
+    /* contracts v1.7: the factory's public grownUp(child), for a Spore this keeper knows, exactly as planned */
+    if (to !== low(factory) || !spores.has(low(prevu.child))) throw new Error('spore keeper: grownUp only to the factory, for a known Spore');
+    if (d !== spData.grownUp(prevu.child)) throw new Error('spore keeper: grownUp must be exactly as planned');
   } else if (prevu.kind === 'breed') {
     if (to !== low(factory) || !spores.has(low(prevu.a)) || !spores.has(low(prevu.b))) throw new Error('spore keeper: breed only to the factory, for two known Spores');
     if (d !== spData.breed(prevu.a, prevu.b, prevu.fromA, prevu.fromB)) throw new Error('spore keeper: breed must be exactly as planned');
@@ -710,6 +714,20 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           const c = decideClaim(e, { payouts });
           if (c.kind !== 'claim') continue;
           const r = await envoyerUn({ to: JEU, data: spData.claimFor(c.id, e.address), quoi: 'claim ' + e.address + ' (' + c.why + ')', base, corps: e.address, prevu: { kind: 'claim', body: e.address, id: c.id } });
+          if (r) return r;
+        }
+      }
+      /* 4b. contracts v1.7: a child adult ON CHAIN gets its parents' lower caps through the factory's public grownUp(child). Only on a
+       *   factory that has it (ADULT_AGE() read once: a v1.6 factory reverts, the step stays off); each child read, the call simulated. */
+      if (st.v17 === undefined) { try { const r = w(await call(FAC, spRead.ADULT_AGE())); st.v17 = r !== null ? { age: r, principal: w(await call(FAC, spRead.ADULT_PRINCIPAL())) } : null; } catch (_) { st.v17 = null; } }
+      if (st.v17) {
+        for (const e of etats) {
+          if (!(e.owners || []).some((o) => spores.has(low(o)))) continue;   /* only children (their owners are Spores) */
+          let bornAt = null, started = null;
+          try { bornAt = w(await call(FAC, spRead.bornAt(e.address))); started = w(await call(FAC, spRead.started(e.address))); } catch (_) { continue; }
+          const d = decideGrownUp({ bornAt, started, principal: e.principal, nowS: ts, adultPrincipal: st.v17.principal, adultAge: st.v17.age });
+          if (d.kind !== 'grownUp') continue;
+          const r = await envoyerUn({ to: FAC, data: spData.grownUp(e.address), quoi: 'grown up ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'grownUp', child: e.address } });
           if (r) return r;
         }
       }

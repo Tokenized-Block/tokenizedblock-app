@@ -37,6 +37,8 @@ const SIGS = Object.freeze({
   childCount: 'childCount()', children: 'children(uint256)', braked: 'braked()',
   /* v1.7 (2026-12-01, the Spore's own wallet): the body's daily pull counter (Spore.sol pull: PULL_BPS_PER_DAY of principal a UTC day) */
   pullDay: 'pullDay()', pulledToday: 'pulledToday()',
+  /* contracts v1.7 (forge-spore v17): a child gets its parents' lower caps once ADULT on chain, by the factory's public grownUp(child) */
+  grownUp: 'grownUp(address)', bornAt: 'bornAt(address)', started: 'started(address)', ADULT_PRINCIPAL: 'ADULT_PRINCIPAL()', ADULT_AGE: 'ADULT_AGE()',
 });
 export const SP_SEL = Object.freeze(Object.fromEntries(Object.entries(SIGS).map(([k, s]) => [k, selecteur(s).toLowerCase()])));
 export const SP_TOPIC = Object.freeze({
@@ -55,6 +57,7 @@ export const spData = Object.freeze({
   feed: (i, amt) => SP_SEL.feed + u(i) + u(amt), pull: (i, amt) => SP_SEL.pull + u(i) + u(amt),
   note: (kind, h) => SP_SEL.note + String(kind).replace(/^0x/, '').padStart(64, '0') + String(h).replace(/^0x/, '').padStart(64, '0'),
   breed: (pa, pb, fa, fb) => SP_SEL.breed + a(pa) + a(pb) + u(fa) + u(fb),
+  grownUp: (child) => SP_SEL.grownUp + a(child),
   withdrawAll: () => SP_SEL.withdrawAll, reclaim: (child) => SP_SEL.reclaim + a(child), pairAt: (i) => SP_SEL.pairAt + u(i),
   allowance: (o, s2) => SP_SEL.allowance + a(o) + a(s2), approve: (s2, amt) => SP_SEL.approve + a(s2) + u(amt),
   predict: (assetId, kind, obsEnd) => SP_SEL.predict + u(assetId) + u(kind) + u(obsEnd), setPredictBudget: (amt) => SP_SEL.setPredictBudget + u(amt),
@@ -73,7 +76,8 @@ export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
   'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
   'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount',
-  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked', 'pullDay', 'pulledToday'].map((k) => [k, () => SP_SEL[k]])),
+  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked', 'pullDay', 'pulledToday', 'ADULT_AGE', 'ADULT_PRINCIPAL'].map((k) => [k, () => SP_SEL[k]])),
+  bornAt: (c) => SP_SEL.bornAt + a(c), started: (c) => SP_SEL.started + a(c),
   vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), boughtAt: (v) => SP_SEL.boughtAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
   stakeOf: (id, w) => SP_SEL.stakeOf + u(id) + a(w), minOutFloor: (amt) => SP_SEL.minOutFloor + u(amt),
@@ -1056,4 +1060,17 @@ export function newsGate(read, nowS, { bullish = true, canPay = false } = {}) {
   if (bullish && s.verdict === 'bad') return { kind: 'wait', why: 'it read ' + s.bad + ' bad headline(s) out of ' + s.n + ': it waits instead of going up' };
   if (!bullish && s.verdict === 'good') return { kind: 'wait', why: 'it read ' + s.good + ' good headline(s) out of ' + s.n + ': it waits instead of going down' };
   return { kind: 'go', why: 'news read (' + s.verdict + '): nothing against it' };
+}
+
+/* ------------------------------------------------------------------ contracts v1.7: grownUp (2026-12-01) */
+/** pure: may the keeper call factory.grownUp(child) now? Mirrors SporeFactory.grownUp: a child born by breed (bornAt > 0), not started,
+ *  adult on chain (principal >= ADULT_PRINCIPAL or born ADULT_AGE ago). A braked child is the contract's business (it marks it started
+ *  with no caps): the keeper still calls, so it is settled for good. Unread values: never. */
+export function decideGrownUp({ bornAt, started, principal, nowS, adultPrincipal, adultAge }) {
+  if ([bornAt, started, principal, nowS, adultPrincipal, adultAge].some((x) => x === null || x === undefined)) return { kind: 'none', why: 'not read' };
+  if (BigInt(bornAt) === 0n) return { kind: 'none', why: 'not a child of this factory' };
+  if (started === true || BigInt(started) === 1n) return { kind: 'none', why: 'already grown up' };
+  if (BigInt(principal) >= BigInt(adultPrincipal)) return { kind: 'grownUp', why: 'adult by principal (' + principal + ')' };
+  if (BigInt(nowS) >= BigInt(bornAt) + BigInt(adultAge)) return { kind: 'grownUp', why: 'adult by age' };
+  return { kind: 'none', why: 'still a child on chain' };
 }
