@@ -70,8 +70,8 @@ const sleep = async () => {};
   if (existsSync(ART)) t('revive: setBreeding selector = the compiled SporeBody', '0x' + JSON.parse(readFileSync(ART, 'utf8')).methodIdentifiers['setBreeding(uint8,uint256)'] === SEL_SET_BREEDING); }
 
 /* 01/12: Upgrade a v1.5 Spore to the v1.6 factory (forge-spore 70d9893 SporeFactory.migrate(i, amount): i = its index in the v1.5
- *   factory, i < oldCount(); sole owner, principal 0, DNA kept, >= 10 USDC) */
-{ const { planUpgrade, upgradeBack, upgradeDefault, oldIndexOf, UPGRADE_MIN, UPGRADE_MAX, SEL_MIGRATE, SEL_OLD_FACTORY, SEL_OLD_COUNT, SEL_MIGRATED, SEL_SPORES } = await import('./spore-setup.js');
+ *   factory, i < oldCount(); sole owner, principal 0, DNA kept; >= 3 USDC since 566f43d) */
+{ const { planUpgrade, upgradeBack, upgradeDefault, oldIndexOf, readUpgradeSales, UPGRADE_MIN, UPGRADE_MAX, SALE_SLIPPAGE_BPS, SEL_MIGRATE, SEL_OLD_FACTORY, SEL_OLD_COUNT, SEL_MIGRATED, SEL_SPORES } = await import('./spore-setup.js');
   const { readFileSync, existsSync } = await import('node:fs');
   const F16 = '0x' + '16'.repeat(20), F15 = '0x' + '15'.repeat(20), DNA = '0x' + '47'.repeat(32), w = (v) => BigInt(v).toString(16).padStart(64, '0');
   const living = { address: B, owners: [O], revealed: true, dna: DNA, principal: '13500000', cash: '6000000', vaults: [{ usdc: '1500000' }, { usdc: '0' }, { usdc: '4500000' }] };
@@ -84,17 +84,72 @@ const sleep = async () => {};
     && p.calls[1].data === SP_SEL.approve + w(F16) + w(12000000n));
   t('upgrade: migrate(its INDEX in the v1.5 factory, the same amount)', p.calls[2].data === SEL_MIGRATE + w(4) + w(12000000n) && p.index === 4n);
   const q = planUpgrade(braked, { v16Factory: F16, index: 0n });
-  t('upgrade a braked Spore: no withdrawAll, approve then migrate(0, 10 USDC); default 10 USDC (nothing comes back)', q.ok && q.calls.length === 2 && q.braked === true && q.back === 0n && q.amount === UPGRADE_MIN && UPGRADE_MIN === 10000000n
+  t('upgrade a braked Spore: no withdrawAll, approve then migrate(0, 3 USDC); default 3 USDC (nothing comes back)', q.ok && q.calls.length === 2 && q.braked === true && q.back === 0n && q.amount === UPGRADE_MIN && UPGRADE_MIN === 3000000n
     && q.calls[0].to === USDC && q.calls[0].data === SP_SEL.approve + w(F16) + w(UPGRADE_MIN) && q.calls[1].data === SEL_MIGRATE + w(0) + w(UPGRADE_MIN));
   t('upgrade: the amount typed is the amount planned (and approved)', planUpgrade(braked, { v16Factory: F16, index: 1n, amountRaw: 12345678n }).calls[0].data.endsWith(w(12345678n)));
-  t('upgrade: little back (7.50): the default is still 10 USDC; a lot back: capped at the factory MAX_DEPOSIT; upgradeDefault = the plan default',
-    upgradeDefault({ ...living, cash: '3000000' }) === UPGRADE_MIN && planUpgrade({ ...living, cash: '5000000000', vaults: [] }, { v16Factory: F16, index: 0n }).amount === UPGRADE_MAX && upgradeDefault(living) === p.amount && upgradeDefault(braked) === UPGRADE_MIN);
-  t('upgrade refused: under 10 USDC, over the max, no index read yet, without a v1.6 factory (or the same address as the Spore), two owners, no DNA yet, an egg',
-    !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 9999999n }).ok && planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 10000000n }).ok && !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: UPGRADE_MAX + 1n }).ok
+  t('upgrade: little back (2.50): the default is still 3 USDC; a lot back: capped at the factory MAX_DEPOSIT; upgradeDefault = the plan default',
+    upgradeDefault({ ...living, cash: '0', vaults: [{ usdc: '2500000' }] }) === UPGRADE_MIN && planUpgrade({ ...living, cash: '5000000000', vaults: [] }, { v16Factory: F16, index: 0n }).amount === UPGRADE_MAX && upgradeDefault(living) === p.amount && upgradeDefault(braked) === UPGRADE_MIN);
+  t('upgrade refused: under 3 USDC, over the max, no index read yet, without a v1.6 factory (or the same address as the Spore), two owners, no DNA yet, an egg',
+    !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 2999999n }).ok && planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 3000000n }).ok && !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: UPGRADE_MAX + 1n }).ok
     && !planUpgrade(braked, { v16Factory: F16 }).ok && !planUpgrade(braked, { v16Factory: F16, index: -1n }).ok
     && !planUpgrade(braked, { index: 0n }).ok && !planUpgrade(braked, { v16Factory: 'nope', index: 0n }).ok && !planUpgrade(braked, { v16Factory: B, index: 0n }).ok
     && !planUpgrade({ ...braked, owners: [O, '0x' + '27'.repeat(20)] }, { v16Factory: F16, index: 0n }).ok && !planUpgrade({ ...braked, dna: '0x' + '0'.repeat(64) }, { v16Factory: F16, index: 0n }).ok
-    && !planUpgrade({ ...braked, revealed: false }, { v16Factory: F16, index: 0n }).ok && /at least 10\.00 USDC/.test(planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1n }).why));
+    && !planUpgrade({ ...braked, revealed: false }, { v16Factory: F16, index: 0n }).ok && /at least 3\.00 USDC/.test(planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1n }).why));
+  /* 01/12 (Phil: "Upgrade needs only gas"): a living Spore sells the stocks the brake brings back, inside the same batch */
+  const RT = '0x9ee35bf1bd69a03c6f0393582030fce8bb93d418', ST1 = '0x' + 'b2'.repeat(20), ST2 = '0x' + 'b3'.repeat(20);
+  const sale = (st, min) => ({ token: st, units: 5n, minOut: min, venue: 'aero-new', calls: [{ to: st, data: SP_SEL.approve + w(RT) + w(5) }, { to: RT, data: '0xa026383e' + w(1) }] });
+  const sales = { back: 5440000n, sales: [sale(ST1, 2218972n), sale(ST2, 4107508n)], kind: [] };
+  const s1 = planUpgrade(living, { v16Factory: F16, index: 1n, sales });
+  t('upgrade + sales: withdrawAll, then per stock approve + swap (in that order), then the USDC approve and migrate: 7 calls', s1.ok && s1.calls.length === 7
+    && s1.calls[0].data === SP_SEL.withdrawAll && s1.calls[1].to === ST1 && s1.calls[2].to === RT && s1.calls[3].to === ST2 && s1.calls[4].to === RT
+    && s1.calls[5].to === USDC && s1.calls[6].to === F16 && s1.calls.every((c) => c.value === '0x0'), JSON.stringify(s1.calls && s1.calls.map((c) => c.to)));
+  t('upgrade + sales: amount = the USDC back READ ON CHAIN (5.44, not the served 12) + the guaranteed minimums (2.218972 + 4.107508) = 11.76648, approved exactly',
+    s1.amount === 5440000n + 2218972n + 4107508n && s1.back === 5440000n && s1.guaranteed === 6326480n && s1.calls[5].data === SP_SEL.approve + w(F16) + w(s1.amount) && s1.calls[6].data === SEL_MIGRATE + w(1) + w(s1.amount));
+  const s2 = planUpgrade(living, { v16Factory: F16, index: 1n, sales: { back: 1000000n, sales: [sale(ST1, 1999999n)], kind: [{ token: ST2, units: 7n, why: 'no sale route in this app' }] } });
+  t('upgrade + sales: under 3 USDC even with the stocks sold (1 + 1.999999): refused, says how much', !s2.ok && /only 3\.00 USDC/.test(s2.why) && /at least 3\.00 USDC/.test(s2.why), s2.why);
+  const s3 = planUpgrade(living, { v16Factory: F16, index: 1n, sales: { back: 1000000n, sales: [sale(ST1, 2000000n)], kind: [{ token: ST2, units: 7n, why: 'no sale route in this app' }] } });
+  t('upgrade + sales: exactly 3 USDC passes; the stock without a route is reported in kind (inKind), no call for it', s3.ok && s3.amount === 3000000n && s3.inKind.length === 1 && s3.calls.length === 5 && !s3.calls.some((c) => c.to === ST2));
+  t('upgrade + sales: a sale with no minimum or a broken call is refused; a BRAKED Spore ignores sales (nothing comes back to sell)',
+    !planUpgrade(living, { v16Factory: F16, index: 1n, sales: { back: 9000000n, sales: [sale(ST1, 0n)], kind: [] } }).ok
+    && !planUpgrade(living, { v16Factory: F16, index: 1n, sales: { back: 9000000n, sales: [{ ...sale(ST1, 5n), calls: [{ to: 'x', data: '0x' }] }], kind: [] } }).ok
+    && planUpgrade(braked, { v16Factory: F16, index: 1n, sales }).calls.length === 2 && SALE_SLIPPAGE_BPS === 200n);
+  /* readUpgradeSales on a scripted chain: body with 1 vault (aero-new pool) + a desk with 1 vault on an unknown factory */
+  { const L = await import('./liquidite-actions.js'), A = await import('./calldata-aerodrome.js'), R = await import('./rolls-en-action.js'), { selecteur } = await import('./keccak.js');
+    const S = (x) => selecteur(x), V1 = '0x' + 'c1'.repeat(20), D = '0x' + 'dd'.repeat(20), V2 = '0x' + 'c2'.repeat(20), P1 = '0x' + 'e1'.repeat(20), P2 = '0x' + 'e2'.repeat(20);
+    const FN = L.FACTORY_AERO_NOUVELLE, FX = '0x' + 'ff'.repeat(20), OWN = '0x' + '26'.repeat(20);
+    const quoterCode = '0x' + '60'.repeat(600) + A.FACTORY_AERODROME_CL.slice(2).repeat(3);
+    const sqrt = 1n << 96n; /* price 1:1 in raw units */
+    const bals = { [USDC + B]: 2450000n, [USDC + V1]: 392750n, [USDC + D]: 1300000n, [USDC + V2]: 0n, [ST1 + V1]: 764691n, [ST1 + B]: 0n, [ST1 + D]: 0n, [ST1 + V2]: 0n,
+      [ST2 + V2]: 10n, [ST2 + B]: 0n, [ST2 + V1]: 0n, [ST2 + D]: 0n };
+    const log = [];
+    const rpc = async (m, p) => { log.push(m + (p[2] ? '+override' : ''));
+      if (m === 'eth_getCode') return quoterCode;
+      const { to, data } = p[0], sel = data.slice(0, 10), arg = (k) => '0x' + data.slice(10 + 64 * k + 24, 10 + 64 * (k + 1));
+      if (sel === S('balanceOf(address)')) return word(bals[to + arg(0)] ?? 0n);
+      if (to === B && sel === S('vaultCount()')) return word(1); if (to === B && sel === S('vaults(uint256)')) return word(V1);
+      if (to === B && sel === S('soloDesk()')) return word(D); if (to === D && sel === S('vaultCount()')) return word(1); if (to === D && sel === S('vaults(uint256)')) return word(V2);
+      if (to === B && sel === S('knownCount()')) return word(2); if (to === B && sel === S('known(uint256)')) return word(BigInt('0x' + data.slice(10)) === 0n ? ST1 : ST2);
+      if (sel === S('STOCK()')) return word(to === V1 ? ST1 : ST2); if (sel === S('POOL()')) return word(to === V1 ? P1 : P2); if (sel === S('CL_FACTORY()')) return word(to === V1 ? FN : FX);
+      if (to === P1 && sel === S('tickSpacing()')) return word(10); if (to === FN && sel === S('getPool(address,address,int24)')) return word(P1);
+      if (to === P1 && sel === S('slot0()')) return word(sqrt) + '0'.repeat(64);
+      if (to === R.QUOTEUR_AERODROME_CL && p[2]) return word(764000n);
+      throw new Error('not scripted ' + to + ' ' + sel); };
+    const word = (v) => '0x' + BigInt(v).toString(16).padStart(64, '0');
+    const r = await readUpgradeSales({ rpc, sp: { address: B }, owner: OWN, now: 1000 });
+    const q = r.sales[0];
+    t('readUpgradeSales: USDC back = body + its vault + the solo desk + its vault, read on chain (4.14275)', r.back === 2450000n + 392750n + 1300000n);
+    t('readUpgradeSales: the stock of its vault on the newer Aerodrome factory is sold through ITS router 0x9ee3…, quoted with the patched quoter (override), minOut = quote - 2 %',
+      r.sales.length === 1 && q.token === ST1 && q.units === 764691n && q.venue === 'aero-new' && q.router === L.ROUTEUR_AERO_NOUVEAU && q.quoted === 764000n && q.minOut === 748720n
+      && log.includes('eth_call+override'), JSON.stringify(r, (k, v) => typeof v === 'bigint' ? String(v) : v));
+    t('readUpgradeSales: approve EXACT units to the router, then a bare exactInputSingle (no app fee) paid to the owner, deadline now + 1200 s',
+      q.calls[0].to === ST1 && q.calls[0].data === SP_SEL.approve + w(L.ROUTEUR_AERO_NOUVEAU) + w(764691n) && q.calls[1].to === L.ROUTEUR_AERO_NOUVEAU && q.calls[1].data.startsWith('0xa026383e')
+      && q.calls[1].data.includes(w(OWN)) && q.calls[1].data.includes(w(2200)) && q.calls[1].data.includes(w(748720n)) && !q.calls[1].data.startsWith(L.SELECTEUR_MULTICALL));
+    t('readUpgradeSales: the desk stock on a factory this app has no router for comes back in kind, said', r.kind.length === 1 && r.kind[0].token === ST2 && r.kind[0].units === 10n && /no sale route/.test(r.kind[0].why));
+    const down = async () => { throw new Error('fetch failed'); };
+    t('readUpgradeSales: the chain cannot be read: it throws (never a guessed number)', await readUpgradeSales({ rpc: down, sp: { address: B }, owner: OWN }).then(() => false, (e) => /could not be read/.test(e.message)));
+    const above = async (m, p) => (p[0] && p[0].to === R.QUOTEUR_AERODROME_CL ? word(800000n) : rpc(m, p));
+    const r2 = await readUpgradeSales({ rpc: above, sp: { address: B }, owner: OWN, now: 1000 });
+    t('readUpgradeSales: a quote ABOVE the pool\'s own price (the override was ignored) is not sold: in kind', r2.sales.length === 0 && r2.kind.some((k) => k.token === ST1 && /above/.test(k.why))); }
   /* oldIndexOf: oldCount() of the v1.6 factory, then spores(j) of the v1.5 one, on a scripted chain */
   const list = ['0x' + 'a1'.repeat(20), '0x' + 'a2'.repeat(20), B, '0x' + 'a4'.repeat(20)];
   const chain = ({ count = 3, down = false } = {}) => { const log = []; return { log, eth: async (m, [{ to, data }]) => { log.push(to + ' ' + data.slice(0, 10));

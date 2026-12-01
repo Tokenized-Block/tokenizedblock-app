@@ -1,0 +1,37 @@
+fork http://127.0.0.1:9617 chain 8453 block 64691968
+  tx status 1  gas  2818567  kit step 1a: body chunk 1
+  tx status 1  gas  2823763  kit step 1b: body chunk 2
+  tx status 1  gas  4301548  kit step 1c: SporeFactory v1.6 (566f43d), live v1.5 config
+  tx status 1  gas    71644  linkOldFactory(live v1.5 factory) by its LINKER
+  PASS v1.6 factory deployed and linked to the live v1.5 factory  -- factory 0x53a23cfa91c2db3ac41dab23a34f5e316d72466f, oldCount 2
+  PASS the old Spore is Phil's, living (principal > 0), one owner  -- principal 13.500000
+  PASS oldIndexOf on the fork  -- index 1
+  USDC back (read): 6.740000
+  sell 0xb2000000000000000000002d0ba3164cc74f58b7 units 764691 via aero-new router 0x9ee35bf1bd69a03c6f0393582030fce8bb93d418 pool 0x16c70f04c3080a127486cdf5a4c33c066bbf47c3 ts 10 quote 2.260892 min 2.215674
+  sell 0xb200000000000000000000c2e324d24d7eecd1fb units 1190182 via aero-new router 0x9ee35bf1bd69a03c6f0393582030fce8bb93d418 pool 0xf5fcb9cdafce67d50afef298f88e709d2b946ba6 ts 10 quote 4.190846 min 4.107029
+  PASS planUpgrade with the sales  -- 7 calls, amount 13.062703 = back 6.740000 + guaranteed 6.322703
+  owner before: USDC 0.760627, ETH 1
+  tx status 1  gas   445232  call 1/7 to 0xffc76ab0dcebcae60f7428923809cb73e367ffe7 0x853828b6
+  tx status 1  gas    45570  call 2/7 to 0xb2000000000000000000002d0ba3164cc74f58b7 0x095ea7b3
+  tx status 1  gas   408882  call 3/7 to 0x9ee35bf1bd69a03c6f0393582030fce8bb93d418 0xa026383e
+  tx status 1  gas    45570  call 4/7 to 0xb200000000000000000000c2e324d24d7eecd1fb 0x095ea7b3
+  tx status 1  gas   343938  call 5/7 to 0x9ee35bf1bd69a03c6f0393582030fce8bb93d418 0xa026383e
+  tx status 1  gas    55437  call 6/7 to 0x833589fcd6edb6e08f4c7c32d4f71b54bda02913 0x095ea7b3
+  tx status 1  gas  5425859  call 7/7 to 0x53a23cfa91c2db3ac41dab23a34f5e316d72466f 0x3e54bacb
+  PASS every call of the plan succeeds, in order  -- gas total 6770488
+  PASS one new Spore on the v1.6 factory  -- 0x00926992a05bdf4207254ff04f79fcaaff88f076
+  PASS the new v1.6 Spore holds the USDC: balance and principal = plan.amount  -- USDC 13.062703, principal 13.062703
+  PASS before reveal its dna() is 0 (preset, not yet applied)
+  tx status 1  gas   238789  keeper: reveal() of the new Spore
+  PASS after reveal(), its DNA = the old Spore's DNA  -- 0x9142392b284a03e6fd5d503cfd5bb9f58652eb439adc47d870d1acd9e5e069c0
+  PASS its owner is Phil
+  PASS the owner's USDC did not go down (no USDC added; the sales' surplus over their minimums stays in the wallet)  -- before 0.760627, after 0.890206, + 0.129579
+  PASS only gas was paid in ETH  -- 0.00677349 ETH
+  0xb2000000000000000000002d0ba3164cc74f58b7 owner before 0, after 0
+  0xb200000000000000000000c2e324d24d7eecd1fb owner before 0, after 0
+  PASS every stock that came back was sold (owner's stock balances unchanged)
+  PASS the old Spore braked (principal 0) and marked migrated
+  PASS nothing of those stocks left in the old body
+  PASS a second migrate of the same Spore is refused  -- execution reverted: custom error 0x46f7ad9e
+
+16 PASS, 0 FAIL

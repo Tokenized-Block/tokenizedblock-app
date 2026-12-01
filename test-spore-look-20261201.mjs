@@ -253,7 +253,7 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
     upgradeOffer(mine, { owner: OTHER, v16Factory: F16, factory: F15 }).show === false && upgradeOffer(mine, { owner: null, v16Factory: F16, factory: F15 }).show === false
     && upgradeOffer({ ...mine, owners: [ME, OTHER] }, { owner: ME, v16Factory: F16, factory: F15 }).show === false && upgradeOffer({ ...mine, revealed: false }, { owner: ME, v16Factory: F16, factory: F15 }).show === false
     && upgradeOffer(mine, { owner: ME, v16Factory: F15, factory: F15 }).show === false);
-  t('the line under it is the one asked for', UPGRADE_LINE === 'Same Spore, same DNA, new powers: it can help its family and pay for services. Its stocks come back to your wallet; it starts again from USDC.');
+  t('the line under it is the one asked for', UPGRADE_LINE === 'Same Spore, same DNA, new powers: it can help its family and pay for services. It sells its stocks and starts again from USDC.');
   t('spore-look.js reads oldFactory() / migrated(address) with the selectors of spore-setup.js', /SEL_OLD_FACTORY = '0x1bd6dfe1', SEL_MIGRATED = '0x4ba0a5ee'/.test(readFileSync(new URL('./spore-look.js', import.meta.url), 'utf8'))
     && SEL_OLD_FACTORY === '0x1bd6dfe1' && SEL_MIGRATED === '0x4ba0a5ee');
 
@@ -290,8 +290,23 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
       && asked[0].params[0].calls.length === 3 && asked[0].params[0].calls[0].data === SP_SEL.withdrawAll && asked[0].params[0].calls[0].to === living.address, J(x));
     const w2 = wallet({ bal: 1_000_000n }), x2 = await go(w2, '12', living);
     t('the same living Spore with 12 USDC: 1 + 10 back < 12: refused, nothing sent, says both numbers', !!x2.e && /holds 1\.00 USDC/.test(x2.e) && /brings back about 10\.00/.test(x2.e) && signed(w2).length === 0, J(x2)); }
-  { const w = wallet(), x = await go(w, '9.99');
-    t('under 10 USDC: refused in the words of planUpgrade, the wallet not even asked', !!x.e && x.e === 'Not moved: at least 10.00 USDC. Nothing was sent.' && w.log.length === 0, J(x)); }
+  { const w = wallet(), x = await go(w, '2.99');
+    t('under 3 USDC: refused in the words of planUpgrade, the wallet not even asked', !!x.e && x.e === 'Not moved: at least 3.00 USDC. Nothing was sent.' && w.log.length === 0, J(x)); }
+  /* 01/12 (Phil: "Upgrade needs only gas"): a living Spore with readSales types nothing; the batch sells its stocks; the wallet's USDC is not read */
+  { const living = { ...mine, principal: '13500000', cash: '2450000', vaults: [{ usdc: '392750' }] };
+    const RT = '0x9ee35bf1bd69a03c6f0393582030fce8bb93d418', ST = '0x' + 'b2'.repeat(20), pad = (v) => BigInt(v).toString(16).padStart(64, '0');
+    const sales = { back: 5440000n, sales: [{ token: ST, units: 764691n, minOut: 2218972n, venue: 'aero-new', calls: [{ to: ST, data: SP_SEL.approve + pad(RT) + pad(764691n) }, { to: RT, data: '0xa026383e' + pad(1) }] }], kind: [{ token: '0x' + 'b3'.repeat(20), units: 4n, why: 'no sale route in this app' }] };
+    const said = [], seen = [];
+    const goS = async (w, rs) => { try { return { r: await upgradeFlow({ eth: w.eth, owner: ME, sp: living, text: '', v16Factory: F16, factory: F15, onBase: w.onBase, planUpgrade, oldIndexOf, sendPlan: fast, readSales: rs, say: (m) => said.push(m) }) }; } catch (e) { return { e: String(e.message) }; } };
+    const w = wallet({ bal: 0n }), x = await goS(w, async (o) => { seen.push(o); return sales; }), asked = signed(w), calls = asked.length ? asked[0].params[0].calls : [];
+    t('living + readSales: no amount typed, the wallet holds 0 USDC, ONE batch: withdrawAll, approve stock, swap, approve USDC, migrate(1, 5.44 + 2.218972)', !!x.r && x.r.amount === 7658972n && x.r.sold === 1 && asked.length === 1
+      && calls.length === 5 && calls[0].data === SP_SEL.withdrawAll && calls[2].to === RT && calls[4].data === SEL_MIGRATE + word(1).slice(2) + word(7658972n).slice(2)
+      && seen.length === 1 && seen[0].owner === ME.toLowerCase() && !w.log.some((l) => l.method === 'eth_call' && l.params[0].data.startsWith(SP_SEL.balanceOf)), J(x));
+    t('living + readSales: one line says the stock with no route comes back as it is, one says only gas', said.some((m) => /^1 stock has no sale route: it comes back to your wallet as it is\.$/.test(m)) && said.some((m) => /You pay only gas/.test(m)), J(said));
+    const w2 = wallet(), x2 = await goS(w2, async () => ({ back: 1000000n, sales: [], kind: [] }));
+    t('living + readSales: under 3 USDC even after the sales: refused before anything is sent', !!x2.e && /only 1\.00 USDC/.test(x2.e) && /Nothing was sent\.$/.test(x2.e) && signed(w2).length === 0, J(x2));
+    const w3 = wallet(), x3 = await goS(w3, async () => { throw new Error('the chain could not be read'); });
+    t('living + readSales: the sales cannot be read: refused, nothing sent', !!x3.e && /could not be read/.test(x3.e) && signed(w3).length === 0, J(x3)); }
   { const w = wallet({ linked: '0x0' }), x = await go(w, '10');
     t('the v1.6 factory not linked to the served v1.5 factory: refused, nothing sent', !!x.e && /does not take v1\.5 Spores yet/.test(x.e) && signed(w).length === 0, J(x)); }
   { const w = wallet({ moved: 1n }), x = await go(w, '10');
@@ -309,8 +324,9 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
     /const V16 = v16FactoryOf\(data\);/.test(cardSrc) && /const OLD = low\(\(data && data\.v15Factory\) \|\| FACTORY\);/.test(cardSrc)
     && /const canUpgrade = !!window\.ethereum && \(!sp\.factory \|\| low\(sp\.factory\) === OLD\) && upgradeOffer\(sp, \{ owner, v16Factory: V16, factory: OLD \}\)\.show;/.test(cardSrc)
     && cardSrc.split('upgradeFlow(').length === 2 && cardSrc.indexOf('if (canUpgrade) {') > 0 && cardSrc.indexOf('if (canUpgrade) {') < cardSrc.indexOf('upgradeFlow('));
-  t('page: the button sends upgradeFlow with planUpgrade / oldIndexOf of spore-setup.js and the page\'s sendPlan; the field starts at upgradeDefault(sp), min UPGRADE_MIN',
-    /upgradeFlow\(\{ eth, owner, sp, text: amt\.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, say: tell \}\)/.test(cardSrc)
+  t('page: the button sends upgradeFlow with planUpgrade / oldIndexOf / readUpgradeSales (public node) of spore-setup.js and the page\'s sendPlan; the field (braked only) starts at upgradeDefault(sp), min UPGRADE_MIN',
+    /upgradeFlow\(\{ eth, owner, sp, text: amt\.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, say: tell \}\)/.test(cardSrc)
+    && /const readSales = \(o\) => readUpgradeSales\(\{ \.\.\.o, rpc: pubRpc \}\);/.test(cardSrc) && /if \(braked\) r\.append\(lab\);/.test(cardSrc) && /You pay only gas/.test(cardSrc)
     && /import \{[^}]*\bplanUpgrade\b[^}]*\boldIndexOf\b[^}]*\} from '\.\/spore-setup\.js';/.test(page) && /upgradeDefault\(sp\)/.test(cardSrc) && /UPGRADE_MIN/.test(cardSrc)
     && /el\('p', UPGRADE_LINE, 'note'\)/.test(cardSrc) && /el\('button', 'Upgrade'/.test(cardSrc));
   t('page: no v1.6 factory is hardcoded (it comes only from window.SPORE_V16 or data.v16Factory)', !/v16Factory\s*[:=]/.test(page.replace(/v16Factory: V16/g, '')));

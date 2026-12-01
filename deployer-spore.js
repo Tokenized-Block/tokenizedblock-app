@@ -106,8 +106,10 @@ const api = { factory: null, sample: null };
 async function lireApi() {
   try {
     const s = await fetch('/api/spores', { cache: 'no-store' }).then((x) => x.json());
-    if (s && ADR.test(low(s.factory))) { api.factory = low(s.factory); if (!$('#v15').value) $('#v15').value = api.factory; if (!$('#old15').value) $('#old15').value = api.factory; }
-    const one = s && Array.isArray(s.spores) ? s.spores.find((x) => x && ADR.test(low(x.address))) : null; if (one) api.sample = low(one.address);
+    /* 01/12: since v1.6 is served, `factory` IS v1.6 and the old one is v15Factory (Phil's redeploy showed 0xd16e… in the v1.5 field) */
+    const v15 = s && ADR.test(low(s.v15Factory)) ? s.v15Factory : s && s.factory;
+    if (s && ADR.test(low(v15))) { api.factory = low(v15); if (!$('#v15').value) $('#v15').value = api.factory; if (!$('#old15').value) $('#old15').value = api.factory; }
+    const one = s && Array.isArray(s.spores) ? s.spores.find((x) => x && ADR.test(low(x.address)) && (!x.factory || low(x.factory) === api.factory)) : null; if (one) api.sample = low(one.address);
   } catch (_) { /* step 1 can be pasted by hand; step 5 refuses without the server's reading */ }
 }
 await lireApi();

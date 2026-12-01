@@ -14,7 +14,7 @@ import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hat
  *   when the page knows a v1.6 factory (window.SPORE_V16, or v16Factory in /api/spores): otherwise it is never shown */
 import { v16FactoryOf, upgradeOffer, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
 import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
-import { planUpgrade, oldIndexOf, upgradeDefault, upgradeBack, UPGRADE_MIN } from './spore-setup.js';
+import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN } from './spore-setup.js';
 import * as SETUP from './spore-setup.js'; /* reviveMin(n): the least amount planRevive accepts for n stock vaults */
 import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
@@ -119,6 +119,11 @@ async function r7Of() { if (!R7) { try { R7 = '0x' + String(await call(FACTORY, 
 const pubCall = async (to, d) => { if (window.ethereum) return call(to, d);
   const r = await fetch('https://mainnet.base.org', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to, data: d }, 'latest'] }) }).then((x) => x.json());
   if (!r || r.error || typeof r.result !== 'string') throw new Error('not read'); return r.result; };
+/* 2026-12-01 (Upgrade sells its stocks): the quotes need eth_call's stateOverride (the newer Aerodrome factory's quoter, patched), which
+ *   wallets do not pass on: every read of readUpgradeSales goes to the public Base node (CORS open, read-only), never through the wallet */
+const pubRpc = async (method, params) => {
+  const r = await fetch('https://mainnet.base.org', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).then((x) => x.json());
+  if (!r || r.error) throw new Error((r && r.error && r.error.message) || 'not read'); return r.result; };
 let pairsShown = false;
 async function paintPairCount() {
   if (pairsShown || !FACTORY) return;
@@ -226,8 +231,9 @@ async function card(sp, kids, by) {
     }
   }
   const nStart = noticeAt(sp, 'start'); if (nStart) slot.append(nStart);
-  /* Upgrade (spore-setup.js planUpgrade(): withdrawAll first if it is not braked, exact approve, v16Factory.migrate(its index in the v1.5 factory, amount)), one
-   *   signature, ONLY when the page knows a v1.6 factory and the connected wallet is this Spore's one owner (upgradeOffer) */
+  /* Upgrade (spore-setup.js planUpgrade(): withdrawAll first if it is not braked, then (living) the sale of each stock to USDC
+   *   (readUpgradeSales), exact approve, v16Factory.migrate(its index in the v1.5 factory, amount)), one signature, ONLY when the page
+   *   knows a v1.6 factory and the connected wallet is this Spore's one owner (upgradeOffer). Living: no amount to type, only gas. */
   const V16 = v16FactoryOf(data);
   /* 01/12: the server now serves v1.6 as `factory` and the old one as v15Factory; only a Spore OF the v1.5 factory can move */
   const OLD = low((data && data.v15Factory) || FACTORY);
@@ -238,11 +244,12 @@ async function card(sp, kids, by) {
     amt.value = upgradeAmt.get(me) || String(Number(upgradeDefault(sp)) / 1e6); amt.oninput = () => upgradeAmt.set(me, amt.value);
     const b = el('button', 'Upgrade', off ? null : 'prim'); b.type = 'button'; b.dataset.act = 'upgrade';
     const lab = el('label', null, 'reviveAmt'); lab.append(amt, el('span', 'USDC · ' + least.toFixed(2) + ' or more'));
-    const r = el('div', null, 'row'); r.append(lab, b);
-    const back = !braked ? 'The brake comes first in the same signature: about ' + usd(upgradeBack(sp)) + ' USDC and its stocks come back to your wallet.' : null;
+    const r = el('div', null, 'row'); if (braked) r.append(lab); r.append(b);
+    const back = !braked ? 'One signature: the brake, its stocks sold for USDC (2 % slippage at most), and all of it starts the new Spore. You pay only gas.' : null;
     slot.append(el('p', UPGRADE_LINE, 'note')); if (back) slot.append(el('p', back, 'note')); slot.append(r);
+    const readSales = (o) => readUpgradeSales({ ...o, rpc: pubRpc });
     b.onclick = () => act(b, sp, 'upgrade', async (tell) => {
-      const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, say: tell });
+      const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, say: tell });
       upgradeAmt.delete(me);
       return res.batched ? 'Sent: your Spore moves to the new factory with ' + usd(res.amount) + ' USDC. It shows there once Base confirms.'
         : 'Your Spore moved to the new factory with ' + usd(res.amount) + ' USDC, same DNA.';

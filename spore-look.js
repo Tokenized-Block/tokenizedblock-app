@@ -503,9 +503,9 @@ export async function reviveFlow({ eth, owner, sp, text, onBase, planRevive, sen
 }
 
 /* 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"): Upgrade moves a v1.5 Spore of this wallet to the v1.6 factory, same DNA
- *   (SporeFactory.migrate(i, amount), forge-spore 70d9893: i = its index in the v1.5 factory, from 10 USDC). Offered ONLY when a v1.6 factory is known to the page (window.SPORE_V16 or the
+ *   (SporeFactory.migrate(i, amount), forge-spore 566f43d: i = its index in the v1.5 factory, from 3 USDC). Offered ONLY when a v1.6 factory is known to the page (window.SPORE_V16 or the
  *   v16Factory field of /api/spores) and differs from the factory the server serves; no v1.6 factory = no Upgrade anywhere. */
-export const UPGRADE_LINE = 'Same Spore, same DNA, new powers: it can help its family and pay for services. Its stocks come back to your wallet; it starts again from USDC.';
+export const UPGRADE_LINE = 'Same Spore, same DNA, new powers: it can help its family and pay for services. It sells its stocks and starts again from USDC.';
 const SEL_OLD_FACTORY = '0x1bd6dfe1', SEL_MIGRATED = '0x4ba0a5ee';   /* oldFactory(), migrated(address): = spore-setup.js, checked by the test */
 const ADR40 = /^0x[0-9a-f]{40}$/;
 /** pure: the v1.6 factory the page knows: window.SPORE_V16 (a config value) first, else the v16Factory field of /api/spores; null if neither */
@@ -524,12 +524,17 @@ export function upgradeOffer(sp, { owner = null, v16Factory = null, factory = nu
  *  (migrated(old)); its index in the v1.5 factory is read (oldIndexOf of spore-setup.js, given by the page: only a Spore among the
  *  oldCount() of the snapshot can move); then the wallet's USDC: when the Spore is already braked the wallet must hold the amount; when it is not, the brake
  *  in the same batch brings back `plan.back` first, so balance + back must cover it. Refused (nothing sent) otherwise. */
-export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, onBase, planUpgrade, oldIndexOf, sendPlan, say = () => {} }) {
-  const raw = usdcRaw(text);
-  if (raw === null || raw <= 0n) throw new Error('Type an amount in USDC: nothing was sent.');
+/* 2026-12-01 (Phil: "Upgrade needs only gas"): a LIVING Spore (principal > 0) with `readSales` (readUpgradeSales of spore-setup.js, given
+ *   by the page) types no amount: the batch brakes it, sells its stocks to USDC (at most SALE_SLIPPAGE 2 % under a fresh quote) and moves
+ *   with all of it; the wallet's own USDC is not touched. A stock with no route comes back in kind (said in one line). A braked Spore keeps
+ *   the typed amount, paid from the wallet. */
+export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, onBase, planUpgrade, oldIndexOf, sendPlan, readSales = null, say = () => {} }) {
+  const living = !!sp && BigInt(sp.principal || 0) !== 0n, selling = living && typeof readSales === 'function';
+  const raw = selling ? null : usdcRaw(text);
+  if (!selling && (raw === null || raw <= 0n)) throw new Error('Type an amount in USDC: nothing was sent.');
   if (!upgradeOffer(sp, { owner, v16Factory, factory }).show) throw new Error('Only the one owner of this Spore can move it, once a new Spore factory is open: nothing was sent.');
   /* the amount and the Spore are checked before the wallet is asked anything (index 0 stands in: the real one is read below) */
-  const pre = planUpgrade(sp, { v16Factory, amountRaw: raw, index: 0n });
+  const pre = planUpgrade(sp, { v16Factory, amountRaw: selling ? null : raw, index: 0n });
   if (!pre.ok) throw new Error('Not moved: ' + pre.why + '. Nothing was sent.');
   if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
   const w = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
@@ -542,6 +547,16 @@ export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, o
   /* forge-spore 70d9893: migrate(i, amount) names the old Spore by its index in the v1.5 factory, among the oldCount() it had when linked */
   const found = await oldIndexOf({ eth, v16Factory: low(v16Factory), oldFactory: low(factory), old: low(sp.address) });
   if (!found || found.index === null || found.index === undefined) throw new Error('Not moved: ' + ((found && found.why) || 'its place in the old factory could not be read') + '. Nothing was sent.');
+  if (selling) {
+    let sales = null;
+    try { sales = await readSales({ sp, owner: low(owner) }); } catch (e) { throw new Error('Not moved: ' + String((e && e.message) || e) + '. Nothing was sent.'); }
+    const plan = planUpgrade(sp, { v16Factory, index: found.index, sales });
+    if (!plan.ok) throw new Error('Not moved: ' + plan.why + '. Nothing was sent.');
+    if (plan.inKind.length) say(plan.inKind.length + ' stock' + (plan.inKind.length > 1 ? 's have' : ' has') + ' no sale route: ' + (plan.inKind.length > 1 ? 'they come' : 'it comes') + ' back to your wallet as ' + (plan.inKind.length > 1 ? 'they are' : 'it is') + '.');
+    say('Brake, sell its stocks (2 % slippage at most), upgrade with ' + usdc(plan.amount) + ' USDC. You pay only gas: confirm in your wallet…');
+    const sent = await sendPlan({ eth, owner, calls: plan.calls, say, atomicOnly: true });
+    return { amount: plan.amount, braked: false, sold: plan.sold.length, inKind: plan.inKind.length, batched: !!(sent && sent.batched) };
+  }
   const plan = planUpgrade(sp, { v16Factory, amountRaw: raw, index: found.index });
   if (!plan.ok) throw new Error('Not moved: ' + plan.why + '. Nothing was sent.');
   const bal = await rd(USDC_BASE, SEL_BALANCE_OF + low(owner).replace(/^0x/, '').padStart(64, '0'));

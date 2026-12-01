@@ -132,7 +132,8 @@ const hex = (b) => '0x' + Buffer.from(b).toString('hex');
     && s5.indexOf('await lireApi()') > 0 && s5.indexOf('await lireApi()') < s5.indexOf('verifierOldFactory')
     && s5.indexOf('verifierOldFactory') < s5.indexOf("signeurLien(f, '#checks5')") && s5.indexOf("signeurLien(f, '#checks5')") < s5.indexOf('appeler('));
   t('page step 5: it sends linkOldFactory(the checked address) and reads oldFactory() back after', /selecteur\('linkOldFactory\(address\)'\) \+ pad\(old\)/.test(s5) && s5.indexOf("'oldFactory()'") > s5.indexOf('appeler('));
-  t('page step 5: the address is the one /api/spores serves (api.factory) and the Spore checked is one it lists (api.sample)', /api\.factory = low\(s\.factory\)/.test(js) && /api\.sample = low\(one\.address\)/.test(js));
+  t('page step 5: the address is the one /api/spores serves (api.factory) and the Spore checked is one it lists (api.sample)', /const v15 = s && ADR\.test\(low\(s\.v15Factory\)\) \? s\.v15Factory : s && s\.factory;/.test(js) && /api\.factory = low\(v15\)/.test(js)
+    && /api\.sample = low\(one\.address\)/.test(js) && /low\(x\.factory\) === api\.factory/.test(js));   /* 01/12: v1.6 served as `factory`: the OLD one is v15Factory */
   t('page: cards 4 and 5 name the same signers (the step-1 wallet as LINKER, or DEV) in the same highlighted box', (html.match(/<span class="signe devw"><span class="qui">Signs: the deploying wallet of step 1 \(LINKER\) or the DEV wallet<\/span>/g) || []).length === 2
     && html.indexOf('5. Link the v1.5 factory') > html.indexOf('4. Link the maker') && /id="go5"/.test(html) && /Seven transactions, in order/.test(html));
   const sel = JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json', 'utf8')).methodIdentifiers;

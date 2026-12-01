@@ -7,6 +7,7 @@
  *   NE PROUVE PAS: that a wallet shows the batch as one signature (EIP-5792 support varies); the topUp is not simulated before its approve
  *   is mined (it needs the allowance) — the balance is read first instead. */
 import { spData, SP_SEL } from './spore.js';
+import { selecteur } from './keccak.js';
 
 export const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 export const START_BETS = Object.freeze({ perBet: 100000n, perDay: 500000n });     /* = BET_STEPS[1] on the page */
@@ -73,14 +74,14 @@ export function planRevive(sp, amountRaw = REVIVE_DEFAULT) {
   return { ok: true, amount: x, calls };
 }
 /** 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"; forge-spore 70d9893 SporeFactory.migrate(i, amount)): a v1.5 Spore's code
- *  cannot change, so its SOLE owner moves it to the v1.6 factory, same DNA, no fee, from 10 USDC, once. The v1.6 factory names the old
+ *  cannot change, so its SOLE owner moves it to the v1.6 factory, same DNA, no fee, from 3 USDC (566f43d), once. The v1.6 factory names the old
  *  Spore by its INDEX i in the v1.5 factory's spores(i), and only i < oldCount() (the v1.5 sporeCount() snapshot taken when the factories
  *  were linked: a Spore hatched on v1.5 after that cannot move). One signature: withdrawAll() first when it is not braked yet (principal
  *  > 0: its USDC and its stocks come back to the wallet, the stocks in kind), then an EXACT approve of the amount to the v1.6 factory,
  *  then v16Factory.migrate(i, amount). The amount defaults to the USDC the owner gets back (its cash + the USDC of each vault, as
  *  /api/spores read them), at least UPGRADE_MIN, at most maxRaw (the factory's MAX_DEPOSIT). planUpgrade is pure: `index` comes from
  *  oldIndexOf() (chain reads). */
-export const UPGRADE_MIN = 10000000n;                   /* migrate() refuses under 10 USDC (70d9893, review L) */
+export const UPGRADE_MIN = 3000000n;                    /* migrate() refuses under 3 USDC (forge-spore 566f43d; was 10 in 70d9893) */
 export const UPGRADE_MAX = 1000000000n;                 /* = MAX_DEPOSIT of the kit (migrate refuses more) */
 export const SEL_MIGRATE = '0x3e54bacb';                /* migrate(uint256,uint256): checked against the compiled SporeFactory in the test */
 export const SEL_OLD_FACTORY = '0x1bd6dfe1';            /* oldFactory() */
@@ -97,7 +98,11 @@ export function upgradeDefault(sp, maxRaw = UPGRADE_MAX) {
   const x = back > UPGRADE_MIN ? back : UPGRADE_MIN;
   return x > BigInt(maxRaw) ? BigInt(maxRaw) : x;
 }
-export function planUpgrade(sp, { v16Factory = null, amountRaw = null, index = null, maxRaw = UPGRADE_MAX } = {}) {
+/* 2026-12-01 (Phil: "Upgrade needs only gas"): `sales` = readUpgradeSales() of a LIVING Spore. Then the batch is withdrawAll, for each
+ *   stock coming back an exact approve to its router + exactInputSingle(stock -> USDC, minOut = fresh quote - 2 %) paid to the owner, then
+ *   the exact USDC approve and migrate(i, amount), where amount = the USDC back (read on chain) + the swaps' guaranteed minimums, capped
+ *   at maxRaw: the owner adds no USDC. Under UPGRADE_MIN even so: refused. A stock without a route comes back in kind (sales.kind). */
+export function planUpgrade(sp, { v16Factory = null, amountRaw = null, index = null, maxRaw = UPGRADE_MAX, sales = null } = {}) {
   const f = String(v16Factory || '').toLowerCase(), old = String((sp && sp.address) || '').toLowerCase();
   if (!sp || !ADR.test(old)) return { ok: false, why: 'this Spore is not read yet' };
   if (!ADR.test(f) || f === old) return { ok: false, why: 'the new Spore factory is not open yet' };
@@ -105,15 +110,22 @@ export function planUpgrade(sp, { v16Factory = null, amountRaw = null, index = n
   if (!sp.revealed || !/^0x[0-9a-f]{64}$/i.test(String(sp.dna || '')) || /^0x0+$/i.test(String(sp.dna))) return { ok: false, why: 'it is reading its DNA: nothing to move yet' };
   let i = null; try { i = index == null || index === '' ? null : BigInt(index); } catch (_) { i = null; }
   if (i === null || i < 0n) return { ok: false, why: 'its place in the old factory is not read yet' };
-  const braked = big0(sp.principal) === 0n, back = braked ? 0n : upgradeBack(sp);
-  const x = amountRaw == null ? upgradeDefault(sp, maxRaw) : big0(amountRaw);
+  const braked = big0(sp.principal) === 0n, selling = !braked && !!sales;
+  const sold = selling ? (sales.sales || []) : [];
+  for (const q of sold) if (!(big0(q.minOut) > 0n) || !Array.isArray(q.calls) || q.calls.length !== 2 || !q.calls.every((c) => ADR.test(String(c.to || '').toLowerCase()) && /^0x[0-9a-f]+$/i.test(String(c.data || '')))) return { ok: false, why: 'a stock sale is not planned right' };
+  const guaranteed = sold.reduce((a, q) => a + big0(q.minOut), 0n);
+  const back = braked ? 0n : selling ? big0(sales.back) : upgradeBack(sp);
+  const all = back + guaranteed;
+  if (selling && amountRaw == null && all < UPGRADE_MIN) return { ok: false, why: 'it would start with only ' + (Number(all) / 1e6).toFixed(2) + ' USDC (the brake + its stocks sold), at least ' + (Number(UPGRADE_MIN) / 1e6).toFixed(2) + ' USDC' };
+  const x = amountRaw == null ? (selling ? (all > BigInt(maxRaw) ? BigInt(maxRaw) : all) : upgradeDefault(sp, maxRaw)) : big0(amountRaw);
   if (x < UPGRADE_MIN) return { ok: false, why: 'at least ' + (Number(UPGRADE_MIN) / 1e6).toFixed(2) + ' USDC' };
   if (x > BigInt(maxRaw)) return { ok: false, why: 'at most ' + (Number(maxRaw) / 1e6).toFixed(2) + ' USDC' };
   const calls = [];
   if (!braked) calls.push({ to: old, data: spData.withdrawAll(), value: '0x0' });
+  for (const q of sold) for (const c of q.calls) calls.push({ to: String(c.to).toLowerCase(), data: c.data, value: '0x0' });
   calls.push({ to: USDC, data: spData.approve(f, x), value: '0x0' });
   calls.push({ to: f, data: SEL_MIGRATE + hex64(i) + hex64(x), value: '0x0' });
-  return { ok: true, amount: x, index: i, braked, back, calls };
+  return { ok: true, amount: x, index: i, braked, back, calls, guaranteed, sold: sold.map((q) => ({ token: q.token, units: q.units, minOut: q.minOut, venue: q.venue })), inKind: selling ? (sales.kind || []) : [] };
 }
 /** the old Spore's index i for migrate(i, amount): read on chain (eth = (method, params) of the page). oldCount() of the v1.6 factory
  *  first (only i < oldCount() can move), then spores(j) of the v1.5 factory for j < oldCount() until it is the old Spore. Returns
@@ -131,11 +143,91 @@ export async function oldIndexOf({ eth, v16Factory, oldFactory, old, max = 5000 
   }
   return { index: null, why: 'this Spore was hatched after the new factory opened, so it cannot move' };
 }
+/** 2026-12-01 (Phil: "Upgrade needs only gas"): what the brake of a LIVING Spore brings back to its one owner, read on chain BEFORE the
+ *  batch, and the sale of each stock to USDC. Read: the USDC and every known() stock held by the body, its vaults, its solo desk and the
+ *  desk's vaults (withdrawAll sends all of it to the owner). The route of a stock is the pool its OWN vault trades on (POOL(), on
+ *  CL_FACTORY()), re-checked as getPool(USDC, stock, tickSpacing()) of that factory, through that factory's router (the app's
+ *  liquidite-actions.js / calldata-aerodrome.js: newer factory 0x9cb2… -> router 0x9ee3…d418, quoter 0x514c… with its factory word
+ *  patched by stateOverride; the app's own factory 0xf8f2… -> router 0x698c…a92f, plain quoter). Quoted NOW for the exact units; a quote
+ *  above the pool's own mid price is refused (the node ignored the override). minOut = quote x (1 - SALE_SLIPPAGE_BPS). No app fee.
+ *  A stock with no route, no quote or no minimum comes back in kind (kind[], with why). Any unread state THROWS: never a guessed number.
+ *  rpc(method, params) must accept eth_call's 3rd param (stateOverride): the page passes the public Base node, not the wallet.
+ *  NE PROUVE PAS: that a vault's withdrawAll succeeds (the body try/catches it): if one does not, its stock does not come back, the
+ *  sale reverts and the whole batch with it (nothing moves); one by one (no batch), the brake would pass alone. */
+export const SALE_SLIPPAGE_BPS = 200n;
+export const SALE_DEADLINE_S = 1200;
+const SELX = Object.freeze({ vaultCount: selecteur('vaultCount()'), vaults: selecteur('vaults(uint256)'), soloDesk: selecteur('soloDesk()'), knownCount: selecteur('knownCount()'),
+  known: selecteur('known(uint256)'), STOCK: selecteur('STOCK()'), POOL: selecteur('POOL()'), CL_FACTORY: selecteur('CL_FACTORY()'), tickSpacing: selecteur('tickSpacing()'),
+  getPool: selecteur('getPool(address,address,int24)'), slot0: selecteur('slot0()'), balanceOf: selecteur('balanceOf(address)') });
+export async function readUpgradeSales({ rpc, sp, owner, now = Math.floor(Date.now() / 1000), slippageBps = SALE_SLIPPAGE_BPS }) {
+  const L = await import('./liquidite-actions.js'), A = await import('./calldata-aerodrome.js'), R = await import('./rolls-en-action.js');
+  const lo = (x) => String(x || '').toLowerCase(), body = lo(sp && sp.address), me = lo(owner);
+  if (!ADR.test(body) || !ADR.test(me)) throw new Error('this Spore or your wallet is not read yet');
+  const word = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); if (m.length !== 64) throw new Error('the chain gave a short answer'); return BigInt('0x' + m); };
+  const adr = (h) => '0x' + (word(h) & ((1n << 160n) - 1n)).toString(16).padStart(40, '0');
+  const isRevert = (e) => /revert/i.test(String((e && e.message) || e));
+  const rd = async (to, data) => { try { return await rpc('eth_call', [{ to, data }, 'latest']); } catch (e) { throw new Error('the chain could not be read'); } };
+  const opt = async (to, data) => { try { return await rpc('eth_call', [{ to, data }, 'latest']); } catch (e) { if (isRevert(e)) return null; throw new Error('the chain could not be read'); } };
+  const bal = async (t, who) => word(await rd(t, SELX.balanceOf + hex64(BigInt(who))));
+  const list = async (c) => { const n = word(await rd(c, SELX.vaultCount)); const out = []; for (let i = 0n; i < n && i < 64n; i++) out.push(adr(await rd(c, SELX.vaults + hex64(i)))); return out; };
+  const vaults = await list(body);
+  const deskW = await opt(body, SELX.soloDesk), desk = deskW ? adr(deskW) : null;
+  const holders = [body, ...vaults];
+  if (desk && !/^0x0{40}$/.test(desk)) { holders.push(desk); for (const v of await list(desk)) { holders.push(v); vaults.push(v); } }
+  /* the route of each stock: the pool its own vault is pinned to */
+  const route = new Map();
+  for (const v of vaults) {
+    const st = adr(await rd(v, SELX.STOCK)), pool = adr(await rd(v, SELX.POOL)), fac = adr(await rd(v, SELX.CL_FACTORY));
+    if (!route.has(st)) route.set(st, { pool, factory: fac });
+  }
+  const kc = await opt(body, SELX.knownCount), tokens = [];
+  if (kc !== null) { const n = word(kc); for (let i = 0n; i < n && i < 64n; i++) tokens.push(adr(await rd(body, SELX.known + hex64(i)))); }
+  tokens.push(...route.keys());
+  let back = 0n; for (const h of holders) back += await bal(USDC, h);
+  const venues = { [lo(L.FACTORY_AERO_NOUVELLE)]: { venue: 'aero-new', router: lo(L.ROUTEUR_AERO_NOUVEAU), patched: true },
+    [lo(A.FACTORY_AERODROME_CL)]: { venue: 'aero-old', router: lo(A.ROUTEUR_AERODROME_CL), patched: false } };
+  let code = null; const sales = [], kind = [];
+  for (const t of [...new Set(tokens.map(lo))]) {
+    if (t === USDC) continue;
+    let units = 0n; for (const h of holders) units += await bal(t, h);
+    if (units === 0n) continue;
+    const r = route.get(t), V = r && venues[lo(r.factory)];
+    if (!V) { kind.push({ token: t, units, why: 'no sale route in this app' }); continue; }
+    const ts = BigInt.asIntN(24, word(await rd(r.pool, SELX.tickSpacing)));
+    const tsW = BigInt.asUintN(256, ts).toString(16).padStart(64, '0');
+    if (adr(await rd(r.factory, SELX.getPool + hex64(BigInt(USDC)) + hex64(BigInt(t)) + tsW)) !== lo(r.pool)) { kind.push({ token: t, units, why: 'its pool is not its factory’s' }); continue; }
+    if (V.patched && !code) { code = L.codeQuoteurNouvelle(await rpc('eth_getCode', [R.QUOTEUR_AERODROME_CL, 'latest'])); if (!code) throw new Error('the quoter could not be read'); }
+    let quoted = 0n;
+    try {
+      const qd = L.dataDevisCL({ tokenIn: t, tokenOut: USDC, montant: units, tickSpacing: ts });
+      quoted = word(await rpc('eth_call', V.patched ? [{ to: R.QUOTEUR_AERODROME_CL, data: qd }, 'latest', L.overrideQuoteur(code)] : [{ to: R.QUOTEUR_AERODROME_CL, data: qd }, 'latest']));
+    } catch (e) { if (isRevert(e)) { kind.push({ token: t, units, why: 'no quote for this amount' }); continue; } throw new Error('the chain could not be read'); }
+    const mid = L.sortieMoyenne({ montant: units, sqrtP: word(await rd(r.pool, SELX.slot0)), entreeEst0: BigInt(t) < BigInt(USDC) });
+    if (quoted * 10000n > mid * 10010n) { kind.push({ token: t, units, why: 'its quote is above its own pool price' }); continue; }
+    const minOut = (quoted * (10000n - BigInt(slippageBps))) / 10000n;
+    if (!(minOut > 0n)) { kind.push({ token: t, units, why: 'too little to sell' }); continue; }
+    const deadline = BigInt(now) + BigInt(SALE_DEADLINE_S);
+    const ap = A.calldataApprove({ token: t, montant: units, beneficiaire: V.router });
+    const sw = V.venue === 'aero-new'
+      ? L.calldataEchangeNouvelle({ tokenIn: t, tokenOut: USDC, tickSpacing: ts, recipient: me, amountIn: units, amountOutMinimum: minOut, deadline, maintenant: now, fraisBps: 0 })
+      : A.calldataExactInputSingleCL({ tokenIn: t, tokenOut: USDC, tickSpacing: ts, recipient: me, deadline, amountIn: units, amountOutMinimum: minOut, maintenant: now });
+    if (ap.etat !== 'PRET' || sw.etat !== 'PRET' || lo(sw.to) !== V.router) { kind.push({ token: t, units, why: 'its sale could not be built' }); continue; }
+    sales.push({ token: t, units, venue: V.venue, router: V.router, pool: lo(r.pool), tickSpacing: Number(ts), quoted, minOut,
+      calls: [{ to: lo(ap.to), data: ap.data, value: '0x0' }, { to: lo(sw.to), data: sw.data, value: '0x0' }] });
+  }
+  return { back, sales, kind };
+}
+
 /** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */
-export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
-  for (const params of [{ version: '2.0.0', chainId: '0x2105', from: owner, atomicRequired: true, calls }, { version: '1.0', chainId: '0x2105', from: owner, calls }]) {
+export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)), atomicOnly = false }) {
+  /* 01/12: atomicOnly (Upgrade of a living Spore: brake + sales + move): ONLY an atomic batch; a wallet that cannot is refused before
+   *   anything is sent, so a brake never goes through without its sales and its move */
+  const tries = [{ version: '2.0.0', chainId: '0x2105', from: owner, atomicRequired: true, calls }];
+  if (!atomicOnly) tries.push({ version: '1.0', chainId: '0x2105', from: owner, calls });
+  for (const params of tries) {
     try { await eth('wallet_sendCalls', [params]); say('Sent in one signature: waiting for the chain…'); await sleep(6000); return { batched: true }; } catch (e) { if (!unsupported(e)) throw e; }
   }
+  if (atomicOnly) throw new Error('Your wallet cannot send these steps as one all-or-nothing batch (try the Coinbase / Base wallet): nothing was sent.');
   for (const c of calls) {
     const h = await eth('eth_sendTransaction', [{ from: owner, ...c }]);
     let r = null; for (let i = 0; i < 90 && !r; i++) { r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (!r) await sleep(2000); }
