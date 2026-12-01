@@ -90,3 +90,38 @@ The deployer carries the body's creation code, so any new body function breaks t
 - Family gifts between co-owned Spores move value between owners: OK as **opt-in, off by default**?
 - The default service budget: 0 (owner turns it on), or a small default like 0.10 USDC a day?
 - Which x402 service first? It must be one where a win or a loss can be measured.
+
+## 5. Phil's decisions (01/12) and the prototype as built
+
+| Decision | Who decided | Prototype |
+|---|---|---|
+| Family gifts **ON by default** | Phil | 5 % of the body's principal per UTC day until the owners set their own figure; 0 turns it off (one owner alone) |
+| x402 default budget | Claude, delegated by Phil | **0.10 USDC per day**. Payees are empty until the owners list one, so nothing is paid before that |
+| Body creation architecture | Claude, delegated by Phil | creation code in **two SSTORE2 data contracts** (forge-spore ca72479) |
+| "Not an LLM" on screen | Phil | replaced with "A real neuron brain" (wt-tblock d1416ecf) |
+
+**What was built** (forge-spore fa2cf3f, NOT reviewed, NOT deployed):
+
+- The body is still full, so everything a Spore spends outward goes through its purse (`SporePurse`): x402 payments and family gifts.
+- The body only gets `fundPurse`:
+  - spare cash only, with the DNA required;
+  - at most one day of the purse's caps, `fundCap = services + family`;
+  - the brake sweeps the purse back.
+- The owners configure the purse directly on it: budget, payees and family budget. On a co-owned Spore, raising any of them needs both owners.
+- Payments are approved by the body's **current** keeper. A revoked keeper is locked out; that was a bug in my first draft, fixed.
+- `SporePurseMaker` creates the purses outside the factory (EIP-3860 limit). DEV links it once, and only to a maker that names this factory.
+- Sizes: body 23,516 B; factory creation code 43,544 B.
+
+**Bug found by the new fork test and fixed:** before its DNA, the body's `_picks` list is empty, so nothing reserves the seed. A keeper
+could then move up to one day's cap of the seed into the purse. `fundPurse` now requires the DNA, like `soloFund`.
+
+**Tests:** 44 unit and 72 fork (Base mainnet fork, real USDC and the real R7 factory). V16 6 of 6, purse 10 of 10. The mutants "always
+valid signature", "no payee check", "no generation check" and "no keeper check" all fail tests.
+
+**Still to do before mainnet:**
+
+1. The independent security review (running).
+2. Fixes, then the full suite again.
+3. A deploy kit for the v1.6 factory, the maker and the link, signed by Phil or Grok.
+4. Wire the keeper: `decideFamily` (written) calling `familyGive`, and the x402 client.
+5. One real x402 call, to prove that a facilitator accepts a contract payer.
