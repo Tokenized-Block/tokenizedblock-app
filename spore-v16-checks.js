@@ -3,8 +3,8 @@
  *   - the purse maker's runtime code, its immutables masked (DEPLOYER, USDC: their byte ranges come from the compiler's
  *     immutableReferences), must hash to the compiled artifact's: SECURITY_REVIEW R1-5 / R3-2, the maker DEV links is fully trusted
  *     (it makes every purse and its sweep() runs inside the brake);
- *   - the body's creation code the factory's deployer stored in its two data contracts (SSTORE2: runtime = 0x00 ++ chunk) must be,
- *     put back together, the compiled SporeBody creation code. */
+ *   - fe9903d: the body's creation code is stored FIRST in two data contracts (steps 1a / 1b; runtime = 0x00 ++ chunk), each checked
+ *     byte for byte, and, put back together, they must be the compiled SporeBody creation code before the factory (1c) names them. */
 import { keccak256Hex, selecteur } from './keccak.js';
 
 /** '0x..' hex -> bytes (throws on odd length or a non-hex character) */
@@ -44,6 +44,24 @@ export function keccakCorps(code1hex, code2hex) {
   all.set(a.subarray(1), 0); all.set(b.subarray(1), a.length - 1);
   return keccak256Hex(all);
 }
+const hx = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+/** fe9903d: the runtime a chunk's data contract must hold, read from the kit's initcode = 0x61 ++ uint16(len) big-endian ++ 80600a3d393df3
+ *  ++ runtime, runtime = 0x00 ++ chunk (forge-spore test/SporeKitT.sol). null if the initcode is not exactly that shape. */
+export function runtimeChunk(initcode) {
+  let b; try { b = octets(initcode); } catch (_) { return null; }
+  if (b.length < 12 || b[0] !== 0x61 || hx(b.subarray(3, 10)) !== '80600a3d393df3') return null;
+  const n = (b[1] << 8) | b[2];
+  if (b.length !== 10 + n || b[10] !== 0) return null;
+  return '0x' + hx(b.subarray(10));
+}
+/** the kit itself (no chain): both chunk initcodes well formed, chunk1 = the first floor(len/2) bytes of the body, chunk1 ++ chunk2 = the
+ *  compiled SporeBody creation code (K.body.keccak, = K.factory.bodyKeccak) */
+export function verifierKitChunks(K) {
+  const r1 = runtimeChunk(K.chunk1.initcode), r2 = runtimeChunk(K.chunk2.initcode);
+  if (!r1 || !r2 || K.body.keccak !== K.factory.bodyKeccak) return false;
+  const n1 = (r1.length - 2) / 2 - 1, n2 = (r2.length - 2) / 2 - 1;
+  return n1 === K.body.half && n1 === Math.floor(K.body.length / 2) && n1 + n2 === K.body.length && keccakCorps(r1, r2) === K.body.keccak;
+}
 
 /* ------------------------------------------------------------------ chain reads (eth = an EIP-1193 request function; read only) */
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -64,13 +82,31 @@ export async function configV15(eth, f, K) {
   for (const [k, sig] of [['betR7', 'BET_R7()'], ['game', 'GAME()'], ['predict', 'PREDICT()'], ['feeGame', 'FEE_GAME()']]) out[k] = adr(await lire(eth, f, sig));
   return out;
 }
-/** the v1.6 constructor: FactoryConfig(usdc, r7, betR7, game, predict, feeGame, dev, keeper, minDeposit, maxDeposit, feeBps) */
-export function donneesFactory(K, c) {
-  const A = K.args, u = (v) => BigInt(v).toString(16).padStart(64, '0');
-  return K.factory.code + pad(A.USDC) + pad(A.R7) + pad(c.betR7) + pad(c.game) + pad(c.predict) + pad(c.feeGame) + pad(A.DEV) + pad(A.KEEPER) + u(A.MIN_DEPOSIT) + u(A.MAX_DEPOSIT) + u(A.FEE_BPS);
+/** [label, ok] lines, steps 1a / 1b: does `a` hold EXACTLY chunk `i`'s runtime (0x00 ++ chunk), byte for byte? */
+export async function verifierChunk(eth, a, K, i) {
+  const want = runtimeChunk(K['chunk' + i].initcode);
+  if (!ADR.test(low(a))) return [['chunk ' + i + ': ' + a + ' is not an address', false]];
+  const got = low(await code(eth, a));
+  return [['chunk ' + i + ' at ' + low(a) + ': code on chain (' + Math.max(0, (got.length - 2) / 2) + ' B) = 0x00 ++ chunk ' + i + ' exactly (' + K['chunk' + i].runtimeLength + ' B)', !!want && got === want]];
 }
-/** [label, ok] lines: is `a` THE v1.6 factory of this kit (config `c` when given), with the compiled body stored by its deployer? */
-export async function verifierFactory(eth, a, K, c = null) {
+/** [label, ok] lines, before 1c: both chunks re-read from the chain, each exact, two distinct contracts, and put back together they are
+ *  the compiled SporeBody creation code (keccak(chunk1 ++ chunk2) = K.body.keccak) */
+export async function verifierChunks(eth, a1, a2, K) {
+  const out = [...await verifierChunk(eth, a1, K, 1), ...await verifierChunk(eth, a2, K, 2)];
+  out.push(['chunk 1 and chunk 2 are two different contracts', ADR.test(low(a1)) && ADR.test(low(a2)) && low(a1) !== low(a2)]);
+  let h = null; try { h = ADR.test(low(a1)) && ADR.test(low(a2)) ? keccakCorps(await code(eth, a1), await code(eth, a2)) : null; } catch (_) { h = null; }
+  out.push(['keccak(chunk 1 ++ chunk 2) read from the chain = the compiled SporeBody creation code (' + String(K.body.keccak).slice(0, 12) + '…)', h === K.body.keccak]);
+  return out;
+}
+/** the v1.6 constructor (fe9903d): (FactoryConfig(usdc, r7, betR7, game, predict, feeGame, dev, keeper, minDeposit, maxDeposit, feeBps), code1, code2) */
+export function donneesFactory(K, c, c1, c2) {
+  if (!ADR.test(low(c1)) || !ADR.test(low(c2))) throw new Error('the two chunk addresses are needed (steps 1a and 1b)');
+  const A = K.args, u = (v) => BigInt(v).toString(16).padStart(64, '0');
+  return K.factory.code + pad(A.USDC) + pad(A.R7) + pad(c.betR7) + pad(c.game) + pad(c.predict) + pad(c.feeGame) + pad(A.DEV) + pad(A.KEEPER) + u(A.MIN_DEPOSIT) + u(A.MAX_DEPOSIT) + u(A.FEE_BPS) + pad(c1) + pad(c2);
+}
+/** [label, ok] lines: is `a` THE v1.6 factory of this kit (config `c` when given), with the compiled body stored in its chunks (the
+ *  chunks named in `chunks` = [c1, c2] when given: DEPLOYER().CODE1() / CODE2() must be exactly those)? */
+export async function verifierFactory(eth, a, K, c = null, chunks = null) {
   const out = [], A = K.args;
   if (!ADR.test(low(a)) || low(await code(eth, a)).length <= 2) return [['contract code at ' + a, false]];
   for (const k of ['USDC', 'R7', 'DEV', 'KEEPER']) { const v = adr(await lire(eth, a, k + '()')); out.push([k + '() = ' + v, v === low(A[k])]); }
@@ -79,7 +115,8 @@ export async function verifierFactory(eth, a, K, c = null) {
   const dep = adr(await lire(eth, a, 'DEPLOYER()'));
   out.push(['DEPLOYER().CREATOR() = the factory', adr(await lire(eth, dep, 'CREATOR()')) === low(a)]);
   const [c1, c2] = [adr(await lire(eth, dep, 'CODE1()')), adr(await lire(eth, dep, 'CODE2()'))];
-  out.push(['the body code stored by the deployer (CODE1 ++ CODE2) is the compiled SporeBody', keccakCorps(await code(eth, c1), await code(eth, c2)) === K.factory.bodyKeccak]);
+  if (chunks) out.push(['DEPLOYER().CODE1() = chunk 1 ' + low(chunks[0]) + ', CODE2() = chunk 2 ' + low(chunks[1]) + ' (read: ' + c1 + ', ' + c2 + ')', c1 === low(chunks[0]) && c2 === low(chunks[1])]);
+  out.push(['the body code the deployer names (CODE1 ++ CODE2) is the compiled SporeBody', keccakCorps(await code(eth, c1), await code(eth, c2)) === K.factory.bodyKeccak]);
   let pm = null; try { pm = adr(await lire(eth, a, 'purseMaker()')); } catch (_) { pm = null; }
   out.push(['purseMaker() answers (v1.6): ' + pm, pm !== null]);
   return out;

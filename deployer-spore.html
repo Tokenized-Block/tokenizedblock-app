@@ -25,7 +25,7 @@
 <body>
 <main>
   <h1>Deploy Spore v1.6</h1>
-  <p class="doux">Family gifts through each Spore's purse, and a braked Spore brought back by a living sibling. Five transactions, in order.
+  <p class="doux">Family gifts through each Spore's purse, and a braked Spore brought back by a living sibling. Seven transactions, in order (step 1 is three of them).
     Steps 1 to 3 are signed by the deploying wallet. Steps 4 and 5 are signed by that same deploying wallet (the factory's LINKER) or by the DEV wallet. This page never signs: your wallet does.</p>
   <div class="carte">
     <h2>The kit</h2>
@@ -34,13 +34,23 @@
     <ol id="checks0"></ol><p id="msg0" aria-live="polite"></p>
   </div>
   <div class="carte">
-    <h2>1. The Spore factory</h2>
-    <span class="signe"><span class="qui">Signs:</span> the deploying wallet (Grok's).</span>
-    <p class="doux">One contract creation. It also creates the body deployer and the body's two code contracts. BET_R7, GAME, PREDICT and FEE_GAME are copied from the live v1.5 factory below, which must carry the same constants as the kit.</p>
+    <h2>1. The Spore factory (three transactions)</h2>
+    <span class="signe"><span class="qui">Signs:</span> the deploying wallet, for 1a, 1b and 1c.</span>
+    <p class="doux">The Spore body's code is too large to fit in one transaction with the factory, so it is stored first, in two halves (1a, 1b). After each one, this page reads the code back from the chain and checks it byte for byte. The gas estimate and the cap are shown before each transaction.</p>
+    <h2>1a. Store the first half of the body code</h2>
+    <label class="doux" for="chunk1">Chunk 1 (filled by 1a, or paste an address already made to resume: it is checked, nothing is sent)</label><input id="chunk1" spellcheck="false" autocomplete="off">
+    <button id="go1a">Store chunk 1</button>
+    <ol id="checks1a"></ol><p id="msg1a" aria-live="polite"></p>
+    <h2>1b. Store the second half of the body code</h2>
+    <label class="doux" for="chunk2">Chunk 2 (filled by 1b, or paste an address already made to resume: it is checked, nothing is sent)</label><input id="chunk2" spellcheck="false" autocomplete="off">
+    <button id="go1b">Store chunk 2</button>
+    <ol id="checks1b"></ol><p id="msg1b" aria-live="polite"></p>
+    <h2>1c. Deploy the factory</h2>
+    <p class="doux">Before sending, this page reads both halves back from the chain and checks that together they are exactly the compiled Spore body. The factory then names them; after it, the page reads back which two addresses it names. BET_R7, GAME, PREDICT and FEE_GAME are copied from the live v1.5 factory below, which must carry the same constants as the kit.</p>
     <label class="doux" for="v15">Live v1.5 factory</label><input id="v15" spellcheck="false" autocomplete="off">
-    <button id="go1">Deploy the factory</button>
-    <ol id="checks1"></ol><p id="msg1" aria-live="polite"></p>
-    <label class="doux" for="factory">v1.6 factory (filled by step 1, or paste it to resume)</label><input id="factory" spellcheck="false" autocomplete="off">
+    <button id="go1c">Deploy the factory</button>
+    <ol id="checks1c"></ol><p id="msg1c" aria-live="polite"></p>
+    <label class="doux" for="factory">v1.6 factory (filled by 1c, or paste it to resume)</label><input id="factory" spellcheck="false" autocomplete="off">
   </div>
   <div class="carte">
     <h2>2. The purse maker</h2>

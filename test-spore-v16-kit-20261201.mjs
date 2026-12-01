@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { keccak256Hex } from './keccak.js';
 import { SPORE_FACTORY_KIT as K } from './spore-factory-kit.js';
-import { octets, masquer, keccakMasque, motAdresse, keccakCorps, donneesFactory, verifierOldFactory } from './spore-v16-checks.js';
+import { octets, masquer, keccakMasque, motAdresse, keccakCorps, donneesFactory, verifierOldFactory, runtimeChunk, verifierKitChunks, verifierChunk, verifierChunks } from './spore-v16-checks.js';
 import { selecteur } from './keccak.js';
 
 let ok = 0, ko = 0;
@@ -42,32 +42,62 @@ const hex = (b) => '0x' + Buffer.from(b).toString('hex');
   t('kit constants copied from the app files: USDC, R7, KEEPER, DEV', app('fly-guard.js').includes(K.args.USDC) && app('r7-cl2-deploye.js').includes(K.args.R7)
     && app('agent-vault-deploiement.js').includes(K.args.KEEPER) && app('blockskins-deploiement.js').includes(K.args.DEV));
   t('kit: DEV is the dev wallet 0xa6cf...f5d4 (blockskins-deploiement.js), not the keeper', /^0xa6cf[0-9a-f]{32}f5d4$/.test(K.args.DEV) && K.args.DEV !== K.args.KEEPER);
-  const z = '0x' + '0'.repeat(40), g = '0x' + '77'.repeat(20);
-  const d = donneesFactory(K, { betR7: z, game: g, predict: z, feeGame: z });
-  t('donneesFactory: code + 11 words, GAME in word 4, DEV in word 7, FEE_BPS last', d.length === K.factory.code.length + 11 * 64 && d.slice(K.factory.code.length + 3 * 64, K.factory.code.length + 4 * 64).endsWith('77'.repeat(20))
-    && d.slice(K.factory.code.length + 6 * 64, K.factory.code.length + 7 * 64).endsWith(K.args.DEV.slice(2)) && BigInt('0x' + d.slice(-64)) === BigInt(K.args.FEE_BPS));
-  /* 01/12, forge-spore 70d9893 (migrate by index, LINKER; initcode 47,163 B): step 1 is ESTIMATED at 16,618,359 on anvil (and used the
-   *   same): 81,641 under the page cap, 158,857 under Base's 16,777,216 per-tx cap (0a5567c: 16,535,932). The page cap must never go above that per-tx cap (a creation over it can never be mined). */
-  t('gas caps: factory 16,700,000 (step 1 estimated 16,618,359 on anvil at 70d9893), never above the 16,777,216 per-tx cap; maker 3,000,000 (measured 2,298,911)',
-    K.factory.gasCap === '16700000' && BigInt(K.factory.gasCap) <= 16777216n && K.maker.gasCap === '3000000');
+  const z = '0x' + '0'.repeat(40), g = '0x' + '77'.repeat(20), C1 = '0x' + 'c1'.repeat(20), C2 = '0x' + 'c2'.repeat(20);
+  const d = donneesFactory(K, { betR7: z, game: g, predict: z, feeGame: z }, C1, C2);
+  const w = (i) => d.slice(K.factory.code.length + i * 64, K.factory.code.length + (i + 1) * 64);
+  t('donneesFactory (fe9903d): code + 13 words, GAME in word 4, DEV in word 7, FEE_BPS word 11, then chunk 1, chunk 2', d.length === K.factory.code.length + 13 * 64 && w(3).endsWith('77'.repeat(20))
+    && w(6).endsWith(K.args.DEV.slice(2)) && BigInt('0x' + w(10)) === BigInt(K.args.FEE_BPS) && w(11).endsWith('c1'.repeat(20)) && w(12).endsWith('c2'.repeat(20)));
+  t('donneesFactory refuses without two chunk addresses', (() => { try { donneesFactory(K, { betR7: z, game: g, predict: z, feeGame: z }, C1); return false; } catch (_) { return true; } })());
+  /* 01/12: at 70d9893 the one-tx creation was estimated 16,618,359 on anvil, but 16,777,216 (Base's per-tx cap) by Phil's wallet on Base.
+   *   fe9903d, measured on anvil (rehearsal): 1a 2,818,567, 1b 2,823,763, 1c 4,300,588 (estimate = used). No cap may exceed 16,777,216. */
+  t('gas caps: chunk 1 / chunk 2 3,500,000, factory 6,000,000, maker 3,000,000: every one <= Base\'s 16,777,216 per-tx cap',
+    K.chunk1.gasCap === '3500000' && K.chunk2.gasCap === '3500000' && K.factory.gasCap === '6000000' && K.maker.gasCap === '3000000'
+    && [K.chunk1, K.chunk2, K.factory, K.maker].every((x) => BigInt(x.gasCap) <= 16777216n));
+  t('kit: sha256 of both chunk initcodes', sha(K.chunk1.initcode) === K.chunk1.sha256 && sha(K.chunk2.initcode) === K.chunk2.sha256);
+  /* the chunks, rebuilt here INDEPENDENTLY from forge-spore's current SporeBody artifact, exactly as test/SporeKitT.sol stores them */
+  const body = Buffer.from(JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeBody.json', 'utf8')).bytecode.object.slice(2), 'hex');
+  const half = Math.floor(body.length / 2);
+  const init = (data) => { const rt = Buffer.concat([Buffer.from([0]), data]); return '0x61' + rt.length.toString(16).padStart(4, '0') + '80600a3d393df3' + rt.toString('hex'); };
+  t('kit chunks = SporeKitT.sol storing of the current SporeBody build: chunk1 = first floor(len/2) bytes, chunk2 = the rest, initcode 61 ++ uint16 ++ 80600a3d393df3 ++ 00 ++ chunk',
+    K.chunk1.initcode === init(body.subarray(0, half)) && K.chunk2.initcode === init(body.subarray(half)) && K.body.length === body.length && K.body.half === half);
+  t('kit: keccak(chunk1 ++ chunk2) = the body keccak = keccak of the compiled SporeBody creation code', verifierKitChunks(K) && K.body.keccak === keccak256Hex(body) && K.factory.bodyKeccak === K.body.keccak);
+  t('kit: each chunk runtime fits the 24,576-byte code limit', K.chunk1.runtimeLength <= 24576 && K.chunk2.runtimeLength <= 24576 && K.chunk1.runtimeLength === half + 1);
+  t('runtimeChunk refuses a bad prefix, a wrong length, a missing 0x00', runtimeChunk('0x6000038' + '0600a3d393df3' + '00aabb') === null && runtimeChunk('0x61000480600a3d393df300aabb') === null
+    && runtimeChunk('0x61000380600a3d393df301aabb') === null && runtimeChunk('0x61000380600a3d393df300aabb') === '0x00aabb');
+  t('verifierKitChunks: a kit whose chunk 2 lost a byte: refused', !verifierKitChunks({ ...K, chunk2: { ...K.chunk2, initcode: init(body.subarray(half, body.length - 1)) } }));
 }
 
 /* (C) the page: order, signers, the link refused on a code mismatch */
 {
   const js = readFileSync(new URL('./deployer-spore.js', import.meta.url), 'utf8'), html = readFileSync(new URL('./deployer-spore.html', import.meta.url), 'utf8');
-  const i1 = js.indexOf("$('#go1')"), i2 = js.indexOf("$('#go2')"), i3 = js.indexOf("$('#go3')"), i4 = js.indexOf("$('#go4')");
-  t('page: four steps in order', i1 > 0 && i1 < i2 && i2 < i3 && i3 < i4);
+  const i1 = js.indexOf("$('#go1c')"), i2 = js.indexOf("$('#go2')"), i3 = js.indexOf("$('#go3')"), i4 = js.indexOf("$('#go4')");
+  const i1a = js.indexOf("$('#go1a')"), i1b = js.indexOf("$('#go1b')");
+  t('page: steps 1a, 1b, 1c, 2, 3, 4 in order', i1a > 0 && i1a < i1b && i1b < i1 && i1 < i2 && i2 < i3 && i3 < i4);
   const s4 = js.slice(i4);
   t('page step 4: the maker code check comes BEFORE the signer check (LINKER or DEV) and the send', s4.indexOf('verifierMaker') > 0 && s4.indexOf('verifierMaker') < s4.indexOf("signeurLien(f, '#checks4')") && s4.indexOf("signeurLien(f, '#checks4')") < s4.indexOf('appeler('));
   t('page step 4: a mismatch throws (link refused, nothing sent)', /verifierMaker\(req, m, K\)\)\) throw new Error\('the maker\\'s code on chain is NOT the compiled SporePurseMaker: link refused/.test(s4));
-  /* forge-spore 70d9893 (Phil 01/12: "Grok's wallet signs both links"): LINKER() (the step-1 wallet) or DEV(), both read on chain */
-  const sl = js.slice(js.indexOf('async function signeurLien('), js.indexOf("$('#go1')"));
+  /* forge-spore 70d9893: LINKER() (the deploying wallet, the one that sent 1c) or DEV(), both read on chain */
+  const sl = js.slice(js.indexOf('async function signeurLien('), js.indexOf('async function stocker('));
   t('page steps 4 and 5: only the factory\'s LINKER() or DEV() may sign (both read on chain, compared with the connected wallet; else throw)', /read\(f, 'DEV\(\)'\)/.test(sl) && /read\(f, 'LINKER\(\)'\)/.test(sl)
     && /me === lk \|\| me === dev\)\)\s*throw new Error/.test(sl));
-  t('page step 1: LINKER() is read back and must be the deploying wallet', /adr\(await read\(a, 'LINKER\(\)'\)\) === from/.test(js));
+  t('page step 1c: LINKER() is read back and must be the deploying wallet', /adr\(await read\(a, 'LINKER\(\)'\)\) === from/.test(js));
+  const s1 = js.slice(i1, i2), st = js.slice(js.indexOf('async function stocker('), i1);
+  t('page step 1c: both chunks re-checked on chain (verifierChunks, refusing on any failed line) BEFORE the creation; the factory then checked with [c1, c2] (CODE1/CODE2)',
+    /if \(!tous\('#checks1c', await verifierChunks\(req, c1, c2, K\)\)\) throw/.test(s1) && s1.indexOf('verifierChunks') < s1.indexOf('creer(') && /verifierFactory\(req, a, K, c, \[c1, c2\]\)/.test(s1)
+    && /donneesFactory\(K, c, c1, c2\)/.test(s1));
+  t('page steps 1a / 1b: each creation is followed by the exact-code check; a pasted address is checked and nothing is sent; a wrong one throws',
+    st.indexOf("creer(K['chunk' + i].initcode") > 0 && st.indexOf('verifierChunk(req, a, K, i)') > st.indexOf('creer(') && st.indexOf('verifierChunk(req, prev, K, i)') < st.indexOf('creer(')
+    && /verifierChunk\(req, prev, K, i\)\)\) throw/.test(st) && /return;\s*\}/.test(st));
+  const cr = js.slice(js.indexOf('async function creer('), js.indexOf('async function appeler('));
+  t('page: every creation shows its gas estimate and cap, refuses above the cap (and any cap above 16,777,216), sends a limit never above the cap',
+    /gas estimated ' \+ gas \+ ' \(cap ' \+ maxGas/.test(cr) && /gas <= maxGas && maxGas <= 16777216n\)\) throw/.test(cr) && /limit = gas \* 12n \/ 10n < maxGas \? gas \* 12n \/ 10n : maxGas/.test(cr) && /gas: '0x' \+ limit\.toString\(16\)/.test(cr));
+  t('page: the kit self-check covers the chunks (sha256 of both initcodes, chunk1 ++ chunk2 = the body) and gates 1a/1b/1c', /sha\(K\.chunk1\.initcode\)/.test(js) && /sha\(K\.chunk2\.initcode\)/.test(js)
+    && /chunksOk = verifierKitChunks\(K\)/.test(js) && /!shaOk \|\| !chunksOk/.test(st) && /!shaOk \|\| !selfOk \|\| !chunksOk/.test(s1));
+  t('page: no text requires Grok\'s wallet (Phil\'s own EOA deploys: "the deploying wallet")', !/Grok/i.test(html + js));
+  t('html: fields and buttons for 1a, 1b, 1c (chunk1, chunk2 resumable)', ['go1a', 'go1b', 'go1c', 'chunk1', 'chunk2', 'checks1a', 'checks1b', 'checks1c', 'msg1a', 'msg1b', 'msg1c'].every((id) => html.includes('id="' + id + '"')) && !/id="go1"/.test(html));
   const s3 = js.slice(i3, i4);
   t('page step 3: only the maker\'s DEPLOYER() may sign', /me === dep\)\) throw/.test(s3));
-  t('page: each card names who signs (deploying wallet x2, step-2 wallet, DEV only)', (html.match(/class="qui">Signs:<\/span> the deploying wallet/g) || []).length === 1
+  t('page: each card names who signs (deploying wallet for 1a-1c and 2, step-2 wallet, LINKER or DEV)', (html.match(/class="qui">Signs:<\/span> the deploying wallet, for 1a, 1b and 1c/g) || []).length === 1
     && /the same deploying wallet as step 1/.test(html) && /the wallet that deployed the maker in step 2/.test(html) && /Signs: the deploying wallet of step 1 \(LINKER\) or the DEV wallet/.test(html));
   t('page: never signs itself (no private key, no personal_sign / eth_sign)', !/privateKey|personal_sign|eth_sign\b|eth_signTransaction/.test(js));
   t('page: UI text in English (no French UI strings)', !/(Déployer|Signer|portefeuille|Étape)/.test(html + js));
@@ -101,9 +131,24 @@ const hex = (b) => '0x' + Buffer.from(b).toString('hex');
   t('page step 5: it sends linkOldFactory(the checked address) and reads oldFactory() back after', /selecteur\('linkOldFactory\(address\)'\) \+ pad\(old\)/.test(s5) && s5.indexOf("'oldFactory()'") > s5.indexOf('appeler('));
   t('page step 5: the address is the one /api/spores serves (api.factory) and the Spore checked is one it lists (api.sample)', /api\.factory = low\(s\.factory\)/.test(js) && /api\.sample = low\(one\.address\)/.test(js));
   t('page: cards 4 and 5 name the same signers (the step-1 wallet as LINKER, or DEV) in the same highlighted box', (html.match(/<span class="signe devw"><span class="qui">Signs: the deploying wallet of step 1 \(LINKER\) or the DEV wallet<\/span>/g) || []).length === 2
-    && html.indexOf('5. Link the v1.5 factory') > html.indexOf('4. Link the maker') && /id="go5"/.test(html) && /Five transactions, in order/.test(html));
+    && html.indexOf('5. Link the v1.5 factory') > html.indexOf('4. Link the maker') && /id="go5"/.test(html) && /Seven transactions, in order/.test(html));
   const sel = JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json', 'utf8')).methodIdentifiers;
   t('selectors the page uses = the compiled SporeFactory (links, oldFactory, isSpore, USDC, sporeCount, LINKER, DEV)', ['linkOldFactory(address)', 'linkPurseMaker(address)', 'oldFactory()', 'isSpore(address)', 'USDC()', 'sporeCount()', 'LINKER()', 'DEV()'].every((k) => selecteur(k) === '0x' + sel[k]));
+}
+
+/* (E) steps 1a / 1b / 1c checks on a scripted chain (eth_getCode answered from a table; the anvil rehearsal runs them on a chain) */
+{
+  const A1 = '0x' + 'a1'.repeat(20), A2 = '0x' + 'a2'.repeat(20), BAD = '0x' + 'bb'.repeat(20);
+  const r1 = runtimeChunk(K.chunk1.initcode), r2 = runtimeChunk(K.chunk2.initcode);
+  const flip = r2.slice(0, -2) + (r2.slice(-2) === '00' ? '01' : '00');
+  const codes = { [A1]: r1, [A2]: r2, [BAD]: flip };
+  const eth = async ({ method, params }) => { if (method !== 'eth_getCode') throw new Error('unexpected ' + method); return codes[params[0]] || '0x'; };
+  const pass = async (l) => l.every(([, v]) => v);
+  t('verifierChunk: chunk 1 and chunk 2 exact: pass', await pass(await verifierChunk(eth, A1, K, 1)) && await pass(await verifierChunk(eth, A2, K, 2)));
+  t('verifierChunk: one byte flipped, the other chunk, no code, not an address: refused', !(await pass(await verifierChunk(eth, BAD, K, 2))) && !(await pass(await verifierChunk(eth, A1, K, 2)))
+    && !(await pass(await verifierChunk(eth, '0x' + '99'.repeat(20), K, 1))) && !(await pass(await verifierChunk(eth, '', K, 1))));
+  t('verifierChunks (before 1c): the two exact chunks pass; swapped, one twice, one flipped byte: refused', await pass(await verifierChunks(eth, A1, A2, K))
+    && !(await pass(await verifierChunks(eth, A2, A1, K))) && !(await pass(await verifierChunks(eth, A1, A1, K))) && !(await pass(await verifierChunks(eth, A1, BAD, K))));
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
