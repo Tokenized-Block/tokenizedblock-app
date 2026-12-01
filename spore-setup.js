@@ -8,6 +8,7 @@
  *   is mined (it needs the allowance) — the balance is read first instead. */
 import { spData, SP_SEL } from './spore.js';
 import { selecteur } from './keccak.js';
+import { SPORE_TOOLS } from './spore-tools.js';
 
 export const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 export const START_BETS = Object.freeze({ perBet: 100000n, perDay: 500000n });     /* = BET_STEPS[1] on the page */
@@ -22,7 +23,7 @@ const NEWS_PAYTO_WORD = 'c49b157887e51c21cb655f39cf65d6a4c2a4c337'.padStart(64, 
 export const X402_DAY = 10000000n;  /* Phil 01/12: 1, then 10 USDC a day for its x402 tools ("be chill on the limit") */
 const SEL_SET_BUDGET = '0xffe295c3';   /* setBudget(uint64) on the purse (cast sig), checked by the test */
 export const SEL_PER_DAY = '0x959cf2ac';  /* perDay() */
-export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, purseBudget = null } = {}) {
+export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, payeesMissing = null, purseBudget = null } = {}) {
   if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
   const picks = Array.isArray(sp.picks) ? sp.picks.length : 0, grown = Number(sp.grown || 0);
   if (!sp.revealed) return { ok: false, why: 'it is reading its DNA: nothing to do yet' };
@@ -40,9 +41,14 @@ export function planStart(sp, { potRaw = 0n, soloAvailable = false, purse = null
   }
   /* 01/12 (Phil: "the Spore handles its x402 tools itself"): the keeper makes a v1.6 Spore's purse on its own; the owner's ONE consent
    *   (its purse may pay the news service, within 0.10 USDC a day) rides in the same Start signature, never a separate button */
-  if (purse && ADR.test(String(purse).toLowerCase()) && !payeeListed) {
-    calls.push({ to: purse, data: SEL_SET_PAYEE_START + NEWS_PAYTO_WORD + '1'.padStart(64, '0') });
-    steps.push('its x402 tools on (news, 0.003 USDC a query)');
+  /* v1.10 (Phil 01/12: "add other services"): every tool of spore-tools.js its purse does not list yet (payeesMissing, read on chain by
+   *   the page); older callers pass payeeListed (the news only) */
+  const missing = Array.isArray(payeesMissing) ? payeesMissing.map((x) => String(x).toLowerCase()).filter((x) => ADR.test(x))
+    : (!payeeListed ? ['0x' + NEWS_PAYTO_WORD.slice(-40)] : []);
+  if (purse && ADR.test(String(purse).toLowerCase()) && missing.length) {
+    for (const p of missing) calls.push({ to: purse, data: SEL_SET_PAYEE_START + p.replace(/^0x/, '').padStart(64, '0') + '1'.padStart(64, '0') });
+    const names = SPORE_TOOLS.filter((t) => missing.includes(t.payTo)).map((t) => t.name.toLowerCase() + ' ' + (Number(t.price) / 1e6) + ' USDC');
+    steps.push('its x402 tools on (' + (names.length ? names.join(', ') : missing.length + ' service(s)') + ' a query)');
   }
   /* 01/12 (Phil: "raise it to 1 USDC a day"): its x402 budget, set in the same signature (the purse's default is 0.10) */
   if (purse && ADR.test(String(purse).toLowerCase()) && BigInt(purseBudget ?? X402_DAY) < X402_DAY) {
@@ -433,8 +439,8 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
 }
 
 /** sends the plan: simulate the setters, read the balance, one batch (or one by one), wait for the chain to show the bets on */
-export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, purseBudget = null, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
-  const p = planStart(sp, { potRaw, soloAvailable, purse, payeeListed, purseBudget });
+export async function startSpore({ eth, owner, sp, potRaw = 0n, soloAvailable = false, purse = null, payeeListed = true, payeesMissing = null, purseBudget = null, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+  const p = planStart(sp, { potRaw, soloAvailable, purse, payeeListed, payeesMissing, purseBudget });
   if (!p.ok) throw new Error(p.why);
   const word = (h) => { const m = String(h || '').replace(/^0x/, '').slice(0, 64); return m.length === 64 ? BigInt('0x' + m) : null; };
   if (p.pot > 0n) {

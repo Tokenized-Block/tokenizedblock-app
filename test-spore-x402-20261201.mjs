@@ -12,6 +12,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
 import { SP_SEL, SP_TOPIC, newsSignal, newsGate, NEWS_FRESH_S } from './spore.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
+import { toolById, SPORE_TOOLS, tickerOf, analystSignal, earningsSignal, toolsGate } from './spore-tools.js';
 import { X402, XP_SEL, xpData, ERC1271_MAGIC, parsePaymentRequired, chooseBaseUsdcExact, planApproval, buildPaymentPayload, paymentHeaders,
   decodeB64Json, encodeB64Json, twaDigest, domainSeparator, serviceLeft, checksum, creerClientX402, headlinesOf, creerJournalBorne } from './x402-purse-client.js';
 
@@ -217,7 +218,7 @@ const F = '0x' + 'f'.repeat(40), A = '0x' + 'a'.repeat(40), S = '0x' + 'b'.repea
 const AAPL = '0xb200000000000000000000c2e324d24d7eecd1fb', V = '0x' + '5a'.repeat(20), M = '0x' + '4d'.repeat(20), P = '0x' + '11'.repeat(20);
 const cle = '0x' + randomBytes(32).toString('hex'), moi = adresseDe(cle).toLowerCase();
 function keeperChaine(o = {}) {
-  const c = { listed: true, spent: 0n, purseBal: 50_000n, news: true, bodyCash: 0n, refuseBody: false, sims: 0, titles: ['Apple one', 'Apple two'], ...o };
+  const c = { listed: true, payees: [PAYTO], tickers: false, analyst: null, analyst402PayTo: null, spent: 0n, purseBal: 50_000n, news: true, bodyCash: 0n, refuseBody: false, sims: 0, titles: ['Apple one', 'Apple two'], ...o };
   const sent = [], approved = new Set(), reqs = [], rows = [];
   let blocs = 0;
   const state = () => '0x' + [1, 1_000_000, 0, 10, 600, 100, 0, 0, BigInt(moi), 10_000_000, 0, 5n * 10n ** 18n, 1, 10_000_000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(word).join('');
@@ -235,7 +236,7 @@ function keeperChaine(o = {}) {
       if (tl === X402.usdc && d === XP_SEL.DOMAIN_SEPARATOR) return '0x' + USDC_DOMAIN.slice(2);
       if (tl === X402.usdc) return '0x' + word(d.endsWith(PURSE.slice(2)) ? c.purseBal : d.endsWith(A.slice(2)) ? c.bodyCash : 0n);
       if (tl === PURSE) {
-        if (d.startsWith(XP_SEL.payee)) return '0x' + word(c.listed && d.endsWith(PAYTO.slice(2).toLowerCase()) ? 1 : 0);
+        if (d.startsWith(XP_SEL.payee)) return '0x' + word(c.listed && c.payees.some((p) => d.endsWith(p.slice(2).toLowerCase())) ? 1 : 0);
         if (d === XP_SEL.perDay) return '0x' + word(100_000n);
         if (d === XP_SEL.day) return '0x' + word(DAY);
         if (d === XP_SEL.spentToday) return '0x' + word(c.spent);
@@ -274,15 +275,23 @@ function keeperChaine(o = {}) {
     if (m === 'eth_getTransactionReceipt') return { status: '0x1' };
     throw new Error('unexpected ' + m);
   };
+  /* v1.10: the analyst tool answers with the news 402 re-pointed at its own resource and payTo (c.analyst402PayTo: a seller that
+   *   changed its payee) and, paid, with c.analyst (the seller's published example shape) */
+  const ANALYST = toolById('analyst');
+  const pr402 = (url, payTo, amount) => { const p = decodeB64Json(FIX.headers['payment-required']); p.resource = { ...(p.resource || {}), url };
+    p.accepts = p.accepts.map((a) => ({ ...a, payTo, amount: String(amount) })); return encodeB64Json(p); };
   const fetch = async (url, init) => {
-    reqs.push(init);
-    if (!init.headers['PAYMENT-SIGNATURE']) return { status: 402, headers: { 'payment-required': FIX.headers['payment-required'] }, text: async () => FIX.body };
+    reqs.push({ ...init, url });
+    const analyst = String(url).startsWith('https://www.x402financialdata.com/analyst/');
+    if (!init.headers['PAYMENT-SIGNATURE']) return analyst
+      ? { status: 402, headers: { 'payment-required': pr402(url, c.analyst402PayTo || ANALYST.payTo, ANALYST.price) }, text: async () => '{}' }
+      : { status: 402, headers: { 'payment-required': FIX.headers['payment-required'] }, text: async () => FIX.body };
     return { status: 200, headers: { 'payment-response': encodeB64Json({ success: true, transaction: '0x' + 'ee'.repeat(32), network: 'eip155:8453' }) },
-      text: async () => JSON.stringify({ result_count: c.titles.length, results: c.titles.map((title) => ({ title })) }) };
+      text: async () => JSON.stringify(analyst ? c.analyst : { result_count: c.titles.length, results: c.titles.map((title) => ({ title })) }) };
   };
   const journal = creerJournalBorne({ ecrire: (r) => { rows.length = 0; rows.push(...r); }, max: 50 });
   const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: X402.usdc, cle, keeperAttendu: moi, rpc,
-    x402News: c.news ? { fetch, nomAction: (s) => (s.toLowerCase() === AAPL ? 'Apple' : null), journal } : null });
+    x402News: c.news ? { fetch, nomAction: (s) => (s.toLowerCase() === AAPL ? 'Apple' : null), tickerAction: (s) => (c.tickers && s.toLowerCase() === AAPL ? 'AAPL' : null), journal } : null });
   return { k, sent, reqs, rows, c };
 }
 {
@@ -317,10 +326,11 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
     && k.etat().news.attentes === 1 && /bad headline/.test(k.etat().news.choix[0].why), JSON.stringify(k.etat().news));
 }
 {
-  const { k, sent, rows } = keeperChaine({ bodyCash: 5_000_000n, listed: false });
-  await k.tour(); const r2 = await k.tour();
-  t('keeper: payTo not listed on the purse: logged refusal, NO approval sent, and the buy goes ahead on prices alone', rows.length === 1 && rows[0].ok === false && /not a payee/.test(rows[0].why)
-    && !sent.some((x) => x.includes(XP_SEL.approvePayment.slice(2))) && sent.length >= 1, JSON.stringify(rows) + ' ' + sent.length + ' ' + JSON.stringify(r2));
+  const { k, sent, rows, reqs } = keeperChaine({ bodyCash: 5_000_000n, listed: false });
+  const r1 = await k.tour();
+  /* v1.10: the purse's payee list is read on chain first: a tool its owner did not list is never even asked (no HTTP, no log) */
+  t('keeper: a tool NOT listed on the purse: no request at all, NO approval, and the buy goes ahead on prices alone in round 1', reqs.length === 0 && rows.length === 0
+    && !sent.some((x) => x.includes(XP_SEL.approvePayment.slice(2))) && sent.length === 1 && r1.fait === true, JSON.stringify(rows) + ' ' + sent.length + ' ' + JSON.stringify(r1));
 }
 {
   const { k, sent, rows } = keeperChaine({ bodyCash: 5_000_000n, spent: 100_000n });
@@ -334,6 +344,61 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
   const { k, sent, c } = keeperChaine({ bodyCash: 5_000_000n, news: false, refuseBody: true });
   await k.tour(); const n1 = c.sims; await k.tour(); await k.tour();
   t('a body action the chain refused is NOT simulated again in the next rounds (nothing sent)', n1 >= 1 && c.sims === n1 && sent.length === 0, n1 + ' ' + c.sims);
+}
+
+/* (T) v1.10: the x402 tools registry (spore-tools.js) and the analyst tool in the keeper */
+{
+  const NOW = 1796150000, D = 86400, iso = (s) => new Date(s * 1000).toISOString().slice(0, 10);
+  t('tools: 3 tools, cheapest first; each payTo is an address, each price its 402 amount (news 3000, analyst 5000, earnings 20000)',
+    SPORE_TOOLS.map((x) => x.id).join() === 'news,analyst,earnings' && SPORE_TOOLS.every((x) => /^0x[0-9a-f]{40}$/.test(x.payTo))
+    && SPORE_TOOLS.map((x) => String(x.price)).join() === '3000,5000,20000');
+  t('tools: the payTo of each tool is the one its unpaid 402 named on 01/12', toolById('news').payTo === '0xc49b157887e51c21cb655f39cf65d6a4c2a4c337'
+    && toolById('analyst').payTo === '0xe4181c7de066959bcca010525304ba68a84768e0' && toolById('earnings').payTo === '0xc45e70793c01c6ae4336dd5a5503bac958d32403');
+  t('tickerOf: NVDAc -> NVDA, GOOGLc -> GOOGL; junk -> null', tickerOf('NVDAc') === 'NVDA' && tickerOf('GOOGLc') === 'GOOGL' && tickerOf('') === null && tickerOf('0xabc') === null);
+  t('tools: the analyst request is GET /analyst/<ticker>; earnings asks one release of that ticker', toolById('analyst').req({ ticker: 'NVDA' }).url === 'https://www.x402financialdata.com/analyst/NVDA'
+    && toolById('analyst').req({ ticker: 'NVDA' }).method === 'GET' && /earnings\?ticker=NVDA&limit=1$/.test(toolById('earnings').req({ ticker: 'NVDA' }).url));
+  /* the seller's published example shape (upgrades_downgrades, short_interest) */
+  const an = (rows, si = 2.8) => ({ ticker: 'NVDA', upgrades_downgrades: rows, short_interest: { shares_short_change_pct: si } });
+  t('analyst: a downgrade this week -> bad', analystSignal(an([{ action: 'down', date: iso(NOW - 2 * D), firm: 'X' }]), NOW).verdict === 'bad');
+  t('analyst: a downgrade 10 days ago does not count -> quiet', analystSignal(an([{ action: 'down', date: iso(NOW - 10 * D) }]), NOW).verdict === 'quiet');
+  t('analyst: maintained / reiterated count for neither; an upgrade -> good', analystSignal(an([{ action: 'main', date: iso(NOW) }, { action: 'reit', date: iso(NOW) }]), NOW).verdict === 'quiet'
+    && analystSignal(an([{ action: 'up', date: iso(NOW - D) }]), NOW).verdict === 'good');
+  t('analyst: short interest +25 % in a month is one bad point', analystSignal(an([], 25), NOW).verdict === 'bad');
+  t('analyst: an unknown shape -> null (no signal, never guessed)', analystSignal({ foo: 1 }, NOW) === null && analystSignal(null, NOW) === null);
+  const ea = (date, s) => ({ earnings: [{ filing_date: date, quarterly: { eps_surprise: s } }] });
+  t('earnings: a MISS filed yesterday -> bad; a BEAT -> good', earningsSignal(ea(iso(NOW - D), 'MISS'), NOW).verdict === 'bad' && earningsSignal(ea(iso(NOW - D), 'BEAT'), NOW).verdict === 'good');
+  t('earnings: a MISS 20 days old -> quiet; no surprise field -> quiet; unknown shape -> null', earningsSignal(ea(iso(NOW - 20 * D), 'MISS'), NOW).verdict === 'quiet'
+    && earningsSignal(ea(iso(NOW), undefined), NOW).verdict === 'quiet' && earningsSignal({ x: 1 }, NOW) === null);
+  const all = new Set(['news', 'analyst', 'earnings']);
+  const fresh = (v) => ({ at: NOW, signal: v ? { verdict: v, why: v } : null });
+  t('toolsGate: nothing read, can pay -> fetch the cheapest listed tool first (news)', toolsGate(new Map(), NOW, { canPay: true, listed: all, usable: all }).tool === 'news');
+  t('toolsGate: news read -> next fetch is analyst; a tool not listed or not usable is skipped', toolsGate(new Map([['news', fresh('quiet')]]), NOW, { canPay: true, listed: all, usable: all }).tool === 'analyst'
+    && toolsGate(new Map([['news', fresh('quiet')]]), NOW, { canPay: true, listed: new Set(['news', 'earnings']), usable: all }).tool === 'earnings'
+    && toolsGate(new Map([['news', fresh('quiet')]]), NOW, { canPay: true, listed: all, usable: new Set(['news']) }).kind === 'go');
+  t('toolsGate: all read, one bad -> a bullish action waits (named), a bearish one goes', (() => { const r = new Map([['news', fresh('quiet')], ['analyst', fresh('bad')], ['earnings', fresh(null)]]);
+    const g = toolsGate(r, NOW, { listed: all, usable: all }); return g.kind === 'wait' && /Analyst ratings/.test(g.why) && toolsGate(r, NOW, { bullish: false, listed: all, usable: all }).kind === 'go'; })());
+  t('toolsGate: cannot pay -> never fetch; stale reads ignored -> go', toolsGate(new Map(), NOW, { canPay: false, listed: all, usable: all }).kind === 'go'
+    && toolsGate(new Map([['analyst', { at: NOW - 2 * D, signal: { verdict: 'bad' } }]]), NOW, { canPay: false, listed: all, usable: all }).kind === 'go');
+}
+{
+  /* the keeper: AAPL has a ticker, the purse lists news AND analyst; the analyst answer has a downgrade this week */
+  const d1 = new Date((TS - 86400) * 1000).toISOString().slice(0, 10);   /* the keeper reads time from the blocks (TS) */
+  const { k, sent, reqs, rows } = keeperChaine({ bodyCash: 5_000_000n, tickers: true, payees: [PAYTO, toolById('analyst').payTo],
+    analyst: { ticker: 'AAPL', upgrades_downgrades: [{ action: 'down', date: d1, firm: 'Some Firm' }], short_interest: { shares_short_change_pct: 1 } } });
+  for (let i = 0; i < 6; i++) await k.tour();
+  const tools = rows.map((r) => r.tool + ':' + (r.signal ? r.signal.verdict : r.why));
+  t('keeper: news read (quiet), then the analyst tool is bought and read (bad): two approvals, NO feed sent', rows.length === 2 && rows[0].tool === 'news' && rows[1].tool === 'analyst'
+    && rows[1].signal && rows[1].signal.verdict === 'bad' && sent.length === 2 && sent.every((x) => x.includes(XP_SEL.approvePayment.slice(2))), JSON.stringify(tools) + ' sent ' + sent.length);
+  t('keeper: the analyst request is GET /analyst/AAPL and its approval paid 5000 to its listed payee', reqs.some((r) => r.url === 'https://www.x402financialdata.com/analyst/AAPL' && r.method === 'GET')
+    && rows[1].cost === '5000' && rows[1].payTo.toLowerCase() === toolById('analyst').payTo, JSON.stringify(rows[1]));
+  t('keeper: the wait is counted, with the tool named', k.etat().news.attentes === 1 && /Analyst ratings/.test(k.etat().news.choix[0].why), JSON.stringify(k.etat().news.choix));
+}
+{
+  const { k, sent, rows } = keeperChaine({ bodyCash: 5_000_000n, tickers: true, payees: [PAYTO, toolById('analyst').payTo], analyst402PayTo: '0x' + '66'.repeat(20), analyst: {} });
+  for (let i = 0; i < 4; i++) await k.tour();
+  const a = rows.find((r) => r.tool === 'analyst');
+  t('keeper: a seller whose 402 names ANOTHER payee is refused (logged), never paid; the buy then goes ahead', !!a && a.ok === false && /another payee/.test(a.why)
+    && sent.filter((x) => x.includes(XP_SEL.approvePayment.slice(2))).length === 1 && sent.some((x) => !x.includes(XP_SEL.approvePayment.slice(2))), JSON.stringify(rows.map((r) => r.tool + ':' + (r.why || 'ok'))) + ' sent ' + sent.length);
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

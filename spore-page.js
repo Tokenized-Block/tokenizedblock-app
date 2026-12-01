@@ -17,6 +17,7 @@ import { v16FactoryOf, upgradeOffer, upgradeFlow, UPGRADE_LINE } from './spore-l
 import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './spore-family.js';
 /* v1.8 (Phil: "a child grows up"): its stage and its bar toward adult; the cards of a wallet include its Spores' children */
 import { growth, familyCards } from './spore-family.js';
+import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
 import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } from './spore-setup.js';
@@ -267,14 +268,26 @@ async function card(sp, kids, by) {
         if (!/^0x0{40}$/.test(pu)) { purse = pu; payeeListed = BigInt(String(await pubCall(pu, SETUP.SEL_PAYEE + SETUP.NEWS_SERVICE.payTo.slice(2).padStart(64, '0'))) || '0x0') === 1n;
           purseBudget = BigInt(String(await pubCall(pu, SETUP.SEL_PER_DAY)) || '0x0'); } } catch (_) { purse = null; }
     }
-    const plan = planStart(sp, { soloAvailable: !!V15, purse, payeeListed, purseBudget });
+    /* v1.10: every tool of spore-tools.js its purse does not list yet (read on chain; unread: not offered) */
+    let payeesMissing = [];
+    if (purse) {
+      for (const tl of SPORE_TOOLS) {
+        try { if (BigInt(String(await pubCall(purse, SETUP.SEL_PAYEE + tl.payTo.slice(2).padStart(64, '0'))) || '0x0') !== 1n) payeesMissing.push(tl.payTo); } catch (_) { /* unread: not offered */ }
+      }
+    }
+    const plan = planStart(sp, { soloAvailable: !!V15, purse, payeesMissing, purseBudget });
     if (plan.ok) {
-      const b = el('button', 'Start', 'prim'); b.type = 'button';
-      slot.append(el('p', 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
+      /* a Spore already playing whose only missing step is its new tools: the same slot, said for what it is */
+      const toolsOnly = plan.calls.every((c) => low(c.to) === low(purse || ''));
+      const names = SPORE_TOOLS.filter((tl) => payeesMissing.includes(tl.payTo)).map((tl) => tl.name.toLowerCase() + ' (' + Number(tl.price) / 1e6 + ' USDC)');
+      const b = el('button', toolsOnly ? 'Give it its new tools' : 'Start', 'prim'); b.type = 'button';
+      slot.append(el('p', toolsOnly ? 'New paid tools for your Spore: ' + names.join(', ') + '. Its purse pays them only right before a decision on a stock, within its daily budget, and they can only make it wait. Network gas only to sign.'
+        : 'Free, just network gas. Your Spore starts predicting and trading on its own, within small daily limits. It is an experiment: it can lose what it bets.', 'note'), b);
       /* 2026-12-01: the answer in a human sentence, from the caps this button sets (START_BETS / START_SOLO of spore-setup.js) */
       b.onclick = () => act(b, sp, 'start', async (tell) => {
         if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
-        const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, purse, payeeListed, purseBudget, say: tell });
+        const r = await startSpore({ eth, owner, sp, soloAvailable: !!V15, purse, payeesMissing, purseBudget, say: tell });
+        if (toolsOnly) return 'Done: your Spore can use ' + names.join(', ') + ' before its decisions.';
         const parts = [];
         if (r.steps.some((s) => s.startsWith('bets on'))) parts.push('bets up to ' + usd(START_BETS.perBet) + ' USDC');
         if (r.steps.some((s) => s.startsWith('solo bets on'))) parts.push('solo up to ' + usd(START_SOLO.perBet) + ' USDC');

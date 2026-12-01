@@ -229,6 +229,7 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+import { tickerOf } from './spore-tools.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
 import { creerJournalBorne } from './x402-purse-client.js';
 /* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
@@ -6736,9 +6737,11 @@ const journalNewsX402 = process.env.SPORE_X402_NEWS === '1' ? creerJournalBorne(
       try { writeFileSync(FICHIER_X402_NEWS + '.tmp', JSON.stringify(newsAEcrire)); renameSync(FICHIER_X402_NEWS + '.tmp', FICHIER_X402_NEWS); } catch (e) { console.warn('[spore-keeper] x402 news log not saved: ' + e.message); } }, 10000);
   } }) : null;
 const NOMS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && x.nom).map((x) => [x.adr.toLowerCase(), String(x.nom)]));
+/* v1.10 (x402 tools): the ticker each paid data tool asks for, from the Base token symbol ("NVDAc" -> "NVDA", spore-tools.js tickerOf) */
+const TICKERS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && tickerOf(x.symbole)).map((x) => [x.adr.toLowerCase(), tickerOf(x.symbole)]));
 const keeperSpore16 = SPORE_V16_ADR && SPORE_V16_ADR !== SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V16_ADR, Number(process.env.SPORE_FACTORY_V16_BLOCK || 0)),
-    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, tickerAction: (s) => TICKERS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] on' : '[spore-keeper v1.6] off: ' + keeperSpore16.etat().pourquoi);
 
@@ -7399,7 +7402,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */

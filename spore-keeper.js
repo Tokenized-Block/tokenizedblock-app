@@ -23,9 +23,10 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, newsGate,
+  decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
+import { SPORE_TOOLS, toolsGate } from './spore-tools.js';
 import { randomBytes as aleaNode } from 'node:crypto';
 
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -291,40 +292,59 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   /* v1.6: body -> its purse as read from the chain (the guard's only source for fundPurse / familyGive); stays empty on a v1.5 factory */
   const purseSets = { byBody: new Map(), braked: new Set(), x402: new Map() };
 
-  /* v1.6 x402 news (2026-12-01, MEASUREMENT ONLY): off unless the server passes x402News (env SPORE_X402_NEWS=1). At most one news query per
-   *   Spore per hour, at most one quote a round, only in a round that sends nothing else (a trade is never delayed by it). Two phases:
-   *   this round, the unpaid request + chain reads + approvePayment; once it is INCLUDED, the purse must vouch for the digest, then the paid
-   *   retry. What came back is logged ({spore, stock, headlines, titles, cost, tx}); no decision reads it (newsSignal is null). */
+  /* v1.10 x402 TOOLS (2026-12-01; news since v1.9, analyst ratings and earnings added: spore-tools.js): off unless the server passes
+   *   x402News (env SPORE_X402_NEWS=1). A tool is bought ONLY before an action on a stock (toolsGate 'fetch'), one query at a time, in a
+   *   round that sends nothing else. Two phases: this round the unpaid request + chain reads + approvePayment; once INCLUDED, the purse
+   *   vouches for the digest, then the paid retry. Every read (or failure) is logged; its signal can only make an action wait. */
   const NEWS = x402News && typeof x402News.fetch === 'function' ? {
-    url: x402News.url || 'https://api.agentsearchhq.com/x402/v1/news', nom: typeof x402News.nomAction === 'function' ? x402News.nomAction : () => null,
+    nom: typeof x402News.nomAction === 'function' ? x402News.nomAction : () => null,
+    ticker: typeof x402News.tickerAction === 'function' ? x402News.tickerAction : () => null,
     journal: x402News.journal && typeof x402News.journal.ajouter === 'function' ? x402News.journal : { ajouter: () => 0, lignes: () => [] },
-    client: creerClientX402({ fetch: x402News.fetch, call: (to, data) => call(to, data), randomBytes: x402News.randomBytes || aleaNode, maxAmount: x402News.maxAmount }),
+    /* one client per tool: each refuses any amount above that tool's own listed price */
+    clients: new Map(SPORE_TOOLS.map((t) => [t.id, creerClientX402({ fetch: x402News.fetch, call: (to, data) => call(to, data), randomBytes: x402News.randomBytes || aleaNode, maxAmount: t.price })])),
     enCours: null, compte: { essais: 0, payes: 0, refus: 0, gratuits: 0, attentes: 0, feuVert: 0 } } : null;
-  /* v1.9 (news as a tool): lu = stock -> { at (s), signal | null } — the last read, shared by the colony; besoin = stock -> the action that
-   *   asked for it ({ spore, at, use }), served by step 7; choix = the last decisions it changed or allowed (memory only, for the page) */
-  const newsLu = new Map(), newsBesoin = new Map(), newsChoix = [];
-  const newsReq = (q) => ({ url: NEWS.url, method: 'POST', body: { query: q, freshness: 'day', max_results: 5 } });
+  /* lu = 'tool|stock' -> { at (s), signal | null }, shared by the colony; besoin = 'tool|stock' -> { spore, at, use, tool, stock };
+   *   listes = 'purse|tool' -> { at (s), ok } (payee(payTo) read on chain, 10 min); choix = the last decisions (memory, for the page) */
+  const newsLu = new Map(), newsBesoin = new Map(), newsChoix = [], listes = new Map();
+  const outil = (id) => SPORE_TOOLS.find((t) => t.id === id);
+  const quoiDe = (s) => ({ name: NEWS.nom(s), ticker: NEWS.ticker(s) });
+  const utilisable = (t, s) => !!quoiDe(s)[t.needs];
   function newsLog(row) {
-    const r = { at: new Date(maintenant()).toISOString(), ...row }; try { NEWS.journal.ajouter(r); } catch (_) { /* logged in memory only */ }
-    /* every end of a read (headlines, or a failure) is what the waiting action decides on: a failure lets it act on prices alone */
-    if (ADR.test(low(r.stock))) { newsLu.set(low(r.stock), { at: Math.floor(maintenant() / 1000), signal: r.ok ? r.signal || null : null }); newsBesoin.delete(low(r.stock)); }
-    journal('[spore-keeper] x402 news ' + r.spore + ' ' + (r.symbol || r.stock) + (r.use ? ' (' + r.use + ')' : '') + ': ' + (r.ok ? r.headlines + ' headline(s), ' + (r.signal ? r.signal.verdict : '?') + ', cost ' + r.cost : r.why));
+    const r = { at: new Date(maintenant()).toISOString(), tool: row.tool || 'news', ...row }; try { NEWS.journal.ajouter(r); } catch (_) { /* logged in memory only */ }
+    /* every end of a read (an answer, or a failure) is what the waiting action decides on: a failure lets it act on prices alone */
+    if (ADR.test(low(r.stock))) { const k = r.tool + '|' + low(r.stock); newsLu.set(k, { at: Math.floor(maintenant() / 1000), signal: r.ok ? r.signal || null : null }); newsBesoin.delete(k); }
+    journal('[spore-keeper] x402 ' + r.tool + ' ' + r.spore + ' ' + (r.symbol || r.stock) + (r.use ? ' (' + r.use + ')' : '') + ': ' + (r.ok ? (r.signal ? r.signal.verdict + ' (' + (r.signal.why || '') + ')' : 'answer not understood (keys ' + (r.keys || []).join(',') + ')') + ', cost ' + r.cost : r.why));
   }
-  /** v1.9: may this Spore act on this stock now? 'fetch' = it asks for the news first (the action waits one read), 'wait' = the news is
-   *  against it (logged), 'go' = act. Without the news tool (env off, no purse maker, no name for the stock): always 'go'. */
-  function porteNews(e, stock, bullish, use, ts) {
+  /** is this tool's payTo listed on that purse? read on chain, kept 10 min; unread: not listed (never assumed) */
+  async function liste(purse, t, ts) {
+    const k = low(purse) + '|' + t.id, c = listes.get(k);
+    if (c && ts - c.at < 600) return c.ok;
+    let ok = false; try { ok = BigInt(String(await call(low(purse), xpData.payee(t.payTo))) || '0x0') === 1n; } catch (_) { ok = false; }
+    listes.set(k, { at: ts, ok }); return ok;
+  }
+  /** may this Spore act on this stock now? 'fetch' = it asks a tool first (the action waits one read), 'wait' = a tool is against it
+   *  (logged), 'go' = act. Without tools (env off, no purse maker, no purse, nothing listed or usable): always 'go'. */
+  async function porteNews(e, stock, bullish, use, ts) {
     const s = low(stock);
-    if (!NEWS || !st.maker || !ADR.test(s) || !NEWS.nom(s)) return { kind: 'go', why: 'no news tool for this stock' };
-    const canPay = !!(e.purse && e.purse.address && !e.braked && BigInt(e.purse.balance || 0n) >= 3000n);
-    const g = newsGate(newsLu.get(s), ts, { bullish, canPay });
-    if (g.kind === 'fetch' && !newsBesoin.has(s)) newsBesoin.set(s, { spore: low(e.address), at: ts, use: NEWS.nom(s) + ', before ' + use });
-    if (g.kind !== 'fetch' && newsLu.has(s) && newsLu.get(s).signal) {
-      const k = low(e.address) + '|' + s + '|' + use + '|' + newsLu.get(s).at;
+    if (!NEWS || !st.maker || !ADR.test(s)) return { kind: 'go', why: 'no tools' };
+    const purse = e.purse && e.purse.address && ADR.test(low(e.purse.address)) ? low(e.purse.address) : null;
+    const listed = new Set(), usable = new Set();
+    for (const t of SPORE_TOOLS) { if (utilisable(t, s)) usable.add(t.id); if (purse && usable.has(t.id) && await liste(purse, t, ts)) listed.add(t.id); }
+    const reads = new Map(SPORE_TOOLS.map((t) => [t.id, newsLu.get(t.id + '|' + s)]).filter(([, v]) => v));
+    const canPay = !!(purse && !e.braked && BigInt(e.purse.balance || 0n) >= 3000n);
+    const g = toolsGate(reads, ts, { bullish, canPay, listed, usable });
+    if (g.kind === 'fetch') {
+      const k = g.tool + '|' + s, q = quoiDe(s);
+      if (!newsBesoin.has(k)) newsBesoin.set(k, { spore: low(e.address), at: ts, tool: g.tool, stock: s, use: (q.ticker || q.name) + ', before ' + use });
+      return g;
+    }
+    if ([...reads.values()].some((r) => r && r.signal)) {
+      const k = low(e.address) + '|' + s + '|' + use + '|' + [...reads.values()].map((r) => r.at).join(',');
       if (!newsChoix.some((c) => c.k === k)) {
         if (g.kind === 'wait') NEWS.compte.attentes += 1; else NEWS.compte.feuVert += 1;
-        newsChoix.push({ k, at: new Date(maintenant()).toISOString(), spore: low(e.address), symbol: NEWS.nom(s), use, decision: g.kind, why: g.why });
+        newsChoix.push({ k, at: new Date(maintenant()).toISOString(), spore: low(e.address), symbol: quoiDe(s).ticker || quoiDe(s).name, use, decision: g.kind, why: g.why });
         if (newsChoix.length > 50) newsChoix.splice(0, newsChoix.length - 50);
-        if (g.kind === 'wait') journal('[spore-keeper] news ' + e.address + ' ' + NEWS.nom(s) + ': ' + g.why);
+        if (g.kind === 'wait') journal('[spore-keeper] tools ' + e.address + ' ' + (quoiDe(s).ticker || s) + ': ' + g.why);
       }
     }
     return g;
@@ -334,12 +354,15 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     const n = NEWS.enCours;
     if (!n || !n.inclus) return;
     NEWS.enCours = null;
+    const t = outil(n.tool);
     let fin;
-    try { fin = await NEWS.client.finish(newsReq(n.query), n.quote, n.plan, { purse: n.purse, nowS: ts }); } catch (e) { fin = { ok: false, paid: false, why: 'paid request failed: ' + msg(e).slice(0, 120) }; }
-    const hl = fin.ok ? headlinesOf(fin.json) : [];
+    try { fin = await NEWS.clients.get(t.id).finish(n.req, n.quote, n.plan, { purse: n.purse, nowS: ts }); } catch (e) { fin = { ok: false, paid: false, why: 'paid request failed: ' + msg(e).slice(0, 120) }; }
     if (fin.paid) NEWS.compte.payes += 1;
-    newsLog({ spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: !!fin.ok, why: fin.ok ? null : fin.why, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title),
-      cost: String(fin.cost || 0n), approved: String(n.plan.value), payTo: n.plan.to, tx: fin.tx || null, approveTx: n.hash, signal: fin.ok ? newsSignal(hl) : null, use: n.use });
+    let sig = null; try { sig = fin.ok ? t.signal(fin.json, ts) : null; } catch (_) { sig = null; }
+    const hl = fin.ok && t.id === 'news' ? headlinesOf(fin.json) : [];
+    newsLog({ tool: t.id, spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.req.url, ok: !!fin.ok, why: fin.ok ? null : fin.why, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title),
+      keys: fin.ok && fin.json && typeof fin.json === 'object' ? Object.keys(fin.json).slice(0, 12) : [],
+      cost: String(fin.cost || 0n), approved: String(n.plan.value), payTo: n.plan.to, tx: fin.tx || null, approveTx: n.hash, signal: sig, use: n.use });
   }
 
   /** v1.6: a body's purse: null when unread or untrusted; the contract defaults before the first fundPurse; else the purse's own reads.
@@ -556,7 +579,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
         /* v1.9: cash put into a stock vault buys that stock: the Spore reads the news on it first (porteNews) */
-        if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts).kind !== 'go') continue; }
+        if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && (await porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts)).kind !== 'go') continue; }
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
         /* v1.7 (fork rehearsal 01/12: its pot refill pulled the proceeds of a sale for cash first): a pull from the vault whose sale for
          *   its Spore is done says so in the feed (cashPull) and clears the board */
@@ -701,7 +724,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked });
             if (d.kind !== 'bet') continue;
             { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;
-              if (st0 && porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts).kind !== 'go') continue; }
+              if (st0 && (await porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts)).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'bet', body: e.address, id: d.id, side: d.side, amount: d.amount } });
             if (r) return r;
           }
@@ -752,7 +775,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const d = decideSoloOpen(e, { nowS: ts, trends: tend, skip });
             if (d.kind !== 'soloFund') continue;
             { const t = (tend || []).find((x) => x && Number(x.pair) === Number(d.pair));
-              if (t && porteNews(e, t.stock, true, 'a solo bet', ts).kind !== 'go') continue; }
+              if (t && (await porteNews(e, t.stock, true, 'a solo bet', ts)).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair, amount: d.amount } });
             if (r) return r;
           }
@@ -777,30 +800,35 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           }
         }
       } catch (e) { st.compteurs.lecturesRatees += 1; }
-      /* 7. (v1.9, SPORE_X402_NEWS=1 only) news is bought ONLY for an action that asked for it this round or a recent one (porteNews):
-       *   one query at a time, for the oldest need; a need its Spore cannot serve any more ends as "not read" (the action goes ahead).
-       *   Before v1.9 it was every 15 min per Spore and nothing read it (Phil 01/12: "x402 as a tool, not just a test"). */
+      /* 7. (v1.10, SPORE_X402_NEWS=1 only) a tool is bought ONLY for an action that asked for it (porteNews -> toolsGate 'fetch'): one
+       *   query at a time, the oldest need first; a need its Spore cannot serve any more ends as "not read" (the action goes ahead).
+       *   Before v1.9 the news was bought every 15 min per Spore and nothing read it (Phil 01/12: "x402 as a tool, not just a test"). */
       if (NEWS && st.maker && !NEWS.enCours) {
-        for (const [stock, need] of [...newsBesoin].sort((x, y) => x[1].at - y[1].at)) {
-          const e = etats.find((x) => low(x.address) === need.spore), b = need.spore, symbol = NEWS.nom(stock), query = symbol + ' stock', use = need.use;
-          const refus = (why) => { NEWS.compte.refus += 1; newsLog({ spore: b, stock, symbol, query, ok: false, why, headlines: 0, titles: [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null, use }); };
+        for (const [, need] of [...newsBesoin].sort((x, y) => x[1].at - y[1].at)) {
+          const t = outil(need.tool), stock = need.stock, e = etats.find((x) => low(x.address) === need.spore), b = need.spore, use = need.use, q0 = quoiDe(stock);
+          const symbol = q0.ticker || q0.name, req = t.req(q0);
+          const refus = (why) => { NEWS.compte.refus += 1; newsLog({ tool: t.id, spore: b, stock, symbol, query: req.url, ok: false, why, headlines: 0, titles: [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: null, use }); };
           if (ts - need.at > 1800) { refus('asked over 30 min ago: dropped'); continue; }
           if (!e || !e.purse || !e.purse.address || e.braked) { refus('its Spore cannot pay for it now'); continue; }
           NEWS.compte.essais += 1;
+          const client = NEWS.clients.get(t.id);
           let q;
-          try { q = await NEWS.client.quote(newsReq(query)); } catch (x) { refus('unpaid request failed: ' + msg(x).slice(0, 120)); break; }
-          if (q.ok && q.free) { NEWS.compte.gratuits += 1; const hl = headlinesOf(q.json); newsLog({ spore: b, stock, symbol, query, ok: true, why: null, headlines: hl.length, titles: hl.slice(0, 5).map((h) => h.title), cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: newsSignal(hl), use }); break; }
+          try { q = await client.quote(req); } catch (x) { refus('unpaid request failed: ' + msg(x).slice(0, 120)); break; }
+          if (q.ok && q.free) { NEWS.compte.gratuits += 1; let sig = null; try { sig = t.signal(q.json, ts); } catch (_) { sig = null; }
+            newsLog({ tool: t.id, spore: b, stock, symbol, query: req.url, ok: true, why: null, headlines: 0, titles: [], keys: q.json && typeof q.json === 'object' ? Object.keys(q.json).slice(0, 12) : [], cost: '0', approved: '0', payTo: null, tx: null, approveTx: null, signal: sig, use }); break; }
           if (!q.ok) { refus(q.why); break; }
+          /* the seller's 402 must name the payTo this tool was chosen with (spore-tools.js): a changed payee is refused, never followed */
+          if (low(q.option && q.option.payTo) !== low(t.payTo)) { refus('the 402 names another payee (' + low(q.option && q.option.payTo) + ') than the one listed for ' + t.id); break; }
           let plan;
-          try { plan = await NEWS.client.check(q, { purse: e.purse.address, nowS: ts }); } catch (x) { refus('purse not read: ' + msg(x).slice(0, 120)); break; }
+          try { plan = await client.check(q, { purse: e.purse.address, nowS: ts }); } catch (x) { refus('purse not read: ' + msg(x).slice(0, 120)); break; }
           if (!plan.ok) { refus(plan.why); break; }
           purseSets.x402.set(b, { purse: low(e.purse.address), payees: new Set([plan.to]), serviceLeft: plan.budgetLeft });
           let r;
           try {
-            r = await envoyerUn({ to: low(e.purse.address), data: xpData.approvePayment(plan.to, plan.value, plan.validBefore, plan.nonce), quoi: 'x402 approve ' + b + ' ' + plan.value + ' -> ' + plan.to + ' (news: ' + use + ')', base, corps: b,
-              prevu: { kind: 'approvePayment', body: b, to: plan.to, value: plan.value, validBefore: plan.validBefore, nonce: plan.nonce, why: use } });
+            r = await envoyerUn({ to: low(e.purse.address), data: xpData.approvePayment(plan.to, plan.value, plan.validBefore, plan.nonce), quoi: 'x402 approve ' + b + ' ' + plan.value + ' -> ' + plan.to + ' (' + t.id + ': ' + use + ')', base, corps: b,
+              prevu: { kind: 'approvePayment', body: b, to: plan.to, value: plan.value, validBefore: plan.validBefore, nonce: plan.nonce, why: t.name + ' · ' + use } });
           } finally { purseSets.x402.delete(b); }
-          if (r && r.fait) { NEWS.enCours = { spore: b, stock, symbol, query, quote: q, plan, purse: low(e.purse.address), hash: r.hash, inclus: false, use }; return r; }
+          if (r && r.fait) { NEWS.enCours = { tool: t.id, req, spore: b, stock, symbol, quote: q, plan, purse: low(e.purse.address), hash: r.hash, inclus: false, use }; return r; }
           refus('approvePayment not sent: ' + ((r && r.pourquoi) || st.attente || 'simulation refused'));
           if (r) return r;
           break;
