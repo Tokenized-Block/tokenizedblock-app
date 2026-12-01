@@ -229,7 +229,9 @@ async function card(sp, kids, by) {
   /* Upgrade (spore-setup.js planUpgrade(): withdrawAll first if it is not braked, exact approve, v16Factory.migrate(its index in the v1.5 factory, amount)), one
    *   signature, ONLY when the page knows a v1.6 factory and the connected wallet is this Spore's one owner (upgradeOffer) */
   const V16 = v16FactoryOf(data);
-  const canUpgrade = !!window.ethereum && upgradeOffer(sp, { owner, v16Factory: V16, factory: FACTORY }).show;
+  /* 01/12: the server now serves v1.6 as `factory` and the old one as v15Factory; only a Spore OF the v1.5 factory can move */
+  const OLD = low((data && data.v15Factory) || FACTORY);
+  const canUpgrade = !!window.ethereum && (!sp.factory || low(sp.factory) === OLD) && upgradeOffer(sp, { owner, v16Factory: V16, factory: OLD }).show;
   if (canUpgrade) {
     const least = Number(UPGRADE_MIN) / 1e6, braked = BigInt(sp.principal || 0) === 0n;
     const amt = el('input'); amt.type = 'number'; amt.min = String(least); amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to start the new Spore with, at least ' + least);
@@ -240,7 +242,7 @@ async function card(sp, kids, by) {
     const back = !braked ? 'The brake comes first in the same signature: about ' + usd(upgradeBack(sp)) + ' USDC and its stocks come back to your wallet.' : null;
     slot.append(el('p', UPGRADE_LINE, 'note')); if (back) slot.append(el('p', back, 'note')); slot.append(r);
     b.onclick = () => act(b, sp, 'upgrade', async (tell) => {
-      const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: FACTORY, onBase, planUpgrade, oldIndexOf, sendPlan, say: tell });
+      const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, say: tell });
       upgradeAmt.delete(me);
       return res.batched ? 'Sent: your Spore moves to the new factory with ' + usd(res.amount) + ' USDC. It shows there once Base confirms.'
         : 'Your Spore moved to the new factory with ' + usd(res.amount) + ' USDC, same DNA.';

@@ -304,11 +304,13 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
   /* the page: hidden unless a v1.6 factory is known, only through upgradeOffer, wired to the spore-setup.js plan / index / sender */
   const page = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8');
   const cardSrc = page.slice(page.indexOf('async function card(sp, kids, by)'), page.indexOf('/* v1.4 (Phil 29/11: the Spores replace the agent prediction)'));
-  t('page: Upgrade is built only under upgradeOffer(sp, { owner, v16Factory: v16FactoryOf(data), factory: FACTORY }), with a wallet',
-    /const V16 = v16FactoryOf\(data\);/.test(cardSrc) && /const canUpgrade = !!window\.ethereum && upgradeOffer\(sp, \{ owner, v16Factory: V16, factory: FACTORY \}\)\.show;/.test(cardSrc)
+  /* 01/12: the server serves v1.6 as `factory` and the old one as v15Factory: Upgrade is offered against the OLD factory, only to its Spores */
+  t('page: Upgrade is built only under upgradeOffer(sp, { owner, v16Factory, factory: the v1.5 factory }), for a Spore of that factory, with a wallet',
+    /const V16 = v16FactoryOf\(data\);/.test(cardSrc) && /const OLD = low\(\(data && data\.v15Factory\) \|\| FACTORY\);/.test(cardSrc)
+    && /const canUpgrade = !!window\.ethereum && \(!sp\.factory \|\| low\(sp\.factory\) === OLD\) && upgradeOffer\(sp, \{ owner, v16Factory: V16, factory: OLD \}\)\.show;/.test(cardSrc)
     && cardSrc.split('upgradeFlow(').length === 2 && cardSrc.indexOf('if (canUpgrade) {') > 0 && cardSrc.indexOf('if (canUpgrade) {') < cardSrc.indexOf('upgradeFlow('));
   t('page: the button sends upgradeFlow with planUpgrade / oldIndexOf of spore-setup.js and the page\'s sendPlan; the field starts at upgradeDefault(sp), min UPGRADE_MIN',
-    /upgradeFlow\(\{ eth, owner, sp, text: amt\.value, v16Factory: V16, factory: FACTORY, onBase, planUpgrade, oldIndexOf, sendPlan, say: tell \}\)/.test(cardSrc)
+    /upgradeFlow\(\{ eth, owner, sp, text: amt\.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, say: tell \}\)/.test(cardSrc)
     && /import \{[^}]*\bplanUpgrade\b[^}]*\boldIndexOf\b[^}]*\} from '\.\/spore-setup\.js';/.test(page) && /upgradeDefault\(sp\)/.test(cardSrc) && /UPGRADE_MIN/.test(cardSrc)
     && /el\('p', UPGRADE_LINE, 'note'\)/.test(cardSrc) && /el\('button', 'Upgrade'/.test(cardSrc));
   t('page: no v1.6 factory is hardcoded (it comes only from window.SPORE_V16 or data.v16Factory)', !/v16Factory\s*[:=]/.test(page.replace(/v16Factory: V16/g, '')));

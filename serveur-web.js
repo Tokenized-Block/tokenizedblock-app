@@ -6692,22 +6692,31 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
    *   here (all 3 vaults bought on the fork with it; at Base's ~0.006 gwei one trade costs ~0.00001 ETH). */
   ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n },
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
-    strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
+    strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null)
+      /* 01/12: a vault grown by a v1.6 Spore runs that Spore's rule too */
+      || (typeof keeperSpore16 !== 'undefined' && keeperSpore16 && keeperSpore16.regleVault ? keeperSpore16.regleVault(a) : null) }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
 
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
  *   each of its R7 vaults, so the stock trades are keeperAgentVault's; this keeper only runs the body brain: reveal, grow, sleep / wake,
  *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
-const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore({ cle: CLE_KEEPER_AGENT, factory: SPORE_FACTORY_ADR, factoryBlock: Number(process.env.SPORE_FACTORY_BLOCK || 0),
+const optionsKeeperSpore = (factory, factoryBlock) => ({ cle: CLE_KEEPER_AGENT, factory, factoryBlock,
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
     jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },
     /* v1.4: the Spores bet; their stakes come back through claimFor: the game's own BetPlaced events (agent, market id) say where to look */
-    misesConnues: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.bets) ? s.bets : null; } })
-  : null;
+    misesConnues: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.bets) ? s.bets : null; } });
+const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
+  ? creerKeeperSpore(optionsKeeperSpore(SPORE_FACTORY_ADR, Number(process.env.SPORE_FACTORY_BLOCK || 0))) : null;
 if (keeperSpore) console.log(keeperSpore.demarrer() ? '[spore-keeper] on, keeper ' + keeperSpore.etat().adresse : '[spore-keeper] off: ' + keeperSpore.etat().pourquoi);
+/* 2026-12-01: Spore v1.6 (family, revive, migrate), deployed by Phil (Grok's wallet) and linked to v1.5. Both factories are tended: the v1.5
+ *   Spores keep living until their owner moves them (Upgrade); new hatches go to v1.6. Same key, same lock (one tx at a time, nonce read
+ *   inside the lock). SPORE_FACTORY_V16 absent = v1.5 only, as before. */
+const SPORE_V16_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V16);
+const keeperSpore16 = SPORE_V16_ADR && SPORE_V16_ADR !== SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
+  ? creerKeeperSpore(optionsKeeperSpore(SPORE_V16_ADR, Number(process.env.SPORE_FACTORY_V16_BLOCK || 0))) : null;
+if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] on' : '[spore-keeper v1.6] off: ' + keeperSpore16.etat().pourquoi);
 
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.
  * ⛔ LU SUR UN MINUTEUR, JAMAIS PAR REQUETE : un tour toutes les JOURNAL_TOUR_MS, au plus JOURNAL_FENETRES_PAR_TOUR fenetres de
@@ -8955,9 +8964,15 @@ function traiterRequete(req, res) {
   if (SPORE_FACTORY_ADR && chemin === '/api/spores') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     if (req.method !== 'GET') { res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
-    const k = keeperSpore ? keeperSpore.etat() : null, corps = keeperSpore ? keeperSpore.corps() : [];
-    const d = k && k.dernier ? k.dernier : null, qui = d ? corps.find((c) => c.address === d.corps) : null;
-    res.end(JSON.stringify({ ok: true, factory: SPORE_FACTORY_ADR, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+    /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
+    const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null;
+    const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
+    const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR), ...tag(keeperSpore16, SPORE_V16_ADR)];
+    const k = k6 || k5;
+    const dd = [k5 && k5.dernier, k6 && k6.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
+    const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
+    res.end(JSON.stringify({ ok: true, factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR,
+      v15Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null, v16Factory: SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : null, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
       features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
       spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
       /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
@@ -10762,6 +10777,7 @@ function traiterRequete(req, res) {
       ...(keeperBetVault ? { betVaultKeeper: keeperBetVault.etat() } : {}),
       /* 2026-11-29: the Spores' body keeper (absent while SPORE_FACTORY is not set); never the key */
       ...(keeperSpore ? { sporeKeeper: keeperSpore.etat() } : {}),
+      ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),
