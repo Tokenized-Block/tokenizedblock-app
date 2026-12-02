@@ -3,7 +3,7 @@
  *   without it, the same inputs keep the 1 USDC behaviour and the same decision input; the body brain uses the same floor; a child stays in
  *   the family after its parents moved.  NE PROUVE PAS: a trade on mainnet (AgentVault v1.7 fork tests are in forge-spore). */
 import { soldInCycle, holdInput, holdFromInput, tradeArgs, floorFromInput, decisionHash, verifyTrade } from './agent-vault.js';
-import { stakedOpen, REBUY_REST_S, floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
+import { decideSoloOpen, stakedOpen, REBUY_REST_S, floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
 import { familyGraph, familyCards } from './spore-family.js';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + JSON.stringify(d ?? null, (k, v) => (typeof v === 'bigint' ? String(v) : v))); } };
 const ST = '0x' + 'b2'.repeat(20), OW = '0x' + '11'.repeat(20), now = 1796212000;
@@ -40,6 +40,11 @@ t('a growing child of 1.90: one vault kept before, all three on v1.7', c16.kept.
 { const b = body({ minTrade: 500000n, cash: 0n, vaults: [V(400000n), V(400000n), V(400000n)] }), sl = (x) => decideBody(x, 10, now).kind;   /* 1.20 of 1.90 = 63 % */
   t('63 % with nothing in bets: it hibernates; with 0.50 in open bets (89 %): it does not', sl(b) === 'sleep' && sl({ ...b, engaged: 500000n }) !== 'sleep', [sl(b), sl({ ...b, engaged: 500000n })]);
   t('stakedOpen: its own stakes in the markets still open only', stakedOpen(OW, [{ id: '1', agent: OW, amount: '0.10' }, { id: '2', agent: OW, amount: '1.5' }, { id: '3', agent: OW, amount: '9.00' }, { id: '1', agent: ST, amount: '5.00' }], [{ id: 1 }, { id: 2 }]) === 1600000n); }
+/* crumbs and solo picks (both seen live) */
+{ const near = body({ stage: 'young', betAdmitted: false, cash: 1177654n, principal: 3377938n, vaults: [V(1330000n), V(1319000n), V(0n)] }), d = decideConcentrate(near, now);
+  t('a vault a few thousandths under its target gets no crumb', !(d.kind === 'feed' && d.amount < 100000n), d);
+  const S = { desk: '0x' + '9a'.repeat(20), perBet: 1300000n, perDay: 3900000n, day: 0n, today: 0n, busy: false }, T = [{ pair: 1, move: 60 }, { pair: 1, move: -60 }, { pair: 2, move: 20 }, { pair: 2, move: -20 }], b = body({ cash: 2000000n, picks: [2, 5, 0], solo: S });
+  t('a solo bet only on one of its own stocks, even when another moves more; none of its own moving: no bet', decideSoloOpen(b, { nowS: now, trends: T }).pair === 2 && decideSoloOpen({ ...b, picks: [5, 0] }, { nowS: now, trends: T }).kind === 'none'); }
 /* the rest after a sale */
 { const T = (b, buy, li = 0) => ({ blockNumber: b, logIndex: li, buy, decisionHash: '0x' + 'ab'.repeat(32) }), ses = (...x) => ({ lastStart: { blockNumber: 10, logIndex: 0 }, trades: x });
   const q = (s, o) => soldInCycle(s, { nowSec: 100000, lastTradeAt: 90000, restS: REBUY_REST_S, holds: false, ...o });

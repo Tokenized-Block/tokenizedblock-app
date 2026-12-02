@@ -97,7 +97,7 @@ t('DNA not read / vaults growing: it works by itself (wait), and says what is ha
 t('grown, bets off: the next thing is Start', pr({}).act === 'start' && pr({}).next === 'Next: press Start (one signature).' && pr({}).steps[pr({}).now].key === 'bets');
 const playing = { betAdmitted: true, betPerBet: '100000', solo: { perBet: '1300000', perDay: '3900000' } };
 t('bets on, pot short, spare USDC in its vaults: it fills its pot by itself (wait)', pr({ ...playing, cash: '0' }).act === 'wait' && /fills its bet pot/.test(pr({ ...playing, cash: '0' }).next));
-t('bets on, pot short and its running vaults hold too little: the next thing is Add', (() => { const p = pr({ ...playing, cash: '0', vaults: [V(1, 3_000_000, 20_000), V(3, 900_000, 900_000)] }); return p.act === 'add' && /Add 5 USDC/.test(p.next) && /0\.10/.test(p.next); })());
+t('bets on, pot short and its running vaults hold too little: the next thing is Add', (() => { const p = pr({ ...playing, cash: '0', vaults: [V(1, 3_000_000, 20_000), V(3, 900_000, 900_000)] }); return p.act === 'add' && /Add some USDC/.test(p.next) && /0\.10/.test(p.next); })());
 t('pot pays a bet: playing, nothing to do', pr({ ...playing, cash: '100000' }).act === 'none' && pr({ ...playing, cash: '100000' }).steps.at(-1).state === 'now');
 t('asleep or stopped: nothing to press', pr({ asleep: true }).act === 'none' && /^Asleep/.test(pr({ asleep: true }).next) && progress(S, { bets: true, stopped: true }).act === 'none' && /^Stopped/.test(progress(S, { bets: true, stopped: true }).next));
 t('a factory without bets: Alive, nothing to press', pr({}, { bets: false }).act === 'none' && pr({}, { bets: false }).steps.at(-1).key === 'alive');

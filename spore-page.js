@@ -262,8 +262,11 @@ async function card(sp, kids, by) {
       const nc = noticeAt(sp, 'childup'); if (nc) c.append(nc);
     }
     if (!oldMine.length) c.append(el('p', 'Its owners are its two parent Spores: it lives on its own and with what they give it. Nothing here for you to sign.', 'note'));
-    else {
-      c.append(el('p', 'Its parents were upgraded: it stays on the earlier factory and goes on trading alone, with no more help from them. You can take its money back at any time.', 'note'));
+    else if (data && data.childUpgrade && !follow && low(sp.factory || '') !== low(data.v16Factory || '')) {
+      c.append(el('p', 'To upgrade it too, upgrade its two parents first: its Upgrade button then appears here. Until then it goes on trading alone.', 'note'));
+    }
+    if (oldMine.length) {
+      if (!(data && data.childUpgrade)) c.append(el('p', 'Its parents were upgraded: it stays on the earlier factory and goes on trading alone, with no more help from them. You can take its money back at any time.', 'note'));
       if (!off && window.ethereum) {
         const b = el('button', 'Bring its money back'); b.type = 'button'; b.dataset.act = 'childback';
         const rw = el('div', null, 'row'); rw.append(b); c.append(rw);
@@ -446,7 +449,12 @@ function playBox(sp) {
   if (sOn) parts.push('solo up to ' + usd(BigInt(solo.perBet)) + ' USDC (' + usd(BigInt(solo.perDay)) + ' a day)' + (solo.busy ? ', a bet open now' : ''));
   box.append(el('p', 'Playing: ' + parts.join(', ') + '. Bet pot: ' + usd(sp.cash || 0) + ' USDC.', 'note'));
   const r = el('div', null, 'row');
-  const add = el('button', 'Add 5 USDC to its pot'), stop = el('button', 'Pause its bets');
+  /* 2026-12-02 (Phil had 1.95 USDC: "it does not count them"): any amount, filled with 5 USDC or all the wallet holds when it holds less */
+  const amt = el('input'); amt.type = 'number'; amt.min = '0.1'; amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to add to its pot');
+  const have = walletUsdc === null ? START_POT : walletUsdc < START_POT && walletUsdc >= 100000n ? walletUsdc - (walletUsdc % 10000n) : START_POT;
+  amt.value = potAmt.get(low(sp.address)) || String(Number(have) / 1e6); amt.oninput = () => potAmt.set(low(sp.address), amt.value);
+  const lab = el('label', null, 'reviveAmt'); lab.append(amt, el('span', 'USDC from your wallet'));
+  const add = el('button', 'Add to its pot'), stop = el('button', 'Pause its bets');
   add.dataset.act = 'add'; /* the "Next" line presses it when the pot is short */
   const run = (b, mk, said) => () => act(b, sp, 'play', async (tell) => {
     if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
@@ -457,9 +465,13 @@ function playBox(sp) {
     await sendPlan({ eth, owner, calls: p.calls, say: tell });
     return said;
   });
-  add.onclick = run(add, () => planTopUp(sp, START_POT), usd(START_POT) + ' USDC added to its bet pot.');
+  add.onclick = run(add, () => {
+    const t = String(amt.value).trim().replace(',', '.'), m = /^(\d{1,6})(?:\.(\d{1,6}))?$/.exec(t), raw = m ? BigInt(m[1]) * 1000000n + BigInt((m[2] || '').padEnd(6, '0')) : 0n;
+    if (raw < 100000n) return { ok: false, why: 'Type an amount of at least 0.10 USDC: nothing was sent.' };
+    potAmt.delete(low(sp.address)); return planTopUp(sp, raw);
+  }, 'Added to its bet pot.');
   stop.onclick = run(stop, () => planPause(sp), 'Paused: it bets nothing now. Its pot stays; the brake takes everything back.');
-  r.append(add, stop); box.append(r);
+  r.append(lab, add, stop); box.append(r);
   const nP = noticeAt(sp, 'play'); if (nP) box.append(nP);
   box.append(fold(low(sp.address) + ':play', 'How it bets, and the risks', ...risks));
   return box;
@@ -712,7 +724,8 @@ function paintKin() {
 if (window.ResizeObserver) new ResizeObserver(() => { if (!$('#kinCard').hidden && Math.floor($('#kin').clientWidth) > 0) paintKin(); }).observe($('#kin'));
 
 /* one refresh at a time: a second call waits for the first (force = repaint the cards even if nothing changed) */
-let chain = Promise.resolve(), queued = 0, lastKey = '';
+const potAmt = new Map(); let walletUsdc = null;
+let chain = Promise.resolve(), queued = 0, lastKey = '', pageCode = null;
 function load(force = false) {
   if (queued > 1 && !force) return chain; /* one is already waiting: it will read the same thing */
   queued++;
@@ -729,6 +742,9 @@ async function loadOnce(force) {
     $('#colony').textContent = 'No Spore yet.';
     return;
   }
+  /* 2026-12-02 (Phil's tab, opened before a deploy, still asked for 1.50 USDC): the server names the code of this page; when it changes, the
+   *   page reloads itself, never while something is being signed */
+  if (r.page) { if (!pageCode) pageCode = r.page; else if (pageCode !== r.page && !busy && !live.on) { location.reload(); return; } }
   data = r; FACTORY = low(r.factory); paintPairCount();
   if (r.now && Number.isFinite(Date.parse(r.now))) clockOff = Date.parse(r.now) - Date.now();
   const all = (r.spores || []).filter((s) => !s.movedTo && movedChain.get(low(s.address)) !== true) /* an upgraded Spore is counted once, by its new body */, off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;
@@ -777,7 +793,8 @@ async function loadOnce(force) {
   waitFrom = waiting ? (waitFrom || Date.now()) : 0;
   /* the cards are rebuilt only when what they show changed (or after an action: force), and never under a wallet action in progress:
    *   an open fold, a gene being read, a button being pressed stay as they are */
-  const key = JSON.stringify([owner, V14, V15, stamp, live.on && live.addr, r.spores, r.last]);
+  walletUsdc = owner ? word(await call(USDC, SP_SEL.balanceOf + owner.slice(2).padStart(64, '0')).catch(() => null)) : null;
+  const key = JSON.stringify([owner, V14, V15, stamp, live.on && live.addr, r.spores, r.last, String(walletUsdc)]);
   if (force || (!busy && key !== lastKey)) { lastKey = key; paintFamily(); await paintMine(); }
   paintKin(); /* its own key: never rebuilt for nothing, and it touches no card (so it may run under a wallet action) */
   paintLive();

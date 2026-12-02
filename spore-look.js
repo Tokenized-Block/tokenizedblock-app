@@ -441,7 +441,7 @@ export function progress(sp, { bets = false, stopped = false, revive = false } =
    *   what was put in, a UTC day) was used; the card now says so and when it goes on (pullLeft from /api/spores; under 0.10 = used) */
   else if (key === 'pot' && selfFill && sp.pullLeft !== null && sp.pullLeft !== undefined && big(sp.pullLeft) < 100000n && big(sp.cash) < need) { act = 'wait'; next = 'Next: nothing to do. Its daily limit on moving money out of its vaults is used: it fills its bet pot after 00:00 UTC.'; why = 'A Spore may move at most half of what was put in out of its vaults each UTC day (a rule of its contract). Today\'s share is spent; tomorrow it moves the ' + usdc(need) + ' of its first bet by itself. Nothing to sign.'; }
   else if (key === 'pot' && selfFill) { act = 'wait'; next = 'Next: nothing to do. It fills its bet pot from its own vaults' + (need > 0n ? ' (one bet: ' + usdc(need) + ').' : '.'); why = 'It moves a little spare USDC from its vaults into its bet pot, then places its first bet. Nothing to sign.'; }
-  else if (key === 'pot') { act = 'add'; next = 'Next: its bet pot is short of one bet (' + usdc(need) + '). Add 5 USDC to its pot.'; }
+  else if (key === 'pot') { act = 'add'; next = 'Next: its bet pot is short of one bet (' + usdc(need) + '). Add some USDC to its pot.'; }
   else if (key === 'play') next = sp.solo && sp.solo.busy ? 'Nothing to do: a solo bet is open now.' : 'Nothing to do: it bets by itself, within your caps.';
   if (sp.asleep) { act = 'none'; why = ''; next = 'Asleep: it rests while it is down and wakes by itself.'; }
   if (stopped) { act = revive ? 'revive' : 'none'; why = ''; next = 'Stopped: what it held went back to its owners.' + (revive ? ' Next: revive it.' : ''); }

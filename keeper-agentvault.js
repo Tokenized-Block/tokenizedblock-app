@@ -49,6 +49,7 @@ const LIQ_MAX_BPS = 10500n, MIN_TRADE_USDC_LIQ = 1000000n;
 export const LIQ_PRICE_DEV_BPS = 300;
 /* review (MEDIUM): no HOLD buy for 24 h after the vault's last trade was a sale for its Spore's cash (read from its own trades: survives a restart) */
 export const LIQ_HOLD_PAUSE_S = 86400;
+export const REFUS_MARCHE_MS = 15 * 60000;
 /** the vault's own TWAP price per whole share (USDC), from state(): (value - idle USDC) / stock; null when unpriced or no stock */
 export function prixTwap(s) { if (!s || !s.priced || !(s.stockBalance > 0n) || s.valueAtTwap <= s.usdcBalance) return null; return Number(s.valueAtTwap - s.usdcBalance) / 1e6 / (Number(s.stockBalance) / 10 ** DEC_STOCK); }
 
@@ -385,6 +386,9 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
           log(V.vault + ': sell refused by ' + v.dernierRefus + ': asked again with a part ' + (2 ** (k + 1)) + ' times smaller');
         }
         if (res) { st.rr = (st.rr + i + 1) % liste.length; return res; }
+        /* 2026-12-02 (live: a Spore's first buy of GOOGLc and NVDAc refused by TwapDivergence, then 5 h of waiting): nothing was traded, so the
+         *   vault's own cooldown did not start: a Spore's vault refused by the MARKET is asked again after REFUS_MARCHE_MS */
+        if (hold && Number(regle.restS) > 0 && v.dernierRefus && v.dernierRefus !== 'revert' && v.bloqueSur === null) { v.decideA = null; v.relire = nowMs + REFUS_MARCHE_MS; }
       }
       if (liste.length) st.rr = (st.rr + i) % liste.length;
       return { fait: false, pourquoi: raisons.join(' | ') || 'nothing to do' };

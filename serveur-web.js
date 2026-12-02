@@ -6787,6 +6787,8 @@ const keeperSpore18 = SPORE_V18_ADR && SPORE_V17_ADR && SPORE_V18_ADR !== SPORE_
     x402News: journalNewsX402 ? { lu: luX402, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] on' : '[spore-keeper v1.8] off: ' + keeperSpore18.etat().pourquoi);
+/* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
+const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
 /* 2026-12-02: the Spores as sellers. OFF unless SPORE_SELLER=1. Their sales are kept on the volume (bounded). */
 const FICHIER_VENTES_SPORE = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null)) ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'spore-sales.json') : null;
 let corpsSporesPourVente = () => ({ spores: [] });
@@ -9062,7 +9064,7 @@ function traiterRequete(req, res) {
         /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
         ...tableauLiquiditeSpore.historique()]
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
-      return { ok: true, now: new Date().toISOString(), feed, factory: sporeNewest(),
+      return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
         /* the page's Upgrade reads v16Factory as "the newest" and v15Factory as "the one it moves from" (with v1.7 served: v1.7 and v1.6) */
         v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
         features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */

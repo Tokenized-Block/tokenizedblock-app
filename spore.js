@@ -876,7 +876,9 @@ export function decideConcentrate(body, nowS = null) {
       const h = have(vs[i]); if (h >= target) continue;
       const amt = minB(spare, target - h);
       if (h + amt < floor) continue;              /* never a vault fed to under 1 USDC */
-      if (amt < POT_DUST && amt < target - h) continue;    /* no crumbs, unless it completes the target */
+      /* 2026-12-02 (live: 0.0002 USDC fed every 2 minutes, a transaction each time the price moved a hair): never a crumb, unless it makes the
+       *   vault reach its trade floor */
+      if (amt < POT_DUST && !(h < floor && h + amt >= floor)) continue;
       return { kind: 'feed', i, amount: amt, kept: keptL, target, concentrate: true, why: 'growing up: vault ' + i + ' (one of the ' + keptL.length + ' it keeps) to ' + target + ' so it can trade' };
     }
   }
@@ -1047,13 +1049,15 @@ export function decideSoloOpen(body, { nowS, trends, skip = null } = {}) {
   if (used + perBet > BigInt(s.perDay)) return { kind: 'none', why: 'its daily solo limit is reached' };
   const follows = genome(body.dna).weather >= 0.5;
   /* skip: pairs whose buy just failed for THIS body (the keeper pauses them an hour) */
-  const ok = (trends || []).filter((t) => t && Number.isInteger(t.move) && Math.abs(t.move) <= SOLO_MAX_MOVE_TICKS && !(skip && skip.has(Number(t.pair)))
+  /* 2026-12-02 (Phil: "it bought AMZNc, that is not one of its stocks"): a solo bet is on one of ITS stocks only (its DNA's picks) */
+  const own = Array.isArray(body.picks) && body.picks.length ? new Set(body.picks.map(Number)) : null;
+  const ok = (trends || []).filter((t) => t && (!own || own.has(Number(t.pair))) && Number.isInteger(t.move) && Math.abs(t.move) <= SOLO_MAX_MOVE_TICKS && !(skip && skip.has(Number(t.pair)))
     && (follows ? t.move >= SOLO_MIN_MOVE_TICKS : t.move <= -SOLO_MIN_MOVE_TICKS));
   ok.sort((x, y) => (Math.abs(y.move) - Math.abs(x.move)) || (Number(x.pair) - Number(y.pair)));
   const t = ok[0];
   if (!t) {
-    const tropFort = (trends || []).some((x) => x && Number.isInteger(x.move) && Math.abs(x.move) > SOLO_MAX_MOVE_TICKS && (follows ? x.move > 0 : x.move < 0));
-    return { kind: 'none', why: tropFort ? 'the only clear moves are too sharp for its vault to trade (over 0.9 % in 30 min)' : follows ? 'no stock is clearly rising' : 'no stock clearly dipped' };
+    const tropFort = (trends || []).some((x) => x && (!own || own.has(Number(x.pair))) && Number.isInteger(x.move) && Math.abs(x.move) > SOLO_MAX_MOVE_TICKS && (follows ? x.move > 0 : x.move < 0));
+    return { kind: 'none', why: tropFort ? 'the only clear moves are too sharp for its vault to trade (over 0.9 % in 30 min)' : follows ? 'none of its stocks is clearly rising' : 'none of its stocks clearly dipped' };
   }
   return { kind: 'soloFund', pair: Number(t.pair), amount: perBet, why: (follows ? 'it follows the trend: ' : 'it buys the dip: ') + 'pair #' + t.pair + ' moved ' + (t.move > 0 ? '+' : '') + t.move + ' bp (30 min vs 6 h)' };
 }
