@@ -19,3 +19,9 @@ film-poster.jpg
 # no server code (checked: no .html/.js outside the benches names them). 13.2 MB fewer per upload.
 prediction-shots/
 ux-shots/
+# 2026-12-02 (game799: upload timed out, Railway FAILED with no build): working folders, mutation leftovers and fork rehearsals; no served page
+# and no server code names them (checked).
+scratch/
+_tmp/
+*.mut-*
+rehearsal-*
