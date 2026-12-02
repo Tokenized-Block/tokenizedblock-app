@@ -9092,7 +9092,7 @@ function traiterRequete(req, res) {
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
       /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
       if (registreSpores && registreSpores.etat().complete) {
-        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.liste().sales.txs || [] : []) };
+        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []) };
         for (const c of corps) if (c.factory === SPORE_V18_ADR) c.ledger = ledgerOf(c, registreSpores.rows(), cx);
       }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
@@ -9122,7 +9122,7 @@ function traiterRequete(req, res) {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
     const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = keeperSpore18 ? keeperSpore18.corps() : [], payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
-    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.liste().sales.txs || [] : []) }) : [];
+    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []) }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
       pairs: R7_CL2_KIT.pairs.map((p) => p.sym),

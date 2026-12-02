@@ -81,5 +81,8 @@ export function creerVendeur({ fetch: f, rpc, spores, read, journal, origin = 'h
     return { ok: true, price: { amount: String(READ_PRICE), usdc: Number(READ_PRICE) / 1e6, network: X402.network, asset: X402.usdc }, spores: (api.spores || []).filter((s) => read(s)).map((s) => ({ spore: low(s.address), url: origin + '/x402/spore/' + low(s.address) + '/read', payTo: low(s.address), sold: rows.filter((r) => r.spore === low(s.address)).length })),
       sales: { count: rows.length, usdc: rows.reduce((t, r) => t + Number(r.amount), 0) / 1e6, txs: rows.map((r) => r.tx), last: rows.slice(-5).reverse() } };
   }
-  return { lire, liste };
+  /** the sale transactions seen on chain, from the journal ALONE: the Spores body reads this, so it must never call spores() (2026-12-02: liste() there
+   *  called the body, which called liste()... and the server fell) */
+  const ventes = () => journal.lignes().filter((r) => r && r.verified).map((r) => r.tx);
+  return { lire, liste, ventes };
 }
