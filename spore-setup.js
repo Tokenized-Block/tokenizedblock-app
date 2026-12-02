@@ -244,6 +244,20 @@ export async function readUpgradeSales({ rpc, sp, owner, now = Math.floor(Date.n
   return { back, sales, kind, tokens: all };
 }
 
+/** 2026-12-02 (Phil: "the USDC must go on working, the user must not have to put it back"): what came back to the EARLIER bodies of this wallet goes
+ *  to the family in the same batch. Only the owner can empty an earlier body (withdrawAll), so one signature stays. Where: a living child of the
+ *  family first (its cash goes into its stocks; an adult's cash is its bet pot), else the smallest living Spore of this wallet.
+ *  Pure. old = [{ sp, v }] (v = its USDC read on chain). -> { calls, total, target, child } or null (nothing to bring, nobody to bring it to) */
+export function planBringBack({ owner, old, spores, usdc = USDC }) {
+  const lo = (x) => String(x || '').toLowerCase(), me = lo(owner), big = (x) => BigInt(x || 0), solo = (s) => (s.owners || []).length === 1 && lo(s.owners[0]) === me;
+  const src = (old || []).filter((o) => o.sp.movedTo && solo(o.sp) && big(o.v) >= 10000n); if (!src.length) return null;
+  const living = (spores || []).filter((s) => !s.movedTo && s.revealed && !s.asleep && big(s.principal) > 0n), mine = living.filter(solo), ids = new Set(mine.map((s) => lo(s.address)));
+  const worth = (s) => (s.vaults || []).reduce((t, v) => t + big(v.priced ? v.value : v.usdc), big(s.cash)), least = (l) => [...l].sort((a, b) => (worth(a) < worth(b) ? -1 : worth(a) > worth(b) ? 1 : 0))[0] || null;
+  const kid = least(living.filter((s) => (s.owners || []).length > 0 && s.owners.every((o) => ids.has(lo(o))))), to = kid || least(mine); if (!to) return null;
+  const total = src.reduce((t, o) => t + big(o.v), 0n), h = (x) => x.toString(16).padStart(64, '0');
+  return { calls: [...src.map((o) => ({ to: o.sp.address, data: '0x' + selecteur('withdrawAll()').replace(/^0x/, '').slice(0, 8), value: '0x0' })), { to: usdc, data: '0xa9059cbb' + lo(to.address).slice(2).padStart(64, '0') + h(total), value: '0x0' }], total, target: to.address, child: !!kid };
+}
+
 /** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */
 export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)), atomicOnly = false }) {
   /* 01/12: atomicOnly (Upgrade of a living Spore: brake + sales + move): ONLY an atomic batch; a wallet that cannot is refused before

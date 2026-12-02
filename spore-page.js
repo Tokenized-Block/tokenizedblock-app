@@ -632,13 +632,20 @@ async function paintMine() {
   }
   /* 2026-12-02: a bet still open when a Spore was upgraded is paid to its OLD body, which is no longer a card: one line and one button per
    *   old body of this wallet that holds something (its balance read now, on chain) */
-  if (window.ethereum) for (const o of all.filter((s) => s.movedTo && (s.owners || []).map(low).includes(owner))) {
-    const v = word(await pubCall(USDC, SP_SEL.balanceOf + low(o.address).slice(2).padStart(64, '0')).catch(() => null));
-    if (v === null || v < 10000n) continue;
-    const c = el('div', null, 'card'), rw = el('div', null, 'row'), b = el('button', 'Collect ' + usd(v) + ' USDC', 'prim'); b.type = 'button'; b.dataset.act = 'collect'; rw.append(b);
-    c.append(el('b', 'From your Spore’s earlier body ' + short(o.address)), el('p', 'A bet that was still open when you upgraded it came back: ' + usd(v) + ' USDC. It goes to your wallet.', 'note'), rw);
-    b.onclick = () => act(b, o, 'collect', async () => { await send(o.address, spData.withdrawAll(), 'Collect ' + usd(v) + ' USDC'); return 'Collected: ' + usd(v) + ' USDC is in your wallet.'; });
-    cards.push(c);
+  if (window.ethereum) {
+    const old = [];
+    for (const o of all.filter((s) => s.movedTo && (s.owners || []).map(low).includes(owner))) {
+      const v = word(await pubCall(USDC, SP_SEL.balanceOf + low(o.address).slice(2).padStart(64, '0')).catch(() => null));
+      if (v !== null && v >= 10000n) old.push({ sp: o, v });
+    }
+    /* 2026-12-02 (Phil): one button, and the money goes on working in the family */
+    const pl = old.length ? SETUP.planBringBack({ owner, old, spores: all }) : null;
+    if (pl) {
+      const c = el('div', null, 'card'), rw = el('div', null, 'row'), b = el('button', 'Bring ' + usd(pl.total) + ' USDC back to the family', 'prim'), who = (pl.child ? 'your child Spore ' : 'your Spore ') + short(pl.target); b.type = 'button'; b.dataset.act = 'collect'; rw.append(b);
+      c.append(el('b', 'Bets from earlier bodies came back'), el('p', usd(pl.total) + ' USDC goes to ' + who + (pl.child ? ', which puts it in its stocks.' : ', for its bets.'), 'note'), rw);
+      b.onclick = () => act(b, old[0].sp, 'collect', async (t) => { await sendPlan({ eth, owner, calls: pl.calls, say: t }); return usd(pl.total) + ' USDC is on its way to ' + who + '.'; });
+      cards.push(c);
+    }
   }
   box.replaceChildren(...cards);
   $('#mineCard').hidden = !mine.length; hatchSecond(mine.length > 0);
