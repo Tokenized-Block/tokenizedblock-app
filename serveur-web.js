@@ -233,6 +233,7 @@ import { tickerOf } from './spore-tools.js';
 import { etatSpores, planHatch } from './mcp-spores.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
 import { creerJournalBorne } from './x402-purse-client.js';
+import { creerVendeur, readOf as lectureSpore } from './spore-seller.js'; /* 2026-12-02: Spores as sellers (SPORE_SELLER=1) */
 /* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
 import { R7_CL2_KIT } from './r7-cl2-kit.js';
 import { voice as voixSpore, TEMPERAMENTS as TEMPERAMENTS_SPORE } from './spore.js';
@@ -3543,7 +3544,7 @@ if (!ESSAI_SRV.actif) {
   setInterval(sauverRegistreAgents, 60000).unref?.();
 }
 /* its own per-IP, per-minute budget (the fly's is not touched) */
-const AGENTS_BUDGET = { minute: -1, parIp: new Map() }, AGENTS_LIMITES = { list: 60, one: 60 };
+const AGENTS_BUDGET = { minute: -1, parIp: new Map() }, AGENTS_LIMITES = { list: 60, one: 60, x402: 60 };
 function budgetAgents(req, route) {
   const m = Math.floor(Date.now() / 60000);
   if (AGENTS_BUDGET.minute !== m) { AGENTS_BUDGET.minute = m; AGENTS_BUDGET.parIp.clear(); }
@@ -6786,6 +6787,13 @@ const keeperSpore18 = SPORE_V18_ADR && SPORE_V17_ADR && SPORE_V18_ADR !== SPORE_
     x402News: journalNewsX402 ? { lu: luX402, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] on' : '[spore-keeper v1.8] off: ' + keeperSpore18.etat().pourquoi);
+/* 2026-12-02: the Spores as sellers. OFF unless SPORE_SELLER=1. Their sales are kept on the volume (bounded). */
+const FICHIER_VENTES_SPORE = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null)) ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'spore-sales.json') : null;
+let corpsSporesPourVente = () => ({ spores: [] });
+const vendeurSpores = process.env.SPORE_SELLER === '1' ? creerVendeur({ fetch: (u, o) => fetch(u, o), rpc: rpcServeur, spores: () => corpsSporesPourVente(),
+  read: (sp) => lectureSpore(sp, { choix: [keeperSpore16, keeperSpore17, keeperSpore18].filter(Boolean).flatMap((k) => { const e = k.etat(); return (e.news && e.news.choix) || []; }), stocks: R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()), name: (a) => TICKERS_ACTIONS.get(String(a || '').toLowerCase()) || null }),
+  journal: creerJournalBorne({ max: 2000, lire: () => (FICHIER_VENTES_SPORE && existsSync(FICHIER_VENTES_SPORE) ? JSON.parse(readFileSync(FICHIER_VENTES_SPORE, 'utf8')) : null),
+    ecrire: (rows) => { if (!FICHIER_VENTES_SPORE) return; writeFileSync(FICHIER_VENTES_SPORE + '.tmp', JSON.stringify(rows)); renameSync(FICHIER_VENTES_SPORE + '.tmp', FICHIER_VENTES_SPORE); } }) }) : null;
 /** the newest Spore factory served (new hatches, the Upgrade target) and the one before it (what Upgrade moves from) */
 const sporeNewest = () => (keeperSpore18 ? SPORE_V18_ADR : keeperSpore17 ? SPORE_V17_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR);
 const sporePrevious = () => (keeperSpore18 ? SPORE_V17_ADR : keeperSpore17 ? SPORE_V16_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null);
@@ -9064,6 +9072,17 @@ function traiterRequete(req, res) {
         last: d ? { at: d.a, kind: d.kind, spore: d.corps, tx: d.hash, i: Number.isInteger(d.i) ? d.i : null,
           says: qui && !(d.kind === 'reveal' && !qui.revealed) ? voixSpore(qui.temperament, d.kind, Number.isInteger(d.i) ? 'its stock ' + (d.i + 1) : d.kind === 'breed' ? 'a partner' : 'its stocks') : null } : null };
       /* 2026-11-30: a reveal tx past the 256-block window only re-commits: no "I am awake" before the DNA is really on chain */
+  }
+  if (vendeurSpores && (chemin === '/x402/spores' || /^\/x402\/spore\/0x[0-9a-fA-F]{40}\/read$/.test(chemin))) {
+    const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, payment-signature', 'access-control-expose-headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE' };
+    if (req.method === 'OPTIONS') { res.writeHead(204, H); res.end(); return; }
+    if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
+    if (!budgetAgents(req, 'x402')) { res.writeHead(429, H); res.end(JSON.stringify({ ok: false, why: 'too many requests this minute: retry in a minute' })); return; }
+    corpsSporesPourVente = corpsSporesApi;
+    if (chemin === '/x402/spores') { res.writeHead(200, H); res.end(JSON.stringify(vendeurSpores.liste())); return; }
+    vendeurSpores.lire(chemin.split('/')[3], req.headers['payment-signature'] || null).catch(() => ({ status: 500, body: { ok: false, why: 'unexpected error' }, headers: {} }))
+      .then((r) => { res.writeHead(r.status, { ...H, ...r.headers }); res.end(JSON.stringify(r.body)); });
+    return;
   }
   if (SPORE_FACTORY_ADR && chemin === '/api/spores') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
