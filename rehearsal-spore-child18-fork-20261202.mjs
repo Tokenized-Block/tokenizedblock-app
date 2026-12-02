@@ -42,7 +42,7 @@ const share = await W(CHILD, 'shareBps(uint256)', pad('0')), before = await read
 console.log('  the child holds ' + f6(before.back) + ' USDC, stocks quoted ' + before.sales.map((q) => f6(q.quoted)).join(' + '));
 const go = () => upgradeStepByStep({ eth, read: rpc, owner: OWNER, sp, v16Factory: F18, index: 0n, readSales, child: follow, store, say: () => {}, sleep: async () => {} });
 n = 0; refuse = 1; let e1 = null; try { await go(); } catch (x) { e1 = x; }
-t('refused at the 2nd of its 3 brake calls: stopped, remembered', !!e1 && !!pendingUpgrade(store, sp, OWNER), e1 && e1.message);
+t('refused at the 2nd of its 4 brake calls: stopped, remembered', !!e1 && !!pendingUpgrade(store, sp, OWNER), e1 && e1.message);
 let r2 = null, e2 = null; sp.principal = String(await W(CHILD, 'principal()')); try { r2 = await go(); } catch (x) { e2 = x; }
 t('pressed again: it goes on and joins its parents', !!r2, r2 ? f6(r2.amount) + ' USDC, ' + n + ' signatures in all, sold ' + r2.sold + ', in kind ' + r2.inKind : e2 && e2.message);
 if (r2) {

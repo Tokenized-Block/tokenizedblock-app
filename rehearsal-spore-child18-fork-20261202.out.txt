@@ -1,0 +1,13 @@
+  ok  v1.7 Spore 0x0950cc moved to v1.8  -- 8.757297 USDC, 7 signatures
+  ok  v1.7 Spore 0x9ec8f3 moved to v1.8  -- 1.403827 USDC, 7 signatures
+  ok  the page finds the child's four parent bodies (old and new, same order)  -- {"oldA":"0x14237331f013fef193db43347a0e6cbf5af5e7a1","oldB":"0x6df74b2fae893b71c6c669cee5f14cc08cd82203","newA":"0x17fa0fe51d42b58f77f1c26616d2cf0ad997ee6b","newB":"0x5b569f493538a3a709a451189419adb9f2f90814"}
+  ok  not offered to another wallet, nor while a parent is still behind
+  the child holds 2.748762 USDC, stocks quoted 1.112693
+  ok  refused at the 2nd of its 4 brake calls: stopped, remembered  -- User rejected the request.
+  ok  pressed again: it goes on and joins its parents  -- 3.861522 USDC, 8 signatures in all, sold 1, in kind 0
+  ok  same DNA, owned by its two parents on v1.8, same shares
+  ok  its vaults grow on v1.8
+  ok  nearly all the child held came with it (>= 97 %)
+  wallet USDC 0.058427 -> 0.058427
+
+9 ok, 0 KO

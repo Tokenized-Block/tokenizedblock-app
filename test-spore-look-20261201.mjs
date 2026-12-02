@@ -290,8 +290,8 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
       && asked[0].params[0].calls.length === 3 && asked[0].params[0].calls[0].data === SP_SEL.withdrawAll && asked[0].params[0].calls[0].to === living.address, J(x));
     const w2 = wallet({ bal: 1_000_000n }), x2 = await go(w2, '12', living);
     t('the same living Spore with 12 USDC: 1 + 10 back < 12: refused, nothing sent, says both numbers', !!x2.e && /holds 1\.00 USDC/.test(x2.e) && /brings back about 10\.00/.test(x2.e) && signed(w2).length === 0, J(x2)); }
-  { const w = wallet(), x = await go(w, '1.49');
-    t('under 1.50 USDC: refused in the words of planUpgrade, the wallet not even asked', !!x.e && x.e === 'Not moved: at least 1.50 USDC. Nothing was sent.' && w.log.length === 0, J(x)); }
+  { const w = wallet(), x = await go(w, '0.99');
+    t('under 1.00 USDC: refused in the words of planUpgrade, the wallet not even asked', !!x.e && x.e === 'Not moved: at least 1.00 USDC. Nothing was sent.' && w.log.length === 0, J(x)); }
   /* 01/12 (Phil: "Upgrade needs only gas"): a living Spore with readSales types nothing; the batch sells its stocks; the wallet's USDC is not read */
   { const living = { ...mine, principal: '13500000', cash: '2450000', vaults: [{ usdc: '392750' }] };
     const RT = '0x9ee35bf1bd69a03c6f0393582030fce8bb93d418', ST = '0x' + 'b2'.repeat(20), pad = (v) => BigInt(v).toString(16).padStart(64, '0');
@@ -303,8 +303,8 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
       && calls.length === 5 && calls[0].data === SP_SEL.withdrawAll && calls[2].to === RT && calls[4].data === SEL_MIGRATE + word(1).slice(2) + word(7658972n).slice(2)
       && seen.length === 1 && seen[0].owner === ME.toLowerCase() && !w.log.some((l) => l.method === 'eth_call' && l.params[0].data.startsWith(SP_SEL.balanceOf)), J(x));
     t('living + readSales: one line says the stock with no route comes back as it is, one says only gas', said.some((m) => /^1 stock has no sale route: it comes back to your wallet as it is\.$/.test(m)) && said.some((m) => /You pay only gas/.test(m)), J(said));
-    const w2 = wallet(), x2 = await goS(w2, async () => ({ back: 1000000n, sales: [], kind: [] }));
-    t('living + readSales: under 3 USDC even after the sales: refused before anything is sent', !!x2.e && /only 1\.00 USDC/.test(x2.e) && /Nothing was sent\.$/.test(x2.e) && signed(w2).length === 0, J(x2));
+    const w2 = wallet(), x2 = await goS(w2, async () => ({ back: 900000n, sales: [], kind: [] }));
+    t('living + readSales: under 1 USDC even after the sales: refused before anything is sent', !!x2.e && /only 0\.90 USDC/.test(x2.e) && /Nothing was sent\.$/.test(x2.e) && signed(w2).length === 0, J(x2));
     const w3 = wallet(), x3 = await goS(w3, async () => { throw new Error('the chain could not be read'); });
     t('living + readSales: the sales cannot be read: refused, nothing sent', !!x3.e && /could not be read/.test(x3.e) && signed(w3).length === 0, J(x3)); }
   { const w = wallet({ linked: '0x0' }), x = await go(w, '10');
@@ -386,9 +386,9 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
         && said2.some((m2) => /stopped halfway/.test(m2)) && pendingUpgrade(st, braked, ME) === null, J({ y, order, said2 }));
       t('the atomic batch is not tried again on resume (the Spore is braked)', w.log.filter((l) => l.method === 'wallet_sendCalls').length === 1); }
     /* 3. the brake returns less than read (it traded meanwhile): under 3 USDC after the sales -> refused in one sentence, the record cleared */
-    { const w = chainW({ give: { [USDC]: 1_000_000n, [ST1]: 100n } }), { st } = memStore(), said = [], x = await runFlow(w, living, st, preOf(), said);
-      t('under 1.50 USDC after the brake and the sales (1 + 0.0003): refused in one clear sentence, no USDC approve / migrate, the record cleared',
-        !!x.e && /^Only 1\.00 USDC came back from the brake and the sales, and the new Spore needs at least 1\.50\. Everything is in your wallet/.test(x.e)
+    { const w = chainW({ give: { [USDC]: 900_000n, [ST1]: 100n } }), { st } = memStore(), said = [], x = await runFlow(w, living, st, preOf(), said);
+      t('under 1.00 USDC after the brake and the sales (1 + 0.0003): refused in one clear sentence, no USDC approve / migrate, the record cleared',
+        !!x.e && /^Only 0.90 USDC came back from the brake and the sales, and the new Spore needs at least 1.00\. Everything is in your wallet/.test(x.e)
         && J(w.sends.map((s2) => s2.what)) === J(['withdrawAll', 'approve ' + ST1 + ' 100', 'swap ' + ST1 + ' 100'])
         && pendingUpgrade(st, { ...living, principal: '0' }, ME) === null && w.cur[ST1] === 500n, J({ x, s: w.sends.map((s2) => s2.what) })); }
     /* 4. a braked Spore WITHOUT a record: the braked path, unchanged (typed amount, no stock touched) */

@@ -103,7 +103,7 @@ export function planRevive(sp, amountRaw = REVIVE_DEFAULT) {
  *  then v16Factory.migrate(i, amount). The amount defaults to the USDC the owner gets back (its cash + the USDC of each vault, as
  *  /api/spores read them), at least UPGRADE_MIN, at most maxRaw (the factory's MAX_DEPOSIT). planUpgrade is pure: `index` comes from
  *  oldIndexOf() (chain reads). */
-export const UPGRADE_MIN = 1500000n;                    /* the v1.7 migrate() refuses under 1.50 USDC (v1.6: 3.00) */
+export const UPGRADE_MIN = 1000000n;                    /* the v1.8 migrate() / migrateChild() refuse under 1.00 USDC (v1.7: 1.50) */
 export const UPGRADE_MAX = 1000000000n;                 /* = MAX_DEPOSIT of the kit (migrate refuses more) */
 export const SEL_MIGRATE = '0x3e54bacb';                /* migrate(uint256,uint256): checked against the compiled SporeFactory in the test */
 export const SEL_OLD_FACTORY = '0x1bd6dfe1';            /* oldFactory() */
@@ -332,7 +332,9 @@ export function pendingUpgrade(store, sp, owner) {
   if (!r || r.v !== 1 || lo(r.spore) !== lo(sp.address) || !owner || lo(r.owner) !== lo(owner) || !['brake', 'sell', 'move'].includes(r.step)) return null;
   return r;
 }
-const childBrake = (c, body) => [{ to: c.oldA, data: spData.reclaim(body), value: '0x0' }, { to: c.oldA, data: spData.withdrawAll(), value: '0x0' }, { to: c.oldB, data: spData.withdrawAll(), value: '0x0' }];
+/* EACH parent reclaims (fork rehearsal 02/12: 0.33 of 3.86 USDC was left behind): a body hands out only the stocks it knows, and it learns the
+ *   child's on its own reclaim; the second one finds the child empty and only learns */
+export const childBrake = (c, body) => [c.oldA, c.oldB].flatMap((o) => [{ to: o, data: spData.reclaim(body), value: '0x0' }, { to: o, data: spData.withdrawAll(), value: '0x0' }]);
 /** the signatures still to give for a record (2 per stock still to sell, 2 for the move) */
 export function upgradeStepsLeft(rec) {
   if (!rec) return 0;
@@ -343,8 +345,8 @@ export function upgradeStepsLeft(rec) {
 const shortT = (a) => String(a).slice(0, 6) + '…' + String(a).slice(-4);
 const usd6 = (raw) => (Number(raw) / 1e6).toFixed(2);
 /* v1.8 (2026-12-02, Phil: "the child must follow the update too"): a CHILD moves with migrateChild(child, newA, newB, amount) once both its
- *   parents are on the new factory. Its money comes back through its parents' OLD bodies (reclaim on the first, withdrawAll on both), so the
- *   brake is three transactions. child = { oldA, oldB, newA, newB }. Only what the child itself held when read (held) is sold and moved: an
+ *   parents are on the new factory. Its money comes back through its parents' OLD bodies (reclaim then withdrawAll on each), so the
+ *   brake is four transactions. child = { oldA, oldB, newA, newB }. Only what the child itself held when read (held) is sold and moved: an
  *   old body may hand over something else (a refunded bet), which stays in the wallet. */
 export const SEL_MIGRATE_CHILD = '0x' + selecteur('migrateChild(address,address,address,uint256)').replace(/^0x/, '').slice(0, 8);
 const adrW = (a) => String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');
@@ -377,9 +379,9 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
   const braked = big0(sp.principal) === 0n;
   const capH = (d, h) => (d > h ? h : d);
   if (child && rec && rec.step === 'brake') {
-    /* a child stopped in the middle of its three brake calls: each is harmless to send again; what came back = now - before, at most held */
+    /* a child stopped in the middle of its four brake calls: each is harmless to send again; what came back = now - before, at most held */
     const cs = childBrake(child, body);
-    for (let i = Math.min(Number(rec.bi) || 0, cs.length); i < cs.length; i++) { say('Its money comes back through its parents (' + (i + 1) + ' of 3). Confirm in your wallet…'); await sendOne({ eth, owner: me, call: cs[i], sleep }); rec.bi = i + 1; save(); }
+    for (let i = Math.min(Number(rec.bi) || 0, cs.length); i < cs.length; i++) { say('Its money comes back through its parents (' + (i + 1) + ' of 4). Confirm in your wallet…'); await sendOne({ eth, owner: me, call: cs[i], sleep }); rec.bi = i + 1; save(); }
     const dl = (a, b, h) => capH(a > b ? a - b : 0n, h), deltas = { usdc: dl(await bal(USDC), big0(rec.before.usdc), big0(rec.held.usdc)), stocks: {} };
     for (const t of rec.tokens || []) deltas.stocks[t] = dl(await bal(t), big0(rec.before.stocks[t]), big0(rec.held.stocks[t]));
     rec.deltas = { usdc: String(deltas.usdc), stocks: S(deltas.stocks) }; rec.step = 'sell'; save();

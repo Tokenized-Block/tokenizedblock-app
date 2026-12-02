@@ -268,10 +268,10 @@ async function card(sp, kids, by) {
         const b = el('button', 'Bring its money back'); b.type = 'button'; b.dataset.act = 'childback';
         const rw = el('div', null, 'row'); rw.append(b); c.append(rw);
         b.onclick = () => act(b, sp, 'childback', async (tell) => {
-          if (!confirm('Stop this child and send your share of what it holds (USDC and each stock) to your wallet? ' + (1 + oldMine.length) + ' signatures.')) throw new Error('Cancelled: nothing was sent.');
+          if (!confirm('Stop this child and send your share of what it holds (USDC and each stock) to your wallet? ' + (2 * oldMine.length) + ' signatures.')) throw new Error('Cancelled: nothing was sent.');
           tell('It stops and sends everything to its parents\' old bodies. Confirm in your wallet…');
-          await send(oldMine[0].address, spData.reclaim(sp.address), 'Reclaim child ' + short(sp.address));
-          for (const q of oldMine) await send(q.address, spData.withdrawAll(), 'From ' + short(q.address) + ' to your wallet');
+          /* each parent reclaims, then pays out: a body hands out only the stocks it learned on its own reclaim (fork rehearsal 02/12) */
+          for (const q of oldMine) { await send(q.address, spData.reclaim(sp.address), 'Reclaim child ' + short(sp.address)); await send(q.address, spData.withdrawAll(), 'From ' + short(q.address) + ' to your wallet'); }
           return 'Its money is back in your wallet' + (oldMine.length < (sp.owners || []).length ? ' (the other parent kept its own share).' : '.');
         });
       }

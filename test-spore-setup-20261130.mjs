@@ -84,17 +84,17 @@ const sleep = async () => {};
     && p.calls[1].data === SP_SEL.approve + w(F16) + w(12000000n));
   t('upgrade: migrate(its INDEX in the v1.5 factory, the same amount)', p.calls[2].data === SEL_MIGRATE + w(4) + w(12000000n) && p.index === 4n);
   const q = planUpgrade(braked, { v16Factory: F16, index: 0n });
-  t('upgrade a braked Spore: no withdrawAll, approve then migrate(0, 1.50 USDC); default 1.50 USDC (nothing comes back)', q.ok && q.calls.length === 2 && q.braked === true && q.back === 0n && q.amount === UPGRADE_MIN && UPGRADE_MIN === 1500000n
+  t('upgrade a braked Spore: no withdrawAll, approve then migrate(0, 1.00 USDC); default 1.00 USDC (nothing comes back)', q.ok && q.calls.length === 2 && q.braked === true && q.back === 0n && q.amount === UPGRADE_MIN && UPGRADE_MIN === 1000000n
     && q.calls[0].to === USDC && q.calls[0].data === SP_SEL.approve + w(F16) + w(UPGRADE_MIN) && q.calls[1].data === SEL_MIGRATE + w(0) + w(UPGRADE_MIN));
   t('upgrade: the amount typed is the amount planned (and approved)', planUpgrade(braked, { v16Factory: F16, index: 1n, amountRaw: 12345678n }).calls[0].data.endsWith(w(12345678n)));
-  t('upgrade: little back (1.20): the default is still 1.50 USDC; a lot back: capped at the factory MAX_DEPOSIT; upgradeDefault = the plan default',
-    upgradeDefault({ ...living, cash: '0', vaults: [{ usdc: '1200000' }] }) === UPGRADE_MIN && planUpgrade({ ...living, cash: '5000000000', vaults: [] }, { v16Factory: F16, index: 0n }).amount === UPGRADE_MAX && upgradeDefault(living) === p.amount && upgradeDefault(braked) === UPGRADE_MIN);
-  t('upgrade refused: under 1.50 USDC, over the max, no index read yet, without a v1.6 factory (or the same address as the Spore), two owners, no DNA yet, an egg',
-    !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1499999n }).ok && planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1500000n }).ok && !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: UPGRADE_MAX + 1n }).ok
+  t('upgrade: little back (0.70): the default is still 1.00 USDC; a lot back: capped at the factory MAX_DEPOSIT; upgradeDefault = the plan default',
+    upgradeDefault({ ...living, cash: '0', vaults: [{ usdc: '700000' }] }) === UPGRADE_MIN && planUpgrade({ ...living, cash: '5000000000', vaults: [] }, { v16Factory: F16, index: 0n }).amount === UPGRADE_MAX && upgradeDefault(living) === p.amount && upgradeDefault(braked) === UPGRADE_MIN);
+  t('upgrade refused: under 1.00 USDC, over the max, no index read yet, without a v1.6 factory (or the same address as the Spore), two owners, no DNA yet, an egg',
+    !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 999999n }).ok && planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1000000n }).ok && !planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: UPGRADE_MAX + 1n }).ok
     && !planUpgrade(braked, { v16Factory: F16 }).ok && !planUpgrade(braked, { v16Factory: F16, index: -1n }).ok
     && !planUpgrade(braked, { index: 0n }).ok && !planUpgrade(braked, { v16Factory: 'nope', index: 0n }).ok && !planUpgrade(braked, { v16Factory: B, index: 0n }).ok
     && !planUpgrade({ ...braked, owners: [O, '0x' + '27'.repeat(20)] }, { v16Factory: F16, index: 0n }).ok && !planUpgrade({ ...braked, dna: '0x' + '0'.repeat(64) }, { v16Factory: F16, index: 0n }).ok
-    && !planUpgrade({ ...braked, revealed: false }, { v16Factory: F16, index: 0n }).ok && /at least 1\.50 USDC/.test(planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1n }).why));
+    && !planUpgrade({ ...braked, revealed: false }, { v16Factory: F16, index: 0n }).ok && /at least 1\.00 USDC/.test(planUpgrade(braked, { v16Factory: F16, index: 0n, amountRaw: 1n }).why));
   /* 01/12 (Phil: "Upgrade needs only gas"): a living Spore sells the stocks the brake brings back, inside the same batch */
   const RT = '0x9ee35bf1bd69a03c6f0393582030fce8bb93d418', ST1 = '0x' + 'b2'.repeat(20), ST2 = '0x' + 'b3'.repeat(20);
   const sale = (st, min) => ({ token: st, units: 5n, minOut: min, venue: 'aero-new', calls: [{ to: st, data: SP_SEL.approve + w(RT) + w(5) }, { to: RT, data: '0xa026383e' + w(1) }] });
@@ -105,8 +105,8 @@ const sleep = async () => {};
     && s1.calls[5].to === USDC && s1.calls[6].to === F16 && s1.calls.every((c) => c.value === '0x0'), JSON.stringify(s1.calls && s1.calls.map((c) => c.to)));
   t('upgrade + sales: amount = the USDC back READ ON CHAIN (5.44, not the served 12) + the guaranteed minimums (2.218972 + 4.107508) = 11.76648, approved exactly',
     s1.amount === 5440000n + 2218972n + 4107508n && s1.back === 5440000n && s1.guaranteed === 6326480n && s1.calls[5].data === SP_SEL.approve + w(F16) + w(s1.amount) && s1.calls[6].data === SEL_MIGRATE + w(1) + w(s1.amount));
-  const s2 = planUpgrade(living, { v16Factory: F16, index: 1n, sales: { back: 1000000n, sales: [sale(ST1, 499999n)], kind: [{ token: ST2, units: 7n, why: 'no sale route in this app' }] } });
-  t('upgrade + sales: under 1.50 USDC even with the stocks sold (1 + 0.499999): refused, says how much', !s2.ok && /only 1\.50 USDC/.test(s2.why) && /at least 1\.50 USDC/.test(s2.why), s2.why);
+  const s2 = planUpgrade(living, { v16Factory: F16, index: 1n, sales: { back: 500000n, sales: [sale(ST1, 499999n)], kind: [{ token: ST2, units: 7n, why: 'no sale route in this app' }] } });
+  t('upgrade + sales: under 1.00 USDC even with the stocks sold (0.5 + 0.499999): refused, says how much', !s2.ok && /only 1\.00 USDC/.test(s2.why) && /at least 1\.00 USDC/.test(s2.why), s2.why);
   const s3 = planUpgrade(living, { v16Factory: F16, index: 1n, sales: { back: 1000000n, sales: [sale(ST1, 2000000n)], kind: [{ token: ST2, units: 7n, why: 'no sale route in this app' }] } });
   t('upgrade + sales: exactly 3 USDC passes; the stock without a route is reported in kind (inKind), no call for it', s3.ok && s3.amount === 3000000n && s3.inKind.length === 1 && s3.calls.length === 5 && !s3.calls.some((c) => c.to === ST2));
   t('upgrade + sales: a sale with no minimum or a broken call is refused; a BRAKED Spore ignores sales (nothing comes back to sell)',
