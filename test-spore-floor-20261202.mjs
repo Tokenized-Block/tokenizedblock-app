@@ -4,6 +4,7 @@
  *   the family after its parents moved.  NE PROUVE PAS: a trade on mainnet (AgentVault v1.7 fork tests are in forge-spore). */
 import { soldInCycle, holdInput, holdFromInput, tradeArgs, floorFromInput, decisionHash, verifyTrade } from './agent-vault.js';
 import { breedReserve, decideSoloOpen, stakedOpen, REBUY_REST_S, floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
+import { families } from './spore-look.js';
 import { familyGraph, familyCards } from './spore-family.js';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + JSON.stringify(d ?? null, (k, v) => (typeof v === 'bigint' ? String(v) : v))); } };
 const ST = '0x' + 'b2'.repeat(20), OW = '0x' + '11'.repeat(20), now = 1796212000;
@@ -62,6 +63,7 @@ const A = (c) => '0x' + c.repeat(40), sp = (a, owners, movedTo) => ({ address: a
 const ME = A('8');
 const fam = [sp(A('1'), [ME], A('4')), sp(A('2'), [ME], A('5')), sp(A('3'), [A('1'), A('2')]), sp(A('4'), [ME]), sp(A('5'), [ME])];
 t('both parents upgraded: the child is still a card, under the two new bodies', familyCards(fam, ME).map((s) => s.address).includes(A('3')) && familyGraph(fam, ME).edges.filter((e) => e.kind === 'parent' && e.to === A('3')).map((e) => e.from).sort().join() === [A('4'), A('5')].join(), familyGraph(fam, ME).edges);
+t('an upgraded child is drawn once, by its new body', (() => { const f2 = [...fam.map((s) => (s.address === A('3') ? { ...s, movedTo: A('6') } : s)), sp(A('6'), [A('4'), A('5')])], c = familyCards(f2, ME).map((s) => s.address); return c.includes(A('6')) && !c.includes(A('3')) && familyGraph(f2, ME).nodes.length === 3 && families(f2).length === 1; })());
 t('a stranger sees no family; a movedTo loop ends', familyGraph(fam, A('9')).nodes.length === 0 && Array.isArray(familyGraph([sp(A('1'), [ME], A('2')), sp(A('2'), [ME], A('1'))], OW).nodes));
 void genome;
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

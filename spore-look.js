@@ -613,7 +613,7 @@ export function hatchSteps(phase, sp = null, { bets = false } = {}) {
 /** pure: the families read: every Spore with at least one parent among the Spores read -> { child, parents: [1 or 2] } */
 export function families(spores) {
   const by = new Map((spores || []).map((s) => [low(s.address), s]));
-  return (spores || []).map((child) => ({ child, parents: parentsOf(child, by) })).filter((f) => f.parents.length > 0);
+  return (spores || []).filter((s) => !s.movedTo).map((child) => ({ child, parents: parentsOf(child, by) })).filter((f) => f.parents.length > 0);   /* an upgraded child: its new body only */
 }
 /** pure: what a child's look takes from each parent, in words: ['eyes, crest', 'mouth, brows'] (['', ''] for a hatched Spore) */
 export function givenBy(look) {

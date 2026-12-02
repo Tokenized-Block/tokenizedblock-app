@@ -42,7 +42,7 @@ export function familyGraph(spores, owner) {
   for (let pass = 0, grew = true; grew && pass < 8; pass++) {
     grew = false;
     for (const sp of all) {
-      const a = low(sp.address); if (nodes.has(a)) continue;
+      const a = low(sp.address); if (nodes.has(a) || sp.movedTo) continue;   /* 2026-12-02: an upgraded CHILD is drawn once too, by its new body */
       const ps = own(sp).filter((p) => nodes.has(p) && nodes.get(p).role !== 'partner');
       if (!ps.length) continue;
       nodes.set(a, { address: a, sp, role: 'child', gen: Math.max(...ps.map((p) => nodes.get(p).gen)) + 1 }); grew = true;
