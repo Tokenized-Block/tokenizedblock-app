@@ -1,0 +1,43 @@
+A. the kit
+  ok  1. the reused vault factory passes every check
+  ok  2. tools list
+  ok  3a / 3b. the two halves = the compiled v1.9 body
+  ok  3c. the Spore factory 0xa06f22c691d7e6d8a1474c933280e3b6844c1e1c
+  ok  4. the purse maker
+  ok  5 / 6. maker and factory linked
+  ok  7. the live v1.8 factory passes the link checks
+  ok     the v1.7 one is refused
+  ok  7. linked, every Spore counted
+  ok  8. sellers wired
+B. the family
+  ok  two adults of the owner and their child live on v1.8  -- 2 / 1
+  ok  0xd6c910 moved  -- 7.762265 USDC, 9 signatures, in kind 0
+  ok     same DNA, same owner; movedTo() names it
+  ok  0xa7a46d moved  -- 2.259406 USDC, 7 signatures, in kind 0
+  ok     same DNA, same owner; movedTo() names it
+  ok  the child finds its parents on v1.9
+  ok  the child moved  -- 4.268236 USDC, 16 signatures, in kind 0
+  ok     same DNA, its two parents
+  wallet USDC 0.523937 -> 0.523937
+C. the next move, with USDC paid late
+  ok  it grew its vaults (real stocks)  -- 3
+  ok  the keeper made its purse
+  ok  1. the reused vault factory passes every check
+  ok  2. tools list
+  ok  3a / 3b. the two halves = the compiled v1.9 body
+  ok  3c. the Spore factory 0xdb35d4d694f1e7a81b54c3083fcf1a32c1954df7
+  ok  4. the purse maker
+  ok  5 / 6. maker and factory linked
+  ok  7. linked, every Spore counted
+  ok  8. sellers wired
+  ok  0xa2e411 moved  -- 7.872265 USDC, 3 signatures, in kind 0
+  ok     same DNA, same owner; movedTo() names it
+  ok  0.194 USDC arrives late in the earlier body
+  ok  nobody can push it before the owner named the factory
+  ok  a stranger cannot name a factory
+  ok  the owner names it, once
+  ok  a stranger pushes it: all of it in the new body, none elsewhere  -- 0.194000 USDC, gas 117203
+  ok  again at the next late payment
+  highest gas of a kit step: 5567957
+
+36 ok, 0 KO
