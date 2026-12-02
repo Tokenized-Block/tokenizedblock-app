@@ -415,7 +415,7 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
     analyst: { ticker: 'AAPL', upgrades_downgrades: [{ action: 'down', date: d1, firm: 'Some Firm' }], short_interest: { shares_short_change_pct: 1 } } });
   for (let i = 0; i < 6; i++) await k.tour();
   const tools = rows.map((r) => r.tool + ':' + (r.signal ? r.signal.verdict : r.why));
-  t('keeper: news read (quiet), then the analyst tool is bought and read (bad): two approvals, NO feed sent', rows.length === 2 && rows[0].tool === 'news' && rows[1].tool === 'analyst'
+  t('keeper: news read (quiet), then the analyst tool is bought and read (bad): two approvals, NO feed sent; then only the OBSERVED tool is asked (here its 402 is refused: nothing paid)', rows.length === 3 && rows[2].tool === 'technical' && rows[2].cost === '0' && rows[0].tool === 'news' && rows[1].tool === 'analyst'
     && rows[1].signal && rows[1].signal.verdict === 'bad' && sent.length === 2 && sent.every((x) => x.includes(XP_SEL.approvePayment.slice(2))), JSON.stringify(tools) + ' sent ' + sent.length);
   t('keeper: the analyst request is GET /analyst/AAPL and its approval paid 5000 to its listed payee', reqs.some((r) => r.url === 'https://www.x402financialdata.com/analyst/AAPL' && r.method === 'GET')
     && rows[1].cost === '5000' && rows[1].payTo.toLowerCase() === toolById('analyst').payTo, JSON.stringify(rows[1]));

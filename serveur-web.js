@@ -229,10 +229,12 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
-import { tickerOf } from './spore-tools.js';
+import { tickerOf, KEEPER_TOOLS } from './spore-tools.js';
 import { etatSpores, planHatch } from './mcp-spores.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
 import { creerJournalBorne } from './x402-purse-client.js';
+import { creerRegistre, ledgerOf } from './spore-ledger.js'; /* 2026-12-02: one honest account per Spore */
+import { creerMesure } from './spore-measure.js'; /* 2026-12-02: do the paid tools help? */
 import { creerVendeur, readOf as lectureSpore } from './spore-seller.js'; /* 2026-12-02: Spores as sellers (SPORE_SELLER=1) */
 /* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
 import { R7_CL2_KIT } from './r7-cl2-kit.js';
@@ -6764,10 +6766,15 @@ const journalNewsX402 = process.env.SPORE_X402_NEWS === '1' ? creerJournalBorne(
 const NOMS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && x.nom).map((x) => [x.adr.toLowerCase(), String(x.nom)]));
 /* v1.10 (x402 tools): the ticker each paid data tool asks for, from the Base token symbol ("NVDAc" -> "NVDA", spore-tools.js tickerOf) */
 const TICKERS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && tickerOf(x.symbole)).map((x) => [x.adr.toLowerCase(), tickerOf(x.symbole)]));
+const VOLUME_SPORE = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
+const surVolume = (nom) => { const f = VOLUME_SPORE ? join(VOLUME_SPORE, nom) : null; return { lire: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), ecrire: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }; };
+const mesureOutils = creerMesure(surVolume('spore-tools-measure.json'));
+let prixMesure = new Map();   /* stock -> price, refreshed by the measure's own timer */
+const onChoixSpore = (c) => { const p = prixMesure.get(String(c.stock).toLowerCase()); if (p) mesureOutils.noter(c, p); };
 const luX402 = new Map();   /* 2026-12-02: one table of paid reads for the v1.6 and v1.7 keepers */
 const keeperSpore16 = SPORE_V16_ADR && SPORE_V16_ADR !== SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V16_ADR, Number(process.env.SPORE_FACTORY_V16_BLOCK || 0)),
-    x402News: journalNewsX402 ? { lu: luX402, fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, tickerAction: (s) => TICKERS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, tickerAction: (s) => TICKERS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] on' : '[spore-keeper v1.6] off: ' + keeperSpore16.etat().pourquoi);
 /* 2026-12-02: contracts v1.7 (0.50 vaults, the tools list, a child's caps at adulthood), once Phil / Grok signed the kit (deployer-spore-v17.html)
@@ -6776,7 +6783,7 @@ if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] o
 const SPORE_V17_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V17);
 const keeperSpore17 = SPORE_V17_ADR && SPORE_V16_ADR && SPORE_V17_ADR !== SPORE_V16_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V17_ADR, Number(process.env.SPORE_FACTORY_V17_BLOCK || 0)), minTrade: 500000n /* its vaults' own floor, proved on chain by the kit checks */,
-    x402News: journalNewsX402 ? { lu: luX402, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore17) console.log(keeperSpore17.demarrer() ? '[spore-keeper v1.7] on' : '[spore-keeper v1.7] off: ' + keeperSpore17.etat().pourquoi);
 /* 2026-12-02: contracts v1.8 (a child follows its parents, sellers wired at deploy), same rules: ABSENT env = exactly as before. Its Spores grow
@@ -6784,11 +6791,28 @@ if (keeperSpore17) console.log(keeperSpore17.demarrer() ? '[spore-keeper v1.7] o
 const SPORE_V18_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V18);
 const keeperSpore18 = SPORE_V18_ADR && SPORE_V17_ADR && SPORE_V18_ADR !== SPORE_V17_ADR && keeperSpore17 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V18_ADR, Number(process.env.SPORE_FACTORY_V18_BLOCK || 0)), minTrade: 500000n,
-    x402News: journalNewsX402 ? { lu: luX402, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] on' : '[spore-keeper v1.8] off: ' + keeperSpore18.etat().pourquoi);
 /* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
 const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
+/* 2026-12-02: the account of each v1.8 Spore (USDC logs since their factory), and the measure of the tools. Timers, never a request. */
+const registreSpores = keeperSpore18 ? creerRegistre({ from: Number(process.env.SPORE_FACTORY_V18_BLOCK), ...surVolume('spore-ledger-18.json') }) : null;
+if (registreSpores) { const t = setInterval(() => { registreSpores.avancer(rpcServeur, keeperSpore18.corps()).catch(() => {}); }, 60000); if (t.unref) t.unref(); }
+if (keeperSpore18 || keeperSpore17) { let en = false; const tour = async () => { if (en) return; en = true; try { const m = await marcheAgentVault(); prixMesure = new Map(m.lignes.map((l) => [l.adr, l.prix])); mesureOutils.suivre((a) => prixMesure.get(a) || null, Math.floor(Date.now() / 1000)); } catch (_) { /* next minute */ } finally { en = false; } };
+  const t = setInterval(tour, 120000); if (t.unref) t.unref(); const p = setTimeout(tour, 20000); if (p.unref) p.unref(); }
+/* 2026-12-02: one of the two dev wallets of the holders vaults is lost. An announced dev rescue (7 days before it can be taken) is watched here and
+ *   shown on the app; either dev can cancel it. Read every 10 min; unread = said, never taken for "none". */
+const COFFRES_SURVEILLES = ['0x6c8075f4ea3bd37511574b47229d5242cd1eafc0', '0x2057c18165bfc1caf90470aa2d5b57064c5e1e36', '0x22e365e8771e7b4a03d8796e0a2f50e64577b997'];
+const veilleSorties = { at: null, unread: COFFRES_SURVEILLES.length, announced: [] };
+const lireSorties = async () => {
+  const S = (x) => '0x' + String(selecteurSrv(x)).replace(/^0x/, '').slice(0, 8), ann = []; let unread = 0;
+  for (const v of COFFRES_SURVEILLES) { try { const g = (s) => rpcServeur('eth_call', [{ to: v, data: S(s) }, 'latest']); const a = BigInt(await g('rescueAmount()'));
+    if (a > 0n) ann.push({ vault: v, amount: String(a), openAt: Number(BigInt(await g('rescueAt()'))), by: '0x' + String(await g('rescueBy()')).slice(-40) }); } catch (_) { unread += 1; } }
+  if (ann.length) console.error('[rescue-watch] ANNOUNCED ' + JSON.stringify(ann));
+  Object.assign(veilleSorties, { at: new Date().toISOString(), unread, announced: unread ? [...ann, ...veilleSorties.announced.filter((x) => !ann.some((y) => y.vault === x.vault) && unread)] : ann });
+};
+if (!ESSAI_SRV.actif) { const t = setInterval(() => { lireSorties().catch(() => {}); }, 600000); if (t.unref) t.unref(); const p = setTimeout(() => { lireSorties().catch(() => {}); }, 15000); if (p.unref) p.unref(); }
 /* 2026-12-02: the Spores as sellers. OFF unless SPORE_SELLER=1. Their sales are kept on the volume (bounded). */
 const FICHIER_VENTES_SPORE = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null)) ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'spore-sales.json') : null;
 let corpsSporesPourVente = () => ({ spores: [] });
@@ -9064,6 +9088,11 @@ function traiterRequete(req, res) {
         /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
         ...tableauLiquiditeSpore.historique()]
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
+      /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
+      if (registreSpores && registreSpores.etat().complete) {
+        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.liste().sales.txs || [] : []) };
+        for (const c of corps) if (c.factory === SPORE_V18_ADR) c.ledger = ledgerOf(c, registreSpores.rows(), cx);
+      }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
         /* the page's Upgrade reads v16Factory as "the newest" and v15Factory as "the one it moves from" (with v1.7 served: v1.7 and v1.6) */
         v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
@@ -9085,6 +9114,10 @@ function traiterRequete(req, res) {
     vendeurSpores.lire(chemin.split('/')[3], req.headers['payment-signature'] || null).catch(() => ({ status: 500, body: { ok: false, why: 'unexpected error' }, headers: {} }))
       .then((r) => { res.writeHead(r.status, { ...H, ...r.headers }); res.end(JSON.stringify(r.body)); });
     return;
+  }
+  if (chemin === '/api/spores/tools' || chemin === '/api/vault/rescue') {
+    res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(JSON.stringify(req.method !== 'GET' ? { ok: false, why: 'GET only' } : chemin === '/api/vault/rescue' ? { ok: true, ...veilleSorties } : { ok: true, ...mesureOutils.bilan() })); return;
   }
   if (SPORE_FACTORY_ADR && chemin === '/api/spores') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
@@ -10893,6 +10926,7 @@ function traiterRequete(req, res) {
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperSpore18 ? { sporeKeeper18: keeperSpore18.etat() } : {}),
+      ...(registreSpores ? { sporeLedger: registreSpores.etat() } : {}), rescueWatch: veilleSorties,
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       ...(keeperAgentVault3 ? { agentVaultKeeper3: keeperAgentVault3.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),

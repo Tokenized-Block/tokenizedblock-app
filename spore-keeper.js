@@ -26,7 +26,7 @@ import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet,
   stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
-import { SPORE_TOOLS, toolsGate } from './spore-tools.js';
+import { KEEPER_TOOLS, toolsGate } from './spore-tools.js';
 import { randomBytes as aleaNode } from 'node:crypto';
 
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -312,12 +312,12 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     ticker: typeof x402News.tickerAction === 'function' ? x402News.tickerAction : () => null,
     journal: x402News.journal && typeof x402News.journal.ajouter === 'function' ? x402News.journal : { ajouter: () => 0, lignes: () => [] },
     /* one client per tool: each refuses any amount above that tool's own listed price */
-    clients: new Map(SPORE_TOOLS.map((t) => [t.id, creerClientX402({ fetch: x402News.fetch, call: (to, data) => call(to, data), randomBytes: x402News.randomBytes || aleaNode, maxAmount: t.price })])),
+    clients: new Map(KEEPER_TOOLS.map((t) => [t.id, creerClientX402({ fetch: x402News.fetch, call: (to, data) => call(to, data), randomBytes: x402News.randomBytes || aleaNode, maxAmount: t.price })])),
     enCours: null, compte: { essais: 0, payes: 0, refus: 0, gratuits: 0, attentes: 0, feuVert: 0 } } : null;
   /* lu = 'tool|stock' -> { at (s), signal | null }, shared by the colony; besoin = 'tool|stock' -> { spore, at, use, tool, stock };
    *   listes = 'purse|tool' -> { at (s), ok } (payee(payTo) read on chain, 10 min); choix = the last decisions (memory, for the page) */
   const newsLu = x402News && x402News.lu instanceof Map ? x402News.lu : new Map(), newsBesoin = new Map(), newsChoix = [], listes = new Map();
-  const outil = (id) => SPORE_TOOLS.find((t) => t.id === id);
+  const outil = (id) => KEEPER_TOOLS.find((t) => t.id === id);
   /* 2026-12-02 (live: one Spore paid the same GOOGL news 4 times in an hour, once after each server restart): what the journal on the
    *   volume says was read and paid is known again at boot; a failed read is not (it is asked again) */
   if (NEWS) for (const row of NEWS.journal.lignes()) {
@@ -361,8 +361,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     if (!NEWS || !st.maker || !ADR.test(s)) return { kind: 'go', why: 'no tools' };
     const purse = e.purse && e.purse.address && ADR.test(low(e.purse.address)) ? low(e.purse.address) : null;
     const listed = new Set(), usable = new Set();
-    for (const t of SPORE_TOOLS) { if (utilisable(t, s)) usable.add(t.id); if (purse && usable.has(t.id) && await liste(purse, t, ts)) listed.add(t.id); }
-    const reads = new Map(SPORE_TOOLS.map((t) => [t.id, newsLu.get(cleDe(t, s))]).filter(([, v]) => v));
+    for (const t of KEEPER_TOOLS) { if (utilisable(t, s)) usable.add(t.id); if (purse && usable.has(t.id) && await liste(purse, t, ts)) listed.add(t.id); }
+    const reads = new Map(KEEPER_TOOLS.map((t) => [t.id, newsLu.get(cleDe(t, s))]).filter(([, v]) => v));
     const canPay = !!(purse && !e.braked && BigInt(e.purse.balance || 0n) >= 3000n);
     const g = toolsGate(reads, ts, { bullish, canPay, listed, usable, amount: acte ? acte.amount : null });
     if (g.kind === 'fetch') {
@@ -374,6 +374,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const k = low(e.address) + '|' + s + '|' + use + '|' + [...reads.values()].map((r) => r.at).join(',');
       if (!newsChoix.some((c) => c.k === k)) {
         if (g.kind === 'wait') NEWS.compte.attentes += 1; else NEWS.compte.feuVert += 1;
+        /* 2026-12-02: each decision is measured later (spore-measure.js): what the tools said, and where the price went */
+        if (x402News && typeof x402News.onChoix === 'function') { try { x402News.onChoix({ at: ts, spore: low(e.address), stock: s, symbol: quoiDe(s).ticker || quoiDe(s).name, bullish, use, decision: g.kind,
+          tools: KEEPER_TOOLS.filter((t) => reads.has(t.id)).map((t) => ({ id: t.id, verdict: (reads.get(t.id).signal || {}).verdict || null, ...(t.shadow ? { shadow: true } : {}) })) }); } catch (_) { /* a measure never stops a Spore */ } }
         newsChoix.push({ k, at: new Date(maintenant()).toISOString(), spore: low(e.address), symbol: quoiDe(s).ticker || quoiDe(s).name, use, decision: g.kind, why: g.why });
         if (newsChoix.length > 50) newsChoix.splice(0, newsChoix.length - 50);
         if (g.kind === 'wait') journal('[spore-keeper] tools ' + e.address + ' ' + (quoiDe(s).ticker || s) + ': ' + g.why);
@@ -931,6 +934,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       /* v1.5: solo (null on a v1.4 body or before the first setSolo); inBet = what an open solo bet holds now (USDC + stock at the vault's value) */
       solo: e.solo ? { desk: e.solo.desk, perBet: String(e.solo.perBet), perDay: String(e.solo.perDay), busy: !!e.solo.busy,
         today: String(BigInt(e.solo.day || 0n) === BigInt(Math.floor(maintenant() / 86400000)) ? e.solo.today : 0n),
+        vaults: e.solo.vaults.map((v) => v.address),
         inBet: String(e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n)),
         stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null,
       /* v1.6: its purse (null on a v1.5 factory or unread); address null = not made yet (the contract defaults are shown) */

@@ -79,7 +79,7 @@ export function creerVendeur({ fetch: f, rpc, spores, read, journal, origin = 'h
   function liste() {
     const api = spores(), rows = journal.lignes().filter((r) => r && r.verified);
     return { ok: true, price: { amount: String(READ_PRICE), usdc: Number(READ_PRICE) / 1e6, network: X402.network, asset: X402.usdc }, spores: (api.spores || []).filter((s) => read(s)).map((s) => ({ spore: low(s.address), url: origin + '/x402/spore/' + low(s.address) + '/read', payTo: low(s.address), sold: rows.filter((r) => r.spore === low(s.address)).length })),
-      sales: { count: rows.length, usdc: rows.reduce((t, r) => t + Number(r.amount), 0) / 1e6, last: rows.slice(-5).reverse() } };
+      sales: { count: rows.length, usdc: rows.reduce((t, r) => t + Number(r.amount), 0) / 1e6, txs: rows.map((r) => r.tx), last: rows.slice(-5).reverse() } };
   }
   return { lire, liste };
 }

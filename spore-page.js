@@ -281,6 +281,7 @@ async function card(sp, kids, by) {
       const nb = noticeAt(sp, 'childback'); if (nb) c.append(nb);
     }
     if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off, growing: !!(gr && gr.line) }); if (tiles) c.append(tiles); }
+    if (sp.ledger) c.append(accountLine(sp.ledger));
     const strip0 = helix(sp, { by, name: (q) => short(q.address) }); if (strip0) c.append(strip0);
     const a0 = el('a', 'Basescan ↗'); a0.href = 'https://basescan.org/address/' + sp.address; a0.target = '_blank'; a0.rel = 'noopener';
     const pa0 = el('p', null, 'note'); pa0.append(a0); c.append(pa0);
@@ -390,6 +391,7 @@ async function card(sp, kids, by) {
   /* 2026-12-01 (Phil: "I can't SEE that it bought its stocks"): one tile per stock: $ in the stock, $ cash in that vault, bought /
    *   waiting to buy / stopped, then the total (spore-look.js stockTiles(), from the vaults the keeper read) */
   if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off }); if (tiles) c.append(tiles); }
+  if (sp.ledger) c.append(accountLine(sp.ledger));
   const strip = helix(sp, { by, name: (p) => short(p.address) }); if (strip) c.append(strip);
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + await namedSays(data.last, sp) + '”', 'voice'));
   /* 2026-11-30 (Phil: "the 3 choices don't work, we have to choose"): no menus. Start it sets the one recommended setting; once it plays,
@@ -801,6 +803,14 @@ async function loadOnce(force) {
   if (live.on && live.addr && !live.shown) { const c = cardOf(live.addr); if (c) { live.shown = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
 }
 
+/** 2026-12-02: its account since it was born on this factory, from the USDC logs of Base (spore-ledger.js): its result never counts money it was given */
+function accountLine(l) {
+  const n = (x) => BigInt(x || 0), r = n(l.result), p = el('p', null, 'note'), parts = ['put in ' + usd(n(l.putIn))];
+  if (n(l.giftsIn)) parts.push('family gave it ' + usd(n(l.giftsIn))); if (n(l.giftsOut)) parts.push('it gave ' + usd(n(l.giftsOut))); if (n(l.takenOut)) parts.push('taken out ' + usd(n(l.takenOut)));
+  if (n(l.tools)) parts.push('tools ' + (Number(n(l.tools)) / 1e6).toFixed(3)); if (n(l.betsOut)) parts.push('bets ' + usd(n(l.betsOut)) + ', back ' + usd(n(l.betsBack))); if (n(l.sold)) parts.push('reads sold ' + (Number(n(l.sold)) / 1e6).toFixed(3));
+  p.append(el('b', 'Result ' + (r < 0n ? '−' : '+') + usd(r < 0n ? -r : r) + ' USDC'), document.createTextNode(' · ' + parts.join(' · ')));
+  return p;
+}
 /** 2026-12-02 (Phil: "why can't I connect my wallet?"): an owner must reach their Spores without hatching, so Connect is back at the top */
 function paintWho() { $('#connect').hidden = !window.ethereum || !!owner; $('#who').hidden = !owner; $('#who').textContent = owner ? short(owner) : ''; }
 /** the wallet, asked once: true when connected on Base (Hatch calls it by itself when no wallet is connected yet) */

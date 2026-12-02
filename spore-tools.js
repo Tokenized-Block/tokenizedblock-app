@@ -115,7 +115,20 @@ export const SPORE_TOOLS = Object.freeze([
     needs: 'market', scope: 'market', req: () => ({ url: 'https://api.vextorium.com/v1/economic-calendar', method: 'POST', body: { days: 2, important: true } }),
     signal: (j) => macroSignal(j) }),
 ]);
-export const toolById = (id) => SPORE_TOOLS.find((t) => t.id === id) || null;
+/** technical indicators (x402financialdata, the seller of our analyst tool: same payTo, already on the tools list) -> a signal, or null */
+export function technicalSignal(j) {
+  const o = low(j && j.signal && j.signal.overall);
+  if (!['bullish', 'bearish', 'neutral'].includes(o)) return null;
+  const b = Number(j.signal.bullish_count) || 0, n = Number(j.signal.bearish_count) || 0;
+  return { verdict: o === 'bullish' ? 'good' : o === 'bearish' ? 'bad' : 'quiet', bad: n, good: b, n: b + n, why: b + ' indicator(s) up, ' + n + ' down' };
+}
+/** 2026-12-02: OBSERVED tools: read and noted (spore-measure.js), they decide nothing until the measure says they help. Probed unpaid 02/12. */
+export const SHADOW_TOOLS = Object.freeze([
+  Object.freeze({ id: 'technical', name: 'Technical indicators', price: 5000n, freshS: DAY, shadow: true, payTo: '0xe4181c7de066959bcca010525304ba68a84768e0',
+    needs: 'ticker', req: (s) => ({ url: 'https://www.x402financialdata.com/indicators/' + s.ticker, method: 'GET' }), signal: (j) => technicalSignal(j) }),
+]);
+export const KEEPER_TOOLS = Object.freeze([...SPORE_TOOLS, ...SHADOW_TOOLS]);
+export const toolById = (id) => KEEPER_TOOLS.find((t) => t.id === id) || null;
 
 /** 2026-12-02 (live: four tools, 0.031 USDC, read before a 0.10 bet): a tool is worth paying only when it costs at most this share of the
  *  action. 0.10: news and macro (0.003 each); 0.17 and more: analysts; 0.67 and more: earnings. An answer already read is used for free. */
@@ -137,6 +150,11 @@ export function toolsGate(reads, nowS, { bullish = true, canPay = false, listed 
     const s = t.id === 'macro' ? macroRisk(r.signal, nowS) : r.signal;
     /* event risk cuts both ways: it waits whatever the direction */
     if (s && (s.verdict === against || s.verdict === 'risk')) waits.push(t.name + ': ' + (s.why || s.verdict));
+  }
+  /* an observed tool is read once the deciding ones are, only when it is worth its price; what it says changes nothing below */
+  for (const t of SHADOW_TOOLS) {
+    const r = reads && reads.get(t.id);
+    if (listed.has(t.id) && usable.has(t.id) && canPay && amount !== null && worthPaying(t, amount) && !(r && Number(nowS) - Number(r.at) < t.freshS)) return { kind: 'fetch', tool: t.id, why: 'it notes ' + t.name.toLowerCase() + ' (observed only)' };
   }
   if (waits.length) return { kind: 'wait', why: 'it waits instead of going ' + (bullish ? 'up' : 'down') + ': ' + waits.join('; ') };
   return { kind: 'go', why: 'its tools found nothing against it' };
