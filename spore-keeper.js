@@ -617,7 +617,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         }
       }
       /* 1. each body's own action (reveal, grow, sleep / wake, rebalance; v1.7: buy back the surplus above its pot) */
-      for (const e of etats) {
+      /* 2026-12-02 (live: a moved Spore waited behind its sibling's pot refills): births first (reveal, then grow), one action a round */
+      const enfance = (e) => (BigInt(e.dna || 0n) === 0n ? 0 : Number(e.grownCount) < Number(e.pickCount) ? 1 : 2);
+      for (const e of [...etats].sort((x, y) => enfance(x) - enfance(y))) {
         const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
         /* v1.9: cash put into a stock vault buys that stock: the Spore reads the news on it first (porteNews) */

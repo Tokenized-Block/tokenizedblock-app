@@ -229,7 +229,12 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
     const smallest = betB > 0n ? betB : soloPer;
     /* 2026-12-02 (live, seconds after Start: the refill emptied each Spore's first vault before it had bought its stock): a vault that never
      *   traded gives only its cash reserve (its genome's share), the rest is for its first buy */
-    const spare = (x) => { const u = BigInt(x.usdcBalance || 0n); return BigInt(x.tradeCount || 0n) === 0n && !holdsStock(x) && u >= floorOf(body) ? (u * BigInt(gn.cashReserveBps || 0)) / 10000n : u; };
+    /* (same day, live: it took that share of what was LEFT at every round, 3.79 -> 3.24 -> 2.77: now only what the vault holds ABOVE its planned
+     *   first buy = its weight of what was put in, less the reserve: taken once) */
+    const spare = (x) => { const u = BigInt(x.usdcBalance || 0n), i = vs.indexOf(x);
+      if (BigInt(x.tradeCount || 0n) !== 0n || holdsStock(x) || u < floorOf(body)) return u;
+      const first = (principal * BigInt((body.weightsBps || [])[i] ?? 0) * (10000n - BigInt(gn.cashReserveBps || 0))) / 100000000n;
+      return u > first ? u - first : 0n; };
     let total0 = 0n; vs.forEach((x) => { const idle = spare(x); if (Number(x.status) !== 3 && idle >= POT_DUST) total0 += idle; });
     /* the pot aims at one solo bet when it can ever pay one, else at the smallest bet */
     const oneBet = soloUsable && BigInt(body.cash || 0n) + total0 >= soloPer ? soloPer : smallest;

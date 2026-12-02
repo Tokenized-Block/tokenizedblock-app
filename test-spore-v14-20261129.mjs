@@ -138,7 +138,10 @@ t('bets on: it still hibernates and grows (only the rebalance is off)', decideBo
     vaults: [{ priced: true, valueAtTwap: 4_000_000n, usdcBalance: 4_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_500_000n, usdcBalance: 9_500_000n, status: 1, tradeCount: 1n, stockBalance: 0n }] };
   /* 2026-12-02: the same two vaults before their first buy: only the genome's reserve (10 to 30 %) of the richest may be pulled */
   { const d0 = decideBody({ ...play, vaults: play.vaults.map((v) => ({ ...v, tradeCount: 0n })) }, 100, NOW);
-    t('vaults that never bought: the refill takes only a reserve, 10 to 30 % of one vault, never the vault', d0.kind === 'pull' && d0.i === 1 && d0.amount >= 950_000n && d0.amount <= 2_850_000n, String(d0.amount)); }
+    const w0 = (play.weightsBps || [])[1], keep = BigInt(genome(play.dna, 1).cashReserveBps), first = (i) => (play.principal * BigInt((play.weightsBps || [])[i] ?? 0) * (10000n - keep)) / 100000000n;
+    t('vaults that never bought: the refill takes only what one holds above its planned first buy', d0.kind !== 'pull' || d0.amount <= play.vaults[d0.i].usdcBalance - first(d0.i), String(d0.amount) + ' ' + w0);
+    const plan = [first(0), first(1)], at = decideBody({ ...play, vaults: play.vaults.map((v, i) => ({ ...v, tradeCount: 0n, usdcBalance: plan[i], valueAtTwap: plan[i] })) }, 100, NOW);
+    t('taken once: a vault holding exactly its planned first buy gives nothing, round after round', plan.every((x) => x >= 1_000_000n) && at.kind !== 'pull', String(at.kind) + ' ' + String(at.amount)); }
   const d = decideBody(play, 100, NOW);
   t('empty pot, bets + solo on: pulls from the vault with the most idle USDC, 30 % of 13.50 = 4.05 (under a day of caps 4.40)', d.kind === 'pull' && d.i === 1 && d.amount === 4_050_000n, JSON.stringify(d, (k, v) => typeof v === 'bigint' ? String(v) : v));
   t('a pot that pays one bet: nothing pulled', decideBody({ ...play, cash: 1_300_000n }, 100, NOW).kind === 'none');

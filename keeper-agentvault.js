@@ -412,6 +412,8 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       if (g) { st.compteurs.refusMarche += 1; pv(vault).dernierRefus = g.nom; log(vault + ': ' + methode + ' refused by ' + g.nom + ' (tried again after its cooldown)'); return null; }
       /* re-review (01/12): an unnamed revert is still the chain refusing (counts for a liquidity sale); a transport error is not */
       if (/revert/i.test(msg(e))) pv(vault).dernierRefus = 'revert';
+      /* 2026-12-02 (live: one empty answer of the node put a Spore's first buy off for 60 min): a Spore's vault is asked again in 2 min */
+      if (regleObligatoire && !/revert/i.test(msg(e))) { pv(vault).decideA = null; pv(vault).relire = maintenant() + 120000; erreur(vault + ': ' + methode + ' simulation not run: ' + msg(e) + ' (asked again in 2 min)'); return null; }
       echecVault(vault, methode + ' simulation not run: ' + msg(e)); return null;
     }
     const bloc = await lire('eth_getBlockByNumber', ['latest', false]);
