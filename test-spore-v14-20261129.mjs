@@ -154,9 +154,9 @@ t('bets on: it still hibernates and grows (only the rebalance is off)', decideBo
     && decideBody({ ...play, principal: 3_000_000n, betAdmitted: false, betPerBet: 0n }, 100, NOW).kind === 'none');
   /* 01/12: a vault with no stock and under the 1 USDC trade floor can never trade: its USDC goes to the bet pot (0.10 bets) */
   { const dv = (u) => ({ priced: true, valueAtTwap: u, usdcBalance: u, status: 1, tradeCount: 0n, stockBalance: 0n });
-    const d = decideBody({ ...play, principal: 3_000_000n, cash: 2_000_000n, vaults: [dv(1_120_000n), dv(900_000n), dv(980_000n)] }, 100, NOW);
-    t('dust vaults (0.90, 0.98, no stock): the richest dust goes to the bet pot even when the pot is full; a vault holding stock is not dust',
-      d.kind === 'pull' && d.i === 2 && d.amount === 980_000n
+    const dust = (cash) => decideBody({ ...play, principal: 3_000_000n, cash, vaults: [dv(1_120_000n), dv(900_000n), dv(980_000n)] }, 100, NOW), d = dust(600_000n), full = dust(2_000_000n);
+    t('dust vaults (0.90, 0.98, no stock): the richest dust goes to the bet pot when no surplus can fill a vault; with a surplus (2.00, pot target 0.50) a vault is FED instead (2026-12-02); a vault holding stock is not dust',
+      d.kind === 'pull' && d.i === 2 && d.amount === 980_000n && full.kind === 'feed' && full.amount >= 1_000_000n
       /* v1.7: that cash (2.00) is above its pot target (0.50): the surplus may be fed back (buy back), but nothing is PULLED from it */
       && decideBody({ ...play, principal: 3_000_000n, cash: 2_000_000n, vaults: [dv(1_120_000n), { ...dv(900_000n), stockBalance: 5_000_000n, valueAtTwap: 8_400_000n }] }, 100, NOW).kind !== 'pull'); }
   t('bets only (0.10 a bet): pulls a day of bets, 0.50 (a pull is a withdraw: no 1 USDC trade minimum)', decideBody({ ...play, solo: null }, 100, NOW).amount === 500_000n);
