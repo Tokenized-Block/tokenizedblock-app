@@ -431,7 +431,7 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
     && /const pending = braked \? pendingUpgrade\(UPGRADE_STORE, sp, owner\) : null;/.test(cardSrc) && /const UPGRADE_STORE = upgradeStore\(\);/.test(page)
     && /import \{[^}]*\bplanUpgrade\b[^}]*\boldIndexOf\b[^}]*\} from '\.\/spore-setup\.js';/.test(page) && /upgradeDefault\(sp\)/.test(cardSrc) && /UPGRADE_MIN/.test(cardSrc)
     && /el\('p', UPGRADE_LINE, 'note'\)/.test(cardSrc) && /el\('button', 'Upgrade'/.test(cardSrc));
-  t('page: no v1.6 factory is hardcoded (it comes only from window.SPORE_V16 or data.v16Factory)', !/v16Factory\s*[:=]/.test(page.replace(/v16Factory: V16/g, '')));
+  t('page: no v1.6 factory is hardcoded (it comes only from window.SPORE_V16 or data.v16Factory)', !/v16Factory\s*[:=]/.test(page.replace(/v16Factory: V16/g, '').replace(/v16Factory: data\.v16Factory/g, '')));
 }
 
 /* 01/12 live: Spore 0x6df7 spun on "it fills its bet pot" all evening: its daily pull limit was used (0.0208 left) */

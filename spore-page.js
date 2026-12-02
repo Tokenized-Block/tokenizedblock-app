@@ -19,7 +19,7 @@ import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './
 import { growth, familyCards } from './spore-family.js';
 import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
 import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
-import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN } from './spore-setup.js';
+import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN, childMoveOf } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } from './spore-setup.js';
 /* 01/12 (EOA wallets): the step-by-step Upgrade keeps where it stopped in localStorage (every access try/catch: a blocked storage only
  *   loses the resume, the stocks then stay in the wallet unsold) */
@@ -245,6 +245,22 @@ async function card(sp, kids, by) {
   if (!ownsIt) {
     /* 2026-12-02: its owners are its parents' OLD bodies once they are upgraded: they feed it no more, and its money comes back through them */
     const oldMine = (sp.owners || []).map((a) => by.get(low(a))).filter((q) => q && q.movedTo && (q.owners || []).map(low).includes(owner));
+    /* v1.8: both parents are on the newest factory: the child can join them there, same DNA, same parents, same shares */
+    const follow = data && data.childUpgrade && data.v16Factory ? childMoveOf(sp, [...by.values()], owner, data.v16Factory) : null;
+    if (follow && window.ethereum) {
+      const pend = pendingUpgrade(UPGRADE_STORE, sp, owner), b = el('button', 'Upgrade', 'prim'); b.type = 'button'; b.dataset.act = 'childup';
+      c.append(el('p', off && !pend ? 'It was emptied: it can no longer be upgraded with what it held.' : pend ? 'Its upgrade stopped halfway: press Upgrade to go on, with only what it returned.'
+        : 'Same DNA, same parents. It stops, sells its stocks for USDC (2 % slippage at most) and joins them on the new factory. You pay only gas, one signature per step.', 'note'));
+      if (!off || pend) { const rw = el('div', null, 'row'); rw.append(b); c.append(rw); }
+      b.onclick = () => act(b, sp, 'childup', async (tell) => {
+        if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+        const readSales = (o) => readUpgradeSales({ ...o, rpc: pubRpc });
+        const r = await upgradeStepByStep({ eth, read: pubRpc, owner, sp, v16Factory: data.v16Factory, index: 0n, readSales, child: follow, store: UPGRADE_STORE, say: tell });
+        movedHere.add(me);
+        return 'Your child Spore joined its parents with ' + usd(r.amount) + ' USDC, same DNA.';
+      });
+      const nc = noticeAt(sp, 'childup'); if (nc) c.append(nc);
+    }
     if (!oldMine.length) c.append(el('p', 'Its owners are its two parent Spores: it lives on its own and with what they give it. Nothing here for you to sign.', 'note'));
     else {
       c.append(el('p', 'Its parents were upgraded: it stays on the earlier factory and goes on trading alone, with no more help from them. You can take its money back at any time.', 'note'));
@@ -599,6 +615,16 @@ async function paintMine() {
   for (const sp of mine) {
     const kids = all.filter((k) => (k.owners || []).map(low).includes(low(sp.address)));
     cards.push(await card(sp, kids, by));
+  }
+  /* 2026-12-02: a bet still open when a Spore was upgraded is paid to its OLD body, which is no longer a card: one line and one button per
+   *   old body of this wallet that holds something (its balance read now, on chain) */
+  if (window.ethereum) for (const o of all.filter((s) => s.movedTo && (s.owners || []).map(low).includes(owner))) {
+    const v = word(await pubCall(USDC, SP_SEL.balanceOf + low(o.address).slice(2).padStart(64, '0')).catch(() => null));
+    if (v === null || v < 10000n) continue;
+    const c = el('div', null, 'card'), rw = el('div', null, 'row'), b = el('button', 'Collect ' + usd(v) + ' USDC', 'prim'); b.type = 'button'; b.dataset.act = 'collect'; rw.append(b);
+    c.append(el('b', 'From your Spore’s earlier body ' + short(o.address)), el('p', 'A bet that was still open when you upgraded it came back: ' + usd(v) + ' USDC. It goes to your wallet.', 'note'), rw);
+    b.onclick = () => act(b, o, 'collect', async () => { await send(o.address, spData.withdrawAll(), 'Collect ' + usd(v) + ' USDC'); return 'Collected: ' + usd(v) + ' USDC is in your wallet.'; });
+    cards.push(c);
   }
   box.replaceChildren(...cards);
   $('#mineCard').hidden = !mine.length; hatchSecond(mine.length > 0);

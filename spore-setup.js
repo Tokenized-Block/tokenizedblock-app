@@ -332,6 +332,7 @@ export function pendingUpgrade(store, sp, owner) {
   if (!r || r.v !== 1 || lo(r.spore) !== lo(sp.address) || !owner || lo(r.owner) !== lo(owner) || !['brake', 'sell', 'move'].includes(r.step)) return null;
   return r;
 }
+const childBrake = (c, body) => [{ to: c.oldA, data: spData.reclaim(body), value: '0x0' }, { to: c.oldA, data: spData.withdrawAll(), value: '0x0' }, { to: c.oldB, data: spData.withdrawAll(), value: '0x0' }];
 /** the signatures still to give for a record (2 per stock still to sell, 2 for the move) */
 export function upgradeStepsLeft(rec) {
   if (!rec) return 0;
@@ -341,7 +342,23 @@ export function upgradeStepsLeft(rec) {
 }
 const shortT = (a) => String(a).slice(0, 6) + '…' + String(a).slice(-4);
 const usd6 = (raw) => (Number(raw) / 1e6).toFixed(2);
-export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factory, index, readSales, pre = null, store = upgradeStore(), say = () => {},
+/* v1.8 (2026-12-02, Phil: "the child must follow the update too"): a CHILD moves with migrateChild(child, newA, newB, amount) once both its
+ *   parents are on the new factory. Its money comes back through its parents' OLD bodies (reclaim on the first, withdrawAll on both), so the
+ *   brake is three transactions. child = { oldA, oldB, newA, newB }. Only what the child itself held when read (held) is sold and moved: an
+ *   old body may hand over something else (a refunded bet), which stays in the wallet. */
+export const SEL_MIGRATE_CHILD = '0x' + selecteur('migrateChild(address,address,address,uint256)').replace(/^0x/, '').slice(0, 8);
+const adrW = (a) => String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+/** pure: { oldA, oldB, newA, newB } when this child can follow: two owners, both moved, their newest bodies on `factory`, all the caller's alone */
+export function childMoveOf(sp, spores, owner, factory) {
+  const lo = (x) => String(x || '').toLowerCase(), by = new Map((spores || []).map((s) => [lo(s.address), s])), me = lo(owner), os = ((sp && sp.owners) || []).map(lo);
+  if (os.length !== 2 || !me || !sp.revealed || lo(sp.factory) === lo(factory) || sp.movedTo) return null;
+  const heir = (a) => { let x = a; for (let i = 0; i < 8 && by.has(x) && by.get(x).movedTo; i++) x = lo(by.get(x).movedTo); return x; };
+  const sole = (a) => { const s = by.get(a); return !!s && (s.owners || []).length === 1 && lo(s.owners[0]) === me; };
+  const n = os.map(heir);
+  if (!os.every(sole) || !n.every(sole) || n[0] === n[1] || !n.every((a, i) => a !== os[i] && lo(by.get(a).factory) === lo(factory) && by.get(a).revealed)) return null;
+  return { oldA: os[0], oldB: os[1], newA: n[0], newB: n[1] };
+}
+export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factory, index, readSales, child = null, pre = null, store = upgradeStore(), say = () => {},
   sleep = (ms) => new Promise((o) => setTimeout(o, ms)), now = () => Math.floor(Date.now() / 1000), maxRaw = UPGRADE_MAX }) {
   const lo = (x) => String(x || '').toLowerCase(), me = lo(owner), body = lo(sp && sp.address), key = UPGRADE_KEY(body), rd = read || eth;
   if (!ADR.test(me) || !ADR.test(body)) throw new Error('this Spore or your wallet is not read yet');
@@ -358,7 +375,15 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
   let rec = pendingUpgrade(store, sp, me);
   const save = () => store.set(key, rec);
   const braked = big0(sp.principal) === 0n;
-  if (!braked) {
+  const capH = (d, h) => (d > h ? h : d);
+  if (child && rec && rec.step === 'brake') {
+    /* a child stopped in the middle of its three brake calls: each is harmless to send again; what came back = now - before, at most held */
+    const cs = childBrake(child, body);
+    for (let i = Math.min(Number(rec.bi) || 0, cs.length); i < cs.length; i++) { say('Its money comes back through its parents (' + (i + 1) + ' of 3). Confirm in your wallet…'); await sendOne({ eth, owner: me, call: cs[i], sleep }); rec.bi = i + 1; save(); }
+    const dl = (a, b, h) => capH(a > b ? a - b : 0n, h), deltas = { usdc: dl(await bal(USDC), big0(rec.before.usdc), big0(rec.held.usdc)), stocks: {} };
+    for (const t of rec.tokens || []) deltas.stocks[t] = dl(await bal(t), big0(rec.before.stocks[t]), big0(rec.held.stocks[t]));
+    rec.deltas = { usdc: String(deltas.usdc), stocks: S(deltas.stocks) }; rec.step = 'sell'; save();
+  } else if (!braked) {
     /* a fresh start (a record left by a brake that never went through is replaced) */
     if (!pre) pre = await readSales({ sp, owner: me });
     const tokens = (pre.tokens || [...(pre.sales || []), ...(pre.kind || [])].map((q) => q.token)).map(lo).filter((t) => t !== USDC);
@@ -368,13 +393,18 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
     for (const t of tokens) before.stocks[t] = await bal(t);
     rec = { v: 1, spore: body, owner: me, step: 'brake', tokens, before: { usdc: String(before.usdc), stocks: S(before.stocks) }, held: { usdc: String(held.usdc), stocks: S(held.stocks) }, deltas: null, done: {} };
     const kept = save();
-    const n = 1 + 2 * (pre.sales || []).length + 2;
+    const brakes = child ? childBrake(child, body) : [{ to: body, data: spData.withdrawAll(), value: '0x0' }];
+    const n = brakes.length + 2 * (pre.sales || []).length + 2;
     say('Your wallet signs one step at a time: ' + n + ' signatures. Stopping halfway is safe: what came back stays in your wallet, and pressing Upgrade again goes on from there.'
       + (kept ? '' : ' (This browser cannot keep notes: if you stop, the stocks stay in your wallet unsold.)'));
     say('The brake: everything comes back to your wallet. Confirm in your wallet (' + n + ' signatures left)…');
-    const r = await sendOne({ eth, owner: me, call: { to: body, data: spData.withdrawAll(), value: '0x0' }, sleep });
-    const deltas = { usdc: await gained(USDC, r, before.usdc), stocks: {} };
-    for (const t of tokens) deltas.stocks[t] = await gained(t, r, before.stocks[t]);
+    const deltas = { usdc: 0n, stocks: {} }; for (const t of tokens) deltas.stocks[t] = 0n;
+    for (let i = 0; i < brakes.length; i++) {
+      const r = await sendOne({ eth, owner: me, call: brakes[i], sleep });
+      if (!child || i > 0) { deltas.usdc += await gained(USDC, r, before.usdc + deltas.usdc); for (const t of tokens) deltas.stocks[t] += await gained(t, r, before.stocks[t] + deltas.stocks[t]); }
+      if (child) { rec.bi = i + 1; save(); }
+    }
+    if (child) { deltas.usdc = capH(deltas.usdc, held.usdc); for (const t of tokens) deltas.stocks[t] = capH(deltas.stocks[t], held.stocks[t] || 0n); }
     rec.deltas = { usdc: String(deltas.usdc), stocks: S(deltas.stocks) }; rec.step = 'sell'; save();
   } else {
     if (!rec) throw new Error('no upgrade of this Spore was stopped halfway');
@@ -427,7 +457,9 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
     store.del(key);
     throw new Error('Only ' + usd6(amount) + ' USDC came back from the brake and the sales, and the new Spore needs at least ' + usd6(UPGRADE_MIN) + '. Everything is in your wallet: type an amount and press Upgrade to add the rest from it.');
   }
-  const plan = planUpgrade({ ...sp, principal: '0' }, { v16Factory, index, amountRaw: amount, maxRaw });
+  const plan = child ? { ok: true, calls: [{ to: USDC, data: spData.approve(lo(v16Factory), amount), value: '0x0' },
+    { to: lo(v16Factory), data: SEL_MIGRATE_CHILD + adrW(body) + adrW(child.newA) + adrW(child.newB) + hex64(amount), value: '0x0' }] }
+    : planUpgrade({ ...sp, principal: '0' }, { v16Factory, index, amountRaw: amount, maxRaw });
   if (!plan.ok) throw new Error('Not moved: ' + plan.why + '. What came back is in your wallet; press Upgrade again to go on.');
   say('Upgrade with ' + usd6(amount) + ' USDC: approve. Confirm in your wallet (2 signatures left)…');
   await sendOne({ eth, owner: me, call: plan.calls[0], sleep });

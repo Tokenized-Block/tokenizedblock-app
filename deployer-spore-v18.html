@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-teinte="d">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy Spore v1.8</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --fond:#04090c; --carte:#081218; --ligne:#16323c; --texte:#f2fbff; --doux:#9cc3cf; --bleu:#1f5bff; --vert:#3ddc97; --rouge:#ff6b6b; --ambre:#ffc857; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:24px 16px; }
+  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:16px; padding:16px; margin:12px 0; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 6px; } .doux { color:var(--doux); font-size:13px; }
+  code { word-break:break-all; font-size:12px; color:var(--doux); }
+  pre { white-space:pre-wrap; word-break:break-all; background:#020507; border:1px solid var(--ligne); border-radius:8px; padding:10px; font:13px ui-monospace, monospace; }
+  .signe { display:block; margin:6px 0 10px; padding:8px 10px; border-radius:10px; border:1px solid var(--ligne); font-size:14px; }
+  .signe.devw { border-color:var(--ambre); color:var(--ambre); word-break:break-all; }
+  .qui { font-weight:700; }
+  input { width:100%; box-sizing:border-box; background:#020507; color:var(--texte); border:1px solid var(--ligne); border-radius:8px; padding:8px; font:13px ui-monospace, monospace; margin:4px 0 10px; }
+  button { background:var(--bleu); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  .ok { color:var(--vert); } .ko { color:var(--rouge); }
+  li { margin:3px 0; word-break:break-word; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy Spore v1.8</h1>
+  <p class="doux">Trades from 0.50 USDC, a child gets its parents' lower caps once adult, and paid tools from one list. The vault factory and half of the body code are already on Base and are reused: eight transactions left, all signed by the same wallet, any wallet with a little ETH on Base.
+    Before each transaction this page simulates it from your connected wallet; after it, the page reads the result back from the chain. This page never signs: your wallet does.</p>
+  <div class="carte">
+    <h2>Finish everything</h2>
+    <p class="doux">One press, then eight confirmations in your wallet, one after the other. No USDC is sent. If it stops, press again: it goes on from there.</p>
+    <button id="goAll" disabled>Sign the eight steps</button>
+    <p id="msgAll" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>The kit</h2>
+    <div class="doux">Compiled from forge-spore <code id="commit"></code></div>
+    <ul id="args"></ul>
+    <ol id="checks0"></ol><p id="msg0" aria-live="polite"></p>
+    <p><button id="clearAll" type="button">Start a new deployment (clear every address field)</button></p>
+  </div>
+  <div class="carte">
+    <h2>1. The vault factory v1.7</h2>
+    <span class="signe"><span class="qui">Signs:</span> the deploying wallet.</span>
+    <p class="doux">Same arguments as the live vault factory <code class="r7"></code> (USDC, pool factory, keeper, stock code hash, and every pair), read from it now, never typed. After it, the page proves the new one is the v1.7 code: its runtime, its vault code (0.50 floor) and its pairs.</p>
+    <label class="doux" for="vf">Vault factory v1.7 (filled by step 1, or paste an address already made to resume: it is checked, nothing is sent)</label><input id="vf" spellcheck="false" autocomplete="off">
+    <button id="go1">Deploy the vault factory</button>
+    <ol id="checks1"></ol><p id="msg1" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>2. The tools list</h2>
+    <span class="signe"><span class="qui">Signs:</span> the deploying wallet. Its admin is the DEV wallet <span class="dev"></span>, fixed for good.</span>
+    <label class="doux" for="reg">Tools list (filled by step 2, or paste it to resume)</label><input id="reg" spellcheck="false" autocomplete="off">
+    <button id="go2">Deploy the tools list</button>
+    <ol id="checks2"></ol><p id="msg2" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>3. The Spore factory (three transactions)</h2>
+    <span class="signe"><span class="qui">Signs:</span> the deploying wallet, for 3a, 3b and 3c. The wallet that sends 3c becomes the factory's LINKER.</span>
+    <p class="doux">The Spore body's code is stored first, in two halves (3a, 3b), each read back byte for byte.</p>
+    <h2>3a. Store the first half of the body code</h2>
+    <label class="doux" for="chunk1">Chunk 1 (filled by 3a, or paste it to resume)</label><input id="chunk1" spellcheck="false" autocomplete="off">
+    <button id="go3a">Store chunk 1</button>
+    <ol id="checks3a"></ol><p id="msg3a" aria-live="polite"></p>
+    <h2>3b. Store the second half of the body code</h2>
+    <label class="doux" for="chunk2">Chunk 2 (filled by 3b, or paste it to resume)</label><input id="chunk2" spellcheck="false" autocomplete="off">
+    <button id="go3b">Store chunk 2</button>
+    <ol id="checks3b"></ol><p id="msg3b" aria-live="polite"></p>
+    <h2>3c. Deploy the factory</h2>
+    <p class="doux">Its settings are the live v1.7 factory's own (read now), except the vault factory, which is the one of step 1 (checked again before sending).</p>
+    <label class="doux" for="v16">Live v1.7 factory (read from the server)</label><input id="v16" spellcheck="false" autocomplete="off" readonly>
+    <button id="go3c">Deploy the factory</button>
+    <ol id="checks3c"></ol><p id="msg3c" aria-live="polite"></p>
+    <label class="doux" for="factory">v1.8 factory (filled by 3c, or paste it to resume)</label><input id="factory" spellcheck="false" autocomplete="off">
+    <label class="doux" for="tx3c">Transaction of 3c (filled by 3c, or paste it to resume: the server needs its block)</label><input id="tx3c" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="carte">
+    <h2>4. The purse maker</h2>
+    <span class="signe"><span class="qui">Signs:</span> the deploying wallet. It alone may then call step 5.</span>
+    <label class="doux" for="maker">Purse maker (filled by step 4, or paste it to resume)</label><input id="maker" spellcheck="false" autocomplete="off">
+    <button id="go4">Deploy the purse maker</button>
+    <ol id="checks4"></ol><p id="msg4" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>5. Point the maker at the factory</h2>
+    <span class="signe"><span class="qui">Signs:</span> the wallet that deployed the maker in step 4. No other wallet can.</span>
+    <button id="go5">Call maker.init(factory)</button>
+    <ol id="checks5"></ol><p id="msg5" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>6. Link the maker to the factory</h2>
+    <span class="signe devw"><span class="qui">Signs: the wallet that sent 3c (LINKER) or the DEV wallet</span> <span class="dev"></span></span>
+    <p class="doux">Before the link, the maker's code is read from the chain and compared with the compiled maker; it must read this kit's tools list.</p>
+    <button id="go6">Call factory.linkPurseMaker(maker)</button>
+    <ol id="checks6"></ol><p id="msg6" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>7. Link the v1.7 factory</h2>
+    <span class="signe devw"><span class="qui">Signs: the wallet that sent 3c (LINKER) or the DEV wallet</span> <span class="dev"></span></span>
+    <p class="doux">Named once, for good: from then on the sole owner of a braked v1.7 Spore can move it to v1.8 with its DNA. Refused unless it is the v1.7 factory the server serves, knows a Spore the server lists, has Spores and uses the same USDC.</p>
+    <label class="doux" for="old16">v1.7 factory to link (read from the server)</label><input id="old16" spellcheck="false" autocomplete="off" readonly>
+    <button id="go7">Call factory.linkOldFactory(v1.7 factory)</button>
+    <ol id="checks7"></ol><p id="msg7" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>8. The paid tools and the Spore sellers</h2>
+    <p class="doux">The tools are part of step 2 and usable at once, each with its price as the most a Spore may pay it per call. A tool added or changed later waits 7 days. One call names this factory's Spores as sellers; a Spore buys from one only if its owner turned that on.</p>
+    <ul id="tools"></ul>
+    <button id="go8">Name the sellers</button>
+    <ol id="checks8"></ol><p id="msg8" aria-live="polite"></p>
+  </div>
+  <div class="carte">
+    <h2>Server settings</h2>
+    <p class="doux">Every address is checked again, then the lines to set on the server are printed here. Nothing is sent anywhere.</p>
+    <button id="go9">Check everything and print the lines</button>
+    <ol id="checks9"></ol><pre id="env" hidden></pre><p id="msg9" aria-live="polite"></p>
+  </div>
+</main>
+<script type="module" src="deployer-spore-v18.js"></script>
+</body>
+</html>

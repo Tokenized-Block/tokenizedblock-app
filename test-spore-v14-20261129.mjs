@@ -86,7 +86,7 @@ t('setBetting is never the keeper\'s (only the owners enable or raise bets)', g(
 /* (D) wiring */
 const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8'), srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('the keeper: an admitted bettor is read from the GAME (agents(body): owner = body, not stopped); flush minOut = simulated x 0.99, never under the router floor',
-  kp.includes("if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g };") && kp.includes('const minOut = (q * 99n) / 100n;') && kp.includes('if (minOut > 0n && minOut >= floor) {'));
+  kp.includes("if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g, claimGame: g };") && kp.includes("if (adr(ag, 0) === low(b)) paris.claimGame = g;") && kp.includes("const reclameurs = etats.filter((e) => e.claimGame") && kp.includes('const minOut = (q * 99n) / 100n;') && kp.includes('if (minOut > 0n && minOut >= floor) {'));
 t('the keeper bets only with a price read from the game itself (poolPriceAt ok word), and a stake read failure counts as "already staked"',
   kp.includes('if (w(r, 0) === 1n) prices.set(aId, w(r, 1));') && kp.includes('} catch (_) { staked.add(Number(m.id)); }'));
 t('the server gives the keeper the game\'s BetPlaced list for claims', srv.includes('misesConnues: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.bets) ? s.bets : null; } })'));

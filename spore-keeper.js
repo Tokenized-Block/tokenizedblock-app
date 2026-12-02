@@ -500,7 +500,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (w(await call(b, spRead.betAdmitted())) === 1n) {
         const g = adr(await call(b, spRead.GAME()));
         const ag = await call(g, spRead.agents(b));
-        if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g };
+        /* 2026-12-02: a stopped or upgraded Spore bets no more, but the bets it had open are still claimed for it */
+        if (adr(ag, 0) === low(b)) paris.claimGame = g;
+        if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g, claimGame: g };
       }
     } catch (_) { /* v1.2 / v1.3 body */ }
     let solo = null;
@@ -736,9 +738,10 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       }
       /* 4. (v1.4) claims: a Spore's payout of a settled / refunded market comes back to it (the game's claimFor pays the better) */
       const parieurs = etats.filter((e) => e.betAdmitted && e.betGame && low(e.betGame) === JEU);
-      if (JEU && parieurs.length && typeof misesConnues === 'function') {
+      const reclameurs = etats.filter((e) => e.claimGame && low(e.claimGame) === JEU);
+      if (JEU && reclameurs.length && typeof misesConnues === 'function') {
         let mises = null; try { mises = await misesConnues(); } catch (_) { mises = null; }
-        for (const e of Array.isArray(mises) ? parieurs : []) {
+        for (const e of Array.isArray(mises) ? reclameurs : []) {
           const ids = [...new Set(mises.filter((m) => low(m.agent) === low(e.address)).map((m) => Number(m.id)))].slice(-20);
           const payouts = new Map();
           for (const id of ids) { try { payouts.set(id, w(await call(JEU, spRead.payoutOf(id, e.address))) ?? 0n); } catch (_) { /* read later */ } }
