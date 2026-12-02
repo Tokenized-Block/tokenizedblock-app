@@ -130,9 +130,23 @@ const pubCall = async (to, d) => { if (window.ethereum) return call(to, d);
   if (!r || r.error || typeof r.result !== 'string') throw new Error('not read'); return r.result; };
 /* 2026-12-01 (Upgrade sells its stocks): the quotes need eth_call's stateOverride (the newer Aerodrome factory's quoter, patched), which
  *   wallets do not pass on: every read of readUpgradeSales goes to the public Base node (CORS open, read-only), never through the wallet */
+/* 2026-12-02: a busy node (429, no answer) is asked again on the other one; a real answer of the chain (a revert) is never asked again */
+const NODES = ['https://mainnet.base.org', 'https://base-rpc.publicnode.com'];
 const pubRpc = async (method, params) => {
-  const r = await fetch('https://mainnet.base.org', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).then((x) => x.json());
-  if (!r || r.error) throw new Error((r && r.error && r.error.message) || 'not read'); return r.result; };
+  let last = null;
+  for (let k = 0; k < 6; k++) {
+    if (k) await sleep(400 * k);
+    try {
+      const x = await fetch(NODES[k % 2], { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+      if (x.status === 429) { last = new Error('the node is busy'); continue; }
+      const a = await x.json();
+      if (a && !a.error) return a.result;
+      last = new Error((a && a.error && a.error.message) || 'not read');
+      if (/revert/i.test(last.message)) throw Object.assign(last, { chain: true });
+    } catch (e) { if (e.chain) throw e; last = e; }
+  }
+  throw last;
+};
 let pairsShown = false;
 async function paintPairCount() {
   if (pairsShown || !FACTORY) return;
