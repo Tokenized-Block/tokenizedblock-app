@@ -6707,7 +6707,8 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
       /* 01/12: a vault grown by a v1.6 Spore runs that Spore's rule too */
       || (typeof keeperSpore16 !== 'undefined' && keeperSpore16 && keeperSpore16.regleVault ? keeperSpore16.regleVault(a) : null)
       || (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null)
-      || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
+      || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null)
+      || (typeof keeperSpore19 !== 'undefined' && keeperSpore19 && keeperSpore19.regleVault ? keeperSpore19.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
 /* 2026-12-02: the THIRD AgentVault factory, the one the v1.7 Spores grow their vaults with (SporeFactory v1.7 R7()). Without its own index and
  *   keeper those vaults would never trade. Same pairs as the second factory (read back on chain, in order), same key, same lock. ABSENT env = nothing. */
@@ -6728,17 +6729,21 @@ const keeperAgentVault3 = indexAgentVault3 && CLE_KEEPER_AGENT
   ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: SPORE_VAULT_FACTORY_V17, index: indexAgentVault3, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n },
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-3] ' + t), exclusif: verrouCleKeeper,
     regleObligatoire: true, strategie: (a) => (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null)
-      || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
+      || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null)
+      || (typeof keeperSpore19 !== 'undefined' && keeperSpore19 && keeperSpore19.regleVault ? keeperSpore19.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault3) console.log(keeperAgentVault3.demarrer() ? '[agentvault-keeper-3] started' : '[agentvault-keeper-3] off: ' + keeperAgentVault3.etat().pourquoi);
 
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
  *   each of its R7 vaults, so the stock trades are keeperAgentVault's; this keeper only runs the body brain: reveal, grow, sleep / wake,
  *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
+const sporeDeplace = (a) => [() => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19].some((g) => { let k = null; try { k = g(); } catch (_) { /* not made yet */ } return !!(k && k.deplaces && k.deplaces()[String(a).toLowerCase()]); });
 const optionsKeeperSpore = (factory, factoryBlock) => ({ cle: CLE_KEEPER_AGENT, factory, factoryBlock,
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
     jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },
+    /* 2026-12-02: a body that moved (Migrated of a newer factory) is never revived nor refilled */
+    deplace: (a) => sporeDeplace(a),
     /* v1.4: the Spores bet; their stakes come back through claimFor: the game's own BetPlaced events (agent, market id) say where to look */
     misesConnues: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.bets) ? s.bets : null; } });
 const keeperSpore = SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
@@ -6790,16 +6795,25 @@ if (keeperSpore17) console.log(keeperSpore17.demarrer() ? '[spore-keeper v1.7] o
  *   their vaults from the v1.7 vault factory (keeperAgentVault3 tends them). */
 const SPORE_V18_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V18);
 const keeperSpore18 = SPORE_V18_ADR && SPORE_V17_ADR && SPORE_V18_ADR !== SPORE_V17_ADR && keeperSpore17 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V18_ADR, Number(process.env.SPORE_FACTORY_V18_BLOCK || 0)), minTrade: 500000n,
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V18_ADR, Number(process.env.SPORE_FACTORY_V18_BLOCK || 0)), plusDeParis: () => { try { return !!keeperSpore19; } catch (_) { return false; } }, minTrade: 500000n,
     x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] on' : '[spore-keeper v1.8] off: ' + keeperSpore18.etat().pourquoi);
+/* 2026-12-02: contracts v1.9 (USDC paid late to a Spore that moved goes on to its new body), same rules: ABSENT env = exactly as before. Once set, the
+ *   v1.8 Spores place no new market bet, and move once theirs are settled. Vaults: the same v1.7 vault factory. */
+const SPORE_V19_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V19);
+const keeperSpore19 = SPORE_V19_ADR && SPORE_V18_ADR && SPORE_V19_ADR !== SPORE_V18_ADR && keeperSpore18 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V19_ADR, Number(process.env.SPORE_FACTORY_V19_BLOCK || 0)), minTrade: 500000n,
+    x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    liquidite: tableauLiquiditeSpore }) : null;
+if (keeperSpore19) console.log(keeperSpore19.demarrer() ? '[spore-keeper v1.9] on' : '[spore-keeper v1.9] off: ' + keeperSpore19.etat().pourquoi);
+const corpsVivants = () => [...(keeperSpore18 ? keeperSpore18.corps() : []), ...(keeperSpore19 ? keeperSpore19.corps() : [])];   /* the Spores with an account and a story */
 /* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
 const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
 /* 2026-12-02: the account of each v1.8 Spore (USDC logs since their factory), and the measure of the tools. Timers, never a request. */
 const registreSpores = keeperSpore18 ? creerRegistre({ from: Number(process.env.SPORE_FACTORY_V18_BLOCK), ...surVolume('spore-ledger-18b.json') }) : null;
 let ancreBloc = null;   /* { b, t }: a block and its time, read every minute: the story's times are counted from it (0.2 s a block) */
-if (registreSpores) { const t = setInterval(() => { registreSpores.avancer(rpcServeur, keeperSpore18.corps()).then(async () => { const x = await rpcServeur('eth_getBlockByNumber', ['latest', false]); if (x && x.number) ancreBloc = { b: parseInt(x.number, 16), t: parseInt(x.timestamp, 16) }; }).catch(() => {}); }, 60000); if (t.unref) t.unref(); }
+if (registreSpores) { const t = setInterval(() => { registreSpores.avancer(rpcServeur, corpsVivants()).then(async () => { const x = await rpcServeur('eth_getBlockByNumber', ['latest', false]); if (x && x.number) ancreBloc = { b: parseInt(x.number, 16), t: parseInt(x.timestamp, 16) }; }).catch(() => {}); }, 60000); if (t.unref) t.unref(); }
 if (keeperSpore18 || keeperSpore17) { let en = false; const tour = async () => { if (en) return; en = true; try { const m = await marcheAgentVault(); prixMesure = new Map(m.lignes.map((l) => [l.adr, l.prix])); mesureOutils.suivre((a) => prixMesure.get(a) || null, Math.floor(Date.now() / 1000)); } catch (_) { /* next minute */ } finally { en = false; } };
   const t = setInterval(tour, 120000); if (t.unref) t.unref(); const p = setTimeout(tour, 20000); if (p.unref) p.unref(); }
 /* 2026-12-02: one of the two dev wallets of the holders vaults is lost. An announced dev rescue (7 days before it can be taken) is watched here and
@@ -6818,12 +6832,12 @@ if (!ESSAI_SRV.actif) { const t = setInterval(() => { lireSorties().catch(() => 
 const FICHIER_VENTES_SPORE = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null)) ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'spore-sales.json') : null;
 let corpsSporesPourVente = () => ({ spores: [] });
 const vendeurSpores = process.env.SPORE_SELLER === '1' ? creerVendeur({ fetch: (u, o) => fetch(u, o), rpc: rpcServeur, spores: () => corpsSporesPourVente(),
-  read: (sp) => lectureSpore(sp, { choix: [keeperSpore16, keeperSpore17, keeperSpore18].filter(Boolean).flatMap((k) => { const e = k.etat(); return (e.news && e.news.choix) || []; }), stocks: R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()), name: (a) => TICKERS_ACTIONS.get(String(a || '').toLowerCase()) || null }),
+  read: (sp) => lectureSpore(sp, { choix: [keeperSpore16, keeperSpore17, keeperSpore18, keeperSpore19].filter(Boolean).flatMap((k) => { const e = k.etat(); return (e.news && e.news.choix) || []; }), stocks: R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()), name: (a) => TICKERS_ACTIONS.get(String(a || '').toLowerCase()) || null }),
   journal: creerJournalBorne({ max: 2000, lire: () => (FICHIER_VENTES_SPORE && existsSync(FICHIER_VENTES_SPORE) ? JSON.parse(readFileSync(FICHIER_VENTES_SPORE, 'utf8')) : null),
     ecrire: (rows) => { if (!FICHIER_VENTES_SPORE) return; writeFileSync(FICHIER_VENTES_SPORE + '.tmp', JSON.stringify(rows)); renameSync(FICHIER_VENTES_SPORE + '.tmp', FICHIER_VENTES_SPORE); } }) }) : null;
 /** the newest Spore factory served (new hatches, the Upgrade target) and the one before it (what Upgrade moves from) */
-const sporeNewest = () => (keeperSpore18 ? SPORE_V18_ADR : keeperSpore17 ? SPORE_V17_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR);
-const sporePrevious = () => (keeperSpore18 ? SPORE_V17_ADR : keeperSpore17 ? SPORE_V16_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null);
+const sporeNewest = () => (keeperSpore19 ? SPORE_V19_ADR : keeperSpore18 ? SPORE_V18_ADR : keeperSpore17 ? SPORE_V17_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR);
+const sporePrevious = () => (keeperSpore19 ? SPORE_V18_ADR : keeperSpore18 ? SPORE_V17_ADR : keeperSpore17 ? SPORE_V16_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null);
 
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.
  * ⛔ LU SUR UN MINUTEUR, JAMAIS PAR REQUETE : un tour toutes les JOURNAL_TOUR_MS, au plus JOURNAL_FENETRES_PAR_TOUR fenetres de
@@ -9072,32 +9086,33 @@ function traiterRequete(req, res) {
   /* 2026-12-01: the /api/spores body as a function, read by the route AND the MCP server (tblock_spores): one source */
   function corpsSporesApi() {
       /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
-      const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null, k7 = keeperSpore17 ? keeperSpore17.etat() : null, k8 = keeperSpore18 ? keeperSpore18.etat() : null;
+      const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null, k7 = keeperSpore17 ? keeperSpore17.etat() : null, k8 = keeperSpore18 ? keeperSpore18.etat() : null, k9 = keeperSpore19 ? keeperSpore19.etat() : null;
       const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
       /* 01/12: a v1.5 Spore its owner moved (v1.6 Migrated) says where it went; the page shows it as moved, with no action */
       const moved = keeperSpore16 && keeperSpore16.deplaces ? keeperSpore16.deplaces() : {};
       /* 2026-12-02: a v1.6 Spore moved to v1.7 (v1.7 Migrated) says where it went too */
-      const moved17 = keeperSpore17 && keeperSpore17.deplaces ? keeperSpore17.deplaces() : {}, moved18 = keeperSpore18 && keeperSpore18.deplaces ? keeperSpore18.deplaces() : {};
-      const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR).map((c) => (moved17[String(c.address).toLowerCase()] ? { ...c, movedTo: moved17[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore17, SPORE_V17_ADR).map((c) => (moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore18, SPORE_V18_ADR)]
+      const moved17 = keeperSpore17 && keeperSpore17.deplaces ? keeperSpore17.deplaces() : {}, moved18 = keeperSpore18 && keeperSpore18.deplaces ? keeperSpore18.deplaces() : {}, moved19 = keeperSpore19 && keeperSpore19.deplaces ? keeperSpore19.deplaces() : {};
+      const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR).map((c) => (moved17[String(c.address).toLowerCase()] ? { ...c, movedTo: moved17[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore17, SPORE_V17_ADR).map((c) => (moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore18, SPORE_V18_ADR), ...tag(keeperSpore19, SPORE_V19_ADR)]
         /* v1.8: a child of any earlier factory that joined its parents there (migrateChild) */
-        .map((c) => (!c.movedTo && moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c));
-      const k = k8 || k7 || k6 || k5;
-      const dd = [k5 && k5.dernier, k6 && k6.dernier, k7 && k7.dernier, k8 && k8.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
+        .map((c) => (!c.movedTo && moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c))
+        .map((c) => (!c.movedTo && moved19[String(c.address).toLowerCase()] ? { ...c, movedTo: moved19[String(c.address).toLowerCase()] } : c));
+      const k = k9 || k8 || k7 || k6 || k5;
+      const dd = [k5 && k5.dernier, k6 && k6.dernier, k7 && k7.dernier, k8 && k8.dernier, k9 && k9.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
       const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
       /* 2026-12-01 (Phil: "follow the family live"): what both keepers got included since this server started, newest first, 100 at most
        *   (memory only: a restart empties it); now = this server's clock, so the page ages each line without trusting the visitor's */
-      const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []), ...(keeperSpore17 && keeperSpore17.historique ? keeperSpore17.historique() : []), ...(keeperSpore18 && keeperSpore18.historique ? keeperSpore18.historique() : []),
+      const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []), ...(keeperSpore17 && keeperSpore17.historique ? keeperSpore17.historique() : []), ...(keeperSpore18 && keeperSpore18.historique ? keeperSpore18.historique() : []), ...(keeperSpore19 && keeperSpore19.historique ? keeperSpore19.historique() : []),
         /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
         ...tableauLiquiditeSpore.historique()]
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
       /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
       if (registreSpores && registreSpores.etat().complete) {
         const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []) };
-        for (const c of corps) if (c.factory === SPORE_V18_ADR) c.ledger = ledgerOf(c, registreSpores.rows(), cx);
+        for (const c of corps) if (c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR)) c.ledger = ledgerOf(c, registreSpores.rows(), cx);
       }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
         /* the page's Upgrade reads v16Factory as "the newest" and v15Factory as "the one it moves from" (with v1.7 served: v1.7 and v1.6) */
-        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, v19Factory: keeperSpore19 ? SPORE_V19_ADR : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
         features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
         spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
         /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
@@ -9121,7 +9136,7 @@ function traiterRequete(req, res) {
   if (chemin === '/api/spores/story') {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
-    const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = keeperSpore18 ? keeperSpore18.corps() : [], payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
+    const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = corpsVivants(), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
     const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []) }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
@@ -10939,6 +10954,7 @@ function traiterRequete(req, res) {
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperSpore18 ? { sporeKeeper18: keeperSpore18.etat() } : {}),
+      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}),
       ...(registreSpores ? { sporeLedger: registreSpores.etat() } : {}), rescueWatch: veilleSorties,
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       ...(keeperAgentVault3 ? { agentVaultKeeper3: keeperAgentVault3.etat() } : {}),

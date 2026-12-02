@@ -399,6 +399,7 @@ export function decideReviveSelf(body) {
   /* forge-spore 0f3be75 (review R4): only a Spore its owners BRAKED (braked(), set by withdrawAll, cleared by revive) is revived; principal
    *   is no longer the test (a 1-unit topUp, or a Spore its child emptied, must not decide it) */
   if (body.braked !== true) return { kind: 'none', why: 'not braked' };
+  if (body.moved) return { kind: 'none', why: 'it lives in its new body' };   /* 2026-12-02: late bets over 1 USDC never wake an earlier body */
   if (isZeroAdr(body.keeper)) return { kind: 'none', why: 'its keeper was revoked: never revived' };
   if (BigInt(body.dna || 0n) === 0n || Number(body.pickCount || (body.picks || []).length || 0) === 0) return { kind: 'none', why: 'no DNA' };
   if (BigInt(body.cash || 0n) < REVIVE_MIN) return { kind: 'none', why: 'holds under 1 USDC' };
@@ -423,7 +424,7 @@ export function decideRevive(me, family, { budgetLeft = 0n, purse = null, nowS =
   let best = null;
   for (const o of family || []) {
     if (!o || !ADR.test(low(o.address)) || low(o.address) === low(me.address) || solePersonOf(o, spores) !== mine) continue;
-    if (o.braked !== true || isZeroAdr(o.keeper) || BigInt(o.dna || 0n) === 0n) continue;
+    if (o.braked !== true || o.moved || isZeroAdr(o.keeper) || BigInt(o.dna || 0n) === 0n) continue;
     const cash = BigInt(o.cash || 0n);
     if (cash >= REVIVE_MIN) continue;   /* already enough: decideReviveSelf brings it back */
     if (!best || cash > best.cash || (cash === best.cash && low(o.address) < low(best.o.address))) best = { o, cash };

@@ -12,7 +12,7 @@ import { displayShort } from './frais-creation.js'; /* a wallet is shortened thr
 import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hatchSteps, familyTree, reviveOffer, reviveFlow, REVIVE_LINE, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
 /* 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"): Upgrade, a v1.5 Spore of this wallet moves to the v1.6 factory with its DNA; only
  *   when the page knows a v1.6 factory (window.SPORE_V16, or v16Factory in /api/spores): otherwise it is never shown */
-import { v16FactoryOf, upgradeOffer, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
+import { v16FactoryOf, upgradeOffer, upgradeWait, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
 /* 2026-12-01 (Phil: "see the family tree, whether they interact, and the transactions between them live"): the "Your family" panel */
 import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './spore-family.js';
 /* v1.8 (Phil: "a child grows up"): its stage and its bar toward adult; the cards of a wallet include its Spores' children */
@@ -247,7 +247,9 @@ async function card(sp, kids, by) {
     const oldMine = (sp.owners || []).map((a) => by.get(low(a))).filter((q) => q && q.movedTo && (q.owners || []).map(low).includes(owner));
     /* v1.8: both parents are on the newest factory: the child can join them there, same DNA, same parents, same shares */
     const follow = data && data.childUpgrade && data.v16Factory ? childMoveOf(sp, [...by.values()], owner, data.v16Factory) : null;
-    if (follow && window.ethereum) {
+    const kidWait = follow && window.ethereum ? upgradeWait(sp) : null;
+    if (kidWait) c.append(el('p', kidWait, 'note'));
+    if (follow && window.ethereum && !kidWait) {
       const pend = pendingUpgrade(UPGRADE_STORE, sp, owner), b = el('button', 'Upgrade', 'prim'); b.type = 'button'; b.dataset.act = 'childup';
       c.append(el('p', off && !pend ? 'It was emptied: it can no longer be upgraded with what it held.' : pend ? 'Its upgrade stopped halfway: press Upgrade to go on, with only what it returned.'
         : 'Same DNA, same parents. It stops, sells its stocks for USDC (2 % slippage at most) and joins them on the new factory. You pay only gas, one signature per step.', 'note'));
@@ -354,7 +356,9 @@ async function card(sp, kids, by) {
   /* 01/12: the server now serves v1.6 as `factory` and the old one as v15Factory; only a Spore OF the v1.5 factory can move */
   const OLD = low((data && data.v15Factory) || FACTORY);
   const canUpgrade = !!window.ethereum && (!sp.factory || low(sp.factory) === OLD) && upgradeOffer(sp, { owner, v16Factory: V16, factory: OLD }).show;
-  if (canUpgrade) {
+  const waitBets = canUpgrade ? upgradeWait(sp) : null;
+  if (waitBets) slot.append(el('p', waitBets, 'note'));
+  if (canUpgrade && !waitBets) {
     const least = Number(UPGRADE_MIN) / 1e6, braked = BigInt(sp.principal || 0) === 0n;
     const pending = braked ? pendingUpgrade(UPGRADE_STORE, sp, owner) : null;   /* an Upgrade stopped halfway: goes on, no amount typed */
     const amt = el('input'); amt.type = 'number'; amt.min = String(least); amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to start the new Spore with, at least ' + least);
