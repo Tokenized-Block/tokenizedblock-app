@@ -364,7 +364,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     for (const t of SPORE_TOOLS) { if (utilisable(t, s)) usable.add(t.id); if (purse && usable.has(t.id) && await liste(purse, t, ts)) listed.add(t.id); }
     const reads = new Map(SPORE_TOOLS.map((t) => [t.id, newsLu.get(cleDe(t, s))]).filter(([, v]) => v));
     const canPay = !!(purse && !e.braked && BigInt(e.purse.balance || 0n) >= 3000n);
-    const g = toolsGate(reads, ts, { bullish, canPay, listed, usable });
+    const g = toolsGate(reads, ts, { bullish, canPay, listed, usable, amount: acte ? acte.amount : null });
     if (g.kind === 'fetch') {
       const k = cleDe(outil(g.tool), s), q = quoiDe(s);
       if (!newsBesoin.has(k)) newsBesoin.set(k, { key: k, spore: low(e.address), at: ts, tool: g.tool, stock: s, use: (q.ticker || q.name) + ', before ' + use });
@@ -611,7 +611,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
         /* v1.9: cash put into a stock vault buys that stock: the Spore reads the news on it first (porteNews) */
-        if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && (await porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts, { to: e.address, data: spData.feed(d.i, d.amount), quoi: 'feed ' + e.address, prevu: { kind: 'feed', body: e.address, i: d.i } })).kind !== 'go') continue; }
+        if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && (await porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts, { to: e.address, data: spData.feed(d.i, d.amount), amount: d.amount, quoi: 'feed ' + e.address, prevu: { kind: 'feed', body: e.address, i: d.i } })).kind !== 'go') continue; }
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
         /* v1.7 (fork rehearsal 01/12: its pot refill pulled the proceeds of a sale for cash first): a pull from the vault whose sale for
          *   its Spore is done says so in the feed (cashPull) and clears the board */
@@ -770,7 +770,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked });
             if (d.kind !== 'bet') continue;
             { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;
-              if (st0 && (await porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts, { to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address, prevu: { kind: 'bet', body: e.address } })).kind !== 'go') continue; }
+              if (st0 && (await porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts, { to: e.address, data: spData.bet(d.id, d.side, d.amount), amount: d.amount, quoi: 'bet ' + e.address, prevu: { kind: 'bet', body: e.address } })).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'bet', body: e.address, id: d.id, side: d.side, amount: d.amount } });
             if (r) return r;
           }
@@ -821,7 +821,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const d = decideSoloOpen(e, { nowS: ts, trends: tend, skip });
             if (d.kind !== 'soloFund') continue;
             { const t = (tend || []).find((x) => x && Number(x.pair) === Number(d.pair));
-              if (t && (await porteNews(e, t.stock, true, 'a solo bet', ts, { to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair } })).kind !== 'go') continue; }
+              if (t && (await porteNews(e, t.stock, true, 'a solo bet', ts, { to: e.address, data: spData.soloFund(d.pair, d.amount), amount: d.amount, quoi: 'solo bet ' + e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair } })).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair, amount: d.amount } });
             if (r) return r;
           }

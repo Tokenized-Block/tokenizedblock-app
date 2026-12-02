@@ -348,6 +348,11 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
   t('a body action the chain refused is NOT simulated again in the next rounds (nothing sent)', n1 >= 1 && c.sims === n1 && sent.length === 0, n1 + ' ' + c.sims);
 }
 
+{
+  const all4 = new Set(['news', 'analyst', 'earnings', 'macro']), asked = (amount) => { const reads = new Map(), out = []; for (let i = 0; i < 6; i++) { const g = toolsGate(reads, TS, { canPay: true, listed: all4, usable: all4, amount }); if (g.kind !== 'fetch') break; out.push(g.tool); reads.set(g.tool, { at: TS, signal: { verdict: 'quiet' } }); } return out.join(); };
+  t('what it pays for an action: 0.10 -> news and macro only; 0.20 -> analysts too; 1.30 -> all four', asked(100_000n) === 'news,macro' && asked(200_000n) === 'news,analyst,macro' && asked(1_300_000n) === 'news,analyst,earnings,macro', asked(100_000n) + ' | ' + asked(200_000n));
+  t('an answer already read counts even on a small bet (a fresh miss makes a 0.10 bet up wait)', toolsGate(new Map([['news', { at: TS, signal: null }], ['macro', { at: TS, signal: null }], ['earnings', { at: TS, signal: { verdict: 'bad', why: 'miss' } }]]), TS, { canPay: true, listed: all4, usable: all4, amount: 100_000n }).kind === 'wait');
+}
 /* 2026-12-02, seen live: news paid before a bet the game refuses (daily cap reached), and paid again after each server restart */
 {
   const { k, sent, reqs, c } = keeperChaine({ bodyCash: 5_000_000n, refuseBody: true });

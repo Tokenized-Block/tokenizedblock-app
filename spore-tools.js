@@ -117,19 +117,23 @@ export const SPORE_TOOLS = Object.freeze([
 ]);
 export const toolById = (id) => SPORE_TOOLS.find((t) => t.id === id) || null;
 
+/** 2026-12-02 (live: four tools, 0.031 USDC, read before a 0.10 bet): a tool is worth paying only when it costs at most this share of the
+ *  action. 0.10: news and macro (0.003 each); 0.17 and more: analysts; 0.67 and more: earnings. An answer already read is used for free. */
+export const TOOL_MAX_BPS = 300n;
+export const worthPaying = (t, amount) => amount === null || amount === undefined || t.price * 10000n <= BigInt(amount) * TOOL_MAX_BPS;
 /** pure: what the Spore does about an action on a stock, given what each of its tools said.
  *  reads = Map(toolId -> { at, signal | null }) for THIS stock; listed = Set(toolId) its purse may pay; canPay = a purse with money;
  *  usable = Set(toolId) the tool has what it needs for this stock (a name, a ticker). bullish = the action wins if the stock goes up.
  *  -> { kind: 'go' | 'wait' | 'fetch', tool?, why }. A tool is fetched only if listed, usable and stale; the first stale one is asked
  *  first (cheapest first); once every tool is fresh (or failed), one clear verdict against the action makes it wait. */
-export function toolsGate(reads, nowS, { bullish = true, canPay = false, listed = new Set(), usable = new Set() } = {}) {
+export function toolsGate(reads, nowS, { bullish = true, canPay = false, listed = new Set(), usable = new Set(), amount = null } = {}) {
   const against = bullish ? 'bad' : 'good';
   const waits = [];
   for (const t of SPORE_TOOLS) {
     if (!listed.has(t.id) || !usable.has(t.id)) continue;
     const r = reads && reads.get(t.id);
     const fresh = r && Number.isFinite(Number(r.at)) && Number(nowS) - Number(r.at) < t.freshS;
-    if (!fresh) { if (canPay) return { kind: 'fetch', tool: t.id, why: 'it reads ' + t.name.toLowerCase() + ' on this stock first' }; continue; }
+    if (!fresh) { if (canPay && worthPaying(t, amount)) return { kind: 'fetch', tool: t.id, why: 'it reads ' + t.name.toLowerCase() + ' on this stock first' }; continue; }
     const s = t.id === 'macro' ? macroRisk(r.signal, nowS) : r.signal;
     /* event risk cuts both ways: it waits whatever the direction */
     if (s && (s.verdict === against || s.verdict === 'risk')) waits.push(t.name + ': ' + (s.why || s.verdict));
