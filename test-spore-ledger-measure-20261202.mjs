@@ -1,6 +1,6 @@
 /* test-spore-ledger-measure-20261202.mjs -- the account of a Spore (spore-ledger.js), the measure of its tools (spore-measure.js), the OBSERVED
  *   tool (spore-tools.js). Pure, fake logs. NE PROUVE PAS: the live node's logs (read after the deploy). */
-import { ledgerOf, creerRegistre, doorsOf } from './spore-ledger.js';
+import { ledgerOf, creerRegistre, doorsOf, storyOf } from './spore-ledger.js';
 import { creerMesure, ENOUGH } from './spore-measure.js';
 import { technicalSignal, toolsGate, SPORE_TOOLS, SHADOW_TOOLS, KEEPER_TOOLS, toolById } from './spore-tools.js';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + JSON.stringify(d ?? null)); } };
@@ -14,12 +14,16 @@ const L = (rows, o = {}) => ledgerOf(sp, rows, { spores: [sp, { address: KID, ow
 { const l = L([r(OW, B, 2000000), r(B, OW, 500000), r(KID, B, 40000), r(X, B, 3000, '0xsale'), r(B, X, 10000)], { sales: new Set(['0xsale']) });
   t('taken out, a gift received, a read sold, an unknown payment out', l.takenOut === '500000' && l.giftsIn === '40000' && l.sold === '3000' && l.otherOut === '10000' && l.putIn === '2000000', l); }
 t('the same payment without a verified sale counts as money put in (never as income)', L([r(X, B, 3000, '0xsale')]).putIn === '3000');
-t('doors: body, purse, desk only', doorsOf(sp).join() === [B, PU, DE].join());
+t('doors: body, purse, desk, its vaults', doorsOf(sp).join() === [B, PU, DE, VA, A('e')].join());
+{ const POOL = A('6'), l = L([r(OW, B, 2000000), r(B, VA, 500000), r(VA, POOL, 500000), r(POOL, VA, 520000), r(A('e'), POOL, 1300000)]); t('its trades with a pool are neither money put in nor taken out', l.putIn === '2000000' && l.otherOut === '0', l);
+  const R = (b, from, to, v, tx = '0x' + b) => ({ b, li: '0x0', from, to, v: String(v), tx }), all = [sp, { address: KID, owners: [B], vaults: [] }];
+  const s = storyOf(all, [R(1, OW, B, 2000000), R(2, B, VA, 500000), R(3, VA, POOL, 500000), R(4, OW, B, 1000000), R(5, PU, TOOL, 3000), R(6, B, GAME, 100000), R(7, GAME, B, 190000), R(8, B, KID, 60000), R(9, A('e'), POOL, 1300000), R(10, POOL, VA, 520000), R(11, B, OW, 10000), R(12, X, B, 3000, '0xsale')], { games: new Set([GAME]), payees: new Map([[TOOL, 'News search']]), sales: new Set(['0xsale']) });
+  t('the story, newest first, each with its transaction', s.map((e) => e.kind).join() === 'sold,takenOut,sell,soloBuy,gift,betBack,bet,tool,putIn,buy,born' && s.find((e) => e.kind === 'buy').i === 0 && s.find((e) => e.kind === 'gift').with === KID && s.find((e) => e.kind === 'tool').tool === 'News search' && s.every((e) => e.tx), s); }
 /* the index */
 { const pad = (a) => '0x' + a.slice(2).padStart(64, '0'), chain = [[1010, B, OW, true], [1500, B, OW, true], [4000, PU, B, true]], calls = []; let head = 9000, fail = 0, disk = null;
   const rpc = async (m, p) => { if (m === 'eth_blockNumber') return '0x' + head.toString(16); calls.push(p[0]); if (fail && fail-- > 0) throw new Error('node down');
     const f = parseInt(p[0].fromBlock, 16), to = parseInt(p[0].toBlock, 16), set = p[0].topics[2] || p[0].topics[1], inb = !!p[0].topics[2];
-    return chain.filter(([b, dst, src]) => b >= f && b <= to && set.includes(pad(inb ? dst : src))).map(([b, dst, src], i) => ({ transactionHash: '0xt' + b, logIndex: '0x' + i, topics: ['0x', pad(src), pad(dst)], data: '0x64' })); };
+    return chain.filter(([b, dst, src]) => b >= f && b <= to && set.includes(pad(inb ? dst : src))).map(([b, dst, src], i) => ({ transactionHash: '0xt' + b, logIndex: '0x' + i, topics: ['0x', pad(src), pad(dst)], data: '0x64', blockNumber: '0x' + b.toString(16) })); };
   const mk = () => creerRegistre({ from: 1000, lag: 0, windows: 2, lire: () => disk, ecrire: (o) => { disk = JSON.parse(JSON.stringify(o)); } }), g = mk(), one = { address: B };
   await g.avancer(rpc, [one]); t('two windows read, not complete yet, no figure shown before the end', !g.etat().complete && g.rows().length === 3, g.etat());
   fail = 1; const c0 = g.etat().cursor; await g.avancer(rpc, [one]); t('a window that cannot be read is not skipped', g.etat().cursor === c0 && /node down/.test(g.etat().error) && !g.etat().complete);

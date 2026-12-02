@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Spore family</title>
+<meta name="description" content="Living blocks on Base that pick their own tokenized stocks, read before they act, and raise a child. Watch them live.">
+<meta property="og:title" content="The Spore family, live on Base">
+<meta property="og:description" content="Living blocks that pick their own tokenized stocks, pay for what they read, help each other and raise a child. Every move is on Base.">
+<meta property="og:image" content="https://tokenizedblock.space/embed.png">
+<meta property="og:url" content="https://tokenizedblock.space/family.html">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{color-scheme:dark;--bg:#04090c;--card:#0a1b22;--card2:#0f2632;--line:#16323c;--fg:#f2fbff;--dim:#9cc3cf;--acc:#35d3f0;--ok:#5eead4;--ko:#fca5a5;--calm:#60a5fa;--balanced:#5eead4;--nervous:#f472b6;--r:16px;--tap:44px}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(900px 460px at 78% -8%,rgb(53 211 240 / .13),transparent 60%),var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden}
+main{max-width:1040px;margin:0 auto;padding:16px 16px 96px}
+a{color:var(--acc);text-decoration:none}a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+h1{font-size:clamp(1.9rem,5.4vw,3.2rem);line-height:1.08;letter-spacing:-.02em;margin:20px 0 10px;max-width:17ch;text-wrap:balance}
+h2{font-size:1.25rem;margin:0 0 12px}.lead{color:var(--dim);font-size:1.06rem;max-width:56ch;margin:0 0 20px}.note{color:var(--dim);font-size:14px;margin:4px 0 0}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:var(--tap)}.top span{color:var(--dim);font-size:13px}
+.acts{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 28px}
+.btn{font:inherit;font-weight:650;min-height:var(--tap);padding:11px 20px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center}
+.btn.prim{background:linear-gradient(100deg,#35d3f0,#2fe0c8);color:#04161b;border-color:transparent}.btn:disabled{opacity:.45;cursor:default}
+#sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:0 0 20px}
+#sum div{background:var(--card);padding:14px 16px}#sum b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums}#sum span{color:var(--dim);font-size:13px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:0 0 36px;scroll-margin-top:12px}
+.one{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;transition:border-color .25s,box-shadow .25s,opacity .25s}
+.one.lit{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 12px 44px rgb(53 211 240 / .22)}
+.who{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.mono{font:13px ui-monospace,Consolas,monospace;color:var(--dim)}
+.big{font-size:1.9rem;font-weight:700;margin:2px 0 0;font-variant-numeric:tabular-nums}.up{color:var(--ok)}.down{color:var(--ko)}
+.stocks{list-style:none;margin:12px 0;padding:0;font-size:14px}.stocks li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.stocks .idle{color:var(--dim)}
+.cols{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}@media(min-width:820px){.cols{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+#log{list-style:none;margin:0;padding:0}#log li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}#log time{color:var(--dim);font-size:13px;padding-top:2px}#log a{font-size:13px;display:inline-flex;min-height:32px;align-items:center}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin:0 0 14px}.box ol{margin:0;padding-left:20px}.box ol li{margin:8px 0}
+#stage{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;max-width:720px;margin:0 auto;background:#071318;border:1px solid var(--acc);border-radius:20px;padding:18px 20px;box-shadow:0 18px 60px rgb(0 0 0 / .6)}
+#sWho{color:var(--dim);font-size:13px;margin:0}#sTitle{font-size:clamp(1.35rem,4.4vw,1.9rem);font-weight:700;margin:2px 0}#sText{margin:0;min-height:3em}
+#stage .row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:var(--tap)}.bar{height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}#sBar{height:100%;width:0;background:var(--acc);transition:width .3s}
+footer{border-top:1px solid var(--line);margin-top:36px;padding-top:18px}
+.spore{--s:162px;--t:4.2s;--top:#5aa9ff;--front:#1f6fe0;--side:#0b4bb3;--eye:#04122b;--tint:#8ec5ff;--acc2:#ffd27a;
+  position:relative;width:var(--s);height:var(--s);margin:8px auto 26px;pointer-events:none;flex:0 0 auto}
+.spore.calm{--tint:var(--calm);--t:5.4s}.spore.balanced{--tint:var(--balanced)}.spore.nervous{--tint:var(--nervous);--t:1.7s}
+.spore.egg{--top:#a9bcd8;--front:#5b7aa6;--side:#35507c;--eye:#0b1a33;--tint:#cbd9ee}
+.spore span{position:absolute;display:block}
+.spore .g{inset:-16%;border-radius:50%;background:radial-gradient(closest-side,rgb(90 169 255 / .65),rgb(90 169 255 / .2) 55%,transparent);opacity:0}
+.spore .sh{left:4%;right:4%;top:100%;height:calc(var(--s) * .12);border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--tint) 42%,transparent),transparent);animation:sp-shadow var(--t) ease-in-out infinite}
+.spore .cube{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;transform-origin:50% 100%;animation:sp-float var(--t) ease-in-out infinite}
+.spore .t{fill:var(--top)}.spore .r{fill:var(--side)}.spore .f{fill:var(--front)}
+.spore .t,.spore .r,.spore .f{stroke:var(--tint);stroke-opacity:.55;stroke-width:1.2;stroke-linejoin:round}
+.spore .eye,.spore .q,.spore .crack{transform-box:fill-box;transform-origin:50% 50%}
+/* the eyes: they glance aside, then blink */
+.spore .eye{animation:sp-eyes 5.2s ease-in-out infinite}
+.spore .eye .p{fill:var(--eye)}.spore .eye .h{fill:#fff}
+.spore .m{fill:none;stroke:var(--eye);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.spore .m.o{fill:var(--eye);stroke:none}
+.spore .k polygon{fill:var(--top);opacity:.5}.spore .k .ring{fill:none;stroke:var(--top);stroke-width:2.2;opacity:.7}
+.spore .kt polygon{fill:var(--side);opacity:.55}.spore .kt .ring{fill:none;stroke:var(--side)}
+.spore.egg .m,.spore.egg .k{display:none}
+/* 2026-12-01 (Phil: the faces looked the same): the traits its DNA adds (spore-look.js lookOf()): brows (.bw), a tooth, cheeks (.ck),
+ *   a mark in its accent colour (.ka), what it wears on its head (.cr), spots on its front (.sp). --acc2 = its accent colour. */
+.spore .bw .b{fill:none;stroke:var(--eye);stroke-width:2.3;stroke-linecap:round}
+.spore .tooth{fill:#fff}
+.spore .ck ellipse,.spore .ck circle{fill:var(--acc2);opacity:.8}
+.spore .ck .ln{fill:none;stroke:var(--acc2);stroke-width:1.6;stroke-linecap:round;opacity:.9}
+.spore .ka polygon{fill:var(--acc2);opacity:.75}.spore .ka .ring{fill:none;stroke:var(--acc2)}
+.spore .cr polygon,.spore .cr .ear{fill:var(--side);stroke:var(--tint);stroke-opacity:.55;stroke-width:1;stroke-linejoin:round}
+.spore .cr .ear{fill:var(--front)}
+.spore .cr .fin{fill:var(--acc2);opacity:.92}
+.spore .cr .stem{fill:none;stroke:var(--side);stroke-width:2.2;stroke-linecap:round}
+.spore .cr .leaf{fill:var(--acc2);stroke:var(--side);stroke-width:.8;stroke-linejoin:round}
+.spore .sp circle,.spore .sp rect{fill:var(--top);opacity:.45}
+.spore .sp .ln{fill:none;stroke:var(--top);stroke-width:2.2;stroke-linecap:round;opacity:.55}
+.spore.nervous .eye{animation-duration:2.6s}
+.spore .q,.spore .crack{display:none}
+.spore.egg .q{display:block;fill:#f1f5f9;font:900 30px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;animation:sp-q 2.6s ease-in-out infinite}
+.spore .fl{fill:#fff;opacity:0}
+/* asleep: dimmed (it keeps a little of its colour), eyes closed as two thin lines, nothing moves */
+.spore.asleep{filter:grayscale(.5) brightness(.62)}
+.spore.asleep *{animation:none}
+.spore.asleep .eye{transform:scaleY(.16)}
+/* stopped (emptied by the brake): grey all over, eyes open, nothing moves */
+.spore.stopped{filter:grayscale(1) brightness(.8);opacity:.8}
+.spore.stopped *{animation:none}
+/* incubating (the live status of a hatch, while its DNA is not read): the egg rattles, a crack of light comes and goes, again and again */
+.spore.incubating .cube{animation:sp-rattle 1.7s ease-in-out infinite}
+.spore.incubating .g{animation:sp-glow 1.7s ease-in-out infinite}
+.spore.incubating .q{animation-duration:.9s}
+.spore.incubating .crack{display:block;fill:#fff;transform-origin:50% 0;animation:sp-peek 3.4s ease-in-out infinite}
+/* born (the live status, once its DNA is read): it pops out of a flash, then breathes like any Spore */
+.spore.born .cube{animation:sp-born .9s cubic-bezier(.2,1.5,.4,1) 1,sp-float var(--t) ease-in-out .9s infinite}
+.spore.born .fl{animation:sp-unflash 1s ease-out 1}
+@keyframes sp-rattle{0%,50%,100%{transform:none}58%{transform:rotate(-5deg)}66%{transform:rotate(5deg)}74%{transform:rotate(-4deg)}82%{transform:rotate(3deg)}90%{transform:rotate(-1deg)}}
+@keyframes sp-glow{0%,100%{opacity:.12;transform:scale(.8)}70%{opacity:.6;transform:scale(1.05)}}
+@keyframes sp-peek{0%,35%{opacity:0;transform:scaleY(.1)}55%,80%{opacity:.9;transform:scaleY(.55)}100%{opacity:0;transform:scaleY(.55)}}
+@keyframes sp-born{0%{transform:scale(.55)}100%{transform:none}}
+@keyframes sp-unflash{0%{opacity:.95}100%{opacity:0}}
+/* hatching (3 s, then the page removes .hatching and .egg): it rattles harder and harder, a crack of light runs down its front,
+ *   the halo swells, and it whites out as it is about to burst */
+.spore.hatching .cube{animation:sp-hatch 3s linear forwards}
+.spore.hatching .sh{animation:none}
+.spore.hatching .g{animation:sp-halo 3s ease-in forwards}
+.spore.hatching .q{animation-duration:.45s}
+.spore.hatching .crack{display:block;fill:#fff;transform-origin:50% 0;animation:sp-crack 3s ease-out forwards}
+.spore.hatching .fl{animation:sp-flash 3s ease-in forwards}
+@keyframes sp-float{0%,100%{transform:translateY(0) scale(1.015,.985)}50%{transform:translateY(-4%) scale(.99,1.01)}}
+@keyframes sp-shadow{0%,100%{transform:scale(1);opacity:.95}50%{transform:scale(.84);opacity:.55}}
+@keyframes sp-eyes{0%,36%,62%,90%,100%{transform:none}42%,56%{transform:translateX(18%)}94%{transform:scaleY(.08)}}
+@keyframes sp-q{0%,100%{opacity:.78;transform:scale(.96)}50%{opacity:1;transform:scale(1.05)}}
+@keyframes sp-hatch{0%,22%,30%,58%,64%{transform:none}5%{transform:rotate(-3deg)}10%{transform:rotate(3deg)}15%{transform:rotate(-2deg)}19%{transform:rotate(1deg)}
+  34%{transform:rotate(-5deg)}38%{transform:rotate(5deg)}42%{transform:rotate(-5deg)}46%{transform:rotate(5deg)}50%{transform:rotate(-4deg)}54%{transform:rotate(3deg)}
+  67%{transform:rotate(-6deg) scale(1.02)}70%{transform:rotate(6deg) scale(1.03)}73%{transform:rotate(-7deg) scale(1.05)}76%{transform:rotate(7deg) scale(1.06)}
+  79%{transform:rotate(-8deg) scale(1.08)}82%{transform:rotate(8deg) scale(1.09)}85%{transform:rotate(-8deg) scale(1.1)}88%{transform:rotate(7deg) scale(1.11)}
+  93%{transform:scale(1.12,.88)}100%{transform:translateY(-5%) scale(1.14,1.2)}}
+@keyframes sp-crack{0%,20%{opacity:0;transform:scaleY(0)}24%{opacity:1;transform:scaleY(.3)}56%{opacity:1;transform:scaleY(.42)}62%{opacity:1;transform:scaleY(.72)}86%,100%{opacity:1;transform:scaleY(1)}}
+@keyframes sp-halo{0%{opacity:0;transform:scale(.6)}20%{opacity:.3;transform:scale(.8)}30%{opacity:.12;transform:scale(.8)}50%{opacity:.5;transform:scale(.95)}
+  62%{opacity:.25;transform:scale(.95)}90%{opacity:.9;transform:scale(1.15)}100%{opacity:1;transform:scale(1.3)}}
+@keyframes sp-flash{0%,84%{opacity:0}100%{opacity:.92}}
+.one .spore{--s:104px;margin:6px auto 26px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><a href="/">TokenizedBlock</a><span id="state" role="status">Reading Base…</span></div>
+<h1>A family of blocks that invests on its own</h1>
+<p class="lead">Each Spore is born from the hash of a Base block. Its DNA draws its face and picks its tokenized stocks. Then it buys, reads, bets and looks after its family by itself.</p>
+<div class="acts"><button class="btn prim" id="play" type="button" disabled>Replay their life</button><a class="btn" href="/spore.html">Hatch a Spore</a></div>
+<section id="sum" aria-label="The family in numbers"></section>
+<section id="cards" aria-label="The Spores"></section>
+<div class="cols">
+<section><h2>What they did</h2><ul id="log"></ul><p class="note" id="empty">Their moves show here as soon as they are read on Base.</p></section>
+<section>
+<div class="box"><h2>How one decides</h2><ol><li><b>It reads first.</b> News, analyst ratings, results, the economic calendar. It pays each one from its own purse.</li><li><b>It waits when the signs are against it.</b> A read can hold it back, never push it.</li><li><b>It acts within limits</b> written in its contracts.</li></ol></div>
+<div class="box"><h2>Its latest decision</h2><div id="lastThought"></div></div>
+<div class="box"><h2>Do the reads help?</h2><p class="note" id="measure"></p></div>
+<div class="box" id="reads" hidden><h2>Buy a Spore’s read</h2><p class="note">What it holds and why it decided. <span id="readsN"></span></p><p class="note"><a href="/x402/spores">For agents: the x402 list</a></p></div>
+</section>
+</div>
+<footer><p class="note">Amounts come from the USDC transfers on Base; money given to a Spore is never counted as a gain. Stocks are valued by their pools. An experiment: you can lose what you put in. One tap brings everything back to its owner.</p></footer>
+</main>
+<div id="stage" hidden role="region" aria-label="Replay"><p id="sWho"></p><p id="sTitle"></p><p id="sText"></p><div class="row"><a id="sTx" target="_blank" rel="noopener" hidden>See it on Base ↗</a><button class="btn" id="stop" type="button">Stop</button></div><div class="bar"><div id="sBar"></div></div></div>
+<script type="module" src="family.js"></script>
+</body>
+</html>

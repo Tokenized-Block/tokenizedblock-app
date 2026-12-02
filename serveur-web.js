@@ -233,7 +233,7 @@ import { tickerOf, KEEPER_TOOLS } from './spore-tools.js';
 import { etatSpores, planHatch } from './mcp-spores.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
 import { creerJournalBorne } from './x402-purse-client.js';
-import { creerRegistre, ledgerOf } from './spore-ledger.js'; /* 2026-12-02: one honest account per Spore */
+import { creerRegistre, ledgerOf, storyOf } from './spore-ledger.js'; /* 2026-12-02: one honest account per Spore */
 import { creerMesure } from './spore-measure.js'; /* 2026-12-02: do the paid tools help? */
 import { creerVendeur, readOf as lectureSpore } from './spore-seller.js'; /* 2026-12-02: Spores as sellers (SPORE_SELLER=1) */
 /* 2026-11-29: the SAME reviewed AgentVault R7 code on the NEWER Aerodrome factory (r7-cl2-kit.js, 11 stocks proven by a real buy + sell on a fork) */
@@ -6797,8 +6797,9 @@ if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] o
 /* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
 const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
 /* 2026-12-02: the account of each v1.8 Spore (USDC logs since their factory), and the measure of the tools. Timers, never a request. */
-const registreSpores = keeperSpore18 ? creerRegistre({ from: Number(process.env.SPORE_FACTORY_V18_BLOCK), ...surVolume('spore-ledger-18.json') }) : null;
-if (registreSpores) { const t = setInterval(() => { registreSpores.avancer(rpcServeur, keeperSpore18.corps()).catch(() => {}); }, 60000); if (t.unref) t.unref(); }
+const registreSpores = keeperSpore18 ? creerRegistre({ from: Number(process.env.SPORE_FACTORY_V18_BLOCK), ...surVolume('spore-ledger-18b.json') }) : null;
+let ancreBloc = null;   /* { b, t }: a block and its time, read every minute: the story's times are counted from it (0.2 s a block) */
+if (registreSpores) { const t = setInterval(() => { registreSpores.avancer(rpcServeur, keeperSpore18.corps()).then(async () => { const x = await rpcServeur('eth_getBlockByNumber', ['latest', false]); if (x && x.number) ancreBloc = { b: parseInt(x.number, 16), t: parseInt(x.timestamp, 16) }; }).catch(() => {}); }, 60000); if (t.unref) t.unref(); }
 if (keeperSpore18 || keeperSpore17) { let en = false; const tour = async () => { if (en) return; en = true; try { const m = await marcheAgentVault(); prixMesure = new Map(m.lignes.map((l) => [l.adr, l.prix])); mesureOutils.suivre((a) => prixMesure.get(a) || null, Math.floor(Date.now() / 1000)); } catch (_) { /* next minute */ } finally { en = false; } };
   const t = setInterval(tour, 120000); if (t.unref) t.unref(); const p = setTimeout(tour, 20000); if (p.unref) p.unref(); }
 /* 2026-12-02: one of the two dev wallets of the holders vaults is lost. An announced dev rescue (7 days before it can be taken) is watched here and
@@ -7481,7 +7482,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -7989,6 +7990,7 @@ function traiterRequete(req, res) {
     res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
     res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + '  <url><loc>https://tokenizedblock.space/</loc><lastmod>' + jour + '</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>\n'
+      + '  <url><loc>https://tokenizedblock.space/family.html</loc><lastmod>' + jour + '</lastmod><changefreq>hourly</changefreq><priority>0.8</priority></url>\n'
       + '</urlset>\n');
     return;
   }
@@ -9114,6 +9116,17 @@ function traiterRequete(req, res) {
     vendeurSpores.lire(chemin.split('/')[3], req.headers['payment-signature'] || null).catch(() => ({ status: 500, body: { ok: false, why: 'unexpected error' }, headers: {} }))
       .then((r) => { res.writeHead(r.status, { ...H, ...r.headers }); res.end(JSON.stringify(r.body)); });
     return;
+  }
+  /* 2026-12-02: what the living Spores did, from the USDC logs of Base (public, every line has its transaction); never half read */
+  if (chemin === '/api/spores/story') {
+    const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+    if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
+    const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = keeperSpore18 ? keeperSpore18.corps() : [], payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
+    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.liste().sales.txs || [] : []) }) : [];
+    res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
+      decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
+      pairs: R7_CL2_KIT.pairs.map((p) => p.sym),
+      tools: (({ noted, enough, h24 }) => ({ noted, enough, need: 30, go: h24.go.n, wait: h24.wait.n }))(mesureOutils.bilan()) })); return;
   }
   if (chemin === '/api/spores/tools' || chemin === '/api/vault/rescue') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
