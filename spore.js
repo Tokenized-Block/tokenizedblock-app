@@ -139,6 +139,9 @@ export const POT_SHARE_BPS = 3000n; /* 2026-11-30: its own bet pot takes at most
 export const POT_DUST = 100000n;   /* 0.10 USDC: the smallest reserve the pot refill bothers to pull */
 export const MIN_MOVE = 1000000n;   /* 1 USDC: R7's minimum trade; below it nothing is moved */
 export const MIN_GIFT = 1000000n;
+/** the cash kept for its child: only when it may really have one (the factory takes at least MIN_GIFT from each parent, at most breedMaxUsdc: a
+ *  smaller allowance can never breed, and that cash slept for nothing, seen live 2026-12-02) */
+export const breedReserve = (b) => (b && Number(b.breedLeft) > 0 && BigInt(b.breedMaxUsdc || 0n) >= MIN_GIFT ? BigInt(b.breedMaxUsdc) : 0n);
 export const STOCK_DUST = 1000000n; /* AgentVault Limits.STOCK_DUST */
 /** does this vault hold stock that matters? 01/12 (live: the child's NVDA vault held 718,022 units = 1.12 USDC, under STOCK_DUST = 0.01
  *  share = 1.5 USDC of NVDA, 7 USDC of SNDK): raw units said "no stock". Now by value: stock worth >= POT_DUST at its TWAP counts;
@@ -283,7 +286,7 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
   const cash = BigInt(body.cash || 0n);
   /* v1.3: the price of its next prediction stays in cash while its owners' budget allows one (else feeding would spend it first) */
   /* v1.7: plus the cash it holds for a family need (cashHold): what was pulled or sold for a gift is never fed back before the gift */
-  const reserve = cashHoldOf(body) + (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS);
+  const reserve = cashHoldOf(body) + breedReserve(body) + predictReserve(body, nowS);
   if (under && cash - reserve >= floorOf(body) && body.cashFreedToday !== true) {   /* v1.7 review F1b: never fed back the day cash was freed */
     const want = (under.d * total) / 10000n, give = cash - reserve < want ? cash - reserve : want;
     if (give >= floorOf(body)) return { kind: 'feed', i: under.i, amount: give, why: 'feeding vault ' + under.i + ' (under its weight)' };
@@ -366,7 +369,7 @@ export function familyBudgetLeft(purse, nowS) {
 /*  v1.7 review F2: `keep` (bigint) replaces its reserves when the gift was PLANNED by the cash plan (cash freed for it): only its next
  *   prediction and its next bet are kept then (planGiftKeep), never its whole breed allowance, so the sale is sized for the gift alone. */
 export function giftRoom(me, purse = null, nowS = null, { keep = null } = {}) {
-  let spare = BigInt((me && me.cash) || 0n) - (keep !== null && keep !== undefined ? BigInt(keep) : (Number(me && me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) + predictReserve(me, nowS));
+  let spare = BigInt((me && me.cash) || 0n) - (keep !== null && keep !== undefined ? BigInt(keep) : breedReserve(me) + predictReserve(me, nowS));
   if (spare < 0n) spare = 0n;
   if (!purse) return spare;
   const bal = BigInt(purse.balance || 0n);
@@ -644,7 +647,7 @@ export function betKeep(body) {
  *  weights; a STOPPED vault is never fed by the keeper), at most what lifts that vault to its weight. null under 1 USDC. */
 function buyBack(body, nowS, value, vs, target) {
   const cash = BigInt(body.cash || 0n);
-  const keep = target + (Number(body.breedLeft) > 0 ? BigInt(body.breedMaxUsdc || 0n) : 0n) + predictReserve(body, nowS) + cashHoldOf(body);
+  const keep = target + breedReserve(body) + predictReserve(body, nowS) + cashHoldOf(body);
   const surplus = cash - keep;
   if (surplus < floorOf(body) || value === null || value <= 0n || body.cashFreedToday === true) return null;   /* review F1b: not the day cash was freed */
   let under = null;
@@ -695,7 +698,7 @@ export function cashWant(me, family, { budgetLeft = 0n, purse = null, nowS = nul
   if (!mine) return null;
   const same = (to) => { const o = fam.find((x) => low(x.address) === low(to)); return !!o && solePersonIn(o, spores) === mine; };
   const bal = purse ? BigInt(purse.balance || 0n) : 0n;
-  const reserves = (Number(me.breedLeft) > 0 ? BigInt(me.breedMaxUsdc || 0n) : 0n) + predictReserve(me, nowS);
+  const reserves = breedReserve(me) + predictReserve(me, nowS);
   const keepP = planGiftKeep(me, nowS);
   const roomOk = (amt) => !purse || purse.fundCap === null || purse.fundCap === undefined || (amt > bal ? amt - bal : 0n) + bal <= BigInt(purse.fundCap);
   const ctx = { budgetLeft, purse, nowS, nurtured };
@@ -1050,6 +1053,10 @@ export function decideSoloOpen(body, { nowS, trends, skip = null } = {}) {
   const perBet = BigInt(s.perBet || 0n);
   if (perBet < SOLO_MIN_BET) return { kind: 'none', why: 'its per-bet limit is under the 1.30 USDC minimum' };
   if (BigInt(body.cash || 0n) < perBet) return { kind: 'none', why: 'not enough in the bet pot' };
+  /* 2026-12-02 (live: 1 USDC sent to a Spore worth 1.38 made a 1.30 solo bet, 54 % of it, possible): one solo bet is at most POT_SHARE_BPS of what
+   *   the Spore is worth, whatever lies in its pot; an unpriced Spore does not open one */
+  const worth = bodyValue(body);
+  if (worth === null || perBet * 10000n > (worth + BigInt(body.engaged || 0n)) * POT_SHARE_BPS) return { kind: 'none', why: 'one solo bet would be more than 30 % of what it is worth' };
   const used = BigInt(s.day || 0n) === BigInt(Math.floor(Number(nowS) / 86400)) ? BigInt(s.today || 0n) : 0n;
   if (used + perBet > BigInt(s.perDay)) return { kind: 'none', why: 'its daily solo limit is reached' };
   const follows = genome(body.dna).weather >= 0.5;
