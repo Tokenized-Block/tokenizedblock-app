@@ -159,6 +159,12 @@ const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 
 /** the body's value: its cash + each vault's value at the vault's own (lowest) price; null when a vault holding stock is not priced */
+/** the USDC a Spore has in markets not settled yet: its stakes (rows { id, agent, amount: '0.10' }) in the open rows ({ id }); pure */
+export function stakedOpen(addr, mises, open) {
+  const ids = new Set((open || []).map((m) => Number(m.id))); let v = 0n;
+  for (const m of mises || []) if (low(m.agent) === low(addr) && ids.has(Number(m.id)) && /^\d+(\.\d{1,6})?$/.test(String(m.amount))) { const [a, b = ''] = String(m.amount).split('.'); v += BigInt(a) * 1000000n + BigInt(b.padEnd(6, '0')); }
+  return v;
+}
 export function bodyValue(body) {
   let v = BigInt(body.cash || 0n);
   for (const x of body.vaults || []) {
@@ -189,7 +195,9 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
   const value = bodyValue(body), principal = BigInt(body.principal || 0n);
   if (value === null) return { kind: 'none', why: 'a vault is not priced right now' };
   const gn = genome(body.dna, principal > 0n ? Number(value) / Number(principal) : 1);
+  /* 2026-12-02: money in a bet still open is not lost: without it a small Spore fell under its sleep line by betting 5 x 0.10 */
   if (principal > 0n) {
+    const value = bodyValue(body) + BigInt(body.engaged || 0n);
     if (!body.asleep && value * 10000n < principal * BigInt(gn.sleepAtBps)) return { kind: 'sleep', why: 'worth under ' + gn.sleepAtBps / 100 + ' % of what was put in: hibernating' };
     /* its patience gene: it stays asleep at least patienceRounds rounds (the keeper counts them) before it wakes and re-enters */
     if (body.asleep && value * 10000n >= principal * BigInt(gn.wakeAtBps) && Number(body.asleepRounds || 0) >= gn.patienceRounds) return { kind: 'wake', why: 'back above ' + gn.wakeAtBps / 100 + ' % after ' + gn.patienceRounds + ' rounds of rest: waking up' };

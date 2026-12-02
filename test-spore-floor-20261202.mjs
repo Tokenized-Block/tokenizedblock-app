@@ -3,7 +3,7 @@
  *   without it, the same inputs keep the 1 USDC behaviour and the same decision input; the body brain uses the same floor; a child stays in
  *   the family after its parents moved.  NE PROUVE PAS: a trade on mainnet (AgentVault v1.7 fork tests are in forge-spore). */
 import { soldInCycle, holdInput, holdFromInput, tradeArgs, floorFromInput, decisionHash, verifyTrade } from './agent-vault.js';
-import { REBUY_REST_S, floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
+import { stakedOpen, REBUY_REST_S, floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
 import { familyGraph, familyCards } from './spore-family.js';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + JSON.stringify(d ?? null, (k, v) => (typeof v === 'bigint' ? String(v) : v))); } };
 const ST = '0x' + 'b2'.repeat(20), OW = '0x' + '11'.repeat(20), now = 1796212000;
@@ -36,6 +36,10 @@ const a16 = decideBody(body({}), 10, now), a17 = decideBody(body({ minTrade: 500
 t('1.90 USDC in vaults of 0.60-0.70: an earlier body empties them into its bet pot as dust, a v1.7 body does not call them dust', a16.kind === 'pull' && /trade floor/.test(a16.why) && !/trade floor/.test(a17.why), [a16, a17]);
 const c16 = decideConcentrate(body({ stage: 'young', betAdmitted: false }), now), c17 = decideConcentrate(body({ stage: 'young', betAdmitted: false, minTrade: 500000n }), now);
 t('a growing child of 1.90: one vault kept before, all three on v1.7', c16.kept.length === 1 && c17.kept.length === 3, [c16, c17]);
+/* money in open bets */
+{ const b = body({ minTrade: 500000n, cash: 0n, vaults: [V(400000n), V(400000n), V(400000n)] }), sl = (x) => decideBody(x, 10, now).kind;   /* 1.20 of 1.90 = 63 % */
+  t('63 % with nothing in bets: it hibernates; with 0.50 in open bets (89 %): it does not', sl(b) === 'sleep' && sl({ ...b, engaged: 500000n }) !== 'sleep', [sl(b), sl({ ...b, engaged: 500000n })]);
+  t('stakedOpen: its own stakes in the markets still open only', stakedOpen(OW, [{ id: '1', agent: OW, amount: '0.10' }, { id: '2', agent: OW, amount: '1.5' }, { id: '3', agent: OW, amount: '9.00' }, { id: '1', agent: ST, amount: '5.00' }], [{ id: 1 }, { id: 2 }]) === 1600000n); }
 /* the rest after a sale */
 { const T = (b, buy, li = 0) => ({ blockNumber: b, logIndex: li, buy, decisionHash: '0x' + 'ab'.repeat(32) }), ses = (...x) => ({ lastStart: { blockNumber: 10, logIndex: 0 }, trades: x });
   const q = (s, o) => soldInCycle(s, { nowSec: 100000, lastTradeAt: 90000, restS: REBUY_REST_S, holds: false, ...o });

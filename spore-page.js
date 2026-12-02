@@ -195,7 +195,7 @@ function fold(key, title, ...kids) {
   return d;
 }
 function value(sp) {
-  let v = BigInt(sp.cash || 0);
+  let v = BigInt(sp.cash || 0) + BigInt(sp.engaged || 0);   /* engaged: in bets still open */
   for (const x of sp.vaults || []) v += BigInt(x.priced ? x.value : x.usdc || 0);
   return v;
 }
