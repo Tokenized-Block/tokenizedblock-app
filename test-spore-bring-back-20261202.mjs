@@ -11,5 +11,6 @@ t('never to a child shared with somebody else', planBringBack({ owner: ME, old, 
 t('a sleeping or moved child is skipped', planBringBack({ owner: ME, old, spores: [big, small, { ...kid, asleep: true }] }).target === A('b'));
 t('an earlier body shared with another person is left alone', planBringBack({ owner: ME, old: [{ sp: { ...O1, owners: [ME, A('8')] }, v: 394000n }], spores: all }) === null);
 t('dust, or nobody alive: nothing offered', planBringBack({ owner: ME, old: [{ sp: O1, v: 9999n }], spores: all }) === null && planBringBack({ owner: ME, old, spores: [alien] }) === null);
+{ const pg = (await import('node:fs')).readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8'), i = pg.indexOf("'collect', async (t) =>"), k = pg.indexOf('SP_SEL.asleep', i), n = pg.indexOf('await sendPlan(', i); t('the page reads the target alive on chain before it opens the wallet', i > 0 && k > i && k < n); }
 t('a living body is never emptied', planBringBack({ owner: ME, old: [{ sp: big, v: 8000000n }], spores: all }) === null);
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

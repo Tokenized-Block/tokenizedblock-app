@@ -641,11 +641,14 @@ async function paintMine() {
       if (v !== null && v >= 10000n) old.push({ sp: o, v });
     }
     /* 2026-12-02 (Phil): one button, and the money goes on working in the family */
-    const pl = old.length ? SETUP.planBringBack({ owner, old, spores: all }) : null;
+    const pl = old.length ? SETUP.planBringBack({ owner, old, spores: all.filter((s) => !movedHere.has(low(s.address)) && movedChain.get(low(s.address)) !== true) }) : null;
     if (pl) {
       const c = el('div', null, 'card'), rw = el('div', null, 'row'), b = el('button', 'Bring ' + usd(pl.total) + ' USDC back to the family', 'prim'), who = (pl.child ? 'your child Spore ' : 'your Spore ') + short(pl.target); b.type = 'button'; b.dataset.act = 'collect'; rw.append(b);
       c.append(el('b', 'Bets from earlier bodies came back'), el('p', usd(pl.total) + ' USDC goes to ' + who + (pl.child ? ', which puts it in its stocks.' : ', for its bets.'), 'note'), rw);
-      b.onclick = () => act(b, old[0].sp, 'collect', async (t) => { await sendPlan({ eth, owner, calls: pl.calls, say: t }); return usd(pl.total) + ' USDC is on its way to ' + who + '.'; });
+      b.onclick = () => act(b, old[0].sp, 'collect', async (t) => {
+        /* 2026-12-03 (live: 0.694 USDC went to a body that had moved a minute before, the server had not seen it yet): alive on chain NOW, or nothing is sent */
+        if (word(await pubCall(pl.target, SP_SEL.asleep).catch(() => null)) !== 0n) throw new Error('That Spore just moved or could not be read. Press again in a minute. Nothing was sent.');
+        await sendPlan({ eth, owner, calls: pl.calls, say: t }); return usd(pl.total) + ' USDC is on its way to ' + who + '.'; });
       cards.push(c);
     }
   }
