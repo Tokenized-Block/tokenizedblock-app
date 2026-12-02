@@ -323,7 +323,10 @@ $('#go9').onclick = async () => {
     if (!TXH.test(t3)) throw new Error('paste the transaction of 3c in its field: the server needs the block');
     const r = await req({ method: 'eth_getTransactionReceipt', params: [t3] });
     const block = r ? parseInt(r.blockNumber, 16) : NaN;
-    ok = li('#checks9', 'Transaction ' + t3 + ' created the factory (status ' + (r && r.status) + ', block ' + block + ')', !!r && r.status === '0x1' && low(r.contractAddress) === f) && ok;
+    /* some wallets' nodes leave contractAddress out of the receipt (seen live 2026-12-02): then the CREATE rule, from the transaction itself */
+    let made = r && r.contractAddress ? low(r.contractAddress) : null;
+    if (r && !made) { const t = await req({ method: 'eth_getTransactionByHash', params: [t3] }); if (t && t.to == null && t.from) made = low(adresseCreate(t.from, t.nonce)); }
+    ok = li('#checks9', 'Transaction ' + t3 + ' created the factory (status ' + (r && r.status) + ', block ' + block + ')', !!r && r.status === '0x1' && made === f) && ok;
     if (!ok) throw new Error('a check failed: no lines printed. Tell Claude which');
     $('#env').textContent = lignesEnv({ factory: f, block, registry: reg, vaultFactory: vf, maker: m }).join('\n');
     $('#env').hidden = false;
