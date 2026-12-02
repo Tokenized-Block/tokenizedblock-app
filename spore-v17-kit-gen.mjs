@@ -51,7 +51,7 @@ for (const f of ['ADMIN()', 'add(address,uint64)', 'usable(address,uint256)', 's
 const ctorOf = (a) => (a.abi.find((x) => x.type === 'constructor') || { inputs: [] }).inputs;
 const sig = (a) => ctorOf(a).map((x) => x.type).join(',');
 if (sig(A.vaultFactory) !== 'address,address,address,bytes32,address[],address[],int24[]') throw new Error('AgentVaultFactory constructor changed: ' + sig(A.vaultFactory));
-if (sig(A.registry) !== 'address') throw new Error('SporeToolRegistry constructor changed: ' + sig(A.registry));
+if (sig(A.registry) !== 'address,address[],uint64[]') throw new Error('SporeToolRegistry constructor changed: ' + sig(A.registry));
 if (sig(A.maker) !== 'address,address') throw new Error('SporePurseMaker constructor changed: ' + sig(A.maker));
 const cfgNames = ctorOf(A.factory)[0].components.map((c) => c.name).join(',');
 if (cfgNames !== 'usdc,r7,betR7,game,predict,feeGame,dev,keeper,minDeposit,maxDeposit,feeBps' || sig(A.factory) !== 'tuple,address,address') throw new Error('SporeFactory constructor changed: ' + cfgNames + ' / ' + sig(A.factory));

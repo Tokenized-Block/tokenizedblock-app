@@ -8,7 +8,7 @@
  *   the page runs after a step passes; and the checks REFUSE: the live R7 offered as the v1.7 vault factory (review 17 F4), a vault
  *   factory read with one pair missing or swapped, a tools list with another admin, a maker with another USDC or another tools list, the
  *   v1.5 factory or an unknown Spore offered for linkOldFactory, a wrong signer for init / links / add (simulation reverts).
- *   Tools: listed by DEV, NOT usable at once, usable 7 days later (time moved on the fork), never above their ceiling; sellers stay OFF.
+ *   Tools: usable at once from the creation, never above their ceiling; one changed later waits 7 days (time moved on the fork); sellers stay OFF.
  *   NE PROUVE PAS: Base mainnet (the fork is a frozen copy), the wallet UI of deployer-spore-v17.html, a real wallet's gas estimate. */
 import { SPORE_V17_KIT as K } from './spore-v17-kit.js';
 import { selecteur } from './keccak.js';
@@ -70,7 +70,7 @@ const r2 = await tx('step 2 tools list', ME, null, donneesRegistry(K), K.registr
 const REG = low(r2.contractAddress);
 const v2 = await verifierRegistry(req, REG, K);
 t('step 2: every tools list check passes (ADMIN = DEV, not frozen, sellers off)', all(v2), bad(v2));
-const rBad = await tx('(a tools list with another admin)', ME, null, K.registry.code + ME.slice(2).padStart(64, '0'), K.registry.gasCap);
+const rBad = await tx('(a tools list with another admin)', ME, null, donneesRegistry({ ...K, args: { ...K.args, DEV: ME } }), K.registry.gasCap);
 t('a tools list with another admin is refused', !all(await verifierRegistry(req, low(rBad.contractAddress), K)));
 
 /* 3a, 3b, 3c */
@@ -118,21 +118,21 @@ const rd = async (to, s) => req({ method: 'eth_call', params: [{ to, data: selec
 t('oldFactory() = v1.6, oldCount() = its sporeCount()', low('0x' + (await rd(F17, 'oldFactory()')).slice(-40)) === V16 && BigInt(await rd(F17, 'oldCount()')) === BigInt(await rd(V16, 'sporeCount()')) && BigInt(await rd(F17, 'oldCount()')) > 0n);
 t('linked once: the pre-check now refuses a second link', !all(await verifierOldFactory17(req, F17, V16, K, { apiFactory: V16, sample: SAMPLE })));
 
-/* 8. the four tools, DEV only */
+/* 8. the four tools came with step 2: usable the same day */
 const calls = appelsOutils(K);
-t('registry.add by the deploying wallet (not DEV) is refused by the simulation', await refuse(ME, REG, calls[0].data));
-for (const c of calls) await tx('step 8 add ' + c.id, DEV, REG, c.data, K.callGasCap);
 const usable = async (a, v) => BigInt(await req({ method: 'eth_call', params: [{ to: REG, data: selecteur('usable(address,uint256)') + a.slice(2).padStart(64, '0') + BigInt(v).toString(16).padStart(64, '0') }, 'latest'] })) === 1n;
-let listed = true, early = false;
-for (const c of calls) { const o = await lireOutil(req, REG, c.payTo); listed = listed && o.on && o.maxPerCall === BigInt(c.maxPerCall); early = early || await usable(c.payTo, c.maxPerCall); }
-t('the four tools are listed with their ceilings, and NONE is usable at once', listed && !early);
+let now = true, over = false;
+for (const c of calls) { now = now && await usable(c.payTo, c.maxPerCall); over = over || await usable(c.payTo, BigInt(c.maxPerCall) + 1n); }
+t('the four tools are usable AT ONCE at their ceiling, never above it', now && !over);
+t('the creation emitted exactly ' + calls.length + ' ToolAdded logs and nothing else', r2.logs.length === calls.length);
+t('registry.add by the deploying wallet (not DEV) is refused', await refuse(ME, REG, calls[0].data));
+await tx('(DEV changes a tool)', DEV, REG, calls[0].data, K.callGasCap);
+t('a tool changed later is NOT usable at once (7 days)', !(await usable(calls[0].payTo, calls[0].maxPerCall)));
 const blk = await req({ method: 'eth_getBlockByNumber', params: ['latest', false] });
 await req({ method: 'evm_setNextBlockTimestamp', params: [hx(Number(blk.timestamp) + K.registry.delayS + 5)] }); await req({ method: 'anvil_mine', params: ['0x1'] });
-let later = true, over = false;
-for (const c of calls) { later = later && await usable(c.payTo, c.maxPerCall); over = over || await usable(c.payTo, BigInt(c.maxPerCall) + 1n); }
-t('7 days later each is usable at its ceiling, never above it', later && !over);
+t('7 days later it is usable again', await usable(calls[0].payTo, calls[0].maxPerCall));
 t('sellers stay OFF: sporeFactory() = 0', low('0x' + (await rd(REG, 'sporeFactory()')).slice(-40)) === ZERO);
-t('the tools list still passes its checks after the adds', all(await verifierRegistry(req, REG, K)));
+t('the tools list passes its checks 7 days later', all(await verifierRegistry(req, REG, K)));
 
 const env = lignesEnv({ factory: F17, block: block3c, registry: REG, vaultFactory: VF, maker: MK });
 t('env lines printed: ' + env.join('  '), env.length === 5 && env[1] === 'SPORE_FACTORY_V17_BLOCK=' + block3c);

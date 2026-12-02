@@ -668,7 +668,7 @@ async function loadOnce(force) {
   if (r === 404 || !r || !r.ok) {
     $('#liveNote').textContent = r === 404 ? 'The first Spores are almost ready to hatch. Here is the life they will live.' : 'The colony is waking up: try again in a minute.';
     rule('#ruleFee', 'A fair start.', 'Hatching has a price in USDC, shown before you sign; a small part supports TokenizedBlock.');
-    $('#connect').hidden = true; $('#hatch').hidden = true; $('#okBox').hidden = true;
+    paintWho(); $('#hatch').hidden = true; $('#okBox').hidden = true;
     $('#colony').textContent = 'No Spore yet.';
     return;
   }
@@ -708,7 +708,7 @@ async function loadOnce(force) {
   $('#quickBets').hidden = !V14;
   /* 2026-12-01 night (Phil: "the user has as little as possible to do: just validate"): no separate Connect step. The amount (15 by
    *   default, one-tap amounts) and the risk box show at once; Hatch connects the wallet itself when needed, then goes on. */
-  $('#connect').hidden = true; $('#okBox').hidden = !window.ethereum; $('#hatch').hidden = !window.ethereum;
+  paintWho(); $('#okBox').hidden = !window.ethereum; $('#hatch').hidden = !window.ethereum;
   $('#amountBox').hidden = !(V14 && window.ethereum);
   if (V14 && window.ethereum && MIN !== null) paintChips();
   if (V14) { $('#amount').min = String(Number(MIN) / 1e6); $('#amount').max = String(Number(MAX) / 1e6); paintAmount(); }
@@ -727,6 +727,8 @@ async function loadOnce(force) {
   if (live.on && live.addr && !live.shown) { const c = cardOf(live.addr); if (c) { live.shown = true; c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
 }
 
+/** 2026-12-02 (Phil: "why can't I connect my wallet?"): an owner must reach their Spores without hatching, so Connect is back at the top */
+function paintWho() { $('#connect').hidden = !window.ethereum || !!owner; $('#who').hidden = !owner; $('#who').textContent = owner ? short(owner) : ''; }
 /** the wallet, asked once: true when connected on Base (Hatch calls it by itself when no wallet is connected yet) */
 async function connectWallet() {
   try {
@@ -790,7 +792,16 @@ $('#hatch').onclick = async () => {
   finally { hush = false; if (held) { busy--; if (V14) paintAmount(); else $('#hatch').disabled = !$('#okRisk').checked || PRICE === null; } }
 };
 
-load();
+/* a wallet that already allowed this site is read again with no pop-up (eth_accounts never asks); another account chosen in the wallet is followed */
+async function follow(list) {
+  const a = list && list[0] ? low(list[0]) : null;
+  if (busy || a === owner) return;
+  const id = a ? await eth('eth_chainId', []).catch(() => null) : null;
+  owner = a && id && BigInt(id) === 8453n ? a : null;
+  await load(true);
+}
+if (window.ethereum && window.ethereum.on) window.ethereum.on('accountsChanged', (l) => { follow(l).catch(() => {}); });
+load().then(() => (window.ethereum ? eth('eth_accounts', []).then(follow) : null)).catch(() => {});
 setInterval(load, 30000);
 /* while a Spore of this wallet is hatching or working by itself, the page asks every 5 s (wantFast: FAST_MS at most); not in a hidden tab */
 setInterval(() => { if (!document.hidden && wantFast()) load(); }, 5000);

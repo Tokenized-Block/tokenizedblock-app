@@ -55,11 +55,25 @@ async function compte() {
   if (id !== K.chaine) throw new Error('switch your wallet to Base (8453): nothing was sent');
   return low(me);
 }
+/* review 2026-12-02: a sent transaction is remembered at once (by its exact target and data), so a retry or a reload waits for the same one
+ *   and never creates twice. Forgotten only when it reverted, or by "Start a new deployment". */
+const PEND = 'spore17-sent-' + K.registry.sha256.slice(0, 16);
+let envoyes = {}; try { envoyes = JSON.parse(localStorage.getItem(PEND)) || {}; } catch (_) { envoyes = {}; }
+const garder = () => { try { localStorage.setItem(PEND, JSON.stringify(envoyes)); } catch (_) { /* kept in this page only */ } };
+const cle = (from, to, data) => sha(from + '|' + (to || 'new') + '|' + data);
+async function envoyer(tx, box) {
+  const k = await cle(tx.from, tx.to, tx.data);
+  if (envoyes[k]) li(box, 'Already sent by this browser: waiting for it, nothing new is sent', true);
+  else { envoyes[k] = await req({ method: 'eth_sendTransaction', params: [tx] }); garder(); }
+  const h = envoyes[k];
+  try { return { tx: h, r: await attendre(h, box) }; }
+  catch (e) { if (e.reverted) { delete envoyes[k]; garder(); } throw e; }
+}
 async function attendre(tx, box) {
   li(box, 'Sent: ' + tx, true);
-  let r = null; for (let i = 0; i < 90 && !r; i++) { await new Promise((o) => setTimeout(o, 2000)); r = await req({ method: 'eth_getTransactionReceipt', params: [tx] }); }
-  if (!r) throw new Error('not confirmed yet: do NOT send again. Tx ' + tx);
-  if (!li(box, 'Receipt status ' + r.status + ', gas used ' + parseInt(r.gasUsed, 16), r.status === '0x1')) throw new Error('the transaction reverted: tx ' + tx);
+  let r = null; for (let i = 0; i < 90 && !r; i++) { await new Promise((o) => setTimeout(o, 2000)); r = await req({ method: 'eth_getTransactionReceipt', params: [tx] }).catch(() => null); }
+  if (!r) throw new Error('not confirmed yet. Press again in a minute: it waits for the same transaction, nothing new is sent. Tx ' + tx);
+  if (!li(box, 'Receipt status ' + r.status + ', gas used ' + parseInt(r.gasUsed, 16), r.status === '0x1')) throw Object.assign(new Error('the transaction reverted: tx ' + tx), { reverted: true });
   return r;
 }
 /** the gas of one transaction, estimated from the signer (this is the simulation: a revert stops here), capped */
@@ -78,22 +92,21 @@ async function creer(data, box, label, cap) {
   const from = await compte();
   const limit = await gaz(box, label, { from, data, value: '0x0' }, BigInt(cap));
   $(box.replace('checks', 'msg')).textContent = 'Check your wallet: one contract creation, value 0.';
-  const tx = await req({ method: 'eth_sendTransaction', params: [{ from, data, value: '0x0', gas: '0x' + limit.toString(16) }] });
-  const r = await attendre(tx, box);
+  const { tx, r } = await envoyer({ from, data, value: '0x0', gas: '0x' + limit.toString(16) }, box);
   let a = r.contractAddress ? low(r.contractAddress) : null;
   if (!a) { const t = await req({ method: 'eth_getTransactionByHash', params: [tx] }); if (t && t.to == null && t.from) a = adresseCreate(t.from, t.nonce); }
-  if (!li(box, label + ' code found at ' + a, !!a && await hasCode(a))) throw new Error('no contract found: tx ' + tx + ' (do NOT send again; tell Claude the tx)');
+  let la = false; for (let i = 0; i < 10 && !(la = !!a && await hasCode(a).catch(() => false)); i++) await new Promise((o) => setTimeout(o, 1500));   /* a node can lag behind the receipt */
+  if (!li(box, label + ' code found at ' + a, la)) throw new Error('no contract found yet: tx ' + tx + '. Press again: nothing new is sent');
   return { a, tx, block: parseInt(r.blockNumber, 16), from };
 }
 /** one call: simulated from the signer first (eth_call, then the gas estimate), then sent */
 async function appeler(from, to, data, box, label) {
+  if (envoyes[await cle(from, to, data)]) return (await envoyer({ from, to, data }, box)).tx;
   try { await req({ method: 'eth_call', params: [{ from, to, data }, 'latest'] }); }
   catch (e) { li(box, label + ': simulation refused (' + String((e && e.message) || e).slice(0, 100) + ')', false); throw new Error('the simulation refused it: nothing was sent'); }
   const limit = await gaz(box, label, { from, to, data, value: '0x0' }, BigInt(K.callGasCap));
   $(box.replace('checks', 'msg')).textContent = 'Check your wallet: one call to ' + to + ', value 0.';
-  const tx = await req({ method: 'eth_sendTransaction', params: [{ from, to, data, value: '0x0', gas: '0x' + limit.toString(16) }] });
-  await attendre(tx, box);
-  return tx;
+  return (await envoyer({ from, to, data, value: '0x0', gas: '0x' + limit.toString(16) }, box)).tx;
 }
 const tous = (box, lignes) => { let ok = true; for (const [t, v] of lignes) ok = li(box, t, v) && ok; return ok; };
 const fail = (box, e) => { $(box).textContent = (e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : 'Not done: ' + String((e && e.message) || e).slice(0, 220); };
@@ -197,6 +210,7 @@ $('#go3c').onclick = async () => {
     $('#factory').value = a; $('#tx3c').value = tx;
     const ok = tous('#checks3c', await verifierFactory17(req, a, K, { cfg: c, vf, chunks: [c1, c2], linker: from }));
     const ok2 = li('#checks3c', 'purseMaker() = 0 and oldFactory() = 0 (not linked yet)', adr(await read(a, 'purseMaker()')) === ZERO && adr(await read(a, 'oldFactory()')) === ZERO);
+    if (!(ok && ok2)) $('#go3c').disabled = false;
     $('#msg3c').textContent = (ok && ok2 ? 'Step 3 done. ' : 'Created, but a check failed: stop and tell Claude. ') + 'Factory ' + a + ', block ' + block + ', tx ' + tx;
   } catch (e) { fail('#msg3c', e); $('#go3c').disabled = false; }
 };
@@ -225,11 +239,12 @@ $('#go5').onclick = async () => {
     const f = val('factory'), m = val('maker'), reg = val('reg');
     if (!tous('#checks5', await verifierFactory17(req, f, K, { vf: val('vf') }))) throw new Error('step 3 first: that address is not this kit\'s v1.7 factory. Nothing was sent');
     if (!tous('#checks5', await verifierMaker17(req, m, K, reg))) throw new Error('step 4 first: that address is not this kit\'s maker. Nothing was sent');
+    if (adr(await read(m, 'FACTORY()')) === f) { $('#msg5').textContent = 'Step 5 is already done: nothing was sent.'; return; }
     const me = await compte(), dep = adr(await read(m, 'DEPLOYER()'));
     if (!li('#checks5', 'Connected ' + me + ' = the maker\'s DEPLOYER ' + dep, me === dep)) throw new Error('connect the wallet that made step 4 (' + dep + '): nothing was sent');
     if (!li('#checks5', 'FACTORY() is still 0', adr(await read(m, 'FACTORY()')) === ZERO)) throw new Error('this maker is already initialised: nothing was sent');
     const tx = await appeler(me, m, appelInit(f), '#checks5', 'init(' + f + ')');
-    li('#checks5', 'FACTORY() = ' + f, adr(await read(m, 'FACTORY()')) === f);
+    if (!li('#checks5', 'FACTORY() = ' + f, adr(await read(m, 'FACTORY()')) === f)) throw new Error('sent, not read back yet: press again in a moment');
     $('#msg5').textContent = 'Step 5 done. Tx ' + tx + '.';
   } catch (e) { fail('#msg5', e); $('#go5').disabled = false; }
 };
@@ -244,10 +259,11 @@ $('#go6').onclick = async () => {
     if (!tous('#checks6', await verifierMaker17(req, m, K, reg))) throw new Error('the maker\'s code on chain is NOT the compiled maker reading this tools list: link refused, nothing was sent');
     if (!li('#checks6', 'maker.FACTORY() = this factory', adr(await read(m, 'FACTORY()')) === f)) throw new Error('step 5 first (maker.init(factory)): nothing was sent');
     if (!li('#checks6', 'maker.USDC() = factory.USDC()', adr(await read(m, 'USDC()')) === adr(await read(f, 'USDC()')))) throw new Error('the maker and the factory use different USDC: nothing was sent');
+    if (adr(await read(f, 'purseMaker()')) === m) { $('#msg6').textContent = 'Step 6 is already done: nothing was sent.'; return; }
     if (!li('#checks6', 'factory.purseMaker() is still 0', adr(await read(f, 'purseMaker()')) === ZERO)) throw new Error('this factory is already linked: nothing was sent');
     const me = await signeurLien(f, '#checks6');
     const tx = await appeler(me, f, appelLinkMaker(m), '#checks6', 'linkPurseMaker(' + m + ')');
-    li('#checks6', 'factory.purseMaker() = ' + m, adr(await read(f, 'purseMaker()')) === m);
+    if (!li('#checks6', 'factory.purseMaker() = ' + m, adr(await read(f, 'purseMaker()')) === m)) throw new Error('sent, not read back yet: press again in a moment');
     $('#msg6').textContent = 'Step 6 done. Tx ' + tx + '.';
   } catch (e) { fail('#msg6', e); $('#go6').disabled = false; }
 };
@@ -260,6 +276,7 @@ $('#go7').onclick = async () => {
     if (!tous('#checks7', await verifierFactory17(req, f, K, { vf: val('vf') }))) throw new Error('that address is not this kit\'s v1.7 factory: nothing was sent');
     await lireApi();
     const old = api.v16;
+    if (ADR.test(low(old)) && adr(await read(f, 'oldFactory()')) === low(old)) { $('#msg7').textContent = 'Step 7 is already done: nothing was sent.'; return; }
     if (!tous('#checks7', await verifierOldFactory17(req, f, old, K, { apiFactory: api.v16, sample: api.sample }))) throw new Error('that is not the live v1.6 factory (or this factory is already linked): refused, nothing was sent');
     const me = await signeurLien(f, '#checks7');
     const tx = await appeler(me, f, appelLinkOld(old), '#checks7', 'linkOldFactory(' + old + ')');
@@ -269,24 +286,13 @@ $('#go7').onclick = async () => {
   } catch (e) { fail('#msg7', e); $('#go7').disabled = false; }
 };
 
-/* 8. registry.add(payTo, maxPerCall) per tool: DEV only (the list's ADMIN()); a tool already listed with its price is skipped */
+/* 8. nothing to sign since 2026-12-02: the tools are in step 2's constructor, read back here */
 $('#go8').onclick = async () => {
   $('#go8').disabled = true;
   try {
     kitFirst();
-    const reg = val('reg');
-    if (!tous('#checks8', await verifierRegistry(req, reg, K))) throw new Error('the tools list field is not this kit\'s: nothing was sent');
-    const me = await compte(), admin = adr(await read(reg, 'ADMIN()'));
-    if (!li('#checks8', 'Connected ' + me + ' = the list\'s ADMIN (the DEV wallet) ' + admin, me === admin && admin === low(A.DEV))) throw new Error('only the DEV wallet ' + A.DEV + ' may list tools: switch to it, nothing was sent');
-    for (const c of appelsOutils(K)) {
-      const o = await lireOutil(req, reg, c.payTo);
-      if (o.on && o.maxPerCall === BigInt(c.maxPerCall)) { li('#checks8', c.name + ': already listed at ' + c.maxPerCall + ' (since ' + new Date(o.addedAt * 1000).toISOString() + '): nothing sent', true); continue; }
-      const tx = await appeler(me, reg, c.data, '#checks8', 'add ' + c.name + ' ' + c.payTo + ' at most ' + c.maxPerCall);
-      const b = await lireOutil(req, reg, c.payTo);
-      li('#checks8', c.name + ': listed, ceiling ' + b.maxPerCall + ', usable from ' + new Date((b.addedAt + K.registry.delayS) * 1000).toISOString() + ' (tx ' + tx + ')', b.on && b.maxPerCall === BigInt(c.maxPerCall));
-    }
-    const off = li('#checks8', 'Spores as sellers stay off: sporeFactory() = 0', adr(await read(reg, 'sporeFactory()')) === ZERO);
-    $('#msg8').textContent = (off ? 'Step 8 done. ' : 'Sellers are on: stop and tell Claude. ') + 'Each tool is usable 7 days after its listing.';
+    if (!tous('#checks8', await verifierRegistry(req, val('reg'), K))) throw new Error('the tools are not all usable: stop and tell Claude');
+    $('#msg8').textContent = 'The ' + K.tools.length + ' tools are usable now. Nothing to sign.';
   } catch (e) { fail('#msg8', e); $('#go8').disabled = false; }
 };
 
@@ -298,7 +304,8 @@ $('#go9').onclick = async () => {
     const vf = val('vf'), reg = val('reg'), f = val('factory'), m = val('maker'), t3 = val('tx3c');
     let ok = tous('#checks9', await verifierVaultFactory(req, vf, K, await live()));
     ok = tous('#checks9', await verifierRegistry(req, reg, K)) && ok;
-    ok = tous('#checks9', await verifierFactory17(req, f, K, { vf })) && ok;
+    await lireApi();
+    ok = tous('#checks9', await verifierFactory17(req, f, K, { vf, chunks: [val('chunk1'), val('chunk2')], cfg: await configV16(req, api.v16, K) })) && ok;
     ok = tous('#checks9', await verifierMaker17(req, m, K, reg)) && ok;
     ok = li('#checks9', 'factory.purseMaker() = the maker (step 6)', ADR.test(f) && adr(await read(f, 'purseMaker()')) === m) && ok;
     await lireApi();
@@ -312,6 +319,31 @@ $('#go9').onclick = async () => {
     if (!ok) throw new Error('a check failed: no lines printed. Tell Claude which');
     $('#env').textContent = lignesEnv({ factory: f, block, registry: reg, vaultFactory: vf, maker: m }).join('\n');
     $('#env').hidden = false;
-    $('#msg9').textContent = 'Set these on the server by hand (this page sent nothing). Tools become usable 7 days after step 8.';
+    $('#msg9').textContent = 'Set these on the server by hand (this page sent nothing). The tools are usable now.';
   } catch (e) { fail('#msg9', e); $('#go9').disabled = false; }
 };
+
+/* 2026-12-02: these three, made by the first v1.7 deployment, are unchanged by the new tools list: reused, and checked again by 3c and 9 */
+const REUSE = { vf: '0x645f5495458cb4e46a1553894136dcf18bbbcbb3', chunk1: '0x27cdf7d9fbf9f9de6db7b0bf709d9a1e9197319f', chunk2: '0x33da0d6dc9e35da1c75743c9742c74ca82e92f55' };
+const SAVE = 'spore17-' + K.registry.sha256.slice(0, 16);   /* what this browser already did with THIS kit: a reload resumes, never creates twice */
+let fait = {}; try { fait = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch (_) { fait = {}; }
+for (const id of IDS) $('#' + id).value = REUSE[id] || (fait.v && fait.v[id]) || '';
+for (const b of fait.done || []) $('#go' + b).disabled = true;
+const noter = (b) => { fait = { done: [...new Set([...(fait.done || []), ...(b === '9' ? [] : [b])])], v: Object.fromEntries(IDS.map((id) => [id, val(id)])) }; try { localStorage.setItem(SAVE, JSON.stringify(fait)); } catch (_) { /* this page still works, without resume */ } };
+$('#clearAll').addEventListener('click', () => { envoyes = {}; garder(); fait = {}; try { localStorage.removeItem(SAVE); } catch (_) { /* nothing saved */ } for (const [k, v] of Object.entries(REUSE)) $('#' + k).value = v; });
+/* one button: each remaining step in order; a step that did not succeed re-enables its own button, and the run stops there. A step already
+ *   done in this page (its button stays disabled) is skipped, so a second press resumes. */
+$('#goAll').onclick = async () => {
+  $('#goAll').disabled = true;
+  for (const b of ['2', '3c', '4', '5', '6', '7', '8', '9']) {
+    if ($('#go' + b).disabled) continue;
+    $('#msgAll').textContent = 'Step ' + b + ' in progress. Look at your wallet.';
+    await $('#go' + b).onclick();
+    if (!$('#go' + b).disabled || /stop and tell Claude/i.test($('#msg' + b).textContent)) {
+      $('#msgAll').textContent = 'Stopped at step ' + b + '. ' + $('#msg' + b).textContent; $('#goAll').disabled = false; return;
+    }
+    noter(b);
+  }
+  $('#msgAll').textContent = 'All done. Tell Claude.';
+};
+$('#goAll').disabled = !eth;

@@ -26,9 +26,14 @@
 <body>
 <main>
   <h1>Deploy Spore v1.7</h1>
-  <p class="doux">Trades from 0.50 USDC, a child gets its parents' lower caps once adult, and paid tools from one list. Eight steps, in order (step 3 is three transactions, step 8 is one per tool).
-    Steps 1 to 5 are signed by the deploying wallet. Steps 6 and 7 by that same wallet (the factory's LINKER) or the DEV wallet. Step 8 by the DEV wallet only.
+  <p class="doux">Trades from 0.50 USDC, a child gets its parents' lower caps once adult, and paid tools from one list. The vault factory and the body code are already on Base and are reused: six transactions left, all signed by the same wallet, any wallet with a little ETH on Base.
     Before each transaction this page simulates it from your connected wallet; after it, the page reads the result back from the chain. This page never signs: your wallet does.</p>
+  <div class="carte">
+    <h2>Finish everything</h2>
+    <p class="doux">One press, then six confirmations in your wallet, one after the other. No USDC is sent. If it stops, press again: it goes on from there.</p>
+    <button id="goAll" disabled>Sign the six steps</button>
+    <p id="msgAll" aria-live="polite"></p>
+  </div>
   <div class="carte">
     <h2>The kit</h2>
     <div class="doux">Compiled from forge-spore <code id="commit"></code></div>
@@ -100,11 +105,10 @@
     <ol id="checks7"></ol><p id="msg7" aria-live="polite"></p>
   </div>
   <div class="carte">
-    <h2>8. List the paid tools</h2>
-    <span class="signe devw"><span class="qui">Signs: the DEV wallet only</span> <span class="dev"></span></span>
-    <p class="doux">One transaction per tool, each with its price as the most a Spore may pay it per call. A tool becomes usable 7 days after it is listed. Spores selling to other Spores stay off.</p>
+    <h2>8. The paid tools</h2>
+    <p class="doux">Nothing to sign: they are part of step 2 and usable at once, each with its price as the most a Spore may pay it per call. A tool added or changed later waits 7 days. Spores selling to other Spores stay off.</p>
     <ul id="tools"></ul>
-    <button id="go8">List the tools</button>
+    <button id="go8">Read the tools</button>
     <ol id="checks8"></ol><p id="msg8" aria-live="polite"></p>
   </div>
   <div class="carte">

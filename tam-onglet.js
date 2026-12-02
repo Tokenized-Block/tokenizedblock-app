@@ -662,7 +662,7 @@ const CSS = `
 /* 2026-12-01 night (Phil: "redo a nice UX, it is very raw next to the rest of the app"): the same controls, the app's look. The
    browser's own blue sliders and grey menus become the app's teal; cards, menus, buttons and sliders share one finish. Style only:
    no control, id or behaviour changes. */
-#v-tam{--tam-acc:#5eead4;--tam-acc2:#38bdf8;--tam-carte:linear-gradient(180deg,rgba(94,234,212,.055),rgba(255,255,255,.02));--tam-bord:rgba(94,234,212,.16)}
+#v-tam{--tam-acc:#5eead4;--tam-acc2:#38bdf8;--tam-fond:rgb(var(--fondRgb));--tam-carte:linear-gradient(180deg,rgb(var(--carteHautRgb) / .55),rgb(var(--carteBasRgb) / .62));--tam-bord:rgb(var(--accentRgb) / .16);--tam-txt:var(--texte);--tam-doux:var(--doux)}
 #v-tam .tamCarte{border-radius:18px;padding:18px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 10px 30px rgba(0,0,0,.25)}
 #v-tam h2{font-size:1.3rem;letter-spacing:.01em;background:linear-gradient(90deg,#e8fffb,#7fe9da 60%,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
 #v-tam h3{letter-spacing:.01em}
@@ -692,9 +692,17 @@ const CSS = `
 #v-tam output{display:inline-block;min-width:3.2em;padding:2px 8px;border-radius:999px;background:rgba(94,234,212,.1);color:#cffaf1;font-variant-numeric:tabular-nums;font-size:.82rem;text-align:center}
 #v-tam .tamReglage{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04)}
 #v-tam .tamScene{border:1px solid var(--tam-bord);box-shadow:0 0 0 1px rgba(0,0,0,.3) inset,0 12px 36px rgba(0,0,0,.35)}
+/* 2026-12-02 (Phil: "the same background colour on TAM as in the rest of the app"): cards, fields and scene take the app theme's own
+   variables (the same as .carte and .champ in app.html), so they follow whichever theme is on */
+#v-tam select{background-color:rgb(var(--fondRgb) / .9)}
+#v-tam input[type="search"],#v-tam input[type="text"],#v-tam input[type="number"]{background:rgb(var(--fondRgb) / .75)}
+#v-tam select option,#v-tam select optgroup{background:rgb(var(--fond2Rgb))}
+#v-tam .tamBulle{background:rgb(var(--fondRgb) / .94)}
 @media (prefers-reduced-motion: reduce){#v-tam button,#v-tam select,#v-tam .tamReglagesHaut>summary::before{transition:none}}
 `;
 
+/** the app theme's background, read when drawing (the theme can change) */
+const fondTam = () => { const v = typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement).getPropertyValue('--fondRgb').trim() : ''; return /^\d+ \d+ \d+$/.test(v) ? 'rgb(' + v.split(' ').join(',') + ')' : '#0b0d17'; };
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v === true ? '' : v); }
@@ -1931,7 +1939,7 @@ export function monter(racine, ctx = {}) {
   function dessiner() {
     const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), L = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
     if (cv.width !== L || cv.height !== H) { cv.width = L; cv.height = H; }
-    const g = cv.getContext('2d'); g.fillStyle = '#0b0d17'; g.fillRect(0, 0, L, H);
+    const g = cv.getContext('2d'); g.fillStyle = fondTam(); g.fillRect(0, 0, L, H);
     if (!S.o) return;
     if (S.dense && !S.science) { proj = null; projSx = null; dessinerDense(g, L, H, dpr); return; }
     const cam = S.cam || camBase(), pos = positions(); proj = pos; dominant = dimDominante();
@@ -2421,7 +2429,7 @@ export function monter(racine, ctx = {}) {
     const n = Math.min(S.n, Math.max(2, Math.floor(S.dessines)));
     for (const p of panneaux) {
       const T = 160; if (p.c.width !== T) { p.c.width = T; p.c.height = T; }
-      const g = p.c.getContext('2d'); g.fillStyle = '#0b0d17'; g.fillRect(0, 0, T, T);
+      const g = p.c.getContext('2d'); g.fillStyle = fondTam(); g.fillRect(0, 0, T, T);
       const A = S.ser[p.a], B = S.ser[p.b];
       g.fillStyle = V.couleurDim(p.a); for (let i = 0; i < n; i += 2) g.fillRect(4 + A[i] * (T - 8), T - 4 - B[i] * (T - 8), 1.2, 1.2);
       if (S.survol !== null) { g.fillStyle = '#fff'; g.beginPath(); g.arc(4 + A[S.survol] * (T - 8), T - 4 - B[S.survol] * (T - 8), 4, 0, 2 * Math.PI); g.fill(); }
@@ -2743,7 +2751,7 @@ export function monter(racine, ctx = {}) {
     return f;
   }
   function dessinerVignette(c, d) {
-    const T = 200; c.width = T; c.height = T; const g = c.getContext('2d'); g.fillStyle = '#0b0d17'; g.fillRect(0, 0, T, T);
+    const T = 200; c.width = T; c.height = T; const g = c.getContext('2d'); g.fillStyle = fondTam(); g.fillRect(0, 0, T, T);
     g.strokeStyle = '#7fd1ff'; g.lineWidth = 0.8; g.beginPath();
     for (let i = 0; i < d.n; i++) { const x = (d.positions[3 * i] + 1) / 2 * T, y = (1 - (d.positions[3 * i + 1] + 1) / 2) * T; if (i === 0 || d.ordre === 1) g.moveTo(x, y); if (d.ordre === 1) g.lineTo(x + 0.5, y); else g.lineTo(x, y); }
     g.stroke();

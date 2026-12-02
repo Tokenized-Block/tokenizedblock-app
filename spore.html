@@ -27,6 +27,7 @@ a{color:var(--acc);text-decoration:none}
 @media (min-width:720px){.heroBody{grid-template-columns:200px minmax(0,1fr)}}
 .hero.second .heroBody{margin-top:var(--s3)}
 button{font:inherit;font-weight:650;cursor:pointer;border-radius:var(--rs);min-height:var(--tap);padding:10px 16px;border:1px solid var(--line);background:var(--card2);color:var(--fg)}
+.topR{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 button.prim{background:var(--acc);color:#03201b;border-color:transparent}
 button.stop{background:rgb(252 165 165 / .12);border-color:rgb(252 165 165 / .4);color:var(--danger)}
 button.more{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left}
@@ -343,7 +344,7 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
 <body>
 <main>
 <!-- #tourAnchor: spore-page.js puts the "Guide tour" button here (guide-tour.js, the same tour as the app; shown once on a first visit) -->
-<div class="topbar"><a href="/" class="back">← Back to the app</a><span id="tourAnchor"></span></div>
+<div class="topbar"><a href="/" class="back">← Back to the app</a><span class="topR"><button id="connect" class="prim" type="button" hidden>Connect wallet</button><span id="who" class="note" hidden></span><span id="tourAnchor"></span></span></div>
 <h1>Spore Block</h1>
 <p class="note lead">A living block that invests on its own. You keep the brake.</p>
 
@@ -417,7 +418,7 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
       <!-- 2026-12-01 night (Phil: "prefilled, the user only validates"): one tap sets the amount; the field stays editable -->
       <div class="chips" id="amountChips" hidden role="group" aria-label="Quick amounts"></div>
       <label class="ok" id="okBox" hidden><input type="checkbox" id="okRisk"> <span>I understand: my Spore decides by itself, and the money can be lost.</span></label>
-      <div class="row"><button id="connect" class="prim" hidden>Connect wallet</button><button id="hatch" class="prim" hidden disabled>Hatch a Spore</button></div>
+      <div class="row"><button id="hatch" class="prim" hidden disabled>Hatch a Spore</button></div>
     </div>
   </div>
 </section>

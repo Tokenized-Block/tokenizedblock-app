@@ -64,7 +64,8 @@ const live = { address: K.args.LIVE_R7, usdc: K.args.USDC, clFactory: A1, keeper
   } catch (e) { castOut = 'cast failed: ' + e.message; }
   t('argsVaultFactory = cast abi-encode (dynamic arrays, a negative tick spacing)', '0x' + argsVaultFactory(live) === castOut, castOut);
   t('donneesVaultFactory refuses another USDC', (() => { try { donneesVaultFactory(K, { ...live, usdc: A1 }); return false; } catch (_) { return true; } })());
-  t('donneesRegistry = registry code ++ DEV', donneesRegistry(K) === K.registry.code + K.args.DEV.slice(2).padStart(64, '0'));
+  const ctor = execFileSync('cast', ['abi-encode', 'constructor(address,address[],uint64[])', K.args.DEV, '[' + K.tools.map((x) => x.payTo).join(',') + ']', '[' + K.tools.map((x) => x.maxPerCall).join(',') + ']'], { encoding: 'utf8' }).trim();
+  t('donneesRegistry = registry code ++ (DEV, the four payTo, the four prices) as cast encodes them', donneesRegistry(K) === K.registry.code + ctor.slice(2));
   const cfg = { usdc: K.args.USDC, betR7: A1, game: A2, predict: A3, feeGame: A1, dev: K.args.DEV, keeper: A2, minDeposit: '15000000', maxDeposit: '1000000000', feeBps: '1000' };
   const d = donneesFactory17(K, cfg, A3, A1, A2);
   const tail = d.slice(K.factory.code.length);
@@ -136,6 +137,7 @@ function vaultFactoryOn(c, at, { pairs = live.pairs, initHash = K.vaultFactory.v
 function registryOn(c, at, admin) {
   c.codes.set(low(at), fill(REG.deployedBytecode.object, K.registry.groups, [admin]));
   c.on(at, 'ADMIN()', '', w(admin)); c.on(at, 'frozen()', '', w(0n)); c.on(at, 'sporeFactory()', '', w(0n));
+  for (const x of K.tools) for (const d of [0n, 1n]) { const v = BigInt(x.maxPerCall) + d; c.on(at, 'usable(address,uint256)', x.payTo.slice(2).padStart(64, '0') + v.toString(16).padStart(64, '0'), w(d ? 0n : 1n)); }
 }
 {
   const c = chain(); registryOn(c, REGA, K.args.DEV);
@@ -145,6 +147,8 @@ function registryOn(c, at, admin) {
   t('tools list with another admin: refused', !all(await verifierRegistry(c2.eth, REGA, K)));
   const c3 = chain(); registryOn(c3, REGA, K.args.DEV); c3.on(REGA, 'sporeFactory()', '', w(A1));
   t('tools list with sellers on: refused', !all(await verifierRegistry(c3.eth, REGA, K)));
+  const c4 = chain(); registryOn(c4, REGA, K.args.DEV); c4.on(REGA, 'usable(address,uint256)', K.tools[2].payTo.slice(2).padStart(64, '0') + BigInt(K.tools[2].maxPerCall).toString(16).padStart(64, '0'), w(0n));
+  t('tools list with one tool not usable today: refused', !all(await verifierRegistry(c4.eth, REGA, K)));
 }
 function makerOn(c, at, usdc, tools) {
   const vals = [ME, usdc, tools];
@@ -177,11 +181,11 @@ function makerOn(c, at, usdc, tools) {
   t('the page loads deployer-spore-v17.js, which uses spore-v17-kit.js and spore-v17-checks.js', html.includes('src="deployer-spore-v17.js"') && js.includes("from './spore-v17-kit.js'") && js.includes("from './spore-v17-checks.js'"));
   t('no signing method, no raw transaction, no key in the page', !/eth_sign\b|personal_sign|signTypedData|eth_sendRawTransaction|privateKey|private_key|mnemonic/i.test(js + html));
   const sends = js.split("method: 'eth_sendTransaction'").length - 1;
-  t('two eth_sendTransaction (creer, appeler), each after gaz() (eth_estimateGas, cap <= Base 16,777,216)', sends === 2 && /const limit = await gaz\(.*\);\s*\$\(box[^\n]*\n\s*const tx = await req\(\{ method: 'eth_sendTransaction'/.test(js)
-    && (js.match(/const limit = await gaz\(/g) || []).length === 2 && /g <= cap && cap <= BASE_TX_GAS_CAP/.test(js));
-  t('appeler simulates by eth_call from the signer before the gas estimate', /async function appeler[\s\S]{0,120}method: 'eth_call', params: \[\{ from, to, data \}/.test(js));
+  t('one eth_sendTransaction (envoyer), remembered at once; creer and appeler reach it only after gaz()', sends === 1 && /else \{ envoyes\[k\] = await req\(\{ method: 'eth_sendTransaction'[^\n]*garder\(\); \}/.test(js)
+    && (js.match(/const limit = await gaz\(.*\);\s*\$\(box[^\n]*\n\s*(?:const \{ tx, r \} =|return \() ?await envoyer\(/g) || []).length === 2);
+  t('appeler simulates by eth_call from the signer before the gas estimate', /async function appeler[\s\S]{0,260}method: 'eth_call', params: \[\{ from, to, data \}/.test(js));
   t('the only fetch is the GET of /api/spores (env lines are printed, never sent)', (js.match(/fetch\(/g) || []).length === 1 && js.includes("fetch('/api/spores', { cache: 'no-store' })") && /\$\('#env'\)\.textContent = lignesEnv/.test(js));
-  t('step 8 is refused unless the connected wallet is the list\'s ADMIN and the kit\'s DEV', /me === admin && admin === low\(A\.DEV\)/.test(js));
+  t('step 8 sends nothing (no registry.add in the page)', !/appelAdd|appelsOutils\(K\)\) \{/.test(js) && !/appeler\([^)]*reg/.test(js));
   t('steps 6 and 7 accept only the factory\'s LINKER or DEV', /me === lk \|\| me === dev/.test(js) && (js.match(/await signeurLien\(f,/g) || []).length === 2);
   t('step 7 links only the server\'s v16Factory (api.v16), read again at the click', /await lireApi\(\);\s*const old = api\.v16;/.test(js) && /low\(s\.v16Factory\)/.test(js));
   t('3c re-checks the step-1 vault factory (F4) before sending', /go3c[\s\S]{0,300}verifierVaultFactory\(req, vf, K, await live\(\)\)/.test(js));
