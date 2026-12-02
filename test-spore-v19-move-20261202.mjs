@@ -1,7 +1,7 @@
 /* test-spore-v19-move-20261202.mjs -- a Spore moves only once its market bets are settled, and an earlier body is never revived nor refilled.
  *   NE PROUVE PAS: the keeper's round against a node (the rehearsal does), a real wallet. */
 import { upgradeWait, upgradeFlow } from './spore-look.js';
-import { decideReviveSelf, decideRevive } from './spore.js';
+import { decideReviveSelf, decideRevive, decideBody } from './spore.js';
 import { readFileSync } from 'node:fs';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + String(d ?? '')); } };
 const A = (c) => '0x' + c.repeat(40), ME = A('9'), K = A('8'), S = (c, o = {}) => ({ address: A(c), owners: [ME], revealed: true, dna: '0x' + '7'.repeat(64), principal: 5000000n, keeper: K, cash: 2000000n, vaults: [], picks: [1], pickCount: 1, ...o });
@@ -16,6 +16,7 @@ t('a braked body with 2 USDC is revived', decideReviveSelf(S('1', br)).kind === 
 t('not once it lives in a new body', decideReviveSelf(S('1', { ...br, moved: true })).kind === 'none');
 const me = S('2', { cash: 8000000n }), give = (o) => decideRevive(me, [me, S('1', { ...br, cash: 500000n, ...o })], { budgetLeft: 1000000n, room: 1000000n });
 t('a braked sibling is refilled', give({}).kind === 'give', give({}).why); t('never its earlier body', give({ moved: true }).kind === 'none');
+t('nothing is ever done to a moved body', decideBody(S('1', { moved: true, asleep: true }), 100, 1000).why === 'it lives in its new body');
 const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8'), kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
 t('the v1.8 keeper alone stops its bets once v1.9 is served', srv.split('plusDeParis: () =>').length === 2 && srv.includes("SPORE_FACTORY_V18_BLOCK || 0)), plusDeParis") && kp.includes('parieurs.length && !plusDeParis()'));
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

@@ -190,6 +190,7 @@ export function decideBody(body, nowBlock, nowS = null) {
   return { ...d, amount: room, why: d.why + ' (' + room + ' of it: today\'s pull cap)' };
 }
 function decideBodyUncapped(body, nowBlock, nowS = null) {
+  if (body && body.moved) return { kind: 'none', why: 'it lives in its new body' };   /* 2026-12-02 (review v1.9 F1 / F4): never woken */
   if (!body || !ADR.test(low(body.address))) return { kind: 'none', why: 'not read' };
   if (BigInt(body.dna || 0n) === 0n) {
     return Number(nowBlock) > Number(body.commitBlock) ? { kind: 'reveal', why: 'its DNA block is past: reveal' } : { kind: 'none', why: 'waiting for its DNA block' };
