@@ -248,6 +248,9 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
       .filter((x) => x.status !== 3 && !x.held && x.idle >= POT_DUST && x.idle < floorOf(body))
       .sort((a, b) => (a.idle > b.idle ? -1 : a.idle < b.idle ? 1 : 0))[0];
     /* (01/12 live: Spore 0x6df7 retried this 0.8967 pull every 2 min, reverted PullCap(20800): decideBody() now cuts every pull to the cap) */
+    /* 2026-12-02 (live: 1.49 USDC in the pot of a small Spore, its feed blocked by a 0.17 vault waiting for tomorrow's pull room): a surplus fills
+     *   a stock vault first; a dust vault is emptied only when there is nothing to fill it with */
+    if (dust) { const f = buyBack(body, nowS, value, vs, potTarget(body)); if (f) return f; }
     if (betB > 0n && dust) return { kind: 'pull', i: dust.i, amount: dust.idle, why: 'vault ' + dust.i + ' holds ' + dust.idle + ' (under its ' + Number(floorOf(body)) / 1e6 + ' USDC trade floor): to its bet pot' };
     if (cashB < oneBet) {
       const capShare = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;

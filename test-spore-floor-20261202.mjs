@@ -50,7 +50,7 @@ t('a growing child of 1.90: one vault kept before, all three on v1.7', c16.kept.
   const b = body({ minTrade: 500000n, principal: 1378721n, cash: 1450016n, breedLeft: 1, breedMaxUsdc: 689360n, picks: [3, 7, 2], solo: S, vaults: [V(520000n), V(410000n), { ...V(0n), tradeCount: 0n }] }), d = decideBody(b, 10, now);
   t('no solo bet of 54 % of it; the same bet is fine on a Spore worth 8', decideSoloOpen(b, { nowS: now, trends: T }).kind === 'none' && decideSoloOpen({ ...b, vaults: [V(4000000n), V(2000000n), V(700000n)] }, { nowS: now, trends: T }).kind === 'soloFund', decideSoloOpen(b, { nowS: now, trends: T }));
   t('breedReserve: an allowance under 1 USDC can never breed, nothing is kept for it', breedReserve(b) === 0n && breedReserve({ breedLeft: 1, breedMaxUsdc: 1000000n }) === 1000000n && breedReserve({ breedLeft: 0, breedMaxUsdc: 5000000n }) === 0n);
-  t('its surplus goes to one of its stock vaults (once nothing is under the trade floor)', ['feed', 'pull'].includes(d.kind) && decideBody({ ...b, vaults: [V(520000n), { ...V(510000n) }, V(0n)] }, 10, now).kind === 'feed', d); }
+  t('its surplus fills a stock vault, even while another one is dust; without surplus the dust still goes to the pot', d.kind === 'feed' && d.amount >= 500000n && decideBody({ ...b, cash: 300000n }, 10, now).kind === 'pull' && decideBody({ ...b, vaults: [V(520000n), { ...V(510000n) }, V(0n)] }, 10, now).kind === 'feed', d); }
 /* the rest after a sale */
 { const T = (b, buy, li = 0) => ({ blockNumber: b, logIndex: li, buy, decisionHash: '0x' + 'ab'.repeat(32) }), ses = (...x) => ({ lastStart: { blockNumber: 10, logIndex: 0 }, trades: x });
   const q = (s, o) => soldInCycle(s, { nowSec: 100000, lastTradeAt: 90000, restS: REBUY_REST_S, holds: false, ...o });
