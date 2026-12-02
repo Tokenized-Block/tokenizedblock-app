@@ -24,7 +24,7 @@ const stockOf = (e) => { const s = by().get(low(e.spore)); return (s && pairs[(s
 export function words(e, { stock = stockOf, name = nameOf } = {}) {
   const u = money(e.usdc) + ' USDC';
   switch (e.kind) {
-    case 'born': return ['Born', 'It starts with ' + u + '.'];
+    case 'born': return ['Starts here', 'With ' + u + ' in this body.'];
     case 'putIn': return ['More put in', u + ' arrives. Never counted as a gain.'];
     case 'takenOut': return ['Taken out', u + ' goes back to its owner.'];
     case 'gift': return ['A family gift', u + ' for ' + name(e.with) + '.'];
