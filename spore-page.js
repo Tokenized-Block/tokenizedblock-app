@@ -229,7 +229,24 @@ async function card(sp, kids, by) {
     c.append(box);
   }
   if (!ownsIt) {
-    c.append(el('p', 'Its owners are its two parent Spores: it lives on its own and with what they give it. Nothing here for you to sign.', 'note'));
+    /* 2026-12-02: its owners are its parents' OLD bodies once they are upgraded: they feed it no more, and its money comes back through them */
+    const oldMine = (sp.owners || []).map((a) => by.get(low(a))).filter((q) => q && q.movedTo && (q.owners || []).map(low).includes(owner));
+    if (!oldMine.length) c.append(el('p', 'Its owners are its two parent Spores: it lives on its own and with what they give it. Nothing here for you to sign.', 'note'));
+    else {
+      c.append(el('p', 'Its parents were upgraded: it stays on the earlier factory and goes on trading alone, with no more help from them. You can take its money back at any time.', 'note'));
+      if (!off && window.ethereum) {
+        const b = el('button', 'Bring its money back'); b.type = 'button'; b.dataset.act = 'childback';
+        const rw = el('div', null, 'row'); rw.append(b); c.append(rw);
+        b.onclick = () => act(b, sp, 'childback', async (tell) => {
+          if (!confirm('Stop this child and send your share of what it holds (USDC and each stock) to your wallet? ' + (1 + oldMine.length) + ' signatures.')) throw new Error('Cancelled: nothing was sent.');
+          tell('It stops and sends everything to its parents\' old bodies. Confirm in your wallet…');
+          await send(oldMine[0].address, spData.reclaim(sp.address), 'Reclaim child ' + short(sp.address));
+          for (const q of oldMine) await send(q.address, spData.withdrawAll(), 'From ' + short(q.address) + ' to your wallet');
+          return 'Its money is back in your wallet' + (oldMine.length < (sp.owners || []).length ? ' (the other parent kept its own share).' : '.');
+        });
+      }
+      const nb = noticeAt(sp, 'childback'); if (nb) c.append(nb);
+    }
     if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off, growing: !!(gr && gr.line) }); if (tiles) c.append(tiles); }
     const strip0 = helix(sp, { by, name: (q) => short(q.address) }); if (strip0) c.append(strip0);
     const a0 = el('a', 'Basescan ↗'); a0.href = 'https://basescan.org/address/' + sp.address; a0.target = '_blank'; a0.rel = 'noopener';

@@ -28,7 +28,11 @@ export const edgeKey = (a, b) => [low(a), low(b)].sort().join('|');
  *  parent of such a child, when it is not already in the family (another person's Spore: shown, never counted as a sibling). */
 export function familyGraph(spores, owner) {
   const all = (spores || []).filter((s) => s && ADR.test(low(s.address))), me = low(owner);
-  const own = (s) => (s.owners || []).map(low);
+  /* 2026-12-02: a child's owners are its parents' bodies, also after a parent was upgraded: the parent's newest body stands for the old one,
+   *   else the child left the family as soon as both parents moved */
+  const moved = new Map(all.filter((s) => s.movedTo).map((s) => [low(s.address), low(s.movedTo)]));
+  const heir = (a) => { let x = a; for (let i = 0; i < 8 && moved.has(x); i++) x = moved.get(x); return x; };
+  const own = (s) => (s.owners || []).map((a) => heir(low(a)));
   const nodes = new Map(), edges = [];
   if (!ADR.test(me)) return { nodes: [], edges };
   /* 01/12 (Phil: "do not add the upgraded ones"): an old body that moved is not drawn; its new body stands for it */

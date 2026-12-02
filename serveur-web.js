@@ -6771,7 +6771,7 @@ if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] o
  *   their owner moves them; same key, same lock. */
 const SPORE_V17_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V17);
 const keeperSpore17 = SPORE_V17_ADR && SPORE_V16_ADR && SPORE_V17_ADR !== SPORE_V16_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V17_ADR, Number(process.env.SPORE_FACTORY_V17_BLOCK || 0)),
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V17_ADR, Number(process.env.SPORE_FACTORY_V17_BLOCK || 0)), minTrade: 500000n /* its vaults' own floor, proved on chain by the kit checks */,
     x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore17) console.log(keeperSpore17.demarrer() ? '[spore-keeper v1.7] on' : '[spore-keeper v1.7] off: ' + keeperSpore17.etat().pourquoi);

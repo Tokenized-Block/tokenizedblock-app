@@ -1,0 +1,20 @@
+
+Spore 0x14237331f013fef193db43347a0e6cbf5af5e7a1
+  USDC in it 1.454314, sales quoted 2.235828 + 1.522269 + 4.122067, in kind 0
+  ok  upgraded to the LIVE v1.7 factory  -- amount 9.334961 USDC, 9 signatures, sold 3, in kind 0
+  ok  new body 0x0950ccc97de7708f236614f6ef2251dd44256ce9 holds the amount, same owner; the old one is moved
+  ok  same DNA
+  ok  its vaults grew from the v1.7 vault factory  -- 1.834319 / 4.099914 / 3.400728 USDC, 3 of 3 can trade (0.50), 3 could at 1.00
+
+Spore 0x6df74b2fae893b71c6c669cee5f14cc08cd82203
+  USDC in it 0.920800, sales quoted 1.001954, in kind 0
+  ok  upgraded to the LIVE v1.7 factory  -- amount 1.926754 USDC, 5 signatures, sold 1, in kind 0
+  ok  new body 0x9ec8f38cb745940905e6445dce6b22260fd11976 holds the amount, same owner; the old one is moved
+  ok  same DNA
+  ok  its vaults grew from the v1.7 vault factory  -- 0.721954 / 0.575906 / 0.628894 USDC, 3 of 3 can trade (0.50), 0 could at 1.00
+  ok  the wallet's USDC is where it was after both  -- 0.058427 -> 0.058427
+
+Child 0xbfa39d647435463f9b2711c34cf0022e229ae4d4
+  ok  the child stays reachable through the old parents: reclaim + withdrawAll x 2  -- USDC back 2.748762 (its stocks come back in kind)
+
+10 ok, 0 KO

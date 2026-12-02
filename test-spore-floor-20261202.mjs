@@ -1,0 +1,46 @@
+/* test-spore-floor-20261202.mjs -- the 0.50 USDC trade floor of a v1.7 Spore's stock vaults, and the family after an Upgrade. Pure.
+ * AFFIRME: with minTrade 500000 a vault of 0.60 buys, holds by value (a dear stock under 0.01 share is seen) and sells whole under 0.50;
+ *   without it, the same inputs keep the 1 USDC behaviour and the same decision input; the body brain uses the same floor; a child stays in
+ *   the family after its parents moved.  NE PROUVE PAS: a trade on mainnet (AgentVault v1.7 fork tests are in forge-spore). */
+import { holdInput, holdFromInput, tradeArgs, floorFromInput, decisionHash, verifyTrade } from './agent-vault.js';
+import { floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
+import { familyGraph, familyCards } from './spore-family.js';
+let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + JSON.stringify(d ?? null, (k, v) => (typeof v === 'bigint' ? String(v) : v))); } };
+const ST = '0x' + 'b2'.repeat(20), OW = '0x' + '11'.repeat(20), now = 1796212000;
+const caps = { perTradeUsdc: 1000000000n, volume24hUsdc: 1000000000n, tradesPerDay: 24, cooldown: 3600, reverseDelay: 3600, stopLossBps: 2000, slippageBps: 50 };
+const st = (usdc, stock, value) => ({ status: 1, usdcBalance: usdc, stockBalance: stock, priced: true, valueAtTwap: value, base: 600000n, caps, tradesToday: 0, volume24h: 0n, lastDir: 0, lastTradeAt: 0n, nextTradeAt: 0n, nextReverseAt: 0n });
+const rule = (m) => ({ strategy: 'hold', sellLossPct: 5, takeProfitPct: 5, keepBps: 0, at: null, ...(m ? { minTrade: m } : {}) });
+const run = (m, s, prix, cost = 0n, sold = false) => {
+  const x = holdInput({ tick: 1, owner: OW, stock: ST, row: { adr: ST, prix, ret24: 0, vol24: 1e6, tvl: 1e6, feePpm: 500, symbole: 'S' }, achetable: true, st: s, cost, nowSec: now, rule: rule(m), sold });
+  const r = holdFromInput(x); return { x, r, ...tradeArgs(r, x, { nowSec: now }) };
+};
+const b17 = run(500000, st(600000n, 0n, 600000n), 700), b16 = run(null, st(600000n, 0n, 600000n), 700);
+t('0.60 USDC: a v1.7 vault buys 0.60, an earlier one does not', b17.args && b17.args.buy && b17.args.amountIn === 600000n && !b16.args, [b17, b16]);
+t('0.49 USDC: not even a v1.7 vault buys', !run(500000, st(490000n, 0n, 490000n), 700).args);
+t('the input records the floor only on v1.7 (older records hash as before); another value is ignored', b17.x.minTrade === 500000 && !('minTrade' in b16.x) && floorFromInput(b16.x) === 1000000n && !('minTrade' in run(1, st(600000n, 0n, 600000n), 700).x));
+const tr = { decisionHash: decisionHash(b17.x), buy: true, amountIn: 600000n };
+t('verifyTrade replays the 0.60 buy from its record', verifyTrade(tr, { input: b17.x }).verdict === 'MATCH', verifyTrade(tr, { input: b17.x }));
+/* 0.57 USDC of a 700 USDC stock = 81,428 units, under STOCK_DUST: cost 0.50, take-profit 5 % passed */
+const s17 = run(500000, st(0n, 81428n, 570000n), 700, 500000n), s16 = run(null, st(0n, 81428n, 570000n), 700, 500000n);
+t('a dear stock under 0.01 share: the v1.7 vault sells it whole, the earlier one does not see it', s17.args && !s17.args.buy && s17.args.amountIn === 81428n && !s16.args, [s17, s16]);
+const low17 = run(500000, st(0n, 60000n, 420000n), 700, 500000n);
+t('worth 0.42 after a loss: sold whole (the contract allows a whole sale under the floor)', low17.args && low17.args.amountIn >= 59999n /* 1 unit of float rounding: still whole for the contract */, low17);
+t('a big earlier vault is unchanged: 5 USDC buys 5', run(null, st(5000000n, 0n, 5000000n), 100).args.amountIn === 5000000n);
+/* the body */
+const dna = BigInt('0x9142392b284a03e6fd5d503cfd5bb9f58652eb439adc47d870d1acd9e5e069c0');
+t('floorOf: 1 USDC without minTrade, 0.50 with it; keptVaultMin halves with it', floorOf({}) === MIN_TRADE_USDC && floorOf({ minTrade: 500000n }) === 500000n && keptVaultMin(dna, 500000n) * 2n - keptVaultMin(dna) <= 1n && keptVaultMin(dna) > KEPT_MIN_BUY);
+const V = (u) => ({ address: '0x' + 'cc'.repeat(20), status: 1, usdcBalance: u, stockBalance: 0n, priced: true, valueAtTwap: u, tradeCount: 0n, base: u, stopLossBps: 2000 });
+const body = (o) => ({ address: '0x' + 'dd'.repeat(20), owners: [OW], dna, grownCount: 3, pickCount: 3, picks: [0, 1, 2], weightsBps: [4000, 3000, 3000], commitBlock: 1, principal: 1900000n, cash: 0n, breedLeft: 0, breedMaxUsdc: 0n,
+  asleep: false, betAdmitted: true, betPerBet: 100000n, pullDay: 0n, pulledToday: 0n, vaults: [V(700000n), V(600000n), V(600000n)], stage: 'adult', ...o });
+const a16 = decideBody(body({}), 10, now), a17 = decideBody(body({ minTrade: 500000n }), 10, now);
+t('1.90 USDC in vaults of 0.60-0.70: an earlier body empties them into its bet pot as dust, a v1.7 body does not call them dust', a16.kind === 'pull' && /trade floor/.test(a16.why) && !/trade floor/.test(a17.why), [a16, a17]);
+const c16 = decideConcentrate(body({ stage: 'young', betAdmitted: false }), now), c17 = decideConcentrate(body({ stage: 'young', betAdmitted: false, minTrade: 500000n }), now);
+t('a growing child of 1.90: one vault kept before, all three on v1.7', c16.kept.length === 1 && c17.kept.length === 3, [c16, c17]);
+/* the family */
+const A = (c) => '0x' + c.repeat(40), sp = (a, owners, movedTo) => ({ address: a, owners, revealed: true, principal: '1', cash: '1000000', vaults: [], ...(movedTo ? { movedTo } : {}) });
+const ME = A('8');
+const fam = [sp(A('1'), [ME], A('4')), sp(A('2'), [ME], A('5')), sp(A('3'), [A('1'), A('2')]), sp(A('4'), [ME]), sp(A('5'), [ME])];
+t('both parents upgraded: the child is still a card, under the two new bodies', familyCards(fam, ME).map((s) => s.address).includes(A('3')) && familyGraph(fam, ME).edges.filter((e) => e.kind === 'parent' && e.to === A('3')).map((e) => e.from).sort().join() === [A('4'), A('5')].join(), familyGraph(fam, ME).edges);
+t('a stranger sees no family; a movedTo loop ends', familyGraph(fam, A('9')).nodes.length === 0 && Array.isArray(familyGraph([sp(A('1'), [ME], A('2')), sp(A('2'), [ME], A('1'))], OW).nodes));
+void genome;
+console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

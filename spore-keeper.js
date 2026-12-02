@@ -117,7 +117,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
-  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null } = {}) {
+  pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null, minTrade = null /* 2026-12-02: the trade floor of this factory's stock vaults (v1.7: 500000); null = 1 USDC */ } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
   const bornes = { ...BORNES_DEFAUT, gasMaxParTx: 8000000, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, corps: () => [] });
@@ -495,7 +495,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       try { purse = await lirePurse(b, w(pr) ?? 0n); } catch (_) { purse = null; /* unread: no gift from it this round */ }
       try { const n2 = Number(w(await call(b, spRead.childCount())) ?? 0n); for (let i = 0; i < n2 && i < 8; i++) { const c = adr(await call(b, spRead.children(i))); if (c) children.push(low(c)); } } catch (_) { children = []; }
     }
-    return { purse, children, braked, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
+    return { ...(minTrade ? { minTrade: BigInt(minTrade) } : {}), purse, children, braked, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
       principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris, solo };
   }
 
@@ -878,7 +878,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       news: NEWS ? { ...NEWS.compte, enCours: NEWS.enCours ? { spore: NEWS.enCours.spore, symbol: NEWS.enCours.symbol, inclus: NEWS.enCours.inclus } : null, derniers: NEWS.journal.lignes(5), besoins: newsBesoin.size, choix: newsChoix.slice(-10).reverse().map(({ k, ...c }) => c) } : null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
-    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)); } return null; },
+    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return { ...sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)), ...(e.minTrade ? { minTrade: Number(e.minTrade) } : {}) }; } return null; },
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
       dna: BigInt(e.dna || 0n) !== 0n ? '0x' + BigInt(e.dna).toString(16).padStart(64, '0') : null,   /* public on chain; the page draws its strip from it */

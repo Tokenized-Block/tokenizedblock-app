@@ -419,7 +419,7 @@ if (!process.argv[2]) {
     ['the 24 h volume limit is ignored', "if (!mayBuyVolume(jour, maintenant, montant, Number(caps.volume24h) || 0)) return { ordre: null, decision, sortie: null, pourquoi: 'your 24 h volume limit is reached: it buys the rest of '", "if (false) return { ordre: null, decision, sortie: null, pourquoi: 'your 24 h volume limit is reached: it buys the rest of '", ['volume24hTenu']],
     ['a target the Market cannot buy now is bought anyway', 'const x = manque.find((y) => stocks && stocks.has(y.a));', 'const x = manque[0];', ['cibleFermeeAttend']],
     ['the budget is not split in equal parts', 'const part = (cash + C.reduce((s, a) => s + paye(a), 0)) / C.length;', 'const part = (cash + C.reduce((s, a) => s + paye(a), 0));', ['blocCinqPartsEgales', 'cibleFermeeAttend']],
-    ['a buy under $1 is signed', 'if (montant >= 1) {\n      if (!mayBuyVolume(', 'if (montant > 0) {\n      if (!mayBuyVolume(', ['sousUnDollarRienASigner']],
+    ['a buy under $1 is signed', 'if (montant >= minUsdc) {\n      if (!mayBuyVolume(', 'if (montant > 0) {\n      if (!mayBuyVolume(', ['sousUnDollarRienASigner']],
     ['an agent saved before the choice becomes Buy and hold', "export function strategieDe(s) { return s && s.strategie === 'hold' ? 'hold' : 'active'; }", "export function strategieDe(s) { return s && s.strategie === 'active' ? 'active' : 'hold'; }", ['anciensRestentActifs']],
     ['the default of a new agent is Active', "export const STRATEGIE_DEFAUT = 'hold';", "export const STRATEGIE_DEFAUT = 'active';", ['nouveauxEnGarde']],
     ['more than 5 stocks are held', ".sort((x, y) => cout(x) - cout(y) || (x < y ? -1 : 1)).slice(0, n);", ".sort((x, y) => cout(x) - cout(y) || (x < y ? -1 : 1));", ['ciblesAutoMoinsCheresLiquides']],

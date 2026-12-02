@@ -551,6 +551,8 @@ export function checkStrategy({ strategy, sellLossPct = null, takeProfitPct = nu
   return { ok: true, why: null };
 }
 /** a hold decision input (version 2): the version-1 fields, plus the signed rules it used and whether it already sold since the last Start */
+/** 2026-12-02: the trade floor recorded in the input: 0.50 USDC on a v1.7 Spore's vault, 1 USDC everywhere else (and in every older record) */
+export const floorFromInput = (x) => (x && x.v === 2 && Number(x.minTrade) === 500000 ? 500000n : LIMITS.MIN_TRADE_USDC);
 export const isHoldInput = (x) => !!x && x.v === 2 && x.strategy === 'hold';
 export function holdInput({ rule, sold, shrink = 0, ...rest }) {
   const tp = rule.takeProfitPct === null || rule.takeProfitPct === undefined ? null : pctTxt(rule.takeProfitPct);
@@ -558,7 +560,7 @@ export function holdInput({ rule, sold, shrink = 0, ...rest }) {
   /* 2026-12-01: a Spore's vault keeps a cash reserve (its genome's cashReserveBps of the vault's base), never bought: its bet pot refills from it.
    *   Absent (every owner-signed rule) = 0 = unchanged behaviour. */
   const keep = Math.max(0, Math.min(5000, Math.floor(Number(rule.keepBps) || 0)));
-  return { ...decisionInput(rest), v: 2, strategy: 'hold', sellLossPct: pctTxt(rule.sellLossPct), takeProfitPct: tp, ruleAt: Number(rule.at), sold: !!sold, shrink: k, ...(keep ? { keepBps: keep } : {}) };
+  return { ...decisionInput(rest), v: 2, strategy: 'hold', sellLossPct: pctTxt(rule.sellLossPct), takeProfitPct: tp, ruleAt: Number(rule.at), sold: !!sold, shrink: k, ...(keep ? { keepBps: keep } : {}), ...(Number(rule.minTrade) === 500000 ? { minTrade: 500000 } : {}) };
 }
 /** did the vault sell anything since its last Started event? (the vault's own events: a new Start is a new run) */
 export function soldSinceStart(session) {
@@ -590,8 +592,10 @@ export function liquidityFromInput(x) {
  */
 export function holdFromInput(x) {
   const today = new Date(x.now * 1000).toISOString().slice(0, 10), maintenant = x.now * 1000;
-  const heldRaw = BigInt(x.held), tient = heldRaw >= LIMITS.STOCK_DUST;
+  const heldRaw = BigInt(x.held), fl = floorFromInput(x);
   const qte = Number(heldRaw) / 10 ** DEC_STOCK, cost = Number(BigInt(x.cost)) / 1e6, prix = Number(x.row.prix);
+  /* a 0.50 USDC buy of a dear stock is under STOCK_DUST (0.01 share): a v1.7 vault says it holds by value, else it would never sell it */
+  const tient = fl < LIMITS.MIN_TRADE_USDC ? qte * prix >= 0.1 : heldRaw >= LIMITS.STOCK_DUST;
   if (x.sold && tient) {
     return { ordre: { side: 'sell', token: x.stock, qte }, decision: { action: 'sell', cible: x.stock, qte, raison: 'finishes its sale' }, fini: false,
       pourquoi: 'finishes selling what it holds after its sell order: back to USDC, it does not buy again until you press Start' };
@@ -603,7 +607,7 @@ export function holdFromInput(x) {
     cibles: [x.stock], stocks: new Set(x.achetable ? [x.stock] : []), tenues: tient ? { [x.stock]: qte } : {}, couts: tient && cost > 0 ? { [x.stock]: cost } : {},
     /* 01/12 (Phil's 3 USDC Spore: META 1.12 USDC "waiting to buy" for hours): its cash reserve left 0.92 to spend, under the vault's 1 USDC
      *   trade floor, so it never bought. A vault holding at least 1 USDC now spends at least 1 USDC (its reserve shrinks to what is left). */
-    prix: { [x.stock]: prix }, usdc: Number((() => { const u = BigInt(x.usdc), kp = x.keepBps ? (BigInt(x.base) * BigInt(x.keepBps)) / 10000n : 0n; const s = u > kp ? u - kp : 0n; return s < 1000000n && u >= 1000000n && u < 2000000n ? 1000000n : s; })()) / 1e6, /* only a SMALL vault (under 2 USDC): a big one keeps its reserve */
+    prix: { [x.stock]: prix }, usdc: Number((() => { const u = BigInt(x.usdc), kp = x.keepBps ? (BigInt(x.base) * BigInt(x.keepBps)) / 10000n : 0n; const s = u > kp ? u - kp : 0n; return s < fl && u >= fl && u < 2n * fl ? fl : s; })()) / 1e6, minUsdc: Number(fl) / 1e6, /* only a SMALL vault (under 2 USDC): a big one keeps its reserve */
     jour: { day: today, today: x.tradesToday, volumes: [{ t: maintenant - 1, usdc: Number(BigInt(x.volume24h)) / 1e6 }] }, maintenant, today,
     caps: { parTrade: Number(BigInt(x.caps.perTradeUsdc)) / 1e6, volume24h: Number(BigInt(x.caps.volume24hUsdc)) / 1e6, tradesParJour: x.caps.tradesPerDay, stopPertePct: x.caps.stopLossBps / 100,
       sellLossPct: slEff, gainPct: x.takeProfitPct === null ? null : Number(x.takeProfitPct) },
@@ -622,7 +626,7 @@ export function tradeArgs(r, x, { nowSec, deadlineS = 300 } = {}) {
   if (!(prix > 0)) return { args: null, why: 'no price for this stock right now' };
   if (r.ordre.side === 'buy') {
     const amountIn = BigInt(Math.floor(Number(r.ordre.usdc) * 1e6));
-    if (amountIn < LIMITS.MIN_TRADE_USDC || amountIn > BigInt(x.usdc)) return { args: null, why: 'buy amount outside the vault\'s balance or under 1 USDC' };
+    if (amountIn < floorFromInput(x) || amountIn > BigInt(x.usdc)) return { args: null, why: 'buy amount outside the vault\'s balance or under ' + Number(floorFromInput(x)) / 1e6 + ' USDC' };
     const out = Math.floor(Number(amountIn) / 1e6 / prix * (1 - slip) * 10 ** DEC_STOCK);
     if (!(out > 0)) return { args: null, why: 'minimum received rounds to zero' };
     return { args: { buy: true, amountIn, keeperMinOut: BigInt(out), deadline: BigInt(nowSec + deadlineS) }, why: null };
@@ -637,7 +641,9 @@ export function tradeArgs(r, x, { nowSec, deadlineS = 300 } = {}) {
   const k = isHoldInput(x) ? Math.max(0, Math.min(STRATEGY_BOUNDS.shrinkMax, Math.floor(Number(x.shrink)) || 0)) : 0;
   if (k > 0 && amountIn > (capRaw >> BigInt(k))) amountIn = capRaw >> BigInt(k);
   const usdVal = Number(amountIn) / 10 ** DEC_STOCK * prix;
-  if (!(amountIn > 0n) || usdVal < 1) return { args: null, why: 'sell under 1 USDC: skipped' };
+  /* the v1.7 vault sells under its floor only when it sells everything (it leaves under STOCK_DUST) */
+  const fl = floorFromInput(x), small = fl < LIMITS.MIN_TRADE_USDC, whole = small && usdVal >= 0.1 && held - amountIn < LIMITS.STOCK_DUST;
+  if (!(amountIn > 0n) || (usdVal < Number(fl) / 1e6 && !whole)) return { args: null, why: 'sell under ' + Number(fl) / 1e6 + ' USDC: skipped' };
   const out = Math.floor(usdVal * (1 - slip) * 1e6);
   if (!(out > 0)) return { args: null, why: 'minimum received rounds to zero' };
   return { args: { buy: false, amountIn, keeperMinOut: BigInt(out), deadline: BigInt(nowSec + deadlineS) }, why: null };

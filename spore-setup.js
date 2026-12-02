@@ -96,14 +96,14 @@ export function planRevive(sp, amountRaw = REVIVE_DEFAULT) {
   return { ok: true, amount: x, calls };
 }
 /** 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"; forge-spore 70d9893 SporeFactory.migrate(i, amount)): a v1.5 Spore's code
- *  cannot change, so its SOLE owner moves it to the v1.6 factory, same DNA, no fee, from 3 USDC (566f43d), once. The v1.6 factory names the old
+ *  cannot change, so its SOLE owner moves it to the v1.6 factory, same DNA, no fee, from 1.50 USDC (v1.7), once. The v1.6 factory names the old
  *  Spore by its INDEX i in the v1.5 factory's spores(i), and only i < oldCount() (the v1.5 sporeCount() snapshot taken when the factories
  *  were linked: a Spore hatched on v1.5 after that cannot move). One signature: withdrawAll() first when it is not braked yet (principal
  *  > 0: its USDC and its stocks come back to the wallet, the stocks in kind), then an EXACT approve of the amount to the v1.6 factory,
  *  then v16Factory.migrate(i, amount). The amount defaults to the USDC the owner gets back (its cash + the USDC of each vault, as
  *  /api/spores read them), at least UPGRADE_MIN, at most maxRaw (the factory's MAX_DEPOSIT). planUpgrade is pure: `index` comes from
  *  oldIndexOf() (chain reads). */
-export const UPGRADE_MIN = 3000000n;                    /* migrate() refuses under 3 USDC (forge-spore 566f43d; was 10 in 70d9893) */
+export const UPGRADE_MIN = 1500000n;                    /* the v1.7 migrate() refuses under 1.50 USDC (v1.6: 3.00) */
 export const UPGRADE_MAX = 1000000000n;                 /* = MAX_DEPOSIT of the kit (migrate refuses more) */
 export const SEL_MIGRATE = '0x3e54bacb';                /* migrate(uint256,uint256): checked against the compiled SporeFactory in the test */
 export const SEL_OLD_FACTORY = '0x1bd6dfe1';            /* oldFactory() */

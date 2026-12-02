@@ -286,7 +286,7 @@ export function phraseGarde({ tenues = {}, couts = {}, noms = {}, caps = {} } = 
  *    'gain' (an exit already begun, kept by the page), noms }
  *  -> { ordre | null, decision, pourquoi, sortie, stop?, gain? } — `stop: true` when the exit is finished (nothing left to sell). */
 export function ordreGarde(etat) {
-  const { cibles = [], stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, noms = {} } = etat || {};
+  const { cibles = [], stocks, tenues = {}, couts = {}, usdc = 0, jour = {}, maintenant = 0, today = '', caps = {}, base = 0, valeur = 0, noms = {}, minUsdc = 1 /* 0.5 on a v1.7 Spore's vault */ } = etat || {};
   const nom = (a) => (noms && noms[a]) || displayShort(a);
   const gain = gainGardeDe(caps), stopPct = Number(caps.stopPertePct), perteMax = venteAPerteDe(caps.sellLossPct, stopPct).pct;
   const tenus = Object.keys(tenues || {}).filter((a) => Number(tenues[a]) > 0).sort();
@@ -329,14 +329,14 @@ export function ordreGarde(etat) {
   if (!C.length) return { ordre: null, decision: attend, sortie: null, pourquoi: tenus.length ? garde : 'waits: no stock to buy and hold right now within your cost limit; ' + garde };
   const cash = Number(usdc) || 0, paye = (a) => Number((couts || {})[a]) || 0;
   const part = (cash + C.reduce((s, a) => s + paye(a), 0)) / C.length;
-  const manque = C.map((a) => ({ a, m: part - paye(a) })).filter((x) => x.m >= 1).sort((x, y) => y.m - x.m || (x.a < y.a ? -1 : 1));
-  if (cash >= 1 && manque.length) {
+  const manque = C.map((a) => ({ a, m: part - paye(a) })).filter((x) => x.m >= minUsdc).sort((x, y) => y.m - x.m || (x.a < y.a ? -1 : 1));
+  if (cash >= minUsdc && manque.length) {
     const x = manque.find((y) => stocks && stocks.has(y.a));
     if (!x) return { ordre: null, decision: attend, sortie: null, pourquoi: 'waits to buy ' + manque.map((y) => nom(y.a)).join(', ') + ': not buyable right now within your cost limit; ' + garde };
     const decision = { action: 'buy', cible: x.a, raison: 'buys to hold' };
     if (!mayTrade(jour, today, Number(caps.tradesParJour) || 0)) return { ordre: null, decision, sortie: null, pourquoi: 'your trades-per-day limit is reached: it buys the rest of ' + nom(x.a) + ' when the day turns; ' + garde };
     const montant = Math.floor(Math.min(x.m, Number(caps.parTrade) || 0, cash) * 100) / 100;
-    if (montant >= 1) {
+    if (montant >= minUsdc) {
       if (!mayBuyVolume(jour, maintenant, montant, Number(caps.volume24h) || 0)) return { ordre: null, decision, sortie: null, pourquoi: 'your 24 h volume limit is reached: it buys the rest of ' + nom(x.a) + ' later; ' + garde };
       return { ordre: { side: 'buy', token: x.a, usdc: montant }, decision: { ...decision, montant }, sortie: null, pourquoi: 'buys ' + nom(x.a) + ' to hold (' + dollars(montant) + (x.m - montant >= 1 ? ' of the ' + dollars(x.m) + ' left to buy' : '') + ')' };
     }
