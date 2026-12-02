@@ -699,6 +699,72 @@ const CSS = `
 #v-tam select option,#v-tam select optgroup{background:rgb(var(--fond2Rgb))}
 #v-tam .tamBulle{background:rgb(var(--fondRgb) / .94)}
 @media (prefers-reduced-motion: reduce){#v-tam button,#v-tam select,#v-tam .tamReglagesHaut>summary::before{transition:none}}
+/* 2026-12-02 (owner: "see everything on one full screen, like a space simulator"): the console. A bar, the Controls panel, the stage
+   (the picture and its view tools) and the Info panel. Everything is scoped to #v-tam; the full-screen layout only exists while the
+   tab is open (#v-tam.on), so the other tabs keep their reading column. */
+#v-tam{overflow-x:clip}
+#v-tam #tamRacine{display:flex;flex-direction:column;gap:10px;min-width:0}
+#v-tam .tamBarre{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:44px}
+#v-tam .tamBarre h2{margin:0;flex:0 0 auto}
+#v-tam .tamBarreOutils{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+#v-tam #tamSuite{display:none;border-radius:999px;padding:0 16px;white-space:nowrap}
+#v-tam .tamCarte{margin:0;min-width:0}
+#v-tam .tamCarte>.tamReglagesHaut:first-child{border-top:0;margin-top:0;padding-top:0}
+#v-tam .tamCarte>.tamLegende{margin-top:6px}
+#v-tam .tamRail{display:flex;flex-direction:column;gap:10px;min-width:0}
+#v-tam .tamRail .tamRang>select,#v-tam .tamRail .tamRang>input[type="search"]{flex:1 1 150px;min-width:0}
+#v-tam .tamRail .tamRang>input[type="range"]{flex:1 1 120px;min-width:0;width:auto}
+#v-tam .tamOutils{margin:0}
+#v-tam .tamAide{margin:0;font-size:.8rem}
+#v-tam #tamEtat:empty,#v-tam .tamInfo:empty{display:none}
+#v-tam #tamEtat{margin:0}
+#v-tam .tamOnglets{display:none}
+#v-tam .tamOnglets button[aria-selected="true"]{background:rgb(var(--accentRgb) / .16);border-color:rgb(var(--accentRgb) / .7);font-weight:600}
+#v-tam .tamInfo{padding:2px 6px;border-radius:6px;background:rgb(var(--fondRgb) / .55)}
+#v-tam #tamRacine:fullscreen{background:rgb(var(--fondRgb));padding:10px 12px;width:100%;height:100%;overflow:auto}
+@supports selector(:has(a)){
+  #v-tam #tamSuite:not([hidden]){display:inline-flex;align-items:center}
+  body:has(#v-tam.on #tamSuite) #tbNext{display:none}
+}
+/* narrow screens: one column — the picture first and kept in view, what it is in one line, then three tabs: Controls, View, Info */
+@media not all and (min-width:1100px) and (min-height:520px){
+  #v-tam #tamPanReglages,#v-tam #tamPanInfos{display:none}
+  #v-tam .tamPoste{display:contents}
+  #v-tam .tamScene{position:sticky;top:0;z-index:4;max-height:min(46vh,100vw)}
+  #v-tam #tamEtat,#v-tam #tamRejeu{order:1}
+  #v-tam .tamOnglets{display:flex;gap:6px;order:2}
+  #v-tam .tamOnglets button{flex:1 1 0;padding:0 6px}
+  #v-tam .tamRail,#v-tam .tamOutils,#v-tam #tamZoneFilm,#v-tam .tamAide{order:3}
+  #v-tam #tamRacine:not([data-pan="reglages"]) .tamRailG,#v-tam #tamRacine:not([data-pan="infos"]) .tamRailD{display:none}
+  #v-tam #tamRacine:not([data-pan="vue"]) .tamOutils,#v-tam #tamRacine:not([data-pan="vue"]) #tamZoneFilm,#v-tam #tamRacine:not([data-pan="vue"]) .tamAide{display:none}
+}
+/* a very short screen (a phone on its side): the picture scrolls with the page, or nothing else would be left to see */
+@media (max-height:520px){#v-tam .tamScene{position:relative}}
+/* wide screens: the console fills the screen between the page's header and its bottom bar; nothing scrolls but the two panels */
+@media (min-width:1100px) and (min-height:520px){
+  #v-tam.on{position:fixed;left:0;right:0;top:calc(var(--tam-haut,64px) + 8px);bottom:var(--tam-bas,72px);max-width:none;margin:0;padding:0 12px 10px;animation:none;overflow:hidden}
+  #v-tam #tamRacine{height:100%;display:grid;grid-template-columns:var(--tam-g) minmax(0,1fr) var(--tam-d);grid-template-rows:auto minmax(0,1fr);gap:8px 0;--tam-g:clamp(280px,23vw,380px);--tam-d:clamp(300px,25vw,420px)}
+  #v-tam #tamRacine[data-g="0"]{--tam-g:0px}
+  #v-tam #tamRacine[data-d="0"]{--tam-d:0px}
+  #v-tam #tamRacine[data-g="0"] .tamRailG,#v-tam #tamRacine[data-d="0"] .tamRailD{display:none}
+  #v-tam .tamBarre{grid-column:1 / -1;grid-row:1;min-height:40px}
+  #v-tam .tamRail{grid-row:2;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgb(var(--accentRgb) / .35) transparent;gap:8px}
+  #v-tam .tamRailG{grid-column:1;margin-right:10px;padding-right:4px}
+  #v-tam .tamRailD{grid-column:3;margin-left:10px;padding-right:4px}
+  #v-tam .tamPoste{grid-column:2;grid-row:2;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
+  #v-tam .tamScene{flex:1 1 0;min-height:0;aspect-ratio:auto;max-height:none}
+  #v-tam #tamEtat,#v-tam #tamRejeu{max-height:3.2em;overflow-y:auto;scrollbar-width:thin;flex:0 0 auto}
+  #v-tam .tamOutils,#v-tam #tamZoneFilm,#v-tam .tamAide{flex:0 0 auto}
+  #v-tam .tamCarte{padding:12px;border-radius:14px}
+  #v-tam button,#v-tam select,#v-tam input[type="search"],#v-tam input[type="text"],#v-tam input[type="number"]{min-height:40px}
+  #v-tam input[type=range]{min-height:40px}
+  #v-tam details summary{min-height:40px}
+  #v-tam .tamRang{gap:6px;margin:6px 0}
+  #v-tam .tamOutils{gap:6px;margin:0}
+  #v-tam .tamOutils button,#v-tam .tamOutils select{font-size:.86rem;padding-left:10px}
+  #v-tam .tamOutils button{padding-right:10px}
+  #v-tam h2{font-size:1.15rem}
+}
 `;
 
 /** the app theme's background, read when drawing (the theme can change) */
@@ -941,39 +1007,92 @@ export function monter(racine, ctx = {}) {
   const galEtat = el('p', { class: 'tamDoux', id: 'tamGalerieEtat' });
   const carteGal = el('div', { class: 'tamCarte', id: 'tamCarteGalerie', hidden: true }, el('h3', { text: 'Minted works' }), galEtat, gal);
 
+  /* ── 2026-12-02 (owner: "see everything on one full screen, like a space simulator") — the console. Three zones, one screen:
+   *   Controls (what makes the picture: system, brain, every variable) · the stage (the picture, with the view tools that act on it) ·
+   *   Info (what the picture is: its legend, its layers, its checks, the Mint, the minted works). On a wide screen the three sit side
+   *   by side and each side panel folds away; on a narrow one the picture stays on top and Controls, View (the view tools) and Info are three tabs under it.
+   *   Every control, id and handler is the one that existed before: only their place changed. ── */
+  const bPanG = el('button', { type: 'button', id: 'tamPanReglages', 'aria-pressed': 'true', 'aria-controls': 'tamRailReglages', text: 'Controls' });
+  const bPanD = el('button', { type: 'button', id: 'tamPanInfos', 'aria-pressed': 'true', 'aria-controls': 'tamRailInfos', text: 'Info' });
+  const pleinPossible = !!(document.fullscreenEnabled && typeof racine.requestFullscreen === 'function');
+  const bPlein = el('button', { type: 'button', id: 'tamPlein', 'aria-pressed': 'false', hidden: !pleinPossible, text: 'Fullscreen' });
+  /* the app's own "Next: …" step (the floating pill of app.html) shown IN the bar while this tab is open: the pill covered the view
+   *   tools. Same label, same action (a click here clicks the pill); the pill itself is only hidden by the CSS of this tab. */
+  const bSuite = el('button', { type: 'button', id: 'tamSuite', class: 'tamPrim', hidden: true });
+  const ongG = el('button', { type: 'button', role: 'tab', id: 'tamOngReglages', 'aria-selected': 'true', 'aria-controls': 'tamRailReglages', text: 'Controls' });
+  const ongV = el('button', { type: 'button', role: 'tab', id: 'tamOngVue', 'aria-selected': 'false', 'aria-controls': 'tamOutilsVue', text: 'View' });
+  const ongD = el('button', { type: 'button', role: 'tab', id: 'tamOngInfos', 'aria-selected': 'false', 'aria-controls': 'tamRailInfos', text: 'Info' });
+  racine.dataset.g = '1'; racine.dataset.d = '1'; racine.dataset.pan = 'reglages';
+
   racine.replaceChildren(
-    el('div', { class: 'tamCarte' },
+    el('div', { class: 'tamBarre' },
       el('h2', { text: 'Tokenized Art Math' }),
-      qui,
-      el('p', { class: 'tamDoux', text: 'Strange attractors combined by the brain, plus live physics, fractals, the golden ratio, quantum and fluids — each checked against its theory and drawn in 3-D. Up to 12 dimensions, shown one layer at a time.' }),
-      el('div', { class: 'tamRang' }, selGroupe, selSys, selFam, selDim, bCerveau, bSource),
-      el('div', { class: 'tamRang' }, el('label', { class: 'tamDoux', for: 'tamBloc', text: 'Brain of' }), selBloc, chBloc),
-      /* game82 (Phil : « mets les variables au dessus pour pouvoir tout selectionner d un coup ») : tout le CHOIX dans la premiere
-       *   carte — systeme, famille, dimensions, cerveau, puis chaque variable — la scene juste en dessous */
-      el('details', { class: 'tamReglagesHaut', id: 'tamReglagesHaut', open: '' },
-        el('summary', { text: 'Variables — every setting of this work' }),
-        el('p', { class: 'tamDoux', text: 'Change the family, the operator, the dimensions and every parameter. The space is vast, not infinite: each slider has limits, and every setting must pass the same checks before it can be minted.' }),
-        el('div', { class: 'tamRang' }, selOp, selMotif, bBord),
-        rangPoids,
-        voletPartenaire,
-        el('div', { class: 'tamRang' }, el('label', { class: 'tamDoux', for: 'tamChaos', text: 'Chaos' }), curChaos, chaosTxt, bChaos),
-        curseurs, verdictTxt)),
-    el('div', { class: 'tamCarte' },
+      bSuite,
+      el('div', { class: 'tamBarreOutils', role: 'group', 'aria-label': 'Panels' }, bPanG, bPanD, bPlein)),
+    el('div', { class: 'tamRail tamRailG', id: 'tamRailReglages', role: 'region', 'aria-label': 'Controls' },
+      el('div', { class: 'tamCarte' },
+        el('div', { class: 'tamRang' }, selGroupe, selSys, selFam, selDim, bCerveau, bSource),
+        el('div', { class: 'tamRang' }, el('label', { class: 'tamDoux', for: 'tamBloc', text: 'Brain of' }), selBloc, chBloc)),
+      carteFormule,
+      /* game82 (Phil : « mets les variables au dessus pour pouvoir tout selectionner d un coup ») : tout le CHOIX du meme cote —
+       *   systeme, famille, dimensions, cerveau, puis chaque variable — la scene juste a cote */
+      el('div', { class: 'tamCarte' },
+        el('details', { class: 'tamReglagesHaut', id: 'tamReglagesHaut', open: '' },
+          el('summary', { text: 'Variables — every setting of this work' }),
+          el('p', { class: 'tamDoux', text: 'Change the family, the operator, the dimensions and every parameter. The space is vast, not infinite: each slider has limits, and every setting must pass the same checks before it can be minted.' }),
+          el('div', { class: 'tamRang' }, selOp, selMotif, bBord),
+          rangPoids,
+          voletPartenaire,
+          el('div', { class: 'tamRang' }, el('label', { class: 'tamDoux', for: 'tamChaos', text: 'Chaos' }), curChaos, chaosTxt, bChaos),
+          curseurs, verdictTxt),
+        el('div', { class: 'tamRang' }, el('label', { class: 'tamDoux', for: 'tamResolution', text: 'Resolution' }), curRes, resTxt))),
+    el('div', { class: 'tamPoste' },
       scene, rejeuLigne,
-      el('div', { class: 'tamRang' }, bRot, bVue, bBoucle, bSon, selVitesse),
-      el('div', { class: 'tamRang' }, bDecor, bLien, bCsv),
+      el('div', { class: 'tamRang tamOutils', id: 'tamOutilsVue', role: 'group', 'aria-label': 'View' }, bRot, bVue, bBoucle, bSon, selVitesse, bDecor, bLien, bCsv),
       zFilm,
-      el('div', { class: 'tamRang' }, el('label', { class: 'tamDoux', for: 'tamResolution', text: 'Resolution' }), curRes, resTxt),
-      el('p', { class: 'tamDoux', text: 'Drag to orbit · Shift-drag or two fingers to pan · wheel or pinch to zoom · hover or tap a point to read its values.' }),
-      etatLigne, legende),
-    el('div', { class: 'tamCarte' },
-      el('h3', { text: 'Layers' }),
-      el('p', { class: 'tamDoux', text: 'One colour per dimension. Turn layers on and off, isolate one, or grow the shape from 3-D to all of its dimensions.' }),
-      curseur, curseurTxt, puces, el('div', { class: 'tamRang' }, bToutes, bIsoler, bSplit), cvSeries, eclate),
-    carteFormule,
-    el('div', { class: 'tamCarte' }, el('h3', { text: 'This work' }), dl, zMint),
-    /* game76 (Phil : « retire ca pas utile ») : plus de « How it works » ; la carte des oeuvres n apparait qu une fois une oeuvre mintee */
-    carteGal);
+      el('p', { class: 'tamDoux tamAide', text: 'Drag to orbit · Shift-drag or two fingers to pan · wheel or pinch to zoom · hover or tap a point to read its values.' }),
+      etatLigne),
+    el('div', { class: 'tamOnglets', role: 'tablist', 'aria-label': 'Panels' }, ongG, ongV, ongD),
+    el('div', { class: 'tamRail tamRailD', id: 'tamRailInfos', role: 'region', 'aria-label': 'Info' },
+      el('div', { class: 'tamCarte' },
+        el('p', { class: 'tamDoux', text: 'Strange attractors combined by the brain, plus live physics, fractals, the golden ratio, quantum and fluids — each checked against its theory and drawn in 3-D. Up to 12 dimensions, shown one layer at a time.' }),
+        qui, legende),
+      el('div', { class: 'tamCarte' },
+        el('h3', { text: 'Layers' }),
+        el('p', { class: 'tamDoux', text: 'One colour per dimension. Turn layers on and off, isolate one, or grow the shape from 3-D to all of its dimensions.' }),
+        curseur, curseurTxt, puces, el('div', { class: 'tamRang' }, bToutes, bIsoler, bSplit), cvSeries, eclate),
+      el('div', { class: 'tamCarte' }, el('h3', { text: 'This work' }), dl, zMint),
+      /* game76 (Phil : « retire ca pas utile ») : plus de « How it works » ; la carte des oeuvres n apparait qu une fois une oeuvre mintee */
+      carteGal));
+
+  /* the side panels: on a wide screen each one folds on its own (the stage takes the room); on a narrow one, one tab at a time (Controls, the view tools, Info) */
+  const plierPanneau = (cote, bouton) => { const ouvert = racine.dataset[cote] === '0'; racine.dataset[cote] = ouvert ? '1' : '0'; bouton.setAttribute('aria-pressed', String(ouvert)); S.sale = true; };
+  bPanG.addEventListener('click', () => plierPanneau('g', bPanG));
+  bPanD.addEventListener('click', () => plierPanneau('d', bPanD));
+  const choisirVolet = (nom) => { racine.dataset.pan = nom; ongG.setAttribute('aria-selected', String(nom === 'reglages')); ongV.setAttribute('aria-selected', String(nom === 'vue')); ongD.setAttribute('aria-selected', String(nom === 'infos')); };
+  ongV.addEventListener('click', () => choisirVolet('vue'));
+  ongG.addEventListener('click', () => choisirVolet('reglages'));
+  ongD.addEventListener('click', () => choisirVolet('infos'));
+  /* fullscreen: the console alone on the screen. A wallet or payment window of the page lives outside it, so anything that can
+   *   open one (the Mint zone, the Next step) leaves fullscreen first. */
+  const enPlein = () => document.fullscreenElement === racine;
+  const quitterPlein = () => { if (enPlein()) { try { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* rien */ } } };
+  bPlein.addEventListener('click', () => { if (enPlein()) { quitterPlein(); return; } try { const p = racine.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* rien */ } });
+  document.addEventListener('fullscreenchange', () => { const on = enPlein(); bPlein.setAttribute('aria-pressed', String(on)); bPlein.textContent = on ? 'Exit fullscreen' : 'Fullscreen'; S.sale = true; });
+  zMint.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('button')) quitterPlein(); }, true);
+  const suivreSuite = () => { const p = document.getElementById('tbNext'); bSuite.hidden = !p || p.hidden || !p.textContent; if (p && bSuite.textContent !== p.textContent) bSuite.textContent = p.textContent; };
+  { const p = document.getElementById('tbNext'); if (p && typeof MutationObserver === 'function') new MutationObserver(suivreSuite).observe(p, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true }); }
+  suivreSuite();
+  bSuite.addEventListener('click', () => { quitterPlein(); const p = document.getElementById('tbNext'); if (p) p.click(); });
+  /* the console sits between the page's header and its bottom bar, both MEASURED (the header wraps on small widths) */
+  const caler = () => {
+    const vol = racine.closest('.volet'), t = document.querySelector('header.tete'), n = document.querySelector('nav.nav'); if (!vol) return;
+    if (t) vol.style.setProperty('--tam-haut', Math.max(0, Math.round(t.getBoundingClientRect().bottom + (window.scrollY || 0))) + 'px');
+    if (n) vol.style.setProperty('--tam-bas', Math.max(0, Math.round(n.getBoundingClientRect().height)) + 'px');
+    S.sale = true;
+  };
+  caler(); window.addEventListener('resize', caler);
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(caler); for (const s of ['header.tete', 'nav.nav']) { const e = document.querySelector(s); if (e) ro.observe(e); } }
 
   /* ── charger une oeuvre (params) ── */
   function charger(P, choix = null, octetsServeur = null) {
