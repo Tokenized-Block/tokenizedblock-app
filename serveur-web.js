@@ -6705,6 +6705,26 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
       || (typeof keeperSpore16 !== 'undefined' && keeperSpore16 && keeperSpore16.regleVault ? keeperSpore16.regleVault(a) : null)
       || (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
+/* 2026-12-02: the THIRD AgentVault factory, the one the v1.7 Spores grow their vaults with (SporeFactory v1.7 R7()). Without its own index and
+ *   keeper those vaults would never trade. Same pairs as the second factory (read back on chain, in order), same key, same lock. ABSENT env = nothing. */
+const SPORE_VAULT_FACTORY_V17 = /^0x[0-9a-f]{40}$/.test(String(process.env.SPORE_VAULT_FACTORY_V17 || '').toLowerCase()) ? String(process.env.SPORE_VAULT_FACTORY_V17).toLowerCase() : null;
+const SPORE_VAULT_FACTORY_V17_BLOCK = Number(process.env.SPORE_VAULT_FACTORY_V17_BLOCK || process.env.SPORE_FACTORY_V17_BLOCK || 0);
+const indexAgentVault3 = SPORE_VAULT_FACTORY_V17 && !ESSAI_SRV.actif && SPORE_VAULT_FACTORY_V17_BLOCK > 0
+  ? creerIndexAgentVault({ factory: SPORE_VAULT_FACTORY_V17, factoryBlock: SPORE_VAULT_FACTORY_V17_BLOCK, pas: 999, fenetresParTour: 40, journal: (t) => console.log(t) }) : null;
+const FICHIER_AGENT_VAULT_INDEX_3 = indexAgentVault3 && indexAgentVault3.actif && (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'agent-vault-index-3.json') : null;
+if (FICHIER_AGENT_VAULT_INDEX_3) { try { if (existsSync(FICHIER_AGENT_VAULT_INDEX_3)) indexAgentVault3.restaurer(JSON.parse(readFileSync(FICHIER_AGENT_VAULT_INDEX_3, 'utf8'))); } catch { /* unreadable: read again from the factory block */ } }
+let agentVaultIndex3Sauve = indexAgentVault3 ? indexAgentVault3.version() : 0;
+if (FICHIER_AGENT_VAULT_INDEX_3) setInterval(() => {
+  if (indexAgentVault3.version() === agentVaultIndex3Sauve) return;
+  try { writeFileSync(FICHIER_AGENT_VAULT_INDEX_3 + '.tmp', JSON.stringify(indexAgentVault3.exporter())); renameSync(FICHIER_AGENT_VAULT_INDEX_3 + '.tmp', FICHIER_AGENT_VAULT_INDEX_3); agentVaultIndex3Sauve = indexAgentVault3.version(); }
+  catch { /* the volume refused: next time */ }
+}, 60000).unref?.();
+const keeperAgentVault3 = indexAgentVault3 && CLE_KEEPER_AGENT
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: SPORE_VAULT_FACTORY_V17, index: indexAgentVault3, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n },
+    marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-3] ' + t), exclusif: verrouCleKeeper,
+    strategie: (a) => (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
+if (keeperAgentVault3) console.log(keeperAgentVault3.demarrer() ? '[agentvault-keeper-3] started' : '[agentvault-keeper-3] off: ' + keeperAgentVault3.etat().pourquoi);
 
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
  *   each of its R7 vaults, so the stock trades are keeperAgentVault's; this keeper only runs the body brain: reveal, grow, sleep / wake,
@@ -7416,7 +7436,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore.html', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v17.js', 'spore-tools-sign.html', 'spore-tools-sign.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -10839,6 +10859,7 @@ function traiterRequete(req, res) {
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
+      ...(keeperAgentVault3 ? { agentVaultKeeper3: keeperAgentVault3.etat() } : {}),
       heartsPriceKeeper: keeperPrixHearts.etat(),
       crownResolver: keeperCouronne.etat(),
       finaleResolver: keeperFinale.etat(),

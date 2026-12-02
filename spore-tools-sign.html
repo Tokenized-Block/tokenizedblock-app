@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>List the Spore tools</title>
+<meta name="robots" content="noindex">
+<style>
+  body { margin:0; background:#04090c; color:#f2fbff; font:16px/1.5 system-ui, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:22px; } code { word-break:break-all; font-size:13px; color:#9cc3cf; } li { margin:4px 0; word-break:break-word; }
+  button { display:block; width:100%; background:#1f5bff; color:#fff; border:0; border-radius:12px; padding:14px 16px; font-weight:700; font-size:16px; margin:10px 0; cursor:pointer; }
+  button.second { background:#16323c; } button:disabled { opacity:.45; cursor:default; }
+  .ok { color:#3ddc97; } .ko { color:#ff6b6b; } .soft { color:#9cc3cf; font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>List the 4 paid tools</h1>
+  <p>Signed by the DEV wallet only: <code id="dev"></code></p>
+  <p class="soft">On the tools list <code id="reg"></code>. No USDC is sent. A tool becomes usable 7 days after it is listed. Spores selling to other Spores stay off.</p>
+  <ul id="tools"></ul>
+  <button id="here" type="button">Use the wallet in this browser</button>
+  <button id="base" type="button" class="second">Sign in with Base Account</button>
+  <ol id="checks"></ol>
+  <p id="msg" aria-live="polite"></p>
+</main>
+<script type="module" src="spore-tools-sign.js"></script>
+</body>
+</html>
