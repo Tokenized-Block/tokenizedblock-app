@@ -41,7 +41,7 @@
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, TOPIC, POOL_SEL, LIMITS, ANCHOR_ALERT_TICKS, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
-  decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, STRATEGY_BOUNDS, COPY,
+  decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, soldInCycle, STRATEGY_BOUNDS, COPY,
   liquidityInput, liquidityFromInput, isLiquidityHash, DEC_STOCK } from './agent-vault.js';
 /* v1.7 (2026-12-01): spore.js LIQ_MAX_BPS (a liquidity sale is worth at most max(need, 1 USDC) + 5 %), checked again here */
 const LIQ_MAX_BPS = 10500n, MIN_TRADE_USDC_LIQ = 1000000n;
@@ -168,7 +168,7 @@ export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1
  *   same mapping as the page's marche() (agent-page.js).
  */
 export function creerKeeperAgentVault({ cle = null, factory = null, index = null, chainId = 8453, rpc = null, rpcEnvoi = null, marche = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null } = {}) {
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null, regleObligatoire = false /* a Spore factory: no rule read = nothing decided */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, decision: () => null });
   if (desactive) return off(String(desactive));
@@ -344,8 +344,12 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         let regle = null;
         try { regle = typeof strategie === 'function' ? strategie(V.vault) : null; } catch (_) { regle = null; }
         const hold = !!regle && regle.strategy === 'hold';
+        /* 2026-12-02: a Spore's vault is tended only with its Spore's rule: while the body is not read yet, no decision is taken or counted */
+        if (regleObligatoire && !hold) { v.decideA = null; v.relire = nowMs + bornes.intervalleMs; st.compteurs.decisions -= 1; raisons.push(V.vault + ': its Spore is not read yet'); continue; }
+        const vendu = () => (hold && Number(regle.restS) > 0
+          ? soldInCycle(session, { nowSec, lastTradeAt: s.lastTradeAt, restS: regle.restS, holds: s.stockBalance > 0n && (!s.priced || s.valueAtTwap - s.usdcBalance >= 100000n) }) : soldSinceStart(session));
         const champs = { tick: cran, owner: V.owner, stock: V.stock, row, achetable: !!(marcheLu.achetables && marcheLu.achetables.has(V.stock)), st: s, cost: session.cost, nowSec };
-        let input = hold ? holdInput({ ...champs, rule: regle, sold: soldSinceStart(session) }) : decisionInput(champs);
+        let input = hold ? holdInput({ ...champs, rule: regle, sold: vendu() }) : decisionInput(champs);
         const r = hold ? holdFromInput(input) : brainFromInput(input);
         let { args, why } = tradeArgs(r, input, { nowSec });
         if (!args) {
@@ -374,7 +378,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
           if (res || !(hold && !args.buy && (v.dernierRefus === 'PerTradeCap' || v.dernierRefus === 'PoolShareCap'))) break;
           if (k >= STRATEGY_BOUNDS.shrinkMax) { st.compteurs.ventesArretees += 1; log(V.vault + ': ' + COPY.holdCapHalt); raisons.push(V.vault + ': ' + COPY.holdCapHalt); break; }
           v.bloqueSur = null; st.compteurs.retraitsTranche += 1;
-          input = holdInput({ ...champs, rule: regle, sold: soldSinceStart(session), shrink: k + 1 });
+          input = holdInput({ ...champs, rule: regle, sold: vendu(), shrink: k + 1 });
           const a2 = tradeArgs(holdFromInput(input), input, { nowSec });
           if (!a2.args) { st.compteurs.ventesArretees += 1; log(V.vault + ': ' + COPY.holdCapHalt + ' (' + a2.why + ')'); raisons.push(V.vault + ': ' + COPY.holdCapHalt); break; }
           args = a2.args;

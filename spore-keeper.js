@@ -224,19 +224,23 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     else { st.compteurs.reverts += 1; if (v.corps) st.quarantaine.set(v.corps, st.jour.jour); erreur('tx ' + v.hash + ' reverted (' + v.quoi + ')'); }
   }
 
+  function cleRefusDe(prevu, corps) { return prevu && prevu.kind ? prevu.kind + '|' + low(corps || prevu.body || '') + '|' + (prevu.kind === 'bet' ? '' : String(prevu.i ?? prevu.pair ?? prevu.stock ?? '')) : null; }
+  function noterRefus(cleRefus, prevu, texte) {
+    if (cleRefus) { refusPause.set(cleRefus, maintenant() + (prevu.kind === 'bet' ? 3600000 : 600000)); if (refusPause.size > 500) refusPause.delete(refusPause.keys().next().value); }
+    st.compteurs.refusSimulation += 1; st.attente = texte;
+    /* 01/12: the reason was overwritten by "at rest" the same round (6 refusals, no reason seen): kept in the log and in the last 5 errors */
+    st.derniersRefus = [...(st.derniersRefus || []), { a: new Date(maintenant()).toISOString(), t: st.attente }].slice(-5);
+    journal('[spore-keeper] ' + st.attente);
+  }
   async function envoyerUn({ to, data, quoi, base, prevu, corps }) {
     /* 01/12 (live: Spore 0x1423 re-tried a bet the game refused, PerDayCap, every 2 min all evening): an action the chain refused is not
      *   tried again before REFUS_PAUSE_MS (a bet: any bet of that Spore, 1 h; anything else: that same action, 10 min) */
-    const cleRefus = prevu && prevu.kind ? prevu.kind + '|' + low(corps || prevu.body || '') + '|' + (prevu.kind === 'bet' ? '' : String(prevu.i ?? prevu.pair ?? prevu.stock ?? '')) : null;
+    const cleRefus = cleRefusDe(prevu, corps);
     if (cleRefus && (refusPause.get(cleRefus) || 0) > maintenant()) return null;
     let estime;
     try { await rpc('eth_call', [{ from: moi, to, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to, data }])); }
     catch (e) {
-      if (cleRefus) { refusPause.set(cleRefus, maintenant() + (prevu.kind === 'bet' ? 3600000 : 600000)); if (refusPause.size > 500) refusPause.delete(refusPause.keys().next().value); }
-      st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80);
-      /* 01/12: the reason was overwritten by "at rest" the same round (6 refusals, no reason seen): kept in the log and in the last 5 errors */
-      st.derniersRefus = [...(st.derniersRefus || []), { a: new Date(maintenant()).toISOString(), t: st.attente }].slice(-5);
-      journal('[spore-keeper] ' + st.attente);
+      noterRefus(cleRefus, prevu, quoi + ': simulation refused: ' + msg(e).slice(0, 80));
       return null;
     }
     let prio = 0n;
@@ -312,8 +316,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     enCours: null, compte: { essais: 0, payes: 0, refus: 0, gratuits: 0, attentes: 0, feuVert: 0 } } : null;
   /* lu = 'tool|stock' -> { at (s), signal | null }, shared by the colony; besoin = 'tool|stock' -> { spore, at, use, tool, stock };
    *   listes = 'purse|tool' -> { at (s), ok } (payee(payTo) read on chain, 10 min); choix = the last decisions (memory, for the page) */
-  const newsLu = new Map(), newsBesoin = new Map(), newsChoix = [], listes = new Map();
+  const newsLu = x402News && x402News.lu instanceof Map ? x402News.lu : new Map(), newsBesoin = new Map(), newsChoix = [], listes = new Map();
   const outil = (id) => SPORE_TOOLS.find((t) => t.id === id);
+  /* 2026-12-02 (live: one Spore paid the same GOOGL news 4 times in an hour, once after each server restart): what the journal on the
+   *   volume says was read and paid is known again at boot; a failed read is not (it is asked again) */
+  if (NEWS) for (const row of NEWS.journal.lignes()) {
+    const at = Math.floor(Date.parse(row && row.at) / 1000), k = row && (row.key || (ADR.test(low(row.stock)) ? row.tool + '|' + low(row.stock) : null));
+    if (row && row.ok && k && Number.isFinite(at) && !((newsLu.get(k) || {}).at >= at)) newsLu.set(k, { at, signal: row.signal || null });
+  }
   const quoiDe = (s) => ({ name: NEWS.nom(s), ticker: NEWS.ticker(s), market: true });
   /* a market-wide tool (macro calendar) is read once for every stock */
   const cleDe = (t, s) => t.id + '|' + (t.scope === 'market' ? 'market' : low(s));
@@ -335,7 +345,18 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   }
   /** may this Spore act on this stock now? 'fetch' = it asks a tool first (the action waits one read), 'wait' = a tool is against it
    *  (logged), 'go' = act. Without tools (env off, no purse maker, no purse, nothing listed or usable): always 'go'. */
-  async function porteNews(e, stock, bullish, use, ts) {
+  async function porteNews(e, stock, bullish, use, ts, acte = null) {
+    /* 2026-12-02 (live: both Spores had used their 5 bets of the day and still paid for news before a 6th the game refuses): the action is
+     *   simulated first; refused, the Spore pays nothing and the refusal pauses it as any refused send */
+    if (acte && NEWS) {
+      const k = cleRefusDe(acte.prevu, e.address);
+      if (k && (refusPause.get(k) || 0) > maintenant()) return { kind: 'refused', why: 'the chain refused it a moment ago' };
+      try { await rpc('eth_call', [{ from: moi, to: acte.to, data: acte.data }, 'latest']); }
+      catch (x) {
+        if (/revert/i.test(msg(x))) { noterRefus(k, acte.prevu, acte.quoi + ': simulation refused: ' + msg(x).slice(0, 80)); return { kind: 'refused', why: 'the chain refuses it now' }; }
+        return { kind: 'unread', why: 'the simulation could not be run' };
+      }
+    }
     const s = low(stock);
     if (!NEWS || !st.maker || !ADR.test(s)) return { kind: 'go', why: 'no tools' };
     const purse = e.purse && e.purse.address && ADR.test(low(e.purse.address)) ? low(e.purse.address) : null;
@@ -590,7 +611,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
         /* v1.9: cash put into a stock vault buys that stock: the Spore reads the news on it first (porteNews) */
-        if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && (await porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts)).kind !== 'go') continue; }
+        if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && (await porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts, { to: e.address, data: spData.feed(d.i, d.amount), quoi: 'feed ' + e.address, prevu: { kind: 'feed', body: e.address, i: d.i } })).kind !== 'go') continue; }
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
         /* v1.7 (fork rehearsal 01/12: its pot refill pulled the proceeds of a sale for cash first): a pull from the vault whose sale for
          *   its Spore is done says so in the feed (cashPull) and clears the board */
@@ -749,7 +770,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked });
             if (d.kind !== 'bet') continue;
             { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;
-              if (st0 && (await porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts)).kind !== 'go') continue; }
+              if (st0 && (await porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts, { to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address, prevu: { kind: 'bet', body: e.address } })).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.bet(d.id, d.side, d.amount), quoi: 'bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'bet', body: e.address, id: d.id, side: d.side, amount: d.amount } });
             if (r) return r;
           }
@@ -800,7 +821,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             const d = decideSoloOpen(e, { nowS: ts, trends: tend, skip });
             if (d.kind !== 'soloFund') continue;
             { const t = (tend || []).find((x) => x && Number(x.pair) === Number(d.pair));
-              if (t && (await porteNews(e, t.stock, true, 'a solo bet', ts)).kind !== 'go') continue; }
+              if (t && (await porteNews(e, t.stock, true, 'a solo bet', ts, { to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair } })).kind !== 'go') continue; }
             const r = await envoyerUn({ to: e.address, data: spData.soloFund(d.pair, d.amount), quoi: 'solo bet ' + e.address + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair, amount: d.amount } });
             if (r) return r;
           }

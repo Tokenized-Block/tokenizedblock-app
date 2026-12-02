@@ -126,7 +126,9 @@ export function genome(dna, performance = 1) {
   });
 }
 /** the HOLD rule a Spore's vault runs: its OWN sell-loss / take-profit from its genome (continuous), never above the vault bounds */
-export function sporeHoldRuleFromGenome(gn) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, at: null, message: 'spore genome',signature: null }; }
+/* 2026-12-02: a Spore's vault that sold everything rests this long, then buys again (it used to wait until ALL its vaults had sold) */
+export const REBUY_REST_S = 12 * 3600;
+export function sporeHoldRuleFromGenome(gn) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, restS: REBUY_REST_S, at: null, message: 'spore genome',signature: null }; }
 export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
@@ -217,7 +219,10 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
     const capShare0 = (BigInt(body.principal || 0n) * POT_SHARE_BPS) / 10000n;
     const soloUsable = soloPer > 0n && soloPer <= capShare0;   /* a solo bet its 30 % can pay at all */
     const smallest = betB > 0n ? betB : soloPer;
-    let total0 = 0n; vs.forEach((x) => { const idle = BigInt(x.usdcBalance || 0n); if (Number(x.status) !== 3 && idle >= POT_DUST) total0 += idle; });
+    /* 2026-12-02 (live, seconds after Start: the refill emptied each Spore's first vault before it had bought its stock): a vault that never
+     *   traded gives only its cash reserve (its genome's share), the rest is for its first buy */
+    const spare = (x) => { const u = BigInt(x.usdcBalance || 0n); return BigInt(x.tradeCount || 0n) === 0n && !holdsStock(x) && u >= floorOf(body) ? (u * BigInt(gn.cashReserveBps || 0)) / 10000n : u; };
+    let total0 = 0n; vs.forEach((x) => { const idle = spare(x); if (Number(x.status) !== 3 && idle >= POT_DUST) total0 += idle; });
     /* the pot aims at one solo bet when it can ever pay one, else at the smallest bet */
     const oneBet = soloUsable && BigInt(body.cash || 0n) + total0 >= soloPer ? soloPer : smallest;
     /* 01/12 (Phil: "lower the minimum to 0.50"; his 3 USDC Spore had vaults of 0.90 and 0.98 that can never trade: the vaults' own trade
@@ -237,7 +242,7 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
        *   TRADE minimum; a pull is a withdraw, the contract only refuses 0). It now pulls from the richest reserve, round after round, as long
        *   as the reserves together can make one bet. POT_DUST keeps it from moving crumbs. */
       let best = null, total = 0n;
-      vs.forEach((x, i) => { const idle = BigInt(x.usdcBalance || 0n); if (Number(x.status) === 3 || idle < POT_DUST) return; total += idle; if (!best || idle > best.idle) best = { i, idle }; });
+      vs.forEach((x, i) => { const idle = spare(x); if (Number(x.status) === 3 || idle < POT_DUST) return; total += idle; if (!best || idle > best.idle) best = { i, idle }; });
       if (!best || cashB + total < oneBet) return { kind: 'none', why: 'its pot is empty and its vaults hold no idle USDC right now' };
       const take = best.idle < want ? best.idle : want;
       return { kind: 'pull', i: best.i, amount: take, why: 'filling its own bet pot from the cash reserve of vault ' + best.i };

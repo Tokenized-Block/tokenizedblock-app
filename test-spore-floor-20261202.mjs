@@ -2,15 +2,15 @@
  * AFFIRME: with minTrade 500000 a vault of 0.60 buys, holds by value (a dear stock under 0.01 share is seen) and sells whole under 0.50;
  *   without it, the same inputs keep the 1 USDC behaviour and the same decision input; the body brain uses the same floor; a child stays in
  *   the family after its parents moved.  NE PROUVE PAS: a trade on mainnet (AgentVault v1.7 fork tests are in forge-spore). */
-import { holdInput, holdFromInput, tradeArgs, floorFromInput, decisionHash, verifyTrade } from './agent-vault.js';
-import { floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
+import { soldInCycle, holdInput, holdFromInput, tradeArgs, floorFromInput, decisionHash, verifyTrade } from './agent-vault.js';
+import { REBUY_REST_S, floorOf, keptVaultMin, decideConcentrate, decideBody, MIN_TRADE_USDC, KEPT_MIN_BUY, genome } from './spore.js';
 import { familyGraph, familyCards } from './spore-family.js';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + JSON.stringify(d ?? null, (k, v) => (typeof v === 'bigint' ? String(v) : v))); } };
 const ST = '0x' + 'b2'.repeat(20), OW = '0x' + '11'.repeat(20), now = 1796212000;
 const caps = { perTradeUsdc: 1000000000n, volume24hUsdc: 1000000000n, tradesPerDay: 24, cooldown: 3600, reverseDelay: 3600, stopLossBps: 2000, slippageBps: 50 };
 const st = (usdc, stock, value) => ({ status: 1, usdcBalance: usdc, stockBalance: stock, priced: true, valueAtTwap: value, base: 600000n, caps, tradesToday: 0, volume24h: 0n, lastDir: 0, lastTradeAt: 0n, nextTradeAt: 0n, nextReverseAt: 0n });
 const rule = (m) => ({ strategy: 'hold', sellLossPct: 5, takeProfitPct: 5, keepBps: 0, at: null, ...(m ? { minTrade: m } : {}) });
-const run = (m, s, prix, cost = 0n, sold = false) => {
+const run = (m, s, prix, cost = 0, sold = false) => {
   const x = holdInput({ tick: 1, owner: OW, stock: ST, row: { adr: ST, prix, ret24: 0, vol24: 1e6, tvl: 1e6, feePpm: 500, symbole: 'S' }, achetable: true, st: s, cost, nowSec: now, rule: rule(m), sold });
   const r = holdFromInput(x); return { x, r, ...tradeArgs(r, x, { nowSec: now }) };
 };
@@ -21,9 +21,9 @@ t('the input records the floor only on v1.7 (older records hash as before); anot
 const tr = { decisionHash: decisionHash(b17.x), buy: true, amountIn: 600000n };
 t('verifyTrade replays the 0.60 buy from its record', verifyTrade(tr, { input: b17.x }).verdict === 'MATCH', verifyTrade(tr, { input: b17.x }));
 /* 0.57 USDC of a 700 USDC stock = 81,428 units, under STOCK_DUST: cost 0.50, take-profit 5 % passed */
-const s17 = run(500000, st(0n, 81428n, 570000n), 700, 500000n), s16 = run(null, st(0n, 81428n, 570000n), 700, 500000n);
+const s17 = run(500000, st(0n, 81428n, 570000n), 700, 0.5), s16 = run(null, st(0n, 81428n, 570000n), 700, 0.5);
 t('a dear stock under 0.01 share: the v1.7 vault sells it whole, the earlier one does not see it', s17.args && !s17.args.buy && s17.args.amountIn === 81428n && !s16.args, [s17, s16]);
-const low17 = run(500000, st(0n, 60000n, 420000n), 700, 500000n);
+const low17 = run(500000, st(0n, 60000n, 420000n), 700, 0.5);
 t('worth 0.42 after a loss: sold whole (the contract allows a whole sale under the floor)', low17.args && low17.args.amountIn >= 59999n /* 1 unit of float rounding: still whole for the contract */, low17);
 t('a big earlier vault is unchanged: 5 USDC buys 5', run(null, st(5000000n, 0n, 5000000n), 100).args.amountIn === 5000000n);
 /* the body */
@@ -36,6 +36,12 @@ const a16 = decideBody(body({}), 10, now), a17 = decideBody(body({ minTrade: 500
 t('1.90 USDC in vaults of 0.60-0.70: an earlier body empties them into its bet pot as dust, a v1.7 body does not call them dust', a16.kind === 'pull' && /trade floor/.test(a16.why) && !/trade floor/.test(a17.why), [a16, a17]);
 const c16 = decideConcentrate(body({ stage: 'young', betAdmitted: false }), now), c17 = decideConcentrate(body({ stage: 'young', betAdmitted: false, minTrade: 500000n }), now);
 t('a growing child of 1.90: one vault kept before, all three on v1.7', c16.kept.length === 1 && c17.kept.length === 3, [c16, c17]);
+/* the rest after a sale */
+{ const T = (b, buy, li = 0) => ({ blockNumber: b, logIndex: li, buy, decisionHash: '0x' + 'ab'.repeat(32) }), ses = (...x) => ({ lastStart: { blockNumber: 10, logIndex: 0 }, trades: x });
+  const q = (s, o) => soldInCycle(s, { nowSec: 100000, lastTradeAt: 90000, restS: REBUY_REST_S, holds: false, ...o });
+  t('just sold out: resting; 12 h later: a new cycle; still holding: finishes its exit whatever the time', q(ses(T(20, true), T(30, false))) && !q(ses(T(20, true), T(30, false)), { nowSec: 90000 + REBUY_REST_S }) && q(ses(T(20, true), T(30, false)), { nowSec: 900000, holds: true }));
+  t('it bought again after its rest: its last trade is a buy, so nothing is sold back', !q(ses(T(20, true), T(30, false), T(40, true)), { holds: true }));
+  t('a sale before the last Start, no trade, or an unread time never restarts a buy early', !q(ses(T(5, false))) && !q(ses()) && q(ses(T(20, false)), { lastTradeAt: 0n, nowSec: 9e9 })); }
 /* the family */
 const A = (c) => '0x' + c.repeat(40), sp = (a, owners, movedTo) => ({ address: a, owners, revealed: true, principal: '1', cash: '1000000', vaults: [], ...(movedTo ? { movedTo } : {}) });
 const ME = A('8');

@@ -291,9 +291,9 @@ function keeperChaine(o = {}) {
     return { status: 200, headers: { 'payment-response': encodeB64Json({ success: true, transaction: '0x' + 'ee'.repeat(32), network: 'eip155:8453' }) },
       text: async () => JSON.stringify(analyst ? c.analyst : { result_count: c.titles.length, results: c.titles.map((title) => ({ title })) }) };
   };
-  const journal = creerJournalBorne({ ecrire: (r) => { rows.length = 0; rows.push(...r); }, max: 50 });
+  const journal = creerJournalBorne({ lire: () => c.avant || null, ecrire: (r) => { rows.length = 0; rows.push(...r); }, max: 50 });
   const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: X402.usdc, cle, keeperAttendu: moi, rpc,
-    x402News: c.news ? { fetch, nomAction: (s) => (s.toLowerCase() === AAPL ? 'Apple' : null), tickerAction: (s) => (c.tickers && s.toLowerCase() === AAPL ? 'AAPL' : null), journal } : null });
+    x402News: c.news ? { lu: c.lu, fetch, nomAction: (s) => (s.toLowerCase() === AAPL ? 'Apple' : null), tickerAction: (s) => (c.tickers && s.toLowerCase() === AAPL ? 'AAPL' : null), journal } : null });
   return { k, sent, reqs, rows, c };
 }
 {
@@ -346,6 +346,26 @@ const FEED = SP_SEL.feed ? SP_SEL.feed.slice(2) : null;
   const { k, sent, c } = keeperChaine({ bodyCash: 5_000_000n, news: false, refuseBody: true });
   await k.tour(); const n1 = c.sims; await k.tour(); await k.tour();
   t('a body action the chain refused is NOT simulated again in the next rounds (nothing sent)', n1 >= 1 && c.sims === n1 && sent.length === 0, n1 + ' ' + c.sims);
+}
+
+/* 2026-12-02, seen live: news paid before a bet the game refuses (daily cap reached), and paid again after each server restart */
+{
+  const { k, sent, reqs, c } = keeperChaine({ bodyCash: 5_000_000n, refuseBody: true });
+  await k.tour(); const n1 = c.sims; await k.tour(); await k.tour();
+  t('an action the chain refuses buys NO tool: simulated once, no request, nothing sent, the refusal is kept', n1 === 1 && c.sims === 1 && reqs.length === 0 && sent.length === 0 && /simulation refused/.test(JSON.stringify(k.etat().refus)), n1 + ' ' + c.sims + ' ' + reqs.length);
+}
+{
+  const row = (min, ok = true) => ({ at: new Date(Date.now() - min * 60000).toISOString(), tool: 'news', key: 'news|' + AAPL, stock: AAPL, ok, signal: ok ? { bad: 0, good: 0, n: 2, verdict: 'quiet', why: 'q' } : null });
+  const d0 = TS - Math.floor(Date.now() / 1000), dec = (o) => ({ ...o, at: new Date(Date.parse(o.at) + d0 * 1000).toISOString() });
+  const a = keeperChaine({ bodyCash: 5_000_000n, avant: [dec(row(30))] }); const ra = await a.k.tour();
+  t('after a restart, a news read 30 min ago (journal on the volume) is not bought again: the feed goes at once', a.reqs.length === 0 && a.sent.length === 1 && ra.fait === true, a.reqs.length + ' ' + a.sent.length);
+  const b = keeperChaine({ bodyCash: 5_000_000n, avant: [dec(row(130))] }); await b.k.tour();
+  t('a read 130 min old (over its 2 h) is bought again', b.reqs.length === 1);
+  const f = keeperChaine({ bodyCash: 5_000_000n, avant: [dec(row(10, false))] }); await f.k.tour();
+  t('a FAILED read in the journal does not count as a read', f.reqs.length === 1);
+  const lu = new Map(), x = keeperChaine({ bodyCash: 5_000_000n, lu }); await x.k.tour(); await x.k.tour();
+  const y = keeperChaine({ bodyCash: 5_000_000n, lu }); await y.k.tour();
+  t('two keepers share one table: the second one does not pay for what the first read', x.reqs.length === 2 && y.reqs.length === 0 && y.sent.length === 1, x.reqs.length + ' ' + y.reqs.length);
 }
 
 /* (T) v1.10: the x402 tools registry (spore-tools.js) and the analyst tool in the keeper */

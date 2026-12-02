@@ -569,6 +569,16 @@ export function soldSinceStart(session) {
   /* v1.7: a sale for the body's cash (LIQ_TAG decision hash) is not the rule's exit */
   return (session.trades || []).some((t) => !t.buy && !isLiquidityHash(t.decisionHash) && (!s || k(t) > k(s)));
 }
+/** 2026-12-02, Spore rules only (rule.restS): is this vault in its exit? Its last own trade since Start is a sale, and it still holds stock or
+ *  its rest is not over. After the rest it is a new cycle: it may buy again; after that buy its last trade is a buy, so nothing is sold back.
+ *  The answer is recorded in the input (sold), so the decision replays. */
+export function soldInCycle(session, { nowSec, lastTradeAt, restS, holds }) {
+  if (!session) return false;
+  const s = session.lastStart, k = (e) => Number(e.blockNumber) * 1e6 + Number(e.logIndex);
+  const last = (session.trades || []).filter((t) => !isLiquidityHash(t.decisionHash) && (!s || k(t) > k(s))).sort((a, b) => k(a) - k(b)).pop();
+  if (!last || last.buy) return false;
+  return !!holds || !(Number(lastTradeAt) > 0) || Number(nowSec) - Number(lastTradeAt) < Number(restS);
+}
 /* ── v1.7 (2026-12-01, Phil: "the Spores manage their own wallet"): a LIQUIDITY sale. The Spore keeper posts a bounded request (spore.js
  *   planCash / verifierDemandeLiquidite) and the vault keeper sells part of the vault's stock through the vault's own trade() and caps. The
  *   input (version 3) records the request, so verifyTrade replays it: sell usdc x LIQ_SELL_BPS of value at the row's price, at most what

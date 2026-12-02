@@ -127,7 +127,10 @@ t('bets on: it still hibernates and grows (only the rebalance is off)', decideBo
 /* (D4) 2026-11-30 (Phil: Start it free): an empty pot is filled from the Spore's OWN idle vault USDC, within POT_SHARE_BPS of what was put in */
 {
   const play = { ...bb, cash: 0n, principal: 13_500_000n, betAdmitted: true, betPerBet: 100_000n, solo: { perBet: 1_300_000n, perDay: 3_900_000n },
-    vaults: [{ priced: true, valueAtTwap: 4_000_000n, usdcBalance: 4_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_500_000n, usdcBalance: 9_500_000n, status: 1, tradeCount: 0n, stockBalance: 0n }] };
+    vaults: [{ priced: true, valueAtTwap: 4_000_000n, usdcBalance: 4_000_000n, status: 1, tradeCount: 0n, stockBalance: 0n }, { priced: true, valueAtTwap: 9_500_000n, usdcBalance: 9_500_000n, status: 1, tradeCount: 1n, stockBalance: 0n }] };
+  /* 2026-12-02: the same two vaults before their first buy: only the genome's reserve (10 to 30 %) of the richest may be pulled */
+  { const d0 = decideBody({ ...play, vaults: play.vaults.map((v) => ({ ...v, tradeCount: 0n })) }, 100, NOW);
+    t('vaults that never bought: the refill takes only a reserve, 10 to 30 % of one vault, never the vault', d0.kind === 'pull' && d0.i === 1 && d0.amount >= 950_000n && d0.amount <= 2_850_000n, String(d0.amount)); }
   const d = decideBody(play, 100, NOW);
   t('empty pot, bets + solo on: pulls from the vault with the most idle USDC, 30 % of 13.50 = 4.05 (under a day of caps 4.40)', d.kind === 'pull' && d.i === 1 && d.amount === 4_050_000n, JSON.stringify(d, (k, v) => typeof v === 'bigint' ? String(v) : v));
   t('a pot that pays one bet: nothing pulled', decideBody({ ...play, cash: 1_300_000n }, 100, NOW).kind === 'none');

@@ -394,7 +394,7 @@ if (!process.argv[2]) {
   await lot('keeper-agentvault.js', (M) => verifsKeeper(M), [
     ['the signed rules are never used', "const hold = !!regle && regle.strategy === 'hold';", 'const hold = false;', ['holdAchete', 'holdVend8']],
     ['a vault with no signed rules is run as hold', "const hold = !!regle && regle.strategy === 'hold';", "const hold = !regle || regle.strategy === 'hold';", ['nonSigneActif']],
-    ['the decider is not told it already sold', 'rule: regle, sold: soldSinceStart(session) }) : decisionInput(champs);', 'rule: regle, sold: false }) : decisionInput(champs);', ['holdPasDeRachat', 'holdSortieContinue']],
+    ['the decider is not told it already sold', 'rule: regle, sold: vendu() }) : decisionInput(champs);', 'rule: regle, sold: false }) : decisionInput(champs);', ['holdPasDeRachat', 'holdSortieContinue']],
     ['a PerTradeCap sell is not retried', "if (res || !(hold && !args.buy && (v.dernierRefus === 'PerTradeCap' || v.dernierRefus === 'PoolShareCap'))) break;", 'break;', ['retryTranche', 'retryArret']],
     ['a PoolShareCap sell is not retried', "|| v.dernierRefus === 'PoolShareCap'))) break;", '))) break;', ['retryPoolShare']],
     ['the smallest part has no $1 floor check', "if (!a2.args) { st.compteurs.ventesArretees += 1;", "if (false) { st.compteurs.ventesArretees += 1;", ['retryArret']],

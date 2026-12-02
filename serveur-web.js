@@ -6723,7 +6723,7 @@ if (FICHIER_AGENT_VAULT_INDEX_3) setInterval(() => {
 const keeperAgentVault3 = indexAgentVault3 && CLE_KEEPER_AGENT
   ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: SPORE_VAULT_FACTORY_V17, index: indexAgentVault3, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n },
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-3] ' + t), exclusif: verrouCleKeeper,
-    strategie: (a) => (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
+    regleObligatoire: true, strategie: (a) => (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault3) console.log(keeperAgentVault3.demarrer() ? '[agentvault-keeper-3] started' : '[agentvault-keeper-3] off: ' + keeperAgentVault3.etat().pourquoi);
 
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
@@ -6761,9 +6761,10 @@ const journalNewsX402 = process.env.SPORE_X402_NEWS === '1' ? creerJournalBorne(
 const NOMS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && x.nom).map((x) => [x.adr.toLowerCase(), String(x.nom)]));
 /* v1.10 (x402 tools): the ticker each paid data tool asks for, from the Base token symbol ("NVDAc" -> "NVDA", spore-tools.js tickerOf) */
 const TICKERS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && tickerOf(x.symbole)).map((x) => [x.adr.toLowerCase(), tickerOf(x.symbole)]));
+const luX402 = new Map();   /* 2026-12-02: one table of paid reads for the v1.6 and v1.7 keepers */
 const keeperSpore16 = SPORE_V16_ADR && SPORE_V16_ADR !== SPORE_FACTORY_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V16_ADR, Number(process.env.SPORE_FACTORY_V16_BLOCK || 0)),
-    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, tickerAction: (s) => TICKERS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    x402News: journalNewsX402 ? { lu: luX402, fetch: (u, o) => fetch(u, o), nomAction: (s) => NOMS_ACTIONS.get(String(s).toLowerCase()) || null, tickerAction: (s) => TICKERS_ACTIONS.get(String(s).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] on' : '[spore-keeper v1.6] off: ' + keeperSpore16.etat().pourquoi);
 /* 2026-12-02: contracts v1.7 (0.50 vaults, the tools list, a child's caps at adulthood), once Phil / Grok signed the kit (deployer-spore-v17.html)
@@ -6772,7 +6773,7 @@ if (keeperSpore16) console.log(keeperSpore16.demarrer() ? '[spore-keeper v1.6] o
 const SPORE_V17_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V17);
 const keeperSpore17 = SPORE_V17_ADR && SPORE_V16_ADR && SPORE_V17_ADR !== SPORE_V16_ADR && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V17_ADR, Number(process.env.SPORE_FACTORY_V17_BLOCK || 0)), minTrade: 500000n /* its vaults' own floor, proved on chain by the kit checks */,
-    x402News: journalNewsX402 ? { fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    x402News: journalNewsX402 ? { lu: luX402, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore17) console.log(keeperSpore17.demarrer() ? '[spore-keeper v1.7] on' : '[spore-keeper v1.7] off: ' + keeperSpore17.etat().pourquoi);
 /** the newest Spore factory served (new hatches, the Upgrade target) and the one before it (what Upgrade moves from) */
