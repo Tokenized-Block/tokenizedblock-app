@@ -18,7 +18,7 @@ import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './
 /* v1.8 (Phil: "a child grows up"): its stage and its bar toward adult; the cards of a wallet include its Spores' children */
 import { growth, familyCards } from './spore-family.js';
 import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
-import { planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
+import { nameHeirs, planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN, childMoveOf } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } from './spore-setup.js';
 /* 01/12 (EOA wallets): the step-by-step Upgrade keeps where it stopped in localStorage (every access try/catch: a blocked storage only
@@ -259,6 +259,7 @@ async function card(sp, kids, by) {
         const readSales = (o) => readUpgradeSales({ ...o, rpc: pubRpc });
         const r = await upgradeStepByStep({ eth, read: pubRpc, owner, sp, v16Factory: data.v16Factory, index: 0n, readSales, child: follow, store: UPGRADE_STORE, say: tell });
         movedHere.add(me);
+        await nameHeirs({ eth, read: pubRpc, owner, factory: data.v16Factory, bodies: [me, follow.oldA, follow.oldB], say: tell });
         return 'Your child Spore joined its parents with ' + usd(r.amount) + ' USDC, same DNA.';
       });
       const nc = noticeAt(sp, 'childup'); if (nc) c.append(nc);
@@ -374,6 +375,7 @@ async function card(sp, kids, by) {
       const res = await upgradeFlow({ eth, owner, sp, text: amt.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, stepByStep, pendingOf, say: tell });
       upgradeAmt.delete(me);
       if (!res.batched) movedHere.add(me);   /* receipts read: it has moved; its card goes, the new one comes with the next reading */
+      await nameHeirs({ eth, read: pubRpc, owner, factory: V16, bodies: [me], say: tell });
       const kept = res.inKind ? ' ' + res.inKind + (res.inKind > 1 ? ' stocks' : ' stock') + ' could not be sold and stayed in your wallet.' : '';
       return res.batched ? 'Sent: your Spore moves to the new factory with ' + usd(res.amount) + ' USDC. It shows there once Base confirms.'
         : 'Your Spore moved to the new factory with ' + usd(res.amount) + ' USDC, same DNA.' + kept;

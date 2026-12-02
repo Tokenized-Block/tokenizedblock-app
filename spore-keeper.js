@@ -22,7 +22,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { decodeState } from './agent-vault.js';
-import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
@@ -71,6 +71,11 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
     if (v <= 0n || x.serviceLeft === null || x.serviceLeft === undefined || v > BigInt(x.serviceLeft)) throw new Error('spore keeper: approvePayment within the service budget left read on chain only');
     if (!Number.isSafeInteger(Number(prevu.validBefore)) || Number(prevu.validBefore) <= 0 || !/^0x[0-9a-f]{64}$/.test(low(prevu.nonce))) throw new Error('spore keeper: approvePayment needs a window and a 32-byte nonce');
     if (d !== xpData.approvePayment(payee, v, prevu.validBefore, prevu.nonce)) throw new Error('spore keeper: approvePayment must be exactly as planned');
+  } else if (prevu.kind === 'forwardLate') {
+    /* contracts v1.9: the purse itself decides where (its heir(), same person, same DNA); the call carries no address and no amount */
+    const body = low(prevu.body), p = pb.get(body);
+    if (!spores.has(body) || !p || !ADR.test(low(p.purse)) || ZERO.test(low(p.purse)) || to !== low(p.purse)) throw new Error('spore keeper: forwardLate only on that known Spore\'s own purse');
+    if (d !== spData.forwardLate()) throw new Error('spore keeper: forwardLate must be exactly as planned');
   } else if (prevu.kind === 'revive') {
     /* forge-spore 0f3be75: only a Spore read braked() = true on a v1.6 factory (never on v1.5: the set stays empty there) */
     const bk = purses && purses.braked instanceof Set ? purses.braked : new Set();
@@ -759,6 +764,16 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           const r = await envoyerUn({ to: JEU, data: spData.claimFor(c.id, e.address), quoi: 'claim ' + e.address + ' (' + c.why + ')', base, corps: e.address, prevu: { kind: 'claim', body: e.address, id: c.id } });
           if (r) return r;
         }
+      }
+      /* 4a. contracts v1.9: USDC paid late to a moved body goes on to its new body, once its person named the new factory (heir() on the
+       *   purse; a v1.8 purse has no heir() and is skipped) */
+      for (const e of etats) {
+        const d = decideForwardLate(e);
+        if (d.kind !== 'forwardLate') continue;
+        let h = null; try { h = adr(await call(d.purse, spRead.heir())); } catch (_) { continue; }
+        if (!h || ZERO.test(h)) continue;
+        const r = await envoyerUn({ to: d.purse, data: spData.forwardLate(), quoi: 'forward late ' + e.address + ' -> ' + h + ' (' + d.why + ')', base, corps: e.address, prevu: { kind: 'forwardLate', body: e.address } });
+        if (r) return r;
       }
       /* 4b. contracts v1.7: a child adult ON CHAIN gets its parents' lower caps through the factory's public grownUp(child). Only on a
        *   factory that has it (ADULT_AGE() read once: a v1.6 factory reverts, the step stays off); each child read, the call simulated. */

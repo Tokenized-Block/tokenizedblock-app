@@ -8,6 +8,7 @@
 import { selecteur, topic } from './keccak.js';
 
 const SIGS = Object.freeze({
+  heir: 'heir()', forwardLate: 'forwardLate()', /* contracts v1.9: USDC paid late to a moved body goes on to its new body */
   reveal: 'reveal()', grow: 'grow()', feed: 'feed(uint256,uint256)', pull: 'pull(uint256,uint256)', sleep: 'sleep()', wake: 'wake()',
   note: 'note(bytes32,bytes32)', topUp: 'topUp(uint256)', withdrawAll: 'withdrawAll()', reclaim: 'reclaim(address)', pairAt: 'pairAt(uint256)', pairCount: 'pairCount()', allowance: 'allowance(address,address)', approve: 'approve(address,uint256)', breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()',
   /* reads */
@@ -57,7 +58,7 @@ export const spData = Object.freeze({
   feed: (i, amt) => SP_SEL.feed + u(i) + u(amt), pull: (i, amt) => SP_SEL.pull + u(i) + u(amt),
   note: (kind, h) => SP_SEL.note + String(kind).replace(/^0x/, '').padStart(64, '0') + String(h).replace(/^0x/, '').padStart(64, '0'),
   breed: (pa, pb, fa, fb) => SP_SEL.breed + a(pa) + a(pb) + u(fa) + u(fb),
-  grownUp: (child) => SP_SEL.grownUp + a(child),
+  grownUp: (child) => SP_SEL.grownUp + a(child), forwardLate: () => SP_SEL.forwardLate,
   withdrawAll: () => SP_SEL.withdrawAll, reclaim: (child) => SP_SEL.reclaim + a(child), pairAt: (i) => SP_SEL.pairAt + u(i),
   allowance: (o, s2) => SP_SEL.allowance + a(o) + a(s2), approve: (s2, amt) => SP_SEL.approve + a(s2) + u(amt),
   predict: (assetId, kind, obsEnd) => SP_SEL.predict + u(assetId) + u(kind) + u(obsEnd), setPredictBudget: (amt) => SP_SEL.setPredictBudget + u(amt),
@@ -76,7 +77,7 @@ export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
   'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
   'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount',
-  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked', 'pullDay', 'pulledToday', 'ADULT_AGE', 'ADULT_PRINCIPAL'].map((k) => [k, () => SP_SEL[k]])),
+  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked', 'pullDay', 'pulledToday', 'ADULT_AGE', 'ADULT_PRINCIPAL', 'heir'].map((k) => [k, () => SP_SEL[k]])),
   bornAt: (c) => SP_SEL.bornAt + a(c), started: (c) => SP_SEL.started + a(c),
   vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), boughtAt: (v) => SP_SEL.boughtAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
@@ -522,6 +523,14 @@ export function decideBet(body, { nowS, markets, prices, assets, staked, mises =
   const up = BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike);
   const side = sideOf(m);
   return { kind: 'bet', id: Number(m.id), side, amount: MIN_STAKE, why: (mine.has(Number(m.asset)) ? 'its own stock' : 'a stock of the game') + ' #' + m.asset + ', price ' + (up ? 'above' : 'at or below') + ' the line, it ' + (follows ? 'follows' : 'goes against') + ' the mood' + (vs(m) ? ', somebody is on the other side' : '') };
+}
+/** contracts v1.9: may the USDC of this earlier body (and its purse) go on to its new body? Only a moved, braked, sleeping body with a purse */
+export const LATE_MIN = 20000n;   /* 0.02 USDC: under it the gas is worth more than the money */
+export function decideForwardLate(e) {
+  if (!e || !e.moved || e.braked !== true || !e.asleep) return { kind: 'none', why: 'not an earlier body' };
+  if (!e.purse || !/^0x[0-9a-f]{40}$/.test(String(e.purse.address || ''))) return { kind: 'none', why: 'no purse' };
+  const amount = BigInt(e.cash || 0n) + BigInt(e.purse.balance || 0n);
+  return amount < LATE_MIN ? { kind: 'none', why: 'nothing came late' } : { kind: 'forwardLate', purse: e.purse.address, amount, why: 'USDC that came late goes on to its new body' };
 }
 /** the first market whose payout it can claim (the game's claimFor pays the better, never the caller): ids from `payouts` (Map id -> raw) */
 export function decideClaim(body, { payouts } = {}) {

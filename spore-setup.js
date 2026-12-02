@@ -374,6 +374,41 @@ export function childMoveOf(sp, spores, owner, factory) {
   if (!os.every(sole) || !n.every(sole) || n[0] === n[1] || !n.every((a, i) => a !== os[i] && lo(by.get(a).factory) === lo(factory) && by.get(a).revealed)) return null;
   return { oldA: os[0], oldB: os[1], newA: n[0], newB: n[1] };
 }
+/* 2026-12-03 (contracts v1.9): after a move, the person names the new factory on the earlier body's purse (setHeirFactory), so USDC paid late to
+ *   that body goes on to the new one, pushed by the keeper. Review F2: ONLY once the body AND every child it has were moved (read on chain
+ *   here, never from the server), otherwise a child's share collected on the way could be sent to the new parent. Anything unread or not
+ *   moved = no call for that body. A purse older than v1.9 does not answer heirFactory(): no call. -> [{ to, data, value }] */
+const sel8 = (s) => '0x' + selecteur(s).replace(/^0x/, '').slice(0, 8);
+export const SEL_SET_HEIR = sel8('setHeirFactory(address)');
+export async function heirCalls({ read, factory, bodies, tries = 8, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
+  const lo = (x) => String(x || '').toLowerCase(), F = lo(factory), ZERO40 = '0x' + '0'.repeat(40);
+  const get = async (to, data) => { const h = lo(await read('eth_call', [{ to, data }, 'latest'])).replace(/^0x/, ''); if (h.length < 64) throw new Error('unread'); return h.slice(0, 64); };
+  const addr = async (to, data) => '0x' + (await get(to, data)).slice(24);
+  const moved = async (b) => (await addr(F, sel8('movedTo(address)') + adrW(b))) !== ZERO40;
+  const calls = [];
+  for (const body of [...new Set((bodies || []).map(lo))]) {
+    try {
+      let purse, named; try { purse = await addr(body, sel8('purse()')); if (purse === ZERO40) continue; named = await addr(purse, sel8('heirFactory()')); } catch (_) { continue; }
+      if (named === F) continue;
+      let there = false; for (let i = 0; i < tries && !there; i++) { there = await moved(body).catch(() => false); if (!there && i + 1 < tries) await sleep(1500); }   /* the node may be a block behind the move */
+      if (!there) continue;
+      const n = Number(BigInt('0x' + (await get(body, sel8('childCount()')))));
+      let all = true; for (let i = 0; i < n && all; i++) all = await moved(await addr(body, sel8('children(uint256)') + hex64(BigInt(i))));
+      if (all) calls.push({ to: purse, data: SEL_SET_HEIR + adrW(F), value: '0x0' });
+    } catch (_) { /* unread: no call for this body */ }
+  }
+  return calls;
+}
+/** the last step of an Upgrade; never throws: the move is done, and the "Bring … back" button stays for whoever skips this */
+export async function nameHeirs({ eth, read, owner, factory, bodies, say = () => {}, sleep }) {
+  try {
+    const calls = await heirCalls({ read, factory, bodies, ...(sleep ? { sleep } : {}) });
+    if (!calls.length) return 0;
+    say('It moved. Last step: money its earlier body still gets will follow it by itself (' + calls.length + (calls.length > 1 ? ' signatures' : ' signature') + ' at most)…');
+    await sendPlan({ eth, owner, calls, say, ...(sleep ? { sleep } : {}) });
+    return calls.length;
+  } catch (_) { return 0; }
+}
 export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factory, index, readSales, child = null, pre = null, store = upgradeStore(), say = () => {},
   sleep = (ms) => new Promise((o) => setTimeout(o, ms)), now = () => Math.floor(Date.now() / 1000), maxRaw = UPGRADE_MAX }) {
   const lo = (x) => String(x || '').toLowerCase(), me = lo(owner), body = lo(sp && sp.address), key = UPGRADE_KEY(body), rd = read || eth;
