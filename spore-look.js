@@ -524,8 +524,13 @@ export function upgradeOffer(sp, { owner = null, v16Factory = null, factory = nu
   const v = low(v16Factory), f = low(factory), o = (sp && sp.owners) || [];
   return { show: !!sp && ADR40.test(v) && ADR40.test(f) && v !== f && !!owner && o.length === 1 && low(o[0]) === low(owner) && !!sp.revealed };
 }
-/** 2026-12-02 (Phil: "the USDC must go on working"): a Spore moves only once its market bets are settled, so nothing is paid to the body it
- *  leaves. null = it can move now, else the line to show. A braked Spore (its upgrade stopped halfway) always goes on. betsOpen: /api/spores. */
+/** 2026-12-02 (Phil: no waiting): a Spore with open bets moves at once. They are paid to the body it leaves (the keeper still claims them there)
+ *  and its owner brings them back with one button (planBringBack). The line to show, or null. */
+export function upgradeBets(sp) {
+  const v = sp && BigInt(sp.principal || 0) > 0n ? BigInt(sp.betsOpen || 0) : 0n;
+  return v === 0n ? null : usdc(v) + ' USDC is in open bets. What they pay comes back to this earlier body, and one button here brings it to the family.';
+}
+/** a CHILD moves only once its market bets are settled: its earlier body pays only its parents' earlier bodies, no button brings that back. null = it can move now, else the line to show. A braked Spore (its upgrade stopped halfway) always goes on. betsOpen: /api/spores. */
 export function upgradeWait(sp) {
   if (!sp || BigInt(sp.principal || 0) === 0n || sp.betsOpen === undefined) return null;
   if (sp.betsOpen === null) return 'Its open bets are being read. Upgrade opens right after.';
@@ -551,7 +556,6 @@ export async function upgradeFlow({ eth, owner, sp, text, v16Factory, factory, o
   const raw = selling || resuming ? null : usdcRaw(text);
   if (!selling && !resuming && (raw === null || raw <= 0n)) throw new Error('Type an amount in USDC: nothing was sent.');
   if (!upgradeOffer(sp, { owner, v16Factory, factory }).show) throw new Error('Only the one owner of this Spore can move it, once a new Spore factory is open: nothing was sent.');
-  if (upgradeWait(sp)) throw new Error(upgradeWait(sp) + ' Nothing was sent.');
   /* the amount and the Spore are checked before the wallet is asked anything (index 0 stands in: the real one is read below) */
   const pre = planUpgrade(sp, { v16Factory, amountRaw: selling || resuming ? null : raw, index: 0n });
   if (!pre.ok) throw new Error('Not moved: ' + pre.why + '. Nothing was sent.');

@@ -12,7 +12,7 @@ import { displayShort } from './frais-creation.js'; /* a wallet is shortened thr
 import { cubeSvg, paintCube, lookOf, helix, progress, progressBar, tilesBox, hatchSteps, familyTree, reviveOffer, reviveFlow, REVIVE_LINE, TOUR_SPORE, KEY_TOUR_SPORE } from './spore-look.js';
 /* 2026-12-01 (Phil: "the v1.5 Spores must follow v1.6"): Upgrade, a v1.5 Spore of this wallet moves to the v1.6 factory with its DNA; only
  *   when the page knows a v1.6 factory (window.SPORE_V16, or v16Factory in /api/spores): otherwise it is never shown */
-import { v16FactoryOf, upgradeOffer, upgradeWait, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
+import { v16FactoryOf, upgradeOffer, upgradeWait, upgradeBets, upgradeFlow, UPGRADE_LINE } from './spore-look.js';
 /* 2026-12-01 (Phil: "see the family tree, whether they interact, and the transactions between them live"): the "Your family" panel */
 import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './spore-family.js';
 /* v1.8 (Phil: "a child grows up"): its stage and its bar toward adult; the cards of a wallet include its Spores' children */
@@ -356,9 +356,7 @@ async function card(sp, kids, by) {
   /* 01/12: the server now serves v1.6 as `factory` and the old one as v15Factory; only a Spore OF the v1.5 factory can move */
   const OLD = low((data && data.v15Factory) || FACTORY);
   const canUpgrade = !!window.ethereum && (!sp.factory || low(sp.factory) === OLD) && upgradeOffer(sp, { owner, v16Factory: V16, factory: OLD }).show;
-  const waitBets = canUpgrade ? upgradeWait(sp) : null;
-  if (waitBets) slot.append(el('p', waitBets, 'note'));
-  if (canUpgrade && !waitBets) {
+  if (canUpgrade) {
     const least = Number(UPGRADE_MIN) / 1e6, braked = BigInt(sp.principal || 0) === 0n;
     const pending = braked ? pendingUpgrade(UPGRADE_STORE, sp, owner) : null;   /* an Upgrade stopped halfway: goes on, no amount typed */
     const amt = el('input'); amt.type = 'number'; amt.min = String(least); amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to start the new Spore with, at least ' + least);
@@ -368,7 +366,7 @@ async function card(sp, kids, by) {
     const r = el('div', null, 'row'); if (braked && !pending) r.append(lab); r.append(b);
     const back = pending ? 'Its upgrade stopped halfway: press Upgrade to go on (' + upgradeStepsLeft(pending) + ' signatures left), with only what its brake returned.'
       : !braked ? 'The brake, its stocks sold for USDC (2 % slippage at most), and all of it starts the new Spore. You pay only gas: one signature, or one per step if your wallet cannot batch.' : null;
-    slot.append(el('p', UPGRADE_LINE, 'note')); if (back) slot.append(el('p', back, 'note')); slot.append(r);
+    slot.append(el('p', UPGRADE_LINE, 'note')); if (back) slot.append(el('p', back, 'note')); if (upgradeBets(sp)) slot.append(el('p', upgradeBets(sp), 'note')); slot.append(r);
     const readSales = (o) => readUpgradeSales({ ...o, rpc: pubRpc });
     const stepByStep = (o) => upgradeStepByStep({ ...o, read: pubRpc, store: UPGRADE_STORE });
     const pendingOf = (s, o) => pendingUpgrade(UPGRADE_STORE, s, o);

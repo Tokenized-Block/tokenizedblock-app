@@ -423,7 +423,7 @@ t('a Spore read before the hatch is mined never ticks a step', now(hatchSteps('s
   t('page: Upgrade is built only under upgradeOffer(sp, { owner, v16Factory, factory: the v1.5 factory }), for a Spore of that factory, with a wallet',
     /const V16 = v16FactoryOf\(data\);/.test(cardSrc) && /const OLD = low\(\(data && data\.v15Factory\) \|\| FACTORY\);/.test(cardSrc)
     && /const canUpgrade = !!window\.ethereum && \(!sp\.factory \|\| low\(sp\.factory\) === OLD\) && upgradeOffer\(sp, \{ owner, v16Factory: V16, factory: OLD \}\)\.show;/.test(cardSrc)
-    && cardSrc.split('upgradeFlow(').length === 2 && cardSrc.indexOf('if (canUpgrade && !waitBets) {') > 0 && cardSrc.indexOf('if (canUpgrade && !waitBets) {') < cardSrc.indexOf('upgradeFlow('));
+    && cardSrc.split('upgradeFlow(').length === 2 && cardSrc.indexOf('if (canUpgrade) {') > 0 && cardSrc.indexOf('if (canUpgrade) {') < cardSrc.indexOf('upgradeFlow('));
   t('page: the button sends upgradeFlow with planUpgrade / oldIndexOf / readUpgradeSales (public node) of spore-setup.js and the page\'s sendPlan; the field (braked only) starts at upgradeDefault(sp), min UPGRADE_MIN',
     /upgradeFlow\(\{ eth, owner, sp, text: amt\.value, v16Factory: V16, factory: OLD, onBase, planUpgrade, oldIndexOf, sendPlan, readSales, stepByStep, pendingOf, say: tell \}\)/.test(cardSrc)
     && /const readSales = \(o\) => readUpgradeSales\(\{ \.\.\.o, rpc: pubRpc \}\);/.test(cardSrc) && /if \(braked && !pending\) r\.append\(lab\);/.test(cardSrc) && /You pay only gas/.test(cardSrc)
