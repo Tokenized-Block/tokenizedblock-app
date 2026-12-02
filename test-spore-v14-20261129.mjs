@@ -27,6 +27,14 @@ t('follows the mood: price 310 above the line 300 -> YES (0); the minimum stake 
 t('goes against the mood (weather < 0.5): same market -> NO (1)', decideBet(body({ dna: AGA }), { nowS: NOW, markets, prices, assets, staked: new Set() }).side === 1);
 t('already staked in 175 -> its other own stock (176, price 390 under 400: follows -> NO)', (() => { const d = decideBet(body(), { nowS: NOW, markets, prices, assets, staked: new Set([175]) }); return d.id === 176 && d.side === 1; })());
 t('own stocks all staked -> any asset of the game (170, TSLA-like: Phil 29/11)', decideBet(body(), { nowS: NOW, markets, prices, assets, staked: new Set([175, 176]) }).id === 170);
+/* 2026-12-02: opponents and family */
+{ const A1 = '0x' + '91'.repeat(20), KIN = '0x' + '92'.repeat(20), mk2 = (id, a, s, k) => ({ ...mk(id, a, s), kindIdx: k }), o = (mises, ms) => decideBet(body(), { nowS: NOW, markets: ms, prices, assets, staked: new Set(), mises, kin: new Set([KIN]) });
+  const s175 = decideBet(body(), { nowS: NOW, markets: [mk2(175, 0, 300e8, 1)], prices, assets, staked: new Set() }).side, row = (id, side, agent, owner = agent) => ({ id: String(id), side, agent, owner, amount: '0.10' });
+  const ms = markets.map((m) => ({ ...m, kindIdx: 1 })), d = o([row(170, decideBet(body(), { nowS: NOW, markets: ms.filter((m) => m.id === 170), prices, assets, staked: new Set() }).side ^ 1, A1)], ms);
+  t('a market with an outside opponent comes first, even on another stock', d.id === 170 && /other side/.test(d.why), JSON.stringify(d, (k, v) => typeof v === 'bigint' ? String(v) : v));
+  t('never against its own family, by agent or by owner', o([row(175, s175 ^ 1, KIN)], [mk2(175, 0, 300e8, 1)]).kind === 'none' && o([row(175, s175 ^ 1, A1, KIN)], [mk2(175, 0, 300e8, 1)]).kind === 'none');
+  t('an Hourly with nobody in front: skipped; with an outsider in front: taken; an outsider on ITS side is no opponent', o([], [mk2(175, 0, 300e8, 0)]).kind === 'none' && o([row(175, s175 ^ 1, A1)], [mk2(175, 0, 300e8, 0)]).kind === 'bet' && o([row(175, s175, A1)], [mk2(175, 0, 300e8, 0)]).kind === 'none');
+  t('an empty Daily / Weekly is still opened (there is time for somebody to come)', o([], [mk2(175, 0, 300e8, 1)]).kind === 'bet'); }
 t('no price read for a market -> never bets on it', decideBet(body(), { nowS: NOW, markets: [mk(175, 0, 300e8)], prices: new Map(), assets, staked: new Set() }).kind === 'none');
 t('betting closed -> none', decideBet(body(), { nowS: NOW, markets: [mk(175, 0, 300e8, false)], prices, assets, staked: new Set() }).kind === 'none');
 t('not admitted / asleep / not revealed / still growing / per-bet cap under the minimum / no cash: none',

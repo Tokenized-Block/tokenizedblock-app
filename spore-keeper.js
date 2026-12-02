@@ -758,7 +758,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (JEU && parieurs.length) {
         let rows = null; try { rows = typeof marchesOuverts === 'function' ? await marchesOuverts() : null; } catch (_) { rows = null; }
         if (Array.isArray(rows)) {
-          const vis = rows.filter((m) => m && m.betting).slice(0, 12);
+          let mises = null; try { mises = typeof misesConnues === 'function' ? await misesConnues() : null; } catch (_) { mises = null; }
+          if (!Array.isArray(mises)) mises = null;
+          const vis = rows.filter((m) => m && m.betting && !(mises && Number(m.kindIdx) === 0 && !mises.some((x) => Number(x.id) === Number(m.id)))).slice(0, 16);
+          /* the family of one person: the person, its Spores here, and their old bodies (Migrated) */
+          const kinDe = (e) => { const p = (e.owners || []).length === 1 ? low(e.owners[0]) : null, k = new Set([low(e.address)]); if (!p) return k; k.add(p);
+            for (const o of lus.values()) if ((o.owners || []).length === 1 && low(o.owners[0]) === p) k.add(low(o.address));
+            for (let i = 0; i < 4; i++) for (const [a, b] of deplaces) if (k.has(low(b))) k.add(low(a)); return k; };
           const prices = new Map();
           for (const aId of new Set(vis.map((m) => Number(m.asset)))) {
             try { const r = await call(JEU, spRead.poolPriceAt(aId, ts)); if (w(r, 0) === 1n) prices.set(aId, w(r, 1)); } catch (_) { /* no price: no bet on it */ }
@@ -767,7 +773,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           for (const e of parieurs) {
             const staked = new Set();
             for (const m of vis) { try { const s = await call(JEU, spRead.stakeOf(m.id, e.address)); if ((w(s, 0) ?? 0n) + (w(s, 1) ?? 0n) > 0n) staked.add(Number(m.id)); } catch (_) { staked.add(Number(m.id)); } }
-            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked });
+            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked, mises, kin: kinDe(e) });
             if (d.kind !== 'bet') continue;
             { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;
               if (st0 && (await porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts, { to: e.address, data: spData.bet(d.id, d.side, d.amount), amount: d.amount, quoi: 'bet ' + e.address, prevu: { kind: 'bet', body: e.address } })).kind !== 'go') continue; }

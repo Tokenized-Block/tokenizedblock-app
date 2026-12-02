@@ -470,7 +470,16 @@ export const MIN_STAKE = 100000n; /* PredictionMarketV2.MIN_STAKE() read on chai
  *  already holds a stake in). Its OWN stocks first, then any asset of the game (TSLA, SPCX... Phil 29/11), lowest id first. Side: the
  *  price now against the line, read through its "weather" gene (>= 0.5 follows: above -> YES; < 0.5 goes against). Stake: the game's
  *  minimum (0.10 USDC). NO edge is claimed: it is a game, the page says it can lose. Never asleep, never before grown, never the seed. */
-export function decideBet(body, { nowS, markets, prices, assets, staked } = {}) {
+/* 2026-12-02 (measured: 102 of the 104 closed markets refunded, only one side had a stake; 15 of the Spores' 25 bets came back so): with the
+ *   game's stakes (`mises`: rows { id, agent, owner, side, amount }) and its family (`kin`: every address of the same person, old bodies
+ *   included) a Spore bets FIRST where somebody outside the family is already on the other side; an Hourly with nobody in front is skipped
+ *   (it closes too soon for one to come), and it never takes the side opposite its own family. Without `mises`: as before. */
+export function opposite(mises, kin, id, side) {
+  let outside = 0, family = 0;
+  for (const m of mises || []) { if (Number(m.id) !== Number(id) || Number(m.side) === side) continue; if (kin && (kin.has(low(m.agent)) || kin.has(low(m.owner)))) family += 1; else outside += 1; }
+  return { outside, family };
+}
+export function decideBet(body, { nowS, markets, prices, assets, staked, mises = null, kin = null } = {}) {
   if (!body || nowS == null) return { kind: 'none', why: 'not read' };
   if (!body.betAdmitted) return { kind: 'none', why: 'its owners allow no bet' };
   if (BigInt(body.dna || 0n) === 0n || body.asleep) return { kind: 'none', why: body.asleep ? 'asleep' : 'not revealed' };
@@ -478,14 +487,20 @@ export function decideBet(body, { nowS, markets, prices, assets, staked } = {}) 
   if (BigInt(body.betPerBet || 0n) < MIN_STAKE) return { kind: 'none', why: 'its per-bet cap is under the minimum stake' };
   if (BigInt(body.cash || 0n) < MIN_STAKE) return { kind: 'none', why: 'no spare cash to bet' };
   const mine = new Set(); for (const v of body.vaults || []) { const id = assets && assets.get(low(v.stock)); if (id !== undefined) mine.add(Number(id)); }
-  const open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw && m.raw.strike);
-  open.sort((x, y) => (mine.has(Number(y.asset)) - mine.has(Number(x.asset))) || (Number(x.id) - Number(y.id)));
+  const follows = genome(body.dna).weather >= 0.5, sideOf = (m) => ((BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike)) === follows ? 0 : 1);   /* 0 YES (above the line), 1 NO */
+  let open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw && m.raw.strike);
+  const face = new Map();
+  if (mises) {
+    for (const m of open) face.set(m, opposite(mises, kin, m.id, sideOf(m)));
+    open = open.filter((m) => face.get(m).family === 0 && (face.get(m).outside > 0 || Number(m.kindIdx) !== 0));
+  }
+  const vs = (m) => (face.has(m) && face.get(m).outside > 0 ? 1 : 0);
+  open.sort((x, y) => (vs(y) - vs(x)) || (mine.has(Number(y.asset)) - mine.has(Number(x.asset))) || (Number(x.id) - Number(y.id)));
   const m = open[0];
-  if (!m) return { kind: 'none', why: 'no open market it has not bet on yet' };
+  if (!m) return { kind: 'none', why: mises ? 'no market where somebody outside its family may take the other side' : 'no open market it has not bet on yet' };
   const up = BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike);
-  const follows = genome(body.dna).weather >= 0.5;
-  const side = (up === follows) ? 0 : 1;   /* 0 YES (above the line), 1 NO */
-  return { kind: 'bet', id: Number(m.id), side, amount: MIN_STAKE, why: (mine.has(Number(m.asset)) ? 'its own stock' : 'a stock of the game') + ' #' + m.asset + ', price ' + (up ? 'above' : 'at or below') + ' the line, it ' + (follows ? 'follows' : 'goes against') + ' the mood' };
+  const side = sideOf(m);
+  return { kind: 'bet', id: Number(m.id), side, amount: MIN_STAKE, why: (mine.has(Number(m.asset)) ? 'its own stock' : 'a stock of the game') + ' #' + m.asset + ', price ' + (up ? 'above' : 'at or below') + ' the line, it ' + (follows ? 'follows' : 'goes against') + ' the mood' + (vs(m) ? ', somebody is on the other side' : '') };
 }
 /** the first market whose payout it can claim (the game's claimFor pays the better, never the caller): ids from `payouts` (Map id -> raw) */
 export function decideClaim(body, { payouts } = {}) {
