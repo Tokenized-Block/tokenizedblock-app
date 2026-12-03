@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { genome, SP_SEL } from './spore.js';
 import { planRevive, sendPlan, reviveMin, REVIVE_DEFAULT, USDC } from './spore-setup.js';
-import { dnaBytes, lookOf, givenBy, coloursOf, geneCards, genesOf, dnaTag, stockTiles, progress, hatchSteps, families,
+import { dnaBytes, lookOf, parentsOf, givenBy, coloursOf, geneCards, genesOf, dnaTag, stockTiles, progress, hatchSteps, families,
   helixOf, strandPath, HELIX, reviveOffer, reviveFlow, usdcRaw, REVIVE_LINE,
   EYES, BROWS, MOUTHS, CHEEKS, MARKS, CRESTS, SPOTS, GENE_KEYS } from './spore-look.js';
 let ok = 0, ko = 0;
@@ -54,19 +54,30 @@ const lp = lookOf(P, by), lq = lookOf(Q, by), lk = lookOf(K, by);
 const PQ = [lq, lp], own = lookOf(K), hd = (x, y) => Math.min((x - y + 360) % 360, (y - x + 360) % 360);
 t('child: the eyes (and their spacing) of one parent, the mouth of the OTHER: both always show', lk.from.eyes !== lk.from.mouth && lk.eyes === PQ[lk.from.eyes].eyes && lk.gap === PQ[lk.from.eyes].gap && lk.mouth === PQ[lk.from.mouth].mouth, J(lk));
 t('child: the side mark of one parent, the mark of the other on its top', lk.from.mark !== lk.from.mark2 && lk.mark === PQ[lk.from.mark].mark && lk.mark2 === PQ[lk.from.mark2].mark);
-t('child: the crest of one parent, the shade of the other; brows and cheeks each from a parent', lk.from.crest !== lk.from.shade && PQ[lk.from.crest].crest === lk.crest && PQ[lk.from.shade].shade === lk.shade && PQ[lk.from.brows].brows === lk.brows && PQ[lk.from.cheeks].cheeks === lk.cheeks);
+const fromOk = (k) => (lk.from[k] === 'own' ? lk[k] === own[k] : PQ[lk.from[k]][k] === lk[k]);
+t('child: the shade of one parent; crest, brows and cheeks each from a parent or its own (a mutation)', PQ[lk.from.shade].shade === lk.shade && ['crest', 'brows', 'cheeks'].every(fromOk) && (lk.from.crest === 'own' || lk.from.crest !== lk.from.shade), J(lk.from));
 t('child: its colour lies between theirs, the short way round the wheel', Math.abs(hd(lk.hue, lq.hue) + hd(lk.hue, lp.hue) - hd(lq.hue, lp.hue)) <= 1 && hd(lk.hue, lq.hue) > 0 && hd(lk.hue, lp.hue) > 0, [lq.hue, lp.hue, lk.hue].join(' '));
 t('child: its spots, the size of its eyes and its accent are its own (from its own DNA)', lk.spots === own.spots && lk.spotAt === own.spotAt && lk.eyeSize === own.eyeSize && lk.accent === own.accent && lk.from.spots === 'own');
 { /* 40 children of the same two parents: every one is made of its parents' traits, and they are not all twins */
   const kids = Array.from({ length: 40 }, (_, i) => { const c = spore('cc', (D4 * BigInt(2 * i + 1) + D1 * BigInt(i + 5)) % (1n << 256n), { owners: [P.address, Q.address] }); return lookOf(c, new Map([P, Q, c].map((s) => [s.address, s]))); });
-  const inh = ['eyes', 'gap', 'mouth', 'brows', 'cheeks', 'crest', 'shade', 'mark'];
-  t('40 children of the same parents: each inherited trait comes from a parent, and eyes / mouth always come from different parents', kids.every((l) => inh.every((k) => l[k] === lq[k] || l[k] === lp[k]) && l.from.eyes !== l.from.mouth && [lq.mark, lp.mark].includes(l.mark2)));
+  const inh = ['eyes', 'gap', 'mouth', 'brows', 'cheeks', 'crest', 'shade', 'mark'], MUT = ['brows', 'cheeks', 'crest'];
+  t('40 children of the same parents: each inherited trait comes from a parent (brows, cheeks, crest: or a mutation), and eyes / mouth always come from different parents', kids.every((l) => inh.every((k) => l[k] === lq[k] || l[k] === lp[k] || (MUT.includes(k) && l.from[k] === 'own')) && l.from.eyes !== l.from.mouth && l.from.eyes !== 'own' && l.from.mouth !== 'own' && [lq.mark, lp.mark].includes(l.mark2)));
+  const muts = kids.reduce((n, l) => n + MUT.filter((k) => l.from[k] === 'own').length, 0);
+  t('mutation: about one trait in three of brows, cheeks, crest is the child own (' + muts + ' / 120)', muts >= 25 && muts <= 55, String(muts));
   const faces = new Set(kids.map((l) => TRAITS.concat('mark2').map((k) => l[k]).join('.'))).size, mixes = new Set(kids.map((l) => inh.map((k) => l[k]).join('.'))).size;
   t('40 children of the same parents: ' + faces + ' distinct faces, ' + mixes + ' distinct mixes of the parents (brothers are not twins)', faces >= 30 && mixes >= 8, faces + ' / ' + mixes);
   t('each parent gives something that is said under it (givenBy)', kids.every((l) => { const g = givenBy(l); return /eyes|mouth/.test(g[0]) && /eyes|mouth/.test(g[1]) && !(g[0].includes('eyes') && g[1].includes('eyes')); }) && givenBy(la).join('') === '');
 }
 t('one parent read: its eyes and its mark, the rest its own', (() => { const l = lookOf(K, new Map([Q, K].map((s) => [s.address, s]))), own = lookOf(K); return l.eyes === lq.eyes && l.mark === lq.mark && l.mouth === own.mouth && l.mark2 === own.mark; })());
 t('a hatched Spore (its owner is a wallet) wears its own DNA; a loop of owners ends', J(lookOf(P, by)) === J(lookOf(P)) && !!lookOf({ ...P, owners: [P.address, Q.address] }, new Map([[P.address, { ...P, owners: [Q.address] }], [Q.address, { ...Q, owners: [P.address] }]])));
+{ /* 2026-12-04 (Phil: "the kids look a lot alike"): an Upgrade gives each parent a NEW address, same DNA. The child keeps its face. */
+  const P2 = { ...P, address: adr('01') }, Q2 = { ...Q, address: adr('ff') }, K2 = { ...K, owners: [P2.address, Q2.address] };
+  const lk2 = lookOf(K2, new Map([P2, Q2, K2].map((s) => [s.address, s])));
+  t('parents that moved (new addresses, address order flipped) leave the child its face', J(lk2) === J(lk) && adr('01') < adr('ff') && Q.address < P.address, J([lk2.from, lk.from]));
+  const N1 = { ...P, dna: null }, N2 = { ...Q, dna: null }, K3 = { ...K, owners: [N1.address, N2.address] };
+    const o3 = parentsOf(K3, new Map([N1, N2, K3].map((s) => [s.address, s]))), o4 = parentsOf({ ...K, owners: [N1.address, Q.address] }, new Map([N1, Q].map((s) => [s.address, s])));
+  t('parents ordered by DNA, lower first; no DNA read: by address, after any read DNA', parentsOf(K, by).map((x) => x.address).join() === [Q, P].map((x) => x.address).join() && BigInt(Q.dna) < BigInt(P.dna)
+    && o3.map((x) => x.address).join() === [N2.address, N1.address].join() && N2.address < N1.address && o4[0] === Q && o4[1] === N1, J([o3.map((x) => x.address), o4.map((x) => x.address)])); }
 t('families: the child and its two parents, lower address first', (() => { const f = families([P, Q, K]); return f.length === 1 && f[0].child === K && f[0].parents[0] === Q && f[0].parents[1] === P; })());
 
 /* (C) the genes, named */

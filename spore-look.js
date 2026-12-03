@@ -83,10 +83,14 @@ function ownLook(sp) {
     mark, markV: pick(b, 10, 2), mark2: null, mark2V: 0,
     crest: pick(b, 11, CRESTS.length), spots: pick(b, 12, SPOTS.length), spotAt: pick(b, 13, 4), from: null };
 }
-/** the Spores of `by` (Map of lower-case address -> spore) listed as owners of sp: its parents, lower address first */
+/** the Spores of `by` (Map of lower-case address -> spore) listed as owners of sp: its parents, in the order of their DNA (lower first; the
+ *  address only when a DNA is not read). 2026-12-04 (Phil: "the kids look a lot alike"): they were ordered by address, and an Upgrade gives a
+ *  parent a NEW address but the same DNA: the order flipped, and a child moved with its parents changed face (0x2750 took the other parent's
+ *  eyes, mouth, brows, cheeks and crest). The DNA does not move, so the face does not either. */
 export function parentsOf(sp, by) {
   if (!sp || !by) return [];
-  return [...new Set((sp.owners || []).map(low))].filter((a) => a !== low(sp.address) && by.has(a)).sort().map((a) => by.get(a));
+  const key = (p) => (/^0x[0-9a-f]{64}$/.test(low(p.dna)) && !/^0x0{64}$/.test(low(p.dna)) ? '0:' + low(p.dna) : '1:' + low(p.address));
+  return [...new Set((sp.owners || []).map(low))].filter((a) => a !== low(sp.address) && by.has(a)).map((a) => by.get(a)).sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0));
 }
 /* the colour half way between two hues, the short way round the wheel */
 const mixHue = (a, b, t = 0.5) => { const d = ((b - a + 540) % 360) - 180; return Math.round(a + d * t + 360) % 360; };
@@ -107,10 +111,14 @@ export function lookOf(sp, by = null, seen = new Set()) {
      *   eyes and its accent are its own. */
     const b = dnaBytes(sp), bit = (k) => pick(b, k, 2);
     const e = bit(14), m = bit(15), c = bit(16), w = bit(17), k = bit(18), lean = [1 / 3, 1 / 2, 2 / 3][pick(b, 19, 3)];
+    /* 2026-12-04: a mutation. Two parents give few choices (the brows, cheeks and marks they share always pass), so the brows, the cheeks
+     *   and the crest are each, one time in three, the child's OWN (from its DNA): brothers and sisters differ more. The eyes of one parent,
+     *   the mouth of the other and the marks of both always show. */
+    const mut = (i) => pick(b, 29 + i, 3) === 0, mb = mut(0), mk = mut(1), mc = mut(2);
     return { ...own, hue: mixHue(ps[0].hue, ps[1].hue, lean), shade: ps[1 - c].shade,
-      eyes: ps[e].eyes, gap: ps[e].gap, mouth: ps[1 - e].mouth, brows: ps[w].brows, cheeks: ps[k].cheeks,
-      mark: ps[m].mark, markV: ps[m].markV, mark2: ps[1 - m].mark, mark2V: ps[1 - m].markV, crest: ps[c].crest,
-      from: { eyes: e, mouth: 1 - e, brows: w, cheeks: k, mark: m, mark2: 1 - m, crest: c, shade: 1 - c, hue: 'both', spots: 'own', eyeSize: 'own', accent: 'own' } };
+      eyes: ps[e].eyes, gap: ps[e].gap, mouth: ps[1 - e].mouth, brows: mb ? own.brows : ps[w].brows, cheeks: mk ? own.cheeks : ps[k].cheeks,
+      mark: ps[m].mark, markV: ps[m].markV, mark2: ps[1 - m].mark, mark2V: ps[1 - m].markV, crest: mc ? own.crest : ps[c].crest,
+      from: { eyes: e, mouth: 1 - e, brows: mb ? 'own' : w, cheeks: mk ? 'own' : k, mark: m, mark2: 1 - m, crest: mc ? 'own' : c, shade: 1 - c, hue: 'both', spots: 'own', eyeSize: 'own', accent: 'own' } };
   }
   if (ps.length === 1) return { ...own, eyes: ps[0].eyes, eyeSize: ps[0].eyeSize, gap: ps[0].gap, brows: ps[0].brows, mark: ps[0].mark, markV: ps[0].markV, mark2: own.mark, mark2V: own.markV,
     hue: midHue(ps[0].hue, own.hue), from: { eyes: 0, brows: 0, mark: 0, mark2: 'own', hue: 'both', mouth: 'own', cheeks: 'own', crest: 'own', shade: 'own', spots: 'own' } };
