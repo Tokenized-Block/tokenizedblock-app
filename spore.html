@@ -134,6 +134,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 @media (prefers-reduced-motion:reduce){.spore *{animation:none!important}
   .spore.hatching .crack{opacity:1}.spore.hatching .g{opacity:.6}}
 /* the owner's Spores: first on the page once there is one, each card with the same cube, smaller */
+.mood{--m:var(--acc);font-size:13px;line-height:1.4;color:var(--dim);margin:10px 0 2px;padding-left:10px;border-left:3px solid var(--m);min-height:2.8em}.mood b{display:block;color:var(--m);font-size:15px}.mood[data-mood=tense],.mood[data-mood=careful]{--m:#ffc857}.mood[data-mood=proud],.mood[data-mood=grateful]{--m:#f9a8d4}.mood[data-mood=happy]{--m:#3ddc97}.mood[data-mood=down]{--m:var(--danger)}.mood[data-mood=asleep],.mood[data-mood=calm]{--m:var(--dim)}
+#familyGas h2{font-size:1.25rem;margin:0}.gasNow{font-size:1.5rem;font-weight:800;margin:4px 0}#familyGas input{width:9ch;flex:0 0 auto}
 #mineCard{border-color:rgb(94 234 212 / .5)}
 #mineCard h2{font-size:1.25rem;margin:0}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s2);margin:0 0 var(--s2)}
@@ -367,6 +369,7 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
   <div class="head"><h2 id="mineTitle">Your Spores</h2><a href="#hatchCard" id="hatchJump">Hatch another ↓</a></div>
   <div class="grid mine" id="mine"></div>
 </section>
+<section class="card" id="familyGas" hidden></section>
 
 <!-- 2026-12-01: shown with "Your Spores": the family as a graph and what its members did, live (spore-page.js paintKin(), spore-family.js) -->
 <section class="card" id="kinCard" hidden aria-labelledby="kinTitle">
@@ -411,7 +414,7 @@ button.stepNext.start,button.stepNext.add,button.stepNext.revive{animation:next-
         <li><b>It reads before it acts.</b> Right before a bet or a buy, it can pay one tool from its own purse, with no private key: the day's news (0.003 USDC), analyst rating changes (0.005), the latest earnings (0.02) or the macro calendar (0.003). A clear warning makes it wait: bad headlines, a downgrade this week, results that just missed, a Fed or inflation figure due within 3 hours. A tool never makes it act. Up to 10 USDC a day, agreed in your Start. <a href="https://basescan.org/tx/0x774382fccdd8e980a5e7ad1f84e18ba19934a78dee98c00dbac1f9bacd47971c" target="_blank" rel="noopener">Its first payment</a>: 0.003 USDC for a news search.</li>
         <li><b>A family that looks after itself.</b> Your Spores send each other small gifts (only inside your own family, within a daily budget), bring a stopped sibling back to life, and have children on their own, with no signature: the <a href="https://basescan.org/tx/0x8ab09e1565b0482a6efe0ab9fcbbfec9a88b316809b794df0c63620f749c0ed4" target="_blank" rel="noopener">first child was born on Base</a>, paid by its two parents (2.38 + 1.00 USDC). For that cash a Spore uses its idle cash first, sells only what is missing, and buys back later.</li>
         <li id="ruleFee"></li>
-        <li><b>Each family pays its own way.</b> A small starter credit covers the first network fees of a new family. After that its Spores pay their own from their purses, or they wait.</li>
+        <li><b>Each family pays its own way.</b> Each person has their own gas account: what you add pays for your Spores and your agents only, and you can take the rest back. A small starter credit covers the first fees of a new family; your Spores can also pay theirs from their purses. No family uses the gas of another.</li>
         <li id="ruleGas" hidden><b>It pays its own network fees.</b> Its purse gives back what its birth, trades and bets cost on Base: at most 0.10 USDC a payment and half of its daily budget. Not refundable. You can switch its purse payments off on its card.</li>
         <li><b>You hold the brake.</b> One tap and everything comes back to your wallet.</li>
       </ul>

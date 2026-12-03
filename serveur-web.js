@@ -256,6 +256,8 @@ const PREDICTION_SANDBOX = /^0x[0-9a-f]{40}$/.test(String(process.env.PREDICTION
 /* 2026-11-25 (Phil: "oui, plafond de 100 usdc par jour"): the 24/7 BetVault keeper (D:\tmp\forge-betvault, NOT DEPLOYED). Env-gated: without
  *   BETVAULT_FACTORY nothing below is created (no keeper, no route). */
 import { creerKeeperBetVault } from './betvault-keeper.js';
+import { createFamilyGas } from './family-gas.js';
+import { FAMILY_GAS_KIT } from './family-gas-kit.js'; /* 2026-12-03: each person's own gas reserve (forge-spore FamilyGas.sol) */
 import { resoudreJeu, resumeJeu } from './prediction-switch.js';
 import { factoryFromEnv } from './betvault.js';
 /* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
@@ -3559,7 +3561,7 @@ if (!ESSAI_SRV.actif) {
   setInterval(sauverRegistreAgents, 60000).unref?.();
 }
 /* its own per-IP, per-minute budget (the fly's is not touched) */
-const AGENTS_BUDGET = { minute: -1, parIp: new Map() }, AGENTS_LIMITES = { list: 60, one: 60, x402: 60 };
+const AGENTS_BUDGET = { minute: -1, parIp: new Map() }, AGENTS_LIMITES = { famgas: 40, list: 60, one: 60, x402: 60 };
 function budgetAgents(req, route) {
   const m = Math.floor(Date.now() / 60000);
   if (AGENTS_BUDGET.minute !== m) { AGENTS_BUDGET.minute = m; AGENTS_BUDGET.parIp.clear(); }
@@ -6564,7 +6566,7 @@ const keeperBetVault = BETVAULT_FACTORY_ADR && !ESSAI_SRV.actif
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
     lireMarches: async () => { await lecteurPrediction.read(); return lecteurPrediction.markets(); },
     lireParis: async () => { const r = await lecteurPrediction.read(); return r && Array.isArray(r.bets) ? r.bets : []; },
-    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
+    gaz: { check: (x) => gazSpores.check(x), spend: (x) => gazSpores.spend(x) } /* made below: read at call time */, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
   : null;
 if (keeperBetVault) console.log(keeperBetVault.demarrer() ? '[betvault-keeper] on, keeper ' + keeperBetVault.etat().adresse : '[betvault-keeper] off: ' + keeperBetVault.etat().pourquoi);
 /* 2026-11-26: the LEGACY pass, only after a switch (JEU.legacy): the old game keeps being settled / expired (anyone may; the keeper does it so vault
@@ -6585,7 +6587,7 @@ const keeperBetVaultLegacy = JEU.legacy && JEU.factoryLegacy && !ESSAI_SRV.actif
     keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT.parametres && BUYBACK_VAULT_DEPLOIEMENT.parametres.keeper,
     lireMarches: async () => { await lecteurLegacy.read(); return lecteurLegacy.markets(); },
     lireParis: async () => { const r = await lecteurLegacy.read(); return r && Array.isArray(r.bets) ? r.bets : []; },
-    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
+    gaz: { check: (x) => gazSpores.check(x), spend: (x) => gazSpores.spend(x) }, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper })
   : null;
 if (keeperPredictionLegacy) console.log(keeperPredictionLegacy.demarrer() ? '[prediction-keeper-legacy] on (settle / expire only), keeper ' + keeperPredictionLegacy.etat().adresse : '[prediction-keeper-legacy] off: ' + keeperPredictionLegacy.etat().pourquoi);
 if (keeperBetVaultLegacy) console.log(keeperBetVaultLegacy.demarrer() ? '[betvault-keeper-legacy] on (claim only)' : '[betvault-keeper-legacy] off: ' + keeperBetVaultLegacy.etat().pourquoi);
@@ -6678,8 +6680,11 @@ const CLE_KEEPER_AGENT = process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEE
 const tableauLiquiditeSpore = creerTableauLiquidite({ journal: (t) => console.log(t) });
 /* 2026-12-03 (Phil: one keeper, but never one wallet paying without bound for every user): the gas ledger every Spore keeper shares: a pace by
  *   size, a cap by family and a total a day (spore-gas.js). On the volume, so a restart forgets nothing. */
+const familyGas = createFamilyGas({ kit: FAMILY_GAS_KIT, off: ESSAI_SRV.actif ? 'trial mode (ESSAI)' : null, key: process.env.BUYBACK_KEEPER_KEY || null, rpc: rpcServeur, ledger: () => gazSpores, exclusive: verrouCleKeeper, log: (t) => console.log(t) });
+familyGas.start();
+const FAMILY_GAS_CACHE = new Map();
 const gazSpores = (() => { const d = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null), f = d ? join(d, 'spore-gas.json') : null;
-  return createSporeGas({ read: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), write: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }); })();
+  return createSporeGas({ tank: (p) => familyGas.tank(p), read: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), write: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }); })();
 const sporeDuVault = (v) => { for (const g of [() => keeperSpore, () => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19]) {
   let x = null; try { const k = g(); x = k && k.sporeDeVault ? k.sporeDeVault(v) : null; } catch (_) { /* not made yet */ }
   if (x) return x; } return null; };
@@ -6836,7 +6841,7 @@ if (keeperSpore19) console.log(keeperSpore19.demarrer() ? '[spore-keeper v1.9] o
 const memoireSpores = createSporeMemory(surVolume('spore-last-read.json'));   /* pages only */
 const corpsVivants = () => [...(keeperSpore18 ? keeperSpore18.corps() : []), ...(keeperSpore19 ? keeperSpore19.corps() : [])];   /* the Spores with an account and a story */
 /* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
-const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
+const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js', 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
 /* 2026-12-02: the account of each v1.8 Spore (USDC logs since their factory), and the measure of the tools. Timers, never a request. */
 const registreSpores = keeperSpore18 ? creerRegistre({ from: Number(process.env.SPORE_FACTORY_V18_BLOCK), ...surVolume('spore-ledger-18b.json') }) : null;
 let ancreBloc = null;   /* { b, t }: a block and its time, read every minute: the story's times are counted from it (0.2 s a block) */
@@ -7523,7 +7528,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js', 'deployer-family-gas.html', 'deployer-family-gas.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -9158,6 +9163,17 @@ function traiterRequete(req, res) {
     if (chemin === '/x402/spores') { res.writeHead(200, H); res.end(JSON.stringify(vendeurSpores.liste())); return; }
     vendeurSpores.lire(chemin.split('/')[3], req.headers['payment-signature'] || null).catch(() => ({ status: 500, body: { ok: false, why: 'unexpected error' }, headers: {} }))
       .then((r) => { res.writeHead(r.status, { ...H, ...r.headers }); res.end(JSON.stringify(r.body)); });
+    return;
+  }
+  /* 2026-12-03: one person's family gas account (their reserve, what it owes, why something waits); read only */
+  if (chemin === '/api/family-gas') {
+    const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }, q = new URL(req.url, 'http://x').searchParams, who = String(q.get('who') || '').toLowerCase();
+    if (req.method !== 'GET' || !/^0x[0-9a-f]{40}$/.test(who)) { res.writeHead(req.method === 'GET' ? 400 : 405, H); res.end(JSON.stringify({ ok: false, why: 'usage: GET /api/family-gas?who=<address>' })); return; }
+    const c = FAMILY_GAS_CACHE.get(who);
+    if (c && Date.now() - c.a < (q.get('fresh') ? 1500 : 15000)) { res.writeHead(200, H); res.end(c.r); return; }
+    if (!budgetAgents(req, 'famgas')) { res.writeHead(429, H); res.end(JSON.stringify({ ok: false, why: 'too many requests this minute: retry in a minute' })); return; }
+    familyGas.account(who).then((r) => { const t = JSON.stringify(r); FAMILY_GAS_CACHE.set(who, { a: Date.now(), r: t }); while (FAMILY_GAS_CACHE.size > 500) FAMILY_GAS_CACHE.delete(FAMILY_GAS_CACHE.keys().next().value); res.writeHead(200, H); res.end(t); },
+      () => { res.writeHead(200, H); res.end(JSON.stringify({ ok: false, why: 'not read right now' })); });
     return;
   }
   /* 2026-12-02: what the living Spores did, from the USDC logs of Base (public, every line has its transaction); never half read */
@@ -10982,7 +10998,7 @@ function traiterRequete(req, res) {
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperSpore18 ? { sporeKeeper18: keeperSpore18.etat() } : {}),
-      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}), sporeGas: { ...gazSpores.state(), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity), deskOn: !!deskFromEnv(process.env.SPORE_GAS_DESK) }, sporeReads: rpcSpores.state(),
+      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}), familyGas: familyGas.state(), sporeGas: { ...gazSpores.state(), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity), deskOn: !!deskFromEnv(process.env.SPORE_GAS_DESK) }, sporeReads: rpcSpores.state(),
       ...(registreSpores ? { sporeLedger: registreSpores.etat() } : {}), rescueWatch: veilleSorties,
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       ...(keeperAgentVault3 ? { agentVaultKeeper3: keeperAgentVault3.etat() } : {}),

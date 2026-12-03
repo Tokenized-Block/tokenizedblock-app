@@ -210,7 +210,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
   const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
-  const gazDe = (corps, prevu, quoi, wei) => { const b = low(corps || ''), e = lus.get(b); return { body: b, family: b ? familyOf(b, lus) : 'platform', value: e ? bodyValue(e) : null, kind: prevu.kind, quoi, wei, ...(prevu.kind === 'breed' ? (BUREAU ? { bill: [prevu.a, prevu.b].map((x) => (doit(x) ? low(x) : null)) } : {}) : doit(b) ? { bill: true } : {}) }; };
+  const gazDe = (corps, prevu, quoi, wei) => { const b = low(corps || ''), e = lus.get(b); return { body: b, family: b ? familyOf(b, lus) : 'platform', value: e ? bodyValue(e) : null, kind: prevu.kind, quoi, wei, ...(prevu.kind === 'breed' ? { sharers: familyOf(prevu.a, lus) + '+' + familyOf(prevu.b, lus) } : {}), ...(prevu.kind === 'breed' ? (BUREAU ? { bill: [prevu.a, prevu.b].map((x) => (doit(x) ? low(x) : null)) } : {}) : doit(b) ? { bill: true } : {}) }; };
   /* v1.3: the prediction game's assets (stock -> asset id), read from the game itself (assetInfo(i) word 0), re-read every 6 h */
   const JEU = ADR.test(low(jeuPrediction)) ? low(jeuPrediction) : null;
   let actifs = null, actifsLu = 0; const prix = new Map(); /* PredictionPayGame -> PRICE_USDC */

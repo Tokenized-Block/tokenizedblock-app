@@ -166,6 +166,9 @@ export function monterVault(deps) {
     }
     let k = null; try { k = await fetch('/api/agent-vault/status', { cache: 'no-store' }).then((x) => x.json()); } catch (_) { k = null; }
     st.keeper = k && k.ok ? k.keeper : null;
+    /* 2026-12-03: its buys wait for gas: said, with where to add it (a sale or a stop never waits) */
+    let f = null; try { f = await fetch('/api/family-gas?who=' + a, { cache: 'no-store' }).then((x) => x.json()); } catch (_) { f = null; }
+    st.gaz = f && f.ok && f.live && f.wait ? ' Its next buys wait: ' + f.wait.why + '. Add gas on the Spore page, under Family gas.' : '';
     await lireRegle();
     rendre();
   }
@@ -277,7 +280,7 @@ export function monterVault(deps) {
     const parQui = s.keeper === '0x0000000000000000000000000000000000000000' ? 'no server is allowed to trade it'
       : ADR.test(String(keeperAttendu || '')) && s.keeper === String(keeperAttendu).toLowerCase() ? (serveur ? 'our server applies your signed rules at the pace you set (it can never withdraw)' :'our server is not trading right now' + (st.keeper && st.keeper.gasBas ? ' (it is out of gas)' : '') + ': your money stays in your vault, and you can withdraw at any time')
       : 'another address is allowed to trade it';
-    say('vEtat', statut + ' · ' + usd(s.usdcBalance) + ' USDC and ' + parts(s.stockBalance) + ' ' + sym + ' in it · loss limit at $' + usd(lossThreshold(s)) + ' (your reference $' + usd(s.base) + ') · ' + parQui
+    say('vEtat', statut + (st.gaz || '') + ' · ' + usd(s.usdcBalance) + ' USDC and ' + parts(s.stockBalance) + ' ' + sym + ' in it · loss limit at $' + usd(lossThreshold(s)) + ' (your reference $' + usd(s.base) + ') · ' + parQui
       + (s.priced ? '' : ' · its value is not measured right now (the pool\'s price did not read)'));
     const proprio = !!a; /* P4 already proved OWNER() == this wallet */
     $('vDeposer').disabled = st.occupe || !risque();

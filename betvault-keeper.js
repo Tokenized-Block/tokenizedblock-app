@@ -39,6 +39,7 @@ export function verifierEnvoiBetVault(tx, { vaults, marche, chainId, bornes = BO
 export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle = null, keeperAttendu = null, marche = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   lireMarches = null, lireParis = async () => [], journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null,
   pasLogs = 9000, fenetresParTour = 10, simulationsParTour = 6, maxVaults = 200,
+  gaz = null /* 2026-12-03 { check, spend } of spore-gas.js: a bet counts to its vault's owner (starter credit, then their own reserve); a claim is never held */,
   sansParis = false /* 2026-11-26: claim-only pass for a LEGACY game (never a placeBet) */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
@@ -70,6 +71,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
     if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
+    if (gaz && v.gaz) { try { gaz.spend({ ...v.gaz, wei: BigInt(recu.gasUsed) * BigInt(recu.effectiveGasPrice) + BigInt(recu.l1Fee || 0) - v.gaz.wei, at: v.a }); } catch (_) { /* the estimate stays */ } }
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi }; journal('[betvault-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     /* a reverted BET is that vault's doing (its owner paused / withdrew / revoked after our simulation): that vault waits for the next UTC
      *   day and the streak is untouched, so one owner cannot stop the keeper for every vault (second-pass review 2026-11-25) */
@@ -89,6 +91,8 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     const gas = (estime * 12n) / 10n;
     const b = budgetOk(st.jour, gas * maxFee, bornes);
     if (b) { st.compteurs.budget += 1; st.attente = b; return { fait: false, pourquoi: b }; }
+    const g = gaz && vaults.get(low(prevu.vault)) ? { body: null, family: vaults.get(low(prevu.vault)), kind: prevu.kind === 'bet' ? 'vaultBet' : 'claim', wei: estime * (base + prio) } : null;
+    if (g && prevu.kind === 'bet') { const non = gaz.check(g); if (non) { st.compteurs.gaz = (st.compteurs.gaz || 0) + 1; st.attente = quoi + ': ' + non; return null; } }
     return await exclusif(async () => {
       const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
       const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data };
@@ -98,8 +102,9 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
       catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
       st.envoyes.add(cleEnvoi);
+      if (g) { try { gaz.spend(g); } catch (_) { /* a count never stops a send */ } }
       st.jour.envois += 1; st.jour.wei += gas * maxFee;
-      st.enVol = { hash: signe.hash, quoi, a: maintenant(), vault: prevu.kind === 'bet' ? low(prevu.vault) : null };
+      st.enVol = { hash: signe.hash, quoi, a: maintenant(), gaz: g, vault: prevu.kind === 'bet' ? low(prevu.vault) : null };
       st.compteurs.envois += 1;
       if (prevu.kind === 'bet') st.compteurs.paris += 1; else st.compteurs.claims += 1;
       return { fait: true, hash: signe.hash, quoi };

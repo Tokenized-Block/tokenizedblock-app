@@ -26,6 +26,8 @@ import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } fro
  *   loses the resume, the stocks then stay in the wallet unsold) */
 const UPGRADE_STORE = upgradeStore();
 import * as SETUP from './spore-setup.js'; /* reviveMin(n): the least amount planRevive accepts for n stock vaults */
+import { moodOf } from './spore-mood.js';
+import { paintFamilyGas } from './family-gas-panel.js';
 import { tourDePage } from './guide-tour.js'; /* the app's own tour (same look, same keys): shown once on a first visit, replayed by its button */
 
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -232,6 +234,13 @@ async function purseSwitch(sp) {
   }
   return [];
 }
+/* 2026-12-03: its mood, from what it really did (spore-mood.js); no story read yet = no line */
+let story = null;
+async function loadStory() { try { const s = await fetch('/api/spores/story', { cache: 'no-store' }).then((r) => r.json()); if (s && s.ok && s.ready) story = s; } catch (_) { /* the last one stays */ } }
+function moodLine(sp) {
+  const m = story ? moodOf(sp, story) : null; if (!m) return null;
+  const p = el('p', null, 'mood'); p.dataset.mood = m.id; p.append(el('b', m.word), document.createTextNode(' ' + m.why)); return p;
+}
 async function card(sp, kids, by) {
   const c = el('div', null, 'card'), me = low(sp.address), off = stopped(sp);
   c.dataset.card = me; if (live.on && live.addr === me) c.classList.add('fresh'); /* the one just hatched: lit */
@@ -249,6 +258,7 @@ async function card(sp, kids, by) {
   const gr = sp.revealed ? stageOf(sp) : null;
   if (gr && gr.child) p.append(el('span', gr.stage, 'pill stage ' + gr.stage));
   t.append(p); top.append(t); c.append(top);
+  { const m = stopped(sp) ? null : moodLine(sp); if (m) c.append(m); }
   /* v1.8: a child's owners are its two parent Spores: the wallet cannot sign for it (no Start, Revive, Upgrade or brake on its card); it
    *   is shown because it is the family's */
   const ownsIt = (sp.owners || []).map(low).includes(owner);
@@ -644,6 +654,7 @@ const cardOf = (a) => [...document.querySelectorAll('#mine .card')].find((c) => 
  *   double the cards) */
 async function paintMine() {
   const box = $('#mine');
+  paintFamilyGas($('#familyGas'), owner).catch(() => {});
   if (!owner || !data) { box.replaceChildren(); $('#mineCard').hidden = true; hatchSecond(false); return; }
   /* v1.8: the wallet's own Spores, then their children (a child's owners are its parent Spores: it is the family's) */
   const all = data.spores || [], by = byAddress(), cards = [];
@@ -786,6 +797,7 @@ async function loadOnce(force) {
   /* 2026-12-02 (Phil's tab, opened before a deploy, still asked for 1.50 USDC): the server names the code of this page; when it changes, the
    *   page reloads itself, never while something is being signed */
   if (r.page) { if (!pageCode) pageCode = r.page; else if (pageCode !== r.page && !busy && !live.on) { location.reload(); return; } }
+  await loadStory();
   data = r; FACTORY = low(r.factory); paintPairCount();
   if (r.now && Number.isFinite(Date.parse(r.now))) clockOff = Date.parse(r.now) - Date.now();
   const all = (r.spores || []).filter((s) => !s.movedTo && movedChain.get(low(s.address)) !== true) /* an upgraded Spore is counted once, by its new body */, off = all.filter(stopped).length, n = all.length - off, asleep = all.filter((s) => s.asleep && !stopped(s)).length;

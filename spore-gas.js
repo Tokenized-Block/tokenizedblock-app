@@ -12,6 +12,10 @@
  *   - a Spore whose purse pays (bill) is advanced at most owedMax; then its life and births wait until its purse has paid.
  *   - a family that does not pay has ONE starter credit, for ever (starter: a whole birth was 0.000144 ETH, read 2026-12-03), and every such
  *     family together starterDay a day. After that it waits, except its first purse (how it starts to pay) and mustFam a day of 'must'.
+ *   2026-12-03, the FAMILY GAS ACCOUNT (family-gas.js, forge-spore FamilyGas.sol): each person may hold their own ETH reserve for their Spores and
+ *   their agents. What no purse pays goes there first (equal shares between the family's people who have some), then on the starter credit.
+ *   Agents with no Spore follow the same rule: starter credit, then their person's reserve. A sale, a stop or a claim of theirs is never held.
+ *   totalDay counts what the keeper advanced today and was not given back yet, so families that pay never use up each other's day.
  *   DOES NOT PROVE: that two families are two people (a wallet is free to make): totalDay and lowWei are the last bounds. */
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -54,30 +58,42 @@ export const gasPerDay = (valueUsdc, R = GAS_RULES) => {
   return (v > R.floorUsdc ? v : R.floorUsdc) * R.weiPerUsdcUnit;
 };
 
-export function createSporeGas({ read = () => null, write = () => {}, now = () => Date.now(), rules = {} } = {}) {
+export function createSporeGas({ read = () => null, write = () => {}, now = () => Date.now(), rules = {}, tank = () => 0n /* person -> wei the keeper may take from their reserve now */ } = {}) {
   const R = { ...GAS_RULES, ...rules };
   let day = null, total = 0n;
-  const owe = new Map(), free = new Map(), mustUse = new Map(); let pay = null, freeDay = 0n;
+  const owe = new Map(), free = new Map(), mustUse = new Map(), tankOwe = new Map(), routes = new Map(); let pay = null, tankPay = null, freeDay = 0n;
   const life = new Map(), birth = new Map(), jars = new Map(), waits = new Map();
   try {
     const s = read();
     if (s && Number.isInteger(s.day)) {
       day = s.day; total = BigInt(s.total || 0); freeDay = BigInt(s.freeDay || 0);
-      for (const [m, o] of [[life, s.life], [birth, s.birth], [owe, s.owe], [free, s.free], [mustUse, s.mustUse]]) for (const [k, v] of Object.entries(o || {})) m.set(k, BigInt(v));
-      pay = s.pay && typeof s.pay === 'object' ? s.pay : null;
+      for (const [m, o] of [[life, s.life], [birth, s.birth], [owe, s.owe], [free, s.free], [mustUse, s.mustUse], [tankOwe, s.tankOwe]]) for (const [k, v] of Object.entries(o || {})) m.set(k, BigInt(v));
+      pay = s.pay && typeof s.pay === 'object' ? s.pay : null; tankPay = s.tankPay && typeof s.tankPay === 'object' ? s.tankPay : null;
       for (const [k, v] of Object.entries(s.jars || {})) jars.set(k, { left: BigInt(v.left), at: Number(v.at), perDay: BigInt(v.perDay) });
     }
-  } catch (_) { day = null; total = 0n; life.clear(); birth.clear(); jars.clear(); owe.clear(); free.clear(); mustUse.clear(); freeDay = 0n; pay = null; }
+  } catch (_) { day = null; total = 0n; life.clear(); birth.clear(); jars.clear(); owe.clear(); free.clear(); mustUse.clear(); tankOwe.clear(); freeDay = 0n; pay = null; tankPay = null; }
   const obj = (m) => Object.fromEntries([...m].map(([k, v]) => [k, String(v)]));
   const save = () => {
     try {
-      write({ day, total: String(total), life: obj(life), birth: obj(birth), owe: obj(owe), free: obj(free), mustUse: obj(mustUse), freeDay: String(freeDay), pay,
+      write({ day, total: String(total), life: obj(life), birth: obj(birth), owe: obj(owe), free: obj(free), mustUse: obj(mustUse), freeDay: String(freeDay), pay, tankOwe: obj(tankOwe), tankPay,
         jars: Object.fromEntries([...jars].map(([k, v]) => [k, { left: String(v.left), at: v.at, perDay: String(v.perDay) }])) });
     } catch (_) { /* the disk refused: next time */ }
   };
   const roll = () => { const d = Math.floor(now() / 86400000); if (d !== day) { day = d; total = 0n; freeDay = 0n; life.clear(); birth.clear(); mustUse.clear(); } };
   /* who pays this cost: the purses (bill: true, or one or both parents of a birth) and the share nobody pays back */
   const split = (b, bill, w) => { const l = Array.isArray(bill) ? bill.map(low) : bill ? [b] : [], payers = l.filter((x) => ADR.test(x)), each = l.length ? w / BigInt(l.length) : 0n; return { payers, each, unpaid: w - each * BigInt(payers.length) }; };
+  /* the people of this family whose reserves carry w, in equal shares ([] = they do not) */
+  const room = (p) => { let v = 0n; try { v = BigInt(tank(p) || 0n); } catch (_) { v = 0n; } return v - (tankOwe.get(p) || 0n); };
+  function carriers(family, w) {
+    let l = [...new Set(low(family).split('+'))].filter((p) => ADR.test(p) && room(p) > 0n);
+    for (;;) { if (!l.length) return []; const k = l.filter((p) => room(p) >= w / BigInt(l.length) + 1n); if (k.length === l.length) return l; l = k; }
+  }
+  /* where a cost goes: owe = the purses that still may owe, tankL = the people whose reserves take the rest, rest = what nobody carries */
+  function route(b, family, bill, w) {
+    const { payers, each, unpaid } = split(b, bill, w), over = payers.filter((x) => (owe.get(x) || 0n) + each > R.owedMax), need = unpaid + each * BigInt(over.length);
+    const tankL = need > 0n ? carriers(family, need) : [];
+    return tankL.length ? { owe: payers.filter((x) => !over.includes(x)), each, tankL, need, late: false, unpaid: 0n } : { owe: payers, each, tankL, need: 0n, late: over.length > 0, unpaid };
+  }
   /* the allowance now; a Spore seen for the first time starts with a full one */
   function jar(body, value) {
     const b = low(body), t = now(), known = value !== null && value !== undefined, j = jars.get(b);
@@ -89,20 +105,20 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
     return { left, perDay, cap };
   }
   /** may this action be sent now? wei = its estimated real cost. -> null (yes) or why not */
-  function check({ body, family, value = null, kind, quoi = '', wei, balance = null, bill = false }) {
+  function check({ body, family, value = null, kind, quoi = '', wei, balance = null, bill = false, sharers = null /* the people of both parents of a birth: their reserves share it */ }) {
     roll();
-    const c = gasClass(kind, quoi), w = BigInt(wei), b = low(body), { payers, each, unpaid } = split(b, bill, w);
-    const late = payers.some((x) => (owe.get(x) || 0n) + each > R.owedMax), dry = unpaid > 0n && (free.get(family) || 0n) + unpaid > R.starter;
-    const no = (why, ms = null) => { if (b) waits.set(b, { why, kind: c, until: ms === null ? (day + 1) * 86400000 : now() + ms }); return why; };
+    const c = gasClass(kind, quoi), w = BigInt(wei), b = low(body), { late, unpaid } = route(b, sharers || family, bill, w), one = b || (family && family !== 'platform');
+    const dry = unpaid > 0n && (free.get(family) || 0n) + unpaid > R.starter;
+    const no = (why, ms = null) => { if (one) waits.set(b || low(family), { why, kind: c, until: ms === null ? (day + 1) * 86400000 : now() + ms }); return why; };
     if (c === 'must') {
       if (b && !PAYS.has(kind) && (late || dry) && (mustUse.get(family) || 0n) + w > R.mustFam) return no('its family has network fees to pay');
       return total + w > R.mustDay ? 'the gas of every Spore for today is used' : null;
     }
     if (balance !== null && BigInt(balance) < R.lowWei) return no('the keeper is low on gas', 600000);
     if (total + w > R.totalDay) return no('the gas of every Spore for today is used');
-    if (b && !(c === 'birth' && kind === 'fundPurse')) {   /* its first purse is how it starts to pay: never held by the credit */
+    if (one && !(c === 'birth' && kind === 'fundPurse')) {   /* its first purse is how it starts to pay: never held by the credit */
       if (late && kind !== 'fundPurse') return no('its purse has network fees to pay first', 3600000);
-      if (dry) return no('its starter gas is used: let it pay its own network fees', 3600000);
+      if (dry) return no('its starter gas is used: add gas for your family or let its purse pay', 3600000);
       if (unpaid > 0n && freeDay + unpaid > R.starterDay) return no('the starter gas of every family for today is used');
     }
     const m = c === 'birth' ? birth : life, cap = c === 'birth' ? R.birthDay : R.lifeDay;
@@ -111,11 +127,11 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
       const j = jar(b, value), need = w > j.cap ? j.cap : w;   /* a cost over a full allowance goes once the allowance is full */
       if (j.left < need) return no('it saves gas: a Spore acts at the pace of its size', Number((need - j.left) * 86400000n / j.perDay) + 1000);
     }
-    if (b) waits.delete(b);
+    if (one) waits.delete(b || low(family));
     return null;
   }
   /** count a cost (may be negative: the receipt corrects the estimate of a send made at `at`) */
-  function spend({ body, family, kind, quoi = '', wei, at = null, bill = false }) {
+  function spend({ body, family, kind, quoi = '', wei, at = null, bill = false, sharers = null }) {
     roll();
     const c = gasClass(kind, quoi), w = BigInt(wei), b = low(body);
     const add = (m, k) => { const v = (m.get(k) || 0n) + w; m.set(k, v < 0n ? 0n : v); };
@@ -123,13 +139,19 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
       total += w; if (total < 0n) total = 0n;
       if (c === 'birth' && family) add(birth, family); else if (c === 'life' && family) add(life, family);
     }
-    if (b) {
-      const { payers, each, unpaid } = split(b, bill, w), up = (m, k, v) => { const x = (m.get(k) || 0n) + v; m.set(k, x < 0n ? 0n : x); };
+    const one = b || (family && family !== 'platform'), key = b + '|' + family + '|' + kind;
+    /* a receipt corrects the same pockets as its send (the route is remembered; after a restart it is worked out again) */
+    const live = at === null ? route(b, sharers || family, bill, w) : null, kept = at === null ? null : routes.get(key);
+    if (live) { routes.delete(key); routes.set(key, live); if (routes.size > 5000) routes.delete(routes.keys().next().value); }
+    const way = live || kept || route(b, sharers || family, bill, w), S = split(b, bill, w), tw = way.tankL.length ? S.unpaid + S.each * BigInt(S.payers.length - way.owe.length) : 0n;
+    for (const p of way.tankL) { const o = (tankOwe.get(p) || 0n) + tw / BigInt(way.tankL.length); if (o > 0n) tankOwe.set(p, o); else tankOwe.delete(p); }
+    if (one) {
+      const { payers, each } = S, unpaid = way.tankL.length ? 0n : S.unpaid, up = (m, k, v) => { const x = (m.get(k) || 0n) + v; m.set(k, x < 0n ? 0n : x); };
       if (family && unpaid !== 0n) { up(free, family, unpaid); if (at === null || Math.floor(at / 86400000) === day) { freeDay += unpaid; if (freeDay < 0n) freeDay = 0n; } }
-      if (c === 'must' && family && !PAYS.has(kind) && ((free.get(family) || 0n) > R.starter || payers.some((x) => (owe.get(x) || 0n) + each > R.owedMax))) up(mustUse, family, w);
+      if (c === 'must' && family && !PAYS.has(kind) && !way.tankL.length && ((free.get(family) || 0n) > R.starter || payers.some((x) => (owe.get(x) || 0n) + each > R.owedMax))) up(mustUse, family, w);
     }
     /* bill: true = this Spore owes it; [a, b] = shared (a birth: half to each parent) */
-    for (const x of Array.isArray(bill) ? bill.map(low) : bill ? [b] : []) if (ADR.test(x)) { const o = (owe.get(x) || 0n) + w / BigInt(Array.isArray(bill) ? bill.length : 1); owe.set(x, o < 0n ? 0n : o > R.owedMax ? R.owedMax : o); }
+    for (const x of way.owe) { const o = (owe.get(x) || 0n) + S.each; owe.set(x, o < 0n ? 0n : o > R.owedMax ? R.owedMax : o); }
     if (c !== 'birth' && ADR.test(b)) { jar(b, null); jars.get(b).left -= w; }
     save();
   }
@@ -142,8 +164,16 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
   };
   /** what a Spore owes for its network fees (wei); what its purse paid; the one payment in progress (no argument = read it) */
   const owed = (body) => owe.get(low(body)) || 0n;
-  const paid = (body, wei, close = false) => { if (close) pay = null; const o = owed(body) - BigInt(wei); if (o > 0n) owe.set(low(body), o); else owe.delete(low(body)); save(); };
+  const back = (wei) => { roll(); total -= BigInt(wei); if (total < 0n) total = 0n; };   /* given back: no longer advanced */
+  const paid = (body, wei, close = false) => { if (close) pay = null; back(wei); const o = owed(body) - BigInt(wei); if (o > 0n) owe.set(low(body), o); else owe.delete(low(body)); save(); };
   const payment = (x) => { if (x !== undefined) { pay = x; save(); } return pay; };
-  const state = () => { roll(); return { owedWei: String([...owe.values()].reduce((s, v) => s + v, 0n)), day, totalWei: String(total), capWei: String(R.totalDay), starterTodayWei: String(freeDay), starterOut: [...free.values()].filter((v) => v >= R.starter).length, families: new Set([...life.keys(), ...birth.keys()]).size, spores: jars.size, waiting: [...waits.keys()].filter((b) => waitOf(b)).length }; };
-  return { check, spend, waitOf, state, owed, paid, payment };
+  /** the family gas accounts: what each person's reserve owes; what the chain says was taken; the one charge in progress */
+  const tankOwed = (p) => (p === undefined ? [...tankOwe].filter(([, v]) => v > 0n) : tankOwe.get(low(p)) || 0n);
+  const tankPaid = (list, close = false) => { if (close) tankPay = null; for (const [p, wei] of list) { back(wei); const o = tankOwed(p) - BigInt(wei); if (o > 0n) tankOwe.set(low(p), o); else tankOwe.delete(low(p)); } save(); };
+  const tankCharge = (x) => { if (x !== undefined) { tankPay = x; save(); } return tankPay; };
+  /** every person this ledger knows (to read their reserves), and what is left of one family's starter credit */
+  const people = () => [...new Set([...life.keys(), ...birth.keys(), ...free.keys(), ...tankOwe.keys()].flatMap((f) => low(f).split('+')).filter((p) => ADR.test(p)))];
+  const starterLeft = (family) => { const v = R.starter - (free.get(low(family)) || 0n); return v > 0n ? v : 0n; };
+  const state = () => { roll(); return { tankOwedWei: String([...tankOwe.values()].reduce((s, v) => s + v, 0n)), owedWei: String([...owe.values()].reduce((s, v) => s + v, 0n)), day, totalWei: String(total), capWei: String(R.totalDay), starterTodayWei: String(freeDay), starterOut: [...free.values()].filter((v) => v >= R.starter).length, families: new Set([...life.keys(), ...birth.keys()]).size, spores: jars.size, waiting: [...waits.keys()].filter((b) => waitOf(b)).length }; };
+  return { check, spend, waitOf, state, owed, paid, payment, tankOwed, tankPaid, tankCharge, people, starterLeft };
 }
