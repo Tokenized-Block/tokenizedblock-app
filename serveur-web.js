@@ -236,6 +236,7 @@ import { tickerOf, KEEPER_TOOLS } from './spore-tools.js';
 import { etatSpores, planHatch } from './mcp-spores.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
 import { creerJournalBorne } from './x402-purse-client.js';
+import { createSporeMemory } from './spore-memory.js'; /* game816 */
 import { creerRegistre, ledgerOf, storyOf } from './spore-ledger.js'; /* 2026-12-02: one honest account per Spore */
 import { creerMesure } from './spore-measure.js'; /* 2026-12-02: do the paid tools help? */
 import { creerVendeur, readOf as lectureSpore } from './spore-seller.js'; /* 2026-12-02: Spores as sellers (SPORE_SELLER=1) */
@@ -6832,6 +6833,7 @@ const keeperSpore19 = SPORE_V19_ADR && SPORE_V18_ADR && SPORE_V19_ADR !== SPORE_
     x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore19) console.log(keeperSpore19.demarrer() ? '[spore-keeper v1.9] on' : '[spore-keeper v1.9] off: ' + keeperSpore19.etat().pourquoi);
+const memoireSpores = createSporeMemory(surVolume('spore-last-read.json'));   /* pages only */
 const corpsVivants = () => [...(keeperSpore18 ? keeperSpore18.corps() : []), ...(keeperSpore19 ? keeperSpore19.corps() : [])];   /* the Spores with an account and a story */
 /* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
 const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
@@ -9109,7 +9111,7 @@ function traiterRequete(req, res) {
     return;
   }
   /* 2026-12-01: the /api/spores body as a function, read by the route AND the MCP server (tblock_spores): one source */
-  function corpsSporesApi() {
+  function corpsSporesApi(pages = false) {
       /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
       const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null, k7 = keeperSpore17 ? keeperSpore17.etat() : null, k8 = keeperSpore18 ? keeperSpore18.etat() : null, k9 = keeperSpore19 ? keeperSpore19.etat() : null;
       const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
@@ -9117,10 +9119,11 @@ function traiterRequete(req, res) {
       const moved = keeperSpore16 && keeperSpore16.deplaces ? keeperSpore16.deplaces() : {};
       /* 2026-12-02: a v1.6 Spore moved to v1.7 (v1.7 Migrated) says where it went too */
       const moved17 = keeperSpore17 && keeperSpore17.deplaces ? keeperSpore17.deplaces() : {}, moved18 = keeperSpore18 && keeperSpore18.deplaces ? keeperSpore18.deplaces() : {}, moved19 = keeperSpore19 && keeperSpore19.deplaces ? keeperSpore19.deplaces() : {};
-      const corps = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR).map((c) => (moved17[String(c.address).toLowerCase()] ? { ...c, movedTo: moved17[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore17, SPORE_V17_ADR).map((c) => (moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore18, SPORE_V18_ADR), ...tag(keeperSpore19, SPORE_V19_ADR)]
+      const lusFrais = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR).map((c) => (moved17[String(c.address).toLowerCase()] ? { ...c, movedTo: moved17[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore17, SPORE_V17_ADR).map((c) => (moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore18, SPORE_V18_ADR), ...tag(keeperSpore19, SPORE_V19_ADR)]
         /* v1.8: a child of any earlier factory that joined its parents there (migrateChild) */
         .map((c) => (!c.movedTo && moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c))
         .map((c) => (!c.movedTo && moved19[String(c.address).toLowerCase()] ? { ...c, movedTo: moved19[String(c.address).toLowerCase()] } : c));
+      const corps = pages === true ? memoireSpores.complete(lusFrais) : lusFrais;
       const k = k9 || k8 || k7 || k6 || k5;
       const dd = [k5 && k5.dernier, k6 && k6.dernier, k7 && k7.dernier, k8 && k8.dernier, k9 && k9.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
       const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
@@ -9161,7 +9164,7 @@ function traiterRequete(req, res) {
   if (chemin === '/api/spores/story') {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
-    const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = corpsVivants(), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
+    const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = corpsSporesApi(true).spores.filter((c) => c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR)), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
     const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
@@ -9175,7 +9178,7 @@ function traiterRequete(req, res) {
   if (SPORE_FACTORY_ADR && chemin === '/api/spores') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     if (req.method !== 'GET') { res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
-    res.end(JSON.stringify(corpsSporesApi()));
+    res.end(JSON.stringify(corpsSporesApi(true)));
     return;
   }
   /* 2026-11-29: the sandbox card's config: its address and the next END each period may take (the game's own calendar, US closures
