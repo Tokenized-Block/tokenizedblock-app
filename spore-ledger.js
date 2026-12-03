@@ -51,8 +51,8 @@ export function storyOf(spores, rows, { games = new Set(), payees = new Map(), s
   return out.reverse().slice(0, max);
 }
 /** the index: avancer(rpc, spores) reads at most `windows` windows. lire / ecrire = the volume. */
-export function creerRegistre({ from, step = 1900, lag = 1500, windows = 8, back = 30000, max = 40000, lire = () => null, ecrire = () => {} } = {}) {
-  const st = { cursor: Number(from), known: [], todo: [], rows: [], done: false, error: null };
+export function creerRegistre({ from, step = 1900, lag = 1500, windows = 8, back = 30000, max = 40000, lire = () => null, ecrire = () => {}, now = () => Date.now(), graceMs = 900000 } = {}) {
+  const st = { cursor: Number(from), known: [], todo: [], rows: [], done: false, error: null, doneAt: 0 };
   try { const r = lire(); if (r && Number.isInteger(r.cursor) && r.from === Number(from) && Array.isArray(r.rows)) Object.assign(st, { cursor: r.cursor, known: r.known || [], todo: r.todo || [], rows: r.rows }); } catch (_) { /* read again from the start */ }
   const seen = new Set(st.rows.map((r) => r.tx + r.li));
   const win = async (rpc, a, b, set) => {
@@ -74,10 +74,11 @@ export function creerRegistre({ from, step = 1900, lag = 1500, windows = 8, back
         if (st.cursor > head) break;
         const b = Math.min(st.cursor + step - 1, head); await win(rpc, st.cursor, b, st.known); st.cursor = b + 1;
       }
-      st.done = !st.todo.length && st.cursor > head; st.error = null;
+      st.done = !st.todo.length && st.cursor > head; st.error = null; if (st.done) st.doneAt = now();
     } catch (e) { st.error = String((e && e.message) || e).slice(0, 100); st.done = false; }
     if (st.rows.length > max) { st.error = 'too many rows'; st.done = false; return; }
+    /* recent: read to its end less than graceMs ago. One failed round then hides nothing (the rows read stay true); an account is still computed only on `complete` */
     try { ecrire({ from: Number(from), cursor: st.cursor, known: st.known, todo: st.todo, rows: st.rows }); } catch (_) { /* next time */ }
   }
-  return { avancer, rows: () => st.rows, etat: () => ({ cursor: st.cursor, complete: st.done, rows: st.rows.length, addresses: st.known.length, error: st.error }) };
+  return { avancer, rows: () => st.rows, etat: () => ({ cursor: st.cursor, complete: st.done, recent: st.done || (st.doneAt > 0 && now() - st.doneAt <= graceMs && st.rows.length <= max), rows: st.rows.length, addresses: st.known.length, error: st.error }) };
 }

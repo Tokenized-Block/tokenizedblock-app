@@ -3,9 +3,11 @@
  *   checks the chain itself before it asks for a signature. */
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 export function createSporeMemory({ lire = () => null, ecrire = () => {}, maxMs = 900000, everyMs = 30000, now = () => Date.now() } = {}) {
-  const seen = new Map(); let wrote = 0;
+  const seen = new Map(), accounts = new Map(); let wrote = 0;
   try { for (const x of (lire() || {}).spores || []) if (x && x.sp && x.sp.address && Number.isFinite(x.at)) seen.set(low(x.sp.address), x); } catch (_) { /* starts empty */ }
   return {
+    /** the last account computed for a Spore (its worth and its result go together), maxMs at most */
+    account(a, l) { const k = low(a); if (l) { accounts.set(k, { at: now(), l }); return l; } const x = accounts.get(k); return x && now() - x.at <= maxMs ? x.l : null; },
     /** the fresh list, then the Spores it misses that were read less than maxMs ago */
     complete(fresh) {
       const t = now(), here = new Set(fresh.map((s) => low(s.address)));

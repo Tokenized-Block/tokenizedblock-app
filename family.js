@@ -16,7 +16,7 @@ function face(sp) {
   const g = sp.revealed ? growth(sp, api.spores) : null, f = el('div', null, 'spore ' + (sp.revealed ? tone(sp) : 'egg') + (g && g.child && g.stage !== 'adult' ? ' ' + g.stage : '') + (sp.asleep ? ' asleep' : ''));
   f.setAttribute('aria-hidden', 'true'); return paintCube(f, sp.revealed ? lookOf(sp, by()) : null);
 }
-const worthOf = (sp) => (sp.ledger ? raw(sp.ledger.worth) : raw(sp.cash) + raw(sp.engaged) + (sp.vaults || []).reduce((t, v) => t + raw(v.priced ? v.value : v.usdc), 0));
+const worthOf = (sp) => (sp.ledger ? raw(sp.ledger.worth) : raw(sp.cash) + raw(sp.engaged) + raw(sp.purse && sp.purse.balance) + (sp.vaults || []).reduce((t, v) => t + raw(v.priced ? v.value : v.usdc), 0));
 /* the children by birth: one is "child", more are "first child", "second child"… (living ones, so a name never points at an old body) */
 const ORD = ['first ', 'second ', 'third ', 'fourth ', 'fifth ', 'sixth '];
 export function kidName(sp, spores) {
