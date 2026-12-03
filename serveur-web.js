@@ -229,6 +229,7 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+import { createAtlas } from './spore-atlas.js';
 import { deskFromEnv } from './spore-gasdesk.js';
 import { groupedReader } from './multicall-reader.js';
 import { createSporeGas } from './spore-gas.js';
@@ -6804,6 +6805,8 @@ const NOMS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$
 const TICKERS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && tickerOf(x.symbole)).map((x) => [x.adr.toLowerCase(), tickerOf(x.symbole)]));
 const VOLUME_SPORE = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
 const surVolume = (nom) => { const f = VOLUME_SPORE ? join(VOLUME_SPORE, nom) : null; return { lire: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), ecrire: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }; };
+/* the DNA Atlas (spore-atlas.js): past prices replayed for one Spore, read only; nothing decides with it */
+const atlasSpores = createAtlas({ prices: () => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'spore-atlas-prices.json'), 'utf8')), log: (t) => console.log(t) });
 const mesureOutils = creerMesure(surVolume('spore-tools-measure.json'));
 let prixMesure = new Map();   /* stock -> price, refreshed by the measure's own timer */
 const onChoixSpore = (c) => { const p = prixMesure.get(String(c.stock).toLowerCase()); if (p) mesureOutils.noter(c, p); };
@@ -6841,7 +6844,7 @@ if (keeperSpore19) console.log(keeperSpore19.demarrer() ? '[spore-keeper v1.9] o
 const memoireSpores = createSporeMemory(surVolume('spore-last-read.json'));   /* pages only */
 const corpsVivants = () => [...(keeperSpore18 ? keeperSpore18.corps() : []), ...(keeperSpore19 ? keeperSpore19.corps() : [])];   /* the Spores with an account and a story */
 /* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
-const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js', 'spore-genes.js', 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
+const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js', 'spore-genes.js', 'spore-atlas-view.js', 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
 /* 2026-12-02: the account of each v1.8 Spore (USDC logs since their factory), and the measure of the tools. Timers, never a request. */
 const registreSpores = keeperSpore18 ? creerRegistre({ from: Number(process.env.SPORE_FACTORY_V18_BLOCK), ...surVolume('spore-ledger-18b.json') }) : null;
 let ancreBloc = null;   /* { b, t }: a block and its time, read every minute: the story's times are counted from it (0.2 s a block) */
@@ -7528,7 +7531,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore-genes.js', 'spore-why.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js', 'deployer-family-gas.html', 'deployer-family-gas.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore-genes.js', 'spore-why.js', 'spore-atlas-view.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js', 'deployer-family-gas.html', 'deployer-family-gas.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -9186,6 +9189,11 @@ function traiterRequete(req, res) {
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
       pairs: R7_CL2_KIT.pairs.map((p) => p.sym),
       tools: (({ noted, enough, h24 }) => ({ noted, enough, need: 30, go: h24.go.n, wait: h24.wait.n }))(mesureOutils.bilan()) })); return;
+  }
+  if (chemin === '/api/spores/atlas') {
+    const who = String(new URL(req.url, 'http://x').searchParams.get('who') || '').toLowerCase(), sp = req.method === 'GET' && /^0x[0-9a-f]{40}$/.test(who) ? (corpsSporesApi(true).spores || []).find((s) => String(s.address).toLowerCase() === who && s.dna) : null;
+    res.writeHead(sp ? 200 : 404, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(JSON.stringify(sp ? { ok: true, ...atlasSpores.get(sp.dna, (sp.picks || []).map((i) => String((R7_CL2_KIT.pairs[i] || {}).sym || '?').replace(/c$/, ''))) } : { ok: false, why: 'usage: GET /api/spores/atlas?who=<a revealed Spore>' })); return;
   }
   if (chemin === '/api/spores/tools' || chemin === '/api/vault/rescue') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
