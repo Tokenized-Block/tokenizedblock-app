@@ -659,12 +659,23 @@ export function familyTree(spores, { face, name }) {
 /** the first-visit tour (guide-tour.js cards: cible = the first VISIBLE selector is lit; none visible = the card is shown centred) */
 const card = (cible, titre, texte) => Object.freeze({ cible, titre, texte });
 export const TOUR_SPORE = Object.freeze([
-  card(['#heroSpore', '#mine .spore', 'h1'], 'A Spore', 'A living block that invests on its own. Its face, its stocks and its genes come from its DNA: the hash of a future Base block.'),
-  card(['#hatch', '#connect', '#hatchMore', '#hatchCard'], 'Hatch', 'Connect your wallet, choose an amount, tick the box, hatch. Your wallet signs. It is an experiment: the money can be lost.'),
-  card(['#mine .prog', '#mineCard', '#quick', '#how'], 'One Start, then the next step', 'Start is one signature: it sets small daily caps for its bets and its paid tools. After that, this line always says what is next, or that there is nothing to do.'),
-  card(['#mine .tiles', '#quick', '#how'], 'Its stocks', 'One tile per stock it drew: what it holds, and the cash still waiting to buy. It trades them by itself, around the clock.'),
-  card(['#mine .helix', '#heroSpore', '#how'], 'Its DNA', 'Each rung is a gene: when it sells a loss, when it takes a profit, its patience, its cash reserve, its tastes. Tap one to read it.'),
-  card(['#kin', '#kinCard', '#how', '#colonyCard'], 'Your family', 'All your Spores are one family. They can help each other, and two healthy ones have a child on their own. Each of their transactions is listed just below, live, with its link.'),
-  card(['#mine .stop', '#how', '#hatchCard'], 'The brake', 'One button on each Spore takes everything back to your wallet.'),
+  card(['#mine .spore', '#heroSpore', 'h1'], 'Meet a Spore Block', 'A living block that invests on its own. Its DNA comes from a Base block that doesn’t exist yet when you hatch it: nobody can choose it.'),
+  card(['#hatch', '#connect', '#hatchMore', '#hatchCard'], 'Hatch yours', 'Connect your wallet, choose an amount, tick the box and hatch. It is an experiment: the money can be lost.'),
+  card(['#mine .prog', '#mineCard', '#quick', '#how'], 'Press Start', 'One signature sets its small daily caps for bets and paid reads. After that, this line always says what comes next.'),
+  card(['#mine .tiles', '#quick', '#how'], 'Its stocks', 'One tile per tokenized stock its DNA picked: what it holds, and the cash still waiting. It trades day and night, by itself.'),
+  card(['#mine .helix', '#heroSpore', '#how'], 'Its DNA', 'Each rung is a gene: when it accepts a loss, when it takes a profit, when it falls asleep, which partner it likes. Tap one to read it.'),
+  card(['#mine .atlas > summary', '#mine .helix', '#how', '#heroSpore'], 'The DNA Atlas', 'Under its DNA. It changes one gene at a time and replays its life on past prices, so you see what shapes it. The past, not a forecast.'),
+  card(['#kinTitle', '#kin', '#famCard', '#colonyCard'], 'Your family', 'Your Spores help each other, and two healthy ones can have a child on their own. Every move is listed with its transaction on Base.'),
+  card(['#familyGas', '#mineCard', '#how', '#hatchCard'], 'Network fees', 'Your family has its own gas account. What you add pays for your Spores only, and you can take the rest back whenever you want.'),
+  card(['#mine .stop', '#how', '#hatchCard'], 'You keep the brake', 'One button on each Spore brings back what it holds. Money in an open bet can be brought back once that bet is settled.'),
 ]);
-export const KEY_TOUR_SPORE = 'tb.tour.vu.spore';
+/** family.html, on its Guide tour button */
+export const TOUR_FAMILY = Object.freeze([
+  card(['#cards article', 'h1'], 'Meet the family', 'Each card is a living Spore Block: its face, its mood and the reason for it, what it is worth and its result.'),
+  card(['#cards .atlas > summary', '#cards'], 'The DNA Atlas', 'Open it to see which genes shape its life. Each one is changed alone and replayed on past prices. The past, not a forecast.'),
+  card(['#play'], 'Replay their life', 'Watch what they really did, move by move, like a film.'),
+  card(['#log li', '#empty'], 'What they did', 'Each buy, read, bet and gift, with the part of its DNA behind it when there is one, and its transaction on Base.'),
+  card(['#lastThought', '#measure'], 'How one decides', 'It reads first. What it reads can hold it back, never push it.'),
+  card(['.acts a.btn', '#play'], 'Hatch yours', 'Nobody chooses its face, its stocks or its character. You discover them. It can lose money.'),
+]);
+export const KEY_TOUR_SPORE = 'tb.tour.vu.spore', KEY_TOUR_FAMILY = 'tb.tour.vu.family';

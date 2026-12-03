@@ -5705,7 +5705,7 @@ const ETAPES_ENTONNOIR = [
   'tour_pan_start', 'tour_pan_done', 'tour_pan_skip', 'tour_pan_replay',
   'tour_fly_start', 'tour_fly_done', 'tour_fly_skip', 'tour_fly_replay',
   'tour_life_start', 'tour_life_done', 'tour_life_skip', 'tour_life_replay',
-  'tour_spore_start', 'tour_spore_done', 'tour_spore_skip', 'tour_spore_replay',
+  'tour_spore_start', 'tour_spore_done', 'tour_spore_skip', 'tour_spore_replay', 'tour_family_start', 'tour_family_done', 'tour_family_skip', 'tour_family_replay',
   'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin',
 ];
 /* ⛔ PERSISTANT (Phil, 2026-09-19 : « oui cree le volume ») : mesure — les compteurs repartaient de zero a CHAQUE deploiement
@@ -6770,7 +6770,11 @@ if (keeperAgentVault3) console.log(keeperAgentVault3.demarrer() ? '[agentvault-k
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
 const sporeDeplace = (a) => [() => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19].some((g) => { let k = null; try { k = g(); } catch (_) { /* not made yet */ } return !!(k && k.deplaces && k.deplaces()[String(a).toLowerCase()]); });
 const rpcSpores = groupedReader((m, p) => rpcServeur(m, p));   /* 2026-12-03: one reader for every Spore keeper */
-const optionsKeeperSpore = (factory, factoryBlock) => ({ gaz: gazSpores, cle: CLE_KEEPER_AGENT, factory, factoryBlock, genes: 'shadow' /* spore-genes.js */,
+const VOLUME_SPORE = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
+const surVolume = (nom) => { const f = VOLUME_SPORE ? join(VOLUME_SPORE, nom) : null; return { lire: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), ecrire: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }; };
+/* game828: what the sleeping genes would have changed, kept across a restart, one file per factory (display only) */
+const memoireGenes = (f) => surVolume('spore-genes-seen-' + String(f).slice(2, 10).toLowerCase() + '.json');
+const optionsKeeperSpore = (factory, factoryBlock) => ({ gaz: gazSpores, cle: CLE_KEEPER_AGENT, factory, factoryBlock, genes: 'shadow' /* spore-genes.js */, memoireGenes: memoireGenes(factory),
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcSpores, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
     jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },
@@ -6803,8 +6807,6 @@ const journalNewsX402 = process.env.SPORE_X402_NEWS === '1' ? creerJournalBorne(
 const NOMS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && x.nom).map((x) => [x.adr.toLowerCase(), String(x.nom)]));
 /* v1.10 (x402 tools): the ticker each paid data tool asks for, from the Base token symbol ("NVDAc" -> "NVDA", spore-tools.js tickerOf) */
 const TICKERS_ACTIONS = new Map(ACTIONS_COINBASE.filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x.adr) && tickerOf(x.symbole)).map((x) => [x.adr.toLowerCase(), tickerOf(x.symbole)]));
-const VOLUME_SPORE = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
-const surVolume = (nom) => { const f = VOLUME_SPORE ? join(VOLUME_SPORE, nom) : null; return { lire: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), ecrire: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }; };
 /* the DNA Atlas (spore-atlas.js): past prices replayed for one Spore, read only; nothing decides with it */
 const atlasSpores = createAtlas({ prices: () => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'spore-atlas-prices.json'), 'utf8')), log: (t) => console.log(t) });
 const mesureOutils = creerMesure(surVolume('spore-tools-measure.json'));

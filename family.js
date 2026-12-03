@@ -1,6 +1,7 @@
 /* family.js -- family.html (2026-12-02): the living Spores for a visitor with no wallet. Reads /api/spores, /api/spores/story and /x402/spores, draws
  *   the same cubes as spore.html, and can REPLAY what they really did, one transaction at a time (the demo). Read only: no wallet, nothing signed. */
-import { paintCube, lookOf } from './spore-look.js';
+import { paintCube, lookOf, TOUR_FAMILY, KEY_TOUR_FAMILY } from './spore-look.js';
+import { tourDePage } from './guide-tour.js';
 import { TEMPERAMENTS } from './spore.js';
 import { growth } from './spore-family.js';
 import { moodOf } from './spore-mood.js';
@@ -117,5 +118,6 @@ async function play() {
 if (typeof document !== 'undefined' && $('#play')) {
   $('#play').onclick = play; $('#stop').onclick = () => { playing = 0; }; addEventListener('keydown', (e) => { if (e.key === 'Escape') playing = 0; });
   load().then(() => { if (/[?&]play=1/.test(location.search) && story && moments().length) play(); }); setInterval(() => { if (!document.hidden) load(); }, 30000);
+  tourDePage({ etapes: TOUR_FAMILY, cle: KEY_TOUR_FAMILY, nom: 'tour_family', ancre: '#tourAnchor', auto: false });   /* never opens by itself: a reader came to look */
   fetch('/x402/spores', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (!j || !j.ok) return; $('#reads').hidden = false; $('#readsN').textContent = usd(j.price.usdc, 3) + ' USDC a read, paid to the Spore itself.' + (j.sales.count ? ' ' + j.sales.count + ' sold so far.' : ' Be the first buyer.'); }).catch(() => {});
 }

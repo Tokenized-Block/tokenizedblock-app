@@ -138,6 +138,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
   gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
+  memoireGenes = null /* { lire, ecrire }: the shadow count across a restart */,
   genes = 'off' /* 2026-12-03 (spore-genes.js): 'on' = the dormant genes decide; 'shadow' = as before, and what they would have changed is noted; 'off' */,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null,
   deplace = () => false /* 2026-12-02: has this body moved to a newer factory? (never revived, never refilled) */, plusDeParis = () => false /* a newer factory is open: no new market bet, so the Spore can move once its bets are settled */, minTrade = null /* 2026-12-02: the trade floor of this factory's stock vaults (v1.7: 500000); null = 1 USDC */ } = {}) {
@@ -162,10 +163,12 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const spores = new Set();
   /* what the awake genes would have changed, once an hour per Spore and kind (memory only) */
   const adn = { mode: genes, seen: 0, ecarts: {}, derniers: [], vus: new Set() }, GON = genes === 'on', GSH = genes === 'shadow';
+  let adnEcrit = 0; try { const m = memoireGenes && genes === 'shadow' ? memoireGenes.lire() : null; if (m && Number.isSafeInteger(m.seen) && m.ecarts && Array.isArray(m.derniers)) { adn.seen = m.seen; adn.ecarts = { ...m.ecarts }; adn.derniers = m.derniers.slice(0, 12); } } catch (_) { /* starts at zero */ }
+  const adnGarder = (ts) => { if (!memoireGenes || ts - adnEcrit < 60) return; adnEcrit = ts; try { memoireGenes.ecrire({ seen: adn.seen, ecarts: adn.ecarts, derniers: adn.derniers }); } catch (_) { /* next time */ } };
   const eveille = (e, ts) => ({ ...e, genes: { day: Math.floor(ts / 86400) } });
   const ecart = (kind, e, ts, before, after) => { const k = kind + '|' + low(e.address) + '|' + Math.floor(ts / 3600); adn.seen += 1;
-    if (before === after || adn.vus.has(k)) return; if (adn.vus.size > 2000) adn.vus.clear(); adn.vus.add(k);
-    adn.ecarts[kind] = (adn.ecarts[kind] || 0) + 1; adn.derniers = [{ at: new Date(ts * 1000).toISOString(), kind, spore: low(e.address), before, after }, ...adn.derniers].slice(0, 12); };
+    if (before === after || adn.vus.has(k)) { adnGarder(ts); return; } if (adn.vus.size > 2000) adn.vus.clear(); adn.vus.add(k);
+    adn.ecarts[kind] = (adn.ecarts[kind] || 0) + 1; adn.derniers = [{ at: new Date(ts * 1000).toISOString(), kind, spore: low(e.address), before, after }, ...adn.derniers].slice(0, 12); adnGarder(ts); };
   const deplaces = new Map();   /* v1.6 Migrated: old body -> new body */
   const lus = new Map(); /* body -> last read (for the page / feed) */
   /* the honest test (Phil 29/11: "vs keeping the basket"): each vault's FIRST Started (base0 USDC, anchor0 tick), read once from the

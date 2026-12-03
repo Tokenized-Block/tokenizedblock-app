@@ -114,7 +114,7 @@ t('(storage) every tour has its own "seen" key', new Set(cles).size === cles.len
 /* (5) */
 const blanche = srv.slice(srv.indexOf('const ETAPES_ENTONNOIR = ['), srv.indexOf('];', srv.indexOf('const ETAPES_ENTONNOIR = [')));
 const noms = ['tour_start', 'tour_done', 'tour_replay', ...G.TOUR_APP.map((_, i) => 'tour_skip_' + (i + 1)),
-  ...['tour_sec', 'tour_pan', 'tour_fly', 'tour_life', 'tour_agent'].flatMap((n) => [n + '_start', n + '_done', n + '_skip', n + '_replay']), 'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin'];
+  ...['tour_sec', 'tour_pan', 'tour_fly', 'tour_life', 'tour_agent', 'tour_spore', 'tour_family'].flatMap((n) => [n + '_start', n + '_done', n + '_skip', n + '_replay']), 'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin'];
 const manquent = noms.filter((n) => !blanche.includes("'" + n + "'"));
 t('(5) every counted name is whitelisted by the server (' + noms.length + ')', manquent.length === 0, manquent.join(', '));
 
@@ -159,12 +159,12 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
  *   panel too, and explain it so newcomers get the new thing") ══ */
 {
   const titres = (cartes) => cartes.map((e) => e.titre);
-  const iAuto = rang('Autonomy'), iAgents = rang('Your agents');
+  const iAuto = rang('Autonomy'), iAgents = rang('Spore Blocks');
   /* in the app tour: the panel's Autonomy button, inside the panel's ONE run; Wallet > Autonomous later, after Create and Lock */
   t('(10) app tour: card "Autonomy" lights the panel\'s own button (#bcAutonomie, the panel as fallback), inside the panel run, right after Share',
     iAuto >= 0 && liste(G.TOUR_APP[iAuto].cible)[0] === '#bcAutonomie' && liste(G.TOUR_APP[iAuto].cible).includes('#bcPop') && /^bc/.test(G.TOUR_APP[iAuto].preparer) && panneau.includes(iAuto) && iAuto === rang('Share') + 1 && iAuto < rang('Create your Block'));
-  t('(10) app tour: card "Your agents" opens Wallet > Autonomous (gesture walletAuto) and lights its card; it names the Spore Block dashboard; the contest card after it brings Holders back',
-    iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && /Spore Block dashboard/.test(G.TOUR_APP[iAgents].texte)
+  t('(10) app tour: card "Spore Blocks" opens Wallet > Autonomous (gesture walletAuto) and lights its card; it says what a Spore is and the risk; the contest card after it brings Holders back',
+    iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && /It can lose money/.test(G.TOUR_APP[iAgents].texte) && /Older agents/.test(G.TOUR_APP[iAgents].texte)
     && rang('This week’s contest') === iAgents + 1 && G.TOUR_APP[iAgents + 1].preparer === 'walletRang');
   t('(10) the app tour has 15 cards and the skip counter follows its length (no fixed 13)', G.TOUR_APP.length === 15 && /'tour_skip_' \+ Math\.min\(i \+ 1, ETAPES\.length\)/.test(lire('guide-tour.js')) && !/Math\.min\(i \+ 1, 13\)/.test(lire('guide-tour.js')));
   /* the gesture: the wallet tab, then the section's own chip — a tap, nothing else */

@@ -43,7 +43,7 @@ export const TOUR_APP = Object.freeze([
   carte(['#jbLifeTuile', '.jeuBandeau'], '11 · Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
   carte('#v-tam', '12 · TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
   /* Wallet > Autonomous, opened (its card is hidden until its section is chosen); the contest card after it brings Holders back */
-  carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#v-wallet'], '13 · Your agents', 'Wallet > Spore Block lists the trading agents you started in this browser, one per block, with what each holds and its last decision. The Spore Block dashboard shows every listed agent.', 'walletAuto'),
+  carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#v-wallet'], '13 · Spore Blocks', 'A Spore Block invests on its own: its DNA picks its stocks, it reads before it acts, and it can have children. Hatch one from here and watch its family live. It can lose money. Older agents are folded below.', 'walletAuto'),
   carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], '14 · This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
   carte('#pCompte', '15 · Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step: create, lock, dress, play.', 'map'),
 ]);
@@ -80,7 +80,7 @@ export const TOURS_SECTIONS = Object.freeze({
   wallet: Object.freeze([
     carte(['#wSeg', '#v-wallet'], 'Wallet', 'Your balances and blocks. Holders, Cash in and Bank are the parts of your wallet; Autonomous lists your trading agents, one per block, each with its own wallet.'),
     /* 2026-11-22: the Autonomous section and the public dashboard, opened and lit; the Lock card after them brings Holders back */
-    carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#wSeg'], 'Spore Block', 'Your trading agents in this browser, one per block: what each holds, its result, its trades today and its last decision. Stop and Withdraw are on each agent’s own page, where its key stays.', 'walletAuto'),
+    carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#wSeg'], 'Spore Block', 'Living blocks that invest on their own: hatch one, then watch its family. The older agents of this browser are folded below; their Stop and Withdraw are on each agent’s own page, where its key stays.', 'walletAuto'),
     carte(['.waPied', '#wAutoCarte', '#wSeg'], 'Spore Block dashboard', 'The public page of every listed agent, block by block: trades verified on chain, decisions reported by each agent. The wallet that funded an agent is not listed. From here you can also start an agent on another block.', 'walletAuto'),
     carte(['#wVaultSeg [data-v="lock"]', '#wSeg'], 'Lock', 'Lock TBLOCK so your play counts for the holders vault.', 'walletLock'),
     carte(['#wVaultSeg [data-v="coeurs"]', '#wSeg'], 'Hearts ♥', 'The hearts you gave and received.', 'walletCoeurs'),
@@ -292,9 +292,10 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
     if (geste) await new Promise((res) => win.setTimeout(res, attenteMs));
     if (t !== jeton) return; /* the visitor moved on meanwhile */
     /* the lit element is brought into view first (a card never points below the fold) */
-    const v = premierVisible(e.cible, (s) => doc.querySelector(s));
-    if (v && v.el.scrollIntoView && (v.r.top < 0 || v.r.bottom > win.innerHeight) && v.r.height < win.innerHeight) {
-      try { v.el.scrollIntoView({ block: 'center' }); } catch (_) {}
+    const v = premierVisible(e.cible, (s) => doc.querySelector(s)), geant = v && v.r.height >= win.innerHeight;
+    /* 2026-12-03: one taller than the screen is brought to its top when it does not already fill the screen (before: never, the card pointed at nothing) */
+    if (v && v.el.scrollIntoView && (geant ? v.r.top > win.innerHeight / 3 || v.r.bottom < win.innerHeight / 2 : v.r.top < 0 || v.r.bottom > win.innerHeight)) {
+      try { v.el.scrollIntoView({ block: geant ? 'start' : 'center' }); } catch (_) {}
       await new Promise((res) => win.setTimeout(res, 120));
       if (t !== jeton) return;
     }
@@ -334,7 +335,7 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
 
 /** a whole page's tour in one call (fly-brain.html, life-block/): shown once on the first visit, replayed by a Guide tour button the
  *  function adds at the given place (or bottom-left), counted through /api/etape */
-export function tourDePage({ etapes, cle, nom, doc = document, win = window, ancre = null, delaiMs = 1800 } = {}) {
+export function tourDePage({ etapes, cle, nom, doc = document, win = window, ancre = null, delaiMs = 1800, auto = true } = {}) {
   let stock = null; try { stock = win.localStorage; } catch (_) { stock = null; }
   const compter = (n) => { try { win.navigator.sendBeacon('/api/etape?e=' + encodeURIComponent(n)); } catch (_) {} };
   const ouvrir = (rejoue) => ouvrirTour({ doc, win, stock, compter, etapes, cle, nom, rejoue });
@@ -346,6 +347,6 @@ export function tourDePage({ etapes, cle, nom, doc = document, win = window, anc
   b.addEventListener('click', () => ouvrir(true));
   const a = ancre ? doc.querySelector(ancre) : null;
   (a || doc.body).appendChild(b);
-  if (!tourDejaVu(stock, cle)) win.setTimeout(() => ouvrir(false), delaiMs);
+  if (auto && !tourDejaVu(stock, cle)) win.setTimeout(() => ouvrir(false), delaiMs);
   return { ouvrir };
 }
