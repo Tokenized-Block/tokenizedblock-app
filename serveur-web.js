@@ -6668,12 +6668,16 @@ const tableauLiquiditeSpore = creerTableauLiquidite({ journal: (t) => console.lo
  *   size, a cap by family and a total a day (spore-gas.js). On the volume, so a restart forgets nothing. */
 const gazSpores = (() => { const d = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null), f = d ? join(d, 'spore-gas.json') : null;
   return createSporeGas({ read: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), write: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }); })();
-const gazVaultSpore = (v, wei) => { for (const g of [() => keeperSpore, () => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19]) {
+const sporeDuVault = (v) => { for (const g of [() => keeperSpore, () => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19]) {
   let x = null; try { const k = g(); x = k && k.sporeDeVault ? k.sporeDeVault(v) : null; } catch (_) { /* not made yet */ }
-  if (x) { gazSpores.spend({ ...x, kind: 'trade', wei }); return; } } };
+  if (x) return x; } return null; };
+/* a vault of no Spore is counted to its owner (no pace, the same daily cap by person, the same total) */
+const gazDuVault = (v, owner) => sporeDuVault(v) || { body: null, family: String(owner || v).toLowerCase() };
+const gazVaults = { apresEnvoi: ({ vault, owner, buy }, wei) => gazSpores.spend({ ...gazDuVault(vault, owner), kind: buy ? 'trade' : 'soloSell', wei }),
+  avantAchat: ({ vault, owner }) => gazSpores.check({ ...gazDuVault(vault, owner), kind: 'trade', wei: 6000000000000n /* one buy: 0.000004 ETH on average over 13 trades read 2026-12-03, with room */ }) };
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
 const keeperAgentVault = indexAgentVault && CLE_KEEPER_AGENT
-  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur, ...gazVaults,
     marche: marcheAgentVault, liquidite: tableauLiquiditeSpore, journal: (t) => console.log(t), exclusif: verrouCleKeeper, /* 2026-11-29: a vault grown by a Spore runs the Spore's HOLD rule (by temperament) unless its owner signed one; keeperSpore is created below,
      *   so it is read at call time */
     strategie: (a) => (strategiesAgentVault && strategiesAgentVault.pourKeeper(a)) || (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null) }) : null;
@@ -6709,7 +6713,7 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
   /* 2026-12-01 (rehearsal-spore-vault-buys-fork): a buy on this factory's deeper Aerodrome routes is estimated 779,342 to 841,136 gas, so
    *   estimate x 1.2 ~= 1.0 M, over the 900,000 default cap: EVERY Spore vault buy was refused before sending ("gas above the cap"). 1.5 M
    *   here (all 3 vaults bought on the fork with it; at Base's ~0.006 gwei one trade costs ~0.00001 ETH). */
-  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n }, apresEnvoi: gazVaultSpore,
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n }, ...gazVaults,
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
     strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null)
       /* 01/12: a vault grown by a v1.6 Spore runs that Spore's rule too */
@@ -6734,7 +6738,7 @@ if (FICHIER_AGENT_VAULT_INDEX_3) setInterval(() => {
   catch { /* the volume refused: next time */ }
 }, 60000).unref?.();
 const keeperAgentVault3 = indexAgentVault3 && CLE_KEEPER_AGENT
-  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: SPORE_VAULT_FACTORY_V17, index: indexAgentVault3, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n }, apresEnvoi: gazVaultSpore,
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: SPORE_VAULT_FACTORY_V17, index: indexAgentVault3, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n }, ...gazVaults,
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-3] ' + t), exclusif: verrouCleKeeper,
     regleObligatoire: true, strategie: (a) => (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null)
       || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null)

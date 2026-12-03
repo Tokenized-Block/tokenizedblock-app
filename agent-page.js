@@ -1084,7 +1084,7 @@ async function monterModes() {
       }
     }
   } catch (_) { v = null; /* 24/7 stays off; this browser's mode is unchanged */ }
-  say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base.'
+  say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base. At most about 25 buys a day per wallet; selling never waits for this limit.'
     : 'This agent trades while this page is open' + (admis.length ? '; 24/7 (from your own vault) is available for: ' + admis.join(', ') + '. Other stocks are not offered 24/7 yet.' : '.'));
   return v;
 }

@@ -169,7 +169,7 @@ export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1
  *   same mapping as the page's marche() (agent-page.js).
  */
 export function creerKeeperAgentVault({ cle = null, factory = null, index = null, chainId = 8453, rpc = null, rpcEnvoi = null, marche = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null, apresEnvoi = null /* 2026-12-03: (vault, estimated wei) after a send: the gas of a Spore's vault is counted to its Spore */, regleObligatoire = false /* a Spore factory: no rule read = nothing decided */ } = {}) {
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null, apresEnvoi = null /* 2026-12-03: ({ vault, owner, buy }, estimated wei) after a send: counted to its person (spore-gas.js) */, avantAchat = null /* ({ vault, owner }) -> null, or why this BUY waits (its person used its gas for today); a sale or a stop never waits */, regleObligatoire = false /* a Spore factory: no rule read = nothing decided */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, decision: () => null });
   if (desactive) return off(String(desactive));
@@ -367,6 +367,8 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         }
         const dir = args.buy ? 1 : 2, attente = s.lastDir !== 0 && dir !== s.lastDir ? s.nextReverseAt : s.nextTradeAt;
         if (BigInt(nowSec) < attente) { raisons.push(V.vault + ': its next ' + (args.buy ? 'buy' : 'sell') + ' is allowed at ' + attente); continue; }
+        /* 2026-12-03: one wallet pays the fees of every user: a BUY waits when its person used its share of the day */
+        if (args.buy && avantAchat) { let non = null; try { non = avantAchat({ vault: V.vault, owner: V.owner }); } catch (_) { non = null; } if (non) { st.compteurs.achatsGaz = (st.compteurs.achatsGaz || 0) + 1; raisons.push(V.vault + ': buy waits: ' + non); continue; } }
         /* 2026-11-23 (Claude's review): a hold SELL refused by the vault's PerTradeCap (its part, sized at the server's price, is worth more
          *   than the cap at the vault's own price), or by PoolShareCap, is asked again at once with a part halved, down to the $1 minimum; each
          *   try is its own decision (shrink is in its input: replayable). Still refused at the smallest part: halted on this state, with why. */
@@ -437,7 +439,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       }
       st.enVol = { hash: signe.hash, to: vault, methode, a: maintenant() };
       st.compteurs.envois += 1;
-      if (apresEnvoi) { try { apresEnvoi(vault, estime * (base + prio)); } catch (_) { /* a count never stops a trade */ } }
+      if (apresEnvoi) { try { apresEnvoi({ vault, owner: (index.vaults().find((x) => x.vault === vault) || {}).owner || null, buy: methode === 'trade' && BigInt('0x' + String(data).replace(/^0x/, '').slice(8, 72)) === 1n }, estime * (base + prio)); } catch (_) { /* a count never stops a trade */ } }
       log(methode + ' sent to ' + vault + ' tx ' + signe.hash);
       return { fait: true, hash: signe.hash, to: vault, methode };
     });

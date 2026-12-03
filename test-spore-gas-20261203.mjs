@@ -42,6 +42,8 @@ t('0.1 % of its value a day, never under 0.01 USDC', gasPerDay(100000000n) === 1
   c.t += D; t('a new day starts at 0', g.check(bet({ kind: 'grow', family: 'y', wei: 28000000000000n })) === null); }
 t('the keeper low on gas: only must', mk().g.check(bet({ balance: R.lowWei - 1n })) !== null && mk().g.check(bet({ kind: 'soloSell', balance: 1n })) === null && mk().g.check(bet({ balance: R.lowWei })) === null && mk().g.check(bet({ balance: null })) === null);
 { const { g } = mk(); while (doIt(g, bet({ kind: 'grow', wei: 28000000000000n })) === null); t('a birth that waits is said as a birth (it stops no bet, no tool)', g.waitOf(A('1')).kind === 'birth' && g.check(bet()) === null); }
+{ const { g } = mk(), u = (o = {}) => ({ body: null, family: A('7'), kind: 'trade', wei: 6000000000000n, ...o }); let n = 0; while (doIt(g, u()) === null) n++;
+  t('the own agent of a user: a daily cap by person, no pace by size', n === 25, n); t('its sales and stops go on', g.check(u({ kind: 'soloSell' })) === null); t('another user still buys', g.check(u({ family: A('8') })) === null); t('no jar is kept for it', g.state().spores === 0); }
 /* receipt, restart */
 { const { c, g } = mk(); g.spend(bet({ wei: 5000n })); g.spend(bet({ wei: -2000n, at: c.t })); t('the receipt corrects the estimate', g.state().totalWei === '3000');
   const g2 = createSporeGas({ now: () => c.t, read: () => JSON.parse(c.disk) }); t('a restart forgets nothing', g2.state().totalWei === '3000' && g2.state().spores === 1);
@@ -50,7 +52,7 @@ t('an unreadable file starts clean', createSporeGas({ read: () => ({ day: 1, tot
 /* the wiring */
 const k = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8'), s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('keeper: asked before the nonce and the signature, counted after the send', k.indexOf('gaz.check({') > 0 && k.indexOf('gaz.check({') < k.indexOf('signerEip1559(tx, cle)') && k.indexOf('if (g) gaz.spend(g)') > k.indexOf("envoi('eth_sendRawTransaction'"));
-t('server: one ledger for every Spore keeper and their vaults', s.split('createSporeGas({').length === 2 && s.includes('({ gaz: gazSpores, cle:') && s.split('apresEnvoi: gazVaultSpore').length === 3);
+t('server: one ledger for every Spore keeper and their vaults', s.split('createSporeGas({').length === 2 && s.includes('({ gaz: gazSpores, cle:') && s.split('...gazVaults,').length === 4);
 { const sp = { revealed: true, picks: [1], grown: 1, vaults: [], betAdmitted: true, betPerBet: '100000', cash: '5000000', gasWait: { why: 'x', until: '2026-12-03T10:00:00.000Z' } };
   t('card: it says when it goes on', /goes on around 2026-12-03 10:00 UTC/.test(progress(sp, { bets: true }).next)); t('card: no line without a wait', !/fees/.test(progress({ ...sp, gasWait: null }, { bets: true }).next)); }
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;
