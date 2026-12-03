@@ -93,6 +93,9 @@ t('the keeper reports what it read for the page (no key, strings only)', k.corps
   t('gas: refused = nothing signed, nothing sent, the round ends normally', sent.length === n1 && rn.fait === false && kn.etat().compteurs.rythme === 1 && kn.etat().etat === 'ON' && !kn.etat().erreurs.length, JSON.stringify(rn));
 }
 
+/* (C2b) 2026-12-03: a desk is set, this Spore's purse does not accept it: counted, never billed */
+{ const sp = [], kb = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc: (m, p) => (m === 'eth_getBalance' ? '0x2386f26fc10000' : rpc(m, p)), gasDesk: '0x' + 'd'.repeat(40), gaz: { check: () => null, spend: (x) => sp.push(x), waitOf: () => null, payment: () => null, owed: () => 0n } });
+  await kb.tour(); t('gas desk set, purse not accepting it: no bill', sp.length === 1 && !sp[0].bill && kb.corps()[0].paysGas === false, JSON.stringify(sp, (_, v) => (typeof v === 'bigint' ? String(v) : v))); }
 /* (C3) review N1: an optional read the node failed is not "this Spore has no such function": the Spore is left out of the round */
 for (const name of ['betAdmitted', 'soloDesk', 'PREDICT']) for (const [why, sends] of [['internal error', 0], ['execution reverted', 1]]) {
   const n0 = sent.length, kx = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc: async (m, p) => { if (m === 'eth_call' && p[0].to === B && p[0].data === spRead[name]()) throw new Error(why); return rpc(m, p); } });

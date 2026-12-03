@@ -92,6 +92,7 @@ t('family feed: in plain words', /paid 0\.08 USDC for its network fees/.test(fee
   const run = (used, nowS) => { g.payment(p); return deskStep({ desk: DSK, keeper: A('9'), ledger: g, bodies: [], call: async () => W(used), logs: async () => [{ transactionHash: '0xaa' }], receipt: rec, nowS, nonce: '0x', block: 10 }); };
   const pause = await run(0, 10); t('N2: allowed for another desk: never collected by the new one', pause === null && g.payment() !== null);
   g.spend({ body: BODY, family: 'f', kind: 'grow', wei: 100n, bill: true }); const o = g.owed(BODY); await run(1, 10); t('N2: paid to the desk it was allowed for: counted', g.owed(BODY) === o - 5n && g.payment() === null, String(g.owed(BODY))); }
+{ const g = mk().g; g.spend({ body: BODY, family: 'f', kind: 'breed', wei: 10n ** 14n, bill: [null, A('6')] }); t('a birth where one parent does not accept the desk: the other still owes only its half', g.owed(A('6')) === 5n * 10n ** 13n && g.owed(BODY) === 0n); }
 const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
 t('keeper: a desk revert never puts a Spore aside; a refused collect waits 20 s; a refused step lets the next Spore go', kp.includes("!['payGas', 'collect', 'convert'].includes(v.kind)") && kp.includes("prevu.kind === 'collect' ? 20000") && kp.includes('bureauPause.set(s.body, ts + 3600)'));
 const sv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');

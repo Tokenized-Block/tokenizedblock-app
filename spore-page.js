@@ -433,11 +433,13 @@ async function card(sp, kids, by) {
       + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
   if (kids.length) more.push(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
   /* 2026-12-03: its purse pays its network fees and tools; its owner can say no, and yes again (read on chain; unread: not offered) */
-  if (owner && window.ethereum && data && data.gasDesk === true && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (sp.owners || []).map(low).includes(owner)) {
-    let on = null; try { on = word(await pubCall(sp.purse.address, selecteur('toolsOn()'))); } catch (_) { on = null; }
+  if (owner && window.ethereum && data && (data.gasDesk === true || sp.paysGas === true) && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (sp.owners || []).map(low).includes(owner)) {
+    /* the desk may be allowed by the tools list (toolsOn) or by its owner alone (payee): off means both */
+    const desk = low(data.gasDeskAddress || ''), purse = low(sp.purse.address), w1 = (n) => BigInt(n).toString(16).padStart(64, '0');
+    let on = null, tools = null, listed = null; try { tools = word(await pubCall(purse, selecteur('toolsOn()'))); listed = desk ? word(await pubCall(purse, selecteur('payee(address)') + desk.slice(2).padStart(64, '0'))) : 0n; if (tools !== null && listed !== null) on = tools === 1n || listed === 1n ? 1n : 0n; } catch (_) { on = null; }
     if (on !== null) {
       const b = el('button', on === 1n ? 'Switch its purse payments off' : 'Switch its purse payments on'); b.type = 'button';
-      b.onclick = async () => { b.disabled = true; busy++; try { await send(low(sp.purse.address), selecteur('setToolsOn(bool)') + (on === 1n ? '0' : '1').padStart(64, '0'), on === 1n ? 'Purse payments off' : 'Purse payments on'); } catch (e) { say(humanErr(e), true); } finally { busy--; load(true); } };
+      b.onclick = async () => { b.disabled = true; busy++; try { if (on === 1n && listed === 1n) await send(purse, selecteur('setPayee(address,bool)') + desk.slice(2).padStart(64, '0') + w1(0), 'Network fees off'); if (on !== 1n || tools === 1n) await send(purse, selecteur('setToolsOn(bool)') + w1(on === 1n ? 0 : 1), on === 1n ? 'Purse payments off' : 'Purse payments on'); } catch (e) { say(humanErr(e), true); } finally { busy--; load(true); } };
       more.push(el('p', on === 1n ? 'Its purse pays its network fees and its paid tools.' : 'Its purse pays no network fees and no listed tool.', 'note'), b);
     }
   }
