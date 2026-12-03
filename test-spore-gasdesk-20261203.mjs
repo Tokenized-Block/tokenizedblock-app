@@ -87,6 +87,7 @@ t('family feed: in plain words', /paid 0\.08 USDC for its network fees/.test(fee
 { const sp = { address: BODY, owners: [OWN], cash: '0', engaged: '0', purse: { address: PURSE, balance: '0' }, vaults: [] }, rows = [{ b: 1, tx: '0x1', li: '0x0', from: OWN, to: BODY, v: '5000000' }, { b: 2, tx: '0x2', li: '0x0', from: PURSE, to: DSK, v: '80000' }];
   const l = ledgerOf(sp, rows, { desk: DSK.toUpperCase().replace('0X', '0x') }); t('account: network fees on their own line, inside its result', l.fees === '80000' && l.otherOut === '0' && l.result === '-5000000', JSON.stringify(l));
   t('story: it pays its network fees', storyOf([sp], rows, { desk: DSK })[0].kind === 'fees' && storyOf([sp], rows)[0].kind === 'out'); }
+{ const at = 1796885877, v = DSK + '@' + at; t('env: address@time is off before it, on from it; a bad time is no desk', deskFromEnv(v, at - 1) === null && deskFromEnv(v, at) === DSK && deskFromEnv(v, Infinity) === DSK && deskFromEnv(DSK + '@soon', Infinity) === null && deskFromEnv(DSK + '@', Infinity) === null); }
 const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
 t('keeper: a desk revert never puts a Spore aside; a refused collect waits 20 s; a refused step lets the next Spore go', kp.includes("!['payGas', 'collect', 'convert'].includes(v.kind)") && kp.includes("prevu.kind === 'collect' ? 20000") && kp.includes('bureauPause.set(s.body, ts + 3600)'));
 const sv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');

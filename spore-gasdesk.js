@@ -15,7 +15,8 @@ export const DESK = Object.freeze({ min: 50000n /* 0.05 USDC: under that its own
 export const deskSel = Object.freeze({ collect: s8('collect(address,uint256,uint256,bytes32)'), convert: s8('convert()'), KEEPER: s8('KEEPER()'), POOL: s8('POOL()'),
   slot0: s8('slot0()'), rootsOf: s8('rootsOf(address)'), used: s8('authorizationState(address,bytes32)') });
 export const deskData = Object.freeze({ collect: (purse, v, vb, nonce) => deskSel.collect + a(purse) + u(v) + u(vb) + low(nonce).replace(/^0x/, ''), convert: () => deskSel.convert });
-export const deskFromEnv = (v) => (ADR.test(low(v)) && !ZERO.test(low(v)) ? low(v) : null);
+/** SPORE_GAS_DESK = address, or address@unix seconds: nobody is billed before that time (the purses' 7 days). An unreadable value = no desk. */
+export const deskFromEnv = (v, nowS = Date.now() / 1000) => { const m = /^(0x[0-9a-f]{40})(?:@([0-9]{10}))?$/.exec(low(v).trim()); return m && !ZERO.test(m[1]) && (!m[2] || nowS >= Number(m[2])) ? m[1] : null; };
 export const deskTopic = Object.freeze({ used: low(topic('AuthorizationUsed(address,bytes32)')), transfer: low(topic('Transfer(address,address,uint256)')) });
 const word = (h, i = 0) => { const x = low(h).replace(/^0x/, '').slice(i * 64, i * 64 + 64); return /^[0-9a-f]{64}$/.test(x) ? BigInt('0x' + x) : null; };
 

@@ -229,6 +229,8 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+import { deskFromEnv } from './spore-gasdesk.js';
+import { groupedReader } from './multicall-reader.js';
 import { createSporeGas } from './spore-gas.js';
 import { tickerOf, KEEPER_TOOLS } from './spore-tools.js';
 import { etatSpores, planHatch } from './mcp-spores.js';
@@ -6750,8 +6752,9 @@ if (keeperAgentVault3) console.log(keeperAgentVault3.demarrer() ? '[agentvault-k
  *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
 const sporeDeplace = (a) => [() => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19].some((g) => { let k = null; try { k = g(); } catch (_) { /* not made yet */ } return !!(k && k.deplaces && k.deplaces()[String(a).toLowerCase()]); });
+const rpcSpores = groupedReader((m, p) => rpcServeur(m, p));   /* 2026-12-03: one reader for every Spore keeper */
 const optionsKeeperSpore = (factory, factoryBlock) => ({ gaz: gazSpores, cle: CLE_KEEPER_AGENT, factory, factoryBlock,
-    usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
+    usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcSpores, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
     jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },
     /* 2026-12-02: a body that moved (Migrated of a newer factory) is never revived nor refilled */
@@ -9119,12 +9122,12 @@ function traiterRequete(req, res) {
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
       /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
       if (registreSpores && registreSpores.etat().complete) {
-        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: process.env.SPORE_GAS_DESK || null };
+        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) };
         for (const c of corps) if (c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR)) c.ledger = ledgerOf(c, registreSpores.rows(), cx);
       }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
         /* the page's Upgrade reads v16Factory as "the newest" and v15Factory as "the one it moves from" (with v1.7 served: v1.7 and v1.6) */
-        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, v19Factory: keeperSpore19 ? SPORE_V19_ADR : null, gasDesk: !!(keeperSpore19 && /^0x[0-9a-fA-F]{40}$/.test(String(process.env.SPORE_GAS_DESK || ''))), childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, v19Factory: keeperSpore19 ? SPORE_V19_ADR : null, gasDesk: !!(keeperSpore19 && deskFromEnv(process.env.SPORE_GAS_DESK)), childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
         features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
         spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
         /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
@@ -9149,7 +9152,7 @@ function traiterRequete(req, res) {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
     const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = corpsVivants(), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
-    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: process.env.SPORE_GAS_DESK || null }) : [];
+    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
       pairs: R7_CL2_KIT.pairs.map((p) => p.sym),
@@ -10966,7 +10969,7 @@ function traiterRequete(req, res) {
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperSpore18 ? { sporeKeeper18: keeperSpore18.etat() } : {}),
-      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}), sporeGas: gazSpores.state(),
+      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}), sporeGas: { ...gazSpores.state(), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity), deskOn: !!deskFromEnv(process.env.SPORE_GAS_DESK) }, sporeReads: rpcSpores.state(),
       ...(registreSpores ? { sporeLedger: registreSpores.etat() } : {}), rescueWatch: veilleSorties,
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       ...(keeperAgentVault3 ? { agentVaultKeeper3: keeperAgentVault3.etat() } : {}),

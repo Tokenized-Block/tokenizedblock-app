@@ -151,7 +151,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   try { moi = low(adresseDe(cle)); } catch (_) { return off('the keeper key is malformed (its value is never shown)'); }
   if (moi !== low(keeperAttendu)) return off('the keeper key is not the gas-only keeper ' + low(keeperAttendu));
   const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
-  const chainId = Number(chaine), BUREAU = gaz ? deskFromEnv(gasDesk) : null;
+  const chainId = Number(chaine); let BUREAU = gaz ? deskFromEnv(gasDesk) : null;   /* read again each round: it may start at a date */
   const spores = new Set();
   const deplaces = new Map();   /* v1.6 Migrated: old body -> new body */
   const lus = new Map(); /* body -> last read (for the page / feed) */
@@ -597,6 +597,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const bloc = await rpc('eth_getBlockByNumber', ['latest', false]);
       const base = bloc && bloc.baseFeePerGas ? BigInt(bloc.baseFeePerGas) : null, head = bloc && bloc.number ? Number(BigInt(bloc.number)) : null, ts = bloc && bloc.timestamp ? Number(BigInt(bloc.timestamp)) : null;
       if (base === null || head === null || ts === null) { st.compteurs.lecturesRatees += 1; return { fait: false, pourquoi: 'head not read' }; }
+      BUREAU = gaz ? deskFromEnv(gasDesk, ts) : null;
       const jour = Math.floor(ts / 86400);
       if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
       if (NEWS && NEWS.enCours && NEWS.enCours.inclus) await newsFinir(ts);
@@ -608,12 +609,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       for (let k = 0; k < Math.min(corpsParTour, liste.length); k++) lot.push(liste[(st.rr + k) % liste.length]);
       st.rr = (st.rr + lot.length) % liste.length;
       const etats = [];
-      for (const b of lot) {
-        if (st.quarantaine.get(b) === st.jour.jour) continue;
+      /* 2026-12-03: read together (multicall-reader.js groups their reads), kept in the order of the round */
+      const vus = await Promise.all(lot.map(async (b) => {
+        if (st.quarantaine.get(b) === st.jour.jour) return null;
         try { const e = await lireCorps(b); const prev = lus.get(b); e.moved = !!deplace(low(b));
           /* v1.8: a child (its owners are Spores) has a stage: baby / young until adult (spore.js lifeStage); a hatched one is adult */
-          e.isChild = e.owners.some((o) => spores.has(low(o))); e.bornAt = e.isChild ? await neLe(b) : null; e.stage = lifeStage(e, ts).stage; e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); if (e.keeper === moi) etats.push(e); } catch (e) { st.compteurs.lecturesRatees += 1; }
-      }
+          e.isChild = e.owners.some((o) => spores.has(low(o))); e.bornAt = e.isChild ? await neLe(b) : null; e.stage = lifeStage(e, ts).stage; e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); return e.keeper === moi ? e : null; } catch (e) { st.compteurs.lecturesRatees += 1; return null; }
+      }));
+      etats.push(...vus.filter(Boolean));
       /* 2026-12-02: what each Spore has in bets still open (market stakes + its solo desk), so a bet never counts as a loss; unread: 0 as before */
       { let mi = null, op = null;
         if (etats.some((e) => e.betAdmitted || e.claimGame)) { try { mi = typeof misesConnues === 'function' ? await misesConnues() : null; op = typeof marchesOuverts === 'function' ? await marchesOuverts() : null; } catch (_) { mi = null; } }
