@@ -34,6 +34,8 @@ import { randomBytes as aleaNode } from 'node:crypto';
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 const msg = (e) => String((e && e.message) || e);
+/* review N1 (2026-12-03): a revert = this older Spore has no such function. Anything else = not read: the Spore is left out of this round, never decided on a guess. */
+const absent = (e) => { if (!/revert|execution|opcode/i.test(msg(e))) throw e; };
 const w = (hex, i = 0) => { const m = low(hex).replace(/^0x/, '').slice(64 * i, 64 * (i + 1)); return m.length === 64 ? BigInt('0x' + m) : null; };
 const adr = (hex, i = 0) => { const v = w(hex, i); return v === null ? null : '0x' + v.toString(16).padStart(40, '0'); };
 /** a dynamic uint256[] return (picks()) */
@@ -470,7 +472,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   /** v1.5 solo fields of one body (a v1.4 body has no soloDesk(): the read reverts and it never bets solo) */
   async function lireSolo(b) {
     let desk = null;
-    try { desk = adr(await call(b, spRead.soloDesk())); } catch (_) { return null; }
+    try { desk = adr(await call(b, spRead.soloDesk())); } catch (e) { absent(e); return null; }
     if (!desk || /^0x0{40}$/.test(desk)) return null;
     const [pb, pd, dy, td, vc] = await Promise.all([call(desk, spRead.perBet()), call(desk, spRead.perDay()), call(desk, spRead.day()), call(desk, spRead.today()), call(desk, spRead.vaultCount())]);
     const vaults = [];
@@ -528,7 +530,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       const g = adr(pg);
       if (g && !/^0x0{40}$/.test(g)) { if (!prix.has(g)) prix.set(g, w(await call(g, spRead.PRICE_USDC())) ?? 0n);
         pred = { predict: g, predictPrice: prix.get(g), predictBudget: w(pb) ?? 0n, predictGap: Number(w(pgap) ?? 0n), lastPredictAt: Number(w(pat) ?? 0n) }; }
-    } catch (_) { /* v1.2 body */ }
+    } catch (e) { absent(e); /* v1.2 body */ }
     /* v1.4 fields: is it an admitted bettor, and its per-bet cap as the GAME stores it (agents(body) word 2); a v1.3 body reverts here */
     let paris = { betAdmitted: false, betPerBet: 0n, betGame: null };
     try {
@@ -539,9 +541,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (adr(ag, 0) === low(b)) paris.claimGame = g;
         if (adr(ag, 0) === low(b) && w(ag, 4) !== 1n) paris = { betAdmitted: true, betPerBet: w(ag, 2) ?? 0n, betGame: g, claimGame: g };
       }
-    } catch (_) { /* v1.2 / v1.3 body */ }
+    } catch (e) { absent(e); /* v1.2 / v1.3 body */ }
     let solo = null;
-    try { solo = await lireSolo(b); if (solo) solo.r7 = adr(await call(b, spRead.R7())); } catch (_) { solo = null; /* unread: no solo action this round */ }
+    try { solo = await lireSolo(b); if (solo) solo.r7 = adr(await call(b, spRead.R7())); } catch (e) { absent(e); solo = null; }
     /* v1.6 (only on a factory with a linked purse maker; a v1.5 factory gets no read here): its purse and its children */
     /* v1.7: the body's daily pull counter (spore.js pullRoomLeft); unread = null: no cash plan from it this round (never guessed) */
     let pullDay = null, pulledToday = null;
@@ -549,7 +551,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     let purse = null, children = [], braked = false;
     if (st.maker) {
       /* forge-spore 0f3be75: braked() (set by withdrawAll, cleared by revive) is the revive test; unread = not braked (nothing revived) */
-      try { braked = w(await call(b, spRead.braked())) === 1n; } catch (_) { braked = false; }
+      try { braked = w(await call(b, spRead.braked())) === 1n; } catch (e) { absent(e); braked = false; }
       try { purse = await lirePurse(b, w(pr) ?? 0n); } catch (_) { purse = null; /* unread: no gift from it this round */ }
       try { const n2 = Number(w(await call(b, spRead.childCount())) ?? 0n); for (let i = 0; i < n2 && i < 8; i++) { const c = adr(await call(b, spRead.children(i))); if (c) children.push(low(c)); } } catch (_) { children = []; }
     }
@@ -617,13 +619,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           e.isChild = e.owners.some((o) => spores.has(low(o))); e.bornAt = e.isChild ? await neLe(b) : null; e.stage = lifeStage(e, ts).stage; e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); return e.keeper === moi ? e : null; } catch (e) { st.compteurs.lecturesRatees += 1; return null; }
       }));
       etats.push(...vus.filter(Boolean));
-      /* 2026-12-02: what each Spore has in bets still open (market stakes + its solo desk), so a bet never counts as a loss; unread: 0 as before */
+      /* 2026-12-02: what each Spore has in bets still open (market stakes + its solo desk), so a bet never counts as a loss; unread: 0, and it is not put to sleep this round */
       { let mi = null, op = null;
         if (etats.some((e) => e.betAdmitted || e.claimGame)) { try { mi = typeof misesConnues === 'function' ? await misesConnues() : null; op = typeof marchesOuverts === 'function' ? await marchesOuverts() : null; } catch (_) { mi = null; } }
         for (const e of etats) {
           const solo = e.solo ? e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n) : 0n;
           const read = Array.isArray(mi) && Array.isArray(op), staked = read ? stakedOpen(e.address, mi, op) : 0n;
-          e.engaged = solo + staked; e.betsOpen = e.claimGame ? (read ? staked : null) : 0n;   /* market bets alone (null: unread): an Upgrade waits for them */
+          e.engaged = solo + staked; e.stakesUnread = !!e.claimGame && !read; e.betsOpen = e.claimGame ? (read ? staked : null) : 0n;   /* market bets alone (null: unread): an Upgrade waits for them */
           lus.set(low(e.address), { ...e, lu: ts });
         } }
       /* the family as last read (this keeper's Spores); a braked member's cash, principal and braked() are read again now (a stale 0 would
@@ -668,7 +670,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           else if (s.kind === 'collect') r = await envoyerUn({ to: BUREAU, data: deskData.collect(s.purse, s.value, s.validBefore, s.nonce), quoi: 'network fees ' + s.body, base, corps: s.body, prevu: { ...s, amount: s.value } });
           else {
             purseSets.x402.set(s.body, { purse: s.purse, payees: new Set([BUREAU]), serviceLeft: s.left });
-            gaz.payment({ body: s.body, purse: s.purse, value: String(s.value), validBefore: s.validBefore, nonce: s.nonce, block: s.block, wei: String(s.wei) });   /* written BEFORE the send: a restart never forgets it */
+            gaz.payment({ desk: BUREAU, body: s.body, purse: s.purse, value: String(s.value), validBefore: s.validBefore, nonce: s.nonce, block: s.block, wei: String(s.wei) });   /* written BEFORE the send: a restart never forgets it */
             try { r = await envoyerUn({ to: s.purse, data: xpData.approvePayment(BUREAU, s.value, s.validBefore, s.nonce), quoi: 'allow network fees ' + s.body, base, corps: s.body, prevu: { ...s, to: BUREAU, amount: s.value } }); }
             finally { purseSets.x402.delete(s.body); }
             if (!r || (!r.fait && r.pourquoi !== 'send refused')) gaz.payment(null);   /* nothing was sent; a send refused may still land: kept until it expires */

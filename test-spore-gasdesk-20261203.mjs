@@ -88,6 +88,10 @@ t('family feed: in plain words', /paid 0\.08 USDC for its network fees/.test(fee
   const l = ledgerOf(sp, rows, { desk: DSK.toUpperCase().replace('0X', '0x') }); t('account: network fees on their own line, inside its result', l.fees === '80000' && l.otherOut === '0' && l.result === '-5000000', JSON.stringify(l));
   t('story: it pays its network fees', storyOf([sp], rows, { desk: DSK })[0].kind === 'fees' && storyOf([sp], rows)[0].kind === 'out'); }
 { const at = 1796885877, v = DSK + '@' + at; t('env: address@time is off before it, on from it; a bad time is no desk', deskFromEnv(v, at - 1) === null && deskFromEnv(v, at) === DSK && deskFromEnv(v, Infinity) === DSK && deskFromEnv(DSK + '@soon', Infinity) === null && deskFromEnv(DSK + '@', Infinity) === null); }
+{ const g = mk().g, other = A('5'), p = { desk: other, body: BODY, purse: PURSE, value: '80000', validBefore: 1000, nonce: '0x' + '77'.repeat(32), block: 1, wei: '5' }, rec = async () => ({ status: '0x1', logs: [{ address: X402.usdc, topics: [deskTopic.transfer, W(PURSE), W(other)], data: W(80000) }] });
+  const run = (used, nowS) => { g.payment(p); return deskStep({ desk: DSK, keeper: A('9'), ledger: g, bodies: [], call: async () => W(used), logs: async () => [{ transactionHash: '0xaa' }], receipt: rec, nowS, nonce: '0x', block: 10 }); };
+  const pause = await run(0, 10); t('N2: allowed for another desk: never collected by the new one', pause === null && g.payment() !== null);
+  g.spend({ body: BODY, family: 'f', kind: 'grow', wei: 100n, bill: true }); const o = g.owed(BODY); await run(1, 10); t('N2: paid to the desk it was allowed for: counted', g.owed(BODY) === o - 5n && g.payment() === null, String(g.owed(BODY))); }
 const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
 t('keeper: a desk revert never puts a Spore aside; a refused collect waits 20 s; a refused step lets the next Spore go', kp.includes("!['payGas', 'collect', 'convert'].includes(v.kind)") && kp.includes("prevu.kind === 'collect' ? 20000") && kp.includes('bureauPause.set(s.body, ts + 3600)'));
 const sv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');

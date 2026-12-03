@@ -6,7 +6,7 @@ import { createSporeGas } from './spore-gas.js';
 import { randomBytes } from 'node:crypto';
 import { adresseDe } from './signeur-secp256k1.js';
 import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
-import { SP_SEL, SP_TOPIC, spData } from './spore.js';
+import { SP_SEL, SP_TOPIC, spData, spRead, decideBody } from './spore.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
 
 let ok = 0, ko = 0;
@@ -92,6 +92,14 @@ t('the keeper reports what it read for the page (no key, strings only)', k.corps
   const rn = await kn.tour();
   t('gas: refused = nothing signed, nothing sent, the round ends normally', sent.length === n1 && rn.fait === false && kn.etat().compteurs.rythme === 1 && kn.etat().etat === 'ON' && !kn.etat().erreurs.length, JSON.stringify(rn));
 }
+
+/* (C3) review N1: an optional read the node failed is not "this Spore has no such function": the Spore is left out of the round */
+for (const name of ['betAdmitted', 'soloDesk', 'PREDICT']) for (const [why, sends] of [['internal error', 0], ['execution reverted', 1]]) {
+  const n0 = sent.length, kx = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc: async (m, p) => { if (m === 'eth_call' && p[0].to === B && p[0].data === spRead[name]()) throw new Error(why); return rpc(m, p); } });
+  await kx.tour(); t('N1: ' + name + ' ' + why + ' -> ' + sends + ' sent', sent.length - n0 === sends && kx.etat().compteurs.lecturesRatees === 1 - sends, JSON.stringify(kx.etat().compteurs));
+}
+{ const b = { address: B, revealed: true, dna: 1n, commitBlock: 1, picks: [0], pickCount: 1, grownCount: 1, vaults: [], weightsBps: [10000], principal: 5000000n, cash: 1000000n, engaged: 0n, asleep: false };
+  t('N1: stakes not read -> never put to sleep; read -> as before', decideBody({ ...b, stakesUnread: true }, 100).kind !== 'sleep' && decideBody(b, 100).kind === 'sleep', decideBody(b, 100).kind + ' ' + decideBody(b, 100).why); }
 
 /* (D) 2026-11-30 (first live Spore): a reveal sent -> short rounds follow at once, not the 120 s round (blockhash reaches ~51 s on Base) */
 {

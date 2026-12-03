@@ -49,13 +49,13 @@ export async function deskStep({ desk, keeper, ledger, bodies, call, logs, recei
     const used = word(await call(usdc, deskSel.used + a(p.purse) + low(p.nonce).replace(/^0x/, '')));
     if (used === null) return null;
     if (used === 1n) {
-      const yes = await deskPaid({ desk, p, logs, receipt, head: block });
+      const yes = await deskPaid({ desk: p.desk || desk /* review N2: the desk it was allowed for */, p, logs, receipt, head: block });
       if (yes === null && nowS < Number(p.validBefore) + 86400) return null;   /* not read yet; after a day it counts as paid: never billed twice */
       if (yes === false) pause.set(low(p.body), nowS + 86400); else ledger.paid(p.body, BigInt(p.wei));
       ledger.payment(null); return null;
     }
     if (nowS > Number(p.validBefore) + 60) { pause.set(low(p.body), nowS + 86400); ledger.payment(null); return null; }   /* never taken: still owed, asked again in a day */
-    if (nowS >= Number(p.validBefore)) return null;
+    if (nowS >= Number(p.validBefore) || (p.desk && low(p.desk) !== low(desk))) return null;
     return { kind: 'collect', body: p.body, desk, purse: p.purse, value: BigInt(p.value), validBefore: Number(p.validBefore), nonce: p.nonce };
   }
   const held = word(await call(usdc, xpData.balanceOf(desk))), full = held !== null && held >= DESK.convertAt;

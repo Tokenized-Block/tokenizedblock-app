@@ -54,7 +54,7 @@ t('predict to an unknown address: refused', g({ to: '0x' + 'e'.repeat(40), data:
 /* (D) wiring */
 const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8'), srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('an open-market list NOT read stops every prediction (never read as "nothing open")', kp.includes('if (!Array.isArray(l)) return null;') && kp.includes('if (act && ouv) for (const e of etats) {') && !kp.includes('(await marchesOuverts()) || []'));
-t('a v1.2 body (no PREDICT) never predicts: its v1.3 reads are in a try', kp.includes('} catch (_) { /* v1.2 body */ }'));
+t('a v1.2 body (no PREDICT) never predicts: its v1.3 reads are in a try', kp.includes('} catch (e) { absent(e); /* v1.2 body */ }'));
 t('the server gives the keeper the game and the open markets', srv.includes('jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },'));
 
 const pg = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8'), ht = readFileSync(new URL('./spore.html', import.meta.url), 'utf8');

@@ -6675,7 +6675,8 @@ const sporeDuVault = (v) => { for (const g of [() => keeperSpore, () => keeperSp
   if (x) return x; } return null; };
 /* a vault of no Spore is counted to its owner (no pace, the same daily cap by person, the same total) */
 const gazDuVault = (v, owner) => sporeDuVault(v) || { body: null, family: String(owner || v).toLowerCase() };
-const gazVaults = { apresEnvoi: ({ vault, owner, buy }, wei) => gazSpores.spend({ ...gazDuVault(vault, owner), kind: buy ? 'trade' : 'soloSell', wei }),
+const gazVaults = { apresEnvoi: ({ vault, owner, buy }, wei) => { const g = { ...gazDuVault(vault, owner), kind: buy ? 'trade' : 'soloSell' }, at = Date.now(); gazSpores.spend({ ...g, wei });
+    return (real) => gazSpores.spend({ ...g, wei: real - wei, at }); /* review N3: the receipt replaces the estimate */ },
   avantAchat: ({ vault, owner }) => gazSpores.check({ ...gazDuVault(vault, owner), kind: 'trade', wei: 6000000000000n /* one buy: 0.000004 ETH on average over 13 trades read 2026-12-03, with room */ }) };
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
 const keeperAgentVault = indexAgentVault && CLE_KEEPER_AGENT

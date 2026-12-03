@@ -185,7 +185,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
     parVault: new Map(), compteurs: { tours: 0, lus: 0, decisions: 0, ordres: 0, simulations: 0, refusFinaux: 0, refusMarche: 0, envois: 0, inclus: 0, reverts: 0, envoisRefuses: 0, nonInclus: 0, budgetEpuise: 0, retraitsTranche: 0, ventesArretees: 0, ventesLiquidite: 0, liquiditeRefusee: 0 },
     erreurs: [], dernier: null };
   const decisions = new Map(), alertes = new Map();
-  let minuteur = null, enCours = false;
+  let minuteur = null, enCours = false, apresRecu = null;   /* apresRecu: called with the real cost of the transaction in flight */
   const log = (t) => journal('[agentvault-keeper] ' + t);
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); log(t); };
   const arreter = (pourquoi) => { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi }; erreur(pourquoi); };
@@ -233,6 +233,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
           st.enVol = null; st.compteurs.nonInclus += 1; echecGlobal(v.methode + ' on ' + v.to + ' tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms');
         } else {
           st.enVol = null;
+          if (apresRecu) { try { apresRecu(BigInt(recu.gasUsed) * BigInt(recu.effectiveGasPrice) + BigInt(recu.l1Fee || 0)); } catch (_) { /* the estimate stays */ } apresRecu = null; }
           if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { ...v, mine: true }; log(v.methode + ' mined on ' + v.to + ' tx ' + v.hash);
             /* v1.7: a liquidity sale included: the board holds that vault's USDC for its Spore until the body pulls it */
             if (v.liq && liquidite && typeof liquidite.vendu === 'function') { try { liquidite.vendu(v.to, { id: v.liq.id, hash: v.hash, amountIn: v.liq.amountIn, usdc: v.liq.usdc }); } catch (_) { /* the board is memory only */ } } }
@@ -439,7 +440,8 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       }
       st.enVol = { hash: signe.hash, to: vault, methode, a: maintenant() };
       st.compteurs.envois += 1;
-      if (apresEnvoi) { try { apresEnvoi({ vault, owner: (index.vaults().find((x) => x.vault === vault) || {}).owner || null, buy: methode === 'trade' && BigInt('0x' + String(data).replace(/^0x/, '').slice(8, 72)) === 1n }, estime * (base + prio)); } catch (_) { /* a count never stops a trade */ } }
+      apresRecu = null;
+      if (apresEnvoi) { try { apresRecu = apresEnvoi({ vault, owner: (index.vaults().find((x) => x.vault === vault) || {}).owner || null, buy: methode === 'trade' && BigInt('0x' + String(data).replace(/^0x/, '').slice(8, 72)) === 1n }, estime * (base + prio)) || null; } catch (_) { /* a count never stops a trade */ } }
       log(methode + ' sent to ' + vault + ' tx ' + signe.hash);
       return { fait: true, hash: signe.hash, to: vault, methode };
     });
