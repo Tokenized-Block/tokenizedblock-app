@@ -189,6 +189,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   }
   /* solo: body|pair -> chain time until which that pair is not opened again (its buy could not go through); the last trends read */
   const soloPause = new Map(); let tendDernieres = null;
+  const bureauPause = new Map();   /* a Spore whose network fee payment did not arrive: asked again in a day */
   const refusPause = new Map();   /* 01/12: action key -> ms until it may be simulated again (envoyerUn) */
   /* v1.7 review F1b: body -> the UTC day it last freed cash (a free-cash pull, or a sale asked): no feed / buy back that day (memory; the
    *   board's live entry says the same after a restart while a sale is pending) */
@@ -650,6 +651,30 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           e.cashHold = want.needCash; e.cashHoldForBreed = !!want.forBreed;
         }
       }
+      const porteBureau = async () => {
+        if (!BUREAU || !st.maker) return null;
+        for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), { purse: e.purse.address, balance: e.purse.balance, fundCap: e.purse.fundCap, budgetLeft: familyBudgetLeft(e.purse, ts) });
+        let s = null;
+        try { s = await deskStep({ desk: BUREAU, keeper: moi, ledger: gaz, bodies: etats, call, logs: (f) => rpc('eth_getLogs', [f]), spores, pause: bureauPause, block: head, nowS: ts, nonce: '0x' + aleaNode(32).toString('hex') }); } catch (_) { st.compteurs.lecturesRatees += 1; }
+        if (s) {
+          if (s.kind === 'collect' && !purseSets.byBody.has(s.body)) return null;   /* not read since the start: the next rounds read it */
+          let r = null;
+          if (s.kind === 'fundPurse') r = await envoyerUn({ to: s.body, data: spData.fundPurse(s.amount), quoi: 'fund purse ' + s.body + ' (for its network fees)', base, corps: s.body, prevu: s });
+          else if (s.kind === 'convert') r = await envoyerUn({ to: BUREAU, data: deskData.convert(), quoi: 'convert network fees', base, corps: null, prevu: s });
+          else if (s.kind === 'collect') r = await envoyerUn({ to: BUREAU, data: deskData.collect(s.purse, s.value, s.validBefore, s.nonce), quoi: 'network fees ' + s.body, base, corps: s.body, prevu: { ...s, amount: s.value } });
+          else {
+            purseSets.x402.set(s.body, { purse: s.purse, payees: new Set([BUREAU]), serviceLeft: s.left });
+            gaz.payment({ body: s.body, purse: s.purse, value: String(s.value), validBefore: s.validBefore, nonce: s.nonce, block: s.block, wei: String(s.wei) });   /* written BEFORE the send: a restart never forgets it */
+            try { r = await envoyerUn({ to: s.purse, data: xpData.approvePayment(BUREAU, s.value, s.validBefore, s.nonce), quoi: 'allow network fees ' + s.body, base, corps: s.body, prevu: { ...s, to: BUREAU, amount: s.value } }); }
+            finally { purseSets.x402.delete(s.body); }
+            if (!r || (!r.fait && r.pourquoi !== 'send refused')) gaz.payment(null);   /* nothing was sent; a send refused may still land: kept until it expires */
+          }
+          return r || null;
+        }
+        return null;
+      };
+      /* a payment in progress lives 9 minutes: it goes before everything else */
+      if (gaz && gaz.payment && gaz.payment()) { const r = await porteBureau(); if (r) return r; }
       /* 1. each body's own action (reveal, grow, sleep / wake, rebalance; v1.7: buy back the surplus above its pot) */
       /* 2026-12-02 (live: a moved Spore waited behind its sibling's pot refills): births first (reveal, then grow), one action a round */
       const enfance = (e) => (BigInt(e.dna || 0n) === 0n ? 0 : Number(e.grownCount) < Number(e.pickCount) ? 1 : 2);
@@ -912,24 +937,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         }
       } catch (e) { st.compteurs.lecturesRatees += 1; }
       /* 6b. 2026-12-03: the network fees already paid for a Spore, given back by its purse through the gas desk (one step a round, last) */
-      if (BUREAU && st.maker) {
-        let s = null;
-        try { s = await deskStep({ desk: BUREAU, keeper: moi, ledger: gaz, bodies: etats, call, nowS: ts, nonce: '0x' + aleaNode(32).toString('hex') }); } catch (_) { st.compteurs.lecturesRatees += 1; }
-        if (s) {
-          let r = null;
-          if (s.kind === 'fundPurse') r = await envoyerUn({ to: s.body, data: spData.fundPurse(s.amount), quoi: 'fund purse ' + s.body + ' (for its network fees)', base, corps: s.body, prevu: s });
-          else if (s.kind === 'convert') r = await envoyerUn({ to: BUREAU, data: deskData.convert(), quoi: 'convert network fees', base, corps: null, prevu: s });
-          else if (s.kind === 'collect') r = await envoyerUn({ to: BUREAU, data: deskData.collect(s.purse, s.value, s.validBefore, s.nonce), quoi: 'network fees ' + s.body, base, corps: s.body, prevu: { ...s, amount: s.value } });
-          else {
-            purseSets.x402.set(s.body, { purse: s.purse, payees: new Set([BUREAU]), serviceLeft: s.left });
-            gaz.payment({ body: s.body, purse: s.purse, value: String(s.value), validBefore: s.validBefore, nonce: s.nonce, wei: String(s.wei) });   /* written BEFORE the send: a restart never forgets it */
-            try { r = await envoyerUn({ to: s.purse, data: xpData.approvePayment(BUREAU, s.value, s.validBefore, s.nonce), quoi: 'allow network fees ' + s.body, base, corps: s.body, prevu: { ...s, to: BUREAU, amount: s.value } }); }
-            finally { purseSets.x402.delete(s.body); }
-            if (!r) gaz.payment(null);   /* refused before anything was sent */
-          }
-          if (r) return r;
-        }
-      }
+      { const r = await porteBureau(); if (r) return r; }
       /* 7. (v1.10, SPORE_X402_NEWS=1 only) a tool is bought ONLY for an action that asked for it (porteNews -> toolsGate 'fetch'): one
        *   query at a time, the oldest need first; a need its Spore cannot serve any more ends as "not read" (the action goes ahead).
        *   Before v1.9 the news was bought every 15 min per Spore and nothing read it (Phil 01/12: "x402 as a tool, not just a test"). */

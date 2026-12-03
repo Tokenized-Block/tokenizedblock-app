@@ -2,7 +2,7 @@
  *   DOES NOT PROVE: the desk contract (forge tests), the live round (rehearsal on a fork), the pool's real price. */
 import { readFileSync } from 'node:fs';
 import { createSporeGas, GAS_RULES as R } from './spore-gas.js';
-import { deskStep, deskData, deskSel, deskFromEnv, amountDue, usdcOf, DESK } from './spore-gasdesk.js';
+import { deskStep, deskData, deskSel, deskFromEnv, deskTopic, amountDue, usdcOf, DESK } from './spore-gasdesk.js';
 import { XP_SEL, xpData, X402 } from './x402-purse-client.js';
 import { verifierEnvoiSpore } from './spore-keeper.js';
 import { feedLine } from './spore-family.js';
@@ -16,7 +16,7 @@ t('price: 0.0001 ETH is about 0.165 USDC', (() => { const v = usdcOf(10n ** 14n,
 t('an absurd or unread price = null', usdcOf(1n, null) === null && usdcOf(1n, 1n << 96n) === null);
 t('due: at least 0.05, at most 0.10, half of the daily budget, what the purse holds', amountDue({ owedUsdc: 49999n, perDay: 1000000n, left: 1000000n, balance: 1000000n }) === 0n
   && amountDue({ owedUsdc: 900000n, perDay: 1000000n, left: 1000000n, balance: 1000000n }) === DESK.max && amountDue({ owedUsdc: 900000n, perDay: 100000n, left: 100000n, balance: 1000000n }) === 50000n
-  && amountDue({ owedUsdc: 900000n, perDay: 100000n, left: 90000n, balance: 1000000n }) === 0n && amountDue({ owedUsdc: 900000n, perDay: 1000000n, left: 1000000n, balance: 60000n }) === 60000n);
+  && amountDue({ owedUsdc: 900000n, perDay: 100000n, left: 97000n, balance: 1000000n }) === 47000n && amountDue({ owedUsdc: 900000n, perDay: 100000n, left: 60000n, balance: 1000000n }) === 0n && amountDue({ owedUsdc: 900000n, perDay: 1000000n, left: 1000000n, balance: 60000n }) === 60000n);
 /* the ledger */
 const mk = () => { const c = { disk: null }; const g = createSporeGas({ now: () => NOW * 1000, read: () => c.disk && JSON.parse(c.disk), write: (x) => { c.disk = JSON.stringify(x); } });
   return { c, g, again: () => createSporeGas({ now: () => NOW * 1000, read: () => JSON.parse(c.disk) }) }; };
@@ -30,25 +30,34 @@ const cost = (kind, wei, o = {}) => ({ body: BODY, family: OWN, kind, wei, bill:
   g.spend(cost('grow', 10n ** 18n)); t('a bound on what one Spore can owe', g.owed(BODY) === R.owedMax); }
 /* the steps */
 const chain = (o = {}) => {
-  const m = { KEEPER: W(KEEP), used: W(0), pool: W(POOL), slot: W(SQ), deskBal: W(0), purseBal: W(200000), payee: W(0), payable: W(1), perDay: W(200000), day: W(0), spent: W(0), ...o };
+  const m = { KEEPER: W(KEEP), used: W(0), pool: W(POOL), slot: W(SQ), deskBal: W(0), purseBal: W(200000), payee: W(0), payable: W(1), perDay: W(200000), day: W(0), spent: W(0), roots: W(32) + W(1).slice(2) + W(OWN).slice(2), ...o };
   return async (to, d) => {
     if (to === X402.usdc) return d.startsWith(deskSel.used) ? m.used : d.startsWith(XP_SEL.DOMAIN_SEPARATOR) ? W(1) : d === xpData.balanceOf(DSK) ? m.deskBal : m.purseBal;
     if (to === DSK) return d === deskSel.KEEPER ? m.KEEPER : m.pool;
     if (to === POOL) return m.slot;
-    for (const [k, s] of [['payee', XP_SEL.payee], ['payable', XP_SEL.payable_], ['perDay', XP_SEL.perDay], ['day', XP_SEL.day], ['spent', XP_SEL.spentToday]]) if (d.startsWith(s)) return m[k];
+    for (const [k, s] of [['roots', deskSel.rootsOf], ['payee', XP_SEL.payee], ['payable', XP_SEL.payable_], ['perDay', XP_SEL.perDay], ['day', XP_SEL.day], ['spent', XP_SEL.spentToday]]) if (d.startsWith(s)) return m[k];
     throw new Error('unexpected read');
   };
 };
 const E = (o = {}) => ({ address: BODY, cash: 1000000n, purse: { address: PURSE, balance: 200000n }, ...o });
-const go = (g, o = {}, e = E(), nowS = NOW) => deskStep({ desk: DSK, keeper: KEEP, ledger: g, bodies: [e], call: chain(o), nowS, nonce: N });
+const pause = new Map(), T = (c) => W(c);
+/* the logs of USDC: used = the nonce's own event, transfers = what the purse paid the desk */
+const LOGS = (o = {}) => async (f) => { if (o.fail) throw new Error('429'); const isUsed = f.topics[0] === deskTopic.used; if (f.address !== X402.usdc || f.topics[1] !== T(PURSE) || f.topics[2] !== (isUsed ? N : T(DSK))) return [];
+  return isUsed ? (o.used === undefined ? [{ transactionHash: '0xaa' }] : o.used) : (o.paid === undefined ? [{ transactionHash: '0xaa', data: W(100000) }] : o.paid); };
+const go = (g, o = {}, e = E(), nowS = NOW, l = {}, spores = new Set([BODY])) => deskStep({ desk: DSK, keeper: KEEP, ledger: g, bodies: [e], call: chain(o), logs: LOGS(l), nowS, nonce: N, block: 1000, pause, spores });
 const owing = (wei = 10n ** 14n) => { const x = mk(); x.g.spend(cost('grow', wei)); return x.g; };
 { const g = owing(), s = await go(g);
   t('it owes 0.165: its purse allows 0.10 to the desk', s && s.kind === 'payGas' && s.value === 100000n && s.purse === PURSE && s.desk === DSK && s.wei > 60n * 10n ** 12n && s.wei < 61n * 10n ** 12n, JSON.stringify(s, (_, v) => (typeof v === 'bigint' ? String(v) : v)));
-  g.payment({ body: BODY, purse: PURSE, value: String(s.value), validBefore: s.validBefore, nonce: N, wei: String(s.wei) });
+  g.payment({ body: BODY, purse: PURSE, value: String(s.value), validBefore: s.validBefore, nonce: N, block: 900, wei: String(s.wei) });
   const c = await go(g); t('then it is taken, exactly', c.kind === 'collect' && c.value === s.value && c.nonce === N);
   t('unread: nothing moves', (await go(g, { used: '0x' })) === null && g.payment() !== null);
   t('taken (by anyone): counted once, no second payment', (await go(g, { used: W(1) })) === null && g.payment() === null && g.owed(BODY) === 10n ** 14n - s.wei); }
-{ const g = owing(); g.payment({ body: BODY, purse: PURSE, value: '1', validBefore: NOW - 100, nonce: N, wei: '9' }); await go(g); t('never taken in time: still owed', g.payment() === null && g.owed(BODY) === 10n ** 14n); }
+{ const g = owing(); g.payment({ body: BODY, purse: PURSE, value: '1', validBefore: NOW - 100, nonce: N, wei: '9' }); await go(g); t('never taken in time: still owed, asked again in a day', g.payment() === null && g.owed(BODY) === 10n ** 14n && (await go(g)) === null && pause.get(BODY) === NOW + 86400); pause.clear(); }
+{ const P = () => ({ body: BODY, purse: PURSE, value: '100000', validBefore: NOW + 500, nonce: N, block: 900, wei: '9' }), u = { used: W(1) };
+  for (const [m, l] of [['no transfer', { paid: [] }], ['another amount', { paid: [{ transactionHash: '0xaa', data: W(1) }] }], ['another transaction', { paid: [{ transactionHash: '0xbb', data: W(100000) }] }]]) {
+    const g = owing(); g.payment(P()); await go(g, u, E(), NOW, l); t('D3: nonce used, ' + m + ': still owed, that Spore waits a day', g.payment() === null && g.owed(BODY) === 10n ** 14n && pause.has(BODY)); pause.clear(); }
+  for (const l of [{ fail: true }, { used: [] }]) { const g = owing(); g.payment(P()); await go(g, u, E(), NOW, l).catch(() => {}); t('logs not read: it stays in progress', g.payment() !== null && g.owed(BODY) === 10n ** 14n); } }
+t('D6: a root that is itself a Spore, or no root read: never billed', (await go(owing(), { roots: W(32) + W(2).slice(2) + W(OWN).slice(2) + W(A('6')).slice(2) }, E(), NOW, {}, new Set([BODY, A('6')]))) === null && (await go(owing(), { roots: '0x' })) === null);
 t('nothing owed, nothing held: nothing to do', (await go(mk().g)) === null);
 t('too little owed: it waits', (await go(owing(10n ** 13n))) === null);
 t('a desk that pays another keeper: never', (await go(owing(), { KEEPER: W(A('7')) })) === null && (await go(owing(), { KEEPER: W(A('7')), deskBal: W(5000000) })) === null);
