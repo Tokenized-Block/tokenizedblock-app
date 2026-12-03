@@ -26,6 +26,6 @@ t('eth_getCode / eth_getBalance latest -> wide', JSON.stringify(h('eth_getCode',
 t('eth_getLogs -> RPC_LIST only (multi-address logs)', JSON.stringify(h('eth_getLogs', [{ address: [C.to] }])) === etroit);
 t('receipts / tx by hash -> RPC_LIST only (a pruned node answers null)', JSON.stringify(h('eth_getTransactionReceipt', ['0x' + 'a'.repeat(64)])) === etroit && JSON.stringify(h('eth_getTransactionByHash', ['0x' + 'a'.repeat(64)])) === etroit);
 t('RPC_LIST first, no duplicate', JSON.parse(large)[0] === L[0] && new Set(JSON.parse(large)).size === JSON.parse(large).length);
-t('rpcServeurBrut uses it, ordered by health', SRV.includes('const hotesL = hotesLecteurGeneral(methode, params); /* game363 */') && SRV.includes('const ordreL = SANTE_RPC.ordonner(hotesL, rpcTour, libelleNoeud);'));
+t('rpcServeurBrut uses it, ordered by health', SRV.includes('const hotesL = hotesLecteurGeneral(methode, params); /* game363 */') && SRV.includes('const ordreL = santeL.ordonner(hotesL, rpcTour, libelleNoeud);') && SRV.includes('santeL = logsRepli ? SANTE_LOGS : SANTE_RPC;'));
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

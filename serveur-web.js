@@ -490,6 +490,10 @@ const envoisNoeuds = { depuis: new Date().toISOString(), parHote: {} };
 /* game362 (Phil: "régler une bonne fois pour toutes le problème de RPC"): every answer counted here also feeds ONE health state per host
  *   (rpc-sante.js): a host that rate-limits or does not answer is tried last for 15 s .. 5 min, by every reader of this server. */
 const SANTE_RPC = creerSante();
+/* game813 (measured on prod 2026-12-03, 10.5 min): mainnet.base.org refuses every eth_getLogs, each was sent to it 3 times (1,603 refusals for 529
+ *   reads), and those refusals kept the whole host set aside, so its eth_call (which it serves) went to the others and they hit their limits. The log
+ *   reads of the general reader now have their OWN state: one try a host, none while it is set aside for logs, straight to the fallback nodes. */
+const SANTE_LOGS = process.env.LOGS_SANTE === '0' ? null : creerSante();   /* LOGS_SANTE=0: the earlier behaviour */
 /* game366 (live audit: mainnet.base.org's traffic could not be attributed — compterEnvoi counts per host, not per method or reader): every
  *   call that ENTERS a reader is counted here as reader x method (calls, not sends; retries stay in envois). Published in /sante. */
 /* game372 Step 0: `parQui` = the same calls per CALLER (the archive label of the request or background loop) x reader x method */
@@ -501,13 +505,13 @@ function compterAppel(lecteur, methode) {
 /* the keyed node (RELAIS_CLE, CDP) as the LAST resort of the pool reads when every public host failed — its own daily budget, counted */
 const SECOURS_MAX_JOUR = Number.isSafeInteger(Number(process.env.RPC_SECOURS_MAX_JOUR)) && Number(process.env.RPC_SECOURS_MAX_JOUR) >= 0 ? Number(process.env.RPC_SECOURS_MAX_JOUR) : 5000;
 const secoursCompte = { jour: '', appels: 0, servis: 0, refusBudget: 0, echecs: 0 };
-function compterEnvoi(url, classe) {
+function compterEnvoi(url, classe, sante = SANTE_RPC) {
   try {
     let h = libelleNoeud(url);
     if (!envoisNoeuds.parHote[h] && Object.keys(envoisNoeuds.parHote).length >= ENVOIS_HOTES_MAX) h = 'autres hotes';
     const c = envoisNoeuds.parHote[h] || (envoisNoeuds.parHote[h] = { ok: 0, limite: 0, erreur: 0, reseau: 0 });
     c[ENVOIS_CLASSES.includes(classe) ? classe : 'erreur'] += 1;
-    SANTE_RPC.noter(libelleNoeud(url), classe); /* game362 */
+    sante.noter(libelleNoeud(url), classe); /* game362 ; game813: a log refusal has its own state */
   } catch { /* un compteur ne casse jamais une lecture */ }
 }
 /** lecteurUrl (repli-logs.js) dont chaque requete envoyee est comptee par hote. Meme nom : le cablage existant ne change pas. */
@@ -1809,8 +1813,10 @@ async function rpcServeurBrut(methode, params) {
   compterAppel('general', methode); /* game366 */
   let dernier = null;
   const hotesL = hotesLecteurGeneral(methode, params); /* game363 */
-  const maxEssais = Math.max(3, hotesL.length);
-  const ordreL = SANTE_RPC.ordonner(hotesL, rpcTour, libelleNoeud); /* game362 */
+  const logsRepli = SANTE_LOGS !== null && methode === 'eth_getLogs' && REPLIS_LOGS_SERVEUR.length > 0, santeL = logsRepli ? SANTE_LOGS : SANTE_RPC; /* game813 */
+  if (logsRepli && !hotesL.some((u) => SANTE_LOGS.disponible(libelleNoeud(u)))) throw new Error('request limit reached (set aside for logs)');
+  const maxEssais = logsRepli ? hotesL.length : Math.max(3, hotesL.length);
+  const ordreL = santeL.ordonner(hotesL, rpcTour, libelleNoeud); /* game362 */
   for (let k = 0; k < maxEssais; k++) {
     const url = ordreL[k % ordreL.length];
     rpcTour++;
@@ -1820,7 +1826,7 @@ async function rpcServeurBrut(methode, params) {
       r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(10000),
         headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: methode, params }) });
       const j = await r.json();
-      compte = true; compterEnvoi(url, classeEnvoi(r.status, j));
+      compte = true; compterEnvoi(url, classeEnvoi(r.status, j), santeL);
       if (!j.error) return j.result;
       const msg = String(j.error.message || 'rpc error');
       dernier = new Error(msg);
@@ -1829,11 +1835,11 @@ async function rpcServeurBrut(methode, params) {
       if (/413|too large|range/i.test(msg)) throw dernier;
       if (!/rate|limit|timeout/i.test(msg)) throw dernier;
     } catch (e) {
-      if (!compte) compterEnvoi(url, classeEnvoi(r ? r.status : 0, null, r === null || /abort|timeout/i.test(String(e && e.name))));
+      if (!compte) compterEnvoi(url, classeEnvoi(r ? r.status : 0, null, r === null || /abort|timeout/i.test(String(e && e.name))), santeL);
       dernier = e;
       if (/413|too large|range/i.test(String(e && e.message || e))) throw e;
     }
-    await new Promise((ok) => setTimeout(ok, 300 * (k + 1)));
+    if (!logsRepli) await new Promise((ok) => setTimeout(ok, 300 * (k + 1)));
   }
   throw dernier || new Error('node rate limit');
 }
@@ -10996,7 +11002,7 @@ function traiterRequete(req, res) {
       /* 2026-10-10 : chaque requete JSON-RPC envoyee, par hote (jamais le chemin) et par issue, depuis le demarrage (compterEnvoi ;
        *   ce qui est compte et ce qui ne l est pas : voir envoisNoeuds) */
       envois: envoisNoeuds,
-      santeRpc: { appelsLecteurs, misDeCote: SANTE_RPC.instantane(), secoursCle: { ...secoursCompte, maxJour: SECOURS_MAX_JOUR, pose: !!RELAIS_CLE } }, /* game362 */
+      santeRpc: { appelsLecteurs, misDeCote: SANTE_RPC.instantane(), secoursCle: { ...secoursCompte, maxJour: SECOURS_MAX_JOUR, pose: !!RELAIS_CLE }, misDeCoteLogs: SANTE_LOGS ? SANTE_LOGS.instantane() : null }, /* game362 */
       /* game341: the page's last-resort read relay — counts only; the keyed node is named by its host, never its path */
       relais: { noeudCle: RELAIS_CLE ? libelleNoeud(RELAIS_CLE) : null, cleDediee: !!String(process.env.BASE_RPC_RELAIS || '').trim(),
         maxJour: RELAIS_MAX_JOUR, jour: RELAIS.jour, appelsCle: RELAIS.cles, servis: RELAIS.servis, refus: RELAIS.refus, echecs: RELAIS.echecs },

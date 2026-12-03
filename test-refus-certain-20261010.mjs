@@ -211,7 +211,7 @@ function monter(corpsSrc, { c, max = 3000, disque = new Map(), quand = '2026-10-
     return t;
   };
   const avecFetch = (url, o = {}) => RL.lecteurUrl(url, { ...o, fetchImpl: c.fetch });
-  const env = { BASE_RPC_ARCHIVE: URL_ARCHIVE, BASE_RPC_ARCHIVE_MAX_JOUR: String(max), TB_NOS_CREATEURS: '' };
+  const env = { BASE_RPC_ARCHIVE: URL_ARCHIVE, BASE_RPC_ARCHIVE_MAX_JOUR: String(max), TB_NOS_CREATEURS: '', LOGS_SANTE: '0' /* game813: this bench compares with e84e936, request for request; the log state has its own test (test-logs-sante-813) */ };
   const muet = { log() {}, warn() {}, error() {} };
   const f = new Function(...PARAMS, '"use strict";\n' + corpsSrc + RETOUR);
   const M = f(c.fetch, { env }, { actif: false }, (p) => p === '/data' || disque.has(p), (...x) => x.join('/'),
@@ -779,12 +779,12 @@ const MUTANTS = [
   ['m13 cleV4 : la raison tait le budget', "+ (attente ? ' (' + attente + ' of them wait for the archive node daily budget", "+ (false ? ' (' + attente + ' of them wait for the archive node daily budget", [/^A3 /]],
   /* 2026-10-25 : ancre suivie (depuis = debutRechercheNaissance, test-naissance-creation-20261025) ; la mutation reste rpcServeur -> lecteurLogs */
   ['m14 R4 : holders par lecteurLogs (sans porte)', 'const r = await lireNaissance({ rpc: rpcServeur, jeton, depuis, jusqua: fin });', 'const r = await lireNaissance({ rpc: lecteurLogs(fin).rpc, jeton, depuis, jusqua: fin });', [/^H1 /]],
-  ['m15 rpcServeur : envois non comptes', /compte = true; compterEnvoi\(url, classeEnvoi\(r\.status, j\)\);(\r?\n\s*if \(!j\.error\) return j\.result;)/, '$1', [/^F1 /]],
+  ['m15 rpcServeur : envois non comptes', /compte = true; compterEnvoi\(url, classeEnvoi\(r\.status, j\), santeL\);(\r?\n\s*if \(!j\.error\) return j\.result;)/, '$1', [/^F1 /]],
   ['m16 lecteurUrl : envois non comptes', 'return lecteurUrlNu(url, { ...options, surEnvoi: (c) => compterEnvoi(url, c) });', 'return lecteurUrlNu(url, options);', [/^F1 /, /^F2 /]],
   ['m17 le chemin publie (URL au lieu de l hote)', 'let h = libelleNoeud(url);', 'let h = String(url);', [/^F2 /]],
   ['m18 callLarge : envois non comptes', /(if \(r\.ok\) \{\r?\n\s*const j = await r\.json\(\)\.catch\(\(\) => null\);\r?\n\s*)compte = true; compterEnvoi\(url, classeEnvoi\(r\.status, j\)\);/, '$1compte = true;', [/^F1 /]],
   ['m18b rpcRails : envois non comptes', /compte = true; compterEnvoi\(url, classeEnvoi\(r\.status, j\)\);(\r?\n\s*\/\* ⛔ MESURE EN PROD \(build rails-lecteur-large\))/, 'compte = true;$1', [/^F1 /]],
-  ['m18c rpcServeur : coupure reseau non comptee', /if \(!compte\) compterEnvoi\(url, classeEnvoi\(r \? r\.status : 0, null, r === null \|\| \/abort\|timeout\/i\.test\(String\(e && e\.name\)\)\)\);(\r?\n\s*dernier = e;\r?\n\s*if \(\/413)/, '$1', [/^F1 /]],
+  ['m18c rpcServeur : coupure reseau non comptee', /if \(!compte\) compterEnvoi\(url, classeEnvoi\(r \? r\.status : 0, null, r === null \|\| \/abort\|timeout\/i\.test\(String\(e && e\.name\)\)\), santeL\);(\r?\n\s*dernier = e;\r?\n\s*if \(\/413)/, '$1', [/^F1 /]],
   ['m19 compteur non borne', "if (!envoisNoeuds.parHote[h] && Object.keys(envoisNoeuds.parHote).length >= ENVOIS_HOTES_MAX) h = 'autres hotes';", '', [/^F3 /]],
   ['m20 compteur non relu au redemarrage', 'archiveCompte.nonEnvoyeesParQui = compteurEntier(x.nonEnvoyeesParQui);', '', [/^P1 /]],
   ['m21 compteur non remis a zero au changement de jour', 'refusParQui: {}, nonEnvoyees: 0, nonEnvoyeesParQui: {} });', 'refusParQui: {} });', [/^D1 /]],

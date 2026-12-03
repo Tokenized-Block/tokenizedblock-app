@@ -68,7 +68,7 @@ const fautes = await verifier(SRV);
 t('Step 0 counter', fautes.length === 0, fautes.join(' ; '));
 
 /* the counter published untouched in /sante (test-rpc-sante checks the exact text; repeated here so this test alone shows it) */
-t('/sante still publishes santeRpc.appelsLecteurs', SRV.includes('santeRpc: { appelsLecteurs, misDeCote: SANTE_RPC.instantane(), secoursCle: { ...secoursCompte, maxJour: SECOURS_MAX_JOUR, pose: !!RELAIS_CLE } }'));
+t('/sante still publishes santeRpc.appelsLecteurs', SRV.includes('santeRpc: { appelsLecteurs, misDeCote: SANTE_RPC.instantane(), secoursCle: { ...secoursCompte, maxJour: SECOURS_MAX_JOUR, pose: !!RELAIS_CLE }, misDeCoteLogs'));
 t('game366 counters untouched', SRV.includes("compterAppel('general', methode);") && SRV.includes("compterAppel('rails', methode);"));
 /* the labels at the call sites (the runtime proof is the local /sante run: parQui names them) */
 t('lireJournalJeu runs under fond journal', /consommateurArchive\.run\('fond journal', \(\) => lireJournalJeu\(\)\)/.test(SRV));
