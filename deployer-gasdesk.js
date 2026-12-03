@@ -59,6 +59,7 @@ run($('#go2'), 2, async () => {
 const call = (to, data) => req('eth_call', [{ to, data }, 'latest']), adr = (h) => '0x' + low(h).slice(-40), allowed = async (p) => word(await call(p, selecteur('payee(address)') + pad(K.desk))) === 1n;
 async function mine(me) {
   const r = await fetch('/api/spores'), j = await r.json(), out = [];
+  if (!(j.spores || []).some((x) => low(x.factory) === K.factory)) throw new Error('the site is still reading the Spores: press again in a minute. Nothing was sent.');
   for (const s of (j.spores || []).filter((x) => low(x.factory) === K.factory && !x.movedTo)) {
     const body = low(s.address), purse = adr(await call(body, selecteur('purse()')));
     if (/^0x0{40}$/.test(purse)) { out.push({ body, why: 'no purse yet' }); continue; }
