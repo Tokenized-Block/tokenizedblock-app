@@ -88,7 +88,7 @@ await cas('B1b /api/frais-recents ARRONDIT h (execute) : une valeur fractionnair
   assert.ok([...cles].every((h) => Number.isInteger(h)), 'une cle non entiere');
 });
 await cas('B2 aucun repli qui ne sert pas nos fenetres : drpc gratuit (10 blocs max, mesure) n y est pas', async () => {
-  assert.match(nu, /const REPLIS_LOGS_SERVEUR = ESSAI_SRV\.actif \|\| REPLIS_PUBLICS_COUPES \? \[\] : \['https:\/\/base-rpc\.publicnode\.com'\];/);
+  assert.match(nu, /const REPLIS_LOGS_SERVEUR = ESSAI_SRV\.actif \|\| REPLIS_PUBLICS_COUPES \? \[\] : \['https:\/\/base-rpc\.publicnode\.com',\s*'https:\/\/gateway\.tenderly\.co\/public\/base'\];/);
 });
 await cas('C1 le balayage des frais est relu au demarrage et sauve pendant et apres', async () => {
   assert.match(nu, /join\(process\.env\.RAILWAY_VOLUME_MOUNT_PATH \|\| '\/data', 'frais-scan\.json'\)/);

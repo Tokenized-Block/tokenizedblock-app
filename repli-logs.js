@@ -72,6 +72,14 @@ export function classeEnvoi(statut, corps, reseau = false) {
   return 'erreur';
 }
 
+/** 2026-12-03: blocks are 0.2 s apart on Base; a window that ends at a head read on another node may be one block early here. Such a refusal is asked
+ *  once more after `pauseMs`, on the same node, instead of going on to the paid archive node. Any other error is thrown at once. */
+export function patientAtHead(lire, pauseMs = 500) {
+  return async (m, p) => { try { return await lire(m, p); } catch (e) {
+    if (!/beyond current head/i.test(String((e && e.message) || e))) throw e;
+    await new Promise((ok) => setTimeout(ok, pauseMs)); return lire(m, p); } };
+}
+
 /** Un lecteur JSON-RPC minimal sur UNE url (pas de rotation : la liste des replis l ordonne).
  *  `surEnvoi(classe)` (2026-10-10, facultatif) : appele UNE fois par requete reellement envoyee, avec son issue (classeEnvoi).
  *  Sans lui, rien ne change. */

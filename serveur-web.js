@@ -343,7 +343,7 @@ async function obtenirRasteriseur() {
   return rasteriseur;
 }
 import { resumerTrending } from './trending.js';
-import { avecRepliLogs, lecteurUrl as lecteurUrlNu, classeEnvoi } from './repli-logs.js';
+import { avecRepliLogs, patientAtHead, lecteurUrl as lecteurUrlNu, classeEnvoi } from './repli-logs.js';
 import { pairesProposees, pairesLancables, ACTIONS_COINBASE, DEVISES_BASE } from './paires.js';
 import { lireAvoirs, classeLot } from './avoirs.js';
 import { planRail, echangesDevisesAnnonces } from './rails-api.js';
@@ -1475,7 +1475,10 @@ let rpcId = 0, rpcTour = 0;
  *   blocks-r9b) rend expres des fenetres « ratees » pour juger qu elles sont relues ; le repli publicnode les faisait lire sur le
  *   VRAI reseau, et le banc devenait aleatoire (ses KO variaient d une serie a l autre). En prod la variable n est pas posee. */
 const REPLIS_PUBLICS_COUPES = process.env.TB_REPLIS === '0';
-const REPLIS_LOGS_SERVEUR = ESSAI_SRV.actif || REPLIS_PUBLICS_COUPES ? [] : ['https://base-rpc.publicnode.com'];
+const REPLIS_LOGS_SERVEUR = ESSAI_SRV.actif || REPLIS_PUBLICS_COUPES ? [] : ['https://base-rpc.publicnode.com',
+  /* 2026-12-03: publicnode refuses more than 10 addresses a getLogs, so the 35 vaults' logs all went to the archive node until its daily budget was used
+   *   (06:25 UTC): the vault index froze and no vault traded. Tenderly (no key, 1,000 blocks a window) served them: 12 of 12 busy windows equal to publicnode's. */
+  'https://gateway.tenderly.co/public/base'];
 /* ⛔⛔ 2026-10-09 — LE NOEUD D ARCHIVE (CDP Node, decision du proprietaire). Son URL porte la CLE dans son chemin
  *   (https://api.developer.coinbase.com/rpc/v1/base/<cle>, doc CDP) : elle vit SEULEMENT dans la variable BASE_RPC_ARCHIVE,
  *   posee par outils/poser-rpc-archive.mjs (la valeur ne passe ni par la conversation ni par un shell). Elle n est JAMAIS
@@ -1785,7 +1788,7 @@ function libelleNoeud(url) {
 }
 let repliServeur = null;
 async function rpcServeur(methode, params) {
-  if (!repliServeur) repliServeur = avecRepliLogs(rpcServeurBrut, [...REPLIS_LOGS_SERVEUR.map((u) => lecteurUrl(u)), ...(RPC_ARCHIVE ? [lecteurArchive('repli')] : [])]);
+  if (!repliServeur) repliServeur = avecRepliLogs(rpcServeurBrut, [...REPLIS_LOGS_SERVEUR.map((u) => patientAtHead(lecteurUrl(u))), ...(RPC_ARCHIVE ? [lecteurArchive('repli')] : [])]);
   return repliServeur(methode, params);
 }
 /* game363 (measured on prod 15 min after game362: the pool reads stopped being limited — drpc 8.8 -> 1.5 limits/min, tenderly ~8 -> 0.5 —
