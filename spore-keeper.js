@@ -22,6 +22,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { familyOf } from './spore-gas.js';
+import { deskStep, deskData, deskFromEnv } from './spore-gasdesk.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
@@ -43,7 +44,7 @@ export function sporeFactoryFromEnv(v) { const x = low(v).trim(); return ADR.tes
 /** how many included transactions a keeper keeps for the page's live feed (memory only) */
 export const HISTORIQUE_MAX = 200;
 /** throws BEFORE any signature unless tx is exactly the planned call, to a known Spore (or the factory for breed) */
-export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null, solo = null, purses = null }) {
+export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORNES_DEFAUT, prevu, jeu = null, solo = null, purses = null, desk = null }) {
   const d = low(tx.data), to = low(tx.to);
   if (!prevu) throw new Error('spore keeper: only a planned call is ever sent');
   /* v1.6: purses.byBody = body -> { purse (the maker's purseOf(body), or null before the first fundPurse), balance, fundCap, budgetLeft },
@@ -62,7 +63,15 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
     const amt = BigInt(prevu.amount || 0n);
     if (amt <= 0n || amt > BigInt(p.budgetLeft || 0n) || amt > BigInt(p.balance || 0n)) throw new Error('spore keeper: familyGive within the day\'s family budget and the purse balance only');
     if (d !== spData.familyGive(dest, amt)) throw new Error('spore keeper: familyGive must be exactly as planned');
-  } else if (prevu.kind === 'approvePayment') {
+  } else if (prevu.kind === 'collect') {
+    /* 2026-12-03 the gas desk: take the one payment a known Spore's own purse allowed; the desk pays nobody but the keeper */
+    const body = low(prevu.body), p = pb.get(body);
+    if (!ADR.test(low(desk)) || to !== low(desk) || !spores.has(body) || !p || !ADR.test(low(p.purse)) || low(p.purse) !== low(prevu.purse)) throw new Error('spore keeper: collect only on the gas desk, from a known Spore\'s own purse');
+    if (!/^0x[0-9a-f]{64}$/.test(low(prevu.nonce)) || d !== deskData.collect(prevu.purse, prevu.value, prevu.validBefore, prevu.nonce)) throw new Error('spore keeper: collect must be exactly as planned');
+  } else if (prevu.kind === 'convert') {
+    if (!ADR.test(low(desk)) || to !== low(desk) || d !== deskData.convert()) throw new Error('spore keeper: convert only on the gas desk');
+  } else if (prevu.kind === 'approvePayment' || prevu.kind === 'payGas') {
+    if (prevu.kind === 'payGas' && (!ADR.test(low(desk)) || low(prevu.to) !== low(desk))) throw new Error('spore keeper: network fees are paid to the gas desk only');
     /* v1.6 x402: the facts are this round's chain reads (purses.x402: body -> { purse, payees, serviceLeft }), set just before the send */
     const body = low(prevu.body), p = pb.get(body), x = purses && purses.x402 instanceof Map ? purses.x402.get(body) : null;
     if (!spores.has(body) || !p || !x || !ADR.test(low(p.purse)) || ZERO.test(low(p.purse)) || low(x.purse) !== low(p.purse) || to !== low(p.purse)) throw new Error('spore keeper: approvePayment only on that known Spore\'s own purse');
@@ -123,6 +132,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
+  gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null,
   deplace = () => false /* 2026-12-02: has this body moved to a newer factory? (never revived, never refilled) */, plusDeParis = () => false /* a newer factory is open: no new market bet, so the Spore can move once its bets are settled */, minTrade = null /* 2026-12-02: the trade floor of this factory's stock vaults (v1.7: 500000); null = 1 USDC */ } = {}) {
@@ -141,7 +151,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   try { moi = low(adresseDe(cle)); } catch (_) { return off('the keeper key is malformed (its value is never shown)'); }
   if (moi !== low(keeperAttendu)) return off('the keeper key is not the gas-only keeper ' + low(keeperAttendu));
   const envoi = typeof rpcEnvoi === 'function' ? rpcEnvoi : rpc;
-  const chainId = Number(chaine);
+  const chainId = Number(chaine), BUREAU = gaz ? deskFromEnv(gasDesk) : null;
   const spores = new Set();
   const deplaces = new Map();   /* v1.6 Migrated: old body -> new body */
   const lus = new Map(); /* body -> last read (for the page / feed) */
@@ -194,7 +204,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
   const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
-  const gazDe = (corps, prevu, quoi, wei) => { const b = low(corps || ''), e = lus.get(b); return { body: b, family: b ? familyOf(b, lus) : 'platform', value: e ? bodyValue(e) : null, kind: prevu.kind, quoi, wei }; };
+  const gazDe = (corps, prevu, quoi, wei) => { const b = low(corps || ''), e = lus.get(b); return { body: b, family: b ? familyOf(b, lus) : 'platform', value: e ? bodyValue(e) : null, kind: prevu.kind, quoi, wei, ...(BUREAU ? { bill: true } : {}) }; };
   /* v1.3: the prediction game's assets (stock -> asset id), read from the game itself (assetInfo(i) word 0), re-read every 6 h */
   const JEU = ADR.test(low(jeuPrediction)) ? low(jeuPrediction) : null;
   let actifs = null, actifsLu = 0; const prix = new Map(); /* PredictionPayGame -> PRICE_USDC */
@@ -271,7 +281,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     return await exclusif(async () => {
       const nonce = BigInt(await rpc('eth_getTransactionCount', [moi, 'pending']));
       const tx = { chainId, nonce, maxPriorityFeePerGas: prio, maxFeePerGas: maxFee, gas, to, value: 0n, data };
-      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu, jeu: JEU, solo: soloSets, purses: purseSets });
+      verifierEnvoiSpore(tx, { spores, factory: FAC, chainId, bornes, prevu, jeu: JEU, solo: soloSets, purses: purseSets, desk: BUREAU });
       const signe = signerEip1559(tx, cle);
       if (low(signe.de) !== moi) throw new Error('spore keeper: the signature does not recover the keeper address');
       try { await envoi('eth_sendRawTransaction', [signe.brut]); }
@@ -901,6 +911,25 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           }
         }
       } catch (e) { st.compteurs.lecturesRatees += 1; }
+      /* 6b. 2026-12-03: the network fees already paid for a Spore, given back by its purse through the gas desk (one step a round, last) */
+      if (BUREAU && st.maker) {
+        let s = null;
+        try { s = await deskStep({ desk: BUREAU, keeper: moi, ledger: gaz, bodies: etats, call, nowS: ts, nonce: '0x' + aleaNode(32).toString('hex') }); } catch (_) { st.compteurs.lecturesRatees += 1; }
+        if (s) {
+          let r = null;
+          if (s.kind === 'fundPurse') r = await envoyerUn({ to: s.body, data: spData.fundPurse(s.amount), quoi: 'fund purse ' + s.body + ' (for its network fees)', base, corps: s.body, prevu: s });
+          else if (s.kind === 'convert') r = await envoyerUn({ to: BUREAU, data: deskData.convert(), quoi: 'convert network fees', base, corps: null, prevu: s });
+          else if (s.kind === 'collect') r = await envoyerUn({ to: BUREAU, data: deskData.collect(s.purse, s.value, s.validBefore, s.nonce), quoi: 'network fees ' + s.body, base, corps: s.body, prevu: { ...s, amount: s.value } });
+          else {
+            purseSets.x402.set(s.body, { purse: s.purse, payees: new Set([BUREAU]), serviceLeft: s.left });
+            gaz.payment({ body: s.body, purse: s.purse, value: String(s.value), validBefore: s.validBefore, nonce: s.nonce, wei: String(s.wei) });   /* written BEFORE the send: a restart never forgets it */
+            try { r = await envoyerUn({ to: s.purse, data: xpData.approvePayment(BUREAU, s.value, s.validBefore, s.nonce), quoi: 'allow network fees ' + s.body, base, corps: s.body, prevu: { ...s, to: BUREAU, amount: s.value } }); }
+            finally { purseSets.x402.delete(s.body); }
+            if (!r) gaz.payment(null);   /* refused before anything was sent */
+          }
+          if (r) return r;
+        }
+      }
       /* 7. (v1.10, SPORE_X402_NEWS=1 only) a tool is bought ONLY for an action that asked for it (porteNews -> toolsGate 'fetch'): one
        *   query at a time, the oldest need first; a need its Spore cannot serve any more ends as "not read" (the action goes ahead).
        *   Before v1.9 the news was bought every 15 min per Spore and nothing read it (Phil 01/12: "x402 as a tool, not just a test"). */
@@ -955,7 +984,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     /** the Spore a vault belongs to, with its family (the gas of that vault's trades is counted to it) */
-    sporeDeVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return { body: low(e.address), family: familyOf(e.address, lus) }; return null; },
+    sporeDeVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return { body: low(e.address), family: familyOf(e.address, lus), ...(BUREAU ? { bill: true } : {}) }; return null; },
     regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return { ...sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)), ...(e.minTrade ? { minTrade: Number(e.minTrade) } : {}) }; } return null; },
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ gasWait: gaz ? gaz.waitOf(e.address) : null, address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,

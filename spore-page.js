@@ -821,7 +821,7 @@ async function loadOnce(force) {
 function accountLine(l) {
   const n = (x) => BigInt(x || 0), r = n(l.result), p = el('p', null, 'note'), parts = ['put in ' + usd(n(l.putIn))];
   if (n(l.giftsIn)) parts.push('family gave it ' + usd(n(l.giftsIn))); if (n(l.giftsOut)) parts.push('it gave ' + usd(n(l.giftsOut))); if (n(l.takenOut)) parts.push('taken out ' + usd(n(l.takenOut)));
-  if (n(l.tools)) parts.push('tools ' + (Number(n(l.tools)) / 1e6).toFixed(3)); if (n(l.betsOut)) parts.push('bets ' + usd(n(l.betsOut)) + ', back ' + usd(n(l.betsBack))); if (n(l.sold)) parts.push('reads sold ' + (Number(n(l.sold)) / 1e6).toFixed(3));
+  if (n(l.tools)) parts.push('tools ' + (Number(n(l.tools)) / 1e6).toFixed(3)); if (n(l.fees)) parts.push('network fees ' + (Number(n(l.fees)) / 1e6).toFixed(3)); if (n(l.betsOut)) parts.push('bets ' + usd(n(l.betsOut)) + ', back ' + usd(n(l.betsBack))); if (n(l.sold)) parts.push('reads sold ' + (Number(n(l.sold)) / 1e6).toFixed(3));
   p.append(el('b', 'Result ' + (r < 0n ? '−' : '+') + usd(r < 0n ? -r : r) + ' USDC'), document.createTextNode(' · ' + parts.join(' · ')));
   return p;
 }

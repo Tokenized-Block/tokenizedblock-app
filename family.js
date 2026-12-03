@@ -28,6 +28,7 @@ export function words(e, { stock = stockOf, name = nameOf } = {}) {
     case 'putIn': return ['More put in', u + ' arrives. Never counted as a gain.'];
     case 'takenOut': return ['Taken out', u + ' goes back to its owner.'];
     case 'gift': return ['A family gift', u + ' for ' + name(e.with) + '.'];
+    case 'fees': return ['Pays its network fees', u + ', from its own purse.'];
     case 'tool': return ['Pays for a read', e.tool + ', ' + u + ', from its own purse.'];
     case 'bet': return ['Makes a call', u + ' on a price question.'];
     case 'betBack': return ['A call comes back', u + ' returns to its pot.'];

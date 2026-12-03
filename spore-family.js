@@ -151,6 +151,8 @@ export function feedLine(ev, name = (a) => a) {
     case 'fundPurse': return who + (usdc ? ' put ' + usdc + ' in its purse' : ' filled its purse');
     /* v1.9: why it bought it ("META, before a bet up"), when the keeper said */
     case 'approvePayment': return who + (usdc ? ' paid ' + usdc + ' to read the news' : ' paid to read the news') + (ev.why ? ' on ' + String(ev.why).slice(0, 80) : '');
+    case 'payGas': return who + (usdc ? ' set aside ' + usdc + ' for its network fees' : ' set money aside for its network fees');
+    case 'collect': return who + (usdc ? ' paid ' + usdc + ' for its network fees' : ' paid its network fees');
     case 'revive': return who + ' revived';
     case 'breed': return who + ' had a child' + (other ? ' with ' + other : '');
     case 'reveal': return who + ' read its DNA';

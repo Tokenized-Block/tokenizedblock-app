@@ -1,0 +1,79 @@
+/* test-spore-gasdesk-20261203.mjs -- what a Spore owes for its network fees and how its purse pays it: ledger, plan, guard. Pure.
+ *   DOES NOT PROVE: the desk contract (forge tests), the live round (rehearsal on a fork), the pool's real price. */
+import { readFileSync } from 'node:fs';
+import { createSporeGas, GAS_RULES as R } from './spore-gas.js';
+import { deskStep, deskData, deskSel, deskFromEnv, amountDue, usdcOf, DESK } from './spore-gasdesk.js';
+import { XP_SEL, xpData, X402 } from './x402-purse-client.js';
+import { verifierEnvoiSpore } from './spore-keeper.js';
+import { feedLine } from './spore-family.js';
+import { ledgerOf, storyOf } from './spore-ledger.js';
+let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + String(d ?? '')); } };
+const A = (c) => '0x' + c.repeat(40), W = (n) => '0x' + BigInt(n).toString(16).padStart(64, '0'), N = '0x' + 'ab'.repeat(32), NOW = 1796256000;
+const BODY = A('1'), PURSE = A('2'), DSK = A('3'), POOL = A('4'), KEEP = A('5'), OWN = A('9');
+/* 1,650 USDC an ETH: price = 1650e6 / 1e18 raw USDC a wei; sqrt(price) * 2^96 */
+const SQ = BigInt(Math.round(Math.sqrt(1650e6 / 1e18) * 2 ** 64)) << 32n;
+t('price: 0.0001 ETH is about 0.165 USDC', (() => { const v = usdcOf(10n ** 14n, SQ); return v > 164000n && v < 166000n; })(), String(usdcOf(10n ** 14n, SQ)));
+t('an absurd or unread price = null', usdcOf(1n, null) === null && usdcOf(1n, 1n << 96n) === null);
+t('due: at least 0.05, at most 0.10, half of the daily budget, what the purse holds', amountDue({ owedUsdc: 49999n, perDay: 1000000n, left: 1000000n, balance: 1000000n }) === 0n
+  && amountDue({ owedUsdc: 900000n, perDay: 1000000n, left: 1000000n, balance: 1000000n }) === DESK.max && amountDue({ owedUsdc: 900000n, perDay: 100000n, left: 100000n, balance: 1000000n }) === 50000n
+  && amountDue({ owedUsdc: 900000n, perDay: 100000n, left: 90000n, balance: 1000000n }) === 0n && amountDue({ owedUsdc: 900000n, perDay: 1000000n, left: 1000000n, balance: 60000n }) === 60000n);
+/* the ledger */
+const mk = () => { const c = { disk: null }; const g = createSporeGas({ now: () => NOW * 1000, read: () => c.disk && JSON.parse(c.disk), write: (x) => { c.disk = JSON.stringify(x); } });
+  return { c, g, again: () => createSporeGas({ now: () => NOW * 1000, read: () => JSON.parse(c.disk) }) }; };
+const cost = (kind, wei, o = {}) => ({ body: BODY, family: OWN, kind, wei, bill: true, ...o });
+{ const { g, again } = mk(); g.spend(cost('grow', 10n ** 14n)); g.spend(cost('trade', 10n ** 13n)); g.spend(cost('soloSell', 10n ** 13n)); g.spend(cost('soloSell', -(10n ** 12n)));
+  t('births, trades and sales are all owed, at their receipt', g.owed(BODY) === 119n * 10n ** 12n, g.owed(BODY));
+  g.spend({ ...cost('bet', 10n ** 13n), bill: false }); t('no desk: nothing is owed', g.owed(BODY) === 119n * 10n ** 12n);
+  g.spend(cost('bet', 10n ** 13n, { body: null })); t('no Spore: nothing is owed', g.state().owedWei === String(119n * 10n ** 12n));
+  g.payment({ body: BODY, wei: '5' }); t('a restart keeps what is owed and the payment in progress', again().owed(BODY) === g.owed(BODY) && again().payment().wei === '5');
+  g.paid(BODY, 19n * 10n ** 12n); t('a payment lowers it', g.owed(BODY) === 10n ** 14n); g.paid(BODY, 10n ** 18n); t('never under 0', g.owed(BODY) === 0n);
+  g.spend(cost('grow', 10n ** 18n)); t('a bound on what one Spore can owe', g.owed(BODY) === R.owedMax); }
+/* the steps */
+const chain = (o = {}) => {
+  const m = { KEEPER: W(KEEP), used: W(0), pool: W(POOL), slot: W(SQ), deskBal: W(0), purseBal: W(200000), payee: W(0), payable: W(1), perDay: W(200000), day: W(0), spent: W(0), ...o };
+  return async (to, d) => {
+    if (to === X402.usdc) return d.startsWith(deskSel.used) ? m.used : d.startsWith(XP_SEL.DOMAIN_SEPARATOR) ? W(1) : d === xpData.balanceOf(DSK) ? m.deskBal : m.purseBal;
+    if (to === DSK) return d === deskSel.KEEPER ? m.KEEPER : m.pool;
+    if (to === POOL) return m.slot;
+    for (const [k, s] of [['payee', XP_SEL.payee], ['payable', XP_SEL.payable_], ['perDay', XP_SEL.perDay], ['day', XP_SEL.day], ['spent', XP_SEL.spentToday]]) if (d.startsWith(s)) return m[k];
+    throw new Error('unexpected read');
+  };
+};
+const E = (o = {}) => ({ address: BODY, cash: 1000000n, purse: { address: PURSE, balance: 200000n }, ...o });
+const go = (g, o = {}, e = E(), nowS = NOW) => deskStep({ desk: DSK, keeper: KEEP, ledger: g, bodies: [e], call: chain(o), nowS, nonce: N });
+const owing = (wei = 10n ** 14n) => { const x = mk(); x.g.spend(cost('grow', wei)); return x.g; };
+{ const g = owing(), s = await go(g);
+  t('it owes 0.165: its purse allows 0.10 to the desk', s && s.kind === 'payGas' && s.value === 100000n && s.purse === PURSE && s.desk === DSK && s.wei > 60n * 10n ** 12n && s.wei < 61n * 10n ** 12n, JSON.stringify(s, (_, v) => (typeof v === 'bigint' ? String(v) : v)));
+  g.payment({ body: BODY, purse: PURSE, value: String(s.value), validBefore: s.validBefore, nonce: N, wei: String(s.wei) });
+  const c = await go(g); t('then it is taken, exactly', c.kind === 'collect' && c.value === s.value && c.nonce === N);
+  t('unread: nothing moves', (await go(g, { used: '0x' })) === null && g.payment() !== null);
+  t('taken (by anyone): counted once, no second payment', (await go(g, { used: W(1) })) === null && g.payment() === null && g.owed(BODY) === 10n ** 14n - s.wei); }
+{ const g = owing(); g.payment({ body: BODY, purse: PURSE, value: '1', validBefore: NOW - 100, nonce: N, wei: '9' }); await go(g); t('never taken in time: still owed', g.payment() === null && g.owed(BODY) === 10n ** 14n); }
+t('nothing owed, nothing held: nothing to do', (await go(mk().g)) === null);
+t('too little owed: it waits', (await go(owing(10n ** 13n))) === null);
+t('a desk that pays another keeper: never', (await go(owing(), { KEEPER: W(A('7')) })) === null && (await go(owing(), { KEEPER: W(A('7')), deskBal: W(5000000) })) === null);
+t('its owner said no: never', (await go(owing(), { payable: W(0) })) === null);
+t('braked, moved or no purse: never', (await go(owing(), {}, E({ braked: true }))) === null && (await go(owing(), {}, E({ moved: true }))) === null && (await go(owing(), {}, E({ purse: null }))) === null);
+t('no price, no payment', (await go(owing(), { slot: W(0) })) === null);
+{ const s = await go(owing(), { purseBal: W(10000) }); t('a short purse is refilled from its cash', s && s.kind === 'fundPurse' && s.amount === 90000n, s && s.amount);
+  t('not with its last cash', (await go(owing(), { purseBal: W(10000) }, E({ cash: 150000n }))) === null); }
+{ const s = await go(mk().g, { deskBal: W(1000000) }); t('1 USDC in the desk: turned into gas for the keeper', s && s.kind === 'convert'); }
+/* the guard */
+const bornes = { gasMaxParTx: 8000000, maxFeeWei: 10n ** 12n }, vb = NOW + 540;
+const purses = () => ({ byBody: new Map([[BODY, { purse: PURSE, balance: 200000n }]]), x402: new Map([[BODY, { purse: PURSE, payees: new Set([DSK, A('8')]), serviceLeft: 200000n }]]) });
+const guard = (tx, prevu, desk = DSK) => { try { verifierEnvoiSpore({ chainId: 8453, gas: 400000n, maxFeePerGas: 1n, value: 0n, ...tx }, { spores: new Set([BODY]), factory: A('f'), chainId: 8453, bornes, prevu, desk, purses: purses() }); return 'ok'; } catch (e) { return e.message; } };
+const pg = { kind: 'payGas', body: BODY, to: DSK, value: 80000n, validBefore: vb, nonce: N }, ptx = (to = DSK, v = 80000n) => ({ to: PURSE, data: xpData.approvePayment(to, v, vb, N) });
+t('guard: network fees to the desk', guard(ptx(), pg) === 'ok', guard(ptx(), pg));
+t('guard: not another payee, not over the budget, not without a desk, not another amount', guard(ptx(A('8')), { ...pg, to: A('8') }) !== 'ok' && guard(ptx(DSK, 200001n), { ...pg, value: 200001n }) !== 'ok' && guard(ptx(), pg, null) !== 'ok' && guard(ptx(DSK, 90000n), pg) !== 'ok');
+const co = { kind: 'collect', body: BODY, purse: PURSE, value: 80000n, validBefore: vb, nonce: N }, ctx = { to: DSK, data: deskData.collect(PURSE, 80000n, vb, N) };
+t('guard: collect exactly, on the desk', guard(ctx, co) === 'ok', guard(ctx, co));
+t('guard: collect elsewhere, from another purse, with value, other data, no desk: refused', [guard({ ...ctx, to: A('6') }, co), guard(ctx, { ...co, purse: A('6') }), guard({ ...ctx, value: 1n }, co), guard({ ...ctx, data: deskData.collect(PURSE, 1n, vb, N) }, co), guard(ctx, co, null)].every((x) => x !== 'ok'));
+t('guard: convert only on the desk', guard({ to: DSK, data: deskData.convert() }, { kind: 'convert' }) === 'ok' && guard({ to: A('6'), data: deskData.convert() }, { kind: 'convert' }) !== 'ok' && guard({ to: DSK, data: deskData.convert() }, { kind: 'convert' }, null) !== 'ok');
+t('env: an address or nothing', deskFromEnv(undefined) === null && deskFromEnv('0x12') === null && deskFromEnv(A('0')) === null && deskFromEnv(DSK) === DSK);
+t('family feed: in plain words', /paid 0\.08 USDC for its network fees/.test(feedLine({ kind: 'collect', body: BODY, amount: '80000' })) && /set aside 0\.08 USDC/.test(feedLine({ kind: 'payGas', body: BODY, amount: '80000' })), feedLine({ kind: 'collect', body: BODY, amount: '80000' }));
+{ const sp = { address: BODY, owners: [OWN], cash: '0', engaged: '0', purse: { address: PURSE, balance: '0' }, vaults: [] }, rows = [{ b: 1, tx: '0x1', li: '0x0', from: OWN, to: BODY, v: '5000000' }, { b: 2, tx: '0x2', li: '0x0', from: PURSE, to: DSK, v: '80000' }];
+  const l = ledgerOf(sp, rows, { desk: DSK.toUpperCase().replace('0X', '0x') }); t('account: network fees on their own line, inside its result', l.fees === '80000' && l.otherOut === '0' && l.result === '-5000000', JSON.stringify(l));
+  t('story: it pays its network fees', storyOf([sp], rows, { desk: DSK })[0].kind === 'fees' && storyOf([sp], rows)[0].kind === 'out'); }
+const sv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
+t('server: the v1.9 keeper only, off when the variable is absent', sv.split('gasDesk: process.env.SPORE_GAS_DESK || null').length === 2);
+console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

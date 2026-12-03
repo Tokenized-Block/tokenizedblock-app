@@ -6815,7 +6815,7 @@ if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] o
  *   v1.8 Spores place no new market bet, and move once theirs are settled. Vaults: the same v1.7 vault factory. */
 const SPORE_V19_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V19);
 const keeperSpore19 = SPORE_V19_ADR && SPORE_V18_ADR && SPORE_V19_ADR !== SPORE_V18_ADR && keeperSpore18 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V19_ADR, Number(process.env.SPORE_FACTORY_V19_BLOCK || 0)), minTrade: 500000n,
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V19_ADR, Number(process.env.SPORE_FACTORY_V19_BLOCK || 0)), minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null /* absent = nobody is billed */,
     x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore19) console.log(keeperSpore19.demarrer() ? '[spore-keeper v1.9] on' : '[spore-keeper v1.9] off: ' + keeperSpore19.etat().pourquoi);
@@ -9119,7 +9119,7 @@ function traiterRequete(req, res) {
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
       /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
       if (registreSpores && registreSpores.etat().complete) {
-        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []) };
+        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: process.env.SPORE_GAS_DESK || null };
         for (const c of corps) if (c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR)) c.ledger = ledgerOf(c, registreSpores.rows(), cx);
       }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
@@ -9149,7 +9149,7 @@ function traiterRequete(req, res) {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
     const pret = registreSpores && registreSpores.etat().complete && ancreBloc, corps = corpsVivants(), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
-    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []) }) : [];
+    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: process.env.SPORE_GAS_DESK || null }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
       pairs: R7_CL2_KIT.pairs.map((p) => p.sym),
