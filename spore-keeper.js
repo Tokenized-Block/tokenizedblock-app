@@ -24,9 +24,10 @@ import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { familyOf } from './spore-gas.js';
 import { deskStep, deskData, deskFromEnv, DESK } from './spore-gasdesk.js';
 import { decodeState } from './agent-vault.js';
+import { awakeGenes, paysFor } from './spore-genes.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
-  cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp } from './spore.js';
+  cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp, SOLO_MIN_MOVE_TICKS } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { KEEPER_TOOLS, toolsGate } from './spore-tools.js';
 import { randomBytes as aleaNode } from 'node:crypto';
@@ -137,6 +138,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
   gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
+  genes = 'off' /* 2026-12-03 (spore-genes.js): 'on' = the dormant genes decide; 'shadow' = as before, and what they would have changed is noted; 'off' */,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null,
   deplace = () => false /* 2026-12-02: has this body moved to a newer factory? (never revived, never refilled) */, plusDeParis = () => false /* a newer factory is open: no new market bet, so the Spore can move once its bets are settled */, minTrade = null /* 2026-12-02: the trade floor of this factory's stock vaults (v1.7: 500000); null = 1 USDC */ } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
@@ -158,6 +160,12 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   /* 2026-12-03: the Spores whose purse accepts the desk NOW, read on chain each round (its owner allowed it, or the tools list does): only they are billed, only from then on */
   const accepte = new Set(), doit = (b) => !!BUREAU && accepte.has(low(b));
   const spores = new Set();
+  /* what the awake genes would have changed, once an hour per Spore and kind (memory only) */
+  const adn = { mode: genes, seen: 0, ecarts: {}, derniers: [], vus: new Set() }, GON = genes === 'on', GSH = genes === 'shadow';
+  const eveille = (e, ts) => ({ ...e, genes: { day: Math.floor(ts / 86400) } });
+  const ecart = (kind, e, ts, before, after) => { const k = kind + '|' + low(e.address) + '|' + Math.floor(ts / 3600); adn.seen += 1;
+    if (before === after || adn.vus.has(k)) return; if (adn.vus.size > 2000) adn.vus.clear(); adn.vus.add(k);
+    adn.ecarts[kind] = (adn.ecarts[kind] || 0) + 1; adn.derniers = [{ at: new Date(ts * 1000).toISOString(), kind, spore: low(e.address), before, after }, ...adn.derniers].slice(0, 12); };
   const deplaces = new Map();   /* v1.6 Migrated: old body -> new body */
   const lus = new Map(); /* body -> last read (for the page / feed) */
   /* the honest test (Phil 29/11: "vs keeping the basket"): each vault's FIRST Started (base0 USDC, anchor0 tick), read once from the
@@ -401,7 +409,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     for (const t of KEEPER_TOOLS) { if (utilisable(t, s)) usable.add(t.id); if (purse && usable.has(t.id) && await liste(purse, t, ts)) listed.add(t.id); }
     const reads = new Map(KEEPER_TOOLS.map((t) => [t.id, newsLu.get(cleDe(t, s))]).filter(([, v]) => v));
     const canPay = !!(purse && !e.braked && BigInt(e.purse.balance || 0n) >= 3000n);
-    const g = toolsGate(reads, ts, { bullish, canPay, listed, usable, amount: acte ? acte.amount : null });
+    const gnTools = genome(e.dna), tg = (on) => toolsGate(reads, ts, { bullish, canPay, listed, usable, amount: acte ? acte.amount : null, ...(on ? { pays: (id) => paysFor(gnTools, id) } : {}) });
+    const g = tg(GON);
+    if (GSH) { const h = tg(true), q = (x) => x.kind + (x.tool ? ' ' + x.tool : ''); ecart('tools', e, ts, q(g), q(h)); }
     if (g.kind === 'fetch') {
       const k = cleDe(outil(g.tool), s), q = quoiDe(s);
       if (!newsBesoin.has(k)) newsBesoin.set(k, { key: k, spore: low(e.address), at: ts, tool: g.tool, stock: s, use: (q.ticker || q.name) + ', before ' + use });
@@ -617,7 +627,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       /* 2026-12-03: read together (multicall-reader.js groups their reads), kept in the order of the round */
       const vus = await Promise.all(lot.map(async (b) => {
         if (st.quarantaine.get(b) === st.jour.jour) return null;
-        try { const e = await lireCorps(b); const prev = lus.get(b); e.moved = !!deplace(low(b));
+        try { const e = await lireCorps(b); const prev = lus.get(b); if (GON) e.genes = { day: Math.floor(ts / 86400) }; e.moved = !!deplace(low(b));
           /* v1.8: a child (its owners are Spores) has a stage: baby / young until adult (spore.js lifeStage); a hatched one is adult */
           e.isChild = e.owners.some((o) => spores.has(low(o))); e.bornAt = e.isChild ? await neLe(b) : null; e.stage = lifeStage(e, ts).stage; e.asleepRounds = e.asleep ? ((prev && prev.asleep ? prev.asleepRounds || 0 : 0) + 1) : 0; lus.set(b, { ...e, lu: ts }); return e.keeper === moi ? e : null; } catch (e) { st.compteurs.lecturesRatees += 1; return null; }
       }));
@@ -792,6 +802,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       /* 2. the blocks choose a partner (no human): the first body of the round that finds one breeds */
       for (const e of etats) {
         const p = choosePartner(e, etats);
+        if (GSH && p) { const h = choosePartner(eveille(e, ts), etats.map((x) => eveille(x, ts))); ecart('child', e, ts, p.partner, h ? h.partner : 'not today'); }
         if (!p) continue;
         const prevu = { kind: 'breed', a: e.address, b: p.partner, fromA: p.fromMe, fromB: p.fromPartner };
         const r = await envoyerUn({ to: FAC, data: spData.breed(e.address, p.partner, p.fromMe, p.fromPartner), quoi: 'breed ' + e.address + ' x ' + p.partner + ' (' + p.why + ')', base, corps: e.address, prevu });
@@ -917,11 +928,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const ouvrables = solos.filter((e) => !e.solo.busy && BigInt(e.solo.perDay || 0n) > 0n && ADR.test(low(e.solo.r7)));
         if (ouvrables.length) {
           let tend = null; try { tend = await lireTendances(ouvrables[0].solo.r7); } catch (_) { tend = null; }
+          if (tend && NEWS) tend = tend.map((t) => (t && t.stock ? { ...t, ticker: NEWS.ticker(low(t.stock)) } : t));
           if (tend) tendDernieres = tend;
           for (const e of tend ? ouvrables : []) {
             const skip = new Set();
             for (const [cle, fin] of soloPause) { if (fin <= ts) { soloPause.delete(cle); continue; } const [b, p] = cle.split('|'); if (b === low(e.address)) skip.add(Number(p)); }
             const d = decideSoloOpen(e, { nowS: ts, trends: tend, skip });
+            if (GSH) { const h = decideSoloOpen(eveille(e, ts), { nowS: ts, trends: tend, skip }), q = (x) => (x.kind === 'soloFund' ? 'pair ' + x.pair : 'none'); ecart('solo', e, ts, q(d), q(h)); }
             if (d.kind !== 'soloFund') continue;
             { const t = (tend || []).find((x) => x && Number(x.pair) === Number(d.pair));
               if (t && (await porteNews(e, t.stock, true, 'a solo bet', ts, { to: e.address, data: spData.soloFund(d.pair, d.amount), amount: d.amount, quoi: 'solo bet ' + e.address, prevu: { kind: 'soloFund', body: e.address, pair: d.pair } })).kind !== 'go') continue; }
@@ -1000,17 +1013,18 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     historique: () => st.historique.map((h) => ({ ...h })).reverse(),
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
+      genes: { mode: adn.mode, seen: adn.seen, differences: { ...adn.ecarts }, last: adn.derniers },
       compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), refus: st.derniersRefus || [], features: st.features ? { ...st.features, purse: !!st.maker } : null,
       news: NEWS ? { ...NEWS.compte, enCours: NEWS.enCours ? { spore: NEWS.enCours.spore, symbol: NEWS.enCours.symbol, inclus: NEWS.enCours.inclus } : null, derniers: NEWS.journal.lignes(5), besoins: newsBesoin.size, choix: newsChoix.slice(-10).reverse().map(({ k, ...c }) => c) } : null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     /** the Spore a vault belongs to, with its family (the gas of that vault's trades is counted to it) */
     sporeDeVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return { body: low(e.address), family: familyOf(e.address, lus), ...(doit(e.address) ? { bill: true } : {}) }; return null; },
-    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return { ...sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1)), ...(e.minTrade ? { minTrade: Number(e.minTrade) } : {}) }; } return null; },
+    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return { ...sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1), GON), ...(e.minTrade ? { minTrade: Number(e.minTrade) } : {}) }; } return null; },
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ paysGas: doit(e.address), gasWait: gaz ? gaz.waitOf(e.address) : null, address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
       dna: BigInt(e.dna || 0n) !== 0n ? '0x' + BigInt(e.dna).toString(16).padStart(64, '0') : null,   /* public on chain; the page draws its strip from it */
-      genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); return genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, engaged: String(e.engaged || 0n), betsOpen: e.betsOpen === null || e.betsOpen === undefined ? null : String(e.betsOpen), principal: String(e.principal),
+      genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); const gn = genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); return GON ? { ...gn, awake: awakeGenes(gn, SOLO_MIN_MOVE_TICKS) } : gn; })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, engaged: String(e.engaged || 0n), betsOpen: e.betsOpen === null || e.betsOpen === undefined ? null : String(e.betsOpen), principal: String(e.principal),
       cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu,
       /* v1.4: bets (as the game stores them) and the honest test: what the same starting basket, only held, would be worth now */
       betAdmitted: !!e.betAdmitted, betPerBet: String(e.betPerBet || 0n), held: (() => { const h = holdValue(e); return h === null ? null : String(h); })(),

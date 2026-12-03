@@ -463,7 +463,7 @@ async function card(sp, kids, by) {
     more.push(el('p', 'Same basket only held: $' + usd(sp.held) + ' · your Spore is ' + (d >= 0 ? '+' : '') + d.toFixed(1) + ' % against it (approximate: prices as 30-min and 6-h averages, fees left out).', 'note')); }
   /* its character, from its genome (read by the keeper from the DNA on chain, drifted by its own results): continuous traits, its own */
   if (sp.genome) { const g = sp.genome;
-    more.push(el('p', 'Sells at −' + g.sellLossPct + ' % or +' + g.takeProfitPct + ' % · rebalances past ' + g.driftBps / 100 + ' % · rests ' + g.patienceRounds + ' rounds before re-entering · likes '
+    more.push(el('p', 'Sells at −' + g.sellLossPct + ' % or +' + g.takeProfitPct + ' % · rebalances past ' + g.driftBps / 100 + ' % · rests ' + (g.awake ? g.awake.restH : 12) + ' h after selling a stock · likes '
       + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
   if (kids.length) more.push(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
   more.push(...await purseSwitch(sp));

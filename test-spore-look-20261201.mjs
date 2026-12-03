@@ -74,7 +74,7 @@ const ca = geneCards(A);
 t('16 genes, in the order spore.js reads the DNA, each = its 2 bytes / 65535', ca.length === 16 && ca.every((c, i) => c.key === GENE_KEYS[i] && c.value === Number((D1 >> BigInt(240 - 16 * i)) & 0xffffn) / 65535));
 t('genesOf() = those values', J(genesOf(A)) === J(ca.map((c) => c.value)));
 t('each gene says what it means for THIS Spore, from its genome (sell loss, take profit, patience, mood)', ca[0].text === 'sells a falling stock at −' + A.genome.sellLossPct + ' %' && ca[1].text === 'takes its gain at +' + A.genome.takeProfitPct + ' %'
-  && ca[3].text === 'rests ' + A.genome.patienceRounds + ' rounds before re-entering' && /the mood$/.test(ca[9].text) && /^\d+ \/ 100$/.test(ca[15].text) && ca.every((c) => c.label && !/undefined|NaN/.test(c.text)), J(ca.map((c) => c.text)));
+  && ca[3].text === 'after a sleep, rests ' + A.genome.patienceRounds + ' rounds before waking' && /the mood$/.test(ca[9].text) && /^\d+ \/ 100$/.test(ca[15].text) && ca.every((c) => c.label && !/undefined|NaN/.test(c.text)), J(ca.map((c) => c.text)));
 t('two DNAs: two different strips', genesOf(A).filter((v, i) => Math.abs(v - genesOf(B)[i]) > 0.02).length >= 12);
 t('no DNA given: the 12 genes that do not drift, still named; an egg has none', geneCards({ ...A, dna: null }).length === 12 && geneCards({ ...A, revealed: false }).length === 0 && geneCards({ ...A, dna: hex(0n), genome: null }).length === 0);
 t('its DNA tag is copied from the two ends of its DNA', dnaTag(A) === A.dna.slice(2, 6) + '…' + A.dna.slice(-4) && dnaTag({ ...A, dna: null }) === null);

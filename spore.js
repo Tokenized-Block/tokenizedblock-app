@@ -6,6 +6,7 @@
  *   Deterministic: the same chain state gives the same action, so anyone can replay it. Its inputs are the chain and the Spore's
  *   constitution (block.txt) settings, whose hash the body stores. */
 import { selecteur, topic } from './keccak.js';
+import { REST_MIN_S, restOf, trendFloor, wishesOn, tasteFor } from './spore-genes.js';
 
 const SIGS = Object.freeze({
   heir: 'heir()', forwardLate: 'forwardLate()', /* contracts v1.9: USDC paid late to a moved body goes on to its new body */
@@ -128,8 +129,9 @@ export function genome(dna, performance = 1) {
 }
 /** the HOLD rule a Spore's vault runs: its OWN sell-loss / take-profit from its genome (continuous), never above the vault bounds */
 /* 2026-12-02: a Spore's vault that sold everything rests this long, then buys again (it used to wait until ALL its vaults had sold) */
-export const REBUY_REST_S = 12 * 3600;
-export function sporeHoldRuleFromGenome(gn) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, restS: REBUY_REST_S, at: null, message: 'spore genome',signature: null }; }
+export const REBUY_REST_S = REST_MIN_S;
+/* awake = its patience gene sets its own rest, 12 to 24 h (spore-genes.js) */
+export function sporeHoldRuleFromGenome(gn, awake = false) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, restS: awake ? restOf(gn) : REBUY_REST_S, at: null, message: 'spore genome',signature: null }; }
 export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
@@ -570,7 +572,7 @@ export function decideBreedHelp(me, others, { purseBalance = 0n, roomless = fals
   const sole = (b) => (b && Array.isArray(b.owners) && b.owners.length === 1 ? low(b.owners[0]) : null);
   /* v1.8: a child breeds (and is topped up for it) only once it is adult; its parents' own Spores count it as a child (known) */
   const known = new Set([...(others || []).map((o) => low(o && o.address)), low(me && me.address)]);
-  const ok = (b) => b && !b.asleep && !b.braked && Number(b.breedLeft) > 0 && BigInt(b.breedMaxUsdc || 0n) >= MIN_GIFT && healthyForBreed(b) && isAdult(b, null, known);
+  const ok = (b) => b && !b.asleep && !b.braked && Number(b.breedLeft) > 0 && BigInt(b.breedMaxUsdc || 0n) >= MIN_GIFT && healthyForBreed(b) && isAdult(b, null, known) && wishesToday(b);
   if (!ok(me) || !sole(me)) return null;
   const cMe = BigInt(me.cash || 0n) + BigInt(purseBalance || 0n);
   for (const o of others || []) {
@@ -592,6 +594,8 @@ function healthyForBreed(b) {
   const t = BigInt(genome(b.dna, Number(v) / Number(p)).breedHealthBps) - BREED_SLACK_BPS, need = t > BREED_FLOOR_BPS ? t : BREED_FLOOR_BPS;
   return v * 10000n >= p * need;
 }
+/** 2026-12-03: awake genes: its wish for a child today (true while asleep genes: as before) */
+const wishesToday = (b) => !b || !b.genes || wishesOn(b.dna, genome(b.dna).breedEager, b.genes.day);
 /*  v1.7: `roomless` = would it find a partner if it held the 1 USDC a parent gives (the cash plan asks); the partner still needs its own */
 export function choosePartner(me, others, { roomless = false } = {}) {
   const perf = (b) => { const v = bodyValue(b); return v === null || BigInt(b.principal || 0n) === 0n ? 1 : Number(v) / Number(b.principal); };
@@ -606,11 +610,11 @@ export function choosePartner(me, others, { roomless = false } = {}) {
   const known = new Set([...(others || []).map((o) => low(o && o.address)), low(me && me.address)]);
   const soleOf = (b) => (b && Array.isArray(b.owners) && b.owners.length === 1 && !known.has(low(b.owners[0])) ? low(b.owners[0]) : null);
   /* v1.8: no child before adult, on either side (a child's owners are Spores of this list: known) */
-  if (!me || !isAdult(me, null, known) || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || BigInt(me.breedMaxUsdc || 0n) < MIN_GIFT || (!roomless && gift(me) < MIN_GIFT)) return null;
+  if (!me || !isAdult(me, null, known) || !wishesToday(me) || me.asleep || Number(me.breedLeft) <= 0 || !healthy(me) || BigInt(me.breedMaxUsdc || 0n) < MIN_GIFT || (!roomless && gift(me) < MIN_GIFT)) return null;
   const mine = new Set((me.picks || []).map(Number));
   let best = null;
   for (const o of others || []) {
-    if (!o || low(o.address) === low(me.address) || o.asleep || !isAdult(o, null, known) || Number(o.breedLeft) <= 0 || !healthy(o) || gift(o) < MIN_GIFT) continue;
+    if (!o || low(o.address) === low(me.address) || o.asleep || !isAdult(o, null, known) || !wishesToday(o) || Number(o.breedLeft) <= 0 || !healthy(o) || gift(o) < MIN_GIFT) continue;
     if ((me.cashFreedToday === true || o.cashFreedToday === true) && (!soleOf(me) || soleOf(me) !== soleOf(o))) continue;
     const overlap = (o.picks || []).map(Number).filter((p) => mine.has(p)).length;
     /* its own taste: mateLike 0 seeks the most different basket, 1 the most similar (a continuous gene, not a rule) */
@@ -1073,13 +1077,15 @@ export function decideSoloOpen(body, { nowS, trends, skip = null } = {}) {
   if (worth === null || perBet * 10000n > (worth + BigInt(body.engaged || 0n)) * POT_SHARE_BPS) return { kind: 'none', why: 'one solo bet would be more than 30 % of what it is worth' };
   const used = BigInt(s.day || 0n) === BigInt(Math.floor(Number(nowS) / 86400)) ? BigInt(s.today || 0n) : 0n;
   if (used + perBet > BigInt(s.perDay)) return { kind: 'none', why: 'its daily solo limit is reached' };
-  const follows = genome(body.dna).weather >= 0.5;
+  const gn = genome(body.dna), follows = gn.weather >= 0.5;
+  /* 2026-12-03: awake genes: an undecided Spore needs a clearer trend, and its tastes weigh on which of its stocks it picks (a move counts up to 25 % more) */
+  const floor = body.genes ? trendFloor(gn, SOLO_MIN_MOVE_TICKS) : SOLO_MIN_MOVE_TICKS, pull = (t) => Math.abs(t.move) * (body.genes ? 1 + 0.25 * tasteFor(gn, t.ticker) : 1);
   /* skip: pairs whose buy just failed for THIS body (the keeper pauses them an hour) */
   /* 2026-12-02 (Phil: "it bought AMZNc, that is not one of its stocks"): a solo bet is on one of ITS stocks only (its DNA's picks) */
   const own = Array.isArray(body.picks) && body.picks.length ? new Set(body.picks.map(Number)) : null;
   const ok = (trends || []).filter((t) => t && (!own || own.has(Number(t.pair))) && Number.isInteger(t.move) && Math.abs(t.move) <= SOLO_MAX_MOVE_TICKS && !(skip && skip.has(Number(t.pair)))
-    && (follows ? t.move >= SOLO_MIN_MOVE_TICKS : t.move <= -SOLO_MIN_MOVE_TICKS));
-  ok.sort((x, y) => (Math.abs(y.move) - Math.abs(x.move)) || (Number(x.pair) - Number(y.pair)));
+    && (follows ? t.move >= floor : t.move <= -floor));
+  ok.sort((x, y) => (pull(y) - pull(x)) || (Number(x.pair) - Number(y.pair)));
   const t = ok[0];
   if (!t) {
     const tropFort = (trends || []).some((x) => x && (!own || own.has(Number(x.pair))) && Number.isInteger(x.move) && Math.abs(x.move) > SOLO_MAX_MOVE_TICKS && (follows ? x.move > 0 : x.move < 0));
