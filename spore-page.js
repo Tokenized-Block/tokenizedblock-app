@@ -103,6 +103,13 @@ const amountRaw = () => { const v = String($('#amount').value || '').trim(); if 
 const names = new Map(); /* R7 allowlist index -> symbol (read once) */
 
 async function receipt(h) { for (let i = 0; i < 150; i++) { const r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await sleep(2000); } return null; }
+/** is this wallet a person behind this Spore's purse: its owner, or for a child the person its purse itself counts (rootsOf); unread = no */
+async function isPersonOf(sp) {
+  if ((sp.owners || []).map(low).includes(owner)) return true;
+  try { const h = low(await pubCall(low(sp.purse.address), selecteur('rootsOf(address)') + low(sp.address).slice(2).padStart(64, '0'))).slice(2), n = Number(BigInt('0x' + h.slice(64, 128)));
+    for (let i = 0; i < n && i < 8; i++) if ('0x' + h.slice(128 + 64 * i + 24, 192 + 64 * i) === low(owner)) return true; } catch (_) { /* not read */ }
+  return false;
+}
 async function send(to, d, label, onSent = null) {
   say(label + ': confirm in your wallet…');
   await eth('eth_call', [{ from: owner, to, data: d }, 'latest']); /* refused by the chain = never signed */
@@ -433,7 +440,7 @@ async function card(sp, kids, by) {
       + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
   if (kids.length) more.push(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
   /* 2026-12-03: its purse pays its network fees and tools; its owner can say no, and yes again (read on chain; unread: not offered) */
-  if (owner && window.ethereum && data && (data.gasDesk === true || sp.paysGas === true) && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (sp.owners || []).map(low).includes(owner)) {
+  if (owner && window.ethereum && data && (data.gasDesk === true || sp.paysGas === true) && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (await isPersonOf(sp))) {
     /* the desk may be allowed by the tools list (toolsOn) or by its owner alone (payee): off means both */
     const desk = low(data.gasDeskAddress || ''), purse = low(sp.purse.address), w1 = (n) => BigInt(n).toString(16).padStart(64, '0');
     let on = null, tools = null, listed = null; try { tools = word(await pubCall(purse, selecteur('toolsOn()'))); listed = desk ? word(await pubCall(purse, selecteur('payee(address)') + desk.slice(2).padStart(64, '0'))) : 0n; if (tools !== null && listed !== null) on = tools === 1n || listed === 1n ? 1n : 0n; } catch (_) { on = null; }
