@@ -72,7 +72,7 @@ function card(sp) {
   if (l) { const r = raw(l.result), p = el('p', null, 'note'); p.append(el('b', 'Result ' + sign(r) + ' USDC', r < 0 ? 'down' : 'up'), document.createTextNode(' · put in ' + usd(raw(l.putIn)) + (raw(l.giftsIn) ? ' · family gave it ' + usd(raw(l.giftsIn)) : '') + (raw(l.giftsOut) ? ' · it gave ' + usd(raw(l.giftsOut)) : ''))); c.append(p); }
   const ul = el('ul', null, 'stocks');
   (sp.vaults || []).forEach((v, i) => { const inStock = v.priced ? raw(v.value) - raw(v.usdc) : 0, li = el('li', null, inStock >= 0.01 ? '' : 'idle'); li.append(el('span', pairs[(sp.picks || [])[i]] || 'stock'), el('span', inStock >= 0.01 ? '$' + usd(inStock) : 'waiting')); ul.append(li); });
-  c.append(ul, ...[atlasBox(sp)].filter(Boolean)); const a = el('a', 'Its contract ↗', 'note'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener'; c.append(a);
+  c.append(ul, ...[atlasBox(sp, by())].filter(Boolean)); const a = el('a', 'Its contract ↗', 'note'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener'; c.append(a);
   return c;
 }
 const moments = () => [...(story.events || []), ...(story.decisions || [])].sort((a, b) => String(b.at).localeCompare(String(a.at)));

@@ -320,7 +320,7 @@ async function card(sp, kids, by) {
     }
     if (sp.revealed) { const nm = await Promise.all((sp.picks || []).map((i) => nameOf(i))); const tiles = tilesBox(sp, nm, { stopped: off, growing: !!(gr && gr.line) }); if (tiles) c.append(tiles); }
     if (sp.ledger) c.append(accountLine(sp.ledger));
-    const strip0 = helix(sp, { by, name: (q) => short(q.address) }); if (strip0) c.append(strip0, ...[atlasBox(sp)].filter(Boolean));
+    const strip0 = helix(sp, { by, name: (q) => short(q.address) }); if (strip0) c.append(strip0, ...[atlasBox(sp, by)].filter(Boolean));
     c.append(...await purseSwitch(sp));
     const a0 = el('a', 'Basescan ↗'); a0.href = 'https://basescan.org/address/' + sp.address; a0.target = '_blank'; a0.rel = 'noopener';
     const pa0 = el('p', null, 'note'); pa0.append(a0); c.append(pa0);
@@ -432,7 +432,7 @@ async function card(sp, kids, by) {
    *   waiting to buy / stopped, then the total (spore-look.js stockTiles(), from the vaults the keeper read) */
   if (sp.revealed) { const nm = await Promise.all((sp.picks || []).map((i) => nameOf(i))); const tiles = tilesBox(sp, nm, { stopped: off }); if (tiles) c.append(tiles); }
   if (sp.ledger) c.append(accountLine(sp.ledger));
-  const strip = helix(sp, { by, name: (p) => short(p.address) }); if (strip) c.append(strip, ...[atlasBox(sp)].filter(Boolean));
+  const strip = helix(sp, { by, name: (p) => short(p.address) }); if (strip) c.append(strip, ...[atlasBox(sp, by)].filter(Boolean));
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + await namedSays(data.last, sp) + '”', 'voice'));
   /* 2026-11-30 (Phil: "the 3 choices don't work, we have to choose"): no menus. Start it sets the one recommended setting; once it plays,
    *   one line says how, and two buttons: add 5 USDC to its pot, pause. The caps' risk sentences stay, folded. */
