@@ -27,7 +27,7 @@ export const GAS_RULES = Object.freeze({
   birthDay: 1000000000000000n,         /* 0.001 ETH a family a day */
   owedMax: 600000000000000n,           /* 0.0006 ETH: what one Spore can owe at most */
   starter: 300000000000000n,           /* 0.0003 ETH a family, once: its hatch, its vaults, its first days */
-  starterDay: 600000000000000n,        /* 0.0006 ETH a day: every starter credit together */
+  starterDay: 1200000000000000n,       /* 0.0012 ETH a day (0.0006 before game830): every starter credit together */
   mustFam: 60000000000000n,            /* 0.00006 ETH a family a day of 'must' once it has no credit left */
   totalDay: 3000000000000000n,         /* 0.003 ETH a day, every Spore together */
   mustDay: 5000000000000000n,          /* 0.005 ETH: the last bound of the 'must' actions */

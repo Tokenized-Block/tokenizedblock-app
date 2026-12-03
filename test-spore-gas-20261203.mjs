@@ -40,7 +40,7 @@ t('0.1 % of its value a day, never under 0.01 USDC', gasPerDay(100000000n) === 1
   t('once its purse pays it goes on', g.check({ ...grow, bill: true }) === null);
   let m = 0; while (doIt(g, bet({ kind: 'claim', wei: 6000000000000n })) === null && m < 99) m++; t('its must actions: 0.00006 ETH a day', m === 10, m);
   t('what pays the gas back is never held', g.check(bet({ kind: 'payGas', bill: true })) === null); c.t += D; t('the next day a must goes again', g.check(bet({ kind: 'claim' })) === null); }
-{ const { g } = mk(); let n = 0; for (let f = 0; f < 1000; f++) { if (doIt(g, bet({ kind: 'grow', family: 'x' + f, wei: 28000000000000n })) !== null) break; n++; } t('1,000 wallets that do not pay: 0.0006 ETH a day in all', n === 21, n);
+{ const { g } = mk(); let n = 0; for (let f = 0; f < 1000; f++) { if (doIt(g, bet({ kind: 'grow', family: 'x' + f, wei: 28000000000000n })) !== null) break; n++; } t('1,000 wallets that do not pay: 0.0012 ETH a day in all', n === 42, n);
   t('a paying family still lives that day', g.check(bet({ body: A('7'), family: 'payer', bill: true })) === null); }
 { const { g } = mk({ rules: { birthDay: 10n ** 18n } }), grow = bet({ kind: 'grow', wei: 28000000000000n, bill: true }); let n = 0; while (doIt(g, grow) === null) n++;
   t('a paying Spore is advanced 0.0006 ETH at most, then waits', n === 21 && /fees to pay first/.test(g.check(grow)) && g.owed(A('1')) <= R.owedMax, n);
