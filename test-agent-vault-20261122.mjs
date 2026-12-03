@@ -84,7 +84,7 @@ t('(1) agent.html: the 24/7 area is hidden by default, and there is NO choice of
     r0.els.modeNote.textContent === 'This agent trades while this page is open.' && r0.els.modeChoix === undefined, String(r0.els.modeNote.textContent));
   const r1 = await lancer({ ...D, AGENT_VAULT_FACTORY: adr(0xf1) }, aapl);
   t('(1) page, factory set + admitted stock: the 24/7 vault is mounted and the ONE sentence says 24/7 (no choice)', r1.monte === 1 && r1.charges.includes('./agent-vault-page.js') && r1.v !== null && r1.els.modeChoix === undefined
-    && r1.els.modeNote.textContent === 'This agent trades 24/7, even when this page is closed, from your own vault on Base.');
+    && r1.els.modeNote.textContent === 'This agent trades 24/7, even when this page is closed, from your own vault on Base. At most about 25 buys a day per wallet; selling never waits for this limit.');
   /* no choice: the mode IS the vault whenever it is mounted, this browser otherwise — the page's own choisirMode(), on fakes */
   { const srcMode = js.slice(js.indexOf('function choisirMode() {'), js.indexOf('/* 2026-11-22: the 24/7 mode is OFFERED'));
     const mode = (vault, s) => { const els = { risk: { checked: true } }; let peints = 0, pv = 0; const st = { s, dit: 'old' };

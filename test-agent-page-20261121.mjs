@@ -608,7 +608,7 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
    *   only radios left are the two ways to trade. The behaviour (vault when mounted, else this browser) is RUN in test-agent-vault. */
   t('(h1) where it runs: NO choice (no mode radio), one sentence that never claims 24/7 by default; the 24/7 area is hidden by default',
     !/id="modeChoix"|id="modeNav"|id="modeVault"|name="mode"/.test(vu) && /<p class="note" id="modeNote">This agent trades while this page is open\.<\/p>/.test(vu) && n(/<input type="radio"/g) === 0 && /<div id="vault" hidden>/.test(vu)
-    && js.includes("say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base.'") && js.includes("'This agent trades while this page is open' + (admis.length ? '; 24/7 (from your own vault) is available for: ' + admis.join(', ') + '. Other stocks are not offered 24/7 yet.' : '.'));")
+    && js.includes("say('modeNote', v ? 'This agent trades 24/7, even when this page is closed, from your own vault on Base. At most about 25 buys a day per wallet; selling never waits for this limit.'") && js.includes("'This agent trades while this page is open' + (admis.length ? '; 24/7 (from your own vault) is available for: ' + admis.join(', ') + '. Other stocks are not offered 24/7 yet.' : '.'));")
     && /function choisirMode\(\) \{\n  MODE = VAULT \? 'vault' : 'browser';/.test(js) && !/modeNav|modeVault|modeChoix|lireMode/.test(js));
   const plus = vu.slice(pos('<details id="plus">'), vu.indexOf('</details>', pos('<details id="plus">')));
   const tab = vu.slice(pos('<section class="carte" id="tableau"'), vu.indexOf('</section>', pos('<section class="carte" id="tableau"')));
