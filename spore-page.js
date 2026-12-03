@@ -209,6 +209,8 @@ function value(sp) {
 }
 /* 2026-12-01: an emptied Spore (braked: nothing left in it or its vaults) shows STOPPED, not "alive, asleep", and its "same basket only
  *   held" line is not drawn: −100 % would read as a loss when the money went back to its owners */
+/* 2026-12-03: one number for one Spore on every page (its account counts its purse too); value() stays what its growth and its brake count */
+const worth = (sp) => value(sp) + BigInt((sp.purse && sp.purse.balance) || 0);
 function stopped(sp) { return !!sp && !!sp.revealed && BigInt(sp.principal || 0) === 0n && value(sp) === 0n; }
 const reviveAmt = new Map(); /* the amount typed in a Revive field, by Spore (the cards are rebuilt by each refresh) */
 const upgradeAmt = new Map(); /* the same for an Upgrade field */
@@ -242,7 +244,7 @@ async function card(sp, kids, by) {
     c.append(el('p', 'It lives on as Spore ' + short(sp.movedTo) + ', same DNA, on the new factory. Nothing left here.', 'note'));
     return c;
   }
-  p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(value(sp)) + ' now', 'pill'));
+  p.append(el('span', stopped(sp) ? 'Stopped · empty' : '$' + usd(worth(sp)) + ' now', 'pill'));
   /* v1.8: a child says its stage (baby / young / adult) and, until adult, how far it is from 15 USDC */
   const gr = sp.revealed ? stageOf(sp) : null;
   if (gr && gr.child) p.append(el('span', gr.stage, 'pill stage ' + gr.stage));
@@ -745,12 +747,12 @@ function paintKin() {
   if (!show) { kinKey = ''; $('#kin').replaceChildren(); return; }
   const by = byAddress(), evs = familyFeed(data.feed, g), now = nowMs(), mk = marks(evs, g, now);
   const width = Math.floor($('#kin').clientWidth), lay = kinLayout(g, width);
-  const key = JSON.stringify([width, noMotion(), g.nodes.map((n) => [n.address, n.role, n.gen, n.sp.dna, n.sp.asleep, String(value(n.sp)), n.sp.revealed, n.sp.stage || null]), g.edges,
+  const key = JSON.stringify([width, noMotion(), g.nodes.map((n) => [n.address, n.role, n.gen, n.sp.dna, n.sp.asleep, String(worth(n.sp)), n.sp.revealed, n.sp.stage || null]), g.edges,
     mk.gifts, [...mk.revived], [...mk.born], [...mk.acted]]);
   if (key !== kinKey && width > 0) {
     kinKey = key;
     $('#kin').replaceChildren(kinPanel(g, lay, mk, { face: (sp) => face(sp, by), name: short, reduced: noMotion(),
-      label: (n) => { const g = n.sp.revealed ? stageOf(n.sp) : null; return !n.sp.revealed ? 'egg' : stopped(n.sp) ? 'stopped' : '$' + usd(value(n.sp)) + (g && g.child ? ' · ' + g.stage : ''); },
+      label: (n) => { const g = n.sp.revealed ? stageOf(n.sp) : null; return !n.sp.revealed ? 'egg' : stopped(n.sp) ? 'stopped' : '$' + usd(worth(n.sp)) + (g && g.child ? ' · ' + g.stage : ''); },
       grow: (n) => (n.sp.revealed && !stopped(n.sp) ? stageOf(n.sp) : null),
       pick: (n) => { const c = cardOf(n.address); if (!c) return; c.scrollIntoView({ behavior: noMotion() ? 'auto' : 'smooth', block: 'start' });
         c.classList.remove('picked'); void c.offsetWidth; c.classList.add('picked'); } }));

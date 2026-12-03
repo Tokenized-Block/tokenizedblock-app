@@ -17,7 +17,13 @@ function face(sp) {
   f.setAttribute('aria-hidden', 'true'); return paintCube(f, sp.revealed ? lookOf(sp, by()) : null);
 }
 const worthOf = (sp) => (sp.ledger ? raw(sp.ledger.worth) : raw(sp.cash) + raw(sp.engaged) + (sp.vaults || []).reduce((t, v) => t + raw(v.priced ? v.value : v.usdc), 0));
-const nameOf = (a) => { const s = by().get(low(a)); if (!s) return short(a); const c = growth(s, api.spores); return (c && c.child ? 'the child ' : 'the ' + tone(s) + ' one ') + short(a); };
+/* the children by birth: one is "child", more are "first child", "second child"… (living ones, so a name never points at an old body) */
+const ORD = ['first ', 'second ', 'third ', 'fourth ', 'fifth ', 'sixth '];
+export function kidName(sp, spores) {
+  const k = (spores || []).filter((s) => !s.movedTo && (s.isChild || (growth(s, spores) || {}).child)).sort((a, b) => (a.bornAt || 0) - (b.bornAt || 0) || (low(a.address) < low(b.address) ? -1 : 1)), i = k.findIndex((s) => low(s.address) === low(sp.address));
+  return (k.length > 1 && i >= 0 && ORD[i] ? ORD[i] : '') + 'child';
+}
+const nameOf = (a) => { const s = by().get(low(a)); if (!s) return short(a); const c = growth(s, api.spores); return (c && c.child ? 'the ' + kidName(s, api.spores) + ' ' : 'the ' + tone(s) + ' one ') + short(a); };
 const stockOf = (e) => { const s = by().get(low(e.spore)); return (s && pairs[(s.picks || [])[e.i]]) || 'a stock'; };
 
 /** one event in words: [title, detail]. Every word comes from the chain's log of that transaction. */
@@ -55,7 +61,7 @@ function line(x) {
 }
 function card(sp) {
   const c = el('article', null, 'one'); c.dataset.spore = low(sp.address);
-  const g = growth(sp, api.spores), l = sp.ledger, t = el('div', null, 'who'); t.append(el('b', g && g.child ? 'The child' : 'The ' + tone(sp) + ' one'), el('span', short(sp.address), 'mono'));
+  const g = growth(sp, api.spores), l = sp.ledger, t = el('div', null, 'who'); t.append(el('b', g && g.child ? 'The ' + kidName(sp, api.spores) : 'The ' + tone(sp) + ' one'), el('span', short(sp.address), 'mono'));
   c.append(face(sp), t, el('p', '$' + usd(worthOf(sp)), 'big'));
   if (l) { const r = raw(l.result), p = el('p', null, 'note'); p.append(el('b', 'Result ' + sign(r) + ' USDC', r < 0 ? 'down' : 'up'), document.createTextNode(' · put in ' + usd(raw(l.putIn)) + (raw(l.giftsIn) ? ' · family gave it ' + usd(raw(l.giftsIn)) : '') + (raw(l.giftsOut) ? ' · it gave ' + usd(raw(l.giftsOut)) : ''))); c.append(p); }
   const ul = el('ul', null, 'stocks');

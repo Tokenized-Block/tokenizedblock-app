@@ -403,8 +403,8 @@ export function tilesBox(sp, names = [], opts = {}) {
     } else tile.append(el('div', 'It opens one vault per stock, by itself.', 'tileNums'));
     grid.append(tile);
   }
-  const tot = el('p', null, 'tot');
-  tot.append(el('b', 'Total $' + usdc(t.total)), ' · $' + usdc(t.stock) + ' in stocks · $' + usdc(t.cash) + ' cash in its vaults' + (t.pot > 0n ? ' · $' + usdc(t.pot) + (opts.growing ? ' saved for its next stock' : ' bet pot') : ''));
+  const tot = el('p', null, 'tot'), bets = big(sp.engaged), purse = big(sp.purse && sp.purse.balance);
+  tot.append(el('b', 'Total $' + usdc(t.total + bets + purse)), ' · $' + usdc(t.stock) + ' in stocks · $' + usdc(t.cash) + ' cash in its vaults' + (t.pot > 0n ? ' · $' + usdc(t.pot) + (opts.growing ? ' saved for its next stock' : ' bet pot') : '') + (bets > 0n ? ' · $' + usdc(bets) + ' in open bets' : '') + (purse > 0n ? ' · $' + usdc(purse) + ' in its purse' : ''));
   box.append(grid, tot);
   return box;
 }
