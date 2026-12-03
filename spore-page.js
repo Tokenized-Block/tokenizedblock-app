@@ -307,7 +307,7 @@ async function card(sp, kids, by) {
       }
       const nb = noticeAt(sp, 'childback'); if (nb) c.append(nb);
     }
-    if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off, growing: !!(gr && gr.line) }); if (tiles) c.append(tiles); }
+    if (sp.revealed) { const nm = await Promise.all((sp.picks || []).map((i) => nameOf(i))); const tiles = tilesBox(sp, nm, { stopped: off, growing: !!(gr && gr.line) }); if (tiles) c.append(tiles); }
     if (sp.ledger) c.append(accountLine(sp.ledger));
     const strip0 = helix(sp, { by, name: (q) => short(q.address) }); if (strip0) c.append(strip0);
     c.append(...await purseSwitch(sp));
@@ -419,7 +419,7 @@ async function card(sp, kids, by) {
   };
   /* 2026-12-01 (Phil: "I can't SEE that it bought its stocks"): one tile per stock: $ in the stock, $ cash in that vault, bought /
    *   waiting to buy / stopped, then the total (spore-look.js stockTiles(), from the vaults the keeper read) */
-  if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off }); if (tiles) c.append(tiles); }
+  if (sp.revealed) { const nm = await Promise.all((sp.picks || []).map((i) => nameOf(i))); const tiles = tilesBox(sp, nm, { stopped: off }); if (tiles) c.append(tiles); }
   if (sp.ledger) c.append(accountLine(sp.ledger));
   const strip = helix(sp, { by, name: (p) => short(p.address) }); if (strip) c.append(strip);
   if (data && data.last && low(data.last.spore) === low(sp.address) && data.last.says) c.append(el('p', '“' + await namedSays(data.last, sp) + '”', 'voice'));
@@ -650,24 +650,23 @@ async function paintMine() {
   /* 01/12 (Phil: "why did it crash"): after a server restart the keeper re-reads the chain; until then the old bodies came back as
    *   "Stopped" with Revive/Upgrade. The page asks the new factory itself: migrated(old) = true -> not shown (cached) */
   const v16 = data.v16Factory, v15 = low(data.v15Factory || '');
-  for (const s of all) {
+  /* 2026-12-03: read together, never one by one (an owner waited 19 s for their cards); one the server already says moved is not asked again */
+  await Promise.all(all.map(async (s) => {
     const a = low(s.address);
-    if (!v16 || low(s.factory || '') !== v15 || movedChain.has(a)) continue;
+    if (!v16 || low(s.factory || '') !== v15 || movedChain.has(a)) return;
+    if (s.movedTo) { movedChain.set(a, true); return; }
     try { movedChain.set(a, BigInt(String(await pubCall(v16, SETUP.SEL_MIGRATED + a.slice(2).padStart(64, '0'))) || '0x0') === 1n); } catch (_) { /* unread: shown */ }
-  }
+  }));
   const mine = familyCards(all, owner).filter((s) => !movedHere.has(low(s.address)) && movedChain.get(low(s.address)) !== true);
-  for (const sp of mine) {
-    const kids = all.filter((k) => (k.owners || []).map(low).includes(low(sp.address)));
-    cards.push(await card(sp, kids, by));
-  }
+  const oldBodies = window.ethereum ? all.filter((s) => s.movedTo && (s.owners || []).map(low).includes(owner)) : [];
+  const [built, held] = await Promise.all([
+    Promise.all(mine.map((sp) => card(sp, all.filter((k) => (k.owners || []).map(low).includes(low(sp.address))), by))),
+    Promise.all(oldBodies.map((o) => pubCall(USDC, SP_SEL.balanceOf + low(o.address).slice(2).padStart(64, '0')).then(word, () => null)))]);
+  cards.push(...built);
   /* 2026-12-02: a bet still open when a Spore was upgraded is paid to its OLD body, which is no longer a card: one line and one button per
    *   old body of this wallet that holds something (its balance read now, on chain) */
   if (window.ethereum) {
-    const old = [];
-    for (const o of all.filter((s) => s.movedTo && (s.owners || []).map(low).includes(owner))) {
-      const v = word(await pubCall(USDC, SP_SEL.balanceOf + low(o.address).slice(2).padStart(64, '0')).catch(() => null));
-      if (v !== null && v >= 10000n) old.push({ sp: o, v });
-    }
+    const old = oldBodies.map((o, i) => ({ sp: o, v: held[i] })).filter((x) => x.v !== null && x.v >= 10000n);
     /* 2026-12-02 (Phil): one button, and the money goes on working in the family */
     const pl = old.length ? SETUP.planBringBack({ owner, old, spores: all.filter((s) => !movedHere.has(low(s.address)) && movedChain.get(low(s.address)) !== true) }) : null;
     if (pl) {
