@@ -4,6 +4,7 @@ import { paintCube, lookOf } from './spore-look.js';
 import { TEMPERAMENTS } from './spore.js';
 import { growth } from './spore-family.js';
 import { moodOf } from './spore-mood.js';
+import { whyOf } from './spore-why.js';
 
 const $ = (s) => document.querySelector(s), low = (x) => String(x == null ? '' : x).toLowerCase(), short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = String(x); if (c) e.className = c; return e; };
@@ -53,9 +54,11 @@ export function thought(d) {
   const read = [...new Set((d.tools || []).map((t) => READS[t.id]).filter(Boolean))], against = (d.tools || []).filter((t) => ['bad', 'good', 'risk'].includes(t.verdict)).map((t) => READS[t.id] + ': ' + t.verdict).filter((x) => !/undefined/.test(x));
   return [(d.decision === 'wait' ? 'Waits' : 'Goes') + ' on ' + (d.stock || 'a stock'), 'Before ' + d.about + ', it read ' + (read.length ? read.join(', ') : 'prices only') + (against.length ? ' (' + against.join(', ') + ')' : '') + '.'];
 }
+const whyFor = (x) => whyOf(x, ((alive || []).find((s) => low(s.address) === low(x.spore)) || {}).genome);
 function line(x) {
   const li = el('li'), [a, b] = x.kind ? words(x) : thought(x), t = el('time', hhmm(x.at)); t.dateTime = x.at;
   const box = el('div'); box.append(el('b', a), document.createTextNode(' · ' + nameOf(x.spore)), el('p', b, 'note'));
+  const y = whyFor(x); if (y) box.append(el('p', y, 'note dna'));
   li.append(t, box); li.dataset.kind = x.kind || x.decision;
   if (x.tx) { const l = el('a', 'See it on Base ↗'); l.href = 'https://basescan.org/tx/' + x.tx; l.target = '_blank'; l.rel = 'noopener'; box.append(l); }
   return li;
@@ -101,7 +104,7 @@ async function play() {
   const me = playing = Date.now(), list = scenes(moments()); $('#play').textContent = 'Stop'; $('#stage').hidden = false; $('#cards').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
   for (let i = 0; i < list.length && playing === me; i++) {
     const x = list[i], [a, b] = x.kind ? words(x) : thought(x);
-    $('#sTitle').textContent = a; $('#sText').textContent = b; $('#sWho').textContent = hhmm(x.at) + ' · ' + nameOf(x.spore); $('#sBar').style.width = ((i + 1) / list.length * 100) + '%';
+    $('#sTitle').textContent = a; const y = whyFor(x); $('#sText').textContent = b + (y ? ' ' + y : ''); $('#sWho').textContent = hhmm(x.at) + ' · ' + nameOf(x.spore); $('#sBar').style.width = ((i + 1) / list.length * 100) + '%';
     $('#sTx').hidden = !x.tx; if (x.tx) $('#sTx').href = 'https://basescan.org/tx/' + x.tx;
     for (const c of document.querySelectorAll('.one')) c.classList.toggle('lit', c.dataset.spore === low(x.spore) || c.dataset.spore === low(x.with));
     await sleep(x.kind ? 2300 : 3600);
