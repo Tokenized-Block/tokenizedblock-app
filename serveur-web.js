@@ -6841,13 +6841,13 @@ if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] o
  *   v1.8 Spores place no new market bet, and move once theirs are settled. Vaults: the same v1.7 vault factory. */
 const SPORE_V19_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V19);
 const keeperSpore19 = SPORE_V19_ADR && SPORE_V18_ADR && SPORE_V19_ADR !== SPORE_V18_ADR && keeperSpore18 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V19_ADR, Number(process.env.SPORE_FACTORY_V19_BLOCK || 0)), plusDeParis: () => { try { return !!keeperSpore110; } catch (_) { return false; } }, factoryList: true, minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null /* absent = nobody is billed */,
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V19_ADR, Number(process.env.SPORE_FACTORY_V19_BLOCK || 0)), /* game832: v1.9 keeps betting once v1.10 runs (moving its family is optional: 42 signatures in the rehearsal) */ factoryList: true, minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null /* absent = nobody is billed */,
     x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore19) console.log(keeperSpore19.demarrer() ? '[spore-keeper v1.9] on' : '[spore-keeper v1.9] off: ' + keeperSpore19.etat().pourquoi);
 /* 2026-12-03 game832 (Phil: "the gas desk usable now, I sign again"): v1.10 = the v1.9 contracts (same bytecode), the gas desk listed in its tools
- *   list at creation: every purse of it pays its network fees back at once. ABSENT env = exactly as before. Once set, the v1.9 Spores place no new
- *   market bet and move once theirs are settled; new hatches go to v1.10. */
+ *   list at creation: every purse of it pays its network fees back at once. ABSENT env = exactly as before. Once set, new hatches go to v1.10;
+ *   the v1.9 Spores live on as they are (bets included), moving is their owner's choice. */
 const SPORE_V110_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V110);
 const keeperSpore110 = SPORE_V110_ADR && SPORE_V19_ADR && SPORE_V110_ADR !== SPORE_V19_ADR && keeperSpore19 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
   ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V110_ADR, Number(process.env.SPORE_FACTORY_V110_BLOCK || 0)), factoryList: true, minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null, deskAtBirth: true,

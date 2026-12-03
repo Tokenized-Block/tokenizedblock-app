@@ -25,5 +25,5 @@ t('off by default: nothing seen, the list never asked', JSON.stringify(await run
 { const r = await run({ list: true, bad: 1 }); t('one entry not read: the others stay, it is asked again', r.n === 1 && r.from === 1, JSON.stringify(r)); }
 t('an empty factory: nothing', (await run({ list: true, n: 0 })).n === 0);
 t('never above the bound', (await run({ list: true, n: 50, opt: { maxSpores: 4 } })).n === 4);
-const S = readFileSync('serveur-web.js', 'utf8'); t('on for v1.9 and v1.10 only (game832; a body moved earlier is known by a log)', (S.match(/factoryList: true/g) || []).length === 2 && S.includes('SPORE_FACTORY_V110_BLOCK || 0)), factoryList: true') && S.includes('plusDeParis: () => { try { return !!keeperSpore110; } catch (_) { return false; } }, factoryList: true'));
+const S = readFileSync('serveur-web.js', 'utf8'); t('on for v1.9 and v1.10 only (game832; a body moved earlier is known by a log)', (S.match(/factoryList: true/g) || []).length === 2 && S.includes('SPORE_FACTORY_V110_BLOCK || 0)), factoryList: true') && S.includes('SPORE_FACTORY_V19_BLOCK || 0)), /* game832: v1.9 keeps betting once v1.10 runs (moving its family is optional: 42 signatures in the rehearsal) */ factoryList: true'));
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

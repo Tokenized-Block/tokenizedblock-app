@@ -20,5 +20,5 @@ const me = S('2', { cash: 8000000n }), give = (o) => decideRevive(me, [me, S('1'
 t('a braked sibling is refilled', give({}).kind === 'give', give({}).why); t('never its earlier body', give({ moved: true }).kind === 'none');
 t('nothing is ever done to a moved body', decideBody(S('1', { moved: true, asleep: true }), 100, 1000).why === 'it lives in its new body');
 const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8'), kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
-t('the v1.8 keeper stops its bets once v1.9 is served, the v1.9 one once v1.10 is (game832)', srv.split('plusDeParis: () =>').length === 3 && srv.includes('SPORE_FACTORY_V19_BLOCK || 0)), plusDeParis: () => { try { return !!keeperSpore110;') && srv.includes("SPORE_FACTORY_V18_BLOCK || 0)), plusDeParis") && kp.includes('parieurs.length && !plusDeParis()'));
+t('the v1.8 keeper stops its bets once v1.9 is served; v1.9 keeps betting once v1.10 is (game832)', srv.split('plusDeParis: () =>').length === 2 && !srv.includes('return !!keeperSpore110;') && srv.includes("SPORE_FACTORY_V18_BLOCK || 0)), plusDeParis") && kp.includes('parieurs.length && !plusDeParis()'));
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;
