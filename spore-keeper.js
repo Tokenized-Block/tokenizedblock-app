@@ -19,6 +19,7 @@
  *   gift from a Spore's purse to a Spore of the same sole person, SporePurse.familyGive refuses any other for the keeper). */
 const ZERO = /^0x0{40}$/;
 import { adresseDe } from './signeur-secp256k1.js';
+import { selecteur } from './keccak.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { familyOf } from './spore-gas.js';
@@ -137,6 +138,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
   gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
+  deskAtBirth = false /* game832: v1.10, the desk is on this factory's tools list from creation: a Spore is billed before its purse exists */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
   factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
   memoireGenes = null /* { lire, ecrire }: the shadow count across a restart */,
@@ -580,7 +582,11 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       /* forge-spore 0f3be75: braked() (set by withdrawAll, cleared by revive) is the revive test; unread = not braked (nothing revived) */
       try { braked = w(await call(b, spRead.braked())) === 1n; } catch (e) { absent(e); braked = false; }
       try { purse = await lirePurse(b, w(pr) ?? 0n); } catch (_) { purse = null; /* unread: no gift from it this round */ }
-      if (BUREAU && purse && purse.address && !ZERO.test(low(purse.address))) { try { if (w(await call(purse.address, xpData.payable_(BUREAU))) === 1n) accepte.add(low(b)); else accepte.delete(low(b)); } catch (_) { /* not read: as it was */ } }
+      /* game832 (fork rehearsal v1.10): a Spore cannot fund its purse before it has grown (SeedReserved: its seed is kept for its vaults), and
+       *   with no starter credit it could not grow: stuck. On a factory whose tools list lets every purse pay the desk FROM BIRTH (deskAtBirth,
+       *   read on chain), what it costs before its purse exists is billed to it (owed, at most owedMax), and its purse pays it back later. */
+      if (BUREAU && deskAtBirth && st.deskNaissance === true && purse && !purse.address) accepte.add(low(b));
+      else if (BUREAU && purse && purse.address && !ZERO.test(low(purse.address))) { try { if (w(await call(purse.address, xpData.payable_(BUREAU))) === 1n) accepte.add(low(b)); else accepte.delete(low(b)); } catch (_) { /* not read: as it was */ } }
       try { const n2 = Number(w(await call(b, spRead.childCount())) ?? 0n); for (let i = 0; i < n2 && i < 8; i++) { const c = adr(await call(b, spRead.children(i))); if (c) children.push(low(c)); } } catch (_) { children = []; }
     }
     return { ...(minTrade ? { minTrade: BigInt(minTrade) } : {}), purse, children, braked, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
@@ -622,6 +628,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             if (low(f) === FAC) st.maker = low(m); else { st.maker = null; st.sansPurse = true; erreur('purseMaker ' + m + ' names another factory: no purse is used'); }
           } else st.maker = null;
         } catch (e) { if (/revert|execution/i.test(msg(e))) { st.maker = null; st.sansPurse = true; } }
+      }
+      /* game832: does the tools list every purse of this factory reads let the desk be paid NOW (v1.10: listed at creation)? Read once an hour */
+      if (deskAtBirth && BUREAU && st.maker && (st.deskNaissance !== true || maintenant() - (st.deskLu || 0) > 3600000)) {
+        try {
+          const tl = adr(await call(st.maker, '0x' + low(selecteur('TOOLS()')).replace(/^0x/, '').slice(0, 8)));
+          const u = tl && !ZERO.test(tl) ? w(await call(tl, '0x' + low(selecteur('usable(address,uint256)')).replace(/^0x/, '').slice(0, 8) + low(BUREAU).slice(2).padStart(64, '0') + BigInt(DESK.max).toString(16).padStart(64, '0'))) : 0n;
+          st.deskNaissance = u === 1n; st.deskLu = maintenant();
+        } catch (_) { /* unread: as it was (never billed on a guess) */ }
       }
       if (st.enVol) { await suivre(); if (st.enVol || st.etat !== 'ON') return { fait: false, pourquoi: st.enVol ? 'waiting for the transaction in flight' : st.etat }; }
       const bloc = await rpc('eth_getBlockByNumber', ['latest', false]);

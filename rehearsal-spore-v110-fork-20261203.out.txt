@@ -1,0 +1,80 @@
+  ok  the server serves v1.9 as its newest factory (step 7 links it)  -- 0xae3055358dc59b9abccdeb3c17bada549499580b
+A. the v1.10 kit
+  ok  1. the reused vault factory passes every check
+  ok  2. tools list: every tool usable now, the gas desk included
+  ok     the desk: usable now up to 0.10 USDC a call, refused above
+  ok  3a / 3b. the two halves = the compiled body
+  ok  3c. the Spore factory v1.10 0xa06f22c691d7e6d8a1474c933280e3b6844c1e1c
+  ok  4. the purse maker
+  ok  5 / 6. maker and factory linked
+  ok  7. the live v1.9 factory passes the link checks
+  ok  7. linked, every v1.9 Spore counted
+  ok  8. sellers wired
+  ok  same settings as v1.9 (keeper, fee, deposits, games)
+  highest gas of a kit step: 5567957
+B. the owner's v1.9 family moves
+  ok  the owner's family on v1.9: adults and children  -- 2 adults, 2 children
+  ok  0x347574 moved  -- 6.159902 USDC, 9 signatures
+  ok     same DNA, same owner; movedTo() names it
+  ok  0x3ba569 moved  -- 1.675265 USDC, 7 signatures
+  ok     same DNA, same owner; movedTo() names it
+  ok  the child 0xde01f6 finds its parents on v1.10
+  ok     it moved  -- 4.266724 USDC, 14 signatures
+  ok     same DNA, its two parents
+  ok  the child 0x41b88a finds its parents on v1.10
+  ok     it moved  -- 2.572566 USDC, 12 signatures
+  ok     same DNA, its two parents
+C. strangers on v1.10: no starter credit, no gas reserve, the desk
+  ok  KEEPER of the factory swapped on the fork  -- 8 occurrences
+  ok  KEEPER of the desk swapped on the fork  -- 4 occurrences
+  keeper ETH, as live: 0.9989692739349402
+  ok  stranger 1 hatched on v1.10  -- 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed
+  ok  stranger 2 hatched on v1.10  -- 0x76de34b144af4329add086df1091278db3e365e3
+  ok  stranger 3 hatched on v1.10  -- 0xd53b0bf441e6c1692651b8217c1d6282ef63e163
+  live base fee 5000000 wei
+    [spore-keeper] done reveal 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed (its DNA block is past: reveal), tx 0xdc2a1282af58b221fedcfbc461f2757fd14c2879989b2303fd72a41fda5df5c9
+    [spore-keeper] done reveal 0x76de34b144af4329add086df1091278db3e365e3 (its DNA block is past: reveal), tx 0x413ff0531fb54e33913c5815be1fc6d293d492d84f2af3d006f18ad3a0e23ddd
+    [spore-keeper] done reveal 0xd53b0bf441e6c1692651b8217c1d6282ef63e163 (its DNA block is past: reveal), tx 0xe48f607cdd9f4e5659afa49fda32416b418fd34eb48a73cfd7b081a3cf29cb79
+    [spore-keeper] done grow 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed (growing vault 1 of 3), tx 0xe2fce33af9331bbf254b0e79b4bf5551b76816f4274ccfe70329deb81b703c3d
+    [spore-keeper] done grow 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed (growing vault 2 of 3), tx 0x5e433b3e1cc6185bac69508489ed0d54879bdc646b6f4090cead1ca2446600d8
+    [spore-keeper] done grow 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed (growing vault 3 of 3), tx 0x6cfc35a8f7435b6f5145d984829b4a89f919840e145c3505a5e9fed0b0e08465
+    [spore-keeper] done grow 0x76de34b144af4329add086df1091278db3e365e3 (growing vault 1 of 4), tx 0x95eef5c95460f3f2723aab92298ca45823ab0a4ddf780c735088374ff33e8094
+    [spore-keeper] done grow 0x76de34b144af4329add086df1091278db3e365e3 (growing vault 2 of 4), tx 0x08af5d58914929273c4da8cc46948c82086858579b24f1bf566b22e412db34c5
+    [spore-keeper] done grow 0x76de34b144af4329add086df1091278db3e365e3 (growing vault 3 of 4), tx 0xd3611b374ec58d5d34df47ea392a24e080994b16ce91940325a5bb8b27b1856c
+    [spore-keeper] done grow 0x76de34b144af4329add086df1091278db3e365e3 (growing vault 4 of 4), tx 0x10c60224b2e178c7e5e311d4ce774da3b8dc4a94c24acf42f89d4d25636f969d
+    [spore-keeper] done grow 0xd53b0bf441e6c1692651b8217c1d6282ef63e163 (growing vault 1 of 3), tx 0xde5e54fc7b44a093af5300d30714c987f3f39f9f8411caa32f11f5ff56602bc1
+    [spore-keeper] done grow 0xd53b0bf441e6c1692651b8217c1d6282ef63e163 (growing vault 2 of 3), tx 0x7f7105dafc4096bf4d5eb1853c6acaa6848178758a95e070250fefa9c4bcc915
+    [spore-keeper] done grow 0xd53b0bf441e6c1692651b8217c1d6282ef63e163 (growing vault 3 of 3), tx 0x43530a28d52afd059a73f395f966718d0141e4a6042c21772fee5f0f7698e5e3
+  after 14 rounds:
+   0x4699d3e1 revealed true, vaults 3/3, purse false, owes 0.00006358522351485 ETH
+   0x76de34b1 revealed true, vaults 4/4, purse false, owes 0.000048526076113789 ETH
+   0xd53b0bf4 revealed true, vaults 3/3, purse false, owes 0.000024425057562707 ETH
+  keeper waits on: -
+  counters: {"tours":14,"envois":14,"inclus":13,"reverts":0,"refusSimulation":0,"lecturesRatees":0,"envoisRefuses":0,"nonInclus":0,"budget":0,"fromList":4}
+  ok  every stranger is revealed with all its vaults, with no credit and no reserve
+  ok  nothing was taken from a starter credit
+  ok  each one owes the keeper what it advanced, at most 0.0006 ETH  -- 0.00006358522351485 / 0.000048526076113789 / 0.000024425057562707
+    [spore-keeper] done flush fees -> TBLOCK for the holders vault (1500000 USDC), tx 0x5ec49fa3edd0ab5f520ddfd1785968206ae535df8b7cc17be6482034f09dd6ec
+    [spore-keeper] done make purse 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed (0.10 of its cash), tx 0x514af43d4a30379d4cad31de551e97c3c9fc96725db74c15cc9f5a41de072242
+    [spore-keeper] done make purse 0x76de34b144af4329add086df1091278db3e365e3 (0.10 of its cash), tx 0xc5d68c34f119649f48055ef3a65cdf63a7654c2087010f577eb7c39e02aada0a
+    [spore-keeper] done make purse 0xd53b0bf441e6c1692651b8217c1d6282ef63e163 (0.10 of its cash), tx 0xdd99694119d7db3aaabf45be12a4e00a87737f89fc0911df58b18d03bb153f4a
+    [spore-keeper] done allow network fees 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed, tx 0xa5dc93b5e3ec2df9f3e571560a3ffb96f914e6a684b5a0d1f488c5981df85d40
+    [spore-keeper] done network fees 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed, tx 0x9b394a5ef0f5fac06d586eebc0ee4b03fecaa89bc68b124adf0416c190b9de2e
+    [spore-keeper] done allow network fees 0x76de34b144af4329add086df1091278db3e365e3, tx 0x497fe56af4c80c6d16a9dbadfd731d787c232ccc97288ada54ef05fe68688700
+    [spore-keeper] done network fees 0x76de34b144af4329add086df1091278db3e365e3, tx 0xa92ff9c857363933df876fbb5fb8e345e9a0084b5c72371fe2b9f23254b526b4
+    [spore-keeper] done allow network fees 0xd53b0bf441e6c1692651b8217c1d6282ef63e163, tx 0x6ecb564111b26739e7a09e2bc0c1af7731fa011b80ae023bb6993d450da9451b
+    [spore-keeper] done network fees 0xd53b0bf441e6c1692651b8217c1d6282ef63e163, tx 0xd5ffee70d0fbc78d8caf4930e77c6b78f2c984f1c4d87fb0b4f7cb784fdaafdd
+    [spore-keeper] done allow network fees 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed, tx 0x9cd233e552a434d06a2a4486c44c6e70904499f6ef1d127de232feef06b37081
+    [spore-keeper] done network fees 0x4699d3e1604fbdd00b5bcf6dbf7f2c784985c5ed, tx 0xac74f99b9334f96a23bd52c6a801fa0eb5989e47e56a0d682237954f72bd61cb
+    [spore-keeper] done allow network fees 0x76de34b144af4329add086df1091278db3e365e3, tx 0x02c1aff8ebb4008c139f02c0f231058d8c0a5bfd76319b43009888f031a315cb
+    [spore-keeper] done network fees 0x76de34b144af4329add086df1091278db3e365e3, tx 0x47b070f7e2f4401f127238dd5c27f5892e1db8cc07e42c0d8adc10b4b7c5e95e
+  after 4 days:
+   0x4699d3e1 revealed true, vaults 3/3, purse true, owes 0.000020521441753303 ETH
+   0x76de34b1 revealed true, vaults 4/4, purse true, owes 0.000005370373892198 ETH
+   0xd53b0bf4 revealed true, vaults 3/3, purse true, owes 0.000011098584579406 ETH
+  moves: {}
+  ok  their purses paid the desk in USDC (nobody signed)  -- 0.250000 USDC at the desk, 0 collects, 0 converts
+  ok  what they owe went down  -- 0.000136536357191346 -> 0.000036990400224907 ETH
+  errors: []
+
+33 ok, 0 KO

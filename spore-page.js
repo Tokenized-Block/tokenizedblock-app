@@ -223,7 +223,7 @@ const upgradeAmt = new Map(); /* the same for an Upgrade field */
  *   risk sentence is kept, folded under its own summary. */
 /* 2026-12-03: its purse pays its network fees and tools; its owner can say no, and yes again (read on chain; unread: not offered); on its own card and on a child's */
 async function purseSwitch(sp) {
-  if (owner && window.ethereum && data && (data.gasDesk === true || sp.paysGas === true) && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (await isPersonOf(sp))) {
+  if (owner && window.ethereum && data && (((data.gasDesk === true || sp.paysGas === true) && low(sp.factory || '') === low(data.v19Factory || '')) || (!!data.v110Factory && low(sp.factory || '') === low(data.v110Factory))) && sp.purse && sp.purse.address && (await isPersonOf(sp))) {
     /* the desk may be allowed by the tools list (toolsOn) or by its owner alone (payee): off means both */
     const desk = low(data.gasDeskAddress || ''), purse = low(sp.purse.address), w1 = (n) => BigInt(n).toString(16).padStart(64, '0');
     let on = null, tools = null, listed = null; try { tools = word(await pubCall(purse, selecteur('toolsOn()'))); listed = desk ? word(await pubCall(purse, selecteur('payee(address)') + desk.slice(2).padStart(64, '0'))) : 0n; if (tools !== null && listed !== null) on = tools === 1n || listed === 1n ? 1n : 0n; } catch (_) { on = null; }
