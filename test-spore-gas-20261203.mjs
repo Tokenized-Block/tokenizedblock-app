@@ -1,0 +1,56 @@
+/* test-spore-gas-20261203.mjs -- the gas ledger every Spore keeper shares: pace by size, cap by family, total a day, the 'must' actions. Pure.
+ *   DOES NOT PROVE: the chain's real fees (the receipt gives them live), a real round of the live keeper. */
+import { readFileSync } from 'node:fs';
+import { createSporeGas, familyOf, gasClass, gasPerDay, GAS_RULES as R } from './spore-gas.js';
+import { progress } from './spore-look.js';
+let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + String(d ?? '')); } };
+const A = (c) => '0x' + c.repeat(40), D = 86400000;
+const mk = (o = {}) => { const c = { t: 20789 * D, disk: null }; const g = createSporeGas({ now: () => c.t, read: () => c.disk && JSON.parse(c.disk), write: (x) => { c.disk = JSON.stringify(x); }, ...o }); return { c, g }; };
+const bet = (o = {}) => ({ body: A('1'), family: 'f1', value: 15000000n, kind: 'bet', wei: 1500000000000n, ...o });
+const doIt = (g, a) => { const r = g.check(a); if (r === null) g.spend(a); return r; };
+
+/* classes */
+t('selling, closing, claiming, late money, reveal = must', ['soloSell', 'soloClose', 'soloBuy', 'claim', 'forwardLate', 'reveal', 'sleep'].every((k) => gasClass(k) === 'must'));
+t('grow, breed, the first purse = birth; a later fundPurse, a bet, a tool = life', gasClass('grow') === 'birth' && gasClass('breed') === 'birth' && gasClass('fundPurse', 'make purse 0x1') === 'birth'
+  && ['fundPurse', 'bet', 'soloFund', 'approvePayment', 'feed', 'pull'].every((k) => gasClass(k) === 'life'));
+/* family */
+{ const by = new Map([[A('1'), { owners: [A('a')] }], [A('2'), { owners: [A('b')] }], [A('3'), { owners: [A('1'), A('2')] }], [A('4'), { owners: [A('1'), A('1')] }], [A('5'), { owners: [A('5')] }]]);
+  t('a child belongs to the people behind its parents', familyOf(A('3'), by) === A('a') + '+' + A('b') && familyOf(A('4'), by) === A('a'));
+  t('one person, one family for all its Spores', familyOf(A('1'), by) === familyOf(A('4'), by));
+  t('a loop or an unknown body never hangs nor throws', familyOf(A('5'), by) === '' && familyOf(A('9'), by) === A('9') && familyOf(null, by) === ''); }
+/* pace */
+t('0.1 % of its value a day, never under 0.01 USDC', gasPerDay(100000000n) === 100000n * R.weiPerUsdcUnit && gasPerDay(2000000n) === 10000n * R.weiPerUsdcUnit && gasPerDay(null) === 10000n * R.weiPerUsdcUnit);
+{ const { c, g } = mk({ rules: { lifeDay: 10n ** 18n } }); let n = 0; while (doIt(g, bet()) === null && n < 1000) n++;
+  const full = Number(gasPerDay(15000000n) * R.keepDays / 1500000000000n);
+  t('a new Spore starts with a full allowance, then waits', n === full && /pace of its size/.test(g.check(bet())), n + ' / ' + full);
+  t('its card has the time it goes on', g.waitOf(A('1')) && new Date(g.waitOf(A('1')).until).getTime() > c.t);
+  const u = new Date(g.waitOf(A('1')).until).getTime(); c.t = u - 5000; t('not before', g.check(bet()) !== null); c.t = u + 5000; t('at that time it goes', g.check(bet()) === null);
+  let m = 0; c.t += 1 * D; while (doIt(g, bet()) === null && m < 1000) m++; t('then a day gives a day', m >= 5 && m <= 8, m);
+  t('a sale never waits for its allowance', g.check(bet({ kind: 'soloSell' })) === null && g.check(bet({ kind: 'claim' })) === null);
+  t('a birth does not use the allowance', g.check(bet({ kind: 'grow', wei: 28000000000000n })) === null); }
+{ const { c, g } = mk(); g.spend(bet({ kind: 'soloSell', wei: 60000000000000n })); t('a must can overdraw it: the next life action waits', g.check(bet()) !== null); c.t += 60 * D; t('and it comes back', g.check(bet()) === null); }
+{ const { c, g } = mk(); const big = bet({ value: 1000000n, wei: 100000000000000n }); t('a cost over a full allowance goes when it is full', doIt(g, big) === null && g.check(big) !== null); c.t += 40 * D; t('never stuck for ever', g.check(big) === null); }
+/* family and total */
+{ const { g } = mk(); let n = 0; for (let i = 0; i < 5000; i++) { if (doIt(g, bet({ body: '0x' + i.toString(16).padStart(40, '0') })) !== null) break; n++; }
+  t('100s of Spores of one family stop at the family cap', BigInt(n) * 1500000000000n <= R.lifeDay && n >= 99, n);
+  t('another family still acts', g.check(bet({ body: A('2'), family: 'f2' })) === null); }
+{ const { g } = mk(); let n = 0; while (doIt(g, bet({ kind: 'grow', wei: 28000000000000n })) === null) n++; t('births: 0.001 ETH a family a day', n === 35, n); }
+{ const { c, g } = mk(); let n = 0; for (let f = 0; f < 10000; f++) { if (doIt(g, bet({ kind: 'grow', family: 'x' + f, wei: 28000000000000n })) !== null) break; n++; }
+  t('any number of wallets: 0.003 ETH a day in all', BigInt(n) * 28000000000000n <= R.totalDay && n === 107, n);
+  t('claims and sales go on after that', g.check(bet({ kind: 'claim' })) === null);
+  t('up to their own last bound', g.check(bet({ kind: 'claim', wei: 2100000000000000n })) !== null);
+  c.t += D; t('a new day starts at 0', g.check(bet({ kind: 'grow', family: 'y', wei: 28000000000000n })) === null); }
+t('the keeper low on gas: only must', mk().g.check(bet({ balance: R.lowWei - 1n })) !== null && mk().g.check(bet({ kind: 'soloSell', balance: 1n })) === null && mk().g.check(bet({ balance: R.lowWei })) === null && mk().g.check(bet({ balance: null })) === null);
+{ const { g } = mk(); while (doIt(g, bet({ kind: 'grow', wei: 28000000000000n })) === null); t('a birth that waits is said as a birth (it stops no bet, no tool)', g.waitOf(A('1')).kind === 'birth' && g.check(bet()) === null); }
+/* receipt, restart */
+{ const { c, g } = mk(); g.spend(bet({ wei: 5000n })); g.spend(bet({ wei: -2000n, at: c.t })); t('the receipt corrects the estimate', g.state().totalWei === '3000');
+  const g2 = createSporeGas({ now: () => c.t, read: () => JSON.parse(c.disk) }); t('a restart forgets nothing', g2.state().totalWei === '3000' && g2.state().spores === 1);
+  c.t += D; g.spend(bet({ wei: -1000n, at: c.t - D })); t('yesterday corrected today never gives credit', g.state().totalWei === '0'); }
+t('an unreadable file starts clean', createSporeGas({ read: () => ({ day: 1, total: 'x' }) }).state().totalWei === '0' && createSporeGas({ read: () => { throw new Error('disk'); }, write: () => { throw new Error('disk'); } }).spend(bet()) === undefined);
+/* the wiring */
+const k = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8'), s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
+t('keeper: asked before the nonce and the signature, counted after the send', k.indexOf('gaz.check({') > 0 && k.indexOf('gaz.check({') < k.indexOf('signerEip1559(tx, cle)') && k.indexOf('if (g) gaz.spend(g)') > k.indexOf("envoi('eth_sendRawTransaction'"));
+t('server: one ledger for every Spore keeper and their vaults', s.split('createSporeGas({').length === 2 && s.includes('({ gaz: gazSpores, cle:') && s.split('apresEnvoi: gazVaultSpore').length === 3);
+{ const sp = { revealed: true, picks: [1], grown: 1, vaults: [], betAdmitted: true, betPerBet: '100000', cash: '5000000', gasWait: { why: 'x', until: '2026-12-03T10:00:00.000Z' } };
+  t('card: it says when it goes on', /goes on around 2026-12-03 10:00 UTC/.test(progress(sp, { bets: true }).next)); t('card: no line without a wait', !/fees/.test(progress({ ...sp, gasWait: null }, { bets: true }).next)); }
+console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

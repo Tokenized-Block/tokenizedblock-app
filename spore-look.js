@@ -443,6 +443,8 @@ export function progress(sp, { bets = false, stopped = false, revive = false } =
   else if (key === 'pot' && selfFill) { act = 'wait'; next = 'Next: nothing to do. It fills its bet pot from its own vaults' + (need > 0n ? ' (one bet: ' + usdc(need) + ').' : '.'); why = 'It moves a little spare USDC from its vaults into its bet pot, then places its first bet. Nothing to sign.'; }
   else if (key === 'pot') { act = 'add'; next = 'Next: its bet pot is short of one bet (' + usdc(need) + '). Add some USDC to its pot.'; }
   else if (key === 'play') next = sp.solo && sp.solo.busy ? 'Nothing to do: a solo bet is open now.' : 'Nothing to do: it bets by itself, within your caps.';
+  /* 2026-12-03: a Spore acts at the pace of its size (spore-gas.js): its card says when it goes on */
+  if (sp.gasWait && act !== 'start' && act !== 'add') { const u = new Date(sp.gasWait.until); act = 'wait'; next = 'Nothing to do: it saves on network fees and goes on' + (Number.isFinite(u.getTime()) ? ' around ' + u.toISOString().slice(0, 16).replace('T', ' ') + ' UTC.' : ' soon.'); why = 'A Spore acts at the pace of its size, so fees never eat it. Selling, closing a bet and bringing winnings back never wait for this.'; }
   if (sp.asleep) { act = 'none'; why = ''; next = 'Asleep: it rests while it is down and wakes by itself.'; }
   if (stopped) { act = revive ? 'revive' : 'none'; why = ''; next = 'Stopped: what it held went back to its owners.' + (revive ? ' Next: revive it.' : ''); }
   return { steps, now, next, act, why };

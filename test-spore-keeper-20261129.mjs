@@ -2,6 +2,7 @@
  *   OFF without its env, and ONE full round on a scripted chain: discovery from Hatched -> body read -> the brain's reveal -> simulated ->
  *   signed by the keeper key -> sent, then the receipt. A throw-away key generated here (never a real key). NE PROUVE PAS: a real node,
  *   the contract itself (forge-spore tests do), the page. */
+import { createSporeGas } from './spore-gas.js';
 import { randomBytes } from 'node:crypto';
 import { adresseDe } from './signeur-secp256k1.js';
 import { verifierEnvoiSpore, creerKeeperSpore } from './spore-keeper.js';
@@ -75,6 +76,22 @@ t('the signed bytes carry reveal() to that Spore (the selector is in the raw tra
 const r2 = await k.tour();
 t('round 2: the receipt is read (status 1), nothing sent twice in flight', k.etat().compteurs.inclus === 1 && sent.length <= 2, JSON.stringify(k.etat().compteurs));
 t('the keeper reports what it read for the page (no key, strings only)', k.corps().length === 1 && k.corps()[0].address === B && !JSON.stringify(k.corps()).includes(cle.slice(2)));
+
+/* (C2) 2026-12-03: the same round with the shared gas ledger: asked with the wallet's balance, counted, corrected by the receipt; a refusal sends nothing */
+{
+  const O = '0x' + '9'.repeat(40), seen = [], rpcG = async (m, p) => m === 'eth_getBalance' ? '0x2386f26fc10000' : m === 'eth_getTransactionReceipt' ? { status: '0x1', gasUsed: '0x10000', effectiveGasPrice: '0x100000', l1Fee: '0x7' }
+    : m === 'eth_call' && p[0].to === B && String(p[0].data).startsWith(SP_SEL.owners) ? '0x' + word(BigInt(p[0].data.slice(-64) === word(0) ? O : 0)) : rpc(m, p);
+  const g = createSporeGas({ now: () => 0x6900000 * 1000 }), n0 = sent.length;
+  const kg = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc: rpcG, maintenant: () => 0x6900000 * 1000, gaz: { ...g, check: (a) => { seen.push(a); return g.check(a); } } });
+  await kg.tour();
+  t('gas: asked once with the family and the balance, then sent', sent.length === n0 + 1 && seen.length === 1 && seen[0].family === O && seen[0].balance === 10000000000000000n && seen[0].kind === 'reveal', JSON.stringify(seen, (_, v) => typeof v === 'bigint' ? String(v) : v));
+  t('gas: the estimate is counted at the send', g.state().totalWei === String(0x30000n * (0x100000n + 1n)), g.state().totalWei);
+  const before = BigInt(g.state().totalWei), one = 0x10000n * 0x100000n + 7n; await kg.tour();
+  t('gas: the receipt replaces it', [one, one + before].includes(BigInt(g.state().totalWei)), g.state().totalWei);
+  const n1 = sent.length, kn = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc: rpcG, gaz: { check: () => 'no gas', spend: () => { throw new Error('never'); }, waitOf: () => null } });
+  const rn = await kn.tour();
+  t('gas: refused = nothing signed, nothing sent, the round ends normally', sent.length === n1 && rn.fait === false && kn.etat().compteurs.rythme === 1 && kn.etat().etat === 'ON' && !kn.etat().erreurs.length, JSON.stringify(rn));
+}
 
 /* (D) 2026-11-30 (first live Spore): a reveal sent -> short rounds follow at once, not the 120 s round (blockhash reaches ~51 s on Base) */
 {

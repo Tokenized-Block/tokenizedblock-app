@@ -169,7 +169,7 @@ export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1
  *   same mapping as the page's marche() (agent-page.js).
  */
 export function creerKeeperAgentVault({ cle = null, factory = null, index = null, chainId = 8453, rpc = null, rpcEnvoi = null, marche = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null, regleObligatoire = false /* a Spore factory: no rule read = nothing decided */ } = {}) {
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null, apresEnvoi = null /* 2026-12-03: (vault, estimated wei) after a send: the gas of a Spore's vault is counted to its Spore */, regleObligatoire = false /* a Spore factory: no rule read = nothing decided */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, decision: () => null });
   if (desactive) return off(String(desactive));
@@ -437,6 +437,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       }
       st.enVol = { hash: signe.hash, to: vault, methode, a: maintenant() };
       st.compteurs.envois += 1;
+      if (apresEnvoi) { try { apresEnvoi(vault, estime * (base + prio)); } catch (_) { /* a count never stops a trade */ } }
       log(methode + ' sent to ' + vault + ' tx ' + signe.hash);
       return { fait: true, hash: signe.hash, to: vault, methode };
     });

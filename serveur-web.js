@@ -229,6 +229,7 @@ import { BUYBACK_VAULT_DEPLOIEMENT } from './tblock-buyback-vault-deploiement.js
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_FACTORY_BLOCK, AGENT_VAULT_STOCKS, AGENT_VAULT_KEEPER } from './agent-vault-deploiement.js';
 /* 2026-11-29: the living Spores' body keeper (spore-keeper.js). Without SPORE_FACTORY it is never created: no keeper, no RPC call, no route. */
 import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
+import { createSporeGas } from './spore-gas.js';
 import { tickerOf, KEEPER_TOOLS } from './spore-tools.js';
 import { etatSpores, planHatch } from './mcp-spores.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
@@ -6663,6 +6664,13 @@ const CLE_KEEPER_AGENT = process.env.AGENT_KEEPER_KEY || process.env.BUYBACK_KEE
  *   when a family need finds no idle USDC) and the R7 vault keepers (sell part of THAT Spore's vault through its trade() and caps). Memory
  *   only, no HTTP route, no key; spore-liquidity.js checks every request (spore.js verifierDemandeLiquidite). */
 const tableauLiquiditeSpore = creerTableauLiquidite({ journal: (t) => console.log(t) });
+/* 2026-12-03 (Phil: one keeper, but never one wallet paying without bound for every user): the gas ledger every Spore keeper shares: a pace by
+ *   size, a cap by family and a total a day (spore-gas.js). On the volume, so a restart forgets nothing. */
+const gazSpores = (() => { const d = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null), f = d ? join(d, 'spore-gas.json') : null;
+  return createSporeGas({ read: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), write: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }); })();
+const gazVaultSpore = (v, wei) => { for (const g of [() => keeperSpore, () => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19]) {
+  let x = null; try { const k = g(); x = k && k.sporeDeVault ? k.sporeDeVault(v) : null; } catch (_) { /* not made yet */ }
+  if (x) { gazSpores.spend({ ...x, kind: 'trade', wei }); return; } } };
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
 const keeperAgentVault = indexAgentVault && CLE_KEEPER_AGENT
   ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur,
@@ -6701,7 +6709,7 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
   /* 2026-12-01 (rehearsal-spore-vault-buys-fork): a buy on this factory's deeper Aerodrome routes is estimated 779,342 to 841,136 gas, so
    *   estimate x 1.2 ~= 1.0 M, over the 900,000 default cap: EVERY Spore vault buy was refused before sending ("gas above the cap"). 1.5 M
    *   here (all 3 vaults bought on the fork with it; at Base's ~0.006 gwei one trade costs ~0.00001 ETH). */
-  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n },
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY_2, index: indexAgentVault2, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n }, apresEnvoi: gazVaultSpore,
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-2] ' + t), exclusif: verrouCleKeeper,
     strategie: (a) => (typeof keeperSpore !== 'undefined' && keeperSpore && keeperSpore.regleVault ? keeperSpore.regleVault(a) : null)
       /* 01/12: a vault grown by a v1.6 Spore runs that Spore's rule too */
@@ -6726,7 +6734,7 @@ if (FICHIER_AGENT_VAULT_INDEX_3) setInterval(() => {
   catch { /* the volume refused: next time */ }
 }, 60000).unref?.();
 const keeperAgentVault3 = indexAgentVault3 && CLE_KEEPER_AGENT
-  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: SPORE_VAULT_FACTORY_V17, index: indexAgentVault3, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n },
+  ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: SPORE_VAULT_FACTORY_V17, index: indexAgentVault3, chainId: 8453, rpc: rpcServeur, bornes: { gasMaxParTx: 1500000n }, apresEnvoi: gazVaultSpore,
     marche: async () => { const m = await marcheAgentVault(); return { lignes: m.lignes, achetables: ACHETABLES_R7_2 }; }, journal: (t) => console.log('[r7-3] ' + t), exclusif: verrouCleKeeper,
     regleObligatoire: true, strategie: (a) => (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null)
       || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null)
@@ -6738,7 +6746,7 @@ if (keeperAgentVault3) console.log(keeperAgentVault3.demarrer() ? '[agentvault-k
  *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
 const sporeDeplace = (a) => [() => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19].some((g) => { let k = null; try { k = g(); } catch (_) { /* not made yet */ } return !!(k && k.deplaces && k.deplaces()[String(a).toLowerCase()]); });
-const optionsKeeperSpore = (factory, factoryBlock) => ({ cle: CLE_KEEPER_AGENT, factory, factoryBlock,
+const optionsKeeperSpore = (factory, factoryBlock) => ({ gaz: gazSpores, cle: CLE_KEEPER_AGENT, factory, factoryBlock,
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
     jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },
@@ -10954,7 +10962,7 @@ function traiterRequete(req, res) {
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperSpore18 ? { sporeKeeper18: keeperSpore18.etat() } : {}),
-      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}),
+      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}), sporeGas: gazSpores.state(),
       ...(registreSpores ? { sporeLedger: registreSpores.etat() } : {}), rescueWatch: veilleSorties,
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       ...(keeperAgentVault3 ? { agentVaultKeeper3: keeperAgentVault3.etat() } : {}),
