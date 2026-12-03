@@ -6839,7 +6839,7 @@ if (keeperSpore18) console.log(keeperSpore18.demarrer() ? '[spore-keeper v1.8] o
  *   v1.8 Spores place no new market bet, and move once theirs are settled. Vaults: the same v1.7 vault factory. */
 const SPORE_V19_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V19);
 const keeperSpore19 = SPORE_V19_ADR && SPORE_V18_ADR && SPORE_V19_ADR !== SPORE_V18_ADR && keeperSpore18 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V19_ADR, Number(process.env.SPORE_FACTORY_V19_BLOCK || 0)), minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null /* absent = nobody is billed */,
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V19_ADR, Number(process.env.SPORE_FACTORY_V19_BLOCK || 0)), factoryList: true, minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null /* absent = nobody is billed */,
     x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore19) console.log(keeperSpore19.demarrer() ? '[spore-keeper v1.9] on' : '[spore-keeper v1.9] off: ' + keeperSpore19.etat().pourquoi);

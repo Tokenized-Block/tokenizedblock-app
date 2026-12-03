@@ -138,6 +138,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
   gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
+  factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
   memoireGenes = null /* { lire, ecrire }: the shadow count across a restart */,
   genes = 'off' /* 2026-12-03 (spore-genes.js): 'on' = the dormant genes decide; 'shadow' = as before, and what they would have changed is noted; 'off' */,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null,
@@ -342,6 +343,16 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       st.curseur = to + 1;
     }
     if (st.curseur > head) rattrape = true;
+  }
+
+  /* game829 (after a restart the node can refuse the old logs for a while: a family just hatched was not seen): the factory's own list, read at the
+   *   head. A log still gives the birth block; a body that is not read stays for the next round. */
+  async function fromFactoryList() {
+    const n = Number(w(await call(FAC, spRead.sporeCount())) ?? 0n);
+    for (let i = n - 1, k = 0; i >= 0 && k < 200 && spores.size < Math.min(n, maxSpores); i--) {
+      const b = low(adr(await call(FAC, spRead.spores(i)))); if (!ADR.test(b) || ZERO.test(b) || spores.has(b)) continue;
+      spores.add(b); k++; st.compteurs.fromList = (st.compteurs.fromList || 0) + 1;
+    }
   }
 
   /* v1.5: the desks read from the chain (a known body's soloDesk()): the only solo target the guard accepts (the desk trades its vaults) */
@@ -620,6 +631,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (st.jour.jour !== jour) st.jour = { jour, envois: 0, wei: 0n };
       if (NEWS && NEWS.enCours && NEWS.enCours.inclus) await newsFinir(ts);
       try { await decouvrir(head); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('Hatched / Bred not read: ' + msg(e).slice(0, 80)); }
+      if (factoryList) { try { await fromFactoryList(); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('factory list not read: ' + msg(e).slice(0, 80)); } }
       if (!spores.size) { st.attente = rattrape ? 'no Spore hatched yet' : 'reading the Spores'; return { fait: false, pourquoi: st.attente }; }
       if (st.attente === 'no Spore hatched yet' || st.attente === 'reading the Spores') st.attente = null;   /* 2026-11-30: it stayed on the page after the first hatch */
       /* round-robin: at most corpsParTour bodies read per round */
