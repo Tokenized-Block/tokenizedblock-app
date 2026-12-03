@@ -216,6 +216,20 @@ const upgradeAmt = new Map(); /* the same for an Upgrade field */
 /* 2026-11-30 (2nd pass, Phil: too much text, and "what do I do next?"): a card reads top to bottom as: who it is (its face, its value),
  *   WHERE IT STANDS (the progress bar and the one next thing to do), then its controls, one short line each. Every explanation and every
  *   risk sentence is kept, folded under its own summary. */
+/* 2026-12-03: its purse pays its network fees and tools; its owner can say no, and yes again (read on chain; unread: not offered); on its own card and on a child's */
+async function purseSwitch(sp) {
+  if (owner && window.ethereum && data && (data.gasDesk === true || sp.paysGas === true) && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (await isPersonOf(sp))) {
+    /* the desk may be allowed by the tools list (toolsOn) or by its owner alone (payee): off means both */
+    const desk = low(data.gasDeskAddress || ''), purse = low(sp.purse.address), w1 = (n) => BigInt(n).toString(16).padStart(64, '0');
+    let on = null, tools = null, listed = null; try { tools = word(await pubCall(purse, selecteur('toolsOn()'))); listed = desk ? word(await pubCall(purse, selecteur('payee(address)') + desk.slice(2).padStart(64, '0'))) : 0n; if (tools !== null && listed !== null) on = tools === 1n || listed === 1n ? 1n : 0n; } catch (_) { on = null; }
+    if (on !== null) {
+      const b = el('button', on === 1n ? 'Switch its purse payments off' : 'Switch its purse payments on'); b.type = 'button';
+      b.onclick = async () => { b.disabled = true; busy++; try { if (on === 1n && listed === 1n) await send(purse, selecteur('setPayee(address,bool)') + desk.slice(2).padStart(64, '0') + w1(0), 'Network fees off'); if (on !== 1n || tools === 1n) await send(purse, selecteur('setToolsOn(bool)') + w1(on === 1n ? 0 : 1), on === 1n ? 'Purse payments off' : 'Purse payments on'); } catch (e) { say(humanErr(e), true); } finally { busy--; load(true); } };
+      return [el('p', on === 1n ? 'Its purse pays its network fees and its paid tools.' : 'Its purse pays no network fees and no listed tool.', 'note'), b];
+    }
+  }
+  return [];
+}
 async function card(sp, kids, by) {
   const c = el('div', null, 'card'), me = low(sp.address), off = stopped(sp);
   c.dataset.card = me; if (live.on && live.addr === me) c.classList.add('fresh'); /* the one just hatched: lit */
@@ -294,6 +308,7 @@ async function card(sp, kids, by) {
     if (sp.revealed) { const nm = []; for (const i of sp.picks || []) nm.push(await nameOf(i)); const tiles = tilesBox(sp, nm, { stopped: off, growing: !!(gr && gr.line) }); if (tiles) c.append(tiles); }
     if (sp.ledger) c.append(accountLine(sp.ledger));
     const strip0 = helix(sp, { by, name: (q) => short(q.address) }); if (strip0) c.append(strip0);
+    c.append(...await purseSwitch(sp));
     const a0 = el('a', 'Basescan ↗'); a0.href = 'https://basescan.org/address/' + sp.address; a0.target = '_blank'; a0.rel = 'noopener';
     const pa0 = el('p', null, 'note'); pa0.append(a0); c.append(pa0);
     return c;
@@ -439,17 +454,7 @@ async function card(sp, kids, by) {
     more.push(el('p', 'Sells at −' + g.sellLossPct + ' % or +' + g.takeProfitPct + ' % · rebalances past ' + g.driftBps / 100 + ' % · rests ' + g.patienceRounds + ' rounds before re-entering · likes '
       + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
   if (kids.length) more.push(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
-  /* 2026-12-03: its purse pays its network fees and tools; its owner can say no, and yes again (read on chain; unread: not offered) */
-  if (owner && window.ethereum && data && (data.gasDesk === true || sp.paysGas === true) && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (await isPersonOf(sp))) {
-    /* the desk may be allowed by the tools list (toolsOn) or by its owner alone (payee): off means both */
-    const desk = low(data.gasDeskAddress || ''), purse = low(sp.purse.address), w1 = (n) => BigInt(n).toString(16).padStart(64, '0');
-    let on = null, tools = null, listed = null; try { tools = word(await pubCall(purse, selecteur('toolsOn()'))); listed = desk ? word(await pubCall(purse, selecteur('payee(address)') + desk.slice(2).padStart(64, '0'))) : 0n; if (tools !== null && listed !== null) on = tools === 1n || listed === 1n ? 1n : 0n; } catch (_) { on = null; }
-    if (on !== null) {
-      const b = el('button', on === 1n ? 'Switch its purse payments off' : 'Switch its purse payments on'); b.type = 'button';
-      b.onclick = async () => { b.disabled = true; busy++; try { if (on === 1n && listed === 1n) await send(purse, selecteur('setPayee(address,bool)') + desk.slice(2).padStart(64, '0') + w1(0), 'Network fees off'); if (on !== 1n || tools === 1n) await send(purse, selecteur('setToolsOn(bool)') + w1(on === 1n ? 0 : 1), on === 1n ? 'Purse payments off' : 'Purse payments on'); } catch (e) { say(humanErr(e), true); } finally { busy--; load(true); } };
-      more.push(el('p', on === 1n ? 'Its purse pays its network fees and its paid tools.' : 'Its purse pays no network fees and no listed tool.', 'note'), b);
-    }
-  }
+  more.push(...await purseSwitch(sp));
   const a = el('a', 'Basescan ↗'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener';
   const pa = el('p', null, 'note'); pa.append(a); more.push(pa);
   c.append(fold(low(sp.address) + ':more', 'Its character and numbers', ...more));
