@@ -409,7 +409,7 @@ export async function nameHeirs({ eth, read, owner, factory, bodies, say = () =>
     return calls.length;
   } catch (_) { return 0; }
 }
-export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factory, index, readSales, child = null, pre = null, store = upgradeStore(), say = () => {},
+export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factory, index, readSales, child = null, pre = null, store = upgradeStore(), resume = null, say = () => {},
   sleep = (ms) => new Promise((o) => setTimeout(o, ms)), now = () => Math.floor(Date.now() / 1000), maxRaw = UPGRADE_MAX }) {
   const lo = (x) => String(x || '').toLowerCase(), me = lo(owner), body = lo(sp && sp.address), key = UPGRADE_KEY(body), rd = read || eth;
   if (!ADR.test(me) || !ADR.test(body)) throw new Error('this Spore or your wallet is not read yet');
@@ -423,7 +423,10 @@ export async function upgradeStepByStep({ eth, read = null, owner, sp, v16Factor
   const gained = async (t, r, fallback) => { const g = tags(r), a = await bal(t, g.at); let b = fallback;
     if (g.before) { try { b = await bal(t, g.before); } catch (_) { /* the pre-send read stands */ } } return a > b ? a - b : 0n; };
   const S = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
-  let rec = pendingUpgrade(store, sp, me);
+  /* resume: a record handed in by the page (2026-12-04, live: a wallet's in-app browser kept no localStorage, the record written just before was
+   *   not read back, "no upgrade of this Spore was stopped halfway"). Only one of THIS Spore and THIS wallet. */
+  let rec = (resume && resume.v === 1 && lo(resume.spore) === body && lo(resume.owner) === me && ['brake', 'sell', 'move'].includes(resume.step) ? resume : null)
+    || pendingUpgrade(store, sp, me);
   const save = () => store.set(key, rec);
   const braked = big0(sp.principal) === 0n;
   const capH = (d, h) => (d > h ? h : d);

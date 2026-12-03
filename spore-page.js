@@ -300,18 +300,24 @@ async function card(sp, kids, by) {
         famt.setAttribute('aria-label', 'USDC from your wallet to finish its upgrade, at least ' + Number(UPGRADE_MIN) / 1e6);
         famt.value = upgradeAmt.get(me) || (was > 0 ? was.toFixed(2) : ''); famt.oninput = () => upgradeAmt.set(me, famt.value);
         b.textContent = 'Finish the upgrade';
+        /* emptied: its account reads 0, so the amount is what came back to the wallet; the USDC the wallet holds is shown (read once) */
+        if (!famt.value && owner) pubRpc('eth_call', [{ to: USDC, data: '0x70a08231' + owner.replace(/^0x/, '').padStart(64, '0') }, 'latest']).then((h) => {
+          const w = Number(BigInt(String(h).slice(0, 66))) / 1e6; if (!famt.value && w >= Number(UPGRADE_MIN) / 1e6) { famt.value = (Math.floor(w * 100) / 100).toFixed(2); upgradeAmt.set(me, famt.value); }
+        }).catch(() => {});
       }
       { const rw = el('div', null, 'row'); if (famt) rw.append(famt); rw.append(b); c.append(rw); }
       b.onclick = () => act(b, sp, 'childup', async (tell) => {
         if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+        let resume = null;
         if (famt) {
-          const v = Number(famt.value);
+          const v = Number(String(famt.value).replace(',', '.'));
           if (!(v * 1e6 >= Number(UPGRADE_MIN))) throw new Error('Type at least ' + Number(UPGRADE_MIN) / 1e6 + ' USDC: nothing was sent.');
           /* the last step only: approve, then migrateChild with that amount (the flow caps it at what the wallet holds) */
-          UPGRADE_STORE.set(UPGRADE_KEY(me), { v: 1, spore: me, owner, step: 'move', tokens: [], deltas: { usdc: String(BigInt(Math.round(v * 1e6))), stocks: {} }, done: {} });
+          resume = { v: 1, spore: me, owner, step: 'move', tokens: [], deltas: { usdc: String(BigInt(Math.round(v * 1e6))), stocks: {} }, done: {} };
+          UPGRADE_STORE.set(UPGRADE_KEY(me), resume);
         }
         const readSales = (o) => readUpgradeSales({ ...o, rpc: pubRpc });
-        const r = await upgradeStepByStep({ eth, read: pubRpc, owner, sp, v16Factory: data.v16Factory, index: 0n, readSales, child: follow, store: UPGRADE_STORE, say: tell });
+        const r = await upgradeStepByStep({ eth, read: pubRpc, owner, sp, v16Factory: data.v16Factory, index: 0n, readSales, child: follow, store: UPGRADE_STORE, resume, say: tell });
         movedHere.add(me);
         await nameHeirs({ eth, read: pubRpc, owner, factory: data.v16Factory, bodies: [me, follow.oldA, follow.oldB], say: tell });
         return 'Your child Spore joined its parents with ' + usd(r.amount) + ' USDC, same DNA.';
