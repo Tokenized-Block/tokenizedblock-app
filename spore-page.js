@@ -239,7 +239,7 @@ async function purseSwitch(sp) {
 let story = null;
 async function loadStory() { try { const s = await fetch('/api/spores/story', { cache: 'no-store' }).then((r) => r.json()); if (s && s.ok && s.ready) story = s; } catch (_) { /* the last one stays */ } }
 function moodLine(sp) {
-  const m = story ? moodOf(sp, story) : null; if (!m) return null;
+  const m = story ? moodOf(sp, { ...story, spores: (data && data.spores) || [] }) : null; if (!m) return null;
   const p = el('p', null, 'mood'); p.dataset.mood = m.id; p.append(el('b', m.word), document.createTextNode(' ' + m.why)); return p;
 }
 async function card(sp, kids, by) {

@@ -1,5 +1,6 @@
 /* test-spore-mood-20261203.mjs -- each mood comes from its fact, and from nothing else */
 import { moodOf, births } from './spore-mood.js';
+import { readFileSync } from 'node:fs';
 let ok = 0, ko = 0; const t = (m, c, x = '') => { if (c) ok++; else { ko++; console.log('KO', m, x); } };
 const now = Date.parse('2026-12-03T12:00:00Z'), at = (h) => new Date(now - h * 3600000).toISOString(), sp = (a, o = {}) => ({ address: a, revealed: true, engaged: '0', ledger: { result: '-100000' }, ...o });
 const G = (s, w, tx, h, usdc = 1) => ({ kind: 'gift', spore: s, with: w, tx, at: at(h), usdc }), id = (s, o = {}) => (moodOf(s, { now, ...o }) || {}).id;
@@ -8,10 +9,33 @@ t('a birth = two givers in one transaction', births(birth).length === 1 && birth
 t('the child, and both parents', id(sp('0xc'), { events: birth }) === 'newborn' && id(sp('0xa'), { events: birth }) === 'proud' && id(sp('0xb'), { events: birth }) === 'proud');
 t('a day later it is over', id(sp('0xc'), { events: [G('0xa', '0xc', '0x1', 25), G('0xb', '0xc', '0x1', 25)] }) === 'down');
 t('an open bet before pride, with its amount', moodOf(sp('0xa', { engaged: '400000' }), { now, events: birth }).why === '0.40 USDC in open bets');
-t('a fresh wait first; 6 hours later no more', id(sp('0xa', { engaged: '1' }), { decisions: [{ spore: '0xA', decision: 'wait', stock: 'META', at: at(1) }] }) === 'careful' && id(sp('0xa'), { decisions: [{ spore: '0xA', decision: 'wait', at: at(7) }] }) === 'down');
+t('a fresh wait first; 6 hours later no more', id(sp('0xa', { engaged: '1' }), { decisions: [{ spore: '0xA', decision: 'wait', stock: 'META', at: at(0.5) }] }) === 'careful' && id(sp('0xa'), { decisions: [{ spore: '0xA', decision: 'wait', at: at(7) }] }) === 'down');
 t('only its LAST decision counts', id(sp('0xa'), { decisions: [{ spore: '0xa', decision: 'wait', at: at(2) }, { spore: '0xa', decision: 'go', at: at(1) }] }) === 'down');
 t('one gift: grateful, with its amount', moodOf(sp('0xc'), { now, events: [G('0xa', '0xc', '0x1', 2, 0.1)] }).why === 'its family gave it 0.10 USDC');
 t('asleep before all', id(sp('0xa', { asleep: true, engaged: '5' })) === 'asleep');
 t('up, down, flat', id(sp('0xa', { ledger: { result: '200000' } })) === 'happy' && id(sp('0xa')) === 'down' && id(sp('0xa', { ledger: { result: '0' } })) === 'calm');
 t('nothing known: nothing said', moodOf(sp('0xa', { ledger: null }), { now }) === null && moodOf({ revealed: false }) === null);
+/* v2 (game834): fresh facts fade, genes weigh them, the family counts */
+const fam = (o) => ({ ...o, events: o.events || [], decisions: o.decisions || [] });
+t('Phil 03/12: a 0.10 gift no longer says Grateful all day (6 h at most, fading)', id(sp('0xc', { genome: { mateLike: 0.8 } }), { events: [G('0xa', '0xc', '0x1', 1, 0.1)] }) === 'grateful' && id(sp('0xc', { genome: { mateLike: 0.8 } }), { events: [G('0xa', '0xc', '0x1', 7, 0.1)] }) === 'down');
+t('the same gift: Grateful for one that likes its family, Surprised for a loner', moodOf(sp('0xc', { genome: { mateLike: 0.9 } }), { now, events: [G('0xa', '0xc', '0x1', 0.5)] }).word === 'Grateful' && moodOf(sp('0xc', { genome: { mateLike: 0.1 } }), { now, events: [G('0xa', '0xc', '0x1', 0.5)] }).word === 'Surprised');
+t('a gift inside a birth is not a gift', id(sp('0xc'), { events: birth.map((e) => ({ ...e, at: at(30) })) }) === 'down');
+t('the giver: Generous', id(sp('0xa'), { events: [G('0xa', '0xc', '0x9', 0.5)] }) === 'generous');
+const T = (h, g) => ({ kind: 'tool', spore: '0xa', tool: 'Macro calendar', at: at(h) });
+t('a tool it just read: Curious if curious, not if not', id(sp('0xa', { genome: { curiosity: 0.9 } }), { events: [T(0.2)] }) === 'curious' && id(sp('0xa', { genome: { curiosity: 0 }, ledger: { result: '-900000' } }), { events: [T(0.5)] }) === 'down');
+t('a go just now: Bold, with its stock', moodOf(sp('0xa'), { now, decisions: [{ spore: '0xa', decision: 'go', stock: 'META', about: 'a bet up', at: at(0.1) }] }).why === 'it just went for META (a bet up)');
+t('a loss: A little down if it follows the mood, Unbothered if not', moodOf(sp('0xa', { genome: { weather: 0.9 } }), { now }).word === 'A little down' && moodOf(sp('0xa', { genome: { weather: 0.1 } }), { now }).word === 'Unbothered');
+t('a patient one waits it out', moodOf(sp('0xa', { engaged: '300000', genome: { patienceRounds: 4 } }), { now }).word === 'Waiting it out');
+const P = (a, bps, o = {}) => sp(a, { owners: ['0xowner'], ledger: { result: String(bps * 100), resultBps: bps }, ...o });
+const mom = P('0xm', 200), kid = sp('0xk', { owners: ['0xm', '0xd'], ledger: { result: '-50000', resultBps: -300 } }), dad = P('0xd', 50, { genome: { mateLike: 0.2 } });
+const all = [mom, kid, dad, P('0xx', 900, { owners: ['0xstranger'] })];
+t('family: the family is the same owner, the parents and the children; never a stranger', JSON.stringify((await import('./spore-mood.js')).kinOf(mom, all).map((s) => s.address).sort()) === '["0xd","0xk"]');
+t('family: a parent up with a child down is worried for it', moodOf(mom, { now, spores: all }).id === 'worried' && moodOf(mom, { now, spores: all }).why === 'its child is at −3.00 %, itself at +2.00 %');
+t('family: the best of its family leads it', moodOf(P('0xm', 200), { now, spores: [P('0xm', 200), P('0xd', 50)] }).id === 'leading');
+t('family: a loner behind its kin is jealous, a family-lover is not', moodOf(P('0xd', 50, { genome: { mateLike: 0.2 } }), { now, spores: [P('0xm', 200), P('0xd', 50)] }).id === 'jealous' && moodOf(P('0xd', 50, { genome: { mateLike: 0.8 } }), { now, spores: [P('0xm', 200), P('0xd', 50)] }).id === 'happy');
+t('family: any fresh fact beats the family state', moodOf(mom, { now, spores: all, decisions: [{ spore: '0xm', decision: 'wait', stock: 'AAPL', at: at(0.1) }] }).id === 'careful');
+{ const old = { address: '0xold', movedTo: '0xm', revealed: true, owners: ['0xowner'] }, kid2 = sp('0xk', { owners: ['0xold', '0xd'], ledger: { result: '-50000', resultBps: -300 } });
+  t('family: a parent moved to v1.10 keeps its children (their owners name its old body)', moodOf(mom, { now, spores: [old, mom, kid2, dad] }).id === 'worried' && JSON.stringify((await import('./spore-mood.js')).kinOf(kid2, [old, mom, kid2, dad]).map((s) => s.address).sort()) === '["0xd","0xm"]'); }
+t('deterministic: same facts, same word', JSON.stringify(moodOf(mom, { now, spores: all })) === JSON.stringify(moodOf(mom, { now, spores: all })));
+t('pages pass the family', readFileSync('spore-page.js', 'utf8').includes("moodOf(sp, { ...story, spores: (data && data.spores) || [] })") && readFileSync('family.js', 'utf8').includes("moodOf(sp, { ...story, spores: api.spores || [] })"));
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

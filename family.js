@@ -68,7 +68,7 @@ function line(x) {
 function card(sp) {
   const c = el('article', null, 'one'); c.dataset.spore = low(sp.address);
   const g = growth(sp, api.spores), l = sp.ledger, t = el('div', null, 'who'); t.append(el('b', g && g.child ? 'The ' + kidName(sp, api.spores) : 'The ' + tone(sp) + ' one'), el('span', short(sp.address), 'mono'));
-  const m = moodOf(sp, story), mp = m ? el('p', null, 'mood') : null; if (m) { mp.dataset.mood = m.id; mp.append(el('b', m.word), document.createTextNode(' ' + m.why)); }
+  const m = moodOf(sp, { ...story, spores: api.spores || [] }), mp = m ? el('p', null, 'mood') : null; if (m) { mp.dataset.mood = m.id; mp.append(el('b', m.word), document.createTextNode(' ' + m.why)); }
   c.append(face(sp), t, ...(mp ? [mp] : []), el('p', '$' + usd(worthOf(sp)), 'big'));
   if (l) { const r = raw(l.result), p = el('p', null, 'note'); p.append(el('b', 'Result ' + sign(r) + ' USDC', r < 0 ? 'down' : 'up'), document.createTextNode(' · put in ' + usd(raw(l.putIn)) + (raw(l.giftsIn) ? ' · family gave it ' + usd(raw(l.giftsIn)) : '') + (raw(l.giftsOut) ? ' · it gave ' + usd(raw(l.giftsOut)) : ''))); c.append(p); }
   const ul = el('ul', null, 'stocks');
