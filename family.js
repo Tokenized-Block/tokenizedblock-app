@@ -3,6 +3,7 @@
 import { paintCube, lookOf } from './spore-look.js';
 import { TEMPERAMENTS } from './spore.js';
 import { growth } from './spore-family.js';
+import { moodOf } from './spore-mood.js';
 
 const $ = (s) => document.querySelector(s), low = (x) => String(x == null ? '' : x).toLowerCase(), short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = String(x); if (c) e.className = c; return e; };
@@ -62,7 +63,8 @@ function line(x) {
 function card(sp) {
   const c = el('article', null, 'one'); c.dataset.spore = low(sp.address);
   const g = growth(sp, api.spores), l = sp.ledger, t = el('div', null, 'who'); t.append(el('b', g && g.child ? 'The ' + kidName(sp, api.spores) : 'The ' + tone(sp) + ' one'), el('span', short(sp.address), 'mono'));
-  c.append(face(sp), t, el('p', '$' + usd(worthOf(sp)), 'big'));
+  const m = moodOf(sp, story), mp = m ? el('p', null, 'mood') : null; if (m) { mp.dataset.mood = m.id; mp.append(el('b', m.word), document.createTextNode(' ' + m.why)); }
+  c.append(face(sp), t, ...(mp ? [mp] : []), el('p', '$' + usd(worthOf(sp)), 'big'));
   if (l) { const r = raw(l.result), p = el('p', null, 'note'); p.append(el('b', 'Result ' + sign(r) + ' USDC', r < 0 ? 'down' : 'up'), document.createTextNode(' · put in ' + usd(raw(l.putIn)) + (raw(l.giftsIn) ? ' · family gave it ' + usd(raw(l.giftsIn)) : '') + (raw(l.giftsOut) ? ' · it gave ' + usd(raw(l.giftsOut)) : ''))); c.append(p); }
   const ul = el('ul', null, 'stocks');
   (sp.vaults || []).forEach((v, i) => { const inStock = v.priced ? raw(v.value) - raw(v.usdc) : 0, li = el('li', null, inStock >= 0.01 ? '' : 'idle'); li.append(el('span', pairs[(sp.picks || [])[i]] || 'stock'), el('span', inStock >= 0.01 ? '$' + usd(inStock) : 'waiting')); ul.append(li); });
