@@ -8,6 +8,10 @@
  *   Costs are the real ones (receipt: L2 + L1 fee), estimated at the send, corrected at the receipt. A 'must' can make an allowance negative:
  *   the Spore then waits longer before its next life action.
  *   With a gas desk (spore-gasdesk.js), `bill: true` on a cost also writes it as owed by that Spore (at most owedMax), until its purse paid it.
+ *   2026-12-03 (Phil: "each family feeds its own keeper, I can't fill it for everybody"): nobody lives on the platform's gas.
+ *   - a Spore whose purse pays (bill) is advanced at most owedMax; then its life and births wait until its purse has paid.
+ *   - a family that does not pay has ONE starter credit, for ever (starter: a whole birth was 0.000144 ETH, read 2026-12-03), and every such
+ *     family together starterDay a day. After that it waits, except its first purse (how it starts to pay) and mustFam a day of 'must'.
  *   DOES NOT PROVE: that two families are two people (a wallet is free to make): totalDay and lowWei are the last bounds. */
 const low = (x) => String(x == null ? '' : x).toLowerCase();
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -18,11 +22,15 @@ export const GAS_RULES = Object.freeze({
   lifeDay: 150000000000000n,           /* 0.00015 ETH a family a day */
   birthDay: 1000000000000000n,         /* 0.001 ETH a family a day */
   owedMax: 600000000000000n,           /* 0.0006 ETH: what one Spore can owe at most */
+  starter: 300000000000000n,           /* 0.0003 ETH a family, once: its hatch, its vaults, its first days */
+  starterDay: 600000000000000n,        /* 0.0006 ETH a day: every starter credit together */
+  mustFam: 60000000000000n,            /* 0.00006 ETH a family a day of 'must' once it has no credit left */
   totalDay: 3000000000000000n,         /* 0.003 ETH a day, every Spore together */
   mustDay: 5000000000000000n,          /* 0.005 ETH: the last bound of the 'must' actions */
   lowWei: 800000000000000n });         /* 0.0008 ETH left: only 'must' */
 const MUST = new Set(['payGas', 'collect', 'convert', 'reveal', 'sleep', 'claim', 'forwardLate', 'soloBuy', 'soloSell', 'soloClose', 'flush']);
 const BIRTH = new Set(['grow', 'breed', 'grownUp']);
+const PAYS = new Set(['payGas', 'collect', 'convert']);   /* these bring the gas back: never held by a credit */
 export function gasClass(kind, quoi = '') {
   if (MUST.has(kind)) return 'must';
   return BIRTH.has(kind) || (kind === 'fundPurse' && /^make purse /.test(String(quoi))) ? 'birth' : 'life';
@@ -49,25 +57,27 @@ export const gasPerDay = (valueUsdc, R = GAS_RULES) => {
 export function createSporeGas({ read = () => null, write = () => {}, now = () => Date.now(), rules = {} } = {}) {
   const R = { ...GAS_RULES, ...rules };
   let day = null, total = 0n;
-  const owe = new Map(); let pay = null;
+  const owe = new Map(), free = new Map(), mustUse = new Map(); let pay = null, freeDay = 0n;
   const life = new Map(), birth = new Map(), jars = new Map(), waits = new Map();
   try {
     const s = read();
     if (s && Number.isInteger(s.day)) {
-      day = s.day; total = BigInt(s.total || 0);
-      for (const [m, o] of [[life, s.life], [birth, s.birth], [owe, s.owe]]) for (const [k, v] of Object.entries(o || {})) m.set(k, BigInt(v));
+      day = s.day; total = BigInt(s.total || 0); freeDay = BigInt(s.freeDay || 0);
+      for (const [m, o] of [[life, s.life], [birth, s.birth], [owe, s.owe], [free, s.free], [mustUse, s.mustUse]]) for (const [k, v] of Object.entries(o || {})) m.set(k, BigInt(v));
       pay = s.pay && typeof s.pay === 'object' ? s.pay : null;
       for (const [k, v] of Object.entries(s.jars || {})) jars.set(k, { left: BigInt(v.left), at: Number(v.at), perDay: BigInt(v.perDay) });
     }
-  } catch (_) { day = null; total = 0n; life.clear(); birth.clear(); jars.clear(); owe.clear(); pay = null; }
+  } catch (_) { day = null; total = 0n; life.clear(); birth.clear(); jars.clear(); owe.clear(); free.clear(); mustUse.clear(); freeDay = 0n; pay = null; }
   const obj = (m) => Object.fromEntries([...m].map(([k, v]) => [k, String(v)]));
   const save = () => {
     try {
-      write({ day, total: String(total), life: obj(life), birth: obj(birth), owe: obj(owe), pay,
+      write({ day, total: String(total), life: obj(life), birth: obj(birth), owe: obj(owe), free: obj(free), mustUse: obj(mustUse), freeDay: String(freeDay), pay,
         jars: Object.fromEntries([...jars].map(([k, v]) => [k, { left: String(v.left), at: v.at, perDay: String(v.perDay) }])) });
     } catch (_) { /* the disk refused: next time */ }
   };
-  const roll = () => { const d = Math.floor(now() / 86400000); if (d !== day) { day = d; total = 0n; life.clear(); birth.clear(); } };
+  const roll = () => { const d = Math.floor(now() / 86400000); if (d !== day) { day = d; total = 0n; freeDay = 0n; life.clear(); birth.clear(); mustUse.clear(); } };
+  /* who pays this cost: the purses (bill: true, or one or both parents of a birth) and the share nobody pays back */
+  const split = (b, bill, w) => { const l = Array.isArray(bill) ? bill.map(low) : bill ? [b] : [], payers = l.filter((x) => ADR.test(x)), each = l.length ? w / BigInt(l.length) : 0n; return { payers, each, unpaid: w - each * BigInt(payers.length) }; };
   /* the allowance now; a Spore seen for the first time starts with a full one */
   function jar(body, value) {
     const b = low(body), t = now(), known = value !== null && value !== undefined, j = jars.get(b);
@@ -79,13 +89,22 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
     return { left, perDay, cap };
   }
   /** may this action be sent now? wei = its estimated real cost. -> null (yes) or why not */
-  function check({ body, family, value = null, kind, quoi = '', wei, balance = null }) {
+  function check({ body, family, value = null, kind, quoi = '', wei, balance = null, bill = false }) {
     roll();
-    const c = gasClass(kind, quoi), w = BigInt(wei), b = low(body);
+    const c = gasClass(kind, quoi), w = BigInt(wei), b = low(body), { payers, each, unpaid } = split(b, bill, w);
+    const late = payers.some((x) => (owe.get(x) || 0n) + each > R.owedMax), dry = unpaid > 0n && (free.get(family) || 0n) + unpaid > R.starter;
     const no = (why, ms = null) => { if (b) waits.set(b, { why, kind: c, until: ms === null ? (day + 1) * 86400000 : now() + ms }); return why; };
-    if (c === 'must') return total + w > R.mustDay ? 'the gas of every Spore for today is used' : null;
+    if (c === 'must') {
+      if (b && !PAYS.has(kind) && (late || dry) && (mustUse.get(family) || 0n) + w > R.mustFam) return no('its family has network fees to pay');
+      return total + w > R.mustDay ? 'the gas of every Spore for today is used' : null;
+    }
     if (balance !== null && BigInt(balance) < R.lowWei) return no('the keeper is low on gas', 600000);
     if (total + w > R.totalDay) return no('the gas of every Spore for today is used');
+    if (b && !(c === 'birth' && kind === 'fundPurse')) {   /* its first purse is how it starts to pay: never held by the credit */
+      if (late && kind !== 'fundPurse') return no('its purse has network fees to pay first', 3600000);
+      if (dry) return no('its starter gas is used: let it pay its own network fees', 3600000);
+      if (unpaid > 0n && freeDay + unpaid > R.starterDay) return no('the starter gas of every family for today is used');
+    }
     const m = c === 'birth' ? birth : life, cap = c === 'birth' ? R.birthDay : R.lifeDay;
     if ((m.get(family) || 0n) + w > cap) return no(c === 'birth' ? 'its family used its gas for births today' : 'its family used its gas for today');
     if (c === 'life' && b) {
@@ -104,6 +123,11 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
       total += w; if (total < 0n) total = 0n;
       if (c === 'birth' && family) add(birth, family); else if (c === 'life' && family) add(life, family);
     }
+    if (b) {
+      const { payers, each, unpaid } = split(b, bill, w), up = (m, k, v) => { const x = (m.get(k) || 0n) + v; m.set(k, x < 0n ? 0n : x); };
+      if (family && unpaid !== 0n) { up(free, family, unpaid); if (at === null || Math.floor(at / 86400000) === day) { freeDay += unpaid; if (freeDay < 0n) freeDay = 0n; } }
+      if (c === 'must' && family && !PAYS.has(kind) && ((free.get(family) || 0n) > R.starter || payers.some((x) => (owe.get(x) || 0n) + each > R.owedMax))) up(mustUse, family, w);
+    }
     /* bill: true = this Spore owes it; [a, b] = shared (a birth: half to each parent) */
     for (const x of Array.isArray(bill) ? bill.map(low) : bill ? [b] : []) if (ADR.test(x)) { const o = (owe.get(x) || 0n) + w / BigInt(Array.isArray(bill) ? bill.length : 1); owe.set(x, o < 0n ? 0n : o > R.owedMax ? R.owedMax : o); }
     if (c !== 'birth' && ADR.test(b)) { jar(b, null); jars.get(b).left -= w; }
@@ -120,6 +144,6 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
   const owed = (body) => owe.get(low(body)) || 0n;
   const paid = (body, wei, close = false) => { if (close) pay = null; const o = owed(body) - BigInt(wei); if (o > 0n) owe.set(low(body), o); else owe.delete(low(body)); save(); };
   const payment = (x) => { if (x !== undefined) { pay = x; save(); } return pay; };
-  const state = () => { roll(); return { owedWei: String([...owe.values()].reduce((s, v) => s + v, 0n)), day, totalWei: String(total), capWei: String(R.totalDay), families: new Set([...life.keys(), ...birth.keys()]).size, spores: jars.size, waiting: [...waits.keys()].filter((b) => waitOf(b)).length }; };
+  const state = () => { roll(); return { owedWei: String([...owe.values()].reduce((s, v) => s + v, 0n)), day, totalWei: String(total), capWei: String(R.totalDay), starterTodayWei: String(freeDay), starterOut: [...free.values()].filter((v) => v >= R.starter).length, families: new Set([...life.keys(), ...birth.keys()]).size, spores: jars.size, waiting: [...waits.keys()].filter((b) => waitOf(b)).length }; };
   return { check, spend, waitOf, state, owed, paid, payment };
 }

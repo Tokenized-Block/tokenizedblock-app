@@ -30,12 +30,35 @@ t('0.1 % of its value a day, never under 0.01 USDC', gasPerDay(100000000n) === 1
   t('a birth does not use the allowance', g.check(bet({ kind: 'grow', wei: 28000000000000n })) === null); }
 { const { c, g } = mk(); g.spend(bet({ kind: 'soloSell', wei: 60000000000000n })); t('a must can overdraw it: the next life action waits', g.check(bet()) !== null); c.t += 60 * D; t('and it comes back', g.check(bet()) === null); }
 { const { c, g } = mk(); const big = bet({ value: 1000000n, wei: 100000000000000n }); t('a cost over a full allowance goes when it is full', doIt(g, big) === null && g.check(big) !== null); c.t += 40 * D; t('never stuck for ever', g.check(big) === null); }
+/* nobody lives on the platform's gas */
+{ const { c, g } = mk(), grow = bet({ kind: 'grow', wei: 28000000000000n }); let n = 0; while (doIt(g, grow) === null) n++;
+  t('a family that does not pay: 0.0003 ETH, a whole birth fits', n === 10 && /starter gas is used/.test(g.check(grow)), n);
+  g.spend(bet({ body: A('9'), kind: 'grow', wei: 20000000000000n }));   /* its very last wei */
+  t('another Spore of that family neither; another family yes', g.check(bet({ body: A('2') })) !== null && g.check(bet({ body: A('3'), family: 'f2' })) === null);
+  c.t += 400 * D; t('it never comes back with time, nor with a restart', g.check(grow) !== null && mk({ read: () => JSON.parse(c.disk) }).g.check(grow) !== null);
+  t('its first purse is still made; a later refill waits', g.check(bet({ kind: 'fundPurse', quoi: 'make purse 0x1', wei: 5000000000000n })) === null && g.check(bet({ kind: 'fundPurse' })) !== null);
+  t('once its purse pays it goes on', g.check({ ...grow, bill: true }) === null);
+  let m = 0; while (doIt(g, bet({ kind: 'claim', wei: 6000000000000n })) === null && m < 99) m++; t('its must actions: 0.00006 ETH a day', m === 10, m);
+  t('what pays the gas back is never held', g.check(bet({ kind: 'payGas', bill: true })) === null); c.t += D; t('the next day a must goes again', g.check(bet({ kind: 'claim' })) === null); }
+{ const { g } = mk(); let n = 0; for (let f = 0; f < 1000; f++) { if (doIt(g, bet({ kind: 'grow', family: 'x' + f, wei: 28000000000000n })) !== null) break; n++; } t('1,000 wallets that do not pay: 0.0006 ETH a day in all', n === 21, n);
+  t('a paying family still lives that day', g.check(bet({ body: A('7'), family: 'payer', bill: true })) === null); }
+{ const { g } = mk({ rules: { birthDay: 10n ** 18n } }), grow = bet({ kind: 'grow', wei: 28000000000000n, bill: true }); let n = 0; while (doIt(g, grow) === null) n++;
+  t('a paying Spore is advanced 0.0006 ETH at most, then waits', n === 21 && /fees to pay first/.test(g.check(grow)) && g.owed(A('1')) <= R.owedMax, n);
+  g.spend({ ...grow, wei: R.owedMax - g.owed(A('1')) });   /* exactly at its limit */
+  t('its purse may still be filled to pay', g.check(bet({ kind: 'bet', bill: true })) !== null && g.check(bet({ kind: 'fundPurse', bill: true })) === null);
+  while (doIt(g, bet({ kind: 'claim', wei: 6000000000000n, bill: true })) === null); t('late, its must used: the payment itself still goes', g.check(bet({ kind: 'claim', wei: 6000000000000n, bill: true })) !== null && ['payGas', 'collect', 'convert'].every((kind) => g.check(bet({ kind, wei: 6000000000000n, bill: true })) === null));
+  g.paid(A('1'), 300000000000000n); t('paid: it goes on', g.check(grow) === null); }
+{ const { g } = mk(), b = bet({ kind: 'breed', wei: 100000000000000n }); g.spend({ ...b, bill: [A('1'), null] });
+  t('a birth with one paying parent: half owed, half on the starter', g.owed(A('1')) === 50000000000000n && g.state().starterTodayWei === '50000000000000');
+  g.spend({ ...b, bill: [A('1'), null], wei: -40000000000000n }); t('the receipt corrects both', g.owed(A('1')) === 30000000000000n && g.state().starterTodayWei === '30000000000000'); }
+t('a vault of no Spore: as before', mk().g.check({ body: null, family: 'o', kind: 'trade', wei: 6000000000000n }) === null);
 /* family and total */
 { const { g } = mk(); let n = 0; for (let i = 0; i < 5000; i++) { if (doIt(g, bet({ body: '0x' + i.toString(16).padStart(40, '0') })) !== null) break; n++; }
   t('100s of Spores of one family stop at the family cap', BigInt(n) * 1500000000000n <= R.lifeDay && n >= 99, n);
   t('another family still acts', g.check(bet({ body: A('2'), family: 'f2' })) === null); }
-{ const { g } = mk(); let n = 0; while (doIt(g, bet({ kind: 'grow', wei: 28000000000000n })) === null) n++; t('births: 0.001 ETH a family a day', n === 35, n); }
-{ const { c, g } = mk(); let n = 0; for (let f = 0; f < 10000; f++) { if (doIt(g, bet({ kind: 'grow', family: 'x' + f, wei: 28000000000000n })) !== null) break; n++; }
+const NOCREDIT = { rules: { starter: 10n ** 18n, starterDay: 10n ** 18n } };   /* the older bounds alone */
+{ const { g } = mk(NOCREDIT); let n = 0; while (doIt(g, bet({ kind: 'grow', wei: 28000000000000n })) === null) n++; t('births: 0.001 ETH a family a day', n === 35, n); }
+{ const { c, g } = mk(NOCREDIT); let n = 0; for (let f = 0; f < 10000; f++) { if (doIt(g, bet({ kind: 'grow', family: 'x' + f, wei: 28000000000000n })) !== null) break; n++; }
   t('any number of wallets: 0.003 ETH a day in all', BigInt(n) * 28000000000000n <= R.totalDay && n === 107, n);
   t('claims and sales go on after that', g.check(bet({ kind: 'claim' })) === null);
   t('up to their own last bound', g.check(bet({ kind: 'claim', wei: 2100000000000000n })) !== null);
