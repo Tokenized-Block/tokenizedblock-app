@@ -66,6 +66,6 @@ t('only our contract\'s events count, never a reverted one', chargedIn({ status:
 /* the page */
 t('amounts: 0.0001 to 0.05 ETH, a comma is read', weiOf('0.001') === 10n ** 15n && weiOf('0,001') === 10n ** 15n && [weiOf('0.00001'), weiOf('1'), weiOf('x'), weiOf('-1'), weiOf('')].every((x) => x === null)); t('shown', ethText(10n ** 15n) === '0.001' && ethText(0) === '0' && ethText(5n * 10n ** 14n) === '0.0005');
 t('the amount offered fits the wallet', suggest(10n ** 18n) === '0.001' && suggest(6n * 10n ** 14n) === '0.0005' && suggest(10n ** 14n) === null && suggest(0n) === null);
-{ const s = readFileSync('serveur-web.js', 'utf8'), b = readFileSync('betvault-keeper.js', 'utf8'); t('server: the ledger asks the reserves; both bet keepers are counted', s.includes('createSporeGas({ tank: (p) => familyGas.tank(p)') && s.split('gaz: { check: (x) => gazSpores.check(x)').length === 3);
+{ const s = readFileSync('serveur-web.js', 'utf8'), b = readFileSync('betvault-keeper.js', 'utf8'); t('server: the ledger asks the reserves; both bet keepers are counted', s.includes('createSporeGas({ rules: SPORE_GAS_LIVE_RULES /* game831: no starter credit */, tank: (p) => familyGas.tank(p)') && s.split('gaz: { check: (x) => gazSpores.check(x)').length === 3);
   t('bet keeper: asked only for a bet, before the signature', b.indexOf("if (g && prevu.kind === 'bet')") > 0 && b.indexOf("if (g && prevu.kind === 'bet')") < b.indexOf('signerEip1559(tx, cle)')); }
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

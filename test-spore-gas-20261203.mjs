@@ -1,7 +1,7 @@
 /* test-spore-gas-20261203.mjs -- the gas ledger every Spore keeper shares: pace by size, cap by family, total a day, the 'must' actions. Pure.
  *   DOES NOT PROVE: the chain's real fees (the receipt gives them live), a real round of the live keeper. */
 import { readFileSync } from 'node:fs';
-import { createSporeGas, familyOf, gasClass, gasPerDay, GAS_RULES as R } from './spore-gas.js';
+import { createSporeGas, familyOf, gasClass, gasPerDay, GAS_RULES as R, LIVE_RULES } from './spore-gas.js';
 import { progress } from './spore-look.js';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO  ' + m + ' ' + String(d ?? '')); } };
 const A = (c) => '0x' + c.repeat(40), D = 86400000;
@@ -78,4 +78,16 @@ t('keeper: asked before the nonce and the signature, counted after the send', k.
 t('server: one ledger for every Spore keeper and their vaults', s.split('createSporeGas({').length === 2 && s.includes('({ gaz: gazSpores, cle:') && s.split('...gazVaults,').length === 4);
 { const sp = { revealed: true, picks: [1], grown: 1, vaults: [], betAdmitted: true, betPerBet: '100000', cash: '5000000', gasWait: { why: 'x', until: '2026-12-03T10:00:00.000Z' } };
   t('card: it says when it goes on', /goes on around 2026-12-03 10:00 UTC/.test(progress(sp, { bets: true }).next)); t('card: no line without a wait', !/fees/.test(progress({ ...sp, gasWait: null }, { bets: true }).next)); }
+/* game831: LIVE, no starter credit (Phil: "users add it themselves") */
+{ const P = A('a'), tanks = new Map(), { c, g } = mk({ rules: LIVE_RULES, tank: (p) => tanks.get(p) || 0n }), grow = bet({ family: P, kind: 'grow', wei: 28000000000000n });
+  t('live: no starter credit at all', LIVE_RULES.starter === 0n && LIVE_RULES.starterDay === 0n && g.starterLeft(P) === 0n);
+  t('live: a new family with no gas: its grow waits, and says why', /has no gas yet: add gas for your family/.test(g.check(grow)) && g.state().starterTodayWei === '0');
+  t('live: its reveal and its sale still go (must)', g.check(bet({ family: P, kind: 'reveal', wei: 2000000000000n })) === null && g.check(bet({ family: P, kind: 'soloSell', wei: 2000000000000n })) === null);
+  t('live: its first purse is made', g.check(bet({ family: P, kind: 'fundPurse', quoi: 'make purse 0x1', wei: 5000000000000n })) === null);
+  t('live: when its purse pays, it goes', g.check({ ...grow, bill: true }) === null);
+  tanks.set(P, 200000000000000n); t('live: once its person adds gas, it goes, on their gas', doIt(g, grow) === null && g.tankOwed(P) === 28000000000000n && g.state().starterTodayWei === '0');
+  t('live: another family is never carried by that reserve', /has no gas yet/.test(g.check(bet({ body: A('2'), family: A('b'), kind: 'grow', wei: 28000000000000n }))));
+  t('live: the card says what to do', /no gas yet. Add some in your gas account/.test(progress({ revealed: true, picks: [1], grown: 1, vaults: [], cash: '5000000', gasWait: { why: 'its family has no gas yet: add gas for your family or let its purse pay', until: '2026-12-03T10:00:00.000Z' } }, {}).next)); }
+{ const s2 = readFileSync('serveur-web.js', 'utf8'); t('live: the server uses LIVE_RULES', s2.includes('createSporeGas({ rules: SPORE_GAS_LIVE_RULES') && s2.includes("LIVE_RULES as SPORE_GAS_LIVE_RULES } from './spore-gas.js'"));
+  t('live: the page no longer promises a starter credit', !/starter credit/i.test(readFileSync('spore.html', 'utf8'))); }
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

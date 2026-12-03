@@ -232,7 +232,7 @@ import { creerKeeperSpore, sporeFactoryFromEnv } from './spore-keeper.js';
 import { createAtlas } from './spore-atlas.js';
 import { deskFromEnv } from './spore-gasdesk.js';
 import { groupedReader } from './multicall-reader.js';
-import { createSporeGas } from './spore-gas.js';
+import { createSporeGas, LIVE_RULES as SPORE_GAS_LIVE_RULES } from './spore-gas.js';
 import { tickerOf, KEEPER_TOOLS } from './spore-tools.js';
 import { etatSpores, planHatch } from './mcp-spores.js';
 import { creerTableauLiquidite } from './spore-liquidity.js';
@@ -6685,7 +6685,7 @@ const familyGas = createFamilyGas({ kit: FAMILY_GAS_KIT, off: ESSAI_SRV.actif ? 
 familyGas.start();
 const FAMILY_GAS_CACHE = new Map();
 const gazSpores = (() => { const d = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null), f = d ? join(d, 'spore-gas.json') : null;
-  return createSporeGas({ tank: (p) => familyGas.tank(p), read: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), write: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }); })();
+  return createSporeGas({ rules: SPORE_GAS_LIVE_RULES /* game831: no starter credit */, tank: (p) => familyGas.tank(p), read: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), write: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }); })();
 const sporeDuVault = (v) => { for (const g of [() => keeperSpore, () => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19]) {
   let x = null; try { const k = g(); x = k && k.sporeDeVault ? k.sporeDeVault(v) : null; } catch (_) { /* not made yet */ }
   if (x) return x; } return null; };

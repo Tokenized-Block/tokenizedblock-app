@@ -32,6 +32,9 @@ export const GAS_RULES = Object.freeze({
   totalDay: 3000000000000000n,         /* 0.003 ETH a day, every Spore together */
   mustDay: 5000000000000000n,          /* 0.005 ETH: the last bound of the 'must' actions */
   lowWei: 800000000000000n });         /* 0.0008 ETH left: only 'must' */
+/* game831 (Phil, 2026-12-03: "users add it themselves, I give no gifts"): LIVE, no starter credit. A new family's Spores move once its
+ * person adds gas or its purse pays; only its 'must' (reveal, sell, claim: mustFam a day) and its first purse stay on the keeper. */
+export const LIVE_RULES = Object.freeze({ starter: 0n, starterDay: 0n });
 const MUST = new Set(['payGas', 'collect', 'convert', 'reveal', 'sleep', 'claim', 'forwardLate', 'soloBuy', 'soloSell', 'soloClose', 'flush']);
 const BIRTH = new Set(['grow', 'breed', 'grownUp']);
 const PAYS = new Set(['payGas', 'collect', 'convert']);   /* these bring the gas back: never held by a credit */
@@ -118,7 +121,7 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
     if (total + w > R.totalDay) return no('the gas of every Spore for today is used');
     if (one && !(c === 'birth' && kind === 'fundPurse')) {   /* its first purse is how it starts to pay: never held by the credit */
       if (late && kind !== 'fundPurse') return no('its purse has network fees to pay first', 3600000);
-      if (dry) return no('its starter gas is used: add gas for your family or let its purse pay', 3600000);
+      if (dry) return no(R.starter > 0n ? 'its starter gas is used: add gas for your family or let its purse pay' : 'its family has no gas yet: add gas for your family or let its purse pay', 3600000);
       if (unpaid > 0n && freeDay + unpaid > R.starterDay) return no('the starter gas of every family for today is used');
     }
     const m = c === 'birth' ? birth : life, cap = c === 'birth' ? R.birthDay : R.lifeDay;
