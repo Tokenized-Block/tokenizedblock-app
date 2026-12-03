@@ -593,7 +593,7 @@ function predictBox(sp) {
   box.append(el('p', off ? 'Price questions: off. Your Spore opens none.' : 'Price questions: up to ' + n + ' in any 7 days (' + usd(price * BigInt(n)) + ' USDC at most).', 'note'));
   const why = [];
   if (!off) why.push(el('p', 'One every ' + Math.round(gap / 86400 * 10) / 10 + ' days at the soonest.'
-    + (next > nowS ? ' Next one allowed from ' + new Date(next * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''), 'note'));
+    + (next > nowS ? ' Next one allowed from ' + new Date(next * 1000).toLocaleString('en-GB', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''), 'note'));
   why.push(el('p', 'If you allow it, your Spore opens an hourly price question on one of its own stocks. Each one costs '
     + usd(price) + ' USDC from your Spore: it buys TBLOCK for the holders\' vault, and your Spore gets nothing back from it. To stop it at once, set it to Off (or use the emergency brake).', 'note'));
   const r = el('div', null, 'row');

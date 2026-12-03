@@ -7,7 +7,7 @@ import { growth } from './spore-family.js';
 const $ = (s) => document.querySelector(s), low = (x) => String(x == null ? '' : x).toLowerCase(), short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = String(x); if (c) e.className = c; return e; };
 const raw = (x) => Number(BigInt(x || 0)) / 1e6, usd = (n, d = 2) => Number(n).toFixed(d), money = (n) => usd(n, n !== 0 && Math.abs(n) < 0.1 ? 3 : 2);
-const hhmm = (iso) => { const d = new Date(iso), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t; };
+const hhmm = (iso) => { const d = new Date(iso), t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString('en-GB', { month: 'short', day: 'numeric' }) + ' ' + t; };
 let api = null, story = null, pairs = [], alive = [], playing = 0;
 const by = () => new Map((api.spores || []).map((s) => [low(s.address), s]));
 const tone = (sp) => TEMPERAMENTS[sp.temperament] || 'balanced';
