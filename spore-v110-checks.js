@@ -106,8 +106,9 @@ export function appelsOutils(K) {
 export function lignesEnv({ factory, block, registry, vaultFactory, maker }) {
   for (const [n, a] of [['factory', factory], ['registry', registry], ['vault factory', vaultFactory]]) if (!ADR.test(low(a))) throw new Error('the ' + n + ' address is missing');
   if (!Number.isInteger(block) || block <= 0) throw new Error('the block of step 3c is missing');
-  const l = ['SPORE_FACTORY_V19=' + low(factory), 'SPORE_FACTORY_V19_BLOCK=' + block, 'SPORE_TOOL_REGISTRY_V19=' + low(registry)];
-  if (ADR.test(low(maker))) l.push('SPORE_PURSE_MAKER_V19=' + low(maker));
+  /* game832 (live: the page printed the V19 names, which would have replaced v1.9 on the server) */
+  const l = ['SPORE_FACTORY_V110=' + low(factory), 'SPORE_FACTORY_V110_BLOCK=' + block, 'SPORE_TOOL_REGISTRY_V110=' + low(registry)];
+  if (ADR.test(low(maker))) l.push('SPORE_PURSE_MAKER_V110=' + low(maker));
   return l;
 }
 

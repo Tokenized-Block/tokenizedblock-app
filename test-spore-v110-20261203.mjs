@@ -23,4 +23,6 @@ t('server: its Spores are listed, have an account and a story', S.includes('...t
 t('server: the deploy page is served', ['deployer-spore-v110.html', 'deployer-spore-v110.js', 'spore-v110-kit.js', 'spore-v110-checks.js'].every((f) => S.includes("'" + f + "'")));
 t('keeper: off by default; billed before its purse only when the tools list says the desk is usable NOW (read on chain)', Kp.includes('deskAtBirth = false') && Kp.includes("if (BUREAU && deskAtBirth && st.deskNaissance === true && purse && !purse.address) accepte.add(low(b));") && Kp.includes("st.deskNaissance = u === 1n;"));
 t('page: the purse switch on a v1.10 card', readFileSync('spore-page.js', 'utf8').includes("(!!data.v110Factory && low(sp.factory || '') === low(data.v110Factory))"));
+{ const { lignesEnv } = await import('./spore-v110-checks.js'); const l = lignesEnv({ factory: '0x' + '1'.repeat(40), block: 5, registry: '0x' + '2'.repeat(40), vaultFactory: '0x' + '3'.repeat(40), maker: '0x' + '4'.repeat(40) }).join(' ');
+  t('page: the server lines name V110, never V19 (live 03/12: they named V19)', /^SPORE_FACTORY_V110=0x1{40} SPORE_FACTORY_V110_BLOCK=5 /.test(l) && !/_V19/.test(l), l); }
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);
