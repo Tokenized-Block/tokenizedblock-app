@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy the gas desk</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#04090c; --card:#081218; --line:#16323c; --text:#f2fbff; --soft:#9cc3cf; --blue:#1f5bff; --green:#3ddc97; --red:#ff6b6b; --amber:#ffc857; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:24px 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin:12px 0; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 6px; } .soft { color:var(--soft); font-size:14px; }
+  code { word-break:break-all; font-size:12px; color:var(--soft); }
+  .signs { display:block; margin:6px 0 10px; padding:8px 10px; border-radius:10px; border:1px solid var(--line); word-break:break-all; }
+  .signs.dev-only { border-color:var(--amber); color:var(--amber); }
+  input { width:100%; box-sizing:border-box; background:#020507; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:13px ui-monospace, monospace; margin:4px 0 10px; }
+  button { background:var(--blue); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  .ok { color:var(--green); } .ko { color:var(--red); } p { word-break:break-word; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The gas desk</h1>
+  <p class="soft">Each Spore pays its own network fees from its purse. What the desk receives can only go to the keeper, as gas. Two steps, one confirmation each. This page never signs: your wallet does.</p>
+  <div class="card"><h2>Fixed in its code</h2><ul id="args"></ul></div>
+  <div class="card">
+    <h2>1. Create the desk</h2>
+    <span class="signs">Signs: any wallet with a little ETH on Base. It keeps no right over the desk.</span>
+    <button id="go1">Create the gas desk</button>
+    <p id="msg1" aria-live="polite"></p>
+  </div>
+  <div class="card">
+    <h2>2. Add it to the tools list</h2>
+    <span class="signs dev-only">Signs: the DEV wallet only, <span class="dev"></span></span>
+    <p class="soft">Purses can pay it 7 days later, at most 0.10 USDC a payment, inside each purse's daily budget. Owners can switch tools off on their Spore, and the DEV wallet can remove the desk at once.</p>
+    <p class="soft">What it changes: if the keeper's key were stolen, the thief could take up to each purse's daily budget (0.10 USDC by default) every day until it is removed.</p>
+    <button id="go2">Add the desk to the list</button>
+    <p id="msg2" aria-live="polite"></p>
+  </div>
+</main>
+<script type="module" src="deployer-gasdesk.js"></script>
+</body>
+</html>

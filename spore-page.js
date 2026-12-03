@@ -17,6 +17,7 @@ import { v16FactoryOf, upgradeOffer, upgradeWait, upgradeBets, upgradeFlow, UPGR
 import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './spore-family.js';
 /* v1.8 (Phil: "a child grows up"): its stage and its bar toward adult; the cards of a wallet include its Spores' children */
 import { growth, familyCards } from './spore-family.js';
+import { selecteur } from './keccak.js';
 import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
 import { nameHeirs, planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN, childMoveOf } from './spore-setup.js';
@@ -431,6 +432,15 @@ async function card(sp, kids, by) {
     more.push(el('p', 'Sells at −' + g.sellLossPct + ' % or +' + g.takeProfitPct + ' % · rebalances past ' + g.driftBps / 100 + ' % · rests ' + g.patienceRounds + ' rounds before re-entering · likes '
       + (g.mateLike >= 0.5 ? 'similar' : 'different') + ' partners · ' + (g.weather >= 0.5 ? 'follows' : 'goes against') + ' the market mood', 'note')); }
   if (kids.length) more.push(el('p', kids.length + (kids.length > 1 ? ' children' : ' child') + ': ' + kids.map((k) => short(k.address)).join(', '), 'note'));
+  /* 2026-12-03: its purse pays its network fees and tools; its owner can say no, and yes again (read on chain; unread: not offered) */
+  if (owner && window.ethereum && data && data.gasDesk === true && low(sp.factory || '') === low(data.v19Factory || '') && sp.purse && sp.purse.address && (sp.owners || []).map(low).includes(owner)) {
+    let on = null; try { on = word(await pubCall(sp.purse.address, selecteur('toolsOn()'))); } catch (_) { on = null; }
+    if (on !== null) {
+      const b = el('button', on === 1n ? 'Switch its purse payments off' : 'Switch its purse payments on'); b.type = 'button';
+      b.onclick = async () => { b.disabled = true; busy++; try { await send(low(sp.purse.address), selecteur('setToolsOn(bool)') + (on === 1n ? '0' : '1').padStart(64, '0'), on === 1n ? 'Purse payments off' : 'Purse payments on'); } catch (e) { say(humanErr(e), true); } finally { busy--; load(true); } };
+      more.push(el('p', on === 1n ? 'Its purse pays its network fees and its paid tools.' : 'Its purse pays no network fees and no listed tool.', 'note'), b);
+    }
+  }
   const a = el('a', 'Basescan ↗'); a.href = 'https://basescan.org/address/' + sp.address; a.target = '_blank'; a.rel = 'noopener';
   const pa = el('p', null, 'note'); pa.append(a); more.push(pa);
   c.append(fold(low(sp.address) + ':more', 'Its character and numbers', ...more));
@@ -790,6 +800,7 @@ async function loadOnce(force) {
     /* v1.3: the price-question rule is shown only when THIS factory has a prediction game (a v1.2 factory has no PREDICT(): the read reverts) */
     try { const g = word(await call(FACTORY, SP_SEL.PREDICT)); $('#rulePredict').hidden = NO_PRICE_QUESTIONS || !(g && g > 0n); } catch (_) { $('#rulePredict').hidden = true; }
   }
+  if ($('#ruleGas')) $('#ruleGas').hidden = r.gasDesk !== true;
   if (V14) rule('#ruleFee', 'Your Spore, your size.', 'Start with ' + usd(MIN) + ' USDC or go up to ' + usd(MAX) + '. ' + Number(FEEBPS) / 100 + ' % buys TBLOCK for the holders\' vault; the rest is your Spore.');
   else if (PRICE !== null) rule('#ruleFee', usd(PRICE) + ' USDC to hatch.', usd(PRICE - FEE) + ' becomes your Spore, ' + usd(FEE) + ' supports TokenizedBlock.');
   else rule('#ruleFee', 'A fair start.', 'Hatching has a price in USDC, read from the contract once your wallet is connected.');

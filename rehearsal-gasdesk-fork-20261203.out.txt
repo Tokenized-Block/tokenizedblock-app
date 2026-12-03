@@ -1,0 +1,15 @@
+  ok  1. created under the gas cap  -- 1089888 gas
+  ok     its whole code is the one the page expects
+  ok  2. another wallet cannot add it
+  ok     the DEV wallet adds it
+  ok  the live v1.9 Spores with a purse  -- 0x347574 cash 0, 0x3ba569 cash 105542
+  ok  before 7 days: nothing is asked
+  ok  every planned call passed the guard and went through  -- payGas, collect
+  ok  the desk holds exactly what was taken  -- 50000
+  ok  what is owed went down by what was paid  -- owed 200000000000000 -> 169880606725059 wei
+  ok  at the price of the pool  -- 50000 USDC units for 50000
+  ok  1 USDC in the desk
+  ok  converted: the keeper got ETH for it  -- 0x1 +246953111414342 wei net of its own gas
+  ok  the DEV wallet removes it at once
+
+13 ok, 0 KO

@@ -104,7 +104,8 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
       total += w; if (total < 0n) total = 0n;
       if (c === 'birth' && family) add(birth, family); else if (c === 'life' && family) add(life, family);
     }
-    if (bill && ADR.test(b)) { const o = (owe.get(b) || 0n) + w; owe.set(b, o < 0n ? 0n : o > R.owedMax ? R.owedMax : o); }
+    /* bill: true = this Spore owes it; [a, b] = shared (a birth: half to each parent) */
+    for (const x of Array.isArray(bill) ? bill.map(low) : bill ? [b] : []) if (ADR.test(x)) { const o = (owe.get(x) || 0n) + w / BigInt(Array.isArray(bill) ? bill.length : 1); owe.set(x, o < 0n ? 0n : o > R.owedMax ? R.owedMax : o); }
     if (c !== 'birth' && ADR.test(b)) { jar(b, null); jars.get(b).left -= w; }
     save();
   }

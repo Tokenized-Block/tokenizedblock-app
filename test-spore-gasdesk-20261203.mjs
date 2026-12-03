@@ -44,7 +44,9 @@ const pause = new Map(), T = (c) => W(c);
 /* the logs of USDC: used = the nonce's own event, transfers = what the purse paid the desk */
 const LOGS = (o = {}) => async (f) => { if (o.fail) throw new Error('429'); const isUsed = f.topics[0] === deskTopic.used; if (f.address !== X402.usdc || f.topics[1] !== T(PURSE) || f.topics[2] !== (isUsed ? N : T(DSK))) return [];
   return isUsed ? (o.used === undefined ? [{ transactionHash: '0xaa' }] : o.used) : (o.paid === undefined ? [{ transactionHash: '0xaa', data: W(100000) }] : o.paid); };
-const go = (g, o = {}, e = E(), nowS = NOW, l = {}, spores = new Set([BODY])) => deskStep({ desk: DSK, keeper: KEEP, ledger: g, bodies: [e], call: chain(o), logs: LOGS(l), nowS, nonce: N, block: 1000, pause, spores });
+/* the receipt of the transaction that used the nonce */
+const REC = (o = {}) => async (h) => (o.late ? null : { status: '0x1', logs: (o.paid === undefined ? [{ data: W(100000) }] : o.paid).map((l) => ({ address: X402.usdc, topics: [deskTopic.transfer, W(PURSE), W(DSK)], ...l })) });
+const go = (g, o = {}, e = E(), nowS = NOW, l = {}, spores = new Set([BODY])) => deskStep({ desk: DSK, keeper: KEEP, ledger: g, bodies: [e], call: chain(o), logs: LOGS(l), receipt: REC(l), nowS, nonce: N, block: 1000, pause, spores });
 const owing = (wei = 10n ** 14n) => { const x = mk(); x.g.spend(cost('grow', wei)); return x.g; };
 { const g = owing(), s = await go(g);
   t('it owes 0.165: its purse allows 0.10 to the desk', s && s.kind === 'payGas' && s.value === 100000n && s.purse === PURSE && s.desk === DSK && s.wei > 60n * 10n ** 12n && s.wei < 61n * 10n ** 12n, JSON.stringify(s, (_, v) => (typeof v === 'bigint' ? String(v) : v)));
@@ -54,14 +56,16 @@ const owing = (wei = 10n ** 14n) => { const x = mk(); x.g.spend(cost('grow', wei
   t('taken (by anyone): counted once, no second payment', (await go(g, { used: W(1) })) === null && g.payment() === null && g.owed(BODY) === 10n ** 14n - s.wei); }
 { const g = owing(); g.payment({ body: BODY, purse: PURSE, value: '1', validBefore: NOW - 100, nonce: N, wei: '9' }); await go(g); t('never taken in time: still owed, asked again in a day', g.payment() === null && g.owed(BODY) === 10n ** 14n && (await go(g)) === null && pause.get(BODY) === NOW + 86400); pause.clear(); }
 { const P = () => ({ body: BODY, purse: PURSE, value: '100000', validBefore: NOW + 500, nonce: N, block: 900, wei: '9' }), u = { used: W(1) };
-  for (const [m, l] of [['no transfer', { paid: [] }], ['another amount', { paid: [{ transactionHash: '0xaa', data: W(1) }] }], ['another transaction', { paid: [{ transactionHash: '0xbb', data: W(100000) }] }]]) {
+  for (const [m, l] of [['no transfer', { paid: [] }], ['another amount', { paid: [{ data: W(1) }] }], ['to someone else', { paid: [{ data: W(100000), topics: [deskTopic.transfer, W(PURSE), W(A('8'))] }] }], ['another token', { paid: [{ data: W(100000), address: A('8') }] }]]) {
     const g = owing(); g.payment(P()); await go(g, u, E(), NOW, l); t('D3: nonce used, ' + m + ': still owed, that Spore waits a day', g.payment() === null && g.owed(BODY) === 10n ** 14n && pause.has(BODY)); pause.clear(); }
-  for (const l of [{ fail: true }, { used: [] }]) { const g = owing(); g.payment(P()); await go(g, u, E(), NOW, l).catch(() => {}); t('logs not read: it stays in progress', g.payment() !== null && g.owed(BODY) === 10n ** 14n); } }
+  for (const l of [{ fail: true }, { used: [] }, { late: true }]) { const g = owing(); g.payment(P()); await go(g, u, E(), NOW, l).catch(() => {}); t('logs not read: it stays in progress', g.payment() !== null && g.owed(BODY) === 10n ** 14n); } }
 t('D6: a root that is itself a Spore, or no root read: never billed', (await go(owing(), { roots: W(32) + W(2).slice(2) + W(OWN).slice(2) + W(A('6')).slice(2) }, E(), NOW, {}, new Set([BODY, A('6')]))) === null && (await go(owing(), { roots: '0x' })) === null);
 t('nothing owed, nothing held: nothing to do', (await go(mk().g)) === null);
 t('too little owed: it waits', (await go(owing(10n ** 13n))) === null);
 t('a desk that pays another keeper: never', (await go(owing(), { KEEPER: W(A('7')) })) === null && (await go(owing(), { KEEPER: W(A('7')), deskBal: W(5000000) })) === null);
 t('its owner said no: never', (await go(owing(), { payable: W(0) })) === null);
+t('asleep: never', (await go(owing(), {}, E({ asleep: true }))) === null);
+{ const g = mk().g; g.spend(cost('breed', 10n ** 14n, { bill: [BODY, A('6')] })); t('a birth: half to each parent', g.owed(BODY) === 5n * 10n ** 13n && g.owed(A('6')) === 5n * 10n ** 13n); }
 t('braked, moved or no purse: never', (await go(owing(), {}, E({ braked: true }))) === null && (await go(owing(), {}, E({ moved: true }))) === null && (await go(owing(), {}, E({ purse: null }))) === null);
 t('no price, no payment', (await go(owing(), { slot: W(0) })) === null);
 { const s = await go(owing(), { purseBal: W(10000) }); t('a short purse is refilled from its cash', s && s.kind === 'fundPurse' && s.amount === 90000n, s && s.amount);
@@ -83,6 +87,8 @@ t('family feed: in plain words', /paid 0\.08 USDC for its network fees/.test(fee
 { const sp = { address: BODY, owners: [OWN], cash: '0', engaged: '0', purse: { address: PURSE, balance: '0' }, vaults: [] }, rows = [{ b: 1, tx: '0x1', li: '0x0', from: OWN, to: BODY, v: '5000000' }, { b: 2, tx: '0x2', li: '0x0', from: PURSE, to: DSK, v: '80000' }];
   const l = ledgerOf(sp, rows, { desk: DSK.toUpperCase().replace('0X', '0x') }); t('account: network fees on their own line, inside its result', l.fees === '80000' && l.otherOut === '0' && l.result === '-5000000', JSON.stringify(l));
   t('story: it pays its network fees', storyOf([sp], rows, { desk: DSK })[0].kind === 'fees' && storyOf([sp], rows)[0].kind === 'out'); }
+const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
+t('keeper: a desk revert never puts a Spore aside; a refused collect waits 20 s; a refused step lets the next Spore go', kp.includes("!['payGas', 'collect', 'convert'].includes(v.kind)") && kp.includes("prevu.kind === 'collect' ? 20000") && kp.includes('bureauPause.set(s.body, ts + 3600)'));
 const sv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('server: the v1.9 keeper only, off when the variable is absent', sv.split('gasDesk: process.env.SPORE_GAS_DESK || null').length === 2);
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;

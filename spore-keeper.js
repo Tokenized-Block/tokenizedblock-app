@@ -205,7 +205,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[spore-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
   const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
-  const gazDe = (corps, prevu, quoi, wei) => { const b = low(corps || ''), e = lus.get(b); return { body: b, family: b ? familyOf(b, lus) : 'platform', value: e ? bodyValue(e) : null, kind: prevu.kind, quoi, wei, ...(BUREAU ? { bill: true } : {}) }; };
+  const gazDe = (corps, prevu, quoi, wei) => { const b = low(corps || ''), e = lus.get(b); return { body: b, family: b ? familyOf(b, lus) : 'platform', value: e ? bodyValue(e) : null, kind: prevu.kind, quoi, wei, ...(BUREAU ? { bill: prevu.kind === 'breed' ? [low(prevu.a), low(prevu.b)] : true } : {}) }; };
   /* v1.3: the prediction game's assets (stock -> asset id), read from the game itself (assetInfo(i) word 0), re-read every 6 h */
   const JEU = ADR.test(low(jeuPrediction)) ? low(jeuPrediction) : null;
   let actifs = null, actifsLu = 0; const prix = new Map(); /* PredictionPayGame -> PRICE_USDC */
@@ -243,12 +243,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (st.historique.length > HISTORIQUE_MAX) st.historique.splice(0, st.historique.length - HISTORIQUE_MAX);
       journal('[spore-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     /* a body that reverts after our simulation (its owner withdrew / revoked) waits a UTC day; it never stops the keeper for everyone */
-    else { st.compteurs.reverts += 1; if (v.corps) st.quarantaine.set(v.corps, st.jour.jour); erreur('tx ' + v.hash + ' reverted (' + v.quoi + ')'); }
+    /* review K1: anyone may take an allowed payment first, so a desk transaction that reverts never puts its Spore aside */
+    else { st.compteurs.reverts += 1; if (v.corps && !['payGas', 'collect', 'convert'].includes(v.kind)) st.quarantaine.set(v.corps, st.jour.jour); erreur('tx ' + v.hash + ' reverted (' + v.quoi + ')'); }
   }
 
   function cleRefusDe(prevu, corps) { return prevu && prevu.kind ? prevu.kind + '|' + low(corps || prevu.body || '') + '|' + (prevu.kind === 'bet' ? '' : String(prevu.i ?? prevu.pair ?? prevu.stock ?? '')) : null; }
   function noterRefus(cleRefus, prevu, texte) {
-    if (cleRefus) { refusPause.set(cleRefus, maintenant() + (prevu.kind === 'bet' ? 3600000 : 600000)); if (refusPause.size > 500) refusPause.delete(refusPause.keys().next().value); }
+    if (cleRefus) { refusPause.set(cleRefus, maintenant() + (prevu.kind === 'bet' ? 3600000 : prevu.kind === 'collect' ? 20000 /* review K2: the approval lives 9 minutes */ : 600000)); if (refusPause.size > 500) refusPause.delete(refusPause.keys().next().value); }
     st.compteurs.refusSimulation += 1; st.attente = texte;
     /* 01/12: the reason was overwritten by "at rest" the same round (6 refusals, no reason seen): kept in the log and in the last 5 errors */
     st.derniersRefus = [...(st.derniersRefus || []), { a: new Date(maintenant()).toISOString(), t: st.attente }].slice(-5);
@@ -655,7 +656,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (!BUREAU || !st.maker) return null;
         for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), { purse: e.purse.address, balance: e.purse.balance, fundCap: e.purse.fundCap, budgetLeft: familyBudgetLeft(e.purse, ts) });
         let s = null;
-        try { s = await deskStep({ desk: BUREAU, keeper: moi, ledger: gaz, bodies: etats, call, logs: (f) => rpc('eth_getLogs', [f]), spores, pause: bureauPause, block: head, nowS: ts, nonce: '0x' + aleaNode(32).toString('hex') }); } catch (_) { st.compteurs.lecturesRatees += 1; }
+        try { s = await deskStep({ desk: BUREAU, keeper: moi, ledger: gaz, bodies: etats, call, logs: (f) => rpc('eth_getLogs', [f]), receipt: (h) => rpc('eth_getTransactionReceipt', [h]), spores, pause: bureauPause, block: head, nowS: ts, nonce: '0x' + aleaNode(32).toString('hex') }); } catch (_) { st.compteurs.lecturesRatees += 1; }
         if (s) {
           if (s.kind === 'collect' && !purseSets.byBody.has(s.body)) return null;   /* not read since the start: the next rounds read it */
           let r = null;
@@ -669,6 +670,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             finally { purseSets.x402.delete(s.body); }
             if (!r || (!r.fait && r.pourquoi !== 'send refused')) gaz.payment(null);   /* nothing was sent; a send refused may still land: kept until it expires */
           }
+          if (!r && s.body && s.kind !== 'collect') bureauPause.set(s.body, ts + 3600);   /* review K3: refused now: the next Spore is tried, this one in an hour */
           return r || null;
         }
         return null;

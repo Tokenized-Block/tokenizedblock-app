@@ -33,20 +33,22 @@ export function amountDue({ owedUsdc, perDay, left, balance }) {
   return BigInt(owedUsdc) >= DESK.min && v >= DESK.least ? v : 0n;
 }
 /** did that payment reach the desk? true / false / null (not read). p.block = a block before the approval was sent; it lives 9 minutes. */
-export async function deskPaid({ desk, p, logs, head }) {
+export async function deskPaid({ desk, p, logs, receipt, head }) {
   const t = (x) => '0x' + a(x), fromBlock = '0x' + Number(p.block).toString(16), toBlock = '0x' + Math.max(Number(p.block), Math.min(Number(p.block) + 6000, Number(head))).toString(16);
-  const [u1, tr] = await Promise.all([logs({ address: X402.usdc, topics: [deskTopic.used, t(p.purse), low(p.nonce)], fromBlock, toBlock }), logs({ address: X402.usdc, topics: [deskTopic.transfer, t(p.purse), t(desk)], fromBlock, toBlock })]);
-  if (!Array.isArray(u1) || !Array.isArray(tr) || !u1.length) return null;
-  return tr.some((l) => low(l.transactionHash) === low(u1[0].transactionHash) && word(l.data) === BigInt(p.value));
+  const u1 = await logs({ address: X402.usdc, topics: [deskTopic.used, t(p.purse), low(p.nonce)], fromBlock, toBlock });
+  if (!Array.isArray(u1) || !u1.length) return null;
+  const r = await receipt(u1[0].transactionHash);   /* review K4: one receipt, so a node that is late never looks like a missing transfer */
+  if (!r || !Array.isArray(r.logs) || String(r.status) !== '0x1') return null;
+  return r.logs.some((l) => low(l.address) === low(X402.usdc) && low(l.topics[0]) === deskTopic.transfer && low(l.topics[1]) === t(p.purse) && low(l.topics[2]) === t(desk) && word(l.data) === BigInt(p.value));
 }
 /** the next step of the desk, or null. pause = body -> seconds until it is asked again; logs = eth_getLogs; spores = every known body; ledger = spore-gas.js; bodies = this round's reads; call = eth_call (to, data) */
-export async function deskStep({ desk, keeper, ledger, bodies, call, logs, nowS, nonce, block, pause = new Map(), spores = new Set() }) {
+export async function deskStep({ desk, keeper, ledger, bodies, call, logs, receipt, nowS, nonce, block, pause = new Map(), spores = new Set() }) {
   const usdc = X402.usdc, p = ledger.payment();
   if (p) {
     const used = word(await call(usdc, deskSel.used + a(p.purse) + low(p.nonce).replace(/^0x/, '')));
     if (used === null) return null;
     if (used === 1n) {
-      const yes = await deskPaid({ desk, p, logs, head: block });
+      const yes = await deskPaid({ desk, p, logs, receipt, head: block });
       if (yes === null && nowS < Number(p.validBefore) + 86400) return null;   /* not read yet; after a day it counts as paid: never billed twice */
       if (yes === false) pause.set(low(p.body), nowS + 86400); else ledger.paid(p.body, BigInt(p.wei));
       ledger.payment(null); return null;
@@ -65,7 +67,7 @@ export async function deskStep({ desk, keeper, ledger, bodies, call, logs, nowS,
     const due = usdcOf(wei, sq);
     if (due === null || due < DESK.min) break;
     if ((pause.get(low(e.address)) || 0) > nowS) continue;
-    if (!e.purse || !ADR.test(low(e.purse.address)) || ZERO.test(low(e.purse.address)) || e.braked || e.moved) continue;
+    if (!e.purse || !ADR.test(low(e.purse.address)) || ZERO.test(low(e.purse.address)) || e.braked || e.moved || e.asleep) continue;
     const r = await readPurse({ call, purse: low(e.purse.address), payTo: desk });
     if (!r.payeeListed) continue;
     const roots = addresses(await call(low(e.purse.address), deskSel.rootsOf + a(e.address)));
