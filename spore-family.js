@@ -219,7 +219,37 @@ export function kinPanel(graph, layout, mk, { face, name, label, reduced = false
   const svg = sv('svg', 'kinLinks', { viewBox: '0 0 ' + layout.width + ' ' + layout.height, width: layout.width, height: layout.height, 'aria-hidden': 'true', focusable: 'false' });
   const lit = new Set(mk.gifts.map((g) => edgeKey(g.from, g.to)));
   for (const b of mk.born) for (const e of graph.edges) if (e.kind === 'parent' && e.to === b) lit.add(edgeKey(e.from, e.to));
+  /* 2026-12-04 (Phil: "simpler links to read"): parents and children drawn like a family tree, not as curves: the two parents joined by a
+   *   line between their faces, one line down from its middle to a bar over their children, and one short line down to each child. A
+   *   line to a child lights up when it was just born or helped. Siblings and upgrades are drawn as before. */
+  const kidsOf = new Map();
+  for (const e of graph.edges) if (e.kind === 'parent') { const k = kidsOf.get(e.to) || []; k.push(e.from); kidsOf.set(e.to, k); }
+  const couples = new Map();
+  for (const [kid, ps] of kidsOf) { const key = [...new Set(ps)].sort().join('|'); const c = couples.get(key) || { ps: [...new Set(ps)].sort(), kids: [] }; c.kids.push(kid); couples.set(key, c); }
+  const joined = new Set();
+  for (const c of couples.values()) {
+    const P = c.ps.map((p) => layout.pos.get(p)).filter(Boolean), K = c.kids.map((k) => [k, layout.pos.get(k)]).filter(([, p]) => p);
+    if (!P.length || !K.length) continue;
+    const top = Math.max(...P.map((p) => p.y)), low_ = Math.min(...K.map(([, p]) => p.y));
+    if (low_ - top <= 8) { for (const [k, q] of K) for (const p of c.ps) { const a2 = layout.pos.get(p); if (a2) { const sg = a2.x <= q.x ? 1 : -1; svg.append(sv('line', 'kE parent' + (lit.has(edgeKey(p, k)) ? ' lit' : ''), { x1: a2.x + sg * 36, y1: a2.y, x2: q.x - sg * 36, y2: q.y })); } } continue; }
+    let sx, sy;
+    if (P.length === 2 && Math.abs(P[0].y - P[1].y) < 8) {
+      const [l, r] = P[0].x <= P[1].x ? P : [P[1], P[0]];
+      svg.append(sv('line', 'kE couple', { x1: l.x + 36, y1: l.y, x2: r.x - 36, y2: r.y })); joined.add(edgeKey(c.ps[0], c.ps[1]));
+      sx = (l.x + r.x) / 2; sy = l.y;
+    } else { sx = P[0].x; sy = P[0].y + 78; }
+    const bar = low_ - 36 - 16, xs = K.map(([, q]) => q.x), anyLit = K.some(([k]) => c.ps.some((p) => lit.has(edgeKey(p, k))));
+    svg.append(sv('line', 'kE parent' + (anyLit ? ' lit' : ''), { x1: sx, y1: sy, x2: sx, y2: bar }));
+    const x0 = Math.min(sx, ...xs), x1 = Math.max(sx, ...xs);
+    if (x1 - x0 > 1) svg.append(sv('line', 'kE parent', { x1: x0, y1: bar, x2: x1, y2: bar }));
+    for (const [k, q] of K) {
+      const on = c.ps.some((p) => lit.has(edgeKey(p, k)));
+      if (on && Math.abs(q.x - sx) > 1) svg.append(sv('line', 'kE parent lit', { x1: sx, y1: bar, x2: q.x, y2: bar }));
+      svg.append(sv('line', 'kE parent' + (on ? ' lit' : ''), { x1: q.x, y1: bar, x2: q.x, y2: q.y - 36 }));
+    }
+  }
   for (const e of graph.edges) {
+    if (e.kind === 'parent' || (e.kind === 'sibling' && joined.has(edgeKey(e.from, e.to)))) continue;
     const a = layout.pos.get(e.from), b = layout.pos.get(e.to); if (!a || !b) continue;
     const cls = 'kE ' + e.kind + (lit.has(edgeKey(e.from, e.to)) ? ' lit' : '');
     /* a link never crosses a name: between two rows it leaves under the upper node's lines and lands above the lower one's face; on one
@@ -228,17 +258,20 @@ export function kinPanel(graph, layout, mk, { face, name, label, reduced = false
     if (d.y - u.y > 8) { const y1 = u.y + 78, y2 = d.y - 36, m = (y1 + y2) / 2; svg.append(sv('path', cls, { d: 'M' + u.x + ' ' + y1 + ' C' + u.x + ' ' + m + ' ' + d.x + ' ' + m + ' ' + d.x + ' ' + y2 })); }
     else { const s = a.x <= b.x ? 1 : -1; svg.append(sv('line', cls, { x1: a.x + s * 36, y1: a.y, x2: b.x - s * 36, y2: b.y })); }
   }
-  /* a fresh gift: an arc from the giver to the receiver, its amount on it, and (unless reduced motion) a dot travelling along it */
+  /* a fresh gift (2026-12-04, Phil: "someone who does not know cannot read it"): no more arc with a small amount on it, crossing the links.
+   *   The line between them lights up (above), a dot runs straight from the giver's face to the receiver's (unless reduced motion), and the
+   *   receiver wears a bubble "+$0.10" on its face's corner: who got what, readable at a glance */
+  const got = new Map();
   for (const g of mk.gifts) {
     const a = layout.pos.get(g.from), b = layout.pos.get(g.to); if (!a || !b) continue;
-    /* on one row: an arc over the faces; between two rows: from under the upper node's lines to above the lower one's face (as a link) */
-    const flat = Math.abs(a.y - b.y) < 8, ya = flat ? a.y : a.y < b.y ? a.y + 78 : a.y - 36, yb = flat ? b.y : b.y < a.y ? b.y + 78 : b.y - 36;
-    const mx = (a.x + b.x) / 2, my = (ya + yb) / 2, cx = mx, cy = flat ? my - 46 : my;
-    const d = flat ? 'M' + a.x + ' ' + ya + ' Q' + cx + ' ' + cy + ' ' + b.x + ' ' + yb : 'M' + a.x + ' ' + ya + ' C' + a.x + ' ' + my + ' ' + b.x + ' ' + my + ' ' + b.x + ' ' + yb;
-    svg.append(sv('path', 'kGift', { d }));
-    if (!reduced) { const dot = sv('circle', 'kDot', { r: 5 }); dot.append(sv('animateMotion', null, { dur: '1.6s', repeatCount: 'indefinite', path: d, calcMode: 'spline', keyTimes: '0;1', keySplines: '0.4 0 0.6 1' })); svg.append(dot); }
-    const amt = usdcWords(g.amount);
-    if (amt) { const t = sv('text', 'kAmt', { x: Math.min(Math.max(mx, 44), layout.width - 44), y: flat ? cy + 14 : my + 4, 'text-anchor': 'middle' }); t.textContent = amt + ' USDC'; svg.append(t); }
+    if (!reduced) { const d = 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y, dot = sv('circle', 'kDot', { r: 5 }); dot.append(sv('animateMotion', null, { dur: '1.6s', repeatCount: 'indefinite', path: d, calcMode: 'spline', keyTimes: '0;1', keySplines: '0.4 0 0.6 1' })); svg.append(dot); }
+    const amt = usdcWords(g.amount); if (amt) got.set(g.to, (got.get(g.to) || []).concat(amt));
+  }
+  for (const [to, amts] of got) {
+    /* a notification bubble on the top-right corner of its face: clear of the line that comes down to it and of the names */
+    const b = layout.pos.get(to), txt = '+$' + amts.join(' +$'), w = 14 + txt.length * 7, x = Math.min(b.x + 8 + w / 2, layout.width - w / 2 - 2), y = b.y - 34;
+    svg.append(sv('rect', 'kBadge', { x: x - w / 2, y: y - 11, width: w, height: 20, rx: 10 }));
+    const tx = sv('text', 'kAmt', { x, y: y + 4, 'text-anchor': 'middle' }); tx.textContent = txt; svg.append(tx);
   }
   box.append(svg);
   for (const n of graph.nodes) {

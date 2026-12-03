@@ -600,6 +600,27 @@ function ligneInvariant(k0, v) {
 for (const [a, b] of Object.entries(CLESEN.CLES_EN_MODULES)) if (!CLES_EN[a]) CLES_EN[a] = b;
 Object.assign(NOMS_MESURES, CLESEN.NOMS_MESURES_EN);
 
+const CONSOLE = `  #v-tam #tamRacine{height:100%;display:grid;grid-template-columns:var(--tam-g) minmax(0,1fr) var(--tam-d);grid-template-rows:auto minmax(0,1fr);gap:8px 0;--tam-g:clamp(280px,23vw,380px);--tam-d:clamp(300px,25vw,420px)}
+  #v-tam #tamRacine[data-g="0"]{--tam-g:0px}
+  #v-tam #tamRacine[data-d="0"]{--tam-d:0px}
+  #v-tam #tamRacine[data-g="0"] .tamRailG,#v-tam #tamRacine[data-d="0"] .tamRailD{display:none}
+  #v-tam .tamBarre{grid-column:1 / -1;grid-row:1;min-height:40px}
+  #v-tam .tamRail{grid-row:2;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgb(var(--accentRgb) / .35) transparent;gap:8px}
+  #v-tam .tamRailG{grid-column:1;margin-right:10px;padding-right:4px}
+  #v-tam .tamRailD{grid-column:3;margin-left:10px;padding-right:4px}
+  #v-tam .tamPoste{grid-column:2;grid-row:2;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
+  #v-tam .tamScene{flex:1 1 0;min-height:0;aspect-ratio:auto;max-height:none}
+  #v-tam #tamEtat,#v-tam #tamRejeu{max-height:3.2em;overflow-y:auto;scrollbar-width:thin;flex:0 0 auto}
+  #v-tam .tamOutils,#v-tam #tamZoneFilm,#v-tam .tamAide{flex:0 0 auto}
+  #v-tam .tamCarte{padding:12px;border-radius:14px}
+  #v-tam button,#v-tam select,#v-tam input[type="search"],#v-tam input[type="text"],#v-tam input[type="number"]{min-height:40px}
+  #v-tam input[type=range]{min-height:40px}
+  #v-tam details summary{min-height:40px}
+  #v-tam .tamRang{gap:6px;margin:6px 0}
+  #v-tam .tamOutils{gap:6px;margin:0}
+  #v-tam .tamOutils button,#v-tam .tamOutils select{font-size:.86rem;padding-left:10px}
+  #v-tam .tamOutils button{padding-right:10px}
+  #v-tam h2{font-size:1.15rem}`;
 const CSS = `
 #v-tam{--tam-fond:#0b0d17;--tam-carte:rgba(255,255,255,.04);--tam-bord:rgba(255,255,255,.12);--tam-txt:#e8ecf5;--tam-doux:#9aa3b8;--tam-acc:#7fd1ff}
 #v-tam .tamCarte{background:var(--tam-carte);border:1px solid var(--tam-bord);border-radius:14px;padding:14px;margin:0 0 14px}
@@ -726,8 +747,10 @@ const CSS = `
   #v-tam #tamSuite:not([hidden]){display:inline-flex;align-items:center}
   body:has(#v-tam.on #tamSuite) #tbNext{display:none}
 }
-/* narrow screens: one column — the picture first and kept in view, what it is in one line, then three tabs: Controls, View, Info */
+/* narrow screens: one column — the picture first and kept in view, what it is in one line, then three tabs: Controls, View, Info.
+ * 2026-12-03 (Phil: "landscape on mobile, simpler, the same page"): not on a phone on its side, which gets the console below (PHONE_SIDE) */
 @media not all and (min-width:1100px) and (min-height:520px){
+@media (orientation:portrait),(min-height:521px),(max-width:559px),(pointer:fine),(pointer:none){
   #v-tam #tamPanReglages,#v-tam #tamPanInfos{display:none}
   #v-tam .tamPoste{display:contents}
   #v-tam .tamScene{position:sticky;top:0;z-index:4;max-height:min(46vh,100vw)}
@@ -738,32 +761,38 @@ const CSS = `
   #v-tam #tamRacine:not([data-pan="reglages"]) .tamRailG,#v-tam #tamRacine:not([data-pan="infos"]) .tamRailD{display:none}
   #v-tam #tamRacine:not([data-pan="vue"]) .tamOutils,#v-tam #tamRacine:not([data-pan="vue"]) #tamZoneFilm,#v-tam #tamRacine:not([data-pan="vue"]) .tamAide{display:none}
 }
+}
+/* a phone held upright: one line saying the whole console is one turn away */
+#v-tam .tamTourne{display:none;margin:4px 0 0;font-size:.82rem;opacity:.8}
+@media (orientation:portrait) and (max-width:559px) and (pointer:coarse){#v-tam .tamTourne{display:block}}
 /* a very short screen (a phone on its side): the picture scrolls with the page, or nothing else would be left to see */
 @media (max-height:520px){#v-tam .tamScene{position:relative}}
 /* wide screens: the console fills the screen between the page's header and its bottom bar; nothing scrolls but the two panels */
 @media (min-width:1100px) and (min-height:520px){
   #v-tam.on{position:fixed;left:0;right:0;top:calc(var(--tam-haut,64px) + 8px);bottom:var(--tam-bas,72px);max-width:none;margin:0;padding:0 12px 10px;animation:none;overflow:hidden}
-  #v-tam #tamRacine{height:100%;display:grid;grid-template-columns:var(--tam-g) minmax(0,1fr) var(--tam-d);grid-template-rows:auto minmax(0,1fr);gap:8px 0;--tam-g:clamp(280px,23vw,380px);--tam-d:clamp(300px,25vw,420px)}
-  #v-tam #tamRacine[data-g="0"]{--tam-g:0px}
-  #v-tam #tamRacine[data-d="0"]{--tam-d:0px}
-  #v-tam #tamRacine[data-g="0"] .tamRailG,#v-tam #tamRacine[data-d="0"] .tamRailD{display:none}
-  #v-tam .tamBarre{grid-column:1 / -1;grid-row:1;min-height:40px}
-  #v-tam .tamRail{grid-row:2;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgb(var(--accentRgb) / .35) transparent;gap:8px}
-  #v-tam .tamRailG{grid-column:1;margin-right:10px;padding-right:4px}
-  #v-tam .tamRailD{grid-column:3;margin-left:10px;padding-right:4px}
-  #v-tam .tamPoste{grid-column:2;grid-row:2;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
-  #v-tam .tamScene{flex:1 1 0;min-height:0;aspect-ratio:auto;max-height:none}
-  #v-tam #tamEtat,#v-tam #tamRejeu{max-height:3.2em;overflow-y:auto;scrollbar-width:thin;flex:0 0 auto}
-  #v-tam .tamOutils,#v-tam #tamZoneFilm,#v-tam .tamAide{flex:0 0 auto}
-  #v-tam .tamCarte{padding:12px;border-radius:14px}
-  #v-tam button,#v-tam select,#v-tam input[type="search"],#v-tam input[type="text"],#v-tam input[type="number"]{min-height:40px}
-  #v-tam input[type=range]{min-height:40px}
-  #v-tam details summary{min-height:40px}
-  #v-tam .tamRang{gap:6px;margin:6px 0}
-  #v-tam .tamOutils{gap:6px;margin:0}
-  #v-tam .tamOutils button,#v-tam .tamOutils select{font-size:.86rem;padding-left:10px}
-  #v-tam .tamOutils button{padding-right:10px}
-  #v-tam h2{font-size:1.15rem}
+${CONSOLE}
+}
+/* PHONE_SIDE (2026-12-03): a phone on its side gets the same console, over the whole screen (the page's header and bottom bar come back when it
+ *   is held upright again), with narrower panels and smaller controls. Same elements, ids and handlers: only CSS. */
+@media (orientation:landscape) and (max-height:520px) and (min-width:560px) and (pointer:coarse){
+  #v-tam.on{position:fixed;inset:0;z-index:150;max-width:none;margin:0;padding:6px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));animation:none;overflow:hidden;background:rgb(var(--fondRgb))}
+${CONSOLE}
+  #v-tam #tamRacine{gap:4px 0;--tam-g:clamp(170px,24vw,240px);--tam-d:clamp(180px,26vw,260px)}
+  #v-tam .tamRailG{margin-right:6px}
+  #v-tam .tamRailD{margin-left:6px}
+  #v-tam .tamBarre{min-height:32px;gap:4px 8px}
+  #v-tam h2{font-size:.95rem}
+  #v-tam .tamCarte{padding:8px;border-radius:10px}
+  #v-tam button,#v-tam select,#v-tam input[type="search"],#v-tam input[type="text"],#v-tam input[type="number"],#v-tam input[type=range],#v-tam details summary{min-height:32px}
+  #v-tam .tamOutils button,#v-tam .tamOutils select{font-size:.78rem;padding-left:8px}
+  #v-tam .tamOutils button{padding-right:8px}
+  #v-tam #tamEtat,#v-tam #tamRejeu{max-height:2.6em;font-size:.8rem}
+  #v-tam .tamRail{font-size:.84rem}
+  /* the picture first: its tools on one line that scrolls sideways, the gesture help left out, the state on one line */
+  #v-tam .tamOutils,#v-tam #tamZoneFilm{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  #v-tam .tamOutils>*,#v-tam #tamZoneFilm>*{flex:0 0 auto}
+  #v-tam .tamAide{display:none}
+  #v-tam #tamEtat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:none}
 }
 `;
 
@@ -1028,7 +1057,8 @@ export function monter(racine, ctx = {}) {
     el('div', { class: 'tamBarre' },
       el('h2', { text: 'Tokenized Art Math' }),
       bSuite,
-      el('div', { class: 'tamBarreOutils', role: 'group', 'aria-label': 'Panels' }, bPanG, bPanD, bPlein)),
+      el('div', { class: 'tamBarreOutils', role: 'group', 'aria-label': 'Panels' }, bPanG, bPanD, bPlein),
+      el('p', { class: 'tamTourne', text: 'Turn your phone sideways: the whole console on one screen.' })),
     el('div', { class: 'tamRail tamRailG', id: 'tamRailReglages', role: 'region', 'aria-label': 'Controls' },
       el('div', { class: 'tamCarte' },
         el('div', { class: 'tamRang' }, selGroupe, selSys, selFam, selDim, bCerveau, bSource),

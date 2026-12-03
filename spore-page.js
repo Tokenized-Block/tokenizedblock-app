@@ -21,7 +21,7 @@ import { selecteur } from './keccak.js';
 import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
 import { nameHeirs, planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN, childMoveOf } from './spore-setup.js';
-import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft } from './spore-setup.js';
+import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft, UPGRADE_KEY } from './spore-setup.js';
 /* 01/12 (EOA wallets): the step-by-step Upgrade keeps where it stopped in localStorage (every access try/catch: a blocked storage only
  *   loses the resume, the stocks then stay in the wallet unsold) */
 const UPGRADE_STORE = upgradeStore();
@@ -286,11 +286,30 @@ async function card(sp, kids, by) {
     if (kidWait) c.append(el('p', kidWait, 'note'));
     if (follow && window.ethereum && !kidWait) {
       const pend = pendingUpgrade(UPGRADE_STORE, sp, owner), b = el('button', 'Upgrade', 'prim'); b.type = 'button'; b.dataset.act = 'childup';
-      c.append(el('p', off && !pend ? 'It was emptied: it can no longer be upgraded with what it held.' : pend ? 'Its upgrade stopped halfway: press Upgrade to go on, with only what it returned.'
+      /* 2026-12-04 (Phil declined the last signature, live: its 2.57 USDC was back in his wallet, the step record was gone, and the card said
+       *   "it can no longer be upgraded"): an emptied child whose parents moved can still finish, with USDC from the wallet (the amount it was
+       *   worth, prefilled from its account, at most what the wallet holds: read again before the move) */
+      const finish = off && !pend;
+      c.append(el('p', finish ? 'Its upgrade stopped before the last step: what it held came back to your wallet. Press Finish the upgrade: it joins its parents with this USDC from your wallet, same DNA.'
+        : pend ? 'Its upgrade stopped halfway: press Upgrade to go on, with only what it returned.'
         : 'Same DNA, same parents. It stops, sells its stocks for USDC (2 % slippage at most) and joins them on the new factory. You pay only gas, one signature per step.', 'note'));
-      if (!off || pend) { const rw = el('div', null, 'row'); rw.append(b); c.append(rw); }
+      let famt = null;
+      if (finish) {
+        const l = sp.ledger || {}, was = Math.max(0, Number(BigInt(l.putIn || 0) + BigInt(l.giftsIn || 0) + BigInt(l.result || 0)) / 1e6);
+        famt = el('input'); famt.type = 'number'; famt.min = String(Number(UPGRADE_MIN) / 1e6); famt.step = 'any'; famt.inputMode = 'decimal';
+        famt.setAttribute('aria-label', 'USDC from your wallet to finish its upgrade, at least ' + Number(UPGRADE_MIN) / 1e6);
+        famt.value = upgradeAmt.get(me) || (was > 0 ? was.toFixed(2) : ''); famt.oninput = () => upgradeAmt.set(me, famt.value);
+        b.textContent = 'Finish the upgrade';
+      }
+      { const rw = el('div', null, 'row'); if (famt) rw.append(famt); rw.append(b); c.append(rw); }
       b.onclick = () => act(b, sp, 'childup', async (tell) => {
         if (!(await onBase())) throw new Error('Switch your wallet to Base first: nothing was sent.');
+        if (famt) {
+          const v = Number(famt.value);
+          if (!(v * 1e6 >= Number(UPGRADE_MIN))) throw new Error('Type at least ' + Number(UPGRADE_MIN) / 1e6 + ' USDC: nothing was sent.');
+          /* the last step only: approve, then migrateChild with that amount (the flow caps it at what the wallet holds) */
+          UPGRADE_STORE.set(UPGRADE_KEY(me), { v: 1, spore: me, owner, step: 'move', tokens: [], deltas: { usdc: String(BigInt(Math.round(v * 1e6))), stocks: {} }, done: {} });
+        }
         const readSales = (o) => readUpgradeSales({ ...o, rpc: pubRpc });
         const r = await upgradeStepByStep({ eth, read: pubRpc, owner, sp, v16Factory: data.v16Factory, index: 0n, readSales, child: follow, store: UPGRADE_STORE, say: tell });
         movedHere.add(me);
