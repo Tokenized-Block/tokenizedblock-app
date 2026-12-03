@@ -15,7 +15,7 @@ export const DESK = Object.freeze({ min: 50000n /* 0.05 USDC: under that its own
 export const deskSel = Object.freeze({ collect: s8('collect(address,uint256,uint256,bytes32)'), convert: s8('convert()'), KEEPER: s8('KEEPER()'), POOL: s8('POOL()'),
   slot0: s8('slot0()'), rootsOf: s8('rootsOf(address)'), used: s8('authorizationState(address,bytes32)') });
 export const deskData = Object.freeze({ collect: (purse, v, vb, nonce) => deskSel.collect + a(purse) + u(v) + u(vb) + low(nonce).replace(/^0x/, ''), convert: () => deskSel.convert });
-/** SPORE_GAS_DESK = address, or address@unix seconds: nobody is billed before that time (the purses' 7 days). An unreadable value = no desk. */
+/** SPORE_GAS_DESK = address, or address@unix seconds: that time is when the tools list opens the desk to every purse; the keeper passes Infinity, because a purse whose owner allowed the desk pays at once. An unreadable value = no desk. */
 export const deskFromEnv = (v, nowS = Date.now() / 1000) => { const m = /^(0x[0-9a-f]{40})(?:@([0-9]{10}))?$/.exec(low(v).trim()); return m && !ZERO.test(m[1]) && (!m[2] || nowS >= Number(m[2])) ? m[1] : null; };
 export const deskTopic = Object.freeze({ used: low(topic('AuthorizationUsed(address,bytes32)')), transfer: low(topic('Transfer(address,address,uint256)')) });
 const word = (h, i = 0) => { const x = low(h).replace(/^0x/, '').slice(i * 64, i * 64 + 64); return /^[0-9a-f]{64}$/.test(x) ? BigInt('0x' + x) : null; };
@@ -49,9 +49,9 @@ export async function deskStep({ desk, keeper, ledger, bodies, call, logs, recei
     const used = word(await call(usdc, deskSel.used + a(p.purse) + low(p.nonce).replace(/^0x/, '')));
     if (used === null) return null;
     if (used === 1n) {
-      const yes = await deskPaid({ desk: p.desk || desk /* review N2: the desk it was allowed for */, p, logs, receipt, head: block });
+      const yes = await deskPaid({ desk: p.desk || desk /* review N2: the desk it was allowed for */, p, logs, receipt, head: block }).catch(() => null);   /* a failed read = not read: the one-day rule below still ends it */
       if (yes === null && nowS < Number(p.validBefore) + 86400) return null;   /* not read yet; after a day it counts as paid: never billed twice */
-      if (yes === false) pause.set(low(p.body), nowS + 86400); else ledger.paid(p.body, BigInt(p.wei));
+      if (yes === false) pause.set(low(p.body), nowS + 86400); else { ledger.paid(p.body, BigInt(p.wei), true); return null; }   /* counted and closed in ONE write: a crash never counts it twice */
       ledger.payment(null); return null;
     }
     if (nowS > Number(p.validBefore) + 60) { pause.set(low(p.body), nowS + 86400); ledger.payment(null); return null; }   /* never taken: still owed, asked again in a day */
@@ -73,10 +73,12 @@ export async function deskStep({ desk, keeper, ledger, bodies, call, logs, recei
     if (!r.payeeListed) continue;
     const roots = addresses(await call(low(e.purse.address), deskSel.rootsOf + a(e.address)));
     if (!roots.length || roots.some((x) => spores.has(x))) continue;   /* review D6: nobody could refuse for it: never billed */
-    const left = serviceLeft(r, nowS), want = amountDue({ owedUsdc: due, perDay: r.perDay, left, balance: due });
+    const left = serviceLeft(r, nowS); let want = amountDue({ owedUsdc: due, perDay: r.perDay, left, balance: due });
     if (want === 0n) continue;
     const v = amountDue({ owedUsdc: due, perDay: r.perDay, left, balance: r.balance });
     if (v === 0n) {   /* its purse is short: it refills it from its cash, keeping at least as much */
+      const cap = e.purse.fundCap; if (cap !== undefined && cap !== null && want > BigInt(cap)) want = BigInt(cap);   /* never over what the purse may hold */
+      if (want < DESK.least || want <= r.balance) continue;
       if (BigInt(e.cash || 0n) >= want * 2n) return { kind: 'fundPurse', body: low(e.address), amount: want - r.balance };
       continue;
     }

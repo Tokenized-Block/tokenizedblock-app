@@ -118,7 +118,7 @@ export function createSporeGas({ read = () => null, write = () => {}, now = () =
   };
   /** what a Spore owes for its network fees (wei); what its purse paid; the one payment in progress (no argument = read it) */
   const owed = (body) => owe.get(low(body)) || 0n;
-  const paid = (body, wei) => { const o = owed(body) - BigInt(wei); if (o > 0n) owe.set(low(body), o); else owe.delete(low(body)); save(); };
+  const paid = (body, wei, close = false) => { if (close) pay = null; const o = owed(body) - BigInt(wei); if (o > 0n) owe.set(low(body), o); else owe.delete(low(body)); save(); };
   const payment = (x) => { if (x !== undefined) { pay = x; save(); } return pay; };
   const state = () => { roll(); return { owedWei: String([...owe.values()].reduce((s, v) => s + v, 0n)), day, totalWei: String(total), capWei: String(R.totalDay), families: new Set([...life.keys(), ...birth.keys()]).size, spores: jars.size, waiting: [...waits.keys()].filter((b) => waitOf(b)).length }; };
   return { check, spend, waitOf, state, owed, paid, payment };

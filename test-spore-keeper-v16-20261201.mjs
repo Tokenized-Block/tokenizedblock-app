@@ -7,12 +7,14 @@ import { randomBytes } from 'node:crypto';
 import { adresseDe } from './signeur-secp256k1.js';
 import { verifierEnvoiSpore, creerKeeperSpore, HISTORIQUE_MAX } from './spore-keeper.js';
 import { SP_SEL, SP_TOPIC, spData } from './spore.js';
+import { deskSel, deskData } from './spore-gasdesk.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
 const F = '0x' + 'f'.repeat(40), A = '0x' + 'a'.repeat(40), S = '0x' + 'b'.repeat(40), X = '0x' + 'e'.repeat(40), U = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const PA = '0x' + 'ab'.repeat(20), PS = '0x' + 'cd'.repeat(20), M = '0x' + '4d'.repeat(20), P = '0x' + '11'.repeat(20), Q = '0x' + '22'.repeat(20);
+const DSK = '0x' + '5d'.repeat(20);
 
 /* (A) the guard */
 {
@@ -65,7 +67,8 @@ function chaine(o = {}) {
       if (tl === F && d === SP_SEL.purseMaker) { if (c.v15) throw new Error('execution reverted'); return '0x' + word(c.maker); }
       if (tl === M && d === SP_SEL.FACTORY) return '0x' + word(c.makerFactory);
       if (tl === M && d.startsWith(SP_SEL.purseOf)) return '0x' + word(d.endsWith(A.slice(2)) ? c.purseOfA : 0);
-      if (tl === U) { const who = d.slice(-40); return '0x' + word(who === A.slice(2) ? 20_000_000n : who === S.slice(2) ? c.cashS : who === PA.slice(2) ? c.purseBal : 0n); }
+      if (tl === U) { const who = d.slice(-40); return '0x' + word(who === A.slice(2) ? 20_000_000n : who === S.slice(2) ? c.cashS : who === PA.slice(2) ? c.purseBal : who === DSK.slice(2) ? c.deskBal || 0n : 0n); }
+      if (tl === DSK && d === deskSel.KEEPER) return '0x' + word(moi);
       if (tl === PA) {
         if (d === SP_SEL.familyBudget) return '0x' + word(750_000n);
         if (d === SP_SEL.fundCap) return '0x' + word(850_000n);
@@ -96,7 +99,7 @@ function chaine(o = {}) {
     if (m === 'eth_getTransactionReceipt') return c.recu === undefined ? { status: '0x1' } : c.recu;
     throw new Error('unexpected ' + m);
   };
-  const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc, corpsParTour: c.corpsParTour || 12 });
+  const k = creerKeeperSpore({ factory: F, factoryBlock: 10, usdc: U, cle, keeperAttendu: moi, rpc, corpsParTour: c.corpsParTour || 12, ...(c.plus || {}) });
   return { k, sent, lus, c };
 }
 const has = (raw, hex) => raw.includes(hex.replace(/^0x/, '').toLowerCase());
@@ -208,6 +211,16 @@ const PURSE_SELS = [SP_SEL.braked, SP_SEL.purse, SP_SEL.familyBudget, SP_SEL.fun
   for (let i = 0; i < HISTORIQUE_MAX + 60 && sent.length < HISTORIQUE_MAX + 15; i++) await k.tour();
   const h = k.historique();
   t('history: bounded to ' + HISTORIQUE_MAX + ' (' + sent.length + ' sent here), newest first', HISTORIQUE_MAX === 200 && sent.length > HISTORIQUE_MAX && h.length === HISTORIQUE_MAX && h.every((x, i) => i === 0 || Date.parse(h[i - 1].at) >= Date.parse(x.at)), sent.length + ' sent, ' + h.length + ' kept, waiting ' + JSON.stringify(k.etat().attente) + ' ' + k.etat().etat);
+}
+
+
+{ /* 2026-12-03 review: a gas desk call that throws never stops the keeper (5 failed rounds would end every trade and loss stop) */
+  const gaz = (boom) => ({ check: ({ kind }) => { if (boom && kind === 'convert') { n++; throw new Error('refused by the guard'); } return null; }, spend() {}, waitOf: () => null, owed: () => 0n, paid() {}, payment: () => null });
+  let n = 0;
+  const o = (boom) => ({ famille: false, brakedS: false, deskBal: 2_000_000n, plus: { gasDesk: DSK, gaz: gaz(boom) } });
+  { const { k, sent } = chaine(o(false)); const r = await k.tour(); t('gas desk: 2 USDC in it, a quiet round sends convert()', r.fait === true && sent.length === 1 && has(sent[0], deskData.convert()), JSON.stringify(r)); }
+  const { k, sent } = chaine(o(true)); for (let i = 0; i < 7; i++) await k.tour();
+  const e = k.etat(); t('gas desk: 7 rounds where its call throws: the keeper stays ON, the error is said', n === 7 && sent.length === 0 && e.etat === 'ON' && e.echecsSuite === 0 && e.erreurs.some((x) => /gas desk convert/.test(x.t)), n + ' ' + JSON.stringify(e.etat) + JSON.stringify(e.erreurs));
 }
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');

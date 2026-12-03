@@ -22,7 +22,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { familyOf } from './spore-gas.js';
-import { deskStep, deskData, deskFromEnv } from './spore-gasdesk.js';
+import { deskStep, deskData, deskFromEnv, DESK } from './spore-gasdesk.js';
 import { decodeState } from './agent-vault.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
@@ -74,6 +74,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
     if (!ADR.test(low(desk)) || to !== low(desk) || d !== deskData.convert()) throw new Error('spore keeper: convert only on the gas desk');
   } else if (prevu.kind === 'approvePayment' || prevu.kind === 'payGas') {
     if (prevu.kind === 'payGas' && (!ADR.test(low(desk)) || low(prevu.to) !== low(desk))) throw new Error('spore keeper: network fees are paid to the gas desk only');
+    if (prevu.kind === 'payGas' && BigInt(prevu.value || 0n) > DESK.max) throw new Error('spore keeper: network fees over the most one payment may be');
     /* v1.6 x402: the facts are this round's chain reads (purses.x402: body -> { purse, payees, serviceLeft }), set just before the send */
     const body = low(prevu.body), p = pb.get(body), x = purses && purses.x402 instanceof Map ? purses.x402.get(body) : null;
     if (!spores.has(body) || !p || !x || !ADR.test(low(p.purse)) || ZERO.test(low(p.purse)) || low(x.purse) !== low(p.purse) || to !== low(p.purse)) throw new Error('spore keeper: approvePayment only on that known Spore\'s own purse');
@@ -667,6 +668,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (s) {
           if (s.kind === 'collect' && !purseSets.byBody.has(s.body)) return null;   /* not read since the start: the next rounds read it */
           let r = null;
+          /* a desk call that throws (the guard refused it) never counts as a failed round: five of those stop every trade and loss stop */
+          try {
           if (s.kind === 'fundPurse') r = await envoyerUn({ to: s.body, data: spData.fundPurse(s.amount), quoi: 'fund purse ' + s.body + ' (for its network fees)', base, corps: s.body, prevu: s });
           else if (s.kind === 'convert') r = await envoyerUn({ to: BUREAU, data: deskData.convert(), quoi: 'convert network fees', base, corps: null, prevu: s });
           else if (s.kind === 'collect') r = await envoyerUn({ to: BUREAU, data: deskData.collect(s.purse, s.value, s.validBefore, s.nonce), quoi: 'network fees ' + s.body, base, corps: s.body, prevu: { ...s, amount: s.value } });
@@ -677,6 +680,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             finally { purseSets.x402.delete(s.body); }
             if (!r || (!r.fait && r.pourquoi !== 'send refused')) gaz.payment(null);   /* nothing was sent; a send refused may still land: kept until it expires */
           }
+          } catch (e) { erreur('gas desk ' + s.kind + ': ' + msg(e).slice(0, 120)); r = null; }
           if (!r && s.body && s.kind !== 'collect') bureauPause.set(s.body, ts + 3600);   /* review K3: refused now: the next Spore is tried, this one in an hour */
           return r || null;
         }
