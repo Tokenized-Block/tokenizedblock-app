@@ -11,14 +11,17 @@ export const weiOf = (t) => { const m = /^([0-9]{1,2})(?:[.,]([0-9]{1,18}))?$/.e
 export const fundCall = (person, wei) => ({ to: K.address, data: selecteur('fund(address)') + pad(person), value: '0x' + BigInt(wei).toString(16) });
 export const ALL = (1n << 256n) - 1n;   /* everything left, even if a charge lands just before */
 export const withdrawCall = (person, wei) => ({ to: K.address, data: selecteur('withdraw(uint256,address)') + u(wei) + pad(person), value: '0x0' });
+/** what this wallet can add: 0.001, or less when it has less; a little stays in the wallet for its own network fee. null = too little for 0.0001 */
+export const suggest = (have) => { const free = BigInt(have) - 2n * 10n ** 13n; for (const t of ['0.001', '0.0005', '0.0002', '0.0001']) if (weiOf(t) <= free) return t; return null; };
 /** box = the card; owner = the connected wallet (null hides it) */
 export async function paintFamilyGas(box, owner, { req = (method, params) => window.ethereum.request({ method, params }), get = (x) => fetch(x, { cache: 'no-store' }).then((r) => r.json()) } = {}) {
   if (!owner || box.dataset.busy) { if (!owner) box.hidden = true; return; }
   const a = await get('/api/family-gas?who=' + owner).catch(() => null);
+  let have = null; try { have = BigInt(await req('eth_getBalance', [owner, 'latest'])); } catch (_) { have = null; }
   if (box.dataset.busy || (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) return;
   if (!a || !a.ok || !a.live || low(a.contract) !== K.address) { box.hidden = true; return; }
   const bal = BigInt(a.balanceWei), owed = BigInt(a.owedWei), say = el('p', '', 'note'), row = el('div', null, 'row'), inp = el('input'), add = el('button', 'Add gas', 'prim'), out = el('button', 'Take it back');
-  say.setAttribute('aria-live', 'polite'); inp.value = '0.001'; inp.inputMode = 'decimal'; inp.setAttribute('aria-label', 'ETH to add'); add.type = out.type = 'button'; out.hidden = bal === 0n;
+  say.setAttribute('aria-live', 'polite'); inp.value = (have === null ? null : suggest(have)) || '0.001'; inp.inputMode = 'decimal'; inp.setAttribute('aria-label', 'ETH to add'); add.type = out.type = 'button'; out.hidden = bal === 0n;
   const run = (b, plan, done) => { b.onclick = async () => {
     box.dataset.busy = '1'; add.disabled = out.disabled = true;
     try {
@@ -26,6 +29,7 @@ export async function paintFamilyGas(box, owner, { req = (method, params) => win
       if (low((await req('eth_accounts', []))[0]) !== low(owner)) throw new Error('This wallet changed: reload the page. Nothing was sent.');
       if (BigInt(await req('eth_chainId', [])) !== 8453n) throw new Error('Switch your wallet to Base. Nothing was sent.');
       if (low(await req('eth_getCode', [K.address, 'latest'])) !== low(K.runtime)) throw new Error('The gas account could not be checked. Nothing was sent.');
+      if (BigInt(tx.value) > 0n) { const b = BigInt(await req('eth_getBalance', [owner, 'latest'])); if (b <= BigInt(tx.value)) throw new Error('This wallet has ' + ethText(b) + ' ETH on Base: choose less, or add ETH to it first. Nothing was sent.'); }
       await req('eth_call', [tx, 'latest']); say.textContent = 'Confirm in your wallet…';
       const h = await req('eth_sendTransaction', [tx]); say.textContent = 'Sent, waiting for Base…';
       for (let i = 0; i < 45; i++) { await new Promise((k) => setTimeout(k, 2000)); const n = await get('/api/family-gas?who=' + owner + '&fresh=1').catch(() => null); if (n && n.live && BigInt(n.balanceWei) !== bal) { delete box.dataset.busy; inp.blur(); await paintFamilyGas(box, owner, { req, get }); const p = box.querySelector('[aria-live]'); if (p) p.textContent = done; return; } }
