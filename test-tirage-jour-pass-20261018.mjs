@@ -43,7 +43,7 @@ const carte = app.slice(app.indexOf('id="tirCarte"'), app.indexOf('id="missionsC
 vu(/<button[^>]*\bid="jourTirerJour"[^>]*\bhidden\b[^>]*>Close and draw yesterday's pass pot<\/button>/.test(carte), 'le bouton existe dans la carte Game, cache par defaut');
 const P = tranche('async function peindreTirageJourPass()', 'async function tirerJourPass()');
 vu(/day = aujourdhui - 1/.test(P) && /jourContrat\(Math\.floor\(Date\.now\(\) \/ 1000\)\)/.test(P) && /appelBuyerCount\(day\)/.test(P) && /appelDayPot\(day\)/.test(P) && /tirageJourDu\(/.test(P), 'lit buyerCount et dayPots d HIER (jour UTC comme today() du contrat)');
-vu(/bt\.hidden = !\(d\.action === 'FERMER' \|\| d\.action === 'TIRER'\);/.test(P) && /if \(!rollsCfg \|\| !c\) \{ bt\.hidden = true;/.test(P), 'bouton seulement quand il y a quelque chose a faire, et un wallet');
+vu(/bt\.hidden = !\(d\.action === 'FERMER' \|\| d\.action === 'TIRER'\);/.test(P) && /* 2026-11-20: and never on the V3/V4 games (no pass draw there) */ /if \(!rollsCfg \|\| !c \|\| rollsV3\(\)\) \{ bt\.hidden = true;/.test(P), 'bouton seulement quand il y a quelque chose a faire, et un wallet');
 vu(/never to whoever clicks/.test(P), 'dit que le pot va a l acheteur tire, jamais a celui qui clique');
 const D = tranche('async function tirerJourPass()', "$('#jourTirerJour').addEventListener");
 vu(/planCloseDay\(\{ contrat, day: d\.day \}\)/.test(D) && /planDrawDay\(\{ contrat, day: d\.day, targetBlock: d\.targetBlock, blocActuel: d\.tete \}\)/.test(D) && D.indexOf('planCloseDay') < D.indexOf('planDrawDay'), 'closeDay puis drawDay, fenetre de 256 blocs respectee (cible + tete)');

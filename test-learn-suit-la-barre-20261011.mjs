@@ -14,7 +14,12 @@ vu(onglets.length >= 8, 'onglets de la barre introuvables : ' + JSON.stringify(o
 const i = html.indexOf('const ETAPES = [');
 const finBloc = /\r?\n\];/.exec(html.slice(i)); /* quelle que soit la fin de ligne (test-tests-portables) */
 const bloc = html.slice(i, i + finBloc.index);
-const etapes = [...bloc.matchAll(/\{ t: '([^']+)', ic: (\d+),\s*d: '((?:[^'\\]|\\.)*)' \}/g)].map((m) => ({ t: m[1], ic: Number(m[2]), d: m[3] }));
+/* 2026-12-04: a step's d may be an EXPRESSION now (Game: + HV.PHRASE_JEUX; Skins: SKIN_TB ? ... : ...): d = its source text, up to the
+ *   next step; the shared sentence it names is read from its module and checked like the rest */
+const etapes = [...bloc.matchAll(/\{ t: '([^']+)', ic: (\d+),\s*d: ([\s\S]*?) \}(?=,?\s*(?:\{ t: |$))/g)].map((m) => ({ t: m[1], ic: Number(m[2]), d: m[3] }));
+const HV = await import('./holders-vue.js');
+for (const e of etapes) e.d = e.d.replace(/HV\.PHRASE_JEUX/g, () => String(HV.PHRASE_JEUX));
+vu(etapes.every((e) => !/HV\.[A-Z_]+/.test(e.d)), 'une etape lit une phrase partagee que ce test ne resout pas');
 vu(etapes.length >= onglets.length, 'moins d etapes que d onglets : ' + etapes.length + ' < ' + onglets.length);
 for (let k = 0; k < onglets.length; k += 1) vu(etapes[k] && etapes[k].t.startsWith(onglets[k] + ' — '), 'etape ' + (k + 1) + ' : « ' + (etapes[k] && etapes[k].t) + ' » ne commence pas par l onglet « ' + onglets[k] + ' »');
 for (const e of etapes) {

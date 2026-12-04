@@ -20,6 +20,7 @@ import { encodeV4Swap, paramsAction, ACTIONS_V4, SANS_MINHOP, isqrt, encodeAppro
 import { PERMIT2, V4_ADRESSES } from './lancer-pool.js';
 import { ROUTEUR, QUOTEUR } from './echange.js';
 import { selecteur } from './keccak.js';
+import { avecBuilderCode } from './envoi.js';
 import { lireApp, chaineFactice, lignesServies, walletFactice, appelsEnvoyes, charger, choisir, tempsRapide, SLOTS, MESURE_20261025 } from './payer-avec-harnais-20261024.mjs';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -196,7 +197,7 @@ async function clientB(t, unit = null) {
   v(lot.choisi === true && !lot.jete, 'UNIT choisi, Spin lance' + (lot.jete ? ' (jete : ' + lot.jete.slice(0, 160) + ')' : ''));
   v(e.length === 4 + jeuUsdc.length && e.every((x) => x.via === 'lot' && x.atomicRequired === true), 'Spin en UNIT : un lot atomique de ' + e.length + ' appels (' + lot.ecrits.slice(-1).map((x) => x.texte).join('').slice(0, 160) + ')');
   v(e.length > 0 && e[0].to === UNIT_ATTENDU && e[2].to === bas(ROUTEUR[8453]) && e[3].to === bas(ROUTEUR_AERODROME_CL), 'ordre : UNIT->Permit2, Permit2, vente UNIT, swap ETH');
-  v(e.length > 0 && e.slice(-jeuUsdc.length).every((x, i) => x.to === bas(jeuUsdc[i].to) && x.data === bas(jeuUsdc[i].data)), 'puis les appels du Spin, octet pour octet');
+  v(e.length > 0 && e.slice(-jeuUsdc.length).every((x, i) => x.to === bas(jeuUsdc[i].to) && x.data === bas(avecBuilderCode(jeuUsdc[i].data, jeuUsdc[i].to))), 'puis les appels du Spin, octet pour octet (tels que l app les envoie : suffixe ERC-8021, 2026-11-15)');
   /* wallet qui ne groupe pas : rien n est envoye, la raison est dite */
   const suite = await scenario(t, { soldeUnit: VALEUR_HAUTE, choix: UNIT_ATTENDU, spin: true, mode: 'suite', unit });
   v(suite.envoyes.length === 0 && suite.ecrits.some((x) => /all-or-nothing batch/.test(x.texte) && /nothing was sent/.test(x.texte)), 'sans lot atomique : 0 envoi, la raison dite');

@@ -71,5 +71,5 @@ vu(!app.includes('id="unitCarte"') && !app.includes('unitVendre') && !app.includ
 /* revue adverse 2026-10-18 (HIGH) : le regleur des rolls en attente ne remonte jamais au-dela des ~1 000 derniers blocs (un roll de plus de
  *   256 blocs ne se regle plus, et les noeuds publics refusent getLogs profond) — sinon il casse ~5 h apres le deploiement */
 const vr = app.slice(app.indexOf('async function verifierRollsEnAttente()'), app.indexOf('async function reglerRollsEnAttente()'));
-vu(/const FENETRE_UTILE = 1000;/.test(vr) && /const de = Math\.max\(deploie, tete - FENETRE_UTILE,/.test(vr), 'regleur : lecture bornee aux 1 000 derniers blocs, jamais depuis le deploiement');
+vu(/* 2026-11-20: the router rolls' window (8000 blocks) + 744 of margin, never under 1 000, never from deployment */ /const FENETRE_UTILE = Math\.max\(1000, fenetreRolls\(\) \+ 744\);/.test(vr) && /const de = Math\.max\(deploie, tete - FENETRE_UTILE,/.test(vr), 'regleur : lecture bornee aux 1 000 derniers blocs, jamais depuis le deploiement');
 console.log('ok game-boutons - ' + n + ' assertions ; NE PROUVE PAS le rendu');
