@@ -101,7 +101,10 @@ t('desk vaults(i) selector = desk ABI', abiSel(OUT + 'SporeSoloDesk.json', 'vaul
 t('desk buy selector = ABI', abiSel(OUT + 'SporeSoloDesk.json', 'buy') === SP_SEL.deskBuy);
 t('desk sell selector = ABI', abiSel(OUT + 'SporeSoloDesk.json', 'sell') === SP_SEL.deskSell);
 t('deskOf selector = factory ABI', abiSel(OUT + 'SporeFactory.json', 'deskOf') === SP_SEL.deskOf);
-t('MIN_BET in the JS = the contract constant source', /MIN_BET = 1_300_000/.test(readFileSync('D:/tmp/forge-spore/contracts/Spore.sol', 'utf8')) && SOLO_MIN_BET === 1300000n);
+/* 2026-12-04: v1.7 lowered the source MIN_BET to 650_000 while desks built from v1.5-v1.6 keep 1_300_000. The JS floor must never be UNDER
+ *   a deployed desk's minimum (a bet under it reverts), so it stays at the highest one: 1.30 >= the current source. */
+{ const m = /MIN_BET = ([\d_]+);/.exec(readFileSync('D:/tmp/forge-spore/contracts/Spore.sol', 'utf8'));
+  t('MIN_BET in the JS >= the contract constant source (and = the v1.5 desks: 1.30)', !!m && SOLO_MIN_BET >= BigInt(m[1].replace(/_/g, '')) && SOLO_MIN_BET === 1300000n); }
 
 /* 6. observe() decoding on the REAL R7 pools (fork): every pair gives a finite trend or null, never a thrown keeper */
 const RPC = process.env.FORK_RPC || 'http://127.0.0.1:8614';

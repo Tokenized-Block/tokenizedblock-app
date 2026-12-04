@@ -301,7 +301,7 @@ async function card(sp, kids, by) {
         famt.value = upgradeAmt.get(me) || (was > 0 ? was.toFixed(2) : ''); famt.oninput = () => upgradeAmt.set(me, famt.value);
         b.textContent = 'Finish the upgrade';
         /* emptied: its account reads 0, so the amount is what came back to the wallet; the USDC the wallet holds is shown (read once) */
-        if (!famt.value && owner) pubRpc('eth_call', [{ to: USDC, data: '0x70a08231' + owner.replace(/^0x/, '').padStart(64, '0') }, 'latest']).then((h) => {
+        if (!famt.value && owner) pubRpc('eth_call', [{ to: USDC, data: spData.balanceOf(owner) }, 'latest']).then((h) => {
           const w = Number(BigInt(String(h).slice(0, 66))) / 1e6; if (!famt.value && w >= Number(UPGRADE_MIN) / 1e6) { famt.value = (Math.floor(w * 100) / 100).toFixed(2); upgradeAmt.set(me, famt.value); }
         }).catch(() => {});
       }

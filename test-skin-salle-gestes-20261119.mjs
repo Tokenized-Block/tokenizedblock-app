@@ -34,7 +34,8 @@ ok(/const miennes = moi \? liste\.filter\(\(s\) => s\.detenteur === moi && !s\.e
   'A5 the wallet\'s skins not listed get a row each');
 ok(/\$\('#skConnecter'\)\.hidden = !!moi;/.test(room) && /\$\('#skConnecter'\)\.addEventListener\('click', async \(\) => \{[\s\S]*?await connecter\(\)/.test(room),
   'A6 without a wallet the room offers its Connect button (the page\'s one connection)');
-ok(/No wallet in this browser/.test(room) && /No wallet connected — nothing was asked/.test(room), 'A7 a connection that did not happen is said in the room');
+/* 2026-12-04: no wallet = the page's ONE refusal sentence (texteRefusConnexion: make one here first), not a weaker copy */
+ok(room.includes("if (!window.ethereum) { n.textContent = texteRefusConnexion(''); return; }") && !/No wallet in this browser/.test(room) && /No wallet connected — nothing was asked/.test(room), 'A7 a connection that did not happen is said in the room');
 ok(/peindreCreditsSalle\(moi\);/.test(room) && /bcLireCreditsSkins\(moi\)/.test(room), 'A8 the room reads what the market owes this wallet');
 ok(/bcActionMarche\('CREDIT', null, \{ devise: x\.devise, du: x\.du, contrat: x\.contrat \}\)/.test(room), 'A9 Withdraw = bcActionMarche CREDIT on the contract that owes it');
 ok(/'Every sale and every won auction pays 90 % to the seller and 10 % to TokenizedBlock'/.test(room) && /r\.feeBps !== SKIN_FRAIS_BPS/.test(room), 'A10 the split is stated in the room, checked against the fee read on chain');

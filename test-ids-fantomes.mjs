@@ -37,6 +37,11 @@ const TOLERES = new Map([
   ['cVieDirecte', 'la case n existe plus, mais ses QUATRE lectures sont ecrites fail-open '
     + '(`!$(\'#cVieDirecte\') || $(\'#cVieDirecte\').checked`) : l absence vaut « vie directe ON », '
     + 'qui est la valeur voulue. Retirer les lectures changerait un comportement LIVE, pas ce test.'],
+  /* 2026-12-04: four elements removed on purpose by later cleanups, each reader null-guarded, and each KEPT by a test that says so */
+  ['cBoutique', 'Shopify store field removed (dcda42ca); the read is guarded (absent field = empty = same URI), kept by test-boutique-block-20261104.'],
+  ['cBridgeRetargetTexte', 'Bridge line removed (84d66b32); `if (br)` guards the painter, kept by test-pas-de-tarif-sans-service and test-reserve-derivee-pas-ecrite.'],
+  ['regleDuelsEtat', 'duels retired for good (Phil 19/11, DUELS_RETIRES = true); `if (regle)` guards it, the duels painters stay for tests and deep links.'],
+  ['regleDuelsFenetre', 'duels retired (same); `if (rf)` guards it, kept by test-duels-v2-app-20261024.'],
 ]);
 
 const sansCommentairesJs = (s) =>

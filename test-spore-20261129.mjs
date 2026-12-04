@@ -12,9 +12,14 @@ const OUT = 'D:/tmp/forge-spore/out/Spore.sol/';
 if (existsSync(OUT + 'SporeBody.json')) {
   const body = JSON.parse(readFileSync(OUT + 'SporeBody.json', 'utf8')).methodIdentifiers;
   const fac = JSON.parse(readFileSync(OUT + 'SporeFactory.json', 'utf8')).methodIdentifiers;
-  const want = { reveal: 'reveal()', grow: 'grow()', feed: 'feed(uint256,uint256)', pull: 'pull(uint256,uint256)', sleep: 'sleep()', wake: 'wake()', note: 'note(bytes32,bytes32)',
+  /* 2026-12-04: v1.7 removed note() / constitution() from the source (Spore.sol: never called); bodies v1.0-v1.6 still carry them on chain,
+   *   so they are checked as signatures, like the live v1.2 factory calls, and no longer against the current compiled ABI */
+  const { selecteur: sigOf } = await import('./keccak.js');
+  t('legacy body selectors (v1.0-v1.6) = their signatures: note(bytes32,bytes32), constitution()',
+    S.SP_SEL.note === sigOf('note(bytes32,bytes32)').toLowerCase() && S.SP_SEL.constitution === sigOf('constitution()').toLowerCase());
+  const want = { reveal: 'reveal()', grow: 'grow()', feed: 'feed(uint256,uint256)', pull: 'pull(uint256,uint256)', sleep: 'sleep()', wake: 'wake()',
     dna: 'dna()', commitBlock: 'commitBlock()', temperament: 'temperament()', picks: 'picks()', grownCount: 'grownCount()', vaultCount: 'vaultCount()', vaults: 'vaults(uint256)',
-    principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()', owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)', constitution: 'constitution()' };
+    principal: 'principal()', asleep: 'asleep()', keeper: 'keeper()', breedLeft: 'breedLeft()', breedMaxUsdc: 'breedMaxUsdc()', owners: 'owners(uint256)', weightsBps: 'weightsBps(uint256)' };
   const bad = Object.entries(want).filter(([k, sig]) => S.SP_SEL[k] !== '0x' + body[sig]);
   t('body selectors = the compiled SporeBody ABI (' + Object.keys(want).length + ')', bad.length === 0, bad);
   /* v1.4 (29/11): the compiled factory is v1.4 (hatch(uint256), MIN/MAX_DEPOSIT, FEE_BPS, fees); the LIVE v1.2 one keeps hatch() / PRICE /

@@ -10,15 +10,16 @@ import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, ren
 import { join } from 'node:path';
 import * as E from './life-engine.js';
 import { keccak256Hex } from './keccak.js';
+import { symboleDepuisReponse } from './texte-onchain.js';
 
 export const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 /** LifeEntry's event: Entered(address indexed payer, address indexed blockToken, uint256 tblockPaid, uint256 priceUsdE18) */
 export const ENTERED = '0x' + keccak256Hex(new TextEncoder().encode('Entered(address,address,uint256,uint256)')).replace(/^0x/, '');
 const SEL_SYMBOL = '0x' + keccak256Hex(new TextEncoder().encode('symbol()')).replace(/^0x/, '').slice(0, 8);
-/** an ABI-encoded string answer (symbol(), name()) -> text, or '' */
+/** an ABI-encoded string answer (symbol(), name()) -> text, or ''.
+ *   2026-12-04: through the ONE canonical decoder (UTF-8, bytes32 symbols, invisible/bidi characters removed) instead of a Latin-1 copy. */
 export function texteAbi(hex) {
-  try { const h = String(hex || '').replace(/^0x/, ''); if (h.length < 128) return ''; const n = Number(BigInt('0x' + h.slice(64, 128))); if (n > 64) return '';
-    const b = h.slice(128, 128 + n * 2); let t = ''; for (let i = 0; i < b.length; i += 2) t += String.fromCharCode(parseInt(b.slice(i, i + 2), 16)); return t.replace(/[^\x20-\x7e]/g, '').slice(0, 24); } catch { return ''; }
+  try { return symboleDepuisReponse(hex, 24) || ''; } catch { return ''; }
 }
 const bas = (a) => String(a || '').toLowerCase();
 const READ_MAX = 600;          /* blocks read per tick at most (2 min of chain): a long outage catches up in steps */
