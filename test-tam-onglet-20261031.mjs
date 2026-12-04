@@ -681,7 +681,14 @@ if (!process.env.TAM_MUTANT) {
   ];
   /* 2026-11-04 : le dossier etait FIXE (D:\tmp\tam-mut) — deux copies de travail testees en meme temps s ecrasaient leurs mutants
    *   (rouges « pre-existants » vus par un agent sur sa branche). Un dossier unique par execution, sur D: (C: plein), retire a la fin. */
-  const base = mkdtempSync(join(process.env.TAM_TMP || 'D:\\tmp', 'tam-mut-'));
+  /* 2026-12-04 : a run killed by a timeout never reaches the final rmSync — 134 tam-mut-* folders had piled up (05/11 -> 04/12).
+   *   Sweep the leftovers older than 2 h first (a full run takes ~6 min, so a live concurrent run is never touched). */
+  const tmpRoot = process.env.TAM_TMP || 'D:\\tmp';
+  for (const f of readdirSync(tmpRoot)) {
+    if (!/^tam-mut-/.test(f)) continue;
+    try { if (Date.now() - statSync(join(tmpRoot, f)).mtimeMs > 2 * 3600 * 1000) rmSync(join(tmpRoot, f), { recursive: true, force: true }); } catch { /* gone meanwhile */ }
+  }
+  const base = mkdtempSync(join(tmpRoot, 'tam-mut-'));
   let tues = 0;
   console.log('MUTANTS (copies dans ' + base + ') :');
   for (const [i, [nom, fichier, de, vers]] of MUTANTS.entries()) {
