@@ -112,7 +112,10 @@ export const LISTES = { orbite: ORBITES_CREATE, facette: FACETTES_CREATE, matier
  *    test-face-count-20261204.mjs en appelant logoSvg (25 s : trop lent pour la page, d ou la constante). Le test le recompte et
  *    passe ROUGE si un dessin change (une matiere enfin dessinee, une liste allongee) : la constante ne peut pas vieillir en silence.
  *    Deux teintes voisines a faible saturation comptent pour deux, meme si l oeil ne les separe pas. */
-export const FACES_CREATE_DESSINS = 5329066335609616;
+/* ⛔ 2026-12-04 (game843) : LES 18 NOMS SONT DESSINES (logo.js), le compte passe de 5 329 066 335 609 616 a 13 296 739 567 043 576.
+ *    Il DEPASSE 2^53 : un `number` JS ne le tient plus au chiffre pres, d ou le BigInt (toLocaleString('en-US') l affiche pareil ;
+ *    JSON.stringify le refuserait : ne jamais le serialiser tel quel). */
+export const FACES_CREATE_DESSINS = 13296739567043576n;
 export function combinaisonsCreate() { return FACES_CREATE_DESSINS; }
 
 /**

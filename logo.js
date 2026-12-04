@@ -338,6 +338,19 @@ export function logoSvg(o) {
     escalier: (i) => ({ x: 24 + i * 15, y: 196 - i * 15, s: 0.18, o: 0.95 - i * 0.05 }),
     ellipse: (i, n) => { const a = (i / Math.max(1, n)) * Math.PI * 2 + 0.4;
       return { x: 100 + Math.cos(a) * 90, y: 110 + Math.sin(a) * 92, s: 0.16, o: 0.9 }; },
+    /* ── added 2026-12-04 (Phil: "draw the 18 options for real"). Create offered these six since 2026-09-21 but
+     *    they fell back to `sillage`: five engraved blocks carry one of the 18 names. Pure and deterministic, like the rest. ── */
+    anneaux: (i, n) => { const out = i % 2, k = Math.floor(i / 2), m = out ? Math.floor(n / 2) : Math.ceil(n / 2);
+      const a = (k / Math.max(1, m)) * Math.PI * 2 - Math.PI / 2 + (out ? Math.PI / Math.max(1, m) : 0), r = out ? 88 : 58;
+      return { x: 100 + Math.cos(a) * r, y: 106 + Math.sin(a) * r * 0.62, s: out ? 0.15 : 0.2, o: out ? 0.8 : 0.95 }; },
+    comete: (i) => ({ x: 36 + i * 13, y: 34 + i * 10 + Math.sin(i * 1.3) * 5, s: 0.32 - i * 0.02, o: 1 - i * 0.07 }),
+    grappe: (i) => { const p = [[0, 0], [1, 0], [2, 0], [3, 0], [0.5, 1], [1.5, 1], [2.5, 1], [1, 2], [2, 2], [1.5, 3], [-0.5, 1], [3.5, 1]][i % 12];
+      return { x: 140 + p[0] * 14, y: 18 + p[1] * 13, s: 0.13, o: 0.95 - p[1] * 0.08 }; },
+    arc: (i, n) => { const a = Math.PI * (1.08 + 0.84 * (n === 1 ? 0.5 : i / (n - 1)));
+      return { x: 100 + Math.cos(a) * 90, y: 128 + Math.sin(a) * 108, s: 0.17, o: 0.92 }; },
+    nuee: (i) => ({ x: 22 + ((i * 53) % 46), y: 66 + ((i * 37) % 96), s: 0.1 + (i % 4) * 0.03, o: 0.55 + (i % 3) * 0.18 }),
+    pyramide: (i) => { const r = Math.floor((Math.sqrt(8 * (i % 15) + 1) - 1) / 2), k = (i % 15) - (r * (r + 1)) / 2;
+      return { x: 166 + (k - r / 2) * 15, y: 146 + r * 14, s: 0.12, o: 0.95 - r * 0.08 }; },
   };
   const place = PLACES[o.orbite] || PLACES.sillage;
   /* ⛔ L ECART S APPLIQUE A UN SEUL ENDROIT : le vecteur qui va du CENTRE DU BLOC vers l eclat.
@@ -414,6 +427,13 @@ export function logoSvg(o) {
     lunes: '<path d="M12 0A12 12 0 1 0 12 24 9 9 0 1 1 12 0Z" stroke="none"/>',
     soleils: '<circle cx="10" cy="10" r="5" stroke="none"/><path d="M10-1V3M10 17V21M-1 10H3M17 10H21M2 2 5 5M15 15 18 18M2 18 5 15M15 5 18 2" fill="none" stroke-width="2.5" stroke-linecap="round"/>',
     couronnes: '<path d="M0 16V2L6 9 11 0 16 9 22 2V16Z" stroke="none"/>',
+    /* ── added 2026-12-04: offered by Create since 2026-09-21, drew NOTHING until today ── */
+    bulles: '<circle cx="7" cy="7" r="6" fill="none" stroke-width="2.5"/><circle cx="21" cy="5" r="3.5" fill="none" stroke-width="2"/><circle cx="5" cy="21" r="2.5" fill="none" stroke-width="2"/>',
+    plumes: '<path d="M2 28C2 12 12 2 28 2 22 8 14 16 2 28Z" stroke="none"/><path d="M3 27 19 11" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".55"/>',
+    flocons: '<path d="M8-2V18M-0.7 3 16.7 13M-0.7 13 16.7 3" fill="none" stroke-width="2.5" stroke-linecap="round"/>',
+    triangles: '<path d="M0 0H20L0 20Z" stroke="none"/><path d="M24 0H32L24 8Z" stroke="none" opacity=".55"/><path d="M0 24V32L8 24Z" stroke="none" opacity=".55"/>',
+    anneaux: '<circle cx="7" cy="7" r="6" fill="none" stroke-width="2.5"/><circle cx="16" cy="16" r="6" fill="none" stroke-width="2.5"/>',
+    graines: '<g stroke="none"><ellipse cx="7" cy="4" rx="5" ry="2.6" transform="rotate(35 7 4)"/><ellipse cx="4" cy="17" rx="4.5" ry="2.4" transform="rotate(70 4 17)"/><ellipse cx="17" cy="13" rx="4" ry="2.2" transform="rotate(10 17 13)"/></g>',
   };
   const motifCoin = COINS[o.ornement] ?? '';
   const coins = !motifCoin ? '' : '<g fill="' + ca(85, 66) + '" stroke="' + ca(85, 66) + '" opacity="0.85">'
@@ -459,6 +479,19 @@ export function logoSvg(o) {
       trait: ca(70, 55), ep: 2, epInt: 1.4, lustre: false },
     rose: { haut: 'hsl(330 80% 80%)', gauche: 'hsl(335 70% 68%)', droite: 'hsl(340 60% 56%)', fond: 'hsl(330 40% 95%)',
       trait: 'hsl(330 50% 30%)', ep: 1.8, epInt: 1.3, lustre: true },
+    /* ── added 2026-12-04: offered by Create since 2026-09-21, fell back to `verre` until today ── */
+    lave: { haut: 'hsl(18 95% 52%)', gauche: 'hsl(8 85% 30%)', droite: 'hsl(0 70% 16%)', fond: 'hsl(10 60% 5%)',
+      trait: 'hsl(40 100% 70%)', ep: 2.2, epInt: 1.7, lustre: false },
+    jade: { haut: 'hsl(150 45% 52% / .85)', gauche: 'hsl(155 50% 38% / .85)', droite: 'hsl(160 55% 26% / .85)', fond: 'hsl(160 40% 6%)',
+      trait: 'hsl(140 60% 85%)', ep: 1.6, epInt: 1.2, lustre: true },
+    argent: { haut: 'hsl(210 8% 86%)', gauche: 'hsl(210 8% 66%)', droite: 'hsl(210 10% 46%)', fond: 'hsl(210 12% 10%)',
+      trait: 'hsl(0 0% 100%)', ep: 1.8, epInt: 1.3, lustre: true },
+    ambre: { haut: 'hsl(38 95% 58% / .8)', gauche: 'hsl(30 90% 44% / .78)', droite: 'hsl(24 85% 32% / .8)', fond: 'hsl(30 60% 6%)',
+      trait: 'hsl(45 100% 85%)', ep: 1.5, epInt: 1.2, lustre: true },
+    abysse: { haut: 'hsl(205 70% 26%)', gauche: 'hsl(215 75% 17%)', droite: 'hsl(225 80% 10%)', fond: 'hsl(225 70% 3%)',
+      trait: ca(90, 65), ep: 1.6, epInt: 1.2, lustre: false },
+    menthe: { haut: 'hsl(160 70% 82%)', gauche: 'hsl(165 55% 70%)', droite: 'hsl(170 45% 58%)', fond: 'hsl(150 50% 96%)',
+      trait: 'hsl(170 60% 22%)', ep: 1.8, epInt: 1.3, lustre: false },
   };
   const M = MATIERES[o.matiere] || MATIERES.verre;
 

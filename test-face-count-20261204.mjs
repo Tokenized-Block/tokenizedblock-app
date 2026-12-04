@@ -85,7 +85,8 @@ const create = count('Create', {
   division: F.BORNES.division, eclats: F.BORNES.eclats, ecart: F.BORNES.ecart, sat: F.OPTIONNELS.saturation });
 let ko = 0; const t = (m, c, d) => { console.log((c ? '  ok  ' : 'KO  ') + m + (c || !d ? '' : ' -- ' + d)); if (!c) ko++; };
 t('the published count (face.js FACES_CREATE_DESSINS) equals the distinct drawings logoSvg returns over every Create dial', create.total === String(F.FACES_CREATE_DESSINS) && F.combinaisonsCreate() === F.FACES_CREATE_DESSINS, 'counted ' + create.total + ' vs published ' + F.FACES_CREATE_DESSINS);
-t('the number is exact as a JS number (under 2^53)', BigInt(create.total) < 2n ** 53n);
-t('the 18 names logo.js does not draw are seen merged (6 orbits, 6 materials, 6 ornaments)', create.orbitClasses === create.orbitNames - 6 && create.matiereClasses === create.matiereNames - 6 && create.ornementClasses === create.ornementNames - 6,
+/* game843: the count passed 2^53 once the 18 names were drawn, so it is a BigInt: exact, not rounded by a float */
+t('the published count is stored exactly (a BigInt, since it is above 2^53)', typeof F.FACES_CREATE_DESSINS === 'bigint' && BigInt(create.total) === F.FACES_CREATE_DESSINS);
+t('every orbit, material and ornament name draws its own thing (none merged: the 18 are drawn since game843)', create.orbitClasses === create.orbitNames && create.matiereClasses === create.matiereNames && create.ornementClasses === create.ornementNames,
   JSON.stringify({ o: [create.orbitNames, create.orbitClasses], m: [create.matiereNames, create.matiereClasses], n: [create.ornementNames, create.ornementClasses] }));
 console.log(ko ? 'RED' : '3/3 — green'); process.exit(ko ? 1 : 0);
