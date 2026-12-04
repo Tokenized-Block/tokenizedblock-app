@@ -490,7 +490,9 @@ await cas('⛔⛔ LE CABLAGE SERVEUR : prouvees lues chez DexScreener, marquees,
   assert.doesNotMatch(srv, /if \(POOLS_ACTIONS_AERODROME\.has\(p\.adr\)\) continue;/, 'la table echappe encore a la regle du Buy');
   assert.match(srv, /for \(const p of appelEpingle \? ordre : \[\]\) \{/);
   const html0 = readFileSync(new URL('./app.html', import.meta.url), 'utf8');
-  assert.match(html0, /d\.actionsChaine\.sansUnites > 0 \? ', ' \+ d\.actionsChaine\.sansUnites \+ ' with no units in circulation yet \(not listed\)'/, 'le Market ne dit pas combien d actions prouvees n ont aucune unite');
+  /* 2026-12-04: 32c525c1 (2026-11-19, "plain trending header"): the Market header no longer counts the stocks without units; it must not
+   *   come back half-way (a count with no list behind it) */
+  assert.doesNotMatch(html0, /with no units in circulation yet \(not listed\)/, 'the plain Market header counts stocks without units again');
   assert.match(srv, /achatMarche, actionsChaine,/, 'le compte n est pas servi sur \/api\/trending');
   assert.match(srv, /retenirCreationsEmetteur\(cr\.creations,/, 'les creations du scan ne deviennent pas candidates');
   assert.match(srv, /decouvrirActions\(\{ rpc: rpcPreuves,/, 'les preuves ne lisent pas le recu par la liste de lecteurs qui sert les vieux recus');
