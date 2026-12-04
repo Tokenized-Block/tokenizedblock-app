@@ -1,7 +1,7 @@
 /* test-spore-genes-20261203.mjs -- game824: the dormant genes. Awake they only make a Spore pickier; not awake, nothing changes. */
 import { readFileSync } from 'node:fs';
 import { REST_MIN_S, REST_MAX_S, restOf, trendFloor, wishesOn, paysFor, sectorOf, tasteFor, awakeGenes } from './spore-genes.js';
-import { genome, sporeHoldRuleFromGenome, REBUY_REST_S, decideSoloOpen, SOLO_MIN_MOVE_TICKS, choosePartner } from './spore.js';
+import { genome, SELL_LOSS_MIN, sporeHoldRuleFromGenome, REBUY_REST_S, decideSoloOpen, SOLO_MIN_MOVE_TICKS, choosePartner } from './spore.js';
 import { toolsGate } from './spore-tools.js';
 let ok = 0, ko = 0; const t = (m, c, x = '') => { if (c) ok++; else { ko++; console.log('KO', m, x); } };
 /* a DNA from 16 genes 0..1, in the order spore.js reads them */
@@ -35,4 +35,12 @@ t('tastes: the stocks of the game have a family, SpaceX has none', ['AAPLc', 'AM
   t('child: the partner must wish it too', choosePartner(full(b(1, 1, no)), [full(b(2, 0, no))]) === null); }
 t('page numbers', JSON.stringify(awakeGenes(G({ patience: 0, weather: 1, breedEager: 1, curiosity: 1 }), 10)) === JSON.stringify({ restH: 12, trendBp: 10, wishPct: 100, ratings: true, results: true }));
 { const S = readFileSync('serveur-web.js', 'utf8'); t('spore-genes.js is served and part of the page code', (S.match(/'spore-genes[.]js'/g) || []).length === 2); }
+/* 2026-12-04 (Phil: lose as little as possible; live: 0x4f32 sold at -2.2 %, 0xfa1b at -4.4 %, their losses had tightened it) */
+{ const ds = Array.from({ length: 400 }, (_, i) => (7n ** BigInt(60 + i)) % (1n << 256n));
+  const sl = ds.map((d) => genome(d).sellLossPct);
+  t('sell-loss: 5 to 9.5 %, both ends reached by some DNA', SELL_LOSS_MIN === 5 && sl.every((x) => x >= 5 && x <= 9.5) && Math.min(...sl) < 5.2 && Math.max(...sl) > 9.3, Math.min(...sl) + ' ' + Math.max(...sl));
+  t('sell-loss: a loss (or a gain) never moves it', ds.every((d) => genome(d, 0.5).sellLossPct === genome(d).sellLossPct && genome(d, 1.4).sellLossPct === genome(d).sellLossPct));
+  t('sell-loss: the gene at 0 -> 5 %, at 1 -> 9.5 %', genome(0n + 1n).sellLossPct === 5 && genome((0xffffn << 240n) | 1n).sellLossPct === 9.5);
+  t('take-profit still moves with results (only the sell-loss is fixed)', ds.some((d) => genome(d, 0.5).takeProfitPct !== genome(d).takeProfitPct));
+  t('the vault rule never sells under 5 %, even from a hand-made genome', sporeHoldRuleFromGenome({ ...genome(ds[0]), sellLossPct: 2.2 }).sellLossPct === 5 && sporeHoldRuleFromGenome(genome(ds[3])).sellLossPct === genome(ds[3]).sellLossPct); }
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

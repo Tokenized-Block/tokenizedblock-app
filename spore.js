@@ -99,6 +99,7 @@ export const HOLD_RULES = Object.freeze([{ sellLossPct: 8, takeProfitPct: 9 }, {
 const GENES = Object.freeze(['sellLoss', 'takeProfit', 'drift', 'patience', 'sleepAt', 'wakeAt', 'breedHealth', 'breedEager', 'mateLike', 'weather',
   'tech', 'consumer', 'media', 'chips', 'voiceTone', 'curiosity']);
 const lerp = (g, a, b) => a + (b - a) * g;
+export const SELL_LOSS_MIN = 5;   /* % : under it a Spore would sell on a normal day's move (2026-12-04) */
 const r1 = (x) => Math.round(x * 10) / 10;
 /** the genome of a DNA (bigint or hex), optionally drifted by performance = value / principal (1 = flat) */
 export function genome(dna, performance = 1) {
@@ -108,7 +109,11 @@ export function genome(dna, performance = 1) {
   const bold = Math.max(-0.25, Math.min(0.25, (p - 1) * 2.5)); /* -25 % .. +25 % of a gene's range */
   const t = (x) => Math.max(0, Math.min(1, x + bold));
   return Object.freeze({
-    sellLossPct: r1(lerp(t(g.sellLoss), 2, 9.5)),          /* how much it accepts to lose on a stock before selling */
+    /* how much it accepts to lose on a stock before selling. 2026-12-04 (Phil: "lose as little as possible"; measured: the only 2 stopped
+     *   vaults of the colony, 2 of 15, were on the 2 Spores whose losses had tightened it, 0x4f32 4.1 -> 2.2 %, 0xfa1b 6.3 -> 4.4 %: sold on a
+     *   day's noise at the bottom, paying the round trip): 5 to 9.5 %, and a loss never tightens it (no `bold`). The vaults' own on-chain stop
+     *   is 16.7 to 19.2 % (read 04/12), so it is still the one that acts. */
+    sellLossPct: r1(lerp(g.sellLoss, SELL_LOSS_MIN, 9.5)),
     takeProfitPct: r1(lerp(t(g.takeProfit), 2, 9.5)),      /* how much gain it waits for */
     driftBps: Math.round(lerp(1 - t(g.drift), 300, 2000)),   /* how far a stock may drift from its weight before it rebalances */
     patienceRounds: Math.round(lerp(g.patience, 0, 30)),     /* rounds it rests before re-entering after selling out */
@@ -131,7 +136,7 @@ export function genome(dna, performance = 1) {
 /* 2026-12-02: a Spore's vault that sold everything rests this long, then buys again (it used to wait until ALL its vaults had sold) */
 export const REBUY_REST_S = REST_MIN_S;
 /* awake = its patience gene sets its own rest, 12 to 24 h (spore-genes.js) */
-export function sporeHoldRuleFromGenome(gn, awake = false) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(1, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, restS: awake ? restOf(gn) : REBUY_REST_S, at: null, message: 'spore genome',signature: null }; }
+export function sporeHoldRuleFromGenome(gn, awake = false) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(SELL_LOSS_MIN, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, restS: awake ? restOf(gn) : REBUY_REST_S, at: null, message: 'spore genome',signature: null }; }
 export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
