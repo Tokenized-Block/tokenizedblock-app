@@ -17,7 +17,7 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import * as HV_MOD from './holders-vue.js';
-import { entreesJeu, entreesOnglets } from './palette.js';
+import { entreesJeu, entreesOnglets, normaliser } from './palette.js';
 
 let n = 0;
 const vu = (c, m) => { assert.ok(c, m); n += 1; };
@@ -40,7 +40,9 @@ function code(t) {
   const morceaux = { choix, lien, palConstruire: fonction(t, 'function palConstruire('), palChoisir: fonction(t, 'function palChoisir('),
     postTask: fonction(t, 'function bcCommandePostTask('), suivre: fonction(t, 'async function suivreRollsEnAttente('), duel: fonction(t, 'function ouvrirDuel('),
     /* revue 3 : le peintre des boutons Roll (apres /api/tirage) redonne le focus attendu d un lien froid #game/roll */
-    rolls: fonction(t, 'function poserBoutonsRolls(') };
+    rolls: fonction(t, 'function poserBoutonsRolls('),
+    /* 2026-12-04: the REAL one-line V3/V4 switches (rollsCfg null here = the legacy path) */
+    v3: ['const rollsV3 = ', 'const rollsV4 = ', 'const slotsV3 = ', 'const slotsV4 = '].map((d) => { const i = t.indexOf('\n' + d); return i < 0 ? '' : t.slice(i + 1, t.indexOf('\n', i + 1) + 1); }).join('') };
   return { morceaux, tout: Object.values(morceaux).join('\n') };
 }
 
@@ -137,7 +139,7 @@ function monter(texte, { stock = 'ok', garde = null, hash = '', avant = null } =
     allerA: (nom) => { dom.el('v-missions').classList.toggle('on', nom === 'missions'); },
     /* palette */
     palTuiles: new Map(), palUsages: {}, palRendre: true, noterUsage: (u) => u, ecrireUsages: () => {}, palStock: () => null, palFermer: () => {},
-    entreesCommandes: () => [], entreesOnglets, entreesJeu, COMMANDES: [], bcOuvrirPop: () => {}, bcEcrireModele: () => {}, PRECOMMANDES: [], bcVue: () => {},
+    entreesCommandes: () => [], entreesOnglets, entreesJeu, normaliser /* 2026-12-04: palConstruire pre-normalises each entry */, COMMANDES: [], bcOuvrirPop: () => {}, bcEcrireModele: () => {}, PRECOMMANDES: [], bcVue: () => {},
     /* commandes du panneau */
     bcMessage: () => ({}), bcEtape: () => {}, bcBoutons: (m, l) => { boutons.push(...l); }, mesBlocksPourMission: () => {},
     verifierRollsEnAttente: async () => ({ reglables: [{ blocsRestants: 12 }], tropTot: [], perdus: [] }), texteBlocs: () => '12 blocks', sParBlocApp: 2, intervalleJeuMs: () => 5000,
@@ -146,6 +148,8 @@ function monter(texte, { stock = 'ok', garde = null, hash = '', avant = null } =
     HV: HV_MOD, PASS_FENETRE_S: 86400, /* 2026-11-19 : the pass tile text (holders-vue.js textePassSemaine) */
     rollsCfg: null, Rg: { gainMax: () => null, gainMaxReel: () => null /* game367 */, texteGains: () => '', PHRASE_GAINS_NON_LUS: 'Prizes not read' }, usdcTexte: (x) => (Number(x) / 1e6).toFixed(2), jb: () => {},
     peindrePayerAvec: async () => {},
+    /* 2026-12-04: the V4 "Pay with" selector (hidden on a legacy config); its painting is not what this bench measures */
+    poserPayerV4: () => {},
   };
   Object.defineProperty(ctx, 'localStorage', { get() { if (stock === 'absent') throw new Error('SecurityError: localStorage'); return st; } });
   const noms = ['montrerJeu', 'peindreChoixJeu', 'palConstruire', 'palChoisir', 'bcCommandePostTask', 'suivreRollsEnAttente', 'ouvrirDuel', 'ouvrirJeuDuLien', 'jeuReprendreFocus', 'poserBoutonsRolls'];

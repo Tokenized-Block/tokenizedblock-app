@@ -247,7 +247,8 @@ export const ROLLS = '0x' + 'cc'.repeat(20), SLOTS = '0x' + 'dd'.repeat(20);
  * Rend { api, ecran, fetchs }.
  */
 export function charger(t, opts = {}) {
-  const src = [blocPayer(t), ligneConst(t, 'const recuDe = '), ...FLUX.map((k) => fonction(t, 'async function ' + k + '(') || fonction(t, 'function ' + k + '('))].join('\n');
+  /* 2026-12-04: the v3/v4 switches (the REAL one-liners: a legacy config = the legacy path) and the batch-required refusal text */
+  const src = [blocPayer(t), ligneConst(t, 'const recuDe = '), ...['const rollsV3 = ', 'const rollsV4 = ', 'const slotsV3 = ', 'const slotsV4 = ', 'const REFUS_LOT_REQUIS = '].map((d) => ligneConst(t, d)), ...FLUX.map((k) => fonction(t, 'async function ' + k + '(') || fonction(t, 'function ' + k + '('))].join('\n');
   const ec = ecran();
   const fetchs = [];
   const rollsCfg = opts.rollsCfg === undefined ? { contrat: ROLLS, prixRoll: '500000', prixPass: '10000000', passRolls: 3, bloc: 1 } : opts.rollsCfg;

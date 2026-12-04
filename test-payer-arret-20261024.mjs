@@ -32,6 +32,7 @@ import * as PA from './payer-arret.js';
 import { USDC_BASE } from './frais-creation.js';
 import { ROUTEUR_AERODROME_CL, FRAIS_INTERFACE_BPS_CL } from './calldata-aerodrome.js';
 import { selecteur } from './keccak.js';
+import { avecBuilderCode } from './envoi.js';
 import { lireApp, chaineFactice, lignesServies, walletFactice, appelsEnvoyes, charger, choisir, tempsRapide, ROLLS, SLOTS } from './payer-avec-harnais-20261024.mjs';
 
 const remettre = tempsRapide();
@@ -178,7 +179,7 @@ const S = {
     el.ecouteurs.click({ target: { closest: () => ({ dataset: { arret: 'r0' } }) } });
     await attendre(() => !el.textContent.startsWith('Reset: '));
     const envoi = appelsEnvoyes(r.m.w.requetes).slice(avant);
-    const ok1 = envoi.length === 1 && envoi[0].to === bas(NV.jeton) && envoi[0].data === PA.SEL_APPROVE + motA(ROUTEUR) + '0'.repeat(64) && envoi[0].value === 0n;
+    const ok1 = envoi.length === 1 && envoi[0].to === bas(NV.jeton) && envoi[0].data === bas(avecBuilderCode(PA.SEL_APPROVE + motA(ROUTEUR) + '0'.repeat(64), NV.jeton)) && envoi[0].value === 0n; /* 2026-12-04: as the app sends it (ERC-8021 suffix) */
     const ok2 = r.m.allow.get(r.m.cle(NV.jeton, ROUTEUR)) === 0n;
     const f = el.textContent;
     const ok3 = f.startsWith('Your NVDAc approval was reset. No approval is left open.') && f.includes('You can still finish with USDC.');
@@ -199,7 +200,7 @@ const S = {
     await attendre(() => /^(Sent|Not rolled|Rolled)/.test(r.el.textContent));
     const envoi = appelsEnvoyes(r.m.w.requetes).slice(avant);
     const p = BR.planRoll({ contrat: ROLLS, usdc: USDC_BASE, guess: [1, 2, 3, 1, 2], rollPrice: 500000n });
-    const memes = envoi.length === p.appels.length && envoi.every((c, i) => c.to === bas(p.appels[i].to) && c.data === bas(p.appels[i].data));
+    const memes = envoi.length === p.appels.length && envoi.every((c, i) => c.to === bas(p.appels[i].to) && c.data === bas(avecBuilderCode(p.appels[i].data, p.appels[i].to)));
     return { ok: memes && r.ch.api.payer.choix === 'usdc' && r.ch.ecran.el('payerJeton').value === 'usdc', n: envoi.length };
   },
   /* REPEINT : la ligne des slots reecrite (meme texte) -> boutons reposes ; un autre texte -> aucun */
@@ -235,7 +236,7 @@ const S = {
   async N2(app, arret) {
     const r = await jouer(app, 'pass', { arret });
     const avant = r.textes.find((x) => x.startsWith('Pay with NVDAc')) || '';
-    const ok = avant.includes('Week pass 10.00 USDC: your daily ticket for 7 UTC days') && avant.includes('A pass-roll win is paid from the roll pot: it holds')
+    const ok = avant.includes('Week pass 10.00 USDC, on the BlockRolls contract: ') && !/ticket/i.test(avant) /* 2026-11-19 (Phil): no ticket where a player reads it */ && avant.includes('A pass-roll win is paid from the roll pot: it holds')
       && r.fin.includes('Today\'s pass pot goes whole to one buyer') && r.env.length === 5;
     return { ok, avant: avant.slice(0, 80), fin: r.fin.slice(0, 80) };
   },

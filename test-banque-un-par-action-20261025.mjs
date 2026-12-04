@@ -145,6 +145,8 @@ const peindreListe = async ({ p = null, etat = bcBanque } = {}) => {
     bcBanqueLireMarches: async () => ({ ok: true }), bcBanqueDonneesPourToi: async () => p, bcBanqueListes, bcBanquePeindreResume: () => {},
     bcPourToiDe: (mk, q) => (q ? { emprunt: 10n ** 6n, rien: false, garantie: 10n ** 8n, pret: 0n } : null), bcBanqueChiffres, bcPct, bcBanqueGainDit, bcBanqueFraisDit,
     bcBanqueGrouper, bcBanqueDispoDit, bcBanqueProfondDit, bcOrdreChoix, bcVisage: () => new El('span'), bcPanierPeindre: () => {}, bcBanquePositions: () => {},
+    /* 2026-12-04: the card names the largest unlisted market (bcBanqueEcartesMax, the REAL function on the same state) */
+    bcBanqueEcartesMax: new Function('bcBanque', fonction('function bcBanqueEcartesMax() {') + '\nreturn bcBanqueEcartesMax;')(etat),
     bcBanquePourToi: () => {}, bcBanqueChoisir: (mk, sens) => choisis.push({ mk, sens }), choisirBrain: () => {}, bcRepeindre: () => {}, bcVue: () => {},
     /* 2026-10-26: the basket repaint keeps what is typed in it (covered by test-typed-input-kept-20261026); here, the card list only */
     typedInputs: () => new Map(), restoreTypedInputs: () => {}, basketFieldKey: () => null, bcPanierMaj: () => {},
@@ -205,7 +207,9 @@ const optionsDe = (li) => li.tous((e) => e.tag === 'button' && e.attrs.role === 
 const EMPREINTES = {
   /* 2026-10-26 (frais du Lend, decision de Phil) : les DEUX empreintes changent, a dessein - le choix dit le frais du Lend, la carte du
    *   plan dit le frais Morpho relu, le frais du Lend et « No TokenizedBlock fee » en sortie (test-banque-frais-pret-20261026) */
-  'function bcBanqueChoisir(mk, sens) {': 'd5b0666cd7da72b97584ba84ff177ac8864f59bec087aeb7c48592cbcd0f0941',
+  /* 2026-12-04: bcBanqueChoisir changed once more, read line by line: ONLY the 2026-11-19 "Open this market on Morpho ↗" link (an <a>,
+   *   id checked as 0x + 64 hex, no call built, no money path). Re-pinned on that reading. */
+  'function bcBanqueChoisir(mk, sens) {': '98c31ea23f53e8436e2126ea106affb9653e8e9ab9afc627723e77273547f406',
   'async function bcBanqueProposer({': '4f34d6bcaf33bfd0a4ac6f9ef98cdb1dde9d9d85cc5c8abcf8714ba527f58ca4',
   'async function bcBanqueProposerPanier(lignes) {': '0f8f267ca19a79ea5aeff40410e74a07c03af1ae1f0004fabbd6dd226dc53ead',
   'function bcPanierPeindre(listes) {': '4d7736982e07ae3bad0c0d4e8f0e52d384b2f85a41fff7be004d95b5f8862c60',

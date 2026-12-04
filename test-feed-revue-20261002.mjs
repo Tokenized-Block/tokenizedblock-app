@@ -32,6 +32,9 @@ function bloc(ancre, src = html) {
   let prof = 0, dansTexte = null;
   for (let i = src.indexOf('{', d); i < src.length; i++) {
     const c = src[i], p = src[i - 1];
+    /* 2026-12-04: comments are skipped (an apostrophe in a comment, "market's fee", opened a fake string) */
+    if (!dansTexte && c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i + 2) + 1; continue; }
+    if (!dansTexte && c === '/' && src[i + 1] === '/' && p !== ':') { i = src.indexOf('\n', i); continue; }
     if (dansTexte) { if (c === dansTexte && p !== '\\') dansTexte = null; continue; }
     if (c === '"' || c === "'" || c === '`') { dansTexte = c; continue; }
     if (c === '{') prof++; else if (c === '}') { prof--; if (!prof) return src.slice(d, i + 1); }

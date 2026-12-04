@@ -84,7 +84,10 @@ function fonction(t, debut) {
 const NOMS_FLUX = ['rollPaye', 'passPaye', 'fondPot', 'reclamerPot', 'fermerPot', 'autoRoll', 'autoRollLot', 'reglerRollsEnAttente', 'tirerJourPass', 'slotsAgir', 'roll', 'montrerSettled', 'phraseSettle'];
 const CONTRAT = '0x' + 'cc'.repeat(20), MOI = '0x' + 'a1'.repeat(20);
 async function executer(t, appel, extra = {}) {
-  const src = NOMS_FLUX.map((k) => fonction(t, 'async function ' + k + '(') || fonction(t, 'function ' + k + '(')).join('\n');
+  /* 2026-12-04: the REAL one-line switches of the V3/V4 games (a legacy rollsCfg = the legacy path, as served before V3) */
+  const uneLigne = (d) => { const i = t.indexOf('\n' + d); return i < 0 ? '' : t.slice(i + 1, t.indexOf('\n', i + 1) + 1); };
+  const src = ['const rollsV3 = ', 'const rollsV4 = ', 'const slotsV3 = ', 'const slotsV4 = ', 'const rollsMontant = ', 'const fenetreRolls = ', 'const REFUS_LOT_REQUIS = '].map(uneLigne).join('')
+    + NOMS_FLUX.map((k) => fonction(t, 'async function ' + k + '(') || fonction(t, 'function ' + k + '(')).join('\n');
   const ecrits = new Set(), textes = [];
   const els = new Map();
   const el = (id) => {
@@ -232,7 +235,7 @@ const MUT = [
   ['RANGEES', 'Close the pot ecrit dans la ligne du Roll', "  const e = $('#potEtat'), b = $('#jourFermerPot');", "  const e = $('#rollsEtat'), b = $('#jourFermerPot');"],
   ['RANGEES', 'le roll paye ecrit dans la ligne du pot', "  const e = $('#rollsEtat'), b = $('#jourRollPaye');", "  const e = $('#potEtat'), b = $('#jourRollPaye');"],
   ['RANGEES', 'Settle pending rolls ecrit dans la ligne du pot', "  const bt = $('#rollsRegler'), e = $('#rollsEtat');", "  const bt = $('#rollsRegler'), e = $('#potEtat');"],
-  ['RANGEES', 'le tirage du pot des pass ecrit dans la ligne du Roll', "  const bt = $('#jourTirerJour'), p = $('#jourPassEtat');\n  let c = null; try { c = compte; } catch (_) { c = null; }\n  if (!rollsCfg || !c || !bt || bt.disabled) return;", "  const bt = $('#jourTirerJour'), p = $('#rollsEtat');\n  let c = null; try { c = compte; } catch (_) { c = null; }\n  if (!rollsCfg || !c || !bt || bt.disabled) return;"],
+  ['RANGEES', 'le tirage du pot des pass ecrit dans la ligne du Roll', "  const bt = $('#jourTirerJour'), p = $('#jourPassEtat');\n  let c = null; try { c = compte; } catch (_) { c = null; }\n  if (!rollsCfg || !c || !bt || bt.disabled || rollsV3()) return;", "  const bt = $('#jourTirerJour'), p = $('#rollsEtat');\n  let c = null; try { c = compte; } catch (_) { c = null; }\n  if (!rollsCfg || !c || !bt || bt.disabled || rollsV3()) return;"],
   ['RANGEES', 'les Slots ecrivent sous la liste (#slotsMoi)', "  const j = slotsCfg.j, contrat = slotsContrat(j), etat = $('#slotsEtat');", "  const j = slotsCfg.j, contrat = slotsContrat(j), etat = $('#slotsMoi');"],
   /* 2026-10-24 (un seul jeu au centre) : les ancres de ces deplacements suivent l indentation de la nouvelle carte (le pli du Roll, le panneau) */
   ['RANGEES', 'la ligne du pot remontee sous le Roll', null, deplacer('      <p class="note" id="potEtat" style="margin:6px 0 0" hidden></p>\n', '        <p class="note" id="rollsEtat" style="margin:6px 0 0" hidden></p>\n')],

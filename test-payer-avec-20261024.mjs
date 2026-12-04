@@ -379,7 +379,7 @@ S.JETON = async (t) => {
       x.illimite = lu.approves.some((a) => a.montant === UMAX) || (lu.eo && lu.eo.max === UMAX);
       const apJeton = lu.approves.filter((a) => a.jeton !== MIS.USDC);
       x.approveExact = ligne.natif ? apJeton.length === 0 && lu.sw.value === rs.maxEntree : apJeton.length === 2 && apJeton[0].spender === bas(ROUTEUR_AERODROME_CL) && apJeton[0].montant === rs.maxEntree && lu.eo.max === rs.maxEntree;
-      x.remiseAZero = ligne.natif ? lu.refund : apJeton.length === 2 && apJeton[1].montant === 0n && env.findIndex((c) => c === lu.sw) < env.findIndex((c) => c.data.startsWith(SEL_APPROVE) && c.to === ligne.jeton && c.data.endsWith('0'.repeat(64)));
+      x.remiseAZero = ligne.natif ? lu.refund : apJeton.length === 2 && apJeton[1].montant === 0n && env.findIndex((c) => c === lu.sw) < env.findIndex((c) => c.data.startsWith(SEL_APPROVE) && c.to === ligne.jeton && c.data.slice(0, 138).endsWith('0'.repeat(64))); /* 2026-12-04: the amount word, before the ERC-8021 suffix */
       x.joueur = !!lu.sweep && lu.sweep.recipient === JOUEUR && lu.sweep.min === rs.besoinUsdc && lu.eo.recipient === bas(ROUTEUR_AERODROME_CL) && lu.eo.amountOut === rs.usdcSortie;
       const etat = ETAT[flux], textes = r.ecrits.filter((w) => w.id === etat).map((w) => w.texte), autres = r.ecrits.filter((w) => LIGNES_ETAT.has(w.id) && w.id !== etat);
       const dec = ligne.natif ? 18 : 8, maxEnvoye = ligne.natif ? lu.sw.value : apJeton[0] && apJeton[0].montant;
@@ -476,7 +476,7 @@ const MUT = [
   ['NON_MISABLE', 'solde non verifie au clic', '  if (solde < r.maxEntree) return non(', '  if (false) return non('],
   ['SELECTEUR', 'option non misable non grisee', '    opts.push({ v: l.jeton, off: !assez,', '    opts.push({ v: l.jeton, off: false,'],
   ['SELECTEUR', 'ordre alphabetique au lieu de la valeur tenue', '  tenues.sort((a, b) => { const va = valeur(a), vb = valeur(b); return va > vb ? -1 : va < vb ? 1 : 0; });', '  tenues.sort((a, b) => String(a.symbole).localeCompare(String(b.symbole)));'],
-  ['USDC_DEFAUT', 'chemin USDC du Roll altere (plus de lot)', "      r = await envoyerAppels(plan.appels, c);\n    }\n    if (!r || r.etat !== 'CONFIRME' || !r.hash) { dit(phraseNonConfirme(r, 'Not rolled')); return; }\n    const lus = await recusLogs(r);\n    const rolled = lireRolledTous(lus.logs, contrat)[0] || null;",
+  ['USDC_DEFAUT', 'chemin USDC du Roll altere (plus de lot)', "      r = await envoyerAppels(plan.appels, c, { exigeAtomique: plan.exigeAtomique === true });\n    }\n    if (!r || r.etat !== 'CONFIRME' || !r.hash) { dit(phraseNonConfirme(r, 'Not rolled')); return; }\n    const lus = await recusLogs(r);\n    const rolled = lireRolledTous(lus.logs, contrat)[0] || null;",
     "      r = await envoyerUnParUn(plan.appels, c);\n    }\n    if (!r || r.etat !== 'CONFIRME' || !r.hash) { dit(phraseNonConfirme(r, 'Not rolled')); return; }\n    const lus = await recusLogs(r);\n    const rolled = lireRolledTous(lus.logs, contrat)[0] || null;"],
   ['USDC_DEFAUT', 'le defaut n est plus USDC', "  if (!payer.choix || payer.choix === 'usdc') return null;", "  if (!payer.choix) return null; if (payer.choix === 'usdc') return payerListees()[0] || null;"],
   ['SANS_WALLET', 'sans wallet un selecteur (controle mort)', '  const avecSelect = opts.length > 1;', '  const avecSelect = true;'],
@@ -487,7 +487,7 @@ const MUT = [
   ['TOUS', 'jeton non tenu payable (garde de jetonChoisi retiree)', '  if (!payer.ouvertes.has(payer.choix)) return null;\n', ''],
   ['TOUS', 'jeton non tenu choisissable (garde ET remise a USDC retirees)', [['  if (!payer.ouvertes.has(payer.choix)) return null;\n', ''],
     ["  if (!opts.some((o) => o.v === payer.choix && !o.off)) payer.choix = 'usdc';\n", '']]],
-  ['TOUS', 'Buy sans route (lien sur toute ligne du Market)', "registre))) return 'fiche';\n  return null;\n}", "registre))) return 'fiche';\n  return 'fiche';\n}"],
+  ['TOUS', 'Buy sans route (lien sur toute ligne du Market)', "achatV4Recense(l.adr)))) return 'fiche';\n  return null;\n}", "achatV4Recense(l.adr)))) return 'fiche';\n  return 'fiche';\n}"], /* 2026-12-04: the line now ends on the V4 buy check */
   ['TOUS', 'Buy sans la ligne du Market (lien sur tout misable non natif)', '    try { buy = l.natif ? null : achatMarcheDe(ligneMarchePour(l.jeton)); } catch (_) { buy = null; }', "    buy = l.natif ? null : 'fiche';"],
   ['TOUS', 'jeton tenu absent du selecteur', '  for (const l of tenues) {\n    const e = payerTaille(l, taille)', '  for (const l of tenues.slice(1)) {\n    const e = payerTaille(l, taille)'],
   ['TOUS', 'liste sans les jetons non tenus', '  const autres = toutes.filter((l) => !payer.ouvertes.has(l.jeton))', '  const autres = toutes.filter((l) => !payer.ouvertes.has(l.jeton) && payer.soldes.get(l.jeton) > 0n)'],

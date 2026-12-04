@@ -43,8 +43,27 @@ vu(/appelTransfer\(DESTINATAIRE_FRAIS_BANQUE, frais\), value: '0x0', frais: true
 /* 4. le net dans les raccourcis */
 const prop = fonction('async function bcBanqueProposer({');
 vu(/const netM = /.test(prop) && !/montant: String\(brutM\)/.test(prop) && (prop.match(/montant: String\(netM\)/g) || []).length === 2, 'un raccourci apres emprunt propose encore le brut');
-/* 5. aucun « same batch » */
-vu(!/same batch/i.test(html.replace(/\/\*[\s\S]*?\*\//g, ' ')), '« same batch » est de nouveau affiche');
+/* 5. « same batch » : jamais pour la Bank (le frais n etait pas garanti dans le lot). 2026-12-04 : la V4 (USDC -> TBLOCK puis le jeu)
+ *    le dit a bon droit SEULEMENT si le plan exige l atomicite ET que l envoi la tient. Chaque phrase qui le dit parle du swap USDC/TBLOCK ;
+ *    et envoyerAppelsSansCompte est EXECUTE : un wallet sans lot -> REFUSE, rien envoye a la suite (le drapeau etait jete avant). */
+const sansCom = html.replace(/\/\*[\s\S]*?\*\//g, ' ');
+const phrasesLot = [...sansCom.matchAll(/'[^'\n]*same batch[^'\n]*'/gi)].map((x) => x[0]);
+vu(phrasesLot.length >= 1 && phrasesLot.every((p) => /TBLOCK|swap USDC/.test(p)), '« same batch » hors du swap USDC/TBLOCK : ' + JSON.stringify(phrasesLot.filter((p) => !/TBLOCK|swap USDC/.test(p))));
+vu(/return \{ etat: 'PRET', appels: pu\.appels, exigeAtomique: true \};/.test(html), 'le plan V4 USDC ne demande plus l atomicite');
+vu((html.match(/envoyerAppels\(plan\.appels, c, \{ exigeAtomique: plan\.exigeAtomique === true \}\)/g) || []).length === 3, 'un envoi V4 (roll, auto-roll, spin) ne transmet pas exigeAtomique');
+const sansCompte = fonction('async function envoyerAppelsSansCompte(');
+const refusLot = /const REFUS_LOT_REQUIS = '[^']*';/.exec(html)[0];
+let unParUn = 0;
+const envSC = new Function('envoyerLotAtomique', 'envoyerUnParUn', 'window', 'rpc', 'CHAINE', refusLot + '\n' + sansCompte + '\nreturn envoyerAppelsSansCompte;')(
+  async () => ({ etat: 'ECHEC_ENVOI', sendCallsUnsupported: true }), async () => { unParUn += 1; return { etat: 'CONFIRME', hash: '0xu' }; }, { ethereum: {} }, null, 8453);
+const rA = await envSC([{ to: '0xa' }, { to: '0xb' }], '0xc', { exigeAtomique: true });
+vu(rA.etat === 'REFUSE' && unParUn === 0 && /all-or-nothing batch/.test(rA.pourquoi), 'exigeAtomique + wallet sans lot : envoye a la suite quand meme : ' + JSON.stringify(rA) + ' unParUn=' + unParUn);
+const rB = await envSC([{ to: '0xa' }, { to: '0xb' }], '0xc');
+vu(rB.etat === 'CONFIRME' && unParUn === 1, 'sans exigence, le repli a la suite a disparu : ' + JSON.stringify(rB));
+const rC = await envSC([{ to: '0xa', margeGazBps: 3000 }], '0xc', { exigeAtomique: true });
+vu(rC.etat === 'REFUSE' && unParUn === 1, 'exigeAtomique + margeGazBps : envoye a la suite : ' + JSON.stringify(rC));
+const panneau = fonction('async function bcCommandeRoll(n) {');
+vu(/const lot = plan\.exigeAtomique === true;/.test(panneau) && /envoyerAppels\(plan\.appels, c, \{ exigeAtomique: true \}\)/.test(panneau), 'le panneau signe un plan V4 USDC etape par etape');
 /* 6. le panier dit d ou viennent ses chiffres */
 /* sans ses commentaires : ils citent l ancienne phrase fausse, expres (ma premiere version de ce test s y est prise) */
 const tp = fonction('function tbPanierPeindre(actions, p, nonLu, acceptees = []) {').replace(/\/\*[\s\S]*?\*\//g, ' ');
