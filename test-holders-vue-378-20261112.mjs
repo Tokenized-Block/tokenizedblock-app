@@ -113,11 +113,14 @@ let tues = 0;
 try {
   MUTANTS.forEach(([nom, a, b], k) => {
     if (base.split(a).length !== 2) { console.log('KO mutant anchor not found once:', nom); r.ko++; return; }
-    writeFileSync(join(dir, 'm' + k + '.mjs'), base.replace(a, () => b));
+    /* 2026-12-04: holders-vue.js imports './v3-live.js' now; a copy in a temp dir could not find it, every import threw and was skipped
+     *   in silence (0/15 "killed"). Relative imports point back at the source's folder, and a mutant that does not load is a FAILURE. */
+    const dossier = pathToFileURL(SRC).href.replace(/[^/]+$/, '');
+    writeFileSync(join(dir, 'm' + k + '.mjs'), base.replace(a, () => b).replace(/from '\.\/([^']+)'/g, (_, f) => "from '" + dossier + f + "'"));
   });
   for (let k = 0; k < MUTANTS.length; k++) {
     let m;
-    try { m = await import(pathToFileURL(join(dir, 'm' + k + '.mjs')).href); } catch (_) { continue; }
+    try { m = await import(pathToFileURL(join(dir, 'm' + k + '.mjs')).href); } catch (e) { console.log('KO mutant did not load:', MUTANTS[k][0], String(e && e.message).slice(0, 120)); r.ko++; continue; }
     let res;
     try { res = await verifier(m, false); } catch (_) { res = { ko: 1 }; }
     if (res.ko > 0) tues++; else console.log('KO mutant survived:', MUTANTS[k][0]);

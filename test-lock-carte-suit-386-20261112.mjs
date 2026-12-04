@@ -28,6 +28,7 @@ import * as PV from './points-vue.js';
 import * as CV from './coeurs-vue.js';
 import * as PTS from './points.js';
 import * as HV from './holders-vue.js';
+import { ADRESSES_PACK_V3 } from './economie-v3-pack-deploye.js';
 
 const fichier = process.argv[2] || new URL('./app.html', import.meta.url);
 const SOURCE = readFileSync(fichier, 'utf8');
@@ -118,7 +119,8 @@ function charger(APP) {
   const document = { hidden: false, createElement: (tag) => new El(tag) };
   const envois = [];
   /* 2026-11-14: LW.WEEKLY = null: the weekly lock rewards (game403) are not modelled in this recording; proven on the fork instead */
-  const deps = { LW: { WEEKLY: null }, $: (q) => dom[q] || null, document, EP, LK, ECO, PV, CV, PTS, HV, rpc, fetch, AbortSignal, bcLikeUsd: null, allerA() {}, choisirBrain() {}, bcRepeindre() {},
+  /* 2026-12-04: the card reads location.hash (claim.html's "/#wallet?lock=N" top-up, 2026-11-18); node has no location: an empty hash */
+  const deps = { LW: { WEEKLY: null }, location: { hash: '' }, $: (q) => dom[q] || null, document, EP, LK, ECO, PV, CV, PTS, HV, rpc, fetch, AbortSignal, bcLikeUsd: null, allerA() {}, choisirBrain() {}, bcRepeindre() {},
     envoyerAppels: async (appels, qui) => { envois.push({ appels, qui }); return { etat: 'REFUSE', pourquoi: 'refused by the test wallet (4001)' }; }, bcResoudre: () => ({}), court: (x) => x.slice(0, 8) };
   // eslint-disable-next-line no-new-func
   const C = new Function('deps', 'with (deps) { let compte = null;\n' + APP.slice(la, lb) + APP.slice(a, b)
@@ -231,11 +233,10 @@ async function verifier(APP) {
     const chips = dom['#wLock'].tous().filter((x) => x.tag === 'button' && x.className === 'lkPuce');
     t('G each amount chip has an accessible name', chips.length >= 1 && chips.every((x) => /^Lock /.test(x.getAttribute('aria-label') || '')), chips.map((x) => x.getAttribute('aria-label')).join(' | '));
     MODE.inscrit = false; dom['#wLock'].dataset.lu = '0'; await C.peindreLock(dom['#wLock']); await attendre();
-    t('G locked, not enrolled: ONE primary "Join monthly rewards", right under the figures; the lock button secondary', prims().length === 1 && prims()[0].textContent === 'Join monthly rewards' && !!parL('next') && parL('next').tous().includes(prims()[0]),
-      prims().map((x) => x.textContent).join(' | '));
-    envois.length = 0; await prims()[0].click();
-    t('G "Join monthly rewards" sends ONE enroll call for this wallet (the test wallet refuses it)', envois.length === 1 && envois[0].appels.length === 1 && envois[0].appels[0].to.toLowerCase() === EP.REWARDS
-      && envois[0].appels[0].data.toLowerCase() === EP.enrollCall(GROK).data.toLowerCase() && /Not done/.test(txt()), JSON.stringify(envois));
+    /* 2026-12-04: the monthly lock rewards are retired (Phil 2026-11-19 "on fait que le weekly"; app.html MENSUEL_RETIRE): a lock not enrolled
+     *   in them is offered NO "Join monthly rewards"; its one primary stays the lock form button, and no enroll call can be sent */
+    t('G locked, not enrolled (monthly retired): ONE primary, the lock form button; never "Join monthly rewards"', typeof parL === 'function' && prims().length === 1 && /^(Lock|Add) /.test(prims()[0].textContent)
+      && !/Join monthly rewards/.test(txt()) && !dom['#wLock'].tous().some((x) => x.textContent === 'Join monthly rewards'), prims().map((x) => x.textContent).join(' | '));
     MODE.inscrit = true; MODE.aReclamer = true; dom['#wLock'].dataset.lu = '0'; await C.peindreLock(dom['#wLock']); await attendre();
     const cl = prims()[0];
     t('G something to claim: ONE primary "Claim", a link to /claim.html, its name says the amounts', prims().length === 1 && cl.tag === 'a' && cl.textContent === 'Claim' && cl.href === '/claim.html'
@@ -251,7 +252,8 @@ async function verifier(APP) {
     /* J — a fresh page: the holders card is shown while the vault reads are still running, and the lock appears in it once read */
     {
       const X = charger(APP);
-      const lacherV = tenir((c) => String(c.to).toLowerCase() === EP.VAULT);
+      /* 2026-12-04: the card reads BOTH vaults since 2026-11-20 (V2 hearts + V3 games): both reads are held, the V3 address read from its record */
+      const lacherV = tenir((c) => [EP.VAULT, ADRESSES_PACK_V3.V].includes(String(c.to).toLowerCase()));
       X.C.setCompte(GROK); const vJ = X.C.peindreVaultWallet(); await attendre(120);
       t('J the holders card is visible while the vault reads run, with a reading line', X.dom['#wVault'].hidden === false && /Reading the holders vault/.test(X.dom['#wVaultRows'].textContent), X.dom['#wVault'].hidden + ' ' + X.dom['#wVaultRows'].textContent);
       t('J the lock is on screen before the vault reads are back', X.dom['#wVault'].hidden === false && LOCK_G.test(X.dom['#wLock'].textContent), X.dom['#wLock'].textContent);
@@ -272,7 +274,7 @@ const MUTANTS = [
   ['the vault painter empties the lock card again', "for (const k of ['#wCoeursMoi', '#wPointsMoi', '#wCoeursBoard', '#wPointsBoard']) {", "for (const k of ['#wCoeursMoi', '#wPointsMoi', '#wCoeursBoard', '#wPointsBoard', '#wLock']) {"],
   ['one in-flight flag for every card', 'if (lockEtat.lecture.get(hote) === moi) return;', 'if ([...[0]].length && lockEtat.enCours) return; lockEtat.enCours = true;'],
   ['a superseded read still paints', 'const autreWallet = () => autreCompte() || lockEtat.jeton.get(hote) !== jeton;', 'const autreWallet = () => autreCompte();'],
-  ['enroll not the primary action', "if (!principal && R && R.inscrit === false) {", 'if (false) {'],
+  /* 2026-12-04: 'enroll not the primary action' removed: the "Join monthly rewards" button left the page with the monthly rewards (MENSUEL_RETIRE) */
   ['claim not the primary action', "if (!principal && R && R.aPayer.length) {", 'if (false) {'],
   ['the lock button always primary', "const go = el('button', principal ? 'bouton sec' : 'bouton', '');", "const go = el('button', 'bouton', '');"],
   /* game403: the weekly box H joined the order (first for a lock holder, after the form otherwise) */

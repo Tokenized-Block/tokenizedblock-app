@@ -82,13 +82,16 @@ const holdersApi = (connecte) => (url) => {
 
   const avant = await rendre(H, { fetchJson: holdersApi(false) });
   const perks = avant.el('#perks').innerHTML;
-  t('holders render before a wallet: the perks were drawn (witness)', (perks.match(/class="perk"/g) || []).length >= 6, perks.slice(0, 120));
+  /* 2026-12-04: five perks without the channel (game427: its row only once the bot is on) and without the monthly row (Phil 19/11) */
+  t('holders render before a wallet: the perks were drawn (witness)', (perks.match(/class="perk"/g) || []).length >= 5, perks.slice(0, 120));
   const tx1 = avant.textes();
   t('holders render before a wallet: no status or version word', fautes(tx1).length === 0, fautes(tx1).join(' '));
 /* 2026-11-12 (the economy pack is live): the holders vault and the lock rewards are LIVE; their rules are READ on chain (economie-pack.js
  *   texteRegleVault, REGLES_VAULT) and said by what they do — the "coming soon" vault row and the first vault's fixed holds are gone */
-  t('holders: the live vault and the lock rewards are listed by what they do, not as coming soon', tx1.some((s) => s.startsWith('Holders vault, every week')) && tx1.some((s) => s.startsWith('Monthly lock rewards')) && !tx1.some((s) => s.startsWith('Coming soon — the holders vault')));
-  t('holders: the channel badge says "coming soon" while it is closed', tx1.filter((s) => s === 'coming soon').length >= 1, tx1.filter((s) => /soon/.test(s)).join(' | '));
+  /* Phil 2026-11-19 « on fait que le weekly »: the weekly vault is listed by what it does; the monthly lock rewards row is GONE */
+  t('holders: the live vault is listed by what it does, the monthly row is gone, nothing as coming soon', tx1.some((s) => s.startsWith('Holders vault, every week')) && !tx1.some((s) => s.startsWith('Monthly lock rewards')) && !tx1.some((s) => s.startsWith('Coming soon — the holders vault')));
+  /* game427 (Phil 2026-11-16): a closed holders' channel is NOT listed — never a "coming soon" row for it */
+  t('holders: a closed channel is not listed, never as "coming soon"', !/Holders' channel on Telegram|Holders&#39; channel on Telegram/.test(perks) && tx1.filter((s) => s === 'coming soon').length === 0, tx1.filter((s) => /soon/.test(s)).join(' | '));
 
   const eth = { request: async ({ method }) => (method === 'eth_requestAccounts' ? ['0x' + 'ab'.repeat(20)] : null) };
   const apres = await rendre(H, { fetchJson: holdersApi(true), ethereum: eth });
