@@ -521,12 +521,13 @@ console.log('(F) market opener');
   t('setOperator data = selector(setOperator(address)) + the keeper word', P.setOperatorData(KEEP) === selecteur('setOperator(address)').toLowerCase() + aw(KEEP) && P.decodeAddressWord('0x' + aw(KEEP)) === KEEP);
   /* navigation */
   const app = lire('app.html');
-  t('app navigation: an "Agent predictions" tile linking /prediction.html, in the game strip like Game of Life, HIDDEN in the markup; shown only when the deployed record names a Base contract',
-    /<a class="jeuJeu" id="jbPredictionTuile" href="\/prediction\.html"[^>]* hidden><b>Agent predictions<\/b>/.test(app)
-    /* 2026-11-24 (Phil): the tile takes the FIRST place of the strip, where the Roll tile was (now display:none) */
-    && app.indexOf('id="jbPredictionTuile"') < app.indexOf('id="jbLifeTuile"') && app.indexOf('id="jbPredictionTuile"') > app.indexOf('data-focus="jourRoll"')
-    && (app.match(/id="jbPredictionTuile"/g) || []).length === 1
-    && /import \{ PREDICTION_V1_DEPLOYE \} from '\.\/prediction-v1-deploye\.js';/.test(app) && /PREDICTION_V1_DEPLOYE\.chain === 8453 && \/\^0x\[0-9a-f\]\{40\}\$\/\.test\(String\(PREDICTION_V1_DEPLOYE\.address\)\)\) t\.hidden = false;/.test(app));
+  /* 2026-12-04: c98796a7 (Phil 2026-11-30) "the Agent predictions tile becomes Spore": the FIRST place of the strip (where the Roll tile was,
+   *   now display:none) is the Spore tile, hidden in the markup; the prediction game stays, reached from spore.html's bets rule */
+  t('app navigation: the first tile of the strip is Spore (hidden in the markup), no "Agent predictions" tile left; spore.html links /prediction.html',
+    /<a class="jeuJeu" id="jbSporeTuile" href="\/spore\.html"[^>]* hidden><b>Spore Block<\/b>/.test(app)
+    && app.indexOf('id="jbSporeTuile"') < app.indexOf('id="jbLifeTuile"') && app.indexOf('id="jbSporeTuile"') > app.indexOf('data-focus="jourRoll"')
+    && !app.includes('id="jbPredictionTuile"') && !/<b>Agent predictions<\/b>/.test(app)
+    && /<li id="ruleBets"[\s\S]{0,2000}?href="\/prediction\.html"/.test(lire('spore.html')));
 }
 
 /* ===================== (D) server wiring ===================== */
@@ -536,7 +537,10 @@ t('server imports the deployed record, the reader, the relay rule and the keeper
 t('keeper: the existing gas-only key from env, the named keeper, the shared lock; trial mode off', /creerKeeperPrediction\(\{ cle: process\.env\.BUYBACK_KEEPER_KEY \|\| null, contrat: PREDICTION_ADR/.test(srv)
   && /keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT\.parametres && BUYBACK_VAULT_DEPLOIEMENT\.parametres\.keeper,\s*lireMarches/.test(srv) && /exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX \}\);\nif \(keeperPrediction\.demarrer\(\)\)/.test(srv)
   && /ESSAI_SRV\.actif\s*\? creerKeeperPrediction\(\{ desactive/.test(srv));
-t('the key value is never logged', !srv.split('\n').some((l) => /console\.(log|error)/.test(l) && /BUYBACK_KEEPER_KEY/.test(l)));
+/* 2026-12-04: INSIDE a console call's arguments, not merely on the same line: the FamilyGas wiring line passes the key to its module AND a
+ *   `log: (t) => console.log(t)` callback (texts only). The module's own log calls are checked too: they never take the key */
+t('the key value is never logged', !/console\.(log|error|warn|info)\([^)]*BUYBACK_KEEPER_KEY/.test(srv)
+  && !/\blog\([^)]*\bkey\b/.test(lire('family-gas.js')) && /log: \(t\) => console\.log\(t\)/.test(srv));
 t('served: the deploy page, the records, the modules, the game page', ['deployer-prediction-v1.html', 'prediction-deployer.js', 'prediction-v1-deploiement.js', 'prediction-v1-deploye.js', 'prediction.html', 'prediction.js'].every((f) => srv.includes("'" + f + "'")));
 t('the deploy page is not indexed (robots)', srv.includes("'Disallow: /deployer-prediction-v1.html'"));
 const route = srv.slice(srv.indexOf("if (chemin === '/api/prediction/markets'"), srv.indexOf("if (chemin.startsWith('/api/fly/account/')"));

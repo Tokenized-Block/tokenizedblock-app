@@ -27,7 +27,7 @@ ok(ct.length > 2000, 'corpsTirage est decoupe (' + ct.length + ' caracteres)');
 const regle = ct.slice(ct.indexOf("regle: 'A day counts"));
 ok(PHRASE.test(regle) && /after the week closes \(UTC\) it is shared by entries/.test(regle) && /There is no daily winner and no monthly prize/.test(regle), 'regle : 1 entree au pot de la semaine, partage par entrees apres la cloture, ni gagnant du jour ni prix du mois');
 ok(!/day\\'s winner|Face of the Day|no prize yet|practice season|day\\'s draw|month\\'s draws?/i.test(regle), 'regle : plus de gagnant du jour, de Face of the Day, de « no prize yet », de tirage du jour ou du mois');
-ok(/veille, rolls, ticketpot: ticketpotJson\(\),/.test(ct) && /jour: \{ id: j\.id/.test(ct) && /semaine: \{ id: s\.id/.test(ct) && /mois: \{ id: mo\.id/.test(ct), 'le corps garde veille / jour / semaine / mois / ticketpot (d autres lecteurs les lisent)');
+ok(/veille, rolls(?:: rollsServi)?, ticketpot: ticketpotJson\(\),/.test(ct) /* 2026-12-04: rolls is served as rollsServi */ && /jour: \{ id: j\.id/.test(ct) && /semaine: \{ id: s\.id/.test(ct) && /mois: \{ id: mo\.id/.test(ct), 'le corps garde veille / jour / semaine / mois / ticketpot (d autres lecteurs les lisent)');
 
 /* (2) le MCP, execute */
 const J = await import(pathToFileURL(path.join(ICI, 'jeu-agent.js')).href + '?v=' + Math.random());

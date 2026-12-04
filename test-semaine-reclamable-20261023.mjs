@@ -61,7 +61,8 @@ ok(!/lireJourTicketPot/.test(tj), 'ticketpotJson ne lit rien sur la chaine');
 
 /* (3) l app, executee */
 const app = lire('app.html');
-const imp = /import \{ planFund as planFundPot, [^}]*claimableUntil as reclamablePot,[^}]*\} from '\.\/ticketpot-plan\.js';/.test(app);
+/* 2026-12-04: phrasePotsSemaine joined the head of the import */
+const imp = /import \{ (?:[\w ]+, )?planFund as planFundPot,[^}]*claimableUntil as reclamablePot,[^}]*\} from '\.\/ticketpot-plan\.js';/.test(app);
 ok(imp, 'app : claimableUntil importe (reclamablePot)');
 const a0 = app.indexOf('let maPartPot = null;'), a1 = app.indexOf('async function reclamerPot()');
 const b0 = app.indexOf("$('#jourReclamerPot').addEventListener"), b1 = app.indexOf('async function fermerPot()');

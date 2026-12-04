@@ -15,7 +15,7 @@ t('points-vue.js served', /'points-vue\.js',/.test(SRV));
 t('app: points section in the Holders vault card, painted with it', /id="wPoints" hidden/.test(APP) && /void peindreLock\(\$\('#wLock'\)\);\n  void peindrePointsWallet\(\);/.test(APP));
 t('app: hidden while the lock is not deployed', /if \(!box \|\| !LK\.LOCK\) return;/.test(APP));
 t('holders: points card, refreshed every 60 s, re-read at connect', /id="vuePointsBoard"/.test(HOLD) && /setInterval\(\(\) => \{ if \(!document\.hidden\) void lirePoints\(\); \}, 60000\);/.test(HOLD) && /void lireCoeurs\(\);\n  void lirePoints\(\);/.test(HOLD));
-const st = APP.match(/20261109-game\d+/g) || [];
+const st = APP.match(/\d{8}-game\d+/g) || []; /* 2026-12-04: the stamp's date moves with every build */
 t('stamp game353 or later', st.length === 2 && st[0] === st[1] && Number(st[0].slice(13)) >= 353);
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

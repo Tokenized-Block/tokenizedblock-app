@@ -20,10 +20,11 @@ const ts = srv.slice(srv.indexOf('const ticketpotSrv = {'), srv.indexOf('/* â•â
 vu(ts.length > 100 && /if \(!contrat \|\| ticketpotSrv\.enVol\) return;/.test(ts) && /await lireJourTicketPot\(\{ rpc: rpcServeur, contrat \}, day\)/.test(ts), 'lecture : sans adresse rien ; lireJour(rpcServeur, contrat, jour de la veille)');
 vu(/if \(TICKETPOT_DEPLOIEMENT\.adresse\) \{ setTimeout\(\(\) => \{ void lireTicketPotSrv\(\); setInterval\(\(\) => \{ void lireTicketPotSrv\(\); \}, 60000\)/.test(ts), 'minuteur 60 s, seulement avec la fiche');
 vu(/if \(!contrat\) return null;/.test(ts) && /veille: ticketpotSrv\.etat \? \{ jourId: ticketpotSrv\.jourId, day: ticketpotSrv\.day, \.\.\.ticketpotSrv\.etat \} : null/.test(ts), 'ticketpotJson : null sans fiche ; veille = l etat lu (ou null)');
-vu(/mode: 'SHADOW', pot: 0, seuilVolumeUsd: SEUIL_VOLUME_JOUR_USD, veille, rolls, ticketpot: ticketpotJson\(\),/.test(srv), '/api/tirage sert ticketpot');
+vu(/mode: 'SHADOW', pot: 0, seuilVolumeUsd: SEUIL_VOLUME_JOUR_USD, veille, rolls(?:: rollsServi)?, ticketpot: ticketpotJson\(\),/.test(srv) /* 2026-12-04: rolls is served as rollsServi */, '/api/tirage sert ticketpot');
 vu(!/MISSIONS_VERIFIER_KEY/.test(ts) && !/signerDigest|attesterPart|attesterJour/.test(ts), 'le serveur ne signe RIEN pour le pot (aucune cle, aucune attestation ici)');
 /* (3) */
-vu(/import \{ planFund as planFundPot, [^}]*dayDeJourId as dayDeJourIdPot \} from '\.\/ticketpot-plan\.js';/.test(app), 'app : planFund (+ planClaim, planClose) + dayDeJourId importes');
+/* 2026-12-04: phrasePotsSemaine joined the head of the import */
+vu(/import \{ (?:[\w ]+, )?planFund as planFundPot, [^}]*dayDeJourId as dayDeJourIdPot \} from '\.\/ticketpot-plan\.js';/.test(app), 'app : planFund (+ planClaim, planClose) + dayDeJourId importes');
 const carte = app.slice(app.indexOf('id="tirCarte"'), app.indexOf('id="missionsCarte"'));
 vu(/<p class="note" id="potJour"[^>]*\bhidden\b/.test(carte) && /<label class="champ" id="potFondLab" hidden>[^<]*<input id="potMontant"/.test(carte) && /<button[^>]*\bid="jourFondPot"[^>]*\bhidden\b/.test(carte), 'ligne, montant et bouton caches dans le HTML');
 vu(!/value="1"[^>]*>[^<]*USDC/.test(carte.replace(/<!--[\s\S]*?-->/g, '')) , 'aucun montant fixe dans la carte');

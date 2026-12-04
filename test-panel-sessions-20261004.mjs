@@ -172,8 +172,9 @@ if (demarre) {
   const tl = (await post('/mcp', { jsonrpc: '2.0', id: 9, method: 'tools/list' })).corps.result.tools;
   /* 2026-10-18 : 7 -> 12 (les 5 du Game, test-mcp-game-20261018.mjs) ; toujours aucun outil qui envoie ou signe */
   /* 2026-11-19 (Phil): 12 -> 11, tblock_missions removed (missions are gone) */
-  ok(tl.length === 11 && !tl.some((t) => t.name === 'tblock_missions') && ['tblock_panel_open', 'tblock_command', 'tblock_panel_state'].every((x) => tl.some((t) => t.name === x)) && !tl.some((t) => /send|sign|transfer/i.test(t.name)),
-    'tools/list : 11 outils (7 + 4 du Game), dont les 3 de la telecommande — et aucun qui envoie ou signe');
+  /* 2026-12-04: 11 -> 13, the two Spore tools (mcp-spores.js: tblock_spores reads, tblock_plan_hatch plans unsigned calls) */
+  ok(tl.length === 13 && !tl.some((t) => t.name === 'tblock_missions') && ['tblock_panel_open', 'tblock_command', 'tblock_panel_state', 'tblock_spores', 'tblock_plan_hatch'].every((x) => tl.some((t) => t.name === x)) && !tl.some((t) => /send|sign|transfer/i.test(t.name)),
+    'tools/list : 13 outils (7 + 4 du Game + 2 des Spores), dont les 3 de la telecommande — et aucun qui envoie ou signe');
 }
 enfant.kill(); noeud.close();
 try { fs.rmSync(vol, { recursive: true, force: true }); } catch (_) {}
