@@ -2,7 +2,7 @@
  *   and FEE, the keeper's last reading of each body, the R7 allowlist for the stock names); nothing is typed in. The page signs nothing:
  *   the visitor's wallet signs hatch (after an exact USDC approve), and the emergency brake (withdrawAll, reclaim).
  *   While the server names no Spore factory (/api/spores answers 404), the page explains and offers nothing to sign. */
-import { SP_SEL, spData, TEMPERAMENTS } from './spore.js';
+import { SP_SEL, spData, TEMPERAMENTS, BET_MIN_VALUE } from './spore.js';
 import { AGENT_VAULT_FACTORY } from './agent-vault-deploiement.js';
 import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
 import { displayShort } from './frais-creation.js'; /* a wallet is shortened through displayShort: a fee address shows its name (guard: test-no-fee-address-shown) */
@@ -516,6 +516,9 @@ function playBox(sp) {
   if (sp.betAdmitted) parts.push('bets up to ' + usd(BigInt(sp.betPerBet || 0)) + ' USDC');
   if (sOn) parts.push('solo up to ' + usd(BigInt(solo.perBet)) + ' USDC (' + usd(BigInt(solo.perDay)) + ' a day)' + (solo.busy ? ', a bet open now' : ''));
   box.append(el('p', 'Playing: ' + parts.join(', ') + '. Bet pot: ' + usd(sp.cash || 0) + ' USDC.', 'note'));
+  /* 2026-12-04: the keeper's floor (spore.js BET_MIN_VALUE): under 5 USDC a Spore places no new bet, to save its network fees */
+  { let worth = BigInt(sp.cash || 0) + BigInt(sp.engaged || 0); for (const v of sp.vaults || []) worth += BigInt(v.value || 0);
+    if (worth < BET_MIN_VALUE) box.append(el('p', 'Under 5 USDC it places no new bet: each bet costs network fees, so it keeps its stocks until it is worth 5 USDC.', 'note')); }
   const r = el('div', null, 'row');
   /* 2026-12-02 (Phil had 1.95 USDC: "it does not count them"): any amount, filled with 5 USDC or all the wallet holds when it holds less */
   const amt = el('input'); amt.type = 'number'; amt.min = '0.1'; amt.step = 'any'; amt.inputMode = 'decimal'; amt.setAttribute('aria-label', 'USDC to add to its pot');

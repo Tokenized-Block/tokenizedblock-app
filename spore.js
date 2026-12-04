@@ -488,6 +488,11 @@ export function decidePredict(body, { nowS, assets, open } = {}) {
 
 /* ------------------------------------------------------------------ v1.4: the block BETS on price markets (replaces the agent prediction) */
 export const MIN_STAKE = 100000n; /* PredictionMarketV2.MIN_STAKE() read on chain 29/11: 0.10 USDC */
+/* 2026-12-04 (Phil: "lose as little as possible"; measured: Spore 0x4f32, 1.58 USDC, paid 0.094 USDC of network fees in a day, most of its
+ *   -0.12, and 102 of the game's first 104 closed markets refunded both sides): under this value a Spore does not bet at all, it keeps its
+ *   stocks and saves the gas. Value = its body and vaults now + what its open bets hold. Unknown value: no bet. */
+export const BET_MIN_VALUE = 5000000n; /* 5 USDC */
+const tooSmallToBet = (body) => { const v = bodyValue(body); return v === null || v + BigInt(body.engaged || 0n) < BET_MIN_VALUE; };
 /** where its first bet would go, or { kind: 'none' }. Inputs: the body as read (betAdmitted, perBet from the game's agents(), its vaults'
  *  STOCK), nowS, `markets` (the game's OPEN rows: id, asset, betting, raw.strike), `prices` (Map asset id -> pool price now, same 8
  *  decimals as the strike, read with the game's own poolPriceAt), `assets` (Map stock -> asset id), `staked` (Set of market ids it
@@ -510,6 +515,7 @@ export function decideBet(body, { nowS, markets, prices, assets, staked, mises =
   if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'none', why: 'still growing' };
   if (BigInt(body.betPerBet || 0n) < MIN_STAKE) return { kind: 'none', why: 'its per-bet cap is under the minimum stake' };
   if (BigInt(body.cash || 0n) < MIN_STAKE) return { kind: 'none', why: 'no spare cash to bet' };
+  if (tooSmallToBet(body)) return { kind: 'none', why: 'under 5 USDC it does not bet: it saves the network fees' };
   const mine = new Set(); for (const v of body.vaults || []) { const id = assets && assets.get(low(v.stock)); if (id !== undefined) mine.add(Number(id)); }
   const follows = genome(body.dna).weather >= 0.5, sideOf = (m) => ((BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike)) === follows ? 0 : 1);   /* 0 YES (above the line), 1 NO */
   let open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw && m.raw.strike);
@@ -1068,6 +1074,7 @@ export function decideSoloOpen(body, { nowS, trends, skip = null } = {}) {
   if (BigInt(body.dna || 0n) === 0n || body.asleep) return { kind: 'none', why: body.asleep ? 'asleep' : 'not revealed' };
   if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'none', why: 'still growing' };
   if (s.busy) return { kind: 'none', why: 'a solo bet is still open' };
+  if (tooSmallToBet(body)) return { kind: 'none', why: 'under 5 USDC it does not bet: it saves the network fees' };
   const perBet = BigInt(s.perBet || 0n);
   if (perBet < SOLO_MIN_BET) return { kind: 'none', why: 'its per-bet limit is under the 1.30 USDC minimum' };
   if (BigInt(body.cash || 0n) < perBet) return { kind: 'none', why: 'not enough in the bet pot' };

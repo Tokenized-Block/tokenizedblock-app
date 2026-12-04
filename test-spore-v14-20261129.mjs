@@ -4,7 +4,7 @@
  *   D:\tmp\forge-spore (v14.t.sol 15, V14.fork.t.sol: the Spore admitted on the LIVE game, 0.10 USDC YES on market 175; mutants 20/20).
  *   NE PROUVE PAS: a full keeper round on a node, the page, any edge of the bet rule (none is claimed). */
 import { readFileSync, existsSync } from 'node:fs';
-import { decideBet, decideClaim, MIN_STAKE, genome, spData, SP_SEL } from './spore.js';
+import { decideBet, decideClaim, MIN_STAKE, BET_MIN_VALUE, genome, spData, SP_SEL } from './spore.js';
 import { verifierEnvoiSpore } from './spore-keeper.js';
 import { BORNES_DEFAUT } from './prediction-keeper.js';
 
@@ -13,7 +13,7 @@ const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++
 const NOW = 1795981034, B = '0x' + 'b'.repeat(40), F = '0x' + 'f'.repeat(40), G = '0x2d61d09e1ea8bf9892c3ea038892348ffb6cc989', S1 = '0x' + '1'.repeat(40), S2 = '0x' + '2'.repeat(40);
 /* two DNAs, one that follows the mood (weather >= 0.5) and one that goes against it, found by reading genome() itself */
 let FOL = null, AGA = null; for (let i = 1n; i < 400n && (FOL === null || AGA === null); i++) { const d = i * 0x1234567890abcdef1234567890abcdefn * 977n; if (genome(d).weather >= 0.5) FOL = FOL ?? d; else AGA = AGA ?? d; }
-const body = (o = {}) => ({ address: B, dna: FOL, asleep: false, grownCount: 3, pickCount: 3, cash: 2_000_000n, betAdmitted: true, betPerBet: 1_000_000n, betGame: G,
+const body = (o = {}) => ({ address: B, dna: FOL, asleep: false, grownCount: 3, pickCount: 3, cash: 6_000_000n, betAdmitted: true, betPerBet: 1_000_000n, betGame: G,
   vaults: [{ stock: S1 }, { stock: S2 }], ...o });
 const assets = new Map([[S1, 0], [S2, 8]]);
 const mk = (id, asset, strike, betting = true) => ({ id, asset, betting, raw: { strike: String(strike) } });
@@ -39,6 +39,15 @@ t('no price read for a market -> never bets on it', decideBet(body(), { nowS: NO
 t('betting closed -> none', decideBet(body(), { nowS: NOW, markets: [mk(175, 0, 300e8, false)], prices, assets, staked: new Set() }).kind === 'none');
 t('not admitted / asleep / not revealed / still growing / per-bet cap under the minimum / no cash: none',
   [{ betAdmitted: false }, { asleep: true }, { dna: 0n }, { grownCount: 2 }, { betPerBet: 99_999n }, { cash: 99_999n }].every((o) => decideBet(body(o), { nowS: NOW, markets, prices, assets, staked: new Set() }).kind === 'none'));
+/* 2026-12-04 (Phil: lose as little as possible; 0x4f32, 1.58 USDC, paid 0.094 of gas in a day): under 5 USDC, no bet at all */
+{ const bet = (o) => decideBet(body(o), { nowS: NOW, markets, prices, assets, staked: new Set() });
+  t('under 5 USDC (cash + vaults + open bets): no bet, says why; at 5: bets', BET_MIN_VALUE === 5_000_000n && bet({ cash: 4_999_999n }).kind === 'none' && /under 5 USDC/.test(bet({ cash: 4_999_999n }).why)
+    && bet({ cash: 5_000_000n }).kind === 'bet' && bet({ cash: 4_400_000n, engaged: 600_000n }).kind === 'bet'
+    && bet({ cash: 1_000_000n, vaults: [{ stock: S1, priced: true, valueAtTwap: 4_000_000n }] }).kind === 'bet'
+    && bet({ cash: 1_000_000n, vaults: [{ stock: S1, priced: true, valueAtTwap: 3_999_999n }] }).kind === 'none');
+  t('a vault holding stock with no price: its value is unknown, no bet', bet({ cash: 9_000_000n, vaults: [{ stock: S1, priced: false, stockBalance: 5n }] }).kind === 'none');
+  const src = readFileSync('spore.js', 'utf8'), so = src.slice(src.indexOf('export function decideSoloOpen'), src.indexOf('export function decideSoloOpen') + 1200);
+  t('solo bets follow the same 5 USDC floor', so.includes("if (tooSmallToBet(body)) return { kind: 'none', why: 'under 5 USDC it does not bet: it saves the network fees' };")); }
 t('replayable: same inputs, same bet', JSON.stringify(decideBet(body(), { nowS: NOW, markets, prices, assets, staked: new Set() }), (k, v) => typeof v === 'bigint' ? String(v) : v) === JSON.stringify(d0, (k, v) => typeof v === 'bigint' ? String(v) : v));
 
 /* (B) claims */
