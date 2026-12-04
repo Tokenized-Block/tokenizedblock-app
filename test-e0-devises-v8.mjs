@@ -57,14 +57,16 @@ const NOUVELLES_20261111 = ['TBLOCK'];
 /* 2026-11-19 (owner's go): MCDc enters the registry (entry proof + $10/$100 buys on fork, banc-mcdc-registre-fork-20261119.mjs) — same
  *   rules as the 2026-10-25 batch: outside 7030 and V8, refused for a NEW block. */
 const NOUVELLES_20261119 = ['MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc', 'KOc']; /* + 4 the same day: aero-new passes, entry proof PROUVE */ /* + KOc (lead's go, test-stocks-semaine-20261119.mjs) */
+/* 2026-12-04: + ANTc (b940de6e, game602, two-node census) and INTCc back (f3d13443, game631): same rules, outside 7030 and V8 */
+const NOUVELLES_GAME602_631 = ['ANTc', 'INTCc'];
 
 console.log('one source, pinned to the census (devises-admises.mjs, measured 2026-10-01)');
 ok('12 admitted, by symbol', DEVISES_ADMISES_V8.length === 12 && ADMISES.every((s) => DEVISES_ADMISES_V8.includes(parSym[s])));
 ok('no second (refused) list is exported', !Object.keys(P).some((k) => /REFUSE/i.test(k)), Object.keys(P).filter((k) => /REFUSE/i.test(k)));
 const cibles = ciblesDuCensus().filter((c) => c.sym !== 'TEMOIN');
-ok('the census asks exactly the 19 listed currencies + the 22 added 2026-10-02 + the 21 added 2026-10-03 + the 12 added 2026-10-09 + SONYc (2026-10-10)', cibles.length === 19 + NOUVELLES_20261002.length + NOUVELLES_20261003.length + NOUVELLES_20261009.length + NOUVELLES_20261010.length + NOUVELLES_20261111.length + NOUVELLES_20261119.length, cibles.length);
+ok('the census asks exactly the 19 listed currencies + the 22 added 2026-10-02 + the 21 added 2026-10-03 + the 12 added 2026-10-09 + SONYc (2026-10-10)', cibles.length === 19 + NOUVELLES_20261002.length + NOUVELLES_20261003.length + NOUVELLES_20261009.length + NOUVELLES_20261010.length + NOUVELLES_20261111.length + NOUVELLES_20261119.length + NOUVELLES_GAME602_631.length, cibles.length);
 ok('refused by the app = complement of the admitted set = exactly the 7 + the 22 + the 21 + the 12 + SONYc',
-  JSON.stringify(cibles.filter((c) => hookDeLancementPour(c.adr, 8453) === null).map((c) => c.sym).sort()) === JSON.stringify([...REFUSEES, ...NOUVELLES_20261002, ...NOUVELLES_20261003, ...NOUVELLES_20261009, ...NOUVELLES_20261010, ...NOUVELLES_20261111, ...NOUVELLES_20261119].sort()),
+  JSON.stringify(cibles.filter((c) => hookDeLancementPour(c.adr, 8453) === null).map((c) => c.sym).sort()) === JSON.stringify([...REFUSEES, ...NOUVELLES_20261002, ...NOUVELLES_20261003, ...NOUVELLES_20261009, ...NOUVELLES_20261010, ...NOUVELLES_20261111, ...NOUVELLES_20261119, ...NOUVELLES_GAME602_631].sort()),
   cibles.filter((c) => hookDeLancementPour(c.adr, 8453) === null).map((c) => c.sym));
 ok('ETH and TBLOCK open on V8', hookDeLancementPour(ETH_NATIF, 8453) === 'V8' && hookDeLancementPour(TBLOCK_MAINNET, 8453) === 'V8');
 

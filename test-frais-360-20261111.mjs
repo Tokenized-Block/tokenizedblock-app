@@ -21,10 +21,13 @@ t('no "the app holds no key" claim', !/the app holds no key/i.test(txt));
 t('the fly key is said', txt.includes('The fly trader signs on its own') && txt.includes('kept unencrypted in this browser only'));
 /* game374 (audit F-holder-1): the holder row now names its two routes in its label */
 for (const k of ['TBLOCK holders: TBLOCK and USDC ↔ stock trades 0% app fee', 'Buy or sell TBLOCK 0.1% app fee', /* 2026-11-12: the optional buy is gone (the router payment buys TBLOCK); the weekly vault row is new */ 'Holders vault (every week) no fee', 'Slots spin 0.50 USDC', 'TAM art mint 5 USDC',
-  'Message to a block 0.10 USDC or 1,000 TBLOCK', 'Heart (+1) $0.50 of TBLOCK', 'Block contest entry 17,241 TBLOCK · vote 8,621 TBLOCK', 'TBLOCK lock no fee'])
+  /* 2026-12-04: 15,000 TBLOCK since 1202f707 (2026-11-19, "about 0.10 USD"), read from messagerie-blocks.js FRAIS_MESSAGE_TBLOCK */
+  'Message to a block 0.10 USDC or 15,000 TBLOCK', 'Heart (+1) $0.50 of TBLOCK', 'Block contest entry 17,241 TBLOCK · vote 8,621 TBLOCK', 'TBLOCK lock no fee'])
   t('row: ' + k, txt.includes(k));
 t('0.5% said as the v4 single-market fee, 0.1% as Aerodrome/v3', txt.includes('0.5% on a single Uniswap v4 market; 0.1% on an Aerodrome or Uniswap v3 pool'));
-for (const k of ['Slots lose on average.', 'Holders vault.', 'Anyone can also call feedContest()', 'Who controls the week\'s reward pot.', 'is a server decision, not an on-chain right.',
+/* 2026-12-04: the TicketPot risk left with the pot itself (84d66b32, Phil 2026-11-19): it must NOT be said any more */
+t('no TicketPot risk (the pot is gone)', !txt.includes('Who controls the week\'s reward pot.') && !/TicketPot/.test(txt));
+for (const k of ['Slots lose on average.', 'Holders vault.', 'Anyone can also call feedContest()', 'is a server decision, not an on-chain right.',
   'or at the lock date if that is later', 'Contest votes are burned.', /* game383: the buyback that pays the holders vault is recorded live */ 'The TBLOCK buyback pays the holders vault.', 'Two tokens are named TBLOCK.'])
   t('risk: ' + k, txt.includes(k));
 t('the real TBLOCK is linked', r.includes('0xb200000000000000000000ba9bf8330307f8830e'));

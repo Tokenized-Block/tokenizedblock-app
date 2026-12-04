@@ -56,9 +56,11 @@ const NOUVELLES_20261009 = ['ARMc', 'SKHYc', 'WRDc', 'BIDUc', 'BILIc', 'HSAIc', 
 const NOUVELLES_20261010 = ['SONYc', 'SANc', 'SEc', 'ULc', 'NOKc', 'LIc'];
 /* 2026-11-19 (owner's go): + MCDc (entry proof + fork buys) — outside V9 too. */
 const NOUVELLES_20261119 = ['MCDc', 'AAOIc', 'LITEc', 'WDCc', 'HOODc', 'KOc']; /* + 4 the same day */ /* + KOc (lead's go, test-stocks-semaine-20261119.mjs) */
+/* 2026-12-04: + ANTc (b940de6e, game602) and INTCc back (f3d13443, game631): offered, outside V9Devises.sol (19 unchanged) */
+const NOUVELLES_GAME602_631 = ['ANTc', 'INTCc'];
 ok('V9 list = every quote Create offers on Base except the 22 added 2026-10-02, the 21 added 2026-10-03, the 12 added 2026-10-09 and SONYc (2026-10-10) (19, = V9Devises.sol)', DEVISES_ADMISES_V9.length === 19
   && new Set(DEVISES_ADMISES_V9).size === 19
-  && JSON.stringify(offertesSansEth.filter((a) => !DEVISES_ADMISES_V9.includes(a)).map((a) => symDe.get(a)).sort()) === JSON.stringify([...NOUVELLES_20261002, ...NOUVELLES_20261003, ...NOUVELLES_20261009, ...NOUVELLES_20261010, ...NOUVELLES_20261119].sort()));
+  && JSON.stringify(offertesSansEth.filter((a) => !DEVISES_ADMISES_V9.includes(a)).map((a) => symDe.get(a)).sort()) === JSON.stringify([...NOUVELLES_20261002, ...NOUVELLES_20261003, ...NOUVELLES_20261009, ...NOUVELLES_20261010, ...NOUVELLES_20261119, ...NOUVELLES_GAME602_631].sort()));
 ok('V8 list is a subset of the V9 list', DEVISES_ADMISES_V8.every((a) => DEVISES_ADMISES_V9.includes(a)));
 const srcTok = readFileSync('./tokenomics.js', 'utf8');
 ok('deviseVaSurV9 reads hookDeLancementPour', /return hookDeLancementPour\(devise, 8453, \{ v9: true \}\) === 'V9';/.test(srcTok));
