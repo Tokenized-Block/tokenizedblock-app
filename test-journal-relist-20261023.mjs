@@ -199,7 +199,12 @@ async function lancer({ logs, serveur = 'serveur-web.js', attendre, ensuite = nu
 }
 const couvert = (j) => j.couvertureDepuis === P && j.premierBlocDuJour === P;
 const texteTx = (j, kx) => { const e = j && Array.isArray(j.evenements) ? j.evenements.find((x) => x.tx === txh(kx)) : null; return e ? e.text : null; };
-const ATT_A = court(W2) + ' bid on skin #12 · 2.50 USDC', ATT_B = court(W1) + ' bid on skin #12 · 0.01 ETH', ATT_C = court(W3) + ' bid on skin #12 · 0.02 ETH';
+/* 2026-12-04: the SERVER names a skin by the app-wide number (game390, nomPublicSkin); on this fake node the older contracts' counts are
+ *   not read, so the number is never guessed: "skin token 12 of 0x…". The expected name comes from the same pure function, no counts. */
+const { nomPublicSkin } = await import(pathToFileURL(path.join(ICI, 'blockskins.js')).href);
+const SK12 = nomPublicSkin(SKINS, 12, null).texte;
+ok(/^skin (#\d+|token 12 of 0x[0-9a-f]{4}…[0-9a-f]{4})$/.test(SK12), 'the server-side skin name, no counts read: ' + SK12);
+const ATT_A = court(W2) + ' bid on ' + SK12 + ' · 2.50 USDC', ATT_B = court(W1) + ' bid on ' + SK12 + ' · 0.01 ETH', ATT_C = court(W3) + ' bid on ' + SK12 + ' · 0.02 ETH';
 /* B1 : relisting. Couvert -> la tete avance de 100 blocs -> Bid C lu par le direct APRES le rattrapage du listing USDC */
 /* 09/11 : the server reads up to tete - margeBlocsRolls() = ceil(ROLLS_MARGE_S / sB) blocks. sB comes from the time of day (midnight sits
  *  14 000 blocks down), so between ~00:12 and ~00:28 UTC that margin passed 50 blocks and a fixed +100 head left Bid C (H + 50) unread:

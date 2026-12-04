@@ -25,10 +25,12 @@ const ACTIONS_PAR_ADR = new Set(ACTIONS_COINBASE.map((a) => String(a.adr).toLowe
 function gabarit(app) {
   const p = app.indexOf('function peindreTrending() {');
   if (p < 0) throw new Error('peindreTrending introuvable');
-  const a = app.indexOf('ul.innerHTML = lignes.map((l, i) => (', p), b = app.indexOf("})() + '</li>').join('')", a);
+  /* 2026-12-04: the row template became `const lignesHtml = lignes.map(...)` (game600: buyable line-less stocks above the list) */
+  const TETE = 'const lignesHtml = ';
+  const a = app.indexOf(TETE + 'lignes.map((l, i) => (', p), b = app.indexOf("})() + '</li>').join('')", a);
   const q0 = app.indexOf('  const pct = (v) =>', p), q1 = app.indexOf('\n', q0);
   if (a < 0 || b < 0 || q0 < 0 || q0 > a) throw new Error('gabarit de ligne introuvable');
-  const expr = app.slice(a + 'ul.innerHTML = '.length, b + "})() + '</li>').join('')".length);
+  const expr = app.slice(a + TETE.length, b + "})() + '</li>').join('')".length);
   const f = new Function('lignes', 'enTexte', 'dessin', 'usdCourt', 'poolDecouvertPour', 'avecPoolAction', 'verdictRoutage', 'ACTIONS_PAR_ADR', 'LIQ_MIN_BUY_USD', 'TBLOCK', 'raisonSansBuy',
     "const trTri = 'h24', actifs = 0, bouge = (l) => (l.volume1hUsd || 0) > 0, rang = new Map(lignes.map((l, k) => [l, k]));\n" + app.slice(q0, q1) + '\nreturn ' + expr + ';');
   return (lignes) => f(lignes, enTexte, () => '<svg></svg>', (v) => '$' + Number(v || 0).toFixed(0), () => null, avecPoolAction, verdictRoutage, ACTIONS_PAR_ADR, 500, TBLOCK, raisonSansBuy);

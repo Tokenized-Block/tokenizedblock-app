@@ -57,7 +57,10 @@ const EMPREINTES_PROD_D07AFC5 = {
    *   l etape (AFFICHAGE seul) + 1 commentaire ; envoi, ordre, retours et frais inchanges (test-banque-revue-adverse les execute) */
   /* claude/morpho-fees 2026-10-26 (4ebbfda5…d31a avant) : diff relu = UN jeton, `&& !c.remiseA0` dans le choix de hashOperation (le lien
    *   « See it on the explorer » montre le remboursement, pas la remise a 0 de l autorisation qui le suit) ; envoi, ordre et retours inchanges */
-  'async function bcSigner(': 'fa5c00cec0d9d952c5408ff44a04d3ee293e4d1a66b0223197cda0558a961308',
+  /* 2026-12-04 (fa5c00ce…1308 avant) : diff relu = 453dcbcf (2026-11-20, rolls V3) passe `margeGazBps: c.margeGazBps ?? null` a
+   *   envoyerDepuisWallet + son commentaire : une marge de GAZ sur un pay() de routeur (mesure : a l estimation nue il revertait) ; destinataire,
+   *   donnees, valeur, ordre et retours inchanges ; null pour tout appel qui ne la porte pas (le swap du Wallet n en porte pas) */
+  'async function bcSigner(': 'e51f61ad6c49eb10f949719eb3cb5f7c220960241723ce2ca4c67a2696f1cf76',
 };
 const BLOCK = '0x' + 'b2'.padEnd(40, '0').slice(0, 38) + 'e7';
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
