@@ -41,7 +41,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * app.html partait en 672 523 octets BRUTS a chaque visite — la ou il en fait 213 210 en gzip.
  * 459 Ko de trop, pour chaque visiteur, sur la page d accueil d un produit qu on essaie justement
  * de faire decouvrir. Mesure faite avant le correctif, et refaite apres. */
-import { gzipSync } from 'node:zlib';
+import { gzipSync, brotliCompress, constants as zlibConst } from 'node:zlib';
 import { resumerLancementsOL, OL_LISTE_BASE } from './openlaunch.js';
 /* ⛔ LES ESPACEMENTS DE TICK VIENNENT DE LA FACTORY, plus d une liste ecrite a la main : elle en
  *   oubliait trois (80, 150, 500) et cachait la moitie du volume des blocks cotes en action. */
@@ -7805,6 +7805,27 @@ for (const page of ['/fly-brain.html', '/agent.html']) {
   const ad = cache.get('/autonomous-dashboard.html');
   if (ad) ad.csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 }
+/* 2026-12-04 (presentation prep, measured): app.html is 1 004 KB gzip-9 and 745 KB brotli-11 (-25.8%) on every first visit. Brotli 11
+ *   costs ~6 s for app.html, so it is NOT done at startup: each text file is compressed in the zlib thread pool AFTER the server is up,
+ *   one at a time, and served only once ready and only if smaller than its gzip. Until then the gzip goes, exactly as before. */
+const brPrets = { faits: 0, total: 0, octetsGagnes: 0 };
+function preparerBrotli() {
+  const file = [...new Set([...cache.values()].filter((e) => !e.image && e.corps.length > 1024))];
+  brPrets.total = file.length;
+  const suivant = () => {
+    const e = file.shift();
+    if (!e) return;
+    const corps = e.corps;
+    brotliCompress(corps, { params: { [zlibConst.BROTLI_PARAM_QUALITY]: 11, [zlibConst.BROTLI_PARAM_SIZE_HINT]: corps.length } }, (err, br) => {
+      const ref = e.gz ? e.gz.length : corps.length;
+      if (!err && e.corps === corps && br.length < ref) { e.br = br; brPrets.octetsGagnes += ref - br.length; }
+      brPrets.faits++;
+      setImmediate(suivant);
+    });
+  };
+  suivant();
+}
+setTimeout(preparerBrotli, 2000).unref();
 
 /** Le build du fichier SERVI, lu dans son `data-build` — jamais une constante tapee a cote. */
 function buildServi() {
@@ -7939,7 +7960,7 @@ async function apercuBlock(adr) {
  *  gzip a un client qui ne l a pas demande, et celui-la ne verrait que du binaire. */
 const entete = (e, gz = false) => ({
   'content-type': e.type,
-  ...(gz ? { 'content-encoding': 'gzip' } : {}),
+  ...(gz ? { 'content-encoding': gz === 'br' ? 'br' : 'gzip' } : {}),
   vary: 'accept-encoding',
   etag: e.etag,
   /* ⛔ LES IMAGES PEUVENT DORMIR, LE CODE NON. Une icone qui change est un evenement rare ; un
@@ -11079,6 +11100,8 @@ function traiterRequete(req, res) {
         maxJour: RELAIS_MAX_JOUR, jour: RELAIS.jour, appelsCle: RELAIS.cles, servis: RELAIS.servis, refus: RELAIS.refus, echecs: RELAIS.echecs },
       /* 2026-10-10 : requetes /api/prix-usd identiques fusionnees depuis le demarrage (en memoire) */
       prixUsdFusions,
+      /* 2026-12-04: brotli prepared after startup (files done / total, bytes saved vs gzip) */
+      brotli: { ...brPrets },
       /* le mode essai se DIT (et seulement quand il est actif : hors essai, cette reponse est celle d avant) */
       ...(ESSAI_SRV.actif ? { essai: { rpc: ESSAI_SRV.rpc } } : {}) }));
     return;
@@ -11138,6 +11161,12 @@ function traiterRequete(req, res) {
       res.writeHead(200, entete(e));
       res.end(req.method === 'HEAD' ? undefined : html);
     }).catch(() => { res.writeHead(200, entete(e)); res.end(req.method === 'HEAD' ? undefined : e.corps); });
+    return;
+  }
+  /* brotli first when the client announces it and this file's brotli is ready (see preparerBrotli) */
+  if (e.br && /\bbr\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    res.writeHead(200, entete(e, 'br'));
+    res.end(req.method === 'HEAD' ? undefined : e.br);
     return;
   }
   if (accepteGz && e.gz) {

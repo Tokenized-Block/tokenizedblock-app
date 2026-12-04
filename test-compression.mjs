@@ -27,11 +27,11 @@ const eq = (a, b, m) => { assert.equal(a, b, m); n++; };
 const src = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 
 /* ══ 1. LA COMPRESSION EST BRANCHEE ═════════════════════════════════════════════════════════ */
-ok(/import \{ gzipSync \} from 'node:zlib'/.test(src), 'le serveur importe gzipSync');
+ok(/import \{ gzipSync[ ,}][^\n]*from 'node:zlib'/.test(src), 'le serveur importe gzipSync');
 ok(/gz: gz && gz\.length < corps\.length \? gz : null/.test(src),
   'le gzip pre-calcule est garde SEULEMENT s il est plus petit que l original');
 ok(/if \(accepteGz && e\.gz\)/.test(src), 'le corps compresse est servi quand il existe');
-ok(/'content-encoding': 'gzip'/.test(src), "l en-tete content-encoding est pose");
+ok(/'content-encoding': gz === 'br' \? 'br' : 'gzip'/.test(src), "l en-tete content-encoding est pose (gzip, ou br pour le brotli)");
 
 /* ══ 2. LES QUATRE PIEGES, CHACUN NOMME ═════════════════════════════════════════════════════ */
 
@@ -81,6 +81,17 @@ ok(page.length - comprime.length > 300000,
     'temoin : sur un fichier minuscule le gzip est PLUS GROS — le garde-fou du point 1 sert '
     + 'vraiment a quelque chose');
 }
+
+/* ══ BROTLI (2026-12-04) : app.html 1 004 245 o gzip -> 745 482 o br. Le service REEL (br, gzip, brut, temoin "brx")
+ *    est prouve par le banc runtime test-brotli-20261204.mjs ; ici, seulement le cablage. */
+ok(!src.includes(String.fromCharCode(8)),
+  'aucun octet backspace dans le serveur : une regex au mot-frontiere ecrite via une chaine shell devient 0x08 et ne matche plus jamais (vu le 2026-12-04)');
+ok(src.includes(String.raw`if (e.br && /\bbr\b/.test(String(req.headers['accept-encoding']`),
+  'le br part seulement si le client annonce le jeton br entier (pas brx)');
+ok(/setTimeout\(preparerBrotli, \d+\)\.unref\(\)/.test(src), 'le brotli est prepare APRES le demarrage, jamais en synchrone');
+ok(/filter\(\(e\) => !e\.image && e\.corps\.length > 1024\)/.test(src), 'pas de brotli sur les images ni sur les fichiers minuscules');
+ok(/e\.corps === corps && br\.length < ref/.test(src), 'le brotli n est garde que plus petit que le gzip, et pour le meme corps');
+ok(/brotli: \{ \.\.\.brPrets \}/.test(src), '/sante dit l avancement du brotli');
 
 console.log('test-compression : ' + n + ' assertions, app.html ' + page.length + ' → '
   + comprime.length + ' o gzip, OK');
