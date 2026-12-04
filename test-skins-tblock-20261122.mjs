@@ -293,7 +293,8 @@ t('the vault row and the router risk no longer name skins', page.includes('the T
   && page.includes('A router payment can be refused. TAM art payments buy TBLOCK in the same transaction; if the pools moved') && !page.includes('TAM art and skin payments'));
 t('the fee wallet of the record is not on the page', !html.toLowerCase().includes(String(param('feeWallet')).toLowerCase()));
 /* the fees page now imports the record and the vault address: both must be served (absent = 404 = the whole fees page dead) */
-const SERVIS = new Set([...(srv.match(/const SERVIS\s*=\s*\[([\s\S]*?)\];/) || ['', ''])[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+/* 2026-12-04: comments are cut out first: an apostrophe in one ("Upgrade's") shifted every pair of quotes and lost 107 names */
+const SERVIS = new Set([...(srv.match(/const SERVIS\s*=\s*\[([\s\S]*?)\];/) || ['', ''])[1].replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/'([^']+)'/g)].map((m) => m[1]));
 const fraisSrc = lire('frais-risques.js');
 t('what frais-risques.js imports for the TBLOCK skins is served', SERVIS.size > 100 && fraisSrc.includes("from './skins-tblock-deploiement.js';") && fraisSrc.includes("from './economie-v3.js';")
   && ['frais-risques.js', 'skins-tblock.js', 'skins-tblock-deploiement.js', 'economie-v3.js', 'v3-live.js'].every((f) => SERVIS.has(f)), String(SERVIS.size));
