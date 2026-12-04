@@ -7,6 +7,7 @@
  *   constitution (block.txt) settings, whose hash the body stores. */
 import { selecteur, topic } from './keccak.js';
 import { REST_MIN_S, restOf, trendFloor, wishesOn, tasteFor } from './spore-genes.js';
+import { entryWaitS } from './spore-timing.js';
 
 const SIGS = Object.freeze({
   heir: 'heir()', forwardLate: 'forwardLate()', /* contracts v1.9: USDC paid late to a moved body goes on to its new body */
@@ -136,7 +137,10 @@ export function genome(dna, performance = 1) {
 /* 2026-12-02: a Spore's vault that sold everything rests this long, then buys again (it used to wait until ALL its vaults had sold) */
 export const REBUY_REST_S = REST_MIN_S;
 /* awake = its patience gene sets its own rest, 12 to 24 h (spore-genes.js) */
-export function sporeHoldRuleFromGenome(gn, awake = false) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(SELL_LOSS_MIN, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, restS: awake ? restOf(gn) : REBUY_REST_S, at: null, message: 'spore genome',signature: null }; }
+export function sporeHoldRuleFromGenome(gn, awake = false) { return { strategy: 'hold', sellLossPct: Math.min(9.5, Math.max(SELL_LOSS_MIN, gn.sellLossPct)), takeProfitPct: Math.min(9.5, Math.max(1, gn.takeProfitPct)), keepBps: Number(gn.cashReserveBps) || 0, restS: awake ? restOf(gn) : REBUY_REST_S,
+  /* 2026-12-04 (spore-timing.js): the keeper times this rule's trades: no trade while the stock's reference is frozen, and a buy waits
+   *   for the pool to come to or under the reference, up to entryWaitS (its patience gene: 0 to 12 h). Not part of the decision input. */
+  timing: true, entryWaitS: entryWaitS(gn), at: null, message: 'spore genome',signature: null }; }
 export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);

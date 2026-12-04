@@ -39,6 +39,9 @@
  *     already sold since the Start), so verifyTrade replays it. The sell still goes through the vault's own trade() and caps: nothing
  *     else is ever sent. A vault with no signed rules runs the brain, exactly as before. */
 import { adresseDe } from './signeur-secp256k1.js';
+import { sporeTimingGate } from './spore-timing.js';
+/** a Spore's trade held back by its timing is asked again this often */
+const MOMENT_RELIRE_MS = 5 * 60000;
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, TOPIC, POOL_SEL, LIMITS, ANCHOR_ALERT_TICKS, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
   decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, soldInCycle, STRATEGY_BOUNDS, COPY,
@@ -169,7 +172,7 @@ export const recul = (n, pas, max) => Math.min(max, pas * 2 ** Math.max(0, n - 1
  *   same mapping as the page's marche() (agent-page.js).
  */
 export function creerKeeperAgentVault({ cle = null, factory = null, index = null, chainId = 8453, rpc = null, rpcEnvoi = null, marche = null,
-  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null, apresEnvoi = null /* 2026-12-03: ({ vault, owner, buy }, estimated wei) after a send: counted to its person (spore-gas.js) */, avantAchat = null /* ({ vault, owner }) -> null, or why this BUY waits (its person used its gas for today); a sale or a stop never waits */, regleObligatoire = false /* a Spore factory: no rule read = nothing decided */ } = {}) {
+  journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, strategie = null, liquidite = null, apresEnvoi = null /* 2026-12-03: ({ vault, owner, buy }, estimated wei) after a send: counted to its person (spore-gas.js) */, avantAchat = null /* ({ vault, owner }) -> null, or why this BUY waits (its person used its gas for today); a sale or a stop never waits */, moment = null /* 2026-12-04: ({ vault, stock }) -> the stock's last reference read { fraicheur, gapPct, ageS } or null (spore-timing.js) */, regleObligatoire = false /* a Spore factory: no rule read = nothing decided */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, decision: () => null });
   if (desactive) return off(String(desactive));
@@ -369,6 +372,13 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         const dir = args.buy ? 1 : 2, attente = s.lastDir !== 0 && dir !== s.lastDir ? s.nextReverseAt : s.nextTradeAt;
         if (BigInt(nowSec) < attente) { raisons.push(V.vault + ': its next ' + (args.buy ? 'buy' : 'sell') + ' is allowed at ' + attente); continue; }
         /* 2026-12-03: one wallet pays the fees of every user: a BUY waits when its person used its share of the day */
+        /* 2026-12-04 (spore-timing.js): a Spore's rule is timed: no trade while its stock's reference is frozen, a buy waits for a cheaper entry */
+        if (hold && regle.timing === true && typeof moment === 'function') {
+          let lu = null; try { lu = moment({ vault: V.vault, stock: V.stock }); } catch (_) { lu = null; }
+          const t = sporeTimingGate({ buy: !!args.buy, read: lu, waitS: Number(regle.entryWaitS) || 0, waitingSinceS: v.attenteAchat === undefined ? null : v.attenteAchat, nowS: nowSec });
+          v.attenteAchat = t.waitingSinceS;
+          if (!t.go) { st.compteurs.attentesMoment = (st.compteurs.attentesMoment || 0) + 1; st.compteurs.decisions -= 1; v.decideA = null; v.relire = nowMs + MOMENT_RELIRE_MS; raisons.push(V.vault + ': ' + t.why); continue; }
+        }
         if (args.buy && avantAchat) { let non = null; try { non = avantAchat({ vault: V.vault, owner: V.owner }); } catch (_) { non = null; } if (non) { st.compteurs.achatsGaz = (st.compteurs.achatsGaz || 0) + 1; raisons.push(V.vault + ': buy waits: ' + non); continue; } }
         /* 2026-11-23 (Claude's review): a hold SELL refused by the vault's PerTradeCap (its part, sized at the server's price, is worth more
          *   than the cap at the vault's own price), or by PoolShareCap, is asked again at once with a part halved, down to the $1 minimum; each

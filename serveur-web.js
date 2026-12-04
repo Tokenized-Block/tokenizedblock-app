@@ -3804,6 +3804,7 @@ async function tourOmbreServeur() {
     GAP_FWD.site = site;
     const r = await OMBRE.runTick({ state: GAP_FWD.state, budget: GAP_FWD.budget, meta: GAP_FWD.meta, stocks: GAP_FWD.stocks, at: Date.now(), call: appelOmbre, costs: coutsOmbre(), pressed });
     GAP_FWD.state = r.state; GAP_FWD.budget = r.budget; GAP_FWD.meta = r.meta;
+    if (r.row) GAP_FWD.dernier = r.row;
     sauverOmbre(r.row);
   } catch (e) { console.warn('[gap-forward] tick failed: ' + String((e && e.message) || e).slice(0, 120)); } finally { GAP_FWD.busy = false; }
 }
@@ -6691,7 +6692,20 @@ const sporeDuVault = (v) => { for (const g of [() => keeperSpore, () => keeperSp
   if (x) return x; } return null; };
 /* a vault of no Spore is counted to its owner (no pace, the same daily cap by person, the same total) */
 const gazDuVault = (v, owner) => sporeDuVault(v) || { body: null, family: String(owner || v).toLowerCase() };
-const gazVaults = { apresEnvoi: ({ vault, owner, buy }, wei) => { const g = { ...gazDuVault(vault, owner), kind: buy ? 'trade' : 'soloSell' }, at = Date.now(); gazSpores.spend({ ...g, wei });
+/* 2026-12-04 (spore-timing.js): the last reference row the gap-forward recorder read for a stock: { fraicheur, gapPct, ageS }, or null when
+ *   it read none (recorder off, backing off, stock without a feed). A null holds nothing back: a read failure is not a refusal. */
+const FRAICHEUR_CODE = Object.freeze({ A: 'A_JOUR', D: 'DERNIERE_VALEUR', P: 'PERIME', F: 'FIGE_PAUSE' });
+function momentSpore({ stock }) {
+  const row = GAP_FWD.dernier, a = String(stock || '').toLowerCase();
+  if (!row || !row.g) return null;
+  const k = GAP_FWD.stocks.find((x) => String(x.adr).toLowerCase() === a);
+  if (!k) return null;
+  const c = row.g[k.sym || k.adr];
+  if (!Array.isArray(c) || !FRAICHEUR_CODE[c[2]]) return null;
+  const p = Number(c[0]), r = Number(c[1]);
+  return { fraicheur: FRAICHEUR_CODE[c[2]], gapPct: p > 0 && r > 0 ? (p / r - 1) * 100 : null, ageS: (Date.now() - Number(row.m) * 60000) / 1000 };
+}
+const gazVaults = { moment: momentSpore, apresEnvoi: ({ vault, owner, buy }, wei) => { const g = { ...gazDuVault(vault, owner), kind: buy ? 'trade' : 'soloSell' }, at = Date.now(); gazSpores.spend({ ...g, wei });
     return (real) => gazSpores.spend({ ...g, wei: real - wei, at }); /* review N3: the receipt replaces the estimate */ },
   avantAchat: ({ vault, owner }) => gazSpores.check({ ...gazDuVault(vault, owner), kind: 'trade', wei: 6000000000000n /* one buy: 0.000004 ETH on average over 13 trades read 2026-12-03, with room */ }) };
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
@@ -7544,7 +7558,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore-genes.js', 'spore-why.js', 'spore-atlas-view.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js', 'deployer-family-gas.html', 'deployer-family-gas.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'deployer-spore-v110.html', 'deployer-spore-v110.js', 'spore-v110-kit.js', 'spore-v110-checks.js' /* game832 */, 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore-timing.js' /* 04/12: spore.js imports it */, 'spore-genes.js', 'spore-why.js', 'spore-atlas-view.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js', 'deployer-family-gas.html', 'deployer-family-gas.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'deployer-spore-v110.html', 'deployer-spore-v110.js', 'spore-v110-kit.js', 'spore-v110-checks.js' /* game832 */, 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: Upgrade's stock sales (Phil: "Failed to fetch") */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
