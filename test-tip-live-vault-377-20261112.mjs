@@ -38,6 +38,8 @@ const { PACK_ECONOMIE_V2: PACK } = await import(pathToFileURL(join(HERE, 'econom
 const { ECONOMIE_DEPLOIEMENT: D } = await import(pathToFileURL(join(HERE, 'economie-deploiement.js')).href);
 const { TBLOCK } = await import(pathToFileURL(join(HERE, 'economie.js')).href);
 const LIVE = A.V, FIRST = String(D.adresseVault || '').toLowerCase();
+/* the later holders vaults, from their records: candidate senders for the on-chain transfer witness (section H) */
+const VAULTS_TEMOINS = [(await import(pathToFileURL(join(HERE, 'economie-v3-pack-deploye.js')).href)).ADRESSES_PACK_V3.V, (await import(pathToFileURL(join(HERE, 'economie-v4-pack-deploye.js')).href)).ADDRESSES_PACK_V4.V];
 const pad = (a) => a.slice(2).padStart(64, '0');
 
 /* load a copy of the module text with its relative imports pinned to this tree (so a mutant or an old copy runs against today's deps) */
@@ -125,10 +127,15 @@ else {
   for (const [k2, sig] of [['TBLOCK', 'TBLOCK()'], ['free', 'free()'], ['reserved', 'reserved()'], ['balanceOf', 'balanceOf(address)'], ['transfer', 'transfer(address,uint256)']]) sel[k2] = selecteur(sig);
   for (const url of ['https://mainnet.base.org', 'https://base-rpc.publicnode.com']) {
     const host = new URL(url).host;
-    const call = async (to, data, from) => { const j = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ ...(from ? { from } : {}), to, data }, 'latest'] }), signal: AbortSignal.timeout(15000) }).then((x) => x.json()); if (j.error) throw new Error(j.error.message); return j.result; };
+    const call = async (to, data, from) => { const j = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ms-monitor': '1' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ ...(from ? { from } : {}), to, data }, 'latest'] }), signal: AbortSignal.timeout(15000) }).then((x) => x.json()); if (j.error) throw new Error(j.error.message); return j.result; };
     try {
       t('H ' + host + ' V.TBLOCK() is our TBLOCK', '0x' + (await call(LIVE, sel.TBLOCK)).slice(-40) === TBLOCK);
-      t('H ' + host + ' TBLOCK.transfer(V, 1 TBLOCK) from a holder (the first vault) returns true', BigInt(await call(TBLOCK, sel.transfer + pad(LIVE) + (10n ** 18n).toString(16).padStart(64, '0'), FIRST)) === 1n);
+      /* 2026-12-04: the first vault was emptied (balanceOf = 0 read today): the sender is now the first of these vaults whose balance, READ
+       *   in this run, holds 1 TBLOCK — the witness is proven, not assumed; none holding 1 TBLOCK is a KO, never a skip */
+      let qui = null;
+      for (const h of [FIRST, ...VAULTS_TEMOINS]) if (BigInt(await call(TBLOCK, sel.balanceOf + pad(h))) >= 10n ** 18n) { qui = h; break; }
+      t('H ' + host + ' a holder with 1 TBLOCK read in this run (' + (qui || 'none') + ')', !!qui);
+      if (qui) t('H ' + host + ' TBLOCK.transfer(V, 1 TBLOCK) from that holder returns true', BigInt(await call(TBLOCK, sel.transfer + pad(LIVE) + (10n ** 18n).toString(16).padStart(64, '0'), qui)) === 1n);
       let same = false, last = '';
       for (let i = 0; i < 3 && !same; i++) {
         const [f, r, b] = await Promise.all([call(LIVE, sel.free), call(LIVE, sel.reserved), call(TBLOCK, sel.balanceOf + pad(LIVE))]).then((xs) => xs.map(BigInt));

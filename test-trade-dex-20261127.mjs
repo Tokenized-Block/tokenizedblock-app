@@ -13,7 +13,13 @@ t('markup: price / 24 h / liquidity / chart / empty state / source', ['id="bcDex
 t('markup: the mini market sits above the form', H.indexOf('id="bcDex"') < H.indexOf('id="bcTicket"') && H.indexOf('id="bcDex"') > H.indexOf('id="bc-trade"'));
 for (const bad of ['eth_sendTransaction', 'wallet_sendCalls', 'bcSigner', 'bcProposerSwap(', 'bcExecuterTexte(', '/api/rails/plan', 'envoyerDepuisWallet', 'ethereum.request', 'privateKey'])
   t('read-only: no ' + bad + ' inside the mini market code', !code.includes(bad));
-t('data: GeckoTerminal public API only (pools of the token, then its candles, token price)', /api\.geckoterminal\.com\/api\/v2\/networks\/base\//.test(bloc) && /tokens\/' \+ k \+ '\/pools/.test(bloc) && /ohlcv\//.test(bloc) && /&token=' \+ k/.test(bloc) && (bloc.match(/fetch\(/g) || []).length === 2);
+/* 2026-12-04: since 2026-11-30 the page reads ONE route of this server (/api/dex-graph, one cache for every visitor: GeckoTerminal's per-IP
+ *   429 carries no CORS header); the server's dex-graph.js reads GeckoTerminal's public API (pools of the token, then its candles in USD) */
+const DG = readFileSync(new URL('./dex-graph.js', import.meta.url), 'utf8'), SRVD = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
+t('data: the page reads only /api/dex-graph; the server reads GeckoTerminal\'s public API only (pools of the token, then its candles)',
+  (bloc.match(/fetch\(/g) || []).length === 1 && /fetch\('\/api\/dex-graph\?token=' \+ encodeURIComponent\(k\)/.test(bloc) && !/geckoterminal/.test(code)
+  && /const BASE = 'https:\/\/api\.geckoterminal\.com\/api\/v2\/networks\/base\/';/.test(DG) && /BASE \+ 'tokens\/' \+ token \+ '\/pools/.test(DG) && /\/ohlcv\//.test(DG) && /&token=' \+ token/.test(DG)
+  && (DG.match(/https?:\/\//g) || []).length === 1 && /if \(chemin === '\/api\/dex-graph'\) \{/.test(SRVD) && /grapheDex\.lire\(q\.get\('token'\), q\.get\('tf'\)\)/.test(SRVD));
 t('data: header numbers are the Market index row (prixUsd, change24h) and the header liquidity text', /mk\.prixUsd/.test(bloc) && /mk\.change24h/.test(bloc) && /\$\('#bcLiq'\)/.test(H.slice(H.indexOf('function bcPeindreDex('), H.indexOf('function bcDexEstimer('))));
 t('honest empty states: none / one window / unreadable / reading', ['No price history yet', 'with trades so far', 'The chart could not be read right now', 'Reading the chart…'].every((s) => bloc.includes(s)));
 t('no drawn data: candles only from the API list (finite, high/low > 0)', /x\.every\(\(y\) => Number\.isFinite\(y\)\) && x\[2\] > 0 && x\[3\] > 0/.test(bloc) && !/Math\.random/.test(bloc));
