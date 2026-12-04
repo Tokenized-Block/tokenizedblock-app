@@ -9,6 +9,9 @@ import { keccak256Hex } from './keccak.js';
 import { SPORE_FACTORY_KIT as K } from './spore-factory-kit.js';
 import { octets, masquer, keccakMasque, motAdresse, keccakCorps, donneesFactory, verifierOldFactory, runtimeChunk, verifierKitChunks, verifierChunk, verifierChunks } from './spore-v16-checks.js';
 import { selecteur } from './keccak.js';
+import { execSync } from 'node:child_process';
+/* the build of the kit's own commit: `git -c core.autocrlf=false worktree add --detach D:/tmp/forge-spore-<7> <commit>`, copy lib/, forge build */
+const FORGE_V16 = 'D:/tmp/forge-spore-' + K.source.commit.slice(0, 7) + '/';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
@@ -36,8 +39,12 @@ const hex = (b) => '0x' + Buffer.from(b).toString('hex');
   t('kit: the stored masked runtime hashes to runtimeKeccak, and is zero in every immutable range', keccak256Hex(octets(K.maker.runtimeMasked)) === K.maker.runtimeKeccak
     && K.maker.ranges.every(([s, n]) => octets(K.maker.runtimeMasked).subarray(s, s + n).every((x) => x === 0)));
   t('kit: 4 immutable words (DEPLOYER and USDC, each read twice), inside the runtime', K.maker.ranges.length === 4 && K.maker.ranges.every(([s, n]) => n === 32 && s + n <= K.maker.runtimeLength));
-  const art = JSON.parse(readFileSync('D:/tmp/forge-spore/out/SporePurse.sol/SporePurseMaker.json', 'utf8'));
-  t('kit: the maker matches forge-spore\'s current build of SporePurse.sol (unchanged file)', art.bytecode.object === K.maker.code && keccakMasque(art.deployedBytecode.object, K.maker.ranges) === K.maker.runtimeKeccak);
+  /* 2026-12-04: forge-spore moved on (v1.7 .. v1.10, FamilyGas, GasDesk): its CURRENT build is no longer v1.6. The kit is checked against the
+   *   build of the commit it names, in an LF checkout (core.autocrlf=false: CRLF changes the metadata hash) — see FORGE_V16 below */
+  t('the pinned build is at the kit\'s commit (git worktree of forge-spore, LF)', execSync('git rev-parse HEAD', { cwd: FORGE_V16, encoding: 'utf8' }).trim() === K.source.commit
+    && !readFileSync(FORGE_V16 + 'contracts/SporePurse.sol', 'utf8').includes('\r'));
+  const art = JSON.parse(readFileSync(FORGE_V16 + 'out/SporePurse.sol/SporePurseMaker.json', 'utf8'));
+  t('kit: the maker matches forge-spore\'s build of SporePurse.sol at the kit\'s commit', art.bytecode.object === K.maker.code && keccakMasque(art.deployedBytecode.object, K.maker.ranges) === K.maker.runtimeKeccak);
   const app = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8').toLowerCase();
   t('kit constants copied from the app files: USDC, R7, KEEPER, DEV', app('fly-guard.js').includes(K.args.USDC) && app('r7-cl2-deploye.js').includes(K.args.R7)
     && app('agent-vault-deploiement.js').includes(K.args.KEEPER) && app('blockskins-deploiement.js').includes(K.args.DEV));
@@ -55,7 +62,7 @@ const hex = (b) => '0x' + Buffer.from(b).toString('hex');
     && [K.chunk1, K.chunk2, K.factory, K.maker].every((x) => BigInt(x.gasCap) <= 16777216n));
   t('kit: sha256 of both chunk initcodes', sha(K.chunk1.initcode) === K.chunk1.sha256 && sha(K.chunk2.initcode) === K.chunk2.sha256);
   /* the chunks, rebuilt here INDEPENDENTLY from forge-spore's current SporeBody artifact, exactly as test/SporeKitT.sol stores them */
-  const body = Buffer.from(JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeBody.json', 'utf8')).bytecode.object.slice(2), 'hex');
+  const body = Buffer.from(JSON.parse(readFileSync(FORGE_V16 + 'out/Spore.sol/SporeBody.json', 'utf8')).bytecode.object.slice(2), 'hex');
   const half = Math.floor(body.length / 2);
   const init = (data) => { const rt = Buffer.concat([Buffer.from([0]), data]); return '0x61' + rt.length.toString(16).padStart(4, '0') + '80600a3d393df3' + rt.toString('hex'); };
   t('kit chunks = SporeKitT.sol storing of the current SporeBody build: chunk1 = first floor(len/2) bytes, chunk2 = the rest, initcode 61 ++ uint16 ++ 80600a3d393df3 ++ 00 ++ chunk',
@@ -136,7 +143,7 @@ const hex = (b) => '0x' + Buffer.from(b).toString('hex');
     && /api\.sample = low\(one\.address\)/.test(js) && /low\(x\.factory\) === api\.factory/.test(js));   /* 01/12: v1.6 served as `factory`: the OLD one is v15Factory */
   t('page: cards 4 and 5 name the same signers (the step-1 wallet as LINKER, or DEV) in the same highlighted box', (html.match(/<span class="signe devw"><span class="qui">Signs: the deploying wallet of step 1 \(LINKER\) or the DEV wallet<\/span>/g) || []).length === 2
     && html.indexOf('5. Link the v1.5 factory') > html.indexOf('4. Link the maker') && /id="go5"/.test(html) && /Seven transactions, in order/.test(html));
-  const sel = JSON.parse(readFileSync('D:/tmp/forge-spore/out/Spore.sol/SporeFactory.json', 'utf8')).methodIdentifiers;
+  const sel = JSON.parse(readFileSync(FORGE_V16 + 'out/Spore.sol/SporeFactory.json', 'utf8')).methodIdentifiers;
   t('selectors the page uses = the compiled SporeFactory (links, oldFactory, isSpore, USDC, sporeCount, LINKER, DEV)', ['linkOldFactory(address)', 'linkPurseMaker(address)', 'oldFactory()', 'isSpore(address)', 'USDC()', 'sporeCount()', 'LINKER()', 'DEV()'].every((k) => selecteur(k) === '0x' + sel[k]));
 }
 

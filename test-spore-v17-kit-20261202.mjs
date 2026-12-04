@@ -21,7 +21,12 @@ let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
 const all = (lines) => lines.length > 0 && lines.every(([, v]) => v);
 const bad = (lines) => lines.filter(([, v]) => !v).map(([l]) => l).join(' | ');
-const FORGE = 'D:/tmp/forge-spore/';
+/* 2026-12-04: forge-spore moved on (v1.8 .. v1.10): its CURRENT build is no longer v1.7. The kit is checked against the build of the commit
+ *   it names, in an LF checkout (`git -c core.autocrlf=false worktree add --detach D:/tmp/forge-spore-<7> <commit>`, copy lib/, forge build):
+ *   CRLF would change the metadata hash. The checkout is proved to be at that commit and LF before anything is compared. */
+const FORGE = 'D:/tmp/forge-spore-' + K.source.contractsCommit.slice(0, 7) + '/';
+t('the pinned build is at the kit\'s commit (git worktree of forge-spore, LF)', execSync('git rev-parse HEAD', { cwd: FORGE, encoding: 'utf8' }).trim() === K.source.contractsCommit
+  && !readFileSync(FORGE + 'contracts/SporePurse.sol', 'utf8').includes('\r'));
 const art = (p) => JSON.parse(readFileSync(FORGE + 'out/' + p, 'utf8'));
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const app = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
