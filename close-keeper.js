@@ -259,20 +259,29 @@ export function creerKeeperClose({ cle = null, vault = null, vaultV3 = null, hor
     /* (2b) 01/12: each holders vault's weeks whose claim window is over: release the leftover (unclaimed) back to the vault's free
      *   balance, so the next weeks' budgets include it. All weeks since the start are read (a handful), the claim window once. */
     if (L) {
+      /* ⛔ 2026-12-04: A RELEASE READ THAT FAILS SKIPS THE RELEASE, NEVER THE ROUND. Before, one unread CLAIM_WINDOW() or epochs(e) threw out
+       *   of candidats(): the round sent NOTHING, the week's closes and photos included (seen in test-v3-switch). Now that vault's release
+       *   waits for the next round (counted, said), and every other target goes on. The window is cached only once it was read. */
       for (const X of [V, V3].filter(Boolean)) {
-        if (!st.rel) st.rel = {};
-        if (!st.rel[X]) st.rel[X] = { fenetre: await lit(X, 'CLAIM_WINDOW()'), faits: new Set() };
-        const epochs = [];
-        for (let e = 0n; e < cur; e++) {
-          if (st.rel[X].faits.has(String(e))) continue;
-          const h = await brut(X, 'epochs(uint256)', u(e));
-          const x = { e, budget: mot(h, 0), paid: mot(h, 1), closedAt: mot(h, 2), closed: mot(h, 3) === 1n, released: mot(h, 4) === 1n };
-          if (x.released) st.rel[X].faits.add(String(e));
-          epochs.push(x);
+        try {
+          if (!st.rel) st.rel = {};
+          if (!st.rel[X]) st.rel[X] = { fenetre: await lit(X, 'CLAIM_WINDOW()'), faits: new Set() };
+          const epochs = [];
+          for (let e = 0n; e < cur; e++) {
+            if (st.rel[X].faits.has(String(e))) continue;
+            const h = await brut(X, 'epochs(uint256)', u(e));
+            const x = { e, budget: mot(h, 0), paid: mot(h, 1), closedAt: mot(h, 2), closed: mot(h, 3) === 1n, released: mot(h, 4) === 1n };
+            if (x.released) st.rel[X].faits.add(String(e));
+            epochs.push(x);
+          }
+          const aLiberer = deciderRelease({ epochs, claimWindowS: st.rel[X].fenetre, maintenantS: ts, margeS: 60n });
+          st.attente['release:' + X] = aLiberer.length ? 'release week ' + aLiberer.join(', ') : 'nothing to release';
+          for (const e of aLiberer) out.push({ cible: X, nom: (X === V ? 'holders vault' : 'holders vault (games)') + ' release of week', e, data: SEL_RELEASE + u(e) });
+        } catch (e) {
+          st.compteurs.lecturesRatees += 1;
+          erreur('release not read on ' + X + ': ' + msg(e) + ' (the release waits, the other targets go on)');
+          st.attente['release:' + X] = 'release not read: retried next round';
         }
-        const aLiberer = deciderRelease({ epochs, claimWindowS: st.rel[X].fenetre, maintenantS: ts, margeS: 60n });
-        st.attente['release:' + X] = aLiberer.length ? 'release week ' + aLiberer.join(', ') : 'nothing to release';
-        for (const e of aLiberer) out.push({ cible: X, nom: (X === V ? 'holders vault' : 'holders vault (games)') + ' release of week', e, data: SEL_RELEASE + u(e) });
       }
     }
     /* (3) the guarantees' photos: G of V3 after V3's close (it refuses without it), the earlier one on its own */

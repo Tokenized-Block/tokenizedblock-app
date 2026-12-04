@@ -150,7 +150,7 @@ const GEN = 1794355200n, WK = 604800n, fin = (e) => GEN + (BigInt(e) + 1n) * WK;
 const cle = '0x' + '42'.repeat(32), moi = adresseDe(cle).toLowerCase();
 const Lh = EP.HEARTS, V2 = EP.VAULT, V3 = ADRESSES_PACK_V3.V, G3 = ADRESSES_PACK_V3.G, G2 = GUARANTEE_DEPLOIEMENT.adresse, C = HEARTS_CONTEST_DEPLOIEMENT.adresse.toLowerCase();
 const R = EP.REWARDS, WK3 = ADRESSES_PACK_V3.Wk, WK2 = LOCK_WEEKLY_DEPLOIEMENT.adresse;
-function chaine({ ts, prixAge = 100n }) {
+function chaine({ ts, prixAge = 100n, sansFenetre = false }) {
   const S = { ts, closed: { [V2]: new Set([0n]), [V3]: new Set() }, photo: { [G3]: new Set([1n]), [G2]: new Set([1n]) }, lastFeed: 0n, envoyes: [], dernierSim: null, enVol: null, contestFunded: {} };
   const ret = (x) => '0x' + u(x);
   const rpc = async (m, p) => {
@@ -189,7 +189,7 @@ function chaine({ ts, prixAge = 100n }) {
     if ((a === V2 || a === V3) && d.startsWith(sel('epochs(uint256)'))) return '0x' + u(0) + u(0) + u(0) + u(S.closed[a].has(arg) ? 1 : 0) + u(0);
     /* 2026-12-04: since 01/12 (9bae4113) the keeper reads each holders vault's CLAIM_WINDOW() to release unclaimed weeks; unanswered, this
      *   fake chain threw on it and the whole round sent nothing. 14 days, as in test-close-keeper. No week here has a leftover: no release. */
-    if ((a === V2 || a === V3) && d === sel('CLAIM_WINDOW()')) return ret(14 * 86400);
+    if ((a === V2 || a === V3) && d === sel('CLAIM_WINDOW()')) { if (sansFenetre) throw new Error('node refused CLAIM_WINDOW()'); return ret(14 * 86400); }
     if (a === V3 && d === sel('START_EPOCH()')) return ret(1);
     if (a === V3 && d === sel('FEED_COOLDOWN()')) return ret(86400);
     if (a === V3 && d === sel('FEED_WINDOW()')) return ret(86400);
@@ -222,6 +222,18 @@ const fabrique = (rpc, extra = {}) => K.creerKeeperClose({ cle, keeperAttendu: m
   const attendu = [V2 + ':' + K.SEL_CLOSE + ':1', V3 + ':' + K.SEL_CLOSE + ':1', G3 + ':' + K.SEL_PHOTO + ':2', G2 + ':' + K.SEL_PHOTO + ':2', V3 + ':' + K.SEL_FEED];
   t('E 25/11 02:00: V2 close(1), V3 close(1), G photo(2), earlier G photo(2), feedContest — in that order, nothing else', JSON.stringify(quoi) === JSON.stringify(attendu), JSON.stringify(quoi));
   t('E nothing sent twice, the keeper still ON', kp.etat().etat === 'ON' && S.envoyes.length === 5);
+}
+/* 2026-12-04 (Phil: "fix the keeper"): a node that refuses the release reads (CLAIM_WINDOW) must cost the release only, never the closes */
+{
+  const { S, rpc } = chaine({ ts: debut2 + 2n * 3600n, sansFenetre: true });
+  const kp = fabrique(rpc);
+  for (let i = 0; i < 8; i++) await kp.tour();
+  const quoi = S.envoyes.map((x) => x.to + ':' + x.data.slice(0, 10) + (x.data.length > 10 ? ':' + BigInt('0x' + x.data.slice(10, 74)) : ''));
+  const attendu = [V2 + ':' + K.SEL_CLOSE + ':1', V3 + ':' + K.SEL_CLOSE + ':1', G3 + ':' + K.SEL_PHOTO + ':2', G2 + ':' + K.SEL_PHOTO + ':2', V3 + ':' + K.SEL_FEED];
+  const e = kp.etat();
+  t('E release reads refused by the node: the same closes, photos and feed still go out, in order', JSON.stringify(quoi) === JSON.stringify(attendu), JSON.stringify(quoi));
+  t('E ... and the failure is counted and said (lecturesRatees, an error naming the release, "release not read" waiting)', e.compteurs.lecturesRatees > 0
+    && e.erreurs.some((x) => /release not read on/.test(x.t)) && Object.values(e.attente).some((v) => /release not read/.test(String(v))), JSON.stringify(e.compteurs));
 }
 {
   const { S, rpc } = chaine({ ts: debut2 + 1800n });
