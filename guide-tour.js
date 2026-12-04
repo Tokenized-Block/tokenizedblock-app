@@ -130,7 +130,7 @@ export const TOUR_FLY = Object.freeze([
   carte(['#price', '#state'], 'What it watches', 'The price it smells, and its state right now.'),
   carte(['#verdict', '#why'], 'Its decision', 'What its brain decides on paper, and why — only when a window opens.'),
   carte(['#b-think', '#thoughts'], 'Its thoughts', 'Its recent thoughts, in order.'),
-  carte(['#inject', '#b-teach'], 'Teach it', 'Inject a move to see how it would react. This is a simulation: nothing is traded.'),
+  carte(['#rehearse', '#b-teach'], 'It rehearses on its own', 'On a copy of itself, it plays the next possible moves and shows what it would do. Nothing to do, nothing is traded.'),
   carte(['#autoReco', '#b-trade'], 'Let it trade', 'If you choose, it trades for you with a budget and limits you set. The money can be lost; you can stop it any time.'),
   carte(['#connect', '#b-trade'], 'Your wallet', 'Your wallet funds it, only with what you delegate. Nothing moves without your signature.'),
 ]);

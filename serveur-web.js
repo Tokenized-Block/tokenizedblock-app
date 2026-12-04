@@ -3449,8 +3449,8 @@ async function chaufferSignauxMouche() {
 if (!(process.env.FLY_SERVER === 'off' || ESSAI_SRV.actif)) { setTimeout(() => { void chaufferSignauxMouche(); }, 60000); setInterval(() => { void chaufferSignauxMouche(); }, 5 * 60000); }
 
 /* ── THE SHARED FLY (2026-11-08) ──────────────────────────────────────────────────────────────────────────────────────────────
- * The page's fly lives in each visitor's browser; this one lives in the server and trains on SNDKc (the most traded stock, Coinbase
- * 24 h volume 2026-11-07) every minute, whether anyone watches or not. SAME code as the page (fly-core.js).
+ * The page's fly lives in each visitor's browser; this one lives in the server and trains on NVDAc (since 2026-12-04; SNDKc before)
+ * every minute, whether anyone watches or not. SAME code as the page (fly-core.js).
  * ⛔ RPC BUDGET: one stock, one window a minute, sharing the 20 s activity cache and the 8 s price cache with visitors; a window whose
  *   price or trades are not read is skipped (nothing taught on a guess) and the next one waits 5 minutes. FLY_SERVER=off stops it.
  * 2026-11-08 (Phil : « ajoute lui une memoire persistante ») : its memory (synapses, tally, paper book, counters, last events) is kept on
@@ -3458,7 +3458,9 @@ if (!(process.env.FLY_SERVER === 'off' || ESSAI_SRV.actif)) { setTimeout(() => {
  *   (`persisted: false`) and stays volatile. Written atomically (.tmp then rename), like faits-pool.json. */
 const FICHIER_MOUCHE = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
   ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'mouche-partagee.json') : null;
-const MOUCHE = { symbol: 'SNDKc', fly: null, shadow: null, foresight: null, session: null, events: [], aliveSince: null, trainingSince: null, restored: false, windows: 0, windowsRead: 0, windowsMissed: 0, why: null, saveError: null };
+/* 2026-12-04 (Phil: "passe la mouche partagée sur NVDAc"): NVDAc, the deepest pool and the fly page's first stock. SNDKc's pool lost its
+ *   depth (-9.3 % on a 5 USDC buy that day). Its SNDKc memory is not overwritten: chargerMouche archives a save of another stock. */
+const MOUCHE = { symbol: 'NVDAc', fly: null, shadow: null, foresight: null, session: null, events: [], aliveSince: null, trainingSince: null, restored: false, windows: 0, windowsRead: 0, windowsMissed: 0, why: null, saveError: null };
 function etatMoucheServeur() {
   if (!MOUCHE.fly) return { ok: false, why: MOUCHE.why || 'not started' };
   const m = MOUCHE.fly.exportMemory();
@@ -3479,6 +3481,13 @@ function chargerMouche() {
   if (!FICHIER_MOUCHE || !existsSync(FICHIER_MOUCHE)) return;
   try {
     const x = JSON.parse(readFileSync(FICHIER_MOUCHE, 'utf8'));
+    /* a save of ANOTHER stock (the fly moved, SNDKc -> NVDAc on 2026-12-04): kept aside once, before the first save of the new one
+     *   overwrites the file. The new stock starts naive (a memory learned on one stock's smells means nothing on another's) */
+    if (x && x.v === 1 && typeof x.symbol === 'string' && x.symbol !== MOUCHE.symbol && /^[A-Za-z]{1,12}$/.test(x.symbol)) {
+      const archive = join(dirname(FICHIER_MOUCHE), 'mouche-partagee-' + x.symbol + '.json');
+      if (!existsSync(archive)) writeFileSync(archive, readFileSync(FICHIER_MOUCHE));
+      return;
+    }
     if (!x || x.v !== 1 || x.symbol !== MOUCHE.symbol || !Array.isArray(x.memory)) return;
     /* the trace (smells still waiting for their lessons) only if the save is recent: a smell of an hour ago is not taught by today's move */
     MOUCHE.fly.importMemory(x.memory); MOUCHE.session.restore(Date.now() - Date.parse(x.savedAt) < 600000 ? x.session : { ...x.session, recent: [] });

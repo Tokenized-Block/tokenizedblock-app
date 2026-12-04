@@ -71,6 +71,14 @@ t('glow-up: the colours chosen in the app, set by an EXTERNAL script before the 
   && inlines.length === 1 && /type="importmap"/.test(inlines[0]));
 t('glow-up: the brain is painted on the theme background, not a fixed near-black', JS.includes("ctx.fillStyle = t - cam.moving < 400 ? 'rgb(' + fondScene() + ')'") && !JS.includes("'rgb(5,7,13)'")
   && HT.includes(':root[data-teinte="d"]{') && HT.includes('rgb(var(--etoileRgb) / .55)'));
+/* 2026-12-04 (Phil: "the fly runs the simulations itself"): no hand-injected move; the rehearsal runs on the SHADOW (the core test proves
+ *   the real fly untouched); nothing in the page teaches the real fly but real windows */
+t('rehearsal: automatic, on the shadow, with the thoughts; the inject button and its slider are gone, the page never calls session.learn',
+  JS.includes("const r = foresee(shadow, fly, { ...nx, moves: [2 * t, t, 0, -t, -2 * t], threshold: session.threshold });") && /\$\('thoughts'\)\.innerHTML = html;\n  renderRehearsal\(\);/.test(JS)
+  && HT.includes('<div id="rehearse">') && !HT.includes('id="inject"') && !HT.includes('id="size"') && !code(JS).includes('session.learn('));
+t('memory card: saved and sealed automatically, the sound is the one tap left', HT.includes('<b>Saved automatically</b>') && HT.includes('<b>Sealed automatically</b>') && HT.includes('<button id="listen">'));
+t('shared fly on NVDAc; a save of another stock is archived once, never overwritten', SRV.includes("const MOUCHE = { symbol: 'NVDAc',")
+  && SRV.includes("const archive = join(dirname(FICHIER_MOUCHE), 'mouche-partagee-' + x.symbol + '.json');") && SRV.includes('if (!existsSync(archive)) writeFileSync(archive, readFileSync(FICHIER_MOUCHE));'));
 const UH = HT.replace(/<!--[sS]*?-->/g, '');
 t('page copy: no internal test history', !/Proven on a copy|on a fork|precompiles|8 Nov|9 Nov|synthetic market/i.test(UH));
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

@@ -187,6 +187,8 @@
   input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--texte);border:3px solid var(--accent);box-shadow:0 0 0 4px rgb(var(--accentRgb) / .18)}
   input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--texte);border:3px solid var(--accent);box-shadow:0 0 0 4px rgb(var(--accentRgb) / .18)}
   .more summary{color:var(--accent2)}
+  .rehearse{margin-top:8px}
+  .rehearse .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}
   @media (prefers-reduced-motion: reduce){.card,button,select,.jump a{transition:none}}
 </style>
 </head>
@@ -243,7 +245,7 @@
     </div>
   </div>
 
-  <nav class="jump"><a href="#b-think">1 · What it thinks</a><a href="#b-teach">2 · Teach it, keep its memory</a><a href="#b-trade">3 · Trade with it</a><a href="#b-how">4 · How it works</a></nav>
+  <nav class="jump"><a href="#b-think">1 · What it thinks</a><a href="#b-teach">2 · It trains itself, keeps its memory</a><a href="#b-trade">3 · Trade with it</a><a href="#b-how">4 · How it works</a></nav>
 
   <!-- 1 · its thoughts, live -->
   <section class="band" id="b-think">
@@ -268,22 +270,21 @@
 
   <!-- 2 · teaching and memory -->
   <section class="band" id="b-teach">
-    <h2 class="bandTitle">2 · Teach it, keep its memory</h2>
+    <h2 class="bandTitle">2 · It trains itself, keeps its memory</h2>
     <div class="cards">
+      <!-- 2026-12-04 (Phil: "the fly runs the simulations itself"): no more hand-injected move; it rehearses on a copy of itself -->
       <div class="card">
-        <h2>Teach it a move (simulation)</h2>
-        <label class="state" for="size">Injected move: <span id="sizeValue">−4.0%</span></label>
-        <input type="range" id="size" min="-80" max="80" step="1" value="-40">
-        <button id="inject">Inject this move (simulation)</button>
-        <div class="state" style="margin-top:6px">Injected on the smell of the last real window of trades: the fly learns what this move would teach it, then answers again on that same live smell. It really trains this browser's fly, so it is blocked while the fly's own wallet trades.</div>
+        <h2>It rehearses on its own (simulation)</h2>
+        <div id="rehearse"><div class="state">reading…</div></div>
+        <div class="state" style="margin-top:8px">Nothing to do: at every new read it plays the next move on a copy of itself, sized on this stock's usual move. The copy learns, the fly does not: its memory comes only from real trades, so these rehearsals never steer its wallet.</div>
       </div>
       <div class="card">
         <h2>Its memory</h2>
-        <div class="state">What it learns is kept in this browser, per stock, so it keeps training from visit to visit. A private window starts a naive fly.</div>
+        <div class="state"><b>Saved automatically</b> in this browser, per stock: it keeps training from visit to visit (a private window starts a naive fly).</div>
+        <div class="state" style="margin-top:6px"><b>Sealed automatically</b> on Base after each real trade of its wallet: a 0 ETH note to itself carrying the fingerprint of what it learned (about 23,000 gas). The chain proves this memory existed then, unchanged, not that the fly is right.</div>
         <div class="state" id="sealState" style="margin-top:6px"></div>
-        <div class="state" style="margin-top:6px">Sealed automatically: after each real trade, the fly's own wallet sends 0 ETH to itself with a 66-byte public note — the fingerprint (keccak-256) of what it learned on this stock and after how many windows (about 23,000 gas). No funded fly wallet, no seal. The chain proves this memory existed then and was not changed since, not that the fly is right.</div>
         <button id="listen">Listen to the brain</button>
-        <div class="state" style="margin-top:6px">Sound: smell cells pluck notes, outputs hum high (go toward) or low (keep away), reward rings, punishment drums. Same moves, same rhythm.</div>
+        <div class="state" style="margin-top:6px">The one thing left to you: browsers only play sound after a tap. Smell cells pluck notes, outputs hum high (go toward) or low (keep away), reward rings, punishment drums.</div>
       </div>
       <div class="card">
         <h2>The shared fly (server)</h2>

@@ -4,7 +4,7 @@
  * Price: /api/fly/price/<address> (the stock's Aerodrome pool, slot0, 24/7). Trades: /api/activite/<address> (Transfer logs, each
  * confirmed by its transaction's signer). Reference: /api/actions/reference/ (Chainlink) shown, never fed. Shared fly: /api/fly/state. */
 import { POOLS_ACTIONS_AERODROME } from './pools-actions-aerodrome.js';
-import { createFly, createSession, foreseeNext, decide, recordEdge, gasUsdCote, FLY } from './fly-core.js';
+import { createFly, createSession, foreseeNext, foresee, decide, recordEdge, gasUsdCote, FLY } from './fly-core.js';
 import { checkPlanCalls } from './fly-guard.js';
 import { roundTripCost, SIZES_USDC } from './fly-pourquoi.js';
 import { holdAction, holdLines, HOLD, HOLD_MIN_BUY_USDC } from './fly-hold.js';
@@ -230,7 +230,6 @@ function autoRender() {
   const moving = auto.funding || auto.withdrawing;
   $('autoCreate').disabled = !!s; $('autoFund').disabled = !s || moving; $('autoStart').disabled = !s || !s.owner || s.running || moving;
   $('autoWithdraw').disabled = !s || !s.owner || moving; $('autoExport').disabled = !s;
-  $('inject').disabled = !!(s && s.running);
 }
 async function autoAccount(token) {
   const r = await fetch('/api/fly/account/' + auto.s.address + (token ? '?token=' + token : ''), { cache: 'no-store' }).then((x) => x.json());
@@ -598,9 +597,27 @@ function renderThoughts() {
       + fc.scenarios.map((sc) => thoughtLine(sc.move ? 'if the price makes a usual ' + (sc.move > 0 ? 'rise' : 'fall') + ' (' + pct(sc.move, 3) + ')' : 'if the price does not move (no lesson)', sc)).join('');
   }
   $('thoughts').innerHTML = html;
+  renderRehearsal();
   $('thoughts').querySelectorAll('button[data-walk]').forEach((b) => b.addEventListener('click', () => {
     const i = Number(b.dataset.walk), j = Number(b.dataset.to); flash = [[i, j, Date.now() + 6000]]; walkTo(i);
   }));
+}
+
+/* 2026-12-04 (Phil: "it should be automated, the user should not have to do it, the fly runs the simulations itself"): it rehearses on
+ *   its own. The old card had the visitor inject a move that TRAINED this fly; done on its own that would feed it fake lessons all day and
+ *   steer its real decisions (security review M1 blocked it while the wallet trades). Here every scenario runs on the SHADOW copy (foresee,
+ *   the same machinery as "next"): its real memory is never touched, so it runs while the wallet trades too. Five moves sized on THIS
+ *   stock's usual move (session typical), refreshed with the thoughts: a sharp and a usual fall, none, a usual and a sharp rise. */
+function renderRehearsal() {
+  const el = $('rehearse'); if (!el || !fly || !session) return;
+  const nx = session.next();
+  if (!nx) { el.innerHTML = '<div class="state">It starts once it has smelled real trades on this stock.</div>'; return; }
+  const t = Number.isFinite(nx.typical) && nx.typical > 0 ? nx.typical : 0.01;
+  const r = foresee(shadow, fly, { ...nx, moves: [2 * t, t, 0, -t, -2 * t], threshold: session.threshold });
+  if (!r.exact) { el.innerHTML = '<div class="state">It is mid-thought: it rehearses again as soon as it rests.</div>'; return; }
+  const nom = (m) => (m ? (Math.abs(m) > t * 1.5 ? 'A sharp ' : 'A usual ') + (m > 0 ? 'rise' : 'fall') + ' (' + pct(m, 2) + ')' : 'No move');
+  el.innerHTML = `<div class="state">On a copy of itself, ${nx.pos ? 'holding' : 'out of'} the stock, with the smell of the last real trades (${mixText(nx.nextMix)}). If the next move is…</div>`
+    + '<div class="rehearse">' + r.scenarios.map((sc) => `<div class="row"><span>${nom(sc.move)}</span><span class="act ${sc.action}">${ACT[sc.action]}</span></div>`).join('') + '</div>';
 }
 
 function renderBook(st = session.state(), el = $('book')) {
@@ -1126,8 +1143,6 @@ function select(i) {
 async function start() {
   $('pick').innerHTML = STOCKS.map((a, i) => `<option value="${i}">${a.symbol}</option>`).join('');
   $('pick').addEventListener('change', (e) => select(Number(e.target.value)));
-  const slider = $('size'), showSize = () => { const v = Number(slider.value) / 1000; $('sizeValue').textContent = pct(v, 1); };
-  slider.addEventListener('input', showSize); showSize();
   $('listen').addEventListener('click', listen);
   $('connect').addEventListener('click', connect);
   autoWire();
@@ -1145,16 +1160,7 @@ async function start() {
   /* drawn edges: the 1,800 strongest (900 on a phone), so the canvas stays readable and light */
   N.edges = N.edges.sort((x, y) => y[2] - x[2]).slice(0, canvas.clientWidth && canvas.clientWidth < 600 ? 900 : 1800); N.wMax = N.edges[0][2];
   place(N); init3d(N);
-  /* simulation, injected on what is REALLY happening (Phil 08/11): the odor of the last window that had real trades, followed by the
-   *   chosen move — taught, then asked again on that same live odor, so the needle moves on the market's own smell. Before any real trade
-   *   was smelled, a $5,000 "received" odor stands in, and the log says so. */
-  $('inject').addEventListener('click', () => { const v = Number(slider.value) / 1000; if (!v) return;
-    /* a simulation teaches THIS fly: while its wallet trades alone, it would steer real orders (security review M1) */
-    if (auto.s && auto.s.running) { log('SIMULATION refused: the fly wallet is trading alone on these decisions; stop it first', 'sim'); return; }
-    const live = session.lastOdor, mix = live || { received: 5000, sent: 0, moved: 0 }; simOnLive = !!live;
-    log(`SIMULATION · ${live ? 'on the last real window (' + mixText(mix) + ')' : 'no real trade smelled yet, a stand-in ' + mixText(mix)} followed by ${pct(v, 1)}`, 'sim');
-    if (live) for (const [k, usd] of Object.entries(mix)) if (usd > 0) ripple(k, usd);
-    session.learn(mix, v, true); session.predict(mix, true); });
+  /* 2026-12-04: the hand-injected move that TRAINED this fly is gone; it rehearses on its own, on its shadow (renderRehearsal) */
   log(`circuit loaded: ${N.length} neurons, ${circuit.edges.length} connections ≥ ${circuit.synapseThreshold} synapses; `
     + `${N.counts.approach} approach-side and ${N.counts.avoid} avoid-side MBONs, from measured dopamine inputs`);
   wireMap(); wire3d();

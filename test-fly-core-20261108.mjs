@@ -119,6 +119,15 @@ async function banc(dir) {
   s5.window({ symbol: 'X', price: px(100), transactions: [tx('0x21', 'received', 50)] }); f5.drain();
   const got = ev5.filter((e) => e.type === 'decision').pop();
   ok(got.ap === flat.ap && got.av === flat.av && got.action === flat.action, 'the next window\'s real decision = the flat-move forecast (' + got.action + ')');
+  /* 2026-12-04: the page's automatic rehearsal (renderRehearsal: five moves sized on the usual move, on the SHADOW) must never touch the
+   *   real fly: same memory, same state after it, and its moves really taught the shadow (a sharp rise and a sharp fall differ) */
+  {
+    const nx = s5.next(), t = 0.009, avant = JSON.stringify(f5.exportMemory()), etat = JSON.stringify(f5.saveState());
+    const r = foresee(shadow, f5, { ...nx, moves: [2 * t, t, 0, -t, -2 * t], threshold: s5.threshold });
+    ok(r.exact && r.scenarios.length === 5, 'rehearsal: five scenarios computed');
+    ok(JSON.stringify(f5.exportMemory()) === avant && JSON.stringify(f5.saveState()) === etat, 'rehearsal: the real fly\'s memory and state are untouched');
+    ok(r.scenarios[0].ap !== r.scenarios[4].ap || r.scenarios[0].av !== r.scenarios[4].av, 'rehearsal: the shadow learned each move (sharp rise != sharp fall)');
+  }
   /* the last real smell is kept across a restart (state -> restore), and a corrupt one is refused */
   const s6 = createSession(createFly(circuit), () => {}); s6.restore(JSON.parse(JSON.stringify(s5.state())));
   ok(JSON.stringify(s6.lastOdor) === JSON.stringify(s5.lastOdor) && s6.next() && s6.next().nextMix.received === 5000, 'the last real smell survives a restart: ' + JSON.stringify(s6.lastOdor));
