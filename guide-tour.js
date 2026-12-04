@@ -35,7 +35,7 @@ export const TOUR_APP = Object.freeze([
   carte(['#bcPartager', '#bcPop'], '6 · Share', 'Share a block’s own link: it opens with its face.', 'bcChat'),
   /* 2026-11-22 (owner: "add the autonomous agent to the guide tour, and point at it in the control panel"): still inside the panel's
    *   one run — its Autonomy button, lit where it is */
-  carte(['#bcAutonomie', '#bcPop'], '7 · Autonomy', 'Autonomy opens this block’s trading agent on its own page: it trades for you from its own wallet, within the limits you set. You can stop it any time; the money can be lost.', 'bcChat'),
+  carte(['#bcAutonomie', '#bcPop'], '7 · Spore', 'Spore opens the Spore Block page: a living block that invests in tokenized stocks on its own. You keep the brake; it can lose money.', 'bcChat'),
   carte('#mapCta', '8 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
   carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '9 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week.', 'walletLock'),
   carte('.jeuBandeau', '10 · Play', 'Rolls, slots, skins and Game of Life Block. ' + PHRASE_JEUX, 'missions'),
@@ -113,7 +113,7 @@ export const TOUR_PANNEAU = Object.freeze([
   carte(['#bcPaletteBtn', '#bcPop'], 'Commands', 'Every command you can give it: buy, sell, roll, safety, explain… Ctrl+K opens them anywhere.'),
   carte(['#bcPartager', '#bcPop'], 'Share', 'Its own link, with its face in the preview.'),
   carte(['#bcLier', '#bcPop'], 'Agent link', 'Connect your own AI agent to this panel: it proposes, the block’s brain accepts or refuses, your wallet signs.'),
-  carte(['#bcAutonomie', '#bcPop'], 'Autonomy', 'Opens this block’s trading agent on its own page. On a tokenized stock it trades that stock; on a block, the block’s brain trades the stocks and blocks the Market can buy. Its own wallet in your browser, funded with what you choose, within your limits — Stop any time, Withdraw brings it all back. Money can be lost.'),
+  carte(['#bcAutonomie', '#bcPop'], 'Spore', 'Opens the Spore Block page: a living block that invests in tokenized stocks on its own, its DNA picks its stocks and its character. You keep the brake. Money can be lost.'),
   /* 2026-11-21 (Phil: "the panel's tour does not mention its categories"): each category is OPENED, then lit */
   carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
   carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),

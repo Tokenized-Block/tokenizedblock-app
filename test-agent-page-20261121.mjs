@@ -84,7 +84,8 @@ t('[L6] another tab\'s Stop / Start shows here', /window\.addEventListener\('sto
 t('(7) nothing is written as HTML (no innerHTML / insertAdjacentHTML)', !/innerHTML|insertAdjacentHTML|outerHTML/.test(js));
 /* (8) */
 t('(8) agent.html, agent-page.js and agent-bloc.js are served', ["'agent.html'", "'agent-page.js'", "'agent-bloc.js'"].every((x) => srv.includes(x)));
-t('(8) the panel\'s Autonomy button opens agent.html?block=<this block> in its own tab', /id="bcAutonomie"/.test(app) && /window\.open\('\/agent\.html\?block=' \+ a, '_blank', 'noopener'\)/.test(app));
+/* 2026-12-04 (Phil: "replace Autonomy with Spore"): the panel's button opens spore.html; agent.html stays served, reachable by its link */
+t('(8) the panel\'s button (#bcAutonomie) reads Spore and opens spore.html in its own tab, no longer agent.html', /id="bcAutonomie"[^>]*>Spore<\/button>/.test(app) && /window\.open\('\/spore\.html', '_blank', 'noopener'\)/.test(app) && !/window\.open\('\/agent\.html\?block=' \+ a/.test(app));
 /* 2026-11-22 — Phil's capture "This browser did not keep the key": BEHAVIOUR, run on a fake full storage (the page's own source) */
 {
   const src = js.slice(js.indexOf('const CACHES_RECONSTRUCTIBLES'), js.indexOf('/* [M2] a Stop pressed in another tab'));
@@ -123,7 +124,7 @@ t('no "real" in what the visitor reads (Phil 2026-11-22)', !/\breal\b/i.test(htm
 }
 t('le choix propose d abord ce que le Market peut acheter MAINTENANT, le reste à part et dit (NFLXc : 55 $ de pool mesurés)', /const maintenant = achetables \? tri\.filter\(\(a\) => achetables\.has\(a\)\) : tri/.test(js) && /'Not buyable right now \(' \+ pasMaintenant\.length \+ '\): '/.test(js) && /if \(achetableMaintenant === false\) note\(/.test(js));
 t('the title is never "<stock> · agent" any more', !/' · agent'/.test(js));
-t('the panel shows Autonomy on a pool-table stock, hides it only on a stock with no measured pool', /b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\) && !POOLS_ACTIONS_AERODROME\.has\(k\)/.test(app));
+t('the panel shows its Spore button on every block and stock (2026-12-04: it was Autonomy, hidden on a stock with no measured pool)', /if \(b\) b\.hidden = false;/.test(app) && !/b\.hidden = \(ACTIONS_PAR_ADR\.has\(k\) \|\| emet\)/.test(app));
 /* 2026-11-22 (one panel): the numbered steps are gone; rendre() paints the pill, the stats, the ONE Start trading, the status line and the two Stop / Withdraw rows */
 t('the glow-up: status pill, stats, the one Start trading button, the status line and the Stop / Withdraw rows are painted by rendre()', ['pill', 'pillTxt', 'vValeur', 'vResultat', 'vTblock', 'vTrades', 'start', 'state', 'actionsNav', 'actionsVault', 'riskTxt'].every((id) => html.includes('id="' + id + '"') && js.includes("'" + id + "'")));
 /* ══ 2026-11-22 — Phil's capture: after a reload the log showed only "Its decisions show here…", not even the buy made an hour before.

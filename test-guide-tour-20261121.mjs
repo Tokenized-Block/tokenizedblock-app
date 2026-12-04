@@ -159,9 +159,9 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
  *   panel too, and explain it so newcomers get the new thing") ══ */
 {
   const titres = (cartes) => cartes.map((e) => e.titre);
-  const iAuto = rang('Autonomy'), iAgents = rang('Spore Blocks');
-  /* in the app tour: the panel's Autonomy button, inside the panel's ONE run; Wallet > Autonomous later, after Create and Lock */
-  t('(10) app tour: card "Autonomy" lights the panel\'s own button (#bcAutonomie, the panel as fallback), inside the panel run, right after Share',
+  const iAuto = rang('Spore'), iAgents = rang('Spore Blocks');
+  /* in the app tour: the panel's Spore button (was Autonomy until 2026-12-04), inside the panel's ONE run; Wallet > Autonomous later */
+  t('(10) app tour: card "Spore" lights the panel\'s own button (#bcAutonomie, the panel as fallback), inside the panel run, right after Share',
     iAuto >= 0 && liste(G.TOUR_APP[iAuto].cible)[0] === '#bcAutonomie' && liste(G.TOUR_APP[iAuto].cible).includes('#bcPop') && /^bc/.test(G.TOUR_APP[iAuto].preparer) && panneau.includes(iAuto) && iAuto === rang('Share') + 1 && iAuto < rang('Create your Block'));
   t('(10) app tour: card "Spore Blocks" opens Wallet > Autonomous (gesture walletAuto) and lights its card; it says what a Spore is and the risk; the contest card after it brings Holders back',
     iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && /It can lose money/.test(G.TOUR_APP[iAgents].texte) && /Older agents/.test(G.TOUR_APP[iAgents].texte)
@@ -179,10 +179,10 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
   const pied = app.slice(app.indexOf('<div class="waPied">'), app.indexOf('</div>', app.indexOf('<div class="waPied">')));
   t('(10) what the dashboard card lights (.waPied) holds the link to the Spore Block dashboard and the link that starts an agent', /href="\/autonomous-dashboard\.html"/.test(pied) && /href="\/agent\.html"/.test(pied));
   /* the control panel's tour: its Autonomy card says where the button leads */
-  const cP = G.TOUR_PANNEAU.find((e) => e.titre === 'Autonomy');
-  t('(10) panel tour: "Autonomy" lights #bcAutonomie and says it opens the agent\'s own page; the button really opens agent.html?block=<this block>',
-    !!cP && liste(cP.cible)[0] === '#bcAutonomie' && /^Opens this block’s trading agent on its own page\./.test(cP.texte) && /Money can be lost\.$/.test(cP.texte)
-    && /closest\('#bcAutonomie'\)/.test(app) && /window\.open\('\/agent\.html\?block=' \+ a, '_blank', 'noopener'\)/.test(app));
+  const cP = G.TOUR_PANNEAU.find((e) => e.titre === 'Spore');
+  t('(10) panel tour: "Spore" lights #bcAutonomie and says it opens the Spore Block page, with the brake and the risk; the button really opens spore.html',
+    !!cP && liste(cP.cible)[0] === '#bcAutonomie' && /^Opens the Spore Block page: /.test(cP.texte) && /You keep the brake\./.test(cP.texte) && /Money can be lost\.$/.test(cP.texte)
+    && /closest\('#bcAutonomie'\)/.test(app) && /window\.open\('\/spore\.html', '_blank', 'noopener'\)/.test(app));
   /* agent.html's tour: the journey in the page's own order */
   const ta = titres(G.TOUR_AGENT);
   t('(10) agent tour, in order (UX #5): what it is · pick a stock or a block · the four steps · the three limits · Start · the dashboard (Stop / Withdraw) · its key · its decisions',
