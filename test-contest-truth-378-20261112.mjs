@@ -8,7 +8,7 @@
  *   The holders vault moved to claim.html (game386): its checks of lot 378 are KEPT, run on the claim page module (claim-vue.js lireTout,
  *   the read code of claim.html) against the same frozen chain.
  *   AFFIRME (recorded at the block printed at the end):
- *   - no wallet: round 0, pot (roundInfo), cap 862,000 (MAX_POT), entry 17,241 (ENTRY_FEE), vote 8,621 (VOTE_PRICE), 2 qualifying entries
+ *   - no wallet: the current round (currentRound(), READ), pot (roundInfo), cap 862,000 (MAX_POT), entry 17,241 (ENTRY_FEE), vote 8,621 (VOTE_PRICE), 2 qualifying entries
  *     needed (MIN_QUALIFIED_ENTRIES) with 3 votes from 3 addresses, the three phase dates (GENESIS + periods), liabilities — each equal to
  *     its eth_call decoded HERE; ONE pot on the page; the $ sits on the cap (priceNow of /api/tblock/hold, the app's price), never on a
  *     pot of 0; the quorum said in a whole sentence; no vault card, one line about the vault that is shown only when V.CONTEST() names
@@ -19,8 +19,10 @@
  *   - a stalled index or a stalled chain ends in "Could not read …, paste an address" within the page's own time bound, never a spinner;
  *   - each gesture (enter, add to the pot) is simulated FROM the wallet before the wallet opens; a refused simulation never opens it;
  *   - SWITCHING the wallet repaints for the new wallet; a read still running for wallet A paints nothing once B is connected;
- *   - claim page module on the same chain: claim needs 2,789,880.2 locked (needFor = minHold), 7 days (MIN_COMMIT), week 0, A's lock
- *     3,000,000 x1.17; a CLOSED week (scenario: currentEpoch -> 1, epochs(0) closed) says claimed / lock needed / to claim / not played.
+ *   - claim page module on the same chain: claim needs V.needFor(current week) locked, 7 days (MIN_COMMIT), the week = L.currentEpoch(),
+ *     A's lock = activeLockedOf(A) with V.lockFactor(A); a CLOSED week S (the latest week closed ON CHAIN in which A played, read, no
+ *     override) says claimed / lock needed / to claim / not played.
+ *   2026-12-04 rerecorded: round, week and closed week are READ from the recording, never typed (the 11/12 recording had them all at 0).
  *   - mutants (applied to COPIES of contest.html, contest-vue.js and claim-vue.js; the pristine copies pass first): each must die on an
  *     AssertionError.
  *   NE PROUVE PAS: the browser rendering (checked separately in the built-in browser at 1077 and 375 px), a real entry or vote (nothing is
@@ -76,7 +78,7 @@ async function rpcVrai(method, params) {
   for (let k = 0; k < 12; k++) {
     const url = NODES[k % 2];
     try {
-      const j = await fetchVrai(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).then((x) => x.json());
+      const j = await fetchVrai(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ms-monitor': '1' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).then((x) => x.json());
       if (j && j.result !== undefined && j.result !== null) return j.result;
       if (j && j.error && /revert/i.test(j.error.message || '')) return { revert: j.error.message, data: j.error.data || null };
     } catch (_) { /* next node */ }
@@ -182,6 +184,13 @@ async function lancer({ over = {}, holdFor = null, stall = null, fast = false } 
 /* ---------------------------------------------------------------- the scenarios' overrides (the same in recording and in checking) */
 const W = (x) => BigInt(x).toString(16).padStart(64, '0');
 const ov = (v, hex, from) => [cle(v.to, v.data, from), hex];
+/* the round R, the week E and the closed week S are READ (2026-12-04: they were typed 0, 0, 0 for the 11/12 recording; a rerecording follows
+ *   the chain). S = the latest week before E closed on chain (epochs(e) word 3 = 1) in which A played: the claim checks need both */
+const lit0 = async (v) => { const r = await ethCall(v); assert.ok(typeof r.result === 'string', 'read ' + v.to + ' ' + v.data.slice(0, 10)); return BigInt(r.result.slice(0, 66)); };
+const RD = await lit0(C.VIEW.currentRound()), E = await lit0(EP.VIEW.currentEpoch());
+let S = null;
+for (let e = E - 1n; e >= 0n && S === null; e--) { const ep = await ethCall(EP.VIEW.epochs(e)); if (BigInt('0x' + String(ep.result).slice(2 + 64 * 3, 2 + 64 * 4)) === 1n && (await lit0(EP.VIEW.playOf(e, A))) > 0n) S = e; }
+assert.ok(S !== null, 'a week closed on chain in which A played');
 const BLOCS = { UNIT: '0xb2000000000000000000007afa7ed748b0874f27', TEST: '0xb2000000000000000000001e784d3883f4a03f35', TWO: '0xb2000000000000000000000b1e6268211b153f2f' };
 const ETH0 = '0x0000000000000000000000000000000000000000';
 const DEVISES = (await mod('hook-7030-descripteur.js')).DEVISES_7030;
@@ -189,10 +198,10 @@ const DEVISES = (await mod('hook-7030-descripteur.js')).DEVISES_7030;
 const cleNee = (b, d) => { const [c0, c1] = d.toLowerCase() < b.toLowerCase() ? [d.toLowerCase(), b] : [b, d.toLowerCase()]; return { currency0: c0, currency1: c1, fee: 0, tickSpacing: 200, hooks: C.HOOK }; };
 /* fallback scenario: none of TEST's built keys has a pool (creatorOf reverts NotCreator on each) -> the page must ask /api/cle */
 const sansCleNee = Object.fromEntries([ETH0, ...DEVISES].map((d) => ov(C.VIEW.creatorOf(C.poolIdOfKey(cleNee(BLOCS.TEST, d))), { revert: 'execution reverted', data: sel4('NotCreator()') })));
-/* entries scenario: round 0 with 3 entries (UNIT, TEST, TWO, paid to A), 1 of them qualified */
+/* entries scenario: round RD with 3 entries (UNIT, TEST, TWO, paid to A), 1 of them qualified */
 const entree = (b, votes, voters, q) => '0x' + W(b) + W(A) + W(votes) + W(voters) + W(q ? 1 : 0);
-const avecEntrees = Object.fromEntries([ov(C.VIEW.roundInfo(0n), '0x' + W(0) + W(5) + W(3) + W(0) + W(0) + W(0) + W(0) + W(1)), ov(C.VIEW.qualifiedCount(0n), '0x' + W(1)),
-  ov(C.VIEW.entryOf(0n, 0n), entree(BLOCS.UNIT, 3, 3, true)), ov(C.VIEW.entryOf(0n, 1n), entree(BLOCS.TEST, 2, 1, false)), ov(C.VIEW.entryOf(0n, 2n), entree(BLOCS.TWO, 0, 0, false))]);
+const avecEntrees = Object.fromEntries([ov(C.VIEW.roundInfo(RD), '0x' + W(0) + W(5) + W(3) + W(0) + W(0) + W(0) + W(0) + W(1)), ov(C.VIEW.qualifiedCount(RD), '0x' + W(1)),
+  ov(C.VIEW.entryOf(RD, 0n), entree(BLOCS.UNIT, 3, 3, true)), ov(C.VIEW.entryOf(RD, 1n), entree(BLOCS.TEST, 2, 1, false)), ov(C.VIEW.entryOf(RD, 2n), entree(BLOCS.TWO, 0, 0, false))]);
 /* the holders vault naming another contest: the contest page must not say it tops up this pot */
 const autreConcours = Object.fromEntries([[cle(EP.VAULT, '0x' + sel4('CONTEST()').slice(2)), '0x' + W('0x000000000000000000000000000000000000dEaD')]]);
 /* refusal scenario: the contract refuses A's entry of TEST (NotCreator) in the simulation from the wallet */
@@ -200,17 +209,15 @@ const cleTestEth = cleNee(BLOCS.TEST, ETH0);
 const entreeTest = C.buildEnter(BLOCS.TEST, cleTestEth);
 const refusEntree = Object.fromEntries([ov(entreeTest, { revert: 'execution reverted', data: sel4('NotCreator()') }, A)]);
 /* the reads the TEST itself decodes (witnesses), recorded with the page's */
-const TEMOINS = () => [C.VIEW.roundInfo(0n), C.VIEW.param('MAX_POT'), C.VIEW.param('ENTRY_FEE'), C.VIEW.param('VOTE_PRICE'), C.VIEW.param('MIN_QUALIFIED_ENTRIES'),
+const TEMOINS = () => [C.VIEW.roundInfo(RD), C.VIEW.param('MAX_POT'), C.VIEW.param('ENTRY_FEE'), C.VIEW.param('VOTE_PRICE'), C.VIEW.param('MIN_QUALIFIED_ENTRIES'),
   C.VIEW.param('MIN_VOTES'), C.VIEW.param('MIN_VOTERS'), C.VIEW.param('GENESIS'), C.VIEW.param('ENTRY_PERIOD'), C.VIEW.param('VOTE_PERIOD'), C.VIEW.currentRound(), C.VIEW.liabilities(),
-  EP.VIEW.vaultBalance(), EP.VIEW.reserved(), EP.VIEW.free(), EP.VIEW.minHold(), EP.VIEW.needFor(0n), EP.VIEW.currentEpoch(), EP.VIEW.minCommit(), EP.VIEW.playOf(0n, A), EP.VIEW.playOf(0n, B),
-  C.VIEW.balanceOf(A), C.VIEW.balanceOf(B), LK.VIEW.activeLockedOf(A), LK.VIEW.activeLockedOf(B), EP.VIEW.lockFactor(A), EP.VIEW.epochs(0n), C.VIEW.allowance(A),
+  EP.VIEW.vaultBalance(), EP.VIEW.reserved(), EP.VIEW.free(), EP.VIEW.minHold(), EP.VIEW.needFor(E), EP.VIEW.needFor(S), EP.VIEW.currentEpoch(), EP.VIEW.minCommit(), EP.VIEW.playOf(S, A), EP.VIEW.playOf(S, B),
+  C.VIEW.balanceOf(A), C.VIEW.balanceOf(B), LK.VIEW.activeLockedOf(A), LK.VIEW.activeLockedOf(B), EP.VIEW.lockFactor(A), EP.VIEW.epochs(S), C.VIEW.allowance(A),
   { to: EP.VAULT, data: '0x' + sel4('CONTEST()').slice(2) }];
+/* week S is closed ON CHAIN (read above): the closed-week checks run on the recorded chain, no override (until 2026-12-04 the closed
+ *   week 0 was faked: currentEpoch -> 1, epochs(0) closed) */
 async function scenarioFerme() {
-  const lv = async (v) => { const r = await ethCall(v); return BigInt(String(r.result).slice(0, 66)); };
-  const free = (await lv(EP.VIEW.vaultBalance())) - (await lv(EP.VIEW.reserved())); /* V.free() = balance - reserved */
-  const budget = free * 5000n / 10000n;
-  const ferme = '0x' + W(budget) + W(0) + W(1794960000) + W(1) + W(0);
-  return Object.fromEntries([ov(EP.VIEW.currentEpoch(), '0x' + W(1)), ov(EP.VIEW.epochs(0n), ferme)]);
+  return {};
 }
 
 /* ---------------------------------------------------------------- recording (eth_call only, at one block, both nodes asked in turn) */
@@ -269,16 +276,16 @@ t(ECO.VAULT !== EP.VAULT, 'the first vault is another contract');
   const p = await lancer();
   t(p.manques.length === 0, 'every read the page made is in the recording (source pinned)', p.manques.join(' '));
   const tl = p.txt('timeline'), ro = p.txt('round'), me = p.txt('me'), fo = p.txt('foot'), ru = p.txt('rules'), tout = p.tout();
-  const pot = C.decodeRoundInfo(REC.eth[cle(C.VIEW.roundInfo(0n).to, C.VIEW.roundInfo(0n).data)]).pot;
+  const pot = C.decodeRoundInfo(REC.eth[cle(C.VIEW.roundInfo(RD).to, C.VIEW.roundInfo(RD).data)]).pot;
   const maxPot = lu(C.VIEW.param('MAX_POT')), fee = lu(C.VIEW.param('ENTRY_FEE')), price = lu(C.VIEW.param('VOTE_PRICE')), minQ = lu(C.VIEW.param('MIN_QUALIFIED_ENTRIES'));
   const minV = lu(C.VIEW.param('MIN_VOTES')), minA = lu(C.VIEW.param('MIN_VOTERS')), gen = lu(C.VIEW.param('GENESIS')), ep = lu(C.VIEW.param('ENTRY_PERIOD')), vp = lu(C.VIEW.param('VOTE_PERIOD'));
   const round = lu(C.VIEW.currentRound()), liab = lu(C.VIEW.liabilities());
   const bal = lu(EP.VIEW.vaultBalance()), res = lu(EP.VIEW.reserved()), free = lu(EP.VIEW.free());
-  t(pot === 0n && ro.includes('Pot of round 0 ' + T18(pot)), 'pot = roundInfo(0).pot on the contest', ro);
+  t(pot === 0n && ro.includes('Pot of round ' + RD + ' ' + T18(pot)), 'pot = roundInfo(' + RD + ').pot on the contest', ro);
   t(T18(maxPot) === '862,000 TBLOCK' && ro.includes('Cap per round ' + T18(maxPot)), 'cap = MAX_POT() (862,000)', ro);
   t(T18(fee) === '17,241 TBLOCK' && ru.includes('Costs ' + T18(fee) + ', added to the pot'), 'entry cost = ENTRY_FEE() (17,241)', ru);
   t(T18(price) === '8,621 TBLOCK' && ru.includes('One vote costs ' + T18(price)), 'vote price = VOTE_PRICE() (8,621)', ru);
-  t(round === 0n && tl.includes('Round 0'), 'round = currentRound() (0)', tl);
+  t(round === RD && tl.includes('Round ' + RD + ' ') && !tl.includes('Round ' + (RD + 1n) + ' '), 'round = currentRound() (' + RD + ')', tl);
   const s0 = gen + round * (ep + vp), v0 = s0 + ep, e0 = v0 + vp;
   t(tl.includes('Entries · now ' + jour(s0) + ' → ' + jour(v0)) && tl.includes('Voting ' + jour(v0) + ' → ' + jour(e0)) && tl.includes('Paid from ' + jour(e0)),
     'the three phases = GENESIS + round × (ENTRY_PERIOD + VOTE_PERIOD), entries now (' + jour(s0) + ')', tl);
@@ -288,12 +295,12 @@ t(ECO.VAULT !== EP.VAULT, 'the first vault is another contract');
     && ro.includes('An entry qualifies with at least 3 votes from 3 different addresses.'), 'quorum = MIN_QUALIFIED_ENTRIES (2), MIN_VOTES (3), MIN_VOTERS (3), in a whole sentence', ro);
   t(ro.includes('If the round ends short, nobody is paid: its pot (0 TBLOCK) is carried to the rounds that follow'), 'what happens to the pot if the round does not pay', ro);
   t(!/will not pay as it stands|needed round/.test(tout), 'the broken sentence is gone', tout);
-  t(ro.includes('Blocks entered 0') && ro.includes('Votes bought 0') && ro.includes('Entries that qualify 0 of 2 needed'), 'round 0 counts', ro);
+  t(ro.includes('Blocks entered 0') && ro.includes('Votes bought 0') && ro.includes('Entries that qualify 0 of 2 needed'), 'round ' + RD + ' counts', ro);
   /* ONE pot */
   t((tout.match(/Pot of round/g) || []).length === 1 && (p.els.get('round').innerHTML.match(/data-pot=/g) || []).length === 1 && !/ Pot [0-9]/.test(tout), 'the pot is shown once', tout);
   /* the $ belongs to the cap, never to a pot of 0 */
   t(prix > 0 && ro.includes('Cap per round ' + T18(maxPot) + ' (about ' + dollar(maxPot) + ' at the pool price'), 'the $ is on the cap: ' + dollar(maxPot) + ' = MAX_POT × priceNow of /api/tblock/hold', ro);
-  t(!/Pot of round 0 0 TBLOCK \(about/.test(ro) && !/% of the cap of/.test(tout), 'a pot of 0 carries no $, and no "% of the cap of … ($)" sentence', ro);
+  t(!ro.includes('Pot of round ' + RD + ' 0 TBLOCK (about') && !/% of the cap of/.test(tout), 'a pot of 0 carries no $, and no "% of the cap of … ($)" sentence', ro);
   /* the vault: no card, one line, shown because V.CONTEST() names this contest; its figure = balanceOf(V) - reserved() = free() */
   t(lu({ to: EP.VAULT, data: '0x' + sel4('CONTEST()').slice(2) }) === BigInt(C.CONTEST), 'V.CONTEST() (read) = this contest');
   t(free === bal - res && ro.includes('The holders vault can top up this pot') && ro.includes('(' + T18(free) + ' now)'), 'vault line: free = balanceOf(V) ' + T18(bal) + ' - reserved() ' + T18(res) + ', on V (not the first vault)', ro);
@@ -320,7 +327,7 @@ t(ECO.VAULT !== EP.VAULT, 'the first vault is another contract');
 
 /* 2. wallet A, then switching to B in the extension */
 const balA = lu(C.VIEW.balanceOf(A)), balB = lu(C.VIEW.balanceOf(B)), lockA = lu(LK.VIEW.activeLockedOf(A)), lockB = lu(LK.VIEW.activeLockedOf(B));
-t(T18(lockA) === '3,000,000 TBLOCK', 'recorded A: 3,000,000 locked (read on chain); holds ' + T18(balA));
+t(lockA > 0n && lockA !== lockB, 'recorded A: ' + T18(lockA) + ' locked (read on chain, not B\'s ' + T18(lockB) + '); holds ' + T18(balA));
 t(balA !== balB, 'A and B hold different amounts (else the switch test proves nothing)', T18(balB));
 {
   const p = await lancer();
@@ -343,11 +350,11 @@ t(balA !== balB, 'A and B hold different amounts (else the switch test proves no
   t(p.ouvertures.length === 1 && o.from === A && o.chainId === '0x2105' && o.atomicRequired === true && o.calls.length === 2
     && o.calls[0].data === C.buildApprove(fee).data && o.calls[1].to === C.CONTEST && o.calls[1].data === entreeTest.data, 'enter: the wallet opens ONCE, with approve(17,241) then enter(TEST, ETH key)', JSON.stringify(o));
   t(p.txt('etat').includes('Not sent: you declined in your wallet'), 'enter: a refusal in the wallet is said as such', p.txt('etat'));
-  /* ADD 1,000 TBLOCK: simulated, then approve(1,000) + fund(0, 1,000) */
+  /* ADD 1,000 TBLOCK: simulated, then approve(1,000) + fund(RD, 1,000) */
   p.els.get('fundAmt').value = '1000';
   await p.cliquer({ fund: '1' });
   const o2 = p.ouvertures[1];
-  t(p.ouvertures.length === 2 && o2.calls[0].data === C.buildApprove(1000n * 10n ** 18n).data && o2.calls[1].data === C.buildFund(0n, 1000n * 10n ** 18n).data, 'fund: approve(1,000) then fund(0, 1,000)', JSON.stringify(o2));
+  t(p.ouvertures.length === 2 && o2.calls[0].data === C.buildApprove(1000n * 10n ** 18n).data && o2.calls[1].data === C.buildFund(RD, 1000n * 10n ** 18n).data, 'fund: approve(1,000) then fund(' + RD + ', 1,000)', JSON.stringify(o2));
   await p.changer(B);
   t(p.manques.length === 0, 'wallet B: every read is in the recording', p.manques.join(' '));
   const me2 = p.txt('me');
@@ -431,40 +438,40 @@ function displayShortOf(a) { return a.slice(0, 6) + '…' + a.slice(-4); }
 }
 
 /* 4. the holders vault, now on claim.html: its module (claim-vue.js lireTout, the read code of claim.html) on the SAME frozen chain */
-const need = lu(EP.VIEW.needFor(0n)), minHold = lu(EP.VIEW.minHold()), commit = lu(EP.VIEW.minCommit()), epoch = lu(EP.VIEW.currentEpoch());
+const need = lu(EP.VIEW.needFor(E)), needS = lu(EP.VIEW.needFor(S)), minHold = lu(EP.VIEW.minHold()), commit = lu(EP.VIEW.minCommit()), epoch = lu(EP.VIEW.currentEpoch());
 {
   const m0 = [], LA = await CV.lireTout(sansR2(rpcFige({}, m0)), A, TS), L0 = await CV.lireTout(sansR2(rpcFige({}, m0)), null, TS), LB = await CV.lireTout(sansR2(rpcFige({}, m0)), B, TS);
   t(m0.length === 0, 'claim page module: every read is in the recording', m0.join(' '));
   t(LA.h.tokensOk === false && LA.h.semaines.length === 0 && CV.planClaimHebdo(LA, A).ok === false, 'R2 absent at the recorded block: not read, nothing offered', JSON.stringify(LA.h, (k, v) => (typeof v === 'bigint' ? String(v) : v)));
   const lA = Object.fromEntries(CV.lignesMoi(LA)), l0 = Object.fromEntries(CV.lignesMoi(L0)), lB = Object.fromEntries(CV.lignesMoi(LB));
-  t(T18(need) === '2,789,880.2 TBLOCK' && need === minHold && String(lA['Your lock']).includes('a claim needs ' + EP.fmt(need) + ' TBLOCK'), 'claim minimum = V.needFor(week) = L.minHold() (2,789,880.2), said on the claim page', lA['Your lock']);
+  t(need > 0n && String(lA['Your lock']).includes('a claim needs ' + EP.fmt(need) + ' TBLOCK'), 'claim minimum = V.needFor(week ' + E + ') (' + T18(need) + '; L.minHold() ' + T18(minHold) + '), said on the claim page', lA['Your lock']);
   t(commit === 604800n && LA.v.minCommit === commit, 'lock commitment = V.MIN_COMMIT() (7 days), read by the claim page', String(LA.v.minCommit));
-  t(epoch === 0n && String(l0['This week']).startsWith('week 0'), 'week = L.currentEpoch(), on the claim page', l0['This week']);
+  t(epoch === E && String(l0['This week']).startsWith('week ' + E + ','), 'week = L.currentEpoch(), on the claim page', l0['This week']);
   t(!('Your lock' in l0), 'no wallet: no lock line on the claim page', J(l0));
-  t(String(lA['Your lock']).startsWith('3,000,000 TBLOCK') && lA['Your lock factor now'] === EP.texteFacteur(lu(EP.VIEW.lockFactor(A))) && lA['Your lock factor now'] === '×1.17', 'A: lock = TBlockLock.activeLockedOf(A), factor = V.lockFactor(A) ×1.17', J(lA));
-  t(String(lB['Your lock']).startsWith(EP.fmt(lockB) + ' TBLOCK') && !String(lB['Your lock']).startsWith('3,000,000'), 'B: B lock, not A', lB['Your lock']);
+  t(String(lA['Your lock']).startsWith(EP.fmt(lockA) + ' TBLOCK') && lA['Your lock factor now'] === EP.texteFacteur(lu(EP.VIEW.lockFactor(A))), 'A: lock = TBlockLock.activeLockedOf(A) ' + T18(lockA) + ', factor = V.lockFactor(A) ' + lA['Your lock factor now'], J(lA));
+  t(String(lB['Your lock']).startsWith(EP.fmt(lockB) + ' TBLOCK') && !String(lB['Your lock']).startsWith(EP.fmt(lockA) + ' '), 'B: B lock, not A', lB['Your lock']);
 }
 {
   const ferme = await scenarioFerme();
-  const playA = lu(EP.VIEW.playOf(0n, A));
-  t(playA > 0n, 'recorded: A played ' + T18(playA) + ' in week 0 (V.playOf)');
-  const etat = async (w, extra) => { const m = []; const L = await CV.lireTout(sansR2(rpcFige({ ...ferme, ...extra }, m)), w, TS); assert.equal(m.length, 0, 'closed week reads recorded: ' + m.join(' ')); const s = L.v.semaines.find((x) => x.e === 0n); return { L, s, st: s ? CV.etatSemaine(s, L) : null }; };
+  const playA = lu(EP.VIEW.playOf(S, A));
+  t(playA > 0n, 'recorded: A played ' + T18(playA) + ' in week ' + S + ' (V.playOf), closed on chain');
+  const etat = async (w, extra) => { const m = []; const L = await CV.lireTout(sansR2(rpcFige({ ...ferme, ...extra }, m)), w, TS); assert.equal(m.length, 0, 'closed week reads recorded: ' + m.join(' ')); const s = L.v.semaines.find((x) => x.e === S); return { L, s, st: s ? CV.etatSemaine(s, L) : null }; };
   const vrai = '0x' + W(1);
   /* 4a. A claimed: owed() = (0,0) on chain once claimed */
-  { const { st } = await etat(A, Object.fromEntries([ov(EP.VIEW.claimed(0n, A), vrai), ov(EP.VIEW.owed(0n, A), '0x' + W(0) + W(0))]));
+  { const { st } = await etat(A, Object.fromEntries([ov(EP.VIEW.claimed(S, A), vrai), ov(EP.VIEW.owed(S, A), '0x' + W(0) + W(0))]));
     t(st && st.cle === 'RECLAMEE' && st.texte.includes('already claimed'), 'claimed week says claimed', J(st)); }
-  /* 4b. A did not claim, lock short (1,000,000 < need): owed() = (0,0) because the factor is 0 */
+  /* 4b. A did not claim, lock short (1,000,000 < needFor(S)): owed() = (0,0) because the factor is 0 */
   { const court = '0x' + W(1000000n * 10n ** 18n);
-    const { st, s } = await etat(A, Object.fromEntries([ov(LK.VIEW.activeLockedOf(A), court), ov(EP.VIEW.owed(0n, A), '0x' + W(0) + W(0))]));
-    t(st && st.cle === 'LOCK_REQUIS' && st.texte.includes('claiming needs ' + EP.fmt(need) + ' TBLOCK locked') && s.jeu === playA, 'short lock says lock needed, with the amounts', J(st));
+    const { st, s } = await etat(A, Object.fromEntries([ov(LK.VIEW.activeLockedOf(A), court), ov(EP.VIEW.owed(S, A), '0x' + W(0) + W(0))]));
+    t(st && st.cle === 'LOCK_REQUIS' && st.texte.includes('claiming needs ' + EP.fmt(needS) + ' TBLOCK locked') && s.jeu === playA, 'short lock says lock needed, with the amounts', J(st));
     t(st.cle !== 'PAS_JOUE', 'a player is never told "not played"'); }
-  /* 4c. A owed a share: to claim, and the claim is V.claim(0) */
-  { const { st, L } = await etat(A, Object.fromEntries([ov(EP.VIEW.owed(0n, A), '0x' + W(10n ** 23n) + W(0))]));
-    const plan = CV.planClaimSemaine(L, 0n, A);
-    t(st && st.cle === 'A_RECLAMER' && plan.ok && plan.appel.data === EP.claimCall(0n).data, 'owed > 0: to claim + V.claim(0)', J({ st: st && st.cle, plan: plan.why })); }
-  /* 4d. B did not play (V.playOf(0, B) = 0, recorded) */
+  /* 4c. A owed a share: to claim, and the claim is V.claim(S) */
+  { const { st, L } = await etat(A, Object.fromEntries([ov(EP.VIEW.owed(S, A), '0x' + W(10n ** 23n) + W(0))]));
+    const plan = CV.planClaimSemaine(L, S, A);
+    t(st && st.cle === 'A_RECLAMER' && plan.ok && plan.appel.data === EP.claimCall(S).data, 'owed > 0: to claim + V.claim(' + S + ')', J({ st: st && st.cle, plan: plan.why })); }
+  /* 4d. B did not play (V.playOf(S, B) = 0, recorded) */
   { const { st } = await etat(B, {});
-    t(lu(EP.VIEW.playOf(0n, B)) === 0n && st && st.cle === 'PAS_JOUE' && st.texte.includes('did not play'), 'no play: not played', J(st)); }
+    t(lu(EP.VIEW.playOf(S, B)) === 0n && st && st.cle === 'PAS_JOUE' && st.texte.includes('did not play'), 'no play: not played', J(st)); }
 }
 
 /* 5. mutants: on COPIES of contest.html, contest-vue.js and claim-vue.js; the pristine copies pass first; each must fail on an AssertionError */

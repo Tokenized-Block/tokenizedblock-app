@@ -50,7 +50,9 @@ export function etapesPaiement({ wallet, locked, need, unlockAt, minCommit, main
        the claim refused. The need is photographed in TBLOCK when the week closes: under a 20 % margin, say so before the close */
     if (L * 100n < N * 120n) {
       const chute = Number((L - N) * 10000n / L) / 100, plus = N * 120n / 100n - L;
-      e1.alerte = 'Thin margin: if TBLOCK\'s price falls more than ' + chute.toFixed(1) + ' % before the week closes, $15 will be more than you have locked and the claim will be refused. Lock about ' + fmt(plus) + ' TBLOCK more to keep a 20 % margin.';
+      /* 2026-12-04: the dollar amount is the vault's ACCESS_USD when read (it was a typed "$15", shown even with the rules unread) */
+      const besoin = accesUsd !== null ? '$' + Number(accesUsd).toLocaleString('en-US') + ' of TBLOCK' : 'the TBLOCK the vault asks';
+      e1.alerte = 'Thin margin: if TBLOCK\'s price falls more than ' + chute.toFixed(1) + ' % before the week closes, ' + besoin + ' will be more than you have locked and the claim will be refused. Lock about ' + fmt(plus) + ' TBLOCK more to keep a 20 % margin.';
       e1.detail += ' · ' + e1.alerte;
     }
   }
