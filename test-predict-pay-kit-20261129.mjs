@@ -18,7 +18,21 @@ const R = art('D:/tmp/forge-payrouter/out/TblockPayRouter.sol/TblockPayRouter.js
 /* (A) */
 t('sha256 of the four codes as written in the kit', sha(K.router.data) === K.router.sha256 && sha(K.game.code) === K.game.sha256 && sha(K.fee.code) === K.fee.sha256 && sha(K.factory.code) === K.factory.sha256);
 t('the kit code = the compiled artifacts (router: code + 17 words of Config)', K.router.data.startsWith(R.bytecode.object) && (K.router.data.length - R.bytecode.object.length) === 17 * 64
-  && K.game.code === G.bytecode.object && K.fee.code === V.bytecode.object && K.factory.code === F.bytecode.object);
+  && K.game.code === G.bytecode.object && K.fee.code === V.bytecode.object);
+/* 2026-12-04: the factory is NOT compared with a build. kit-v13.mjs generated it from forge-spore's working tree, which was never committed
+ *   as such: no commit builds it (c63eef5 LF/CRLF, 812fc4e, d3cc797 and the current out/ all differ by 52 executable bytes), and the
+ *   current out/ is SporeFactory v1.10. Its witness is the chain: the creation tx of the v1.5 factory, READ here (hash and address copied
+ *   from the 2026-12-04 read of block 64289662, sent from the Grok deploy wallet, status 1). Its input = the kit code + 352 bytes of args. */
+{
+  const TX_V15 = '0x5acd15d8488f6b428be20e46469a1f69e30d024cf9a2c8f9e98fea2ec4638373', FACTORY_V15 = '0x64cef0ef5a500439ac59d99a04d14dbbc9db4ef4';
+  const DEPLOYEUR = '0x805bceb4ded4f647161b000a82c8ae6f37f43880';
+  const base = async (method, params) => { for (const n of ['https://base-rpc.publicnode.com', 'https://mainnet.base.org']) { try { const r = await fetch(n, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ms-monitor': '1' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }).then((x) => x.json()); if (r.result) return r.result; } catch (_) { /* next node */ } } return null; };
+  const [tx, rc] = await Promise.all([base('eth_getTransactionByHash', [TX_V15]), base('eth_getTransactionReceipt', [TX_V15])]);
+  if (!tx || !rc) { skipped++; console.log('SKIP (A) factory: Base not read -- the factory code is NOT proven by this run'); }
+  else t('the kit factory = the creation code of the live SporeFactory v1.5 (tx.from = the deploy wallet, status 1, contract ' + FACTORY_V15 + ', input = kit code + its args)',
+    String(tx.from).toLowerCase() === DEPLOYEUR && tx.to === null && rc.status === '0x1' && String(rc.contractAddress).toLowerCase() === FACTORY_V15
+    && String(tx.input).toLowerCase().startsWith(K.factory.code.toLowerCase()) && (tx.input.length - K.factory.code.length) % 64 === 0, (tx.input.length - K.factory.code.length) / 2 + ' bytes of args');
+}
 const pj = readFileSync(new URL('./deployer-predict-pay.js', import.meta.url), 'utf8');
 const sigs = [...pj.matchAll(/read\([a-z]+, '([A-Za-z_0-9]+\(\))'\)/g)].map((m) => m[1]);
 const ids = new Set([...Object.keys(R.methodIdentifiers), ...Object.keys(G.methodIdentifiers), ...Object.keys(F.methodIdentifiers), ...Object.keys(V.methodIdentifiers), ...Object.keys(DP.methodIdentifiers), 'operator()', 'VAULT_FACTORY()']);
