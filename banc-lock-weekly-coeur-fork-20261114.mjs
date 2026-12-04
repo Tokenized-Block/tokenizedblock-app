@@ -4,6 +4,10 @@
  * AFFIRME: on the real R2, Hearts, V and TBlockLock, a heart then markPlayed in the same week counts the holder (marked, playedWeight);
  *   witness: markPlayed for a holder who did NOT play reverts (so the append is only safe after a play), and the helper appends nothing
  *   once counted.
+ * 2026-12-04 (THE weekly rewards are V3's since 2026-11-19, LW.COEUR_COMPTE_HEBDO false): the batch is built with marquageApresCoeur, as
+ *   app.html does. AFFIRME then: the heart lands alone, V3 records no play for it, a markPlayed after it reverts, so the guard appending
+ *   nothing is what keeps an atomic batch from dropping the paid heart. Mutant "always append" -> 15/17 RED. The holder's lock is topped
+ *   up to minHold + 20 % ON THE FORK ONLY. 16/16 on a fresh fork of mainnet.base.org that day.
  * NE PROUVE PAS: a wallet's atomic batch (sent here one call after the other); TAM / skin plays through the router (not appended). */
 import * as LW from './lock-weekly-app.js';
 import * as EP from './economie-pack.js';
@@ -32,16 +36,30 @@ await rpc('anvil_impersonateAccount', [H]);
 await rpc('anvil_setBalance', [H, '0x' + (10n ** 18n).toString(16)]);
 const locked = await lit(LK.VIEW.activeLockedOf(H));
 t('the holder has an active lock', locked > 0n, locked);
+/* 2026-12-04: a heart needs the hearts' hold line (L.minHold, which moves with the price). The holder's real lock (3,600,000) is now UNDER
+ *   it (3,834,181 read that day), so the heart reverted. ON THE FORK ONLY: the holder tops the lock up to the line + 20 % with the app's own
+ *   lockBatch (same unlock date), the TBLOCK sent by the holders vault V2 impersonated (never on Base) */
+const need = await lit(EP.VIEW.minHold());
+if (locked < need * 120n / 100n) {
+  const plus = need * 120n / 100n - locked;
+  await rpc('anvil_impersonateAccount', [EP.VAULT]); await rpc('anvil_setBalance', [EP.VAULT, '0x' + (10n ** 18n).toString(16)]);
+  const tf = await envoyer(EP.VAULT, { to: EP.TBLOCK, data: '0xa9059cbb' + EP.wAddr(H) + EP.wUint(plus) });
+  t('fork funding of the lock top-up: status 1', tf && tf.status === '0x1', tf && tf.status);
+  const maintenant = Number(BigInt((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp)), fin = Number(await lit(LK.VIEW.unlockAtOf(H)));
+  for (const c of LK.lockBatch({ amount: plus, jours: Math.ceil((fin - maintenant) / 86400), maintenantSec: maintenant })) { const r = await envoyer(H, c); t('lock top-up (app lockBatch): status 1', r && r.status === '0x1', r && r.status); }
+  t('the lock is now above the hearts hold line', (await lit(LK.VIEW.activeLockedOf(H))) >= need, need);
+}
 const r1 = await envoyer(H, LW.enrollWeeklyCall(H));
 t('enroll: status 1', r1 && r1.status === '0x1', r1 && r1.status);
-/* to week 1 + 1 hour */
-const fin0 = await lit(LW.VIEW.epochEnd(await lit(LW.VIEW.currentEpoch())));
+/* to the next week + 1 hour (2026-12-04: the week is read, it was 0 when this banc was written) */
+const e0 = await lit(LW.VIEW.currentEpoch());
+const fin0 = await lit(LW.VIEW.epochEnd(e0));
 const blk = await rpc('eth_getBlockByNumber', ['latest', false]);
 await rpc('evm_increaseTime', [Number(fin0 - BigInt(blk.timestamp)) + 3600]); await rpc('evm_mine', []);
 const sc = await lit(LW.VIEW.currentEpoch());
-t('now in the next week', sc === 1n, sc);
+t('now in the next week', sc === e0 + 1n, sc);
 const poids = await lit(LW.VIEW.weightOf(H, sc));
-t('the lock weighs in week 1 (joined in week 0)', poids > 0n, poids);
+t('the lock weighs in the next week (joined in week ' + e0 + ')', poids > 0n, poids);
 /* the witness first: a holder with no play cannot be marked (the reason the append is only after a heart) */
 await rpc('anvil_impersonateAccount', [AUTRE]); await rpc('anvil_setBalance', [AUTRE, '0x' + (10n ** 18n).toString(16)]);
 const rW = await envoyer(AUTRE, LW.markPlayedCall(H, sc)).catch(() => null);
@@ -56,18 +74,33 @@ if (bal < prix) {
 }
 const [fin, mq] = await Promise.all([lit(LW.VIEW.epochEnd(sc)), lit(LW.VIEW.marked(H, sc))]);
 const now = BigInt((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp);
-const compter = LW.marquageApresJeu({ holder: H, courant: sc, finSemaineS: fin, maintenantS: now, poids, marque: mq === 1n });
-t('the helper appends markPlayed', !!compter && compter.data === LW.markPlayedCall(H, sc).data);
+/* 2026-12-04: the batch is built as app.html builds it (marquageApresCoeur), not with marquageApresJeu directly. Since 2026-11-19 THE weekly
+ *   rewards are V3's (Wk), whose vault records game play only: hearts are V2's. Then the guard appends nothing, and this banc proves why */
+const compter = LW.marquageApresCoeur({ holder: H, courant: sc, finSemaineS: fin, maintenantS: now, poids, marque: mq === 1n });
 const lot = [...EP.likeBatch({ block: BLOCK, n: 1, likePrice: prix }), ...(compter ? [compter] : [])];
-t('the heart batch ends with markPlayed', lot.length >= 2 && lot[lot.length - 1].to === LW.WEEKLY, lot.length);
+if (LW.COEUR_COMPTE_HEBDO) {
+  t('the helper appends markPlayed', !!compter && compter.data === LW.markPlayedCall(H, sc).data);
+  t('the heart batch ends with markPlayed', lot.length >= 2 && lot[lot.length - 1].to === LW.WEEKLY, lot.length);
+} else {
+  t('V3 weekly: the guard appends no markPlayed after a heart', compter === null && lot.every((c) => c.to !== LW.WEEKLY), lot.length);
+}
 for (const [i, c] of lot.entries()) { const r = await envoyer(H, c); t('heart batch call ' + i + ': status 1', r && r.status === '0x1', r && r.status); }
-t('played in V this week', (await lit(LW.VIEW.hasPlayed(H, sc))) === 1n);
-t('counted (marked)', (await lit(LW.VIEW.marked(H, sc))) === 1n);
-t('playedWeight(week) = the lock weight', (await lit(LW.VIEW.playedWeight(sc))) >= poids, await lit(LW.VIEW.playedWeight(sc)));
-const apres = LW.marquageApresJeu({ holder: H, courant: sc, finSemaineS: fin, maintenantS: now, poids, marque: (await lit(LW.VIEW.marked(H, sc))) === 1n });
-t('a second heart this week appends nothing', apres === null);
-const et = LW.etatSemaine({ poids, joue: true, marque: true });
-t('the card then says counted, no button', et.action === null && /counted/.test(et.texte), et.texte);
+if (LW.COEUR_COMPTE_HEBDO) {
+  t('played in V this week', (await lit(LW.VIEW.hasPlayed(H, sc))) === 1n);
+  t('counted (marked)', (await lit(LW.VIEW.marked(H, sc))) === 1n);
+  t('playedWeight(week) = the lock weight', (await lit(LW.VIEW.playedWeight(sc))) >= poids, await lit(LW.VIEW.playedWeight(sc)));
+  const apres = LW.marquageApresCoeur({ holder: H, courant: sc, finSemaineS: fin, maintenantS: now, poids, marque: (await lit(LW.VIEW.marked(H, sc))) === 1n });
+  t('a second heart this week appends nothing', apres === null);
+  const et = LW.etatSemaine({ poids, joue: true, marque: true });
+  t('the card then says counted, no button', et.action === null && /counted/.test(et.texte), et.texte);
+} else {
+  /* the reason for the guard, on the real contracts: the heart landed, yet V3 saw no play, so a markPlayed appended to the batch reverts
+   *   (an atomic batch would have dropped the paid heart with it) */
+  t('V3 weekly: the heart is not a play in V3', (await lit(LW.VIEW.hasPlayed(H, sc))) === 0n);
+  const rM = await envoyer(H, LW.markPlayedCall(H, sc)).catch(() => null);
+  t('V3 weekly: a markPlayed after the heart reverts (why the guard holds it back)', !rM || rM.status !== '0x1', rM && rM.status);
+  t('V3 weekly: not marked', (await lit(LW.VIEW.marked(H, sc))) === 0n);
+}
 await rpc('anvil_stopImpersonatingAccount', [H]);
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);
