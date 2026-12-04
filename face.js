@@ -104,12 +104,16 @@ export const OPTIONNELS = { saturation: [20, 100] };
 export { PHOTO_MAX } from './photo.js';
 export const LISTES = { orbite: ORBITES_CREATE, facette: FACETTES_CREATE, matiere: MATIERES_CREATE, ornement: ORNEMENTS_CREATE };
 
-/** Le nombre de faces que Create peut graver — publie, jamais le mot « unique ». */
-export function combinaisonsCreate() {
-  const [smin, smax] = OPTIONNELS.saturation;
-  return 361 * 361 * 8 * 13 * 9 * (smax - smin + 1) * ORBITES_CREATE.length * FACETTES_CREATE.length
-    * MATIERES_CREATE.length * ORNEMENTS_CREATE.length;
-}
+/** Le nombre de faces que Create peut graver — publie, jamais le mot « unique ».
+ * ⛔ 2026-12-04 : L ANCIEN PRODUIT ANNONCAIT 14 716 762 461 168 768, 2,76 FOIS TROP. Il multipliait les NOMS des listes, or 18 noms ne
+ *    sont pas dessines par logo.js (6 orbites retombent sur « sillage », 6 matieres sur « verre », 6 ornements sur rien), il comptait
+ *    361 teintes (360 = 0) et traitait eclats x orbite x ecart comme independants (0 eclat : orbite et ecart ne dessinent rien).
+ *    Ce nombre-ci est celui des DESSINS DIFFERENTS (texte SVG distinct) que logoSvg rend sur tous les curseurs de Create, compte par
+ *    test-face-count-20261204.mjs en appelant logoSvg (25 s : trop lent pour la page, d ou la constante). Le test le recompte et
+ *    passe ROUGE si un dessin change (une matiere enfin dessinee, une liste allongee) : la constante ne peut pas vieillir en silence.
+ *    Deux teintes voisines a faible saturation comptent pour deux, meme si l oeil ne les separe pas. */
+export const FACES_CREATE_DESSINS = 5329066335609616;
+export function combinaisonsCreate() { return FACES_CREATE_DESSINS; }
 
 /**
  * Valide un objet `face`.

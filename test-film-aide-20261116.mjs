@@ -31,7 +31,11 @@ t('every film step sent is in the server list', envoyes.every((n) => SRV.include
 t('counting cannot stop the film (guarded call)', APP.includes("function filmCompter(nom) { try { if (typeof etape === 'function') etape(nom); } catch (_) {"));
 const arreter = APP.slice(APP.indexOf('function arreterFilm('), APP.indexOf("$('#lFilmVideo').addEventListener('ended'"));
 t('only reaching the guide marks the film as seen', arreter.indexOf('if (!versGuide) return;') > 0 && arreter.indexOf('if (!versGuide) return;') < arreter.indexOf("localStorage.setItem(FILM_VU, '1')"));
-t('the file is set only when the film is shown', APP.includes("if (!v.getAttribute('src')) v.setAttribute('src', 'https://cdn.jsdelivr.net/gh/Tokenized-Block/tokenizedblock-media@v1/film.mp4');"));
+/* game842: the v2 film (53 s), the v1 film once if v2 errors; the length shown is the one READ from the file */
+const monter = APP.slice(APP.indexOf('function montrerFilm()'), APP.indexOf('function montrerFilm()') + 3000);
+t('the file is set only when the film is shown (v2, v1 once on error)', monter.includes("if (!v.getAttribute('src')) {") && monter.includes("v.setAttribute('src', FILM_V2);") && monter.includes("if (v.getAttribute('src') === FILM_V2) v.setAttribute('src', FILM_V1); }, { once: true });")
+  && APP.includes("const FILM_V1 = 'https://cdn.jsdelivr.net/gh/Tokenized-Block/tokenizedblock-media@v1/film.mp4';") && APP.includes("const FILM_V2 = 'https://cdn.jsdelivr.net/gh/Tokenized-Block/tokenizedblock-media@v2/film-v5.mp4';"));
+t('no typed film length on screen (read from the file)', !/1 min 50/.test(APP) && monter.includes('Number(v.duration)'));
 t('while the film plays alone, the rest of the sheet is hidden by CSS', APP.includes('#v-learn.lFilmSeul .feuilleCorps>:not(#lFilm){display:none}'));
 
 /* game425: the "turn your phone" line — only on a phone held upright; sideways the film fills the screen and Skip stays reachable */

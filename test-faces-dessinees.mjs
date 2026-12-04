@@ -137,10 +137,12 @@ ok(!emoji,
 
 /* ══ 4. LE COMPTE PUBLIE SUIT LES LISTES ════════════════════════════════════════════════════ */
 eq(LISTES.facette.length, FACETTES_CREATE.length, 'le menu Face offre bien toute la liste etendue');
-const attendu = 361 * 361 * 8 * 13 * 9 * 81 * ORBITES_CREATE.length * FACETTES_CREATE.length
-  * MATIERES_CREATE.length * ORNEMENTS_CREATE.length;
-eq(combinaisonsCreate(), attendu,
-  'le nombre publie a l ecran est calcule sur les listes reelles, jamais fige a la main');
+/* 2026-12-04 : le nombre publie est celui des dessins distincts, recompte par test-face-count-20261204.mjs sur logoSvg lui-meme
+ *   (l ancien produit des longueurs de listes comptait 18 noms jamais dessines : 2,76 fois trop). */
+eq(combinaisonsCreate(), 5329066335609616,
+  'le nombre publie est celui que test-face-count-20261204.mjs recompte sur logoSvg (dessins distincts)');
+ok(combinaisonsCreate() < 361 * 361 * 8 * 13 * 9 * 81 * ORBITES_CREATE.length * FACETTES_CREATE.length * MATIERES_CREATE.length * ORNEMENTS_CREATE.length,
+  'temoin : le produit naif des listes (qui comptait les noms non dessines) est plus grand');
 
 /* ══ 5. LE TEMOIN — sans lui, un test qui ne detecterait rien passerait aussi ════════════════ */
 {
