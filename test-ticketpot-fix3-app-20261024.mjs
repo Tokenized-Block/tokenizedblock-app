@@ -25,6 +25,7 @@
  *  MUTANTS (copies en memoire ; brain : copie a cote, effacee) : chaque garde retiree -> son scenario ROUGIT.
  * NE PROUVE PAS : un vrai navigateur ni un vrai wallet, une vraie lecture de Base, ni que le serveur sert tp.jours en prod (servi depuis
  *   c432667) ; le balayage serveur des tickets en attente (3e tour) et le classement 409 / 412 / muet : test-ticketpot-fix4-20261024. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -293,7 +294,7 @@ await mutant('app : reste illisible compte', APP, 'try { return BigInt(x.reste);
 await mutant('app : la note des taches revient', APP, '  if (TACHES_RETIREES) return;\n', '', scenariosR, 'R2-trop-vieux-dit');
 await mutant('app : NON_LU renvoye 3 fois', APP, 'essai < (chaine ? 5 : 3)', 'essai < 3', scenariosR, 'R1-non-lu-5-renvois-puis-note');
 { /* 2026-11-19: with the note retired, this witness puts the note back AND removes the credited clear-up: R3 must turn red */
-  const a = APP.indexOf('  if (TACHES_RETIREES) return;\n'), cr = "if (tk.ok === true || tk.etat === 'CREDITE') { ticketPayeNote = null; if (span) span.remove(); return; }", b = APP.indexOf(cr, a);
+  const a = indexEol(APP, '  if (TACHES_RETIREES) return;\n'), cr = "if (tk.ok === true || tk.etat === 'CREDITE') { ticketPayeNote = null; if (span) span.remove(); return; }", b = APP.indexOf(cr, a);
   const de = a > 0 && b > a ? APP.slice(a, b + cr.length) : '\u0000absent';
   await mutant('app : credite n efface pas la note', APP, de, de.replace('  if (TACHES_RETIREES) return;\n', '').replace(cr, ''), scenariosR, 'R3-credite-pas-de-note'); }
 await mutant('app : P.jours non passe', APP, 'sharesDay, sharesWeek, jours,', 'sharesDay, sharesWeek,', (s) => scenariosC(s), 'C2-brain-close-J-2');

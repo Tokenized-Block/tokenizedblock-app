@@ -3,6 +3,7 @@
  * enforced; (C) approvals are exact; (D) the USDC batch has a minimum out that covers the cap and approves exactly; (E) the retired games
  * are never offered; (F) both vaults' claims are listed; (G) the copy a visitor reads; (H) the wiring (server, keeper, app) is present.
  * Selectors are checked against the compiled ABIs when D:\tmp\forge-gamepack-v4\out (or FORGE_V4_OUT) is readable, else "not proven". */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync, existsSync } from 'node:fs';
 import * as J from './jeux-v4.js';
 import * as STB from './skins-tblock.js';
@@ -117,7 +118,7 @@ t('app: version 4 dispatch for rolls and spins, Pay with TBLOCK / USDC', app.inc
 const SERVIS4 = new Set([...(srv.match(/const SERVIS\s*=\s*\[([\s\S]*?)\];/) || ['', ''])[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
 t('server: jeux-v4.js and the receipts record are served (absent = 404 = the app, holders and fees pages dead)', SERVIS4.size > 100
   && ['jeux-v4.js', 'economie-v4-pack-deploye.js', 'economie-v3-pack-deploye.js', 'rolls-v3-deploiement.js', 'slots-v3-deploiement.js', 'keccak.js'].every((f) => SERVIS4.has(f)));
-t('server: ONE pot reader, the served game only (V4 once probed, else V3), reset when the contract changes', srv.includes('if (jeuxV4Servis()) void lirePotRollsV3Srv(JV4.ROLLS_V4);\n    else if (v3R) void lirePotRollsV3Srv(v3R.contrat);')
+t('server: ONE pot reader, the served game only (V4 once probed, else V3), reset when the contract changes', incluEol(srv, 'if (jeuxV4Servis()) void lirePotRollsV3Srv(JV4.ROLLS_V4);\n    else if (v3R) void lirePotRollsV3Srv(v3R.contrat);')
   && srv.includes("potRollsV3Srv.contrat !== String(contrat).toLowerCase()) { potRollsV3Srv.brut = null; potRollsV3Srv.lu = 0;"));
 t('server: /api/slots waits (8 s at most) for the first V4 probe, like the V3 one', srv.includes("if (JV4.JEUX_V4_LIVE && sondeJeuxV4.etat === 'NON_LU' && !req.jeuxV4Attendu) {"));
 t('server: the swap route\'s reason names no version', !/pourquoi: 'usage: \/api\/jeux-v4/.test(srv));

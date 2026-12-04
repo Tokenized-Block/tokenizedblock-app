@@ -13,6 +13,7 @@
  *   pool's depth, the 8 pools REVIEW7 read), the page EXECUTED in a fake DOM (default cadence 3600 / 21600 signed, the refusals, an
  *   existing vault's cadence kept), the keeper at the vault's own cooldown, its reads across 100 vaults, the anchor flag.
  * DOES NOT PROVE: anything on chain (no factory is deployed), a browser rendering, a wallet's behaviour, the keeper against a live node. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync, existsSync } from 'node:fs';
 import * as V from './agent-vault.js';
 import * as K from './keeper-agentvault.js';
@@ -63,7 +64,7 @@ t('(1) agent.html: the 24/7 area is hidden by default, and there is NO choice of
   && /<p class="note" id="modeNote">This agent trades while this page is open\.<\/p>/.test(html) && !/modeChoix|modeNav|modeVault|CLE_MODE|lireMode/.test(js));
 {
   /* BEHAVIOUR: the page's own monterModes(), run with a fake import() and a fake DOM */
-  const a = js.indexOf('async function monterModes() {'), b = js.indexOf('\n}\n', a);
+  const a = js.indexOf('async function monterModes() {'), b = indexEol(js, '\n}\n', a);
   const src = js.slice(a, b + 2).replace(/await import\(/g, 'await imp(');
   t('(1) witness: monterModes() was found in agent-page.js and is the only place that loads the record and agent-vault-page.js', a > 0 && b > a && (js.match(/import\('\.\/agent-vault-deploiement\.js'\)/g) || []).length === 1 && (js.match(/import\('\.\/agent-vault-page\.js'\)/g) || []).length === 1
     && js.indexOf("import('./agent-vault-page.js')") > a && js.indexOf("import('./agent-vault-page.js')") < b);

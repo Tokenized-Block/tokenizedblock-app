@@ -2,6 +2,7 @@
  *   of checks), the recorder; (B) the game page logic (prediction.js); (C) the settle trigger (prediction-keeper.js): due detection, no
  *   double send, budget, nothing without a record / key; (D) the server wiring; (E) nothing runs while the deployed record is null.
  * DOES NOT PROVE: a real deploy, a real bet or a real settle on Base (no fork run here), the look in a browser. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync, existsSync } from 'node:fs';
 import { PREDICTION_V1 as D } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
@@ -677,7 +678,7 @@ tRetired('lot 2 step-0 UI: no vault -> by-stock picker hidden, a circle 0 curren
   const iBal = tb.indexOf('read.balanceOf(owner)'), iSim = tb.indexOf("eth('eth_call', [{ from: owner, to: usdc, data: cd, value: '0x0' }, 'latest'])"), iUsd = tb.indexOf("eth('eth_sendTransaction', [{ from: owner, to: usdc, data: cd, value: '0x0' }])");
   tRetired('Top up: its own panel next to the button (USDC + ETH, 0 skips), opened by Top up, shown only once admitted; the hidden Fund step is not used after setup',
     ph.includes('<div id="topUpBox" hidden') && ph.includes('<label for="topUsdc">USDC to add</label>') && ph.includes('<label for="topEth">ETH for gas (0 to skip)</label>') && ph.includes('Add to my agent (you sign)')
-    && ph.includes("$('#topUpBox').hidden = !(topUpOpen && usable);") && ph.includes("sec.hidden = mine || noVault || S4.steps[st].state !== 'current';") && !ph.includes("scrollIntoView({ behavior: 'smooth', block: 'center' }); };\n  void") && ph.includes("$('#topUpBox').scrollIntoView("));
+    && ph.includes("$('#topUpBox').hidden = !(topUpOpen && usable);") && ph.includes("sec.hidden = mine || noVault || S4.steps[st].state !== 'current';") && !incluEol(ph, "scrollIntoView({ behavior: 'smooth', block: 'center' }); };\n  void") && ph.includes("$('#topUpBox').scrollIntoView("));
   tRetired('Top up: on Base, the owner holds the USDC (read first), the transfer to THIS key is simulated then signed by the owner wallet, exact amounts, ETH only if asked, every outcome said in the panel',
     tb.includes('if (!(await onBase()))') && iBal > 0 && iBal < iSim && iSim < iUsd && tb.includes("cd = '0xa9059cbb' + k.address.slice(2).toLowerCase().padStart(64, '0') + amt.toString(16).padStart(64, '0')")
     && tb.includes('if (wei > 0n) {') && tb.includes("[{ from: owner, to: k.address, value: '0x' + wei.toString(16) }]") && tb.includes("const b = $('#topUpGo'), box = $('#topUpState');") && tb.includes("out('Not sent: '")

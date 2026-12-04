@@ -21,7 +21,7 @@ import { selecteur, topic } from './keccak.js';
 import { ROUTER, USDC, TBLOCK } from './economie-pack.js';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
-const SOURCE = fs.readFileSync(path.join(ICI, 'slots-v3-pay.js'), 'utf8');
+const SOURCE = fs.readFileSync(path.join(ICI, 'slots-v3-pay.js'), 'utf8').replace(/\r\n/g, '\n');
 const APP = fs.readFileSync(path.join(ICI, 'app.html'), 'utf8');
 const bas = (x) => String(x).toLowerCase();
 const TABLE = [0, 0, 0, 50, 150, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000, 4000, 5000];

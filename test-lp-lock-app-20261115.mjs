@@ -15,6 +15,7 @@
  *   min = quote - 1%, the split leaves both sides equal in value, 3.00% under the pool price accepted and above refused, the click keeps
  *   the previewed minimum, step 1 after the swap (cote 'deux') stays under both caps. Six more mutants, each red.
  * NE PROUVE PAS: the chain (banc-lp-lock-app-fork-20261115 does, on a local fork); a wallet's atomic batch; the card's DOM. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import * as A from './lp-lock-app.js';
 import { LP_LOCK_DEPLOIEMENT as REC } from './lp-lock-deploiement.js';
@@ -436,7 +437,7 @@ t('disconnected card text does not say both tokens are required', !/needs both t
 t('disconnected card text names the TBLOCK-only path', /Only TBLOCK\?/.test(ligneDeconnecte) && /swaps/.test(ligneDeconnecte));
 /* game421 — found by a wallet click-through on a fork (test mode): the card's body in app.html */
 const debut = APP.indexOf('async function peindreLpLock(');
-const corps = APP.slice(debut, APP.indexOf('\n}\n', debut));
+const corps = APP.slice(debut, indexEol(APP, '\n}\n', debut));
 t('peindreLpLock found in app.html', debut > 0 && corps.length > 1000);
 t('a card being filled for this wallet is not repainted by the 60 s timer (force still repaints)', corps.includes("if (!force && hote.dataset.compte === moi && hote.dataset.saisie === '1') return;"));
 t('typing, the side and the weeks mark the card as being filled', /montant\.addEventListener\('input', \(\) => \{ enSaisie\(\);/.test(corps) && /cote\.addEventListener\('change', \(\) => \{ enSaisie\(\);/.test(corps) && /semaines\.addEventListener\('change', \(\) => \{ enSaisie\(\);/.test(corps));

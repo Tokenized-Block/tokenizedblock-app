@@ -3,6 +3,7 @@
  *   selector against the compiled ABIs (SporeBody / SporeFactory v1.4, PredictionMarketV2, VaultBuyGame, TblockPayRouter). Contract side:
  *   D:\tmp\forge-spore (v14.t.sol 15, V14.fork.t.sol: the Spore admitted on the LIVE game, 0.10 USDC YES on market 175; mutants 20/20).
  *   NE PROUVE PAS: a full keeper round on a node, the page, any edge of the bet rule (none is claimed). */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync, existsSync } from 'node:fs';
 import { decideBet, decideClaim, MIN_STAKE, BET_MIN_VALUE, genome, spData, SP_SEL } from './spore.js';
 import { verifierEnvoiSpore } from './spore-keeper.js';
@@ -112,7 +113,7 @@ t('page: bets box only on a v1.4 factory, steps signed by the owner (setBetting)
   && pg.includes('This is an experiment, not a proven strategy: you can lose the money it bets.') && pg.includes('Pause it anytime, or pull the brake to get everything back.'));
 t('page: the held-basket comparison is shown only when the keeper read it (never a guess), with its approximation said', pg.includes('if (sp.held != null && !stopped(sp)) {') && pg.includes('approximate: prices as 30-min and 6-h averages, fees left out'));
 /* 2026-12-01: Phil's braked Spore read "1 alive, 1 asleep" and "−100 % against the held basket": an emptied Spore is STOPPED */
-{ const i0 = pg.indexOf('function stopped('), src = pg.slice(i0, pg.indexOf('}\n', i0) + 1);
+{ const i0 = pg.indexOf('function stopped('), src = pg.slice(i0, indexEol(pg, '}\n', i0) + 1);
   const value = (sp) => { let v = BigInt(sp.cash || 0); for (const x of sp.vaults || []) v += BigInt(x.priced ? x.value : x.usdc || 0); return v; };
   const stopped = new Function('value', src + '; return stopped;')(value);
   const braked = { revealed: true, principal: '0', cash: '0', vaults: [{ priced: true, value: '0' }, { priced: true, value: '0' }] };

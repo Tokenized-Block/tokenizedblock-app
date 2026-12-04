@@ -172,7 +172,7 @@ const MUT = [
 ];
 let tues = 0, invalides = 0;
 for (const [fic, de, vers, nom] of MUT) {
-  const src = readFileSync(new URL('./' + fic, import.meta.url), 'utf8');
+  const src = readFileSync(new URL('./' + fic, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   if (!src.includes(de)) { invalides++; console.log('MUTANT NOT APPLIED', nom); continue; }
   const tmp = fic.replace('.js', '.mutant-tmp.js');
   writeFileSync(new URL('./' + tmp, import.meta.url), src.replace(de, () => vers));

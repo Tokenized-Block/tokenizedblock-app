@@ -16,7 +16,7 @@ import { selecteur } from './keccak.js';
 import { ROUTER, USDC } from './economie-pack.js';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
-const SOURCE = fs.readFileSync(path.join(ICI, 'rolls-v3-pay.js'), 'utf8');
+const SOURCE = fs.readFileSync(path.join(ICI, 'rolls-v3-pay.js'), 'utf8').replace(/\r\n/g, '\n');
 const APP = fs.readFileSync(path.join(ICI, 'app.html'), 'utf8');
 const bas = (x) => String(x).toLowerCase();
 const REC = Object.freeze({ game: '0x' + '11'.repeat(20), rollPort: '0x' + '22'.repeat(20), passPort: '0x' + '33'.repeat(20),

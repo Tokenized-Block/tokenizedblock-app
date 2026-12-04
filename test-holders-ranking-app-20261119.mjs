@@ -6,9 +6,10 @@
  *     "not read just now", an index still reading says "still reading", never a 0;
  *   - it is painted with the holders vault card; mutants on each of these must turn this test red.
  * NE PROUVE PAS: the rendering at 375 px in a browser, nor the live answer. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 import * as HR from './holders-ranking.js';
-const APP0 = readFileSync(new URL('./app.html', import.meta.url), 'utf8');
+const APP0 = readFileSync(new URL('./app.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 function fauxDom() {
   const els = new Map();
@@ -32,7 +33,7 @@ const REP = { ok: true, complete: true, reading: { hearts: false, lock: false, m
 async function verifier(APP) {
   const out = []; out.checks = 0;
   const T = (m, c) => { out.checks++; if (!c) out.push(m); };
-  T('Ranking button right after Hearts, visible', APP.includes('<button type="button" class="lkPuce" data-v="coeurs" aria-pressed="false">Hearts ♥</button>\n        <button type="button" class="lkPuce" data-v="rang" aria-pressed="false">Ranking</button>\n'));
+  T('Ranking button right after Hearts, visible', incluEol(APP, '<button type="button" class="lkPuce" data-v="coeurs" aria-pressed="false">Hearts ♥</button>\n        <button type="button" class="lkPuce" data-v="rang" aria-pressed="false">Ranking</button>\n'));
   const seg = APP.slice(APP.indexOf('<div class="lkPuces wSeg" id="wVaultSeg"'), APP.indexOf('</div>', APP.indexOf('id="wVaultSeg"')));
   T('the Ranking button is in the Holders panels group', seg.includes('data-v="rang"'));
   const carte = APP.slice(APP.indexOf('<div class="carte" id="wVault"'), APP.indexOf('<div class="carte" id="wReceive"'));

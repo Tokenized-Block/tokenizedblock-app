@@ -6,6 +6,7 @@
  *   - the card: one merged "In the vault" line (with $ and the reserved part inside), the week's end READ from BlockLikes.epochEnd, the players,
  *     and "For them at the close" from budgetAttendu; no separate "Reserved for players" row; no figure typed in the page.
  * NE PROUVE PAS: a real closeEpoch with hearts (0 hearts on mainnet on 2026-11-11: the read gives 0), the rendering. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 import { budgetAttendu, VIEW, SEL } from './economie.js';
 import { joueursParSemaine } from './coeurs.js';
@@ -28,7 +29,7 @@ t('players per week: distinct givers and burned', j[0].joueurs === 2 && j[0].bur
 t('server serves the weeks', SRV.includes('semaines: joueursParSemaine(tous),'));
 /* 2026-12-04: the WHOLE function (to its closing brace at column 0), not its first 11 000 characters: it grew past them */
 const f0 = APP.indexOf('async function peindreVaultWallet(');
-const f = APP.slice(f0, APP.indexOf('\n}\n', f0) + 3); /* lot 378 task 6: the card is drawn, its function is longer; game386: + the reading line and the claim link */
+const f = APP.slice(f0, finEol(APP, '\n}\n', f0)); /* lot 378 task 6: the card is drawn, its function is longer; game386: + the reading line and the claim link */
 /* 2026-11-12 (the economy pack is live): the same card on the live vault (EP): the week's play = hearts + TAM art + skins (totalPlayIn), the
  *   heart givers of Hearts only (/api/coeurs semainesParContrat), the close budget from the live vault's caps */
 /* lot 378 task 6: the vault figure is drawn big (hvHero) — still ONE block, with the $ and the reserved part inside it */

@@ -193,7 +193,7 @@ const SELF = readFileSync(fileURLToPath(import.meta.url), 'utf8'), idsInSuite = 
 t('the suite holds the ' + NAMES.length + ' checks named here', idsInSuite.length === NAMES.length && NAMES.every((x) => idsInSuite.includes(x)), idsInSuite.filter((x) => !NAMES.includes(x)).concat(NAMES.filter((x) => !idsInSuite.includes(x))));
 
 console.log('── (M) mutants');
-const SRC = readFileSync(join(ici, 'agent-ombre-serveur.js'), 'utf8');
+const SRC = readFileSync(join(ici, 'agent-ombre-serveur.js'), 'utf8').replace(/\r\n/g, '\n');
 const MUTANTS = [
   ['the slot gate removed (every pace decides every minute)', "      if (prev.slot === cr.slot) continue; /* one decision per slot */\n", '', ['D2', 'D3']],
   ['pruned closed trades not counted', 's.closed = s.closed.slice(cut); s.pruned.closed += cut;', 's.closed = s.closed.slice(cut);', ['H1']],

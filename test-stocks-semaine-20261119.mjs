@@ -13,6 +13,7 @@
 //   C. the two « ANTc » look-alikes (other creators, refused) are nowhere; no « real stock » wording on the card.
 //   D. live (TB_OFFLINE=1 skips, said): prouverAction re-run now on one public node for each of the 9, read-only.
 //   E. mutants: each altered input must turn the judge red.
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 
 let ok = 0, ko = 0, skipped = 0;
@@ -40,7 +41,7 @@ const NODES = ['publicnode', 'baseorg'];
 function indexRows(src) {
   const i = src.indexOf('const STOCKS_BASE_REGISTRY = [');
   if (i < 0) return null;
-  const body = src.slice(i, src.indexOf('\n];', i));
+  const body = src.slice(i, indexEol(src, '\n];', i));
   return [...body.matchAll(/\{ symbol: '([^']+)', nom: '([^']+)', adr: '(0x[0-9a-f]{40})' \}/g)].map((m) => ({ symbol: m[1], nom: m[2], adr: m[3] }));
 }
 

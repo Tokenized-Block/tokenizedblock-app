@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { spinV3, SPIN_ACTIF } from './spin-actif.js';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
-const SRV = fs.readFileSync(path.join(ICI, 'serveur-web.js'), 'utf8');
+const SRV = fs.readFileSync(path.join(ICI, 'serveur-web.js'), 'utf8').replace(/\r\n/g, '\n');
 const TABLE = [0, 0, 0, 50, 150, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000, 4000, 5000];
 const V3 = spinV3({ chaine: 8453, game: '0x' + '5a'.repeat(20), bloc: 39000000, spinPrice: '500000', devBps: 1000, potShareBps: 5000, shareBps: TABLE, settleWindow: 8000, sweepIdleS: 2592000 });
 const entre = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i + 1); return i >= 0 && j > i ? t.slice(i, j) : ''; };

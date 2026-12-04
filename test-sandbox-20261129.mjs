@@ -1,6 +1,7 @@
 /* test-sandbox-20261129.mjs -- the PredictionSandbox wiring (contract: D:\tmp\forge-sandbox, base-fork 5/5): the prediction keeper's guard
  *   lets ONE more destination through, keeperOpen exactly as planned to the named sandbox; selectors = the compiled ABI; the server route
  *   and the page card exist only with PREDICTION_SANDBOX. NE PROUVE PAS: the chain (the forge fork tests do), the page in a browser. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync, existsSync } from 'node:fs';
 import { verifierEnvoi, keeperOpenData, SEL_KEEPER_OPEN, BORNES_DEFAUT } from './prediction-keeper.js';
 import { selecteur } from './keccak.js';
@@ -33,7 +34,7 @@ t('page: the card stays hidden without a sandbox; the fee is READ from the sandb
 /* 2026-11-29 first live run: the wallet's receipt had no contractAddress. The page now computes the CREATE address; checked against the
  *   three real creations of 0x805b...3880 read on chain (nonce 3 = R7-2, 4 = SporeFactory v1.2, 5 = this sandbox), and against a nonce 0. */
 const dj = readFileSync(new URL('./deployer-sandbox.js', import.meta.url), 'utf8');
-const src = dj.slice(dj.indexOf('export function adresseCreate'), dj.indexOf('\n}\n', dj.indexOf('export function adresseCreate')) + 2).replace('export ', '');
+const src = dj.slice(dj.indexOf('export function adresseCreate'), finEol(dj, '\n}\n', dj.indexOf('export function adresseCreate')) - 1).replace('export ', '');
 const { keccak256Hex } = await import('./keccak.js');
 const adresseCreate = new Function('keccak256Hex', src + '\nreturn adresseCreate;')(keccak256Hex);
 const W = '0x805bceb4ded4f647161b000a82c8ae6f37f43880';

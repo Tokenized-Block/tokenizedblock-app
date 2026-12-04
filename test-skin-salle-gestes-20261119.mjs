@@ -92,7 +92,7 @@ console.log('test-skin-salle-gestes-20261119: ' + (count - ko) + '/' + count + (
 
 /* ── MUTANTS (real run only): each must turn this test red ── */
 if (!process.env.SG_APP) {
-  const me = fileURLToPath(import.meta.url), src = readFileSync(APP, 'utf8');
+  const me = fileURLToPath(import.meta.url), src = readFileSync(APP, 'utf8').replace(/\r\n/g, '\n');
   const mutants = [
     ['your skins no longer painted in the room', "  salleLignes($('#skMiennes'), miennes, moi, t);\n", '\n'],
     ['the credit withdrawn from the active contract only', 'appels = [appelRetirerCredit(x.devise, K)];', 'appels = [appelRetirerCredit(x.devise)];'],

@@ -12,6 +12,7 @@
  * (F) the copy rules: forbidden words absent from the three surfaces.
  * (G) mutants, in memory: each one must turn its check red (the checks are functions of the text, run again on the mutated text).
  * DOES NOT PROVE: the look in a browser (no render at 375 px here), the /api/agents routes (another file), agents-local.js itself. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 import { FEE_ADDRESSES, displayShort, feeAddressLabel } from './frais-creation.js';
 import * as D from './autonomous-dashboard.js';
@@ -38,10 +39,10 @@ const cHtmlScripts = (html) => { const s = [...html.matchAll(/<script\b([^>]*)>(
 const cMots = (txt) => !INTERDITS.test(txt);
 
 /* (A) */
-t('(A) the Autonomous button comes right after Bank', APP.includes('<button type="button" class="lkPuce" data-w="bank" aria-pressed="false">Bank</button>\n      <button type="button" class="lkPuce" data-w="auto" aria-pressed="false">Spore Block</button>\n    </div>')); /* 2026-11-29 (Phil): "Autonomous" is now "Spore Block" */
+t('(A) the Autonomous button comes right after Bank', incluEol(APP, '<button type="button" class="lkPuce" data-w="bank" aria-pressed="false">Bank</button>\n      <button type="button" class="lkPuce" data-w="auto" aria-pressed="false">Spore Block</button>\n    </div>')); /* 2026-11-29 (Phil): "Autonomous" is now "Spore Block" */
 const iSec = APP.indexOf('<section class="volet" id="v-wallet"'), iFinSec = APP.indexOf('</section>', iSec), iBank = APP.indexOf('id="wBankCarte"'), iAuto = APP.indexOf('<div class="carte" id="wAutoCarte" style="margin-top:14px">');
 t('(A) the card #wAutoCarte exists once, inside the Wallet section, after the Bank card', APP.split('id="wAutoCarte"').length === 2 && iSec > 0 && iBank > iSec && iAuto > iBank && iAuto < iFinSec);
-t('(A) the Bank card is closed before the Autonomous card opens', APP.slice(iBank, iAuto).includes('id="tbOuvrirBank">Open the Bank</button>\n    </div>'));
+t('(A) the Bank card is closed before the Autonomous card opens', incluEol(APP.slice(iBank, iAuto), 'id="tbOuvrirBank">Open the Bank</button>\n    </div>'));
 t('(A) CSS hides the card unless the section is chosen (and the four other rules are still there)', APP.includes('#v-wallet:not([data-w="auto"]) #wAutoCarte{display:none!important}')
   && ['#v-wallet:not([data-w="hold"]) #wVault', '#v-wallet:not([data-w="actifs"]) #wActifsCarte', '#v-wallet:not([data-w="fiat"]) #wFiat', '#v-wallet:not([data-w="bank"]) #wBankCarte'].every((x) => APP.includes(x)));
 const carte = APP.slice(iAuto, APP.indexOf('</section>', iAuto));

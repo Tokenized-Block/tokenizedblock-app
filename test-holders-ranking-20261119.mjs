@@ -9,6 +9,7 @@
  *     values read once a minute, a failed read = null, never a typed number;
  *   - mutants on the module, points.js and the route: each must turn this test red.
  * NE PROUVE PAS: the live answer (the real indexes and Hearts.minHold on Base) — check /api/holders-ranking after a deploy. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 
 const SRV = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
@@ -119,7 +120,7 @@ async function verifier(mod, pts, srv) {
   /* the REAL route block, executed */
   const debut = srv.indexOf("  if (chemin === '/api/holders-ranking') {"), fin = srv.indexOf("  if (chemin === '/api/rpc') {", debut);
   T('route block found', debut > 0 && fin > debut);
-  const lireDeb = srv.indexOf('const CLASSEMENT_HOLDERS = '), lireFin = srv.indexOf('\nlet faitsDepuis = null;', lireDeb);
+  const lireDeb = srv.indexOf('const CLASSEMENT_HOLDERS = '), lireFin = indexEol(srv, '\nlet faitsDepuis = null;', lireDeb);
   T('chain reader found', lireDeb > 0 && lireFin > lireDeb);
   if (debut > 0 && fin > debut && lireDeb > 0) {
     const coeur = srv.slice(debut, fin), lecteur = srv.slice(lireDeb, lireFin);

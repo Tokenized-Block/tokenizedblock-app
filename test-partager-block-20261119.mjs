@@ -2,10 +2,11 @@
  * Executes bcPartagerBlock with fakes: the link is /?block=<lowercase>&chain=<chain>&ref=<block>; the share sheet when there is one,
  *   otherwise the clipboard; without a block, it says so and shares nothing. Mutant witnesses on each rule.
  * ⛔ DOES NOT PROVE a real phone share sheet or the link preview image. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 const APP = readFileSync(new URL('./app.html', import.meta.url), 'utf8');
 function extraire(app) {
-  const d = app.indexOf('function bcPartagerBlock() {'); const f = app.indexOf('\nfunction bcOuvrirPop(', d);
+  const d = app.indexOf('function bcPartagerBlock() {'); const f = indexEol(app, '\nfunction bcOuvrirPop(', d);
   return app.slice(d, f);
 }
 async function verifier(app) {

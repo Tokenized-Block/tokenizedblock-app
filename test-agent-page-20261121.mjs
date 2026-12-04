@@ -7,6 +7,7 @@
  *   owner, the owner is set only after the user's funding went out; (6) the decision comes from agent-bloc.js ordreAgent (v1 perimeter);
  *   (7) nothing from the server is written as HTML; (8) the files are served, and the panel's Autonomy button opens agent.html?block=.
  * DOES NOT PROVE: a real trade on Base (the fly's route is proven on a fork, not this page), the look in a browser. */
+import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d ? '\n      ' + d : '')); } };
@@ -169,7 +170,7 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
 
   /* STRUCTURE: where the page records */
   const h2 = js.slice(js.indexOf('async function heure()'), js.indexOf('function demarrer()'));
-  const init = js.slice(js.indexOf('st.s = charger();\n'));
+  const init = js.slice(indexEol(js, 'st.s = charger();\n'));
   t('the saved log is painted on load, from readLog, right after the wallet is read (before the "page reopened" line)', /function peindreJournal\(\) \{\n\s*const log = readLog\(localStorage, BLOC\);/.test(js) && /st\.s = charger\(\);\n[^\n]*\n\s*peindreJournal\(\);/.test(js) && init.indexOf('peindreJournal();') < init.indexOf("note('page reopened: '"));
   t('the log goes through agents-local.js (a record apart from the wallet); the page writes the wallet record in ONE place, as before', /import \{ readLog, recordDecision, recordTrade, recordEvent, writeBeat \} from '\.\/agents-local\.js';/.test(js)
     /* 2026-11-22 (one panel): the page's only other write is the mode chosen for this stock ('browser' or 'vault': nothing secret, never the wallet record) */
@@ -265,7 +266,7 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
     (js.match(/'0x[0-9a-f]{40}'/g) || []).length === 3 && /const offerts = \[\.\.\.m\.blocsOfferts\]\.sort\(/.test(js));
   /* the stablecoins the app knows: USDC + the Wallet's own measured tables, never a banned one — the page's own function, on the repo's modules */
   const F = await import('./wallet-fiat.js'), P = await import('./plan-franchissement.js');
-  const srcStables = js.slice(js.indexOf('async function stablesConnus()'), js.indexOf('\n\n/* ── 1 · connect'));
+  const srcStables = js.slice(js.indexOf('async function stablesConnus()'), indexEol(js, '\n\n/* ── 1 · connect'));
   t('(a) stablesConnus(): reads wallet-fiat.js and plan-franchissement.js (both served), USDC alone when they cannot be read',
     /import\('\.\/wallet-fiat\.js'\), import\('\.\/plan-franchissement\.js'\)/.test(srcStables) && /catch \(_\) \{ \/\* USDC alone \*\/ \}/.test(srcStables) && ["'wallet-fiat.js'", "'plan-franchissement.js'"].every((x) => srv.includes(x)));
   const attendus = new Set([U, ...Object.keys(F.MESURES_ROUTEES), ...F.A_VENIR.map((x) => x.adr)].map((x) => x.toLowerCase()).filter((x) => !P.DEVISES_BANNIES.has(x)));
@@ -275,7 +276,7 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   const el = (tag) => { const e = { tag, kids: [], hidden: false, className: '', onclick: null,
     append(...x) { e.kids.push(...x); }, get textContent() { return e.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); }, set textContent(v) { e.kids = v === '' ? [] : [String(v)]; },
     get boutons() { return e.kids.filter((k) => k && k.tag === 'button'); } }; return e; };
-  const srcChoix = js.slice(js.indexOf('async function montrerChoix(pourquoi)'), js.indexOf('\n(async () => {'));
+  const srcChoix = js.slice(js.indexOf('async function montrerChoix(pourquoi)'), indexEol(js, '\n(async () => {'));
   /* three table stocks: GOODc buyable, GAPc judged and refused (with its sentence), NEWc absent from the server's list (not judged) */
   const monter = async ({ rep, stables = new Set([U]), stocks = [A('7'), A('8'), A('4')] }) => {
     const ids = {}; const $ = (id) => (ids[id] = ids[id] || el('div'));
@@ -654,9 +655,9 @@ t('the glow-up: status pill, stats, the one Start trading button, the status lin
   t('(h2) the 24/7 buttons read the ONE risk box only in 24/7 mode (a box ticked for this browser\'s sentence never counts for the vault\'s)', /risque: \(\) => MODE === 'vault' && \$\('risk'\)\.checked,/.test(js));
 
   /* (h3) the page's own lancer(), on fakes: each step is a spy that does (or does not do) what the real one does to the state */
-  const srcLancer = js.slice(js.indexOf('async function lancer() {'), js.indexOf('\n/* ── one call signed'));
+  const srcLancer = js.slice(js.indexOf('async function lancer() {'), indexEol(js, '\n/* ── one call signed'));
   const chaine = async ({ MODE = 'browser', coche = true, s = null, soldes = null, creerOk = true, financerOk = true, vaultLancer = null, busy = {}, srcLancer: srcL = null }) => {
-    const srcLancer = srcL || js.slice(js.indexOf('async function lancer() {'), js.indexOf('\n/* ── one call signed'));
+    const srcLancer = srcL || js.slice(js.indexOf('async function lancer() {'), indexEol(js, '\n/* ── one call signed'));
     const appels = []; const st = { s, soldes, dit: null, chaine: false, funding: false, withdrawing: false, ...busy };
     const $ = () => ({ checked: coche });
     const dire = (x) => { st.dit = x; };

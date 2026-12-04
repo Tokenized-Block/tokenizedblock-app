@@ -21,7 +21,7 @@ import { PACK_V3 } from './economie-v3-pack-deploiement.js';
 const K = (h) => keccak256Hex(Uint8Array.from(String(h).slice(2).match(/../g).map((x) => parseInt(x, 16))));
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
-const SOURCE = fs.readFileSync(path.join(ICI, 'spin-actif.js'), 'utf8');
+const SOURCE = fs.readFileSync(path.join(ICI, 'spin-actif.js'), 'utf8').replace(/\r\n/g, '\n');
 const TABLE = [0, 0, 0, 50, 150, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000, 4000, 5000];
 const REC = Object.freeze({ chaine: 8453, game: '0x' + '5a'.repeat(20), bloc: 39000000, spinPrice: '500000', devBps: 1000, potShareBps: 5000, shareBps: TABLE, settleWindow: 8000, sweepIdleS: 2592000 });
 const w = (x) => BigInt(x).toString(16).padStart(64, '0');
