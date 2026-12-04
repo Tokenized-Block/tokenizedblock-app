@@ -11,7 +11,7 @@ import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proo
 import { readFileSync } from 'node:fs';
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d ? '\n      ' + d : '')); } };
-const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
+const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n'); /* 2026-12-04: CRLF checkout (Phil's box) */
 const html = lire('agent.html'), js = lire('agent-page.js'), fly = lire('fly-brain.html'), srv = lire('serveur-web.js'), app = lire('app.html');
 
 /* (1) */

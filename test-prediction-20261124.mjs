@@ -19,7 +19,7 @@ const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++
  *   prediction.html; only the rescue (claim, withdraw, export, import) stays. Those checks are retired, listed, and NOT counted as ok;
  *   test-ux-batch1-20261127.mjs proves the removal (no element, no handler left). */
 const retired = []; const tRetired = (m) => { retired.push(m); console.log('  --  retired: ' + String(m).slice(0, 90)); };
-const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
+const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n'); /* 2026-12-04: CRLF checkout (Phil's box) */
 const w = (n) => BigInt(n).toString(16).padStart(64, '0');
 const aw = (a) => a.slice(2).padStart(64, '0');
 const clone = (o) => JSON.parse(JSON.stringify(o));

@@ -11,6 +11,7 @@
  *   on the check that needs the line it lost. (W) the wiring, read in serveur-web.js's source.
  * DOES NOT PROVE: the live chain answers (the local run reads them), that the rule earns money, the server's timers. */
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import * as REAL from './agent-ombre-serveur.js';
@@ -223,14 +224,18 @@ for (const [name, from, to, expected] of MUTANTS) {
 }
 
 console.log('── (W) the wiring in serveur-web.js');
-const SW = readFileSync(join(ici, 'serveur-web.js'), 'utf8');
+const SW = readFileSync(join(ici, 'serveur-web.js'), 'utf8').replace(/\r\n/g, '\n'); /* 2026-12-04: CRLF checkout */
 t('the module is imported and the route is served, GET only', SW.includes("from './agent-ombre-serveur.js'") && SW.includes("chemin === '/api/agents/gap-forward'") && /gap-forward'[\s\S]{0,700}GET only/.test(SW));
 t('it starts only when the real server listens, never in test mode, and can be switched off', /listen\(PORT[\s\S]{0,1500}demarrerOmbreServeur\(\)/.test(SW) && /function demarrerOmbreServeur\(\) \{[\s\S]{0,300}GAP_FORWARD === 'off'[\s\S]{0,200}ESSAI_SRV\.actif/.test(SW));
 const corps = (SW.match(/async function appelOmbre\(to, data\) \{[\s\S]*?\n\}\n/) || [''])[0];
 t('its reader sends ONCE (one fetch, no loop, no keyed node) and counts the send', corps.split('fetch(').length === 2 && !/\bfor\s*\(|\bwhile\s*\(|secoursCle|rpcRails\(|rpcServeur\(/.test(corps) && corps.includes('compterEnvoi(') && corps.includes("compterAppel('gap-forward'") && corps.includes("e.limited = classe === 'limite'"));
 t('the state is written through a temp file and the series appended, on the volume', /writeFileSync\(GAP_FWD\.file \+ '\.tmp'[\s\S]{0,120}renameSync\(GAP_FWD\.file \+ '\.tmp', GAP_FWD\.file\)/.test(SW) && SW.includes('appendFileSync(') && SW.includes("'gap-forward.json'"));
 t('nothing in the module or its wiring signs or sends a transaction', !/eth_sendRawTransaction|eth_sendTransaction|privateKey|signTransaction/.test(SRC) && !/eth_sendRawTransaction|eth_sendTransaction|privateKey|signTransaction/.test(corps));
-t('the module and this test are LF only', !SRC.includes('\r') && !readFileSync(fileURLToPath(import.meta.url), 'utf8').includes('\r'));
+/* 2026-12-04: what git STORES (the index: "i/lf"), not the checkout: on Phil's CRLF box (core.autocrlf=true) the working copy is CRLF by
+ *   design while the stored file stays LF — and SRC above is normalized, so it can no longer see a \r at all */
+const eolIndex = (f) => { try { return execFileSync('git', ['ls-files', '--eol', '--', f], { cwd: ici, encoding: 'utf8' }).trim().split(/\s+/)[0]; } catch (_) { return null; } };
+t('the module and this test are stored LF in git (i/lf), whatever the checkout', eolIndex('agent-ombre-serveur.js') === 'i/lf' && eolIndex('test-agent-ombre-serveur-20261123.mjs') === 'i/lf',
+  eolIndex('agent-ombre-serveur.js') + ' ' + eolIndex('test-agent-ombre-serveur-20261123.mjs'));
 
 console.log('\n' + ok + ' ok, ' + ko + ' KO');
 process.exit(ko ? 1 : 0);

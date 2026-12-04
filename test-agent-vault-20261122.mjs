@@ -26,7 +26,7 @@ import { SEUIL_ECART_REFERENCE_BPS } from './reference-action.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d ? '\n      ' + d : '')); } };
-const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
+const lire = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n'); /* 2026-12-04: CRLF checkout (Phil's box) */
 const FORGE = 'D:/tmp/forge-agentvault/';
 const w = (n) => BigInt.asUintN(256, BigInt(n)).toString(16).padStart(64, '0');
 const wa = (a) => a.slice(2).toLowerCase().padStart(64, '0');

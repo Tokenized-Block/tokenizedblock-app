@@ -12,9 +12,9 @@
 import { indexEol, finEol, incluEol } from './eol.mjs'; /* 2026-12-04: CRLF-proof anchors (test-tests-portables) */
 import { readFileSync } from 'node:fs';
 
-const SRV = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
-const MOD = readFileSync(new URL('./holders-ranking.js', import.meta.url), 'utf8');
-const PTS = readFileSync(new URL('./points.js', import.meta.url), 'utf8');
+const SRV = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); /* 2026-12-04: CRLF checkout (Phil's box) */
+const MOD = readFileSync(new URL('./holders-ranking.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); /* 2026-12-04: CRLF checkout (Phil's box) */
+const PTS = readFileSync(new URL('./points.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); /* 2026-12-04: CRLF checkout (Phil's box) */
 const dataUrl = (src) => 'data:text/javascript;base64,' + Buffer.from(src).toString('base64');
 
 const A = (n) => '0x' + n.toString(16).padStart(40, '0');
