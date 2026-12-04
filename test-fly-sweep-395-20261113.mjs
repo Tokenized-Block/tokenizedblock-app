@@ -27,7 +27,17 @@ t('switching stock says it keeps watching the old one', JS.includes('it keeps wa
 t('the rule is said for every stock', /Its rule, for every stock:/.test(HOLD) && /even one you are not watching/.test(HOLD) && HOLD.includes("'x the usual 6-hour move"));
 
 /* server */
-t('server: the 12 first stocks kept warm, one every 15 s, only once a new close can be read', SRV.includes("const FLY_HOLD_CHAUDS = ['SNDKc', 'MSTRc', 'SPCXc', 'NVDAc', 'AMZNc', 'GOOGLc', 'METAc', 'MSFTc', 'TSLAc', 'MUc', 'AAPLc', 'PLTRc']")
+/* 2026-12-04 (Phil: "NVDAc first, remove the dead pools"): the server's warm list IS the page's ORDER (read from both files, never typed
+ *   here twice), NVDAc first, none of the pools measured dead that day */
+const liste = (src, re) => { const m = re.exec(src); return m ? [...m[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]) : null; };
+const ORDRE_PAGE = liste(JS, /const ORDER = \[([^\]]*)\];/), CHAUDS = liste(SRV, /const FLY_HOLD_CHAUDS = \[([^\]]*)\]/);
+t('server warm list = the page ORDER, NVDAc first, no dead pool', !!ORDRE_PAGE && !!CHAUDS && ORDRE_PAGE.join() === CHAUDS.join() && ORDRE_PAGE[0] === 'NVDAc'
+  && !['SNDKc', 'MUc', 'PLTRc'].some((s) => ORDRE_PAGE.includes(s)));
+t('the picker lists ORDER only (no extra list from the old usdcMesure)', JS.includes('const STOCKS = ORDER.map((s) => ALL_STOCKS.find((x) => x.symbol === s)).filter(Boolean);') && !code(JS).includes('usdcMesure'));
+t('a dropped stock still held stays sellable and withdrawable (sweep, saved traded list and withdraw read ALL_STOCKS)',
+  sweep.includes('.map((x) => ALL_STOCKS.find((t) => t.address === x))') && JS.includes('x.traded.filter((a) => ALL_STOCKS.some((s) => s.address === a))')
+  && JS.includes('for (const tok of [...new Set([...auto.s.traded, ...STOCKS.map((x) => x.address)])]'));
+t('server: the listed stocks kept warm, one every 15 s, only once a new close can be read', !!CHAUDS
   && SRV.includes('await new Promise((o) => setTimeout(o, 15000));') && SRV.includes('if (m && m.r && m.r.ok && m.r.at === last && m.r.closes.every((c) => c.price > 0)) continue;')
   && SRV.includes("if (!(process.env.FLY_SERVER === 'off' || ESSAI_SRV.actif)) { setTimeout(() => { void chaufferSignauxMouche(); }, 60000);"));
 const all = SRV.slice(SRV.indexOf("if (chemin === '/api/fly/hold-all') {"), SRV.indexOf("if (chemin === '/api/fly/hold-all') {") + 1000);
@@ -53,6 +63,14 @@ t('server: closes kept on the volume after each build, read back at boot', SRV.i
 t('server: only grid ends of the last 8 days with a positive finite price, for a stock of the table, are read back', SRV.includes("if (!POOLS_ACTIONS_AERODROME.get(tok) || !Array.isArray(rows)) continue;")
   && SRV.includes("Number.isInteger(x[0]) && x[0] % HOLD.WINDOW_MS === 0 && x[0] > depuis && typeof x[1] === 'number' && Number.isFinite(x[1]) && x[1] > 0"));
 t('page: the 12 first stocks always listed, "reading…" until built', JS.includes('const rows = STOCKS.filter((st, i) => byTok.has(st.address) || i < ORDER.length)') && JS.includes("const now = !x ? 'reading…' :"));
+/* 2026-12-04 glow-up: the app's colours on a page whose CSP allows ONE inline script (the import map, pinned by its hash) */
+const inlines = [...HT.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>/g)].map((m) => m[1]);
+t('glow-up: the colours chosen in the app, set by an EXTERNAL script before the style; still one inline script only (the import map)',
+  HT.indexOf('<script src="/teinte-page.js"></script>') > 0 && HT.indexOf('<script src="/teinte-page.js"></script>') < HT.indexOf('<style>')
+  && SRV.includes("'teinte-page.js'") && rd('teinte-page.js').includes("localStorage.getItem('tb.teinte') || 'd'")
+  && inlines.length === 1 && /type="importmap"/.test(inlines[0]));
+t('glow-up: the brain is painted on the theme background, not a fixed near-black', JS.includes("ctx.fillStyle = t - cam.moving < 400 ? 'rgb(' + fondScene() + ')'") && !JS.includes("'rgb(5,7,13)'")
+  && HT.includes(':root[data-teinte="d"]{') && HT.includes('rgb(var(--etoileRgb) / .55)'));
 const UH = HT.replace(/<!--[sS]*?-->/g, '');
 t('page copy: no internal test history', !/Proven on a copy|on a fork|precompiles|8 Nov|9 Nov|synthetic market/i.test(UH));
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));

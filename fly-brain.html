@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Hemibrain trader</title>
+<!-- the colours chosen in the app, before the first paint (external: this page's CSP allows no inline script but its import map) -->
+<script src="/teinte-page.js"></script>
 <style>
   :root { --bg: #05070d; --text: #dfe6f3; --muted: #8a96ad; --pn: #4fd1c5; --kc: #f6c453; --mbon: #f472b6; --dan: #a78bfa; --apl: #f87171; --line: #1a2234; }
   * { box-sizing: border-box; }
@@ -99,6 +101,93 @@
   .bounds { font-size: 12px; color: var(--muted); }
   .bounds li { margin-bottom: 4px; }
   a { color: #93c5fd; }
+
+  /* ══ 2026-12-04 GLOW-UP (Phil: "the same background as the other app, like the TAM glow-up") ══════════════════════════════════════
+   * The app's own tokens (copied from app.html :root and its three colour variants, as claim.html does), the colours the visitor chose in
+   * the app (teinte-page.js), the app's starry background, glass cards, buttons, fields and sliders. Style only: no id, control or
+   * behaviour changes. The neuron family colours stay: they are the legend of the brain. */
+  :root{--h:255;--fond:#0f0a17;--fond2:#1a1228;--ligne:#2f2545;--texte:#f3effb;--doux:#b9a9dd;--accent:#a78bfa;--accent2:hsl(255 100% 87%);
+    --accentRgb:167 139 250;--fondRgb:15 10 23;--fond2Rgb:26 18 40;--boutonRgb:139 92 246;--etoileRgb:233 227 255;--carteHautRgb:40 30 64;--carteBasRgb:22 16 36;
+    --g1:hsl(262 83% 66%);--g2:hsl(282 80% 62%)}
+  :root[data-teinte="b"]{--h:222;--fond:#060a18;--fond2:#0e1830;--ligne:#1d2b4d;--texte:#eef3ff;--doux:#a9bce6;
+    --accent:#7ea6ff;--accent2:hsl(222 100% 87%);--accentRgb:126 166 255;--fondRgb:6 10 24;--fond2Rgb:14 24 48;--boutonRgb:59 130 246;
+    --etoileRgb:220 232 255;--carteHautRgb:26 40 78;--carteBasRgb:12 18 40;--g1:#3b82f6;--g2:#7ea6ff}
+  :root[data-teinte="c"]{--h:250;--fond:#070616;--fond2:#15123a;--ligne:#2a2460;--texte:#f1efff;--doux:#b8b3ee;
+    --accent:#9d8cff;--accent2:hsl(300 100% 88%);--accentRgb:157 140 255;--fondRgb:7 6 22;--fond2Rgb:21 18 58;--boutonRgb:168 85 247;
+    --etoileRgb:236 226 255;--carteHautRgb:44 30 92;--carteBasRgb:16 12 44;--g1:#7c5cff;--g2:#c084fc}
+  :root[data-teinte="d"]{--h:200;--fond:#04090c;--fond2:#0a1b22;--ligne:#16323c;--texte:#f2fbff;--doux:#9cc3cf;
+    --accent:#35d3f0;--accent2:hsl(168 85% 76%);--accentRgb:53 211 240;--fondRgb:4 9 12;--fond2Rgb:10 27 34;--boutonRgb:31 91 255;
+    --etoileRgb:214 244 255;--carteHautRgb:12 44 56;--carteBasRgb:6 18 24;--g1:#1f5bff;--g2:#2fe0c8}
+  /* the page's own names, now the theme's */
+  :root{--bg:var(--fond);--text:var(--texte);--muted:var(--doux);--line:rgb(var(--accentRgb) / .14)}
+  body{font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(1px 1px at 12% 18%, rgb(var(--etoileRgb) / .55), transparent 60%),
+      radial-gradient(1px 1px at 72% 9%, rgb(var(--etoileRgb) / .45), transparent 60%),
+      radial-gradient(1.5px 1.5px at 38% 64%, rgb(var(--etoileRgb) / .4), transparent 60%),
+      radial-gradient(1px 1px at 88% 42%, rgb(var(--etoileRgb) / .5), transparent 60%),
+      radial-gradient(1px 1px at 22% 86%, rgb(var(--etoileRgb) / .35), transparent 60%),
+      radial-gradient(1.5px 1.5px at 57% 31%, rgb(var(--etoileRgb) / .3), transparent 60%),
+      radial-gradient(1px 1px at 93% 78%, rgb(var(--etoileRgb) / .4), transparent 60%),
+      radial-gradient(1px 1px at 5% 52%, rgb(var(--etoileRgb) / .35), transparent 60%),
+      radial-gradient(ellipse 70% 50% at 50% 0%, rgb(var(--accentRgb) / .08), transparent 70%),
+      var(--fond);
+    background-attachment:fixed}
+  header{padding:18px 16px 8px}
+  header > a{color:var(--accent2) !important}
+  h1{font-size:22px;letter-spacing:-.2px;background:linear-gradient(90deg,var(--texte),var(--accent2) 60%,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{max-width:980px;line-height:1.55}
+  a{color:var(--accent2)}
+  /* glass cards, the app's .carte */
+  .card{background:linear-gradient(180deg,rgb(var(--carteHautRgb) / .55),rgb(var(--carteBasRgb) / .62));border:1px solid rgb(var(--accentRgb) / .16);border-radius:18px;padding:14px;
+    box-shadow:0 10px 30px rgb(0 0 0 / .35),inset 0 1px 0 rgb(255 255 255 / .04);transition:border-color .25s ease,box-shadow .25s ease}
+  .card:hover{border-color:rgb(var(--accentRgb) / .32);box-shadow:0 12px 38px rgb(0 0 0 / .4),0 0 0 1px rgb(var(--accentRgb) / .08),0 0 28px rgb(var(--accentRgb) / .08)}
+  .card h2{color:rgb(var(--accentRgb) / .9)}
+  #b-trade .card{border-color:rgb(251 191 36 / .22)}
+  #b-trade .card:hover{border-color:rgb(251 191 36 / .4)}
+  /* the brain's stage: the theme's background with a soft glow, framed like a card */
+  .scene{background:radial-gradient(ellipse at 50% 40%,rgb(var(--accentRgb) / .07) 0%,rgb(var(--fondRgb)) 70%);border:1px solid rgb(var(--accentRgb) / .18);border-radius:18px;
+    box-shadow:0 0 0 1px rgb(0 0 0 / .3) inset,0 12px 36px rgb(0 0 0 / .35)}
+  .legend,.neuron,.glossary,.thoughts .th,.book,.whySizes th,.whySizes td{border-color:var(--line)}
+  /* bands and the sticky jump bar */
+  .bandTitle{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .bandTitle::before{content:"";width:4px;height:18px;border-radius:2px;background:linear-gradient(var(--g1),var(--g2));box-shadow:0 0 12px rgb(var(--accentRgb) / .5)}
+  .bandTitle .warn{margin-left:0}
+  .jump{background:linear-gradient(rgb(var(--fondRgb)) 70%,transparent)}
+  .jump a{border:1px solid rgb(var(--accentRgb) / .22);background:rgb(var(--carteBasRgb) / .7);transition:border-color .15s,box-shadow .15s}
+  .jump a:hover{border-color:var(--accent);box-shadow:0 0 14px rgb(var(--accentRgb) / .2)}
+  /* buttons, menus and fields: one finish */
+  select,button,.field,.row2 input{background:rgb(var(--fondRgb) / .75);color:var(--texte);border:1px solid rgb(var(--accentRgb) / .22);border-radius:12px;
+    transition:border-color .15s,background-color .15s,transform .1s,box-shadow .15s}
+  button:hover:not(:disabled){border-color:var(--accent);background:rgb(var(--accentRgb) / .08)}
+  button:active:not(:disabled){transform:translateY(1px)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,.jump a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  select{appearance:none;-webkit-appearance:none;padding-right:38px;
+    background:rgb(var(--fondRgb) / .9) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23cfe9f2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center}
+  select option{background:rgb(var(--fond2Rgb))}
+  .field:focus,.row2 input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgb(var(--accentRgb) / .15)}
+  /* the steps that move money stand out, as the app's main action does */
+  #autoFund:not(:disabled),#autoStart:not(:disabled){background:linear-gradient(135deg,var(--g1),var(--g2));border-color:transparent;color:#fff;font-weight:600;box-shadow:0 6px 18px rgb(var(--boutonRgb) / .3)}
+  #autoStop{border-color:rgb(248 113 113 / .45)}
+  #autoStop:hover{background:rgb(248 113 113 / .1);border-color:#f87171}
+  .viewbar button{background:rgb(var(--fondRgb) / .8);backdrop-filter:blur(4px)}
+  .walk button{background:rgb(var(--accentRgb) / .08)}
+  /* gauges, log, dial */
+  .bar{background:rgb(var(--fondRgb) / .8);box-shadow:inset 0 0 0 1px rgb(var(--accentRgb) / .1)}
+  .bar i{box-shadow:0 0 8px currentColor}
+  .log p{border-left-color:rgb(var(--accentRgb) / .25)}
+  .dial{background:linear-gradient(90deg,#f472b6,rgb(var(--fond2Rgb)) 50%,#4ade80);box-shadow:inset 0 0 0 1px rgb(255 255 255 / .06)}
+  .price{font-weight:600;letter-spacing:-.3px}
+  /* sliders: a thin accent track, a round thumb with a soft halo (as the TAM) */
+  input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;accent-color:var(--accent);height:24px}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(90deg,rgb(var(--accentRgb) / .55),rgb(var(--accentRgb) / .2));border:0}
+  input[type=range]::-moz-range-track{height:6px;border-radius:999px;background:rgb(var(--accentRgb) / .2);border:0}
+  input[type=range]::-moz-range-progress{height:6px;border-radius:999px;background:linear-gradient(90deg,var(--g1),var(--g2))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:var(--texte);border:3px solid var(--accent);box-shadow:0 0 0 4px rgb(var(--accentRgb) / .18)}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--texte);border:3px solid var(--accent);box-shadow:0 0 0 4px rgb(var(--accentRgb) / .18)}
+  .more summary{color:var(--accent2)}
+  @media (prefers-reduced-motion: reduce){.card,button,select,.jump a{transition:none}}
 </style>
 </head>
 <body>

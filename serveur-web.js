@@ -3429,8 +3429,9 @@ try {
 /* game395 (Phil 2026-11-13: "ya les autres actions aussi"): the 12 stocks the fly page lists first (its ORDER, Coinbase volume) are kept
  *   warm here, one every 15 s, and rebuilt only once a new close can be read (the last end + 2 min) — so /api/fly/hold-all answers every
  *   one of them without a single RPC call. Cold after a deploy: ~45 calls a stock (~540), then ~6 a stock per 6-hour close. The others
- *   are built on demand (/api/fly/hold/<stock>), as before. Off with FLY_SERVER=off and in test mode. */
-const FLY_HOLD_CHAUDS = ['SNDKc', 'MSTRc', 'SPCXc', 'NVDAc', 'AMZNc', 'GOOGLc', 'METAc', 'MSFTc', 'TSLAc', 'MUc', 'AAPLc', 'PLTRc']
+ *   are built on demand (/api/fly/hold/<stock>), as before. Off with FLY_SERVER=off and in test mode.
+ * 2026-12-04: the same list as the page's ORDER again (fly-brain.js): NVDAc first, the dead pools (SNDKc, MUc, PLTRc) dropped. */
+const FLY_HOLD_CHAUDS = ['NVDAc', 'MSTRc', 'SPCXc', 'AMZNc', 'GOOGLc', 'METAc', 'MSFTc', 'TSLAc', 'AAPLc']
   .map((sym) => [...POOLS_ACTIONS_AERODROME.entries()].find(([, t]) => t.symbole === sym)).filter(Boolean).map(([adr]) => adr);
 let flyHoldChauffe = false;
 async function chaufferSignauxMouche() {
@@ -7347,6 +7348,8 @@ const SERVIS = [
   'mode-fantome.js',
   /* 2026-11-21: the page tours of fly-brain.html and life-block/ (external: their CSP blocks inline scripts) */
   'tour-fly.js', 'tour-life.js',
+  /* 2026-12-04: the colours chosen in the app, set before paint on fly-brain.html (external: its CSP blocks inline scripts) */
+  'teinte-page.js',
   /* 2026-11-22: the tour of agent.html (loaded by agent-page.js); no apostrophe in a comment of this list: a test reads it by quotes */
   'tour-agent.js',
   /* 2026-11-24: the tour of prediction.html (loaded by the page, never awaited) */

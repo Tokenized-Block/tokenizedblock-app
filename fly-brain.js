@@ -13,15 +13,24 @@ import { dayOf, countedToday, mayTrade, reserveTrade, volume24h, mayBuyVolume, r
 import { USDC_BASE, displayShort } from './frais-creation.js';
 import { selecteur } from './keccak.js';
 
-/* Order: 24 h volume measured by Coinbase search_tokens on 2026-11-07 (mesures/coinbase-actions-20261107.json). ADDRESSES come from the
- * registry, never from here. */
-const ORDER = ['SNDKc', 'MSTRc', 'SPCXc', 'NVDAc', 'AMZNc', 'GOOGLc', 'METAc', 'MSFTc', 'TSLAc', 'MUc', 'AAPLc', 'PLTRc'];
-/* then every other stock of the measured pool table with at least 10,000 USDC in its pool (the liquidity rule of misables.js), deepest
- *   first: a near-empty pool would give absurd orders */
-const LIQUIDITE_MIN_USDC = 10000;
-const STOCKS = [...ORDER.map((s) => [...POOLS_ACTIONS_AERODROME.entries()].find(([, t]) => t.symbole === s)).filter(Boolean),
-  ...[...POOLS_ACTIONS_AERODROME.entries()].filter(([, t]) => !ORDER.includes(t.symbole) && t.usdcMesure >= LIQUIDITE_MIN_USDC).sort((a, b) => b[1].usdcMesure - a[1].usdcMesure)]
-  .map(([address, t]) => ({ address, symbol: t.symbole }));
+/* The stocks the fly offers. ADDRESSES come from the registry, never from here.
+ * 2026-12-04 (Phil: "NVDAc first, remove the dead pools"): quoter output vs spot for a 5 USDC buy, read on Base that day: these nine lose
+ *   at most 10 bps. Dropped: SNDKc (-9.3 %), MUc (-10.1 %), PLTRc (-91 %), and the extra list taken from the table's `usdcMesure` (an old
+ *   measure: the ts=1 pools still say ~25,000 USDC there and lose more than 99 % now). A fly on those could only be refused at every buy.
+ *   Then NVDAc (the deepest), and the 2026-11-07 Coinbase 24 h volume order. */
+const ORDER = ['NVDAc', 'MSTRc', 'SPCXc', 'AMZNc', 'GOOGLc', 'METAc', 'MSFTc', 'TSLAc', 'AAPLc'];
+/* EVERY measured stock, by address: a fly that bought one of the dropped stocks earlier must still find it to sell it (autoSweep) */
+const ALL_STOCKS = [...POOLS_ACTIONS_AERODROME.entries()].map(([address, t]) => ({ address, symbol: t.symbole }));
+const STOCKS = ORDER.map((s) => ALL_STOCKS.find((x) => x.symbol === s)).filter(Boolean);
+/* 2026-12-04 glow-up (Phil: "the same background as the app, like the TAM glow-up"): the brain is painted on the app theme's own background
+ *   (--fondRgb, set by teinte-page.js from the colours chosen in the app), read once; the old near-black if the variable is missing */
+let fondSceneLu = null;
+const fondScene = () => {
+  if (fondSceneLu) return fondSceneLu;
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--fondRgb').trim();
+  fondSceneLu = /^\d{1,3} \d{1,3} \d{1,3}$/.test(v) ? v.split(' ').join(',') : '5,7,13';
+  return fondSceneLu;
+};
 
 const COLOR = { PN: '#4fd1c5', KC: '#f6c453', MBON: '#f472b6', DAN: '#a78bfa', APL: '#f87171' };
 const FAMILIES = ['PN', 'KC', 'MBON', 'DAN', 'APL'];
@@ -154,7 +163,7 @@ function autoLoad() {
     if (!x || !/^0x[0-9a-f]{64}$/.test(x.key) || !ADDR_RE.test(x.address)) return null;
     /* everything else is re-checked: it becomes a destination (owner) or a token to withdraw (traded) */
     x.owner = ADDR_RE.test(String(x.owner)) ? x.owner : null;
-    x.traded = Array.isArray(x.traded) ? x.traded.filter((a) => STOCKS.some((s) => s.address === a)) : [];
+    x.traded = Array.isArray(x.traded) ? x.traded.filter((a) => ALL_STOCKS.some((s) => s.address === a)) /* ALL: a dropped stock still held must stay withdrawable */ : [];
     x.today = Number.isInteger(x.today) && x.today >= 0 ? x.today : 0; x.running = x.running === true; x.day = String(x.day || '').slice(0, 10);
     x.consentAt = Number.isFinite(x.consentAt) ? x.consentAt : null;
     const st = x.settings && typeof x.settings === 'object' ? x.settings : {};
@@ -462,7 +471,7 @@ async function autoTrade(e, other = null) {
 /* game395: every stock the fly has traded and still may hold, other than the watched one: sold on its OUT signal (at most 10, one by one) */
 async function autoSweep() {
   if (!auto.s || !auto.s.running) return;
-  const others = [...new Set(auto.s.traded || [])].filter((x) => x !== current.address).map((x) => STOCKS.find((t) => t.address === x)).filter(Boolean).slice(0, 10);
+  const others = [...new Set(auto.s.traded || [])].filter((x) => x !== current.address).map((x) => ALL_STOCKS.find((t) => t.address === x)).filter(Boolean).slice(0, 10);
   for (const st of others) { if (!autoRefresh().running) return; await autoTrade({ type: 'tick' }, st); }
 }
 /* the session is remembered (Phil 08/11: reopening the page stopped the fly and asked to tick the box again): the consent with its date,
@@ -512,7 +521,7 @@ async function autoWithdrawOnce() {
     const unread = [];
     for (const tok of [...new Set([...auto.s.traded, ...STOCKS.map((x) => x.address)])].slice(0, 40)) {
       let a = null;
-      try { a = await autoAccount(tok); } catch (_) { unread.push((STOCKS.find((x) => x.address === tok) || {}).symbol || displayShort(tok)); }
+      try { a = await autoAccount(tok); } catch (_) { unread.push((ALL_STOCKS.find((x) => x.address === tok) || {}).symbol || displayShort(tok)); }
       if (a && a.stock && BigInt(a.stock) > 0n) autoNote('stock back: ', { tx: (await flySend({ to: tok, data: T + word(to) + BigInt(a.stock).toString(16).padStart(64, '0'), value: '0x0' })).hash });
       await new Promise((o) => setTimeout(o, 2100)); /* the server's per-minute budget for balance reads */
     }
@@ -765,7 +774,7 @@ function draw(now) {
   const W = canvas.width, H = canvas.height, t = Date.now();
   project();
   /* while the view turns, a full clear (the soft trail would smear the whole map) */
-  ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = t - cam.moving < 400 ? 'rgb(5,7,13)' : 'rgba(5,7,13,0.35)'; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = t - cam.moving < 400 ? 'rgb(' + fondScene() + ')' : 'rgba(' + fondScene() + ',0.35)'; ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'lighter';
   const focus = selected != null ? selected : hovered;
   const buckets = new Map();
