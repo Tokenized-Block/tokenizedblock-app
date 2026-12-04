@@ -65,11 +65,15 @@ const checks = {
   /* 2026-10-25 : « Pay with » dit dans le pli (#slotsPayer, apres la table) : le swap D ABORD, le spin paye en USDC, les prix TOUJOURS en
    *   USDC ; et la note technique « This card finds your spins from the last 999 blocks » n est plus a l ecran */
   payerDit: (t) => { const b = bloc(t).replace(/\/\*[\s\S]*?\*\//g, ''), h = entre(t, '<summary class="note" style="cursor:pointer">How the slots work</summary>', '</details>');
-    /* 2026-12-04: since V3 the slots pay their prizes in TBLOCK (a share of the pot): "Prizes are always paid in USDC" would be FALSE now
-     *   and must never come back. The fold also holds the V3 "add to the pot" box after #slotsPayer; V4 says its price from the served one. */
+    /* 2026-12-04 (corrected the same day): EACH BRANCH SAYS ITS OWN MACHINE. V3/V4 (peindreTextesSlotsV3) pay prizes in TBLOCK; the
+     *   legacy USDC machine (the `else` of `if (v3)`, the only place "Pay with" a token is offered) pays them in USDC, and its own rule
+     *   says "prize ... USDC a spin". An earlier version of this check demanded TBLOCK on BOTH: that made the legacy card contradict itself. */
+    const v3f = entre(t, 'async function peindreTextesSlotsV3(', '\n}\n');
+    const leg = entre(b, "const rgPayer = $('#slotsPayer');\n  if (rgPayer) rgPayer.textContent = 'Paying with a token", 'The same choice pays the classic roll');
     return /<p class="note" id="slotsTableNote"[^>]*><\/p>\s*<p class="note" id="slotsPayer"[^>]*><\/p>/.test(h) && /const rgPayer = \$\('#slotsPayer'\);/.test(b)
-      && /your wallet first swaps it for the ' \+ usdcTexte\(prix\) \+ ' USDC the spin takes, then pays the spin in USDC, which buys TBLOCK;/.test(b)
-      && (b.match(/Prizes are paid in TBLOCK\./g) || []).length === 2 && !/Prizes are (always )?paid in USDC/.test(b)
+      && /Prizes are paid in TBLOCK\./.test(v3f) && !/paid in USDC/.test(v3f)
+      && /your wallet first swaps it for the ' \+ usdcTexte\(prix\) \+ ' USDC the spin takes, then pays the spin in USDC;/.test(leg)
+      && /Prizes are always paid in USDC\./.test(leg) && !/TBLOCK/.test(leg)
       && /'A spin costs ' \+ usdV4Texte\(prix\) \+ ' at the on-chain TBLOCK price/.test(b) && !/\$0\.50/.test(b)
       && !/This card finds your spins|Slots\.PLAGE_LOGS \+ ' blocks/.test(b); },
   nonLu: (t) => { const b = bloc(t); return (b.match(/pot === null \? 'not read'/g) || []).length === 2 && /pts === null \? 'not read'/.test(b) && /gagne === null \? 'not read'/.test(b) && /Your pending spins could not be read just now\./.test(b); },
@@ -107,6 +111,9 @@ const mutants = [
   ['payerDit', "'A spin costs ' + usdV4Texte(prix) + ' at", "'A spin costs $0.50 in TBLOCK at"],
   ['payerDit', "+ 'Points also add up as a running total kept on chain; prizes are paid per spin, points pay nothing on their own.';", "+ 'Points also add up as a running total kept on chain; prizes are paid per spin, points pay nothing on their own. This card finds your spins from the last ' + Slots.PLAGE_LOGS + ' blocks.';"],
   ['payerDit', '            <p class="note" id="slotsPayer" style="margin:6px 0 0"></p>\n', ''],
+  /* 2026-12-04: the legacy card claiming TBLOCK prizes (game616's error), and the V3 card claiming USDC prizes */
+  ['payerDit', "then pays the spin in USDC; the swap amounts and the app\\'s swap fee are shown before you sign. Prizes are always paid in USDC. '", "then pays the spin in USDC, which buys TBLOCK; the swap amounts and the app\\'s swap fee are shown before you sign. Prizes are paid in TBLOCK. '"],
+  ['payerDit', 'Prizes are paid in TBLOCK. ', 'Prizes are paid in USDC. '],
   ['nonLu', "pot === null ? 'not read' : v3 ? tbSlots(pot) : usdcTexte(pot) + ' USDC') + '. A spin costs", "v3 ? tbSlots(pot || 0n) : usdcTexte(pot || 0n) + ' USDC') + '. A spin costs"],
   ['fenetreBornee', 'scanne: slotsCfg.scanne, tete, blocDeploiement: j.bloc', 'scanne: null, tete, blocDeploiement: 0'],
   ['fenetreBornee', 'jusqua: Math.min(tr.jusqua, a + Slots.PLAGE_LOGS - 1)', 'jusqua: tr.jusqua'],

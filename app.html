@@ -4097,7 +4097,7 @@ body:has(#navSheet:not([hidden])) .tbNext{display:none}
       <!-- ⛔ L EMPREINTE EST AFFICHEE, DONC ELLE EST DE L ANGLAIS. `20261001-pont-dans-lui` a fait
            rougir `test-texte-a-l-ecran.mjs` : le mot « dans » est de la prose francaise partie a
            l ecran anglais. La garde a fait son travail du premier coup. -->
-      <p class="note" data-build="20261204-game848" hidden>Build <code>20261204-game848</code> · Rolls and slots paid with USDC: the swap and the play go in ONE all-or-nothing batch, or nothing is sent (a wallet without batches used to get them one by one, against what the sentence said). Pay with a token, on the older USDC games: prizes there are paid in USDC, as the sentence now says. Before: Skins room: with no wallet, Connect now offers to make one right here, like every other Connect. Spore page: the USDC balance read goes through the shared calldata helper. Game of Life: token symbols are read by the one shared decoder (UTF-8, bytes32).</p>
+      <p class="note" data-build="20261204-game849" hidden>Build <code>20261204-game849</code> · Slots, older USDC machine: its "Pay with a token" rule says again that prizes are paid in USDC, like the rest of that card (it said TBLOCK). Before: Rolls and slots paid with USDC: the swap and the play go in ONE all-or-nothing batch, or nothing is sent (a wallet without batches used to get them one by one, against what the sentence said). Pay with a token, on the older USDC games: prizes there are paid in USDC, as the sentence now says.</p>
       <p class="sous">Everything happening to blocks on Base, live.</p>
       <!-- tip 0013: sticky — Hooked chip = Dex fees; unhooked → Launch beside. No fee addr. -->
       <p class="note" id="sfHookedSticky" hidden>Blocks alive on TokenizedBlock pay their creator on every trade. Example:<button type="button" class="puce" id="sfStickyTbgas">Open TBGAS</button>.</p>
@@ -9910,7 +9910,7 @@ async function peindreSlotsUneFois(force = false) {
     + 'Points also add up as a running total kept on chain; prizes are paid per spin, points pay nothing on their own.';
   /* 5) payer avec un jeton (peindrePayerAvec, preparerPaiementJeton) : le jeton est echange d abord contre l USDC du spin, le jeu prend de l USDC */
   const rgPayer = $('#slotsPayer');
-  if (rgPayer) rgPayer.textContent = 'Paying with a token: "Pay with" next to Spin offers USDC and the tokens from the app\'s list that you hold (only tokens with deep liquidity on a pool this app swaps on). With a token, your wallet first swaps it for the ' + usdcTexte(prix) + ' USDC the spin takes, then pays the spin in USDC, which buys TBLOCK; the swap amounts and the app\'s swap fee are shown before you sign. Prizes are paid in TBLOCK. '
+  if (rgPayer) rgPayer.textContent = 'Paying with a token: "Pay with" next to Spin offers USDC and the tokens from the app\'s list that you hold (only tokens with deep liquidity on a pool this app swaps on). With a token, your wallet first swaps it for the ' + usdcTexte(prix) + ' USDC the spin takes, then pays the spin in USDC; the swap amounts and the app\'s swap fee are shown before you sign. Prizes are always paid in USDC. ' /* 2026-12-04: the LEGACY USDC machine's rule (the V3 one is peindreTextesSlotsV3) */
     + 'The same choice pays the classic roll (its own fold, "Other ways to play: classic roll") and the Week pass.';
   remplirTableSlots(j, pot);
   }
