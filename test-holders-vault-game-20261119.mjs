@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { ADRESSES_PACK_ECONOMIE_V2 } from './economie-v2-pack-deploye.js';
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 let n = 0, ko = 0;
 const ok = (c, m) => { n += 1; if (c) console.log('ok  ' + m); else { ko += 1; console.log('KO  ' + m); } };
@@ -55,7 +56,7 @@ ok(iSkin > 0 && iLigne > iSkin && iLigne < iCarteFin, 'the line sits right after
 /* 2026-11-19 (V3 live): the Skins the app mints on are V3's K, which the vault V3 lists: a skin IS play now (SKINS_JOUE true) */
 ok(EP.V3_LIVE === true ? EP.SKINS_JOUE === true && EP.SKINS_MINT !== EP.SKINS : EP.SKINS_JOUE === false && EP.SKINS_MINT !== EP.SKINS,
   'the Skins the app mints on: V3 live -> a skin counts (SKINS_JOUE true); before -> the 1 USDC Skins are not the vault\'s Skins');
-ok(EP.VAULT === '0x6c8075f4ea3bd37511574b47229d5242cd1eafc0', 'the vault read is V2 0x6c80…afc0');
+ok(EP.VAULT === ADRESSES_PACK_ECONOMIE_V2.V, 'the vault read is V2 0x6c80…afc0 (its deploy record, not retyped)');
 ok(/const e2 = \{ titre: 'Play this week', detail: JEU_UN \};/.test(hvSrc), 'holders-vue.js says "Play this week" from v3-live.js JEU_UN (2026-11-19: one source)');
 
 /* (3) the card */

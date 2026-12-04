@@ -249,6 +249,9 @@ import { creerStoreStrategie } from './agent-vault-strategie.js';
 /* 2026-11-24: the prediction game (PredictionMarketV1, agents only). PREDICTION_V1_DEPLOYE null = nothing below runs: the reader answers
  *   "not deployed", the settle trigger is OFF, the relay refuses everything. */
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
+import { ADRESSES_PACK_ECONOMIE_V2 } from './economie-v2-pack-deploye.js';
+import { ADRESSES_PACK_V3 } from './economie-v3-pack-deploye.js';
+import { ADDRESSES_PACK_V4 } from './economie-v4-pack-deploye.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { createReader as creerLecteurPrediction, relayRefusal as refusRelaisPrediction } from './prediction.js';
 import { creerKeeperPrediction, ferieDuJour, feriePourMarche, prochainLong, fromLocal } from './prediction-keeper.js';
@@ -6880,7 +6883,8 @@ if (keeperSpore18 || keeperSpore17) { let en = false; const tour = async () => {
   const t = setInterval(tour, 120000); if (t.unref) t.unref(); const p = setTimeout(tour, 20000); if (p.unref) p.unref(); }
 /* 2026-12-02: one of the two dev wallets of the holders vaults is lost. An announced dev rescue (7 days before it can be taken) is watched here and
  *   shown on the app; either dev can cancel it. Read every 10 min; unread = said, never taken for "none". */
-const COFFRES_SURVEILLES = ['0x6c8075f4ea3bd37511574b47229d5242cd1eafc0', '0x2057c18165bfc1caf90470aa2d5b57064c5e1e36', '0x22e365e8771e7b4a03d8796e0a2f50e64577b997'];
+/* 2026-12-04: the three holders vaults (V2, V3, V4) read from their deploy records, never retyped (the same three addresses as before) */
+const COFFRES_SURVEILLES = [ADRESSES_PACK_ECONOMIE_V2.V, ADRESSES_PACK_V3.V, ADDRESSES_PACK_V4.V];
 const veilleSorties = { at: null, unread: COFFRES_SURVEILLES.length, announced: [] };
 const lireSorties = async () => {
   const S = (x) => '0x' + String(selecteurSrv(x)).replace(/^0x/, '').slice(0, 8), ann = []; let unread = 0;

@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import * as K from './hearts-price-keeper.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { selecteur } from './keccak.js';
+import { ADRESSES_PACK_ECONOMIE_V2 } from './economie-v2-pack-deploye.js';
 let ok = 0, ko = 0; const t = (m, c, v = '') => { if (c) ok++; else { ko++; console.log('KO', m, v); } };
 const C = { minInterval: 3600n, pas: 1000n, plancher: 107531498818n, plafond: 537657494090100n, gele: false };
 const S = { prix: 5376574940901n, depuis: 1000n };
@@ -39,7 +40,7 @@ t('A9 the same small move once the price is older than 3 h: written (LifeEntry n
 d = K.decider({ lectures: R([[400000, 1], [400500, 1]]), stocke: { prix: C.plancher, depuis: 1000n }, contrat: C, maintenantS: 400600, bornes: B });
 t('A10 never under the floor', !d.ecrire || d.prix >= C.plancher);
 /* B */
-const H = '0xbdaa207c1c537dee23bc1dc89fec9d204bb45fe1', base = { to: H, value: 0n, chainId: 8453, data: K.donneesSetPrice(5n), gas: 60000n, maxFeePerGas: 1000000n };
+const H = ADRESSES_PACK_ECONOMIE_V2.L /* 2026-12-04: from the deploy record, not retyped */, base = { to: H, value: 0n, chainId: 8453, data: K.donneesSetPrice(5n), gas: 60000n, maxFeePerGas: 1000000n };
 const refuse = (o) => { try { K.verifierEnvoi({ ...base, ...o }, { hearts: H, chainId: 8453 }); return false; } catch { return true; } };
 t('B1 setPrice to the hearts passes', !refuse({}));
 t('B2 any other selector, destination, value, chain, gas or fee is refused before signing',
