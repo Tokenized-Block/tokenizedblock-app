@@ -7,8 +7,9 @@ import { growth } from './spore-family.js';
 import { moodOf } from './spore-mood.js';
 import { whyOf } from './spore-why.js';
 import { atlasBox } from './spore-atlas-view.js';
+import { displayShort } from './frais-creation.js';
 
-const $ = (s) => document.querySelector(s), low = (x) => String(x == null ? '' : x).toLowerCase(), short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+const $ = (s) => document.querySelector(s), low = (x) => String(x == null ? '' : x).toLowerCase(), short = (a) => displayShort(a); /* 2026-12-04: through the fee mask, like every shortener */
 const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = String(x); if (c) e.className = c; return e; };
 const raw = (x) => Number(BigInt(x || 0)) / 1e6, usd = (n, d = 2) => Number(n).toFixed(d), money = (n) => usd(n, n !== 0 && Math.abs(n) < 0.1 ? 3 : 2);
 const hhmm = (iso) => { const d = new Date(iso), t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString('en-GB', { month: 'short', day: 'numeric' }) + ' ' + t; };

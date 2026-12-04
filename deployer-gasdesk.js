@@ -5,6 +5,7 @@
 import { GASDESK_KIT as K } from './gasdesk-kit.js';
 import { selecteur } from './keccak.js';
 import { sendPlan } from './spore-setup.js';
+import { displayShort } from './frais-creation.js';
 const $ = (s) => document.querySelector(s), low = (x) => String(x == null ? '' : x).toLowerCase(), pad = (a) => low(a).replace(/^0x/, '').padStart(64, '0');
 const eth = window.ethereum, req = (method, params = []) => eth.request({ method, params });
 const word = (h, i = 0) => { const x = low(h).replace(/^0x/, '').slice(i * 64, i * 64 + 64); return x.length === 64 ? BigInt('0x' + x) : null; };
@@ -70,7 +71,7 @@ async function mine(me) {
   }
   return out;
 }
-const show = (l) => { $('#mine').replaceChildren(...l.map((x) => { const li = document.createElement('li'); li.textContent = x.body.slice(0, 8) + '…' + x.body.slice(-4) + ': ' + (x.why || (x.on ? 'pays its own gas' : 'to allow')); li.className = x.on ? 'ok' : ''; return li; })); };
+const show = (l) => { $('#mine').replaceChildren(...l.map((x) => { const li = document.createElement('li'); li.textContent = displayShort(x.body, 8) + ': ' + (x.why || (x.on ? 'pays its own gas' : 'to allow')); li.className = x.on ? 'ok' : ''; return li; })); };
 run($('#go3'), 3, async () => {
   const me = await account(); if (!(await created())) throw new Error('the desk is not created');
   say(3, 'Reading your Spores…'); let l = await mine(me); show(l);

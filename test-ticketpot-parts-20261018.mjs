@@ -56,7 +56,8 @@ const page = readFileSync(new URL('./attester-ticketpot.html', import.meta.url),
 vu(/eth_signTypedData_v4/.test(page) && /JSON\.stringify\(p\.donnees\)/.test(page) && /noindex/.test(page) && !/eth_sendTransaction|sendCalls/.test(page), 'la page signe un MESSAGE type (jamais une transaction)');
 /* (4) */
 const app = readFileSync(new URL('./app.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-vu(/import \{ planFund as planFundPot, planClaim as planClaimPot, [^}]*dayDeJourId as dayDeJourIdPot \} from '\.\/ticketpot-plan\.js';/.test(app), 'app : planClaim importe');
+/* 2026-12-04: the import gained phrasePotsSemaine in front; what matters is that planClaim comes from ticketpot-plan.js, in any order */
+vu(/import \{[^}]*\bplanClaim as planClaimPot\b[^}]*\bdayDeJourId as dayDeJourIdPot \} from '\.\/ticketpot-plan\.js';/.test(app), 'app : planClaim importe');
 const pr = app.slice(app.indexOf('async function peindreReclamerPot('), app.indexOf("$('#jourReclamerPot').addEventListener"));
 /* 2026-10-23 : + la part de la SEMAINE reclamable (test-semaine-reclamable-20261023.mjs l execute) — toujours : wallet, jour FERME */
 vu(/maPartPot = null; b\.hidden = true;/.test(pr) && /if \(!c\) return;/.test(pr) && /if \(v && v\.ferme\) essais\.push\(\[v, false\], \[v, true\]\);/.test(pr) && /if \(s && s\.ferme && /.test(pr) &&/\(x\) => x\.wallet === moi && x\.signature\)/.test(pr), 'bouton seulement : jour ferme, wallet connecte, part SIGNEE de CE wallet');

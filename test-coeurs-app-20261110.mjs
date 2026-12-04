@@ -51,8 +51,9 @@ t('no "Give it a brain" option left (outside comments)', !/Give it a brain/.test
 t('old Instant Birth list removed', !/<ol class="creaPas">\s*<!--[\s\S]{0,300}<li><b>Create<\/b> <span>its face and brain are engraved/.test(APP) && !/<li><b>0\.001 ETH<\/b> <span>brings it to life/.test(APP));
 
 /* stamp */
-const st = APP.match(/20261109-game\d+/g) || [];
-t('stamp game346 or later, both occurrences equal', st.length === 2 && st[0] === st[1] && Number(st[0].slice(13)) >= 346);
+/* 2026-12-04: any date (the stamp's date moves with every build; pinning 20261109 made this red from the next day on) */
+const st = APP.match(/20\d{6}-game\d+/g) || [];
+t('stamp game346 or later, both occurrences equal', st.length === 2 && st[0] === st[1] && Number(st[0].split('-game')[1]) >= 346, JSON.stringify(st));
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' — RED' : ' — green'));
 process.exit(ko ? 1 : 0);

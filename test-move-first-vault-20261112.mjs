@@ -310,6 +310,17 @@ else {
     try { r = await call('0x000000000000000000000000000000000000beef', M.appelSweep()); t(nom + ': sweepToDest() from any address succeeds, returns the buyback balance', BigInt(r) === e0.buyback.balance); }
     catch (x) { t(nom + ': sweepToDest() from any address succeeds', false); console.log('       ' + x.message); }
     const A1 = e0.vault1.free + e0.buyback.balance;
+    /* 2026-12-04: THE MOVE IS DONE ON CHAIN (read: first vault 0, buyback 0, nothing announced). The rehearsal below needs something to
+     *   move; with nothing left, announceRescue(0) is refused by the module ("nothing to announce"), which is the right answer. So the
+     *   finished state is asserted instead, and the rehearsal is skipped AND SAID. If TBLOCK ever lands there again, the rehearsal runs again. */
+    if (A1 === 0n) {
+      t(nom + ': the move is done: first vault and buyback hold 0 TBLOCK, nothing announced, nothing left to rescue',
+        e0.vault1.balance === 0n && e0.vault1.reserved === 0n && e0.buyback.balance === 0n && e0.vault1.rescueAmount === 0n);
+      let refus = null; try { M.appelAnnonce(0n); } catch (x) { refus = x; }
+      t(nom + ': the module refuses to announce 0 (nothing to announce)', !!refus);
+      console.log('       rehearsal SKIPPED: nothing left to move (announce / rescue / dry run need a non-zero amount)');
+      continue;
+    }
     try { await call(GROK, M.appelAnnonce(A1)); t(nom + ': announceRescue(free after sweep) from DEV2 (Grok) succeeds', true); }
     catch (x) { t(nom + ': announceRescue from DEV2 succeeds', false); console.log('       ' + x.message); }
     let rev = null;

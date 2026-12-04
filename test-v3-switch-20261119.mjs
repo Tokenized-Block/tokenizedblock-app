@@ -187,6 +187,9 @@ function chaine({ ts, prixAge = 100n }) {
       if (d === sel('priceSetAt()')) return ret(S.ts - prixAge);
     }
     if ((a === V2 || a === V3) && d.startsWith(sel('epochs(uint256)'))) return '0x' + u(0) + u(0) + u(0) + u(S.closed[a].has(arg) ? 1 : 0) + u(0);
+    /* 2026-12-04: since 01/12 (9bae4113) the keeper reads each holders vault's CLAIM_WINDOW() to release unclaimed weeks; unanswered, this
+     *   fake chain threw on it and the whole round sent nothing. 14 days, as in test-close-keeper. No week here has a leftover: no release. */
+    if ((a === V2 || a === V3) && d === sel('CLAIM_WINDOW()')) return ret(14 * 86400);
     if (a === V3 && d === sel('START_EPOCH()')) return ret(1);
     if (a === V3 && d === sel('FEED_COOLDOWN()')) return ret(86400);
     if (a === V3 && d === sel('FEED_WINDOW()')) return ret(86400);

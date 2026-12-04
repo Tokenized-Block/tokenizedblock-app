@@ -90,7 +90,11 @@ async function jeu(dir, dire) {
     if (a.ok) types.add(a.commande.type);
   }
   dire(toutesReconnues, 'B chaque ligne de commande de la palette est une phrase que SON entree de la table reconnait ; une ligne envoyee telle quelle est ACCEPTEE par le dispatcher');
-  dire(C.COMMANDES.every((c) => cmds.some((e) => e.cle === c.cle)) && cmds.every((e) => C.COMMANDES.some((c) => c.cle === e.cle)), 'B chaque entree de la table a sa ligne dans la palette, et aucune ligne n en vient d ailleurs (' + C.COMMANDES.length + ' entrees, ' + cmds.length + ' lignes)');
+  /* 2026-12-04: an entry with `palette: []` is hidden ON PURPOSE (19/11, 84d66b32: duels and tasks removed from the palette, still understood
+   *   when typed). Every entry that HAS palette lines must show them; the hidden ones must show none; no line comes from elsewhere. */
+  const montrees = C.COMMANDES.filter((c) => Array.isArray(c.palette) && c.palette.length > 0), cachees = C.COMMANDES.filter((c) => Array.isArray(c.palette) && c.palette.length === 0);
+  dire(montrees.every((c) => cmds.some((e) => e.cle === c.cle)) && cachees.every((c) => !cmds.some((e) => e.cle === c.cle)) && montrees.length + cachees.length === C.COMMANDES.length
+    && cmds.every((e) => C.COMMANDES.some((c) => c.cle === e.cle)), 'B chaque entree de la table qui a des lignes les montre dans la palette, une entree a palette vide n en montre aucune, et aucune ligne n en vient d ailleurs (' + montrees.length + ' montrees, ' + cachees.length + ' cachees : ' + cachees.map((c) => c.cle).join(', ') + ' ; ' + cmds.length + ' lignes)');
   dire(['help', 'tasks', 'game', 'roll', 'show', 'swap'].every((t) => types.has(t)), 'B les types envoyes couvrent help, tasks, game, roll, show, swap');
   const ampute = C.COMMANDES.filter((c) => c.cle !== 'game');
   dire(C.creerAnalyseur(ampute)('game').ok === false && !P.entreesCommandes(ampute).some((e) => e.modele === 'game') && C.analyserCommande('game').ok === true,
@@ -101,7 +105,8 @@ async function jeu(dir, dire) {
     'B table ETENDUE : la nouvelle commande est comprise ET listee, sans rien ecrire d autre');
   /* 2026-10-18 (Brain OS) : « safety <token> » et « explain <hash> » ECRIVENT aussi leur modele (un block, un hash — jamais choisis par nous) */
   dire(cmds.filter((e) => e.ecrire).every((e) => ['post_task', 'select', 'buy', 'sell', 'swap', 'send', 'safety', 'explain'].includes(e.cle))
-    && ['post_task', 'select', 'buy', 'sell', 'swap', 'send', 'safety', 'explain'].every((k) => cmds.some((e) => e.cle === k && e.ecrire)),
+    /* post_task stays allowed to write, but it has no palette line since 19/11 (hidden on purpose): only the shown ones are required */
+    && ['select', 'buy', 'sell', 'swap', 'send', 'safety', 'explain'].every((k) => cmds.some((e) => e.cle === k && e.ecrire)),
     'B les commandes a montant / block / adresse ECRIVENT leur modele (a ajuster) ; elles ne partent jamais avec un montant choisi par nous');
   dire(new Set(ids(tout)).size === tout.length, 'B les identifiants de la liste sont uniques (' + tout.length + ')');
   return { P, C };

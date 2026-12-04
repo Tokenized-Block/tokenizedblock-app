@@ -334,7 +334,8 @@ t('(A) a malformed signature throws', (() => { try { recoverHeartbeat(G.payload,
     && /REGISTRE_AGENTS\.accept\(\{ payload: b\.payload, signature: b\.signature, ip: ipClient\(req\), now: Date\.now\(\) \}\)/.test(r));
   t('(G) the answers are JSON, no-store, nosniff', /'content-type': 'application\/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'/.test(r));
   t('(G) the list is memoised 5 s, says persisted, and both reads have their own per-IP budget (not the fly\'s)', /now - memo\.a >= 5000/.test(r) && /persisted/.test(r) && /budgetAgents\(req, 'list'\)/.test(r) && /budgetAgents\(req, 'one'\)/.test(r) && !/budgetMouche/.test(r)
-    && /AGENTS_LIMITES = \{ list: 60, one: 60 \}/.test(srv) && /FLY_LIMITES = \{ account: 60, estimate: 30, relay: 12, receipt: 60, gas: 20, hold: 20 \}/.test(srv));
+    /* 2026-12-04: the table also holds the Spore reads (famgas, x402) since 01-03/12: list and one must still be 60 each */
+    && /AGENTS_LIMITES = \{[^}]*\blist: 60,[^}]*\bone: 60\b[^}]*\}/.test(srv) && /FLY_LIMITES = \{ account: 60, estimate: 30, relay: 12, receipt: 60, gas: 20, hold: 20 \}/.test(srv));
   t('(G) one agent: 400 on a bad address, 404 "not registered"', /send\(400, \{ ok: false, why: 'usage: \/api\/agents\/agent\/<address>' \}\)/.test(r) && /send\(404, \{ ok: false, why: 'not registered' \}\)/.test(r));
   const servis = (srv.match(/const SERVIS\s*=\s*\[([\s\S]*?)\];/) || [])[1] || '';
   t('(G) the four page files are served ; the registry module is not', ['agents-local.js', 'agent-heartbeat.js', 'autonomous-dashboard.html', 'autonomous-dashboard.js'].every((f) => servis.includes("'" + f + "'")) && !servis.includes('agent-registry.js'));
