@@ -141,6 +141,14 @@ export function sporeHoldRuleFromGenome(gn, awake = false) { return { strategy: 
   /* 2026-12-04 (spore-timing.js): the keeper times this rule's trades: no trade while the stock's reference is frozen, and a buy waits
    *   for the pool to come to or under the reference, up to entryWaitS (its patience gene: 0 to 12 h). Not part of the decision input. */
   timing: true, entryWaitS: entryWaitS(gn), at: null, message: 'spore genome',signature: null }; }
+/* 2026-12-05 ("hold USDC" mode, Phil t1062u / t1064u, STUDY-spore-paris-20261205.md: no rule wins after costs, the gas is the leak): a Spore stops
+ *   opening NEW risk and keeps what it holds. HOLD_REST_S = a vault that has sold rests ten years, so it never buys again; the take-profit and
+ *   stop-loss of what it still holds are untouched. */
+export const HOLD_REST_S = 10 * 365 * 86400;
+export const holdRule = (rule) => ({ ...rule, restS: HOLD_REST_S });
+/* Phil's own wallets (his Spores' owners, the dev wallets, his prediction agent 0xb991): in hold mode a bet is never placed against them and they
+ *   never count as the counterparty: that money would only move from one of his wallets to another, minus the fee. */
+export const PHIL_WALLETS = Object.freeze(['0x264496cc303f8dbe49a241ea84cd42be8392bc80', '0x31e0dbc9038c82184b9fa6a90057a3ed500bde3b', '0x37eb9b7ce0b51fe12fbf092026e001918128580a', '0xb991e2bc78bbb5a5105b522ef4aab69517b5b740']);
 export function sporeHoldRule(temperament) { const r = HOLD_RULES[Number(temperament)] || HOLD_RULES[1]; return { strategy: 'hold', sellLossPct: r.sellLossPct, takeProfitPct: r.takeProfitPct, at: null, message: 'spore default', signature: null }; }
 /** how far a vault may drift from its weight before the body moves idle USDC, by temperament (share of the basket, in bps) */
 export const DRIFT_BPS = Object.freeze([1500, 1000, 500]);
@@ -517,8 +525,9 @@ export function opposite(mises, kin, id, side) {
   for (const m of mises || []) { if (Number(m.id) !== Number(id) || Number(m.side) === side) continue; if (kin && (kin.has(low(m.agent)) || kin.has(low(m.owner)))) family += 1; else outside += 1; }
   return { outside, family };
 }
-export function decideBet(body, { nowS, markets, prices, assets, staked, mises = null, kin = null } = {}) {
+export function decideBet(body, { nowS, markets, prices, assets, staked, mises = null, kin = null, strict = false } = {}) {
   if (!body || nowS == null) return { kind: 'none', why: 'not read' };
+  if (strict && !mises) return { kind: 'none', why: 'hold mode: the stakes of the game are not read' };
   if (!body.betAdmitted) return { kind: 'none', why: 'its owners allow no bet' };
   if (BigInt(body.dna || 0n) === 0n || body.asleep) return { kind: 'none', why: body.asleep ? 'asleep' : 'not revealed' };
   if (Number(body.grownCount) < Number(body.pickCount)) return { kind: 'none', why: 'still growing' };
@@ -530,8 +539,9 @@ export function decideBet(body, { nowS, markets, prices, assets, staked, mises =
   let open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw && m.raw.strike);
   const face = new Map();
   if (mises) {
-    for (const m of open) face.set(m, opposite(mises, kin, m.id, sideOf(m)));
-    open = open.filter((m) => face.get(m).family === 0 && (face.get(m).outside > 0 || Number(m.kindIdx) !== 0));
+    const family = strict ? new Set([...(kin || []), ...PHIL_WALLETS]) : kin;   /* hold mode: Phil's wallets are family, never the counterparty */
+    for (const m of open) face.set(m, opposite(mises, family, m.id, sideOf(m)));
+    open = open.filter((m) => face.get(m).family === 0 && (face.get(m).outside > 0 || (!strict && Number(m.kindIdx) !== 0)));   /* hold mode: an empty Daily / Weekly is no exception */
   }
   const vs = (m) => (face.has(m) && face.get(m).outside > 0 ? 1 : 0);
   open.sort((x, y) => (vs(y) - vs(x)) || (mine.has(Number(y.asset)) - mine.has(Number(x.asset))) || (Number(x.id) - Number(y.id)));

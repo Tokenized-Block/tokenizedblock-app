@@ -27,7 +27,7 @@ import { deskStep, deskData, deskFromEnv, DESK } from './spore-gasdesk.js';
 import { decodeState } from './agent-vault.js';
 import { awakeGenes, paysFor } from './spore-genes.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
-  stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
+  holdRule, stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp, SOLO_MIN_MOVE_TICKS } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { KEEPER_TOOLS, toolsGate } from './spore-tools.js';
@@ -143,6 +143,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
   memoireGenes = null /* { lire, ecrire }: the shadow count across a restart */,
   genes = 'off' /* 2026-12-03 (spore-genes.js): 'on' = the dormant genes decide; 'shadow' = as before, and what they would have changed is noted; 'off' */,
+  holdUsdc = false /* 2026-12-05 (GB-24 round 2, Phil t1064u): hold-USDC mode: no new risk (no solo bet, no cash into a stock vault, no bet without an outsider already on the other side, no re-buy after an exit); what is held is untouched */,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null,
   deplace = () => false /* 2026-12-02: has this body moved to a newer factory? (never revived, never refilled) */, plusDeParis = () => false /* a newer factory is open: no new market bet, so the Spore can move once its bets are settled */, minTrade = null /* 2026-12-02: the trade floor of this factory's stock vaults (v1.7: 500000); null = 1 USDC */ } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
@@ -191,7 +192,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     } catch (_) { /* tried again later, 3 times at most */ }
     return null;
   }
-  const st = { etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null, rr: 0,
+  const st = { hold: { feed: 0, solo: 0, bet: 0, predict: 0, last: null }, etat: 'ON', adresse: moi, factory: FAC, curseur: Number(factoryBlock), chaineVue: false, enVol: null, echecsSuite: 0, arret: null, rr: 0,
     jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, historique: [], erreurs: [], quarantaine: new Map(),
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0 } };
   let minuteur = null, enCours = false;
@@ -227,6 +228,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const gazDe = (corps, prevu, quoi, wei) => { const b = low(corps || ''), e = lus.get(b); return { body: b, family: b ? familyOf(b, lus) : 'platform', value: e ? bodyValue(e) : null, kind: prevu.kind, quoi, wei, ...(prevu.kind === 'breed' ? { sharers: familyOf(prevu.a, lus) + '+' + familyOf(prevu.b, lus) } : {}), ...(prevu.kind === 'breed' ? (BUREAU ? { bill: [prevu.a, prevu.b].map((x) => (doit(x) ? low(x) : null)) } : {}) : doit(b) ? { bill: true } : {}) }; };
   /* v1.3: the prediction game's assets (stock -> asset id), read from the game itself (assetInfo(i) word 0), re-read every 6 h */
   const JEU = ADR.test(low(jeuPrediction)) ? low(jeuPrediction) : null;
+  const HOLD = !!holdUsdc, holdLog = new Map(), holdNote = (cle, texte) => { st.hold[cle] += 1; st.hold.last = texte; const t0 = maintenant(), q = cle + texte.slice(0, 40); if (!(holdLog.get(q) > t0 - 6 * 3600 * 1000)) { holdLog.set(q, t0); journal('[spore-keeper] hold USDC: ' + texte); } };
   let actifs = null, actifsLu = 0; const prix = new Map(); /* PredictionPayGame -> PRICE_USDC */
   async function lireActifs() {
     if (!JEU) return null;
@@ -607,7 +609,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const mn = await lire(spRead.MIN_DEPOSIT()), mx = await lire(spRead.MAX_DEPOSIT()), fb = await lire(spRead.FEE_BPS()), pr = await lire(spRead.PREDICT()), dk = await lire(SP_SEL.deskOf + '0'.repeat(64));
         if (mn && mx && fb && pr && dk) {
           const g = pr.v ? adr(pr.v) : null, n = (x) => { const v = x.v ? w(x.v) : null; return v === null ? null : String(v); };
-          st.features = { minDeposit: n(mn), maxDeposit: n(mx), feeBps: n(fb), predict: !!g && !/^0x0{40}$/.test(g), solo: !!dk.v && w(dk.v) !== null };
+          st.features = { minDeposit: n(mn), maxDeposit: n(mx), feeBps: n(fb), predict: !!g && !/^0x0{40}$/.test(g), solo: !!dk.v && w(dk.v) !== null, holdUsdc: HOLD };
           st.features.bets = st.features.minDeposit !== null;
         }
       }
@@ -733,6 +735,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       for (const e of [...etats].sort((x, y) => enfance(x) - enfance(y))) {
         const d = decideBody(e, head, ts);
         if (d.kind === 'none') continue;
+        /* hold mode: no cash goes into a stock vault (it would buy a stock); a child's first growth (concentrate) is its hatch and stays */
+        if (HOLD && d.kind === 'feed' && !d.concentrate) { holdNote('feed', 'no cash into a stock vault of ' + e.address + ' (' + d.why + ')'); continue; }
         /* v1.9: cash put into a stock vault buys that stock: the Spore reads the news on it first (porteNews) */
         if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && (await porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts, { to: e.address, data: spData.feed(d.i, d.amount), amount: d.amount, quoi: 'feed ' + e.address, prevu: { kind: 'feed', body: e.address, i: d.i } })).kind !== 'go') continue; }
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
@@ -839,7 +843,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       }
       /* 3. (v1.3) the blocks open their own price predictions, within their owners' budget (decidePredict) */
       let act = null, ouv = null;
-      if (JEU && etats.some((e) => e.predict && BigInt(e.predictBudget || 0n) > 0n)) {
+      if (HOLD && JEU && etats.some((e) => e.predict && BigInt(e.predictBudget || 0n) > 0n)) holdNote('predict', 'no paid market opened by a Spore (its prediction price is spent for no edge)');
+      if (!HOLD && JEU && etats.some((e) => e.predict && BigInt(e.predictBudget || 0n) > 0n)) {
         try { act = await lireActifs(); ouv = await ouverts(); } catch (e) { st.compteurs.lecturesRatees += 1; act = null; }
       }
       if (act && ouv) for (const e of etats) {
@@ -910,7 +915,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           for (const e of parieurs) {
             const staked = new Set();
             for (const m of vis) { try { const s = await call(JEU, spRead.stakeOf(m.id, e.address)); if ((w(s, 0) ?? 0n) + (w(s, 1) ?? 0n) > 0n) staked.add(Number(m.id)); } catch (_) { staked.add(Number(m.id)); } }
-            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked, mises, kin: kinDe(e) });
+            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked, mises, kin: kinDe(e), strict: HOLD });
+            if (HOLD && d.kind !== 'bet') { if (staked.size < vis.length) holdNote('bet', 'no bet for ' + e.address + ' (' + d.why + ')'); continue; }
             if (d.kind !== 'bet') continue;
             { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;
               if (st0 && (await porteNews(e, st0[0], d.side === 0, d.side === 0 ? 'a bet up' : 'a bet down', ts, { to: e.address, data: spData.bet(d.id, d.side, d.amount), amount: d.amount, quoi: 'bet ' + e.address, prevu: { kind: 'bet', body: e.address } })).kind !== 'go') continue; }
@@ -954,7 +960,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
             if (r) return r;
           }
         }
-        const ouvrables = solos.filter((e) => !e.solo.busy && BigInt(e.solo.perDay || 0n) > 0n && ADR.test(low(e.solo.r7)));
+        const ouvrables = HOLD ? [] : solos.filter((e) => !e.solo.busy && BigInt(e.solo.perDay || 0n) > 0n && ADR.test(low(e.solo.r7)));
+        if (HOLD && solos.some((e) => !e.solo.busy && BigInt(e.solo.perDay || 0n) > 0n)) holdNote('solo', 'no solo bet opened (a Spore with a solo allowance)');
         if (ouvrables.length) {
           let tend = null; try { tend = await lireTendances(ouvrables[0].solo.r7); } catch (_) { tend = null; }
           if (tend && NEWS) tend = tend.map((t) => (t && t.stock ? { ...t, ticker: NEWS.ticker(low(t.stock)) } : t));
@@ -1043,13 +1050,13 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     etat: () => ({ etat: st.etat, adresse: moi, factory: FAC, spores: spores.size, curseur: st.curseur, enVol: st.enVol ? { hash: st.enVol.hash, quoi: st.enVol.quoi } : null,
       arret: st.arret, echecsSuite: st.echecsSuite, attente: st.attente, dernier: st.dernier, jour: { jour: st.jour.jour, envois: st.jour.envois, wei: String(st.jour.wei) },
       genes: { mode: adn.mode, seen: adn.seen, differences: { ...adn.ecarts }, last: adn.derniers },
-      compteurs: { ...st.compteurs }, erreurs: st.erreurs.slice(-5), refus: st.derniersRefus || [], features: st.features ? { ...st.features, purse: !!st.maker } : null,
+      compteurs: { ...st.compteurs }, hold: HOLD ? { on: true, ...st.hold } : null, erreurs: st.erreurs.slice(-5), refus: st.derniersRefus || [], features: st.features ? { ...st.features, purse: !!st.maker } : null,
       news: NEWS ? { ...NEWS.compte, enCours: NEWS.enCours ? { spore: NEWS.enCours.spore, symbol: NEWS.enCours.symbol, inclus: NEWS.enCours.inclus } : null, derniers: NEWS.journal.lignes(5), besoins: newsBesoin.size, choix: newsChoix.slice(-10).reverse().map(({ k, ...c }) => c) } : null }),
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     /** the Spore a vault belongs to, with its family (the gas of that vault's trades is counted to it) */
     sporeDeVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return { body: low(e.address), family: familyOf(e.address, lus), ...(doit(e.address) ? { bill: true } : {}) }; return null; },
-    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return { ...sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1), GON), ...(e.minTrade ? { minTrade: Number(e.minTrade) } : {}) }; } return null; },
+    regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return { ...(HOLD ? holdRule : (r) => r)(sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1), GON)), ...(e.minTrade ? { minTrade: Number(e.minTrade) } : {}) }; } return null; },
     /** the bodies as last read (for the page and the feed; strings, no key) */
     corps: () => [...lus.values()].map((e) => ({ paysGas: doit(e.address), gasWait: gaz ? gaz.waitOf(e.address) : null, address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
       dna: BigInt(e.dna || 0n) !== 0n ? '0x' + BigInt(e.dna).toString(16).padStart(64, '0') : null,   /* public on chain; the page draws its strip from it */

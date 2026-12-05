@@ -6804,6 +6804,8 @@ const surVolume = (nom) => { const f = VOLUME_SPORE ? join(VOLUME_SPORE, nom) : 
 /* game828: what the sleeping genes would have changed, kept across a restart, one file per factory (display only) */
 const memoireGenes = (f) => surVolume('spore-genes-seen-' + String(f).slice(2, 10).toLowerCase() + '.json');
 const optionsKeeperSpore = (factory, factoryBlock) => ({ gaz: gazSpores, cle: CLE_KEEPER_AGENT, factory, factoryBlock, genes: 'shadow' /* spore-genes.js */, memoireGenes: memoireGenes(factory),
+    /* 2026-12-05 (GB-24 round 2, Phil t1064u): hold-USDC mode, no new risk (STUDY-spore-paris-20261205.md); SPORE_HOLD_USDC=off puts the old behaviour back */
+    holdUsdc: process.env.SPORE_HOLD_USDC !== 'off',
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcSpores, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
     jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },
@@ -9213,7 +9215,7 @@ function traiterRequete(req, res) {
       } else if (pages === true) for (const c of corps) { const l = memoireSpores.account(c.address); if (l) c.ledger = l; }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
         /* the page's Upgrade reads v16Factory as "the newest" and v15Factory as "the one it moves from" (with v1.7 served: v1.7 and v1.6) */
-        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, v19Factory: keeperSpore19 ? SPORE_V19_ADR : null, v110Factory: keeperSpore110 ? SPORE_V110_ADR : null, gasDesk: !!(keeperSpore19 && deskFromEnv(process.env.SPORE_GAS_DESK)), gasDeskAddress: keeperSpore19 ? deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, v19Factory: keeperSpore19 ? SPORE_V19_ADR : null, v110Factory: keeperSpore110 ? SPORE_V110_ADR : null, gasDesk: !!(keeperSpore19 && deskFromEnv(process.env.SPORE_GAS_DESK)), gasDeskAddress: keeperSpore19 ? deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', holdUsdc: !!(k && k.hold && k.hold.on), waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
         features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
         spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
         /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which

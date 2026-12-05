@@ -862,6 +862,7 @@ async function loadOnce(force) {
   else rule('#ruleFee', 'A fair start.', 'Hatching has a price in USDC, read from the contract once your wallet is connected.');
   $('#liveNote').textContent = 'Born from the hash of a future block: its DNA draws its face and picks its stocks.';
   $('#quickBets').hidden = !V14;
+  if ($('#quickHold')) $('#quickHold').hidden = r.holdUsdc !== true;   /* 2026-12-05: hold-USDC mode (the keeper opens no new risk) says so */
   /* 2026-12-01 night (Phil: "the user has as little as possible to do: just validate"): no separate Connect step. The amount (15 by
    *   default, one-tap amounts) and the risk box show at once; Hatch connects the wallet itself when needed, then goes on. */
   paintWho(); $('#okBox').hidden = !window.ethereum; $('#hatch').hidden = !window.ethereum;
