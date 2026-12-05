@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Deploy PredictionMarketV3 (Base)</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;background:#0d1117;color:#e6edf3}
+code,pre{font:13px ui-monospace,monospace;background:#161b22;padding:2px 6px;border-radius:6px;word-break:break-all}pre{padding:12px;white-space:pre-wrap}
+button{font:600 15px system-ui;padding:10px 18px;border-radius:8px;border:0;background:#2f81f7;color:#fff;cursor:pointer;margin:6px 6px 6px 0}button:disabled{background:#30363d;color:#8b949e;cursor:default}
+input{font:13px ui-monospace,monospace;width:26em;padding:6px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:6px}
+.ok{color:#3fb950}.ko{color:#f85149}td{padding:3px 10px 3px 0;vertical-align:top}h2{margin-top:28px}</style></head>
+<body>
+<h1>PredictionMarketV3 on Base: 2 transactions</h1>
+<p>Sign with the <b>deployer wallet</b> named below (the page refuses any other account). The owner, fee recipient, guardian and operator are written into the
+game by its constructor, copied from the live V2 as read on chain: the deployer keeps <b>no role</b>, and no setOperator is needed.
+Order: <b>1</b> deploy the game, <b>2</b> deploy BetVaultFactory(USDC, game). Nothing moves USDC. Every step is simulated first and verified on chain afterwards.
+The live V2 is not touched: it keeps settling and paying its bets after the switch.</p>
+<table id="facts"></table>
+<p><button id="connect">Connect wallet</button></p>
+<h2>1. Deploy PredictionMarketV3</h2>
+<p><button id="chk1" disabled>1a. Check (simulate)</button><button id="dep1" disabled>1b. Deploy (sign in wallet)</button></p>
+<p>Already deployed? game address: <input id="v3in" placeholder="0x... (resume at step 2)"><button id="use" disabled>Use + verify</button></p>
+<h2>2. Deploy BetVaultFactory(USDC, game)</h2>
+<p><button id="chk2" disabled>2a. Check (simulate)</button><button id="dep2" disabled>2b. Deploy (sign in wallet)</button></p>
+<h2>3. The server lines (send them back)</h2>
+<pre id="env">(filled after steps 1 and 2)</pre>
+<pre id="log">Loading the record...</pre>
+<script>
+(async () => {
+  const $ = (s) => document.querySelector(s);
+  const log = (t, cls) => { const p = document.createElement('div'); p.textContent = t; if (cls) p.className = cls; $('#log').appendChild(p); };
+  $('#log').textContent = '';
+  const R = await fetch('/prediction-v3-deploy-record.json', { cache: 'no-store' }).then((r) => r.json());
+  const row = (k, v) => { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = k; const b = document.createElement('td'); const c = document.createElement('code'); c.textContent = v; b.appendChild(c); tr.append(a, b); $('#facts').appendChild(tr); };
+  row('chain', 'Base (8453)'); row('signs (deployer, no role after)', R.deployer); row('owner = fee recipient', R.owner); row('guardian', R.guardian); row('operator (the keeper that opens markets)', R.operator);
+  row('USDC', R.usdc); row('AgentVault factory', R.vaultFactory); row('game creation', R.v3.bytes + ' bytes, sha256 ' + R.v3.creationSha256); row('expected runtime keccak', R.v3.expectedRuntimeKeccak);
+  row('live V2 (stays, settle / claim only)', R.v2Live); row('live V2 BetVaultFactory (becomes the legacy one)', R.v2BetVaultFactory.address + ' (block ' + R.v2BetVaultFactory.block + ')');
+  row('gas measured ' + R.generatedAt.slice(0, 10), 'game ' + R.gas.step1Estimate + ' + factory ' + R.gas.step2Estimate + ' gas; deployer held ' + (Number(R.gas.deployerBalanceWei) / 1e18).toFixed(6) + ' ETH');
+  const A = /^0x[0-9a-f]{40}$/;
+  if (!/^0x[0-9a-f]+$/.test(R.v3.creation) || ![R.deployer, R.owner, R.guardian, R.operator, R.v2Live, R.v2BetVaultFactory.address].every((x) => A.test(x)) || R.deployer === R.owner || R.owner === R.guardian) { log('Record refused.', 'ko'); return; }
+  const eth = window.ethereum; if (!eth) { log('No wallet found in this browser (open this page in the browser that has Rabby).', 'ko'); $('#connect').disabled = true; return; }
+  const rq = (method, params) => eth.request({ method, params });
+  const w = (a) => String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  const wn = (n) => BigInt(n).toString(16).padStart(64, '0');
+  const word = (x) => '0x' + String(x).slice(-40).toLowerCase();
+  const mask = (h, refs) => { const b = h.replace(/^0x/, '').split(''); for (const k in refs) for (const r of refs[k]) for (let n = 0; n < r.length * 2; n++) b[r.start * 2 + n] = '0'; return b.join(''); };
+  let from = null, v3 = null, v3tx = null, v3blk = null, fac = null, facBlk = null;
+  const onBase = async () => { if (BigInt(await rq('eth_chainId', [])) === 8453n) return true; try { await rq('wallet_switchEthereumChain', [{ chainId: '0x2105' }]); } catch (_) {} return BigInt(await rq('eth_chainId', [])) === 8453n; };
+  const rd = (to, data) => rq('eth_call', [{ to, data }, 'latest']);
+  const receipt = async (h) => { let r = null; for (let i = 0; i < 200 && !r; i++) { await new Promise((z) => setTimeout(z, 3000)); r = await rq('eth_getTransactionReceipt', [h]).catch(() => null); } if (!r) throw new Error('not confirmed yet; keep the hash ' + h); if (r.status !== '0x1') throw new Error('the transaction reverted'); return r; };
+  const send = async (tx, gas) => { if (!(await onBase())) throw new Error('switch the wallet to Base'); const h = await rq('eth_sendTransaction', [{ from, value: '0x0', ...tx, gas: '0x' + (gas * 12n / 10n).toString(16) }]); log('Sent: ' + h + ', waiting for the receipt...'); return { h, r: await receipt(h) }; };
+  const cost = async (gas) => { const fee = BigInt(await rq('eth_gasPrice', [])), bal = BigInt(await rq('eth_getBalance', [from, 'latest'])), need = gas * fee * 12n / 10n;
+    return { txt: 'about ' + (Number(gas * fee) / 1e18).toFixed(6) + ' ETH at the current price; the wallet holds ' + (Number(bal) / 1e18).toFixed(6) + ' ETH', enough: bal > need }; };
+  const showEnv = () => {
+    const L = [];
+    if (v3) L.push('PREDICTION_V3_ADDRESS=' + v3, 'PREDICTION_V3_BLOCK=' + (v3blk ?? '(the deploy block, from the receipt)'), ...(v3tx ? ['PREDICTION_V3_TX=' + v3tx] : []));
+    if (fac) L.push('BETVAULT_FACTORY=' + fac, 'BETVAULT_FACTORY_BLOCK=' + facBlk, 'BETVAULT_FACTORY_LEGACY=' + R.v2BetVaultFactory.address, 'BETVAULT_FACTORY_LEGACY_BLOCK=' + R.v2BetVaultFactory.block);
+    $('#env').textContent = L.length ? L.join('\n') : '(filled after steps 1 and 2)';
+  };
+  const verifyV3 = async (addr) => {
+    const code = String(await rq('eth_getCode', [addr, 'latest'])).toLowerCase();
+    const S = R.selectors, eq = (a, b) => a === b;
+    const c = { runtime: eq(code, R.v3.expectedRuntime), owner: eq(word(await rd(addr, S.owner)), R.owner), fee: eq(word(await rd(addr, S.FEE_RECIPIENT)), R.owner),
+      guardian: eq(word(await rd(addr, S.guardian)), R.guardian), operator: eq(word(await rd(addr, S.operator)), R.operator), usdc: eq(word(await rd(addr, S.USDC)), R.usdc),
+      vf: eq(word(await rd(addr, S.VAULT_FACTORY)), R.vaultFactory), assets: BigInt(await rd(addr, S.assetCount)) === 9n,
+      thanks: BigInt(await rd(addr, S.holiday + wn(R.holidayChecks.thanksgiving2026))) === 1n, xmas27: BigInt(await rd(addr, S.holiday + wn(R.holidayChecks.christmasObserved2027))) === 1n };
+    const bad = Object.keys(c).filter((k) => !c[k]);
+    log((bad.length ? 'VERIFY FAILED: ' + bad.join(', ') : 'Verified on chain: runtime identical, owner / fee recipient / guardian / operator / USDC / AgentVault factory as recorded, 9 assets, Thanksgiving 2026 + 24 Dec 2027 flagged') + ' (' + addr + ')', bad.length ? 'ko' : 'ok');
+    return !bad.length;
+  };
+  const setV3 = (a) => { v3 = a; localStorage.setItem('v3game', a); $('#chk2').disabled = false; showEnv(); };
+  $('#connect').onclick = async () => {
+    try { from = String((await rq('eth_requestAccounts', []))[0] || '').toLowerCase(); if (!A.test(from)) throw new Error('no account');
+      if (from !== R.deployer) throw new Error('connected ' + from + ' is not the deployer ' + R.deployer + ': switch account in the wallet');
+      if (!(await onBase())) throw new Error('switch the wallet to Base');
+      log('Connected: ' + from + ' on Base (the deployer).', 'ok'); $('#chk1').disabled = false; $('#use').disabled = false;
+      const s = localStorage.getItem('v3game'); if (s) { $('#v3in').value = s; log('A game address from this browser is prefilled; press "Use + verify" if step 1 is already done.'); } } catch (e) { log('Connect failed: ' + (e.message || e), 'ko'); }
+  };
+  $('#chk1').onclick = async () => {
+    try { const code = await rq('eth_call', [{ from, data: R.v3.creation }, 'latest']);
+      if (String(code).toLowerCase() !== R.v3.expectedRuntime) throw new Error('the simulated deployment does not give the expected runtime: STOP');
+      const gas = BigInt(await rq('eth_estimateGas', [{ from, data: R.v3.creation }])); window._g1 = gas; const c = await cost(gas);
+      if (!c.enough) throw new Error('not enough ETH for gas: ' + c.txt);
+      log('Simulation OK: runtime identical to the record. Gas ' + gas + ', ' + c.txt + '.', 'ok'); $('#dep1').disabled = false; } catch (e) { log('Check failed: ' + (e.message || e), 'ko'); }
+  };
+  $('#dep1').onclick = async () => {
+    $('#dep1').disabled = true;
+    try { const { h, r } = await send({ data: R.v3.creation }, window._g1); const a = String(r.contractAddress).toLowerCase(); v3tx = h; v3blk = Number(BigInt(r.blockNumber));
+      const ok = await verifyV3(a); if (ok) setV3(a);
+      log('PREDICTION_V3 address=' + a + ' tx=' + h + ' block=' + v3blk, ok ? 'ok' : 'ko'); } catch (e) { log('Deploy failed: ' + (e.message || e), 'ko'); $('#dep1').disabled = false; }
+  };
+  $('#use').onclick = async () => { try { const a = $('#v3in').value.trim().toLowerCase(); if (!A.test(a)) throw new Error('bad address'); if (await verifyV3(a)) { setV3(a); log('Resumed: PREDICTION_V3_BLOCK is the block of its deploy transaction (read it on the explorer from the address).'); } } catch (e) { log('Verify failed: ' + (e.message || e), 'ko'); } };
+  const init2 = () => R.betVaultFactory.initcodeNoArgs + w(R.usdc) + w(v3);
+  $('#chk2').onclick = async () => {
+    try { const code = String(await rq('eth_call', [{ from, data: init2() }, 'latest'])).toLowerCase();
+      if (mask(code, R.betVaultFactory.immutableRefs) !== R.betVaultFactory.expectedRuntimeNoImmutables) throw new Error('the simulated factory differs from the audited runtime: STOP');
+      window._g2 = BigInt(await rq('eth_estimateGas', [{ from, data: init2() }])); const c = await cost(window._g2);
+      if (!c.enough) throw new Error('not enough ETH for gas: ' + c.txt);
+      log('Simulation OK: the factory is the audited code (equal to the live factory, only the market address differs). Gas ' + window._g2 + ', ' + c.txt + '.', 'ok'); $('#dep2').disabled = false; } catch (e) { log('Check failed: ' + (e.message || e), 'ko'); }
+  };
+  $('#dep2').onclick = async () => {
+    $('#dep2').disabled = true;
+    try { const { h, r } = await send({ data: init2() }, window._g2); const f = String(r.contractAddress).toLowerCase(), blk = Number(BigInt(r.blockNumber));
+      const u = word(await rd(f, R.selectors.USDC)), m = word(await rd(f, R.selectors.MARKET)); const ok = u === R.usdc && m === v3;
+      log((ok ? 'DEPLOYED and checked: ' : 'DEPLOYED but a check FAILED: ') + f + ' block ' + blk + ' (USDC ' + (u === R.usdc ? 'ok' : u) + ', MARKET ' + (m === v3 ? 'ok' : m) + ') tx ' + h, ok ? 'ok' : 'ko');
+      if (ok) { fac = f; facBlk = blk; showEnv(); log('Send the lines of step 3 back: the server switches to V3 with them (nothing switches before).', 'ok'); } } catch (e) { log('Deploy failed: ' + (e.message || e), 'ko'); $('#dep2').disabled = false; }
+  };
+})();
+</script>
+</body></html>

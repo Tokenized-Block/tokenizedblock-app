@@ -7583,6 +7583,8 @@ const SERVIS = [
   'deployer-pack-v3.html', 'pack-v3.js', 'economie-v3-pack-deploiement.js', 'hearts-contest-deploiement.js',
   /* 2026-11-23: the holders vault V4 game pack signing page (the owner signs from the V3 pack wallet; record frozen from one build) */
   'deployer-pack-v4.html', 'pack-v4.js', 'economie-v4-pack-deploiement.js',
+  /* 2026-12-05: the PredictionMarketV3 signing page (dev wallet signs 2 tx; copy of forge-prediction-v3 deploy/index-v3.html e28eaa3, record frozen) */
+  'deployer-prediction-v3.html', 'prediction-v3-deploy-record.json',
   /* 2026-11-24: the prediction game: its deploy page (not indexed), the frozen record, the deployed record (null until noted), the pure
    *   modules, the game page */
   'deployer-prediction-v1.html', 'prediction-deployer.js', 'prediction-v1-deploiement.js', 'prediction-v1-deploye.js', 'prediction.html', 'prediction.js',
@@ -8103,6 +8105,7 @@ function traiterRequete(req, res) {
     res.end(['User-agent: *', 'Allow: /', 'Disallow: /frais.html', 'Disallow: /deploy-v2.html', 'Disallow: /deploy-v3.html', 'Disallow: /deploy-v4.html', 'Disallow: /deploy-v5.html', 'Disallow: /deploy-v6.html', 'Disallow: /deploy-v7.html', 'Disallow: /deploy-v8.html', 'Disallow: /deploy-pot.html', 'Disallow: /pot.html',
       'Disallow: /deployer-tblock-buyback.html', /* 2026-11-11: the retired buyback v1 page stays served, not indexed */
       'Disallow: /deployer-tblock-buyback-vault.html', /* 2026-11-12: a deploy page, served, not indexed */
+      'Disallow: /deployer-prediction-v3.html', /* 05/12: a deploy page, served, not indexed */
       'Disallow: /deployer-lock-weekly.html', /* game401: a deploy page, served, not indexed */
       'Disallow: /deployer-lp-lock.html', /* 2026-11-15: a deploy page, served, not indexed */
       'Disallow: /deployer-guarantee.html', 'Disallow: /deployer-pack-v3.html', /* 2026-11-18: a deploy page, served, not indexed */
