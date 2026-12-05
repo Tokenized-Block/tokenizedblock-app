@@ -127,7 +127,8 @@ const owed = (await bal(USDC, BODY)) + (await bal(USDC, PURSE)) + lent30, a0 = a
 await tx('owner brakes (withdrawAll)', OWNER, BODY, selecteur('withdrawAll()'), 6_000_000);
 const got = (await bal(USDC, OWNER)) - a0;
 t('the owner collects ' + got + ' >= everything owed ' + owed + ' (-2 rounding), interest included', got + 2n >= owed);
-t('nothing left in the vault for this purse, lending off', (await bal(VAULT, PURSE)) === 0n && BigInt(await rd(PURSE, 'lendLimit()')) === 0n);
+/* GB-25 1b fix: unredeemable shares stay in the purse (never the body); a liquid vault leaves only dust there, lent() = 0 */
+t('lent() = 0 (dust shares < 1 micro-USDC stay in the purse), no shares at the body, lending off', BigInt(await rd(PURSE, 'lent()')) === 0n && (await bal(VAULT, BODY)) === 0n && BigInt(await rd(PURSE, 'lendLimit()')) === 0n);
 
 console.log('\n  gas per step (estimate / used):');
 for (const [k, v] of Object.entries(gas)) console.log('    ' + k.padEnd(40) + String(v.est).padStart(10) + ' / ' + String(v.used).padStart(10));

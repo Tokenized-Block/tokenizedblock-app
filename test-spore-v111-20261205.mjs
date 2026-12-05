@@ -1,6 +1,6 @@
 /* test-spore-v111-20261205.mjs -- Spore v1.11 = the v1.10 contracts with a purse that may lend idle USDC to ONE Morpho vault. Static checks of
  *   the kit, the deploy page, the checks and the server wiring. The chain behaviour is proven by rehearsal-spore-v111-kit-anvil-20261205.mjs
- *   (59/59 on a Base fork) and forge-spore v111-lend (LendPurse 9/9, V111 4/4, regression 78/78).
+ *   (59/59 on a Base fork) and forge-spore v111-lend 7ca573b (LendPurse 9/9, V111 5/5 incl. Grok GB-25 1b child case, regression 83/83).
  *   DOES NOT PROVE: a wallet prompt, the live deploy, the keeper's lending rule (not written yet: the keeper does not lend). */
 import { readFileSync } from 'node:fs';
 import { SPORE_V111_KIT as K } from './spore-v111-kit.js';
