@@ -6700,7 +6700,7 @@ familyGas.start();
 const FAMILY_GAS_CACHE = new Map();
 const gazSpores = (() => { const d = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null), f = d ? join(d, 'spore-gas.json') : null;
   return createSporeGas({ rules: SPORE_GAS_LIVE_RULES /* game831: no starter credit */, tank: (p) => familyGas.tank(p), read: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), write: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }); })();
-const sporeDuVault = (v) => { for (const g of [() => keeperSpore, () => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19, () => keeperSpore110]) {
+const sporeDuVault = (v) => { for (const g of [() => keeperSpore, () => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19, () => keeperSpore110, () => keeperSpore111]) {
   let x = null; try { const k = g(); x = k && k.sporeDeVault ? k.sporeDeVault(v) : null; } catch (_) { /* not made yet */ }
   if (x) return x; } return null; };
 /* a vault of no Spore is counted to its owner (no pace, the same daily cap by person, the same total) */
@@ -6767,7 +6767,8 @@ const keeperAgentVault2 = indexAgentVault2 && CLE_KEEPER_AGENT
       || (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null)
       || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null)
       || (typeof keeperSpore19 !== 'undefined' && keeperSpore19 && keeperSpore19.regleVault ? keeperSpore19.regleVault(a) : null)
-      || (typeof keeperSpore110 !== 'undefined' && keeperSpore110 && keeperSpore110.regleVault ? keeperSpore110.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
+      || (typeof keeperSpore110 !== 'undefined' && keeperSpore110 && keeperSpore110.regleVault ? keeperSpore110.regleVault(a) : null)
+      || (typeof keeperSpore111 !== 'undefined' && keeperSpore111 && keeperSpore111.regleVault ? keeperSpore111.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault2) console.log(keeperAgentVault2.demarrer() ? '[agentvault-keeper-2] started' : '[agentvault-keeper-2] off: ' + keeperAgentVault2.etat().pourquoi);
 /* 2026-12-02: the THIRD AgentVault factory, the one the v1.7 Spores grow their vaults with (SporeFactory v1.7 R7()). Without its own index and
  *   keeper those vaults would never trade. Same pairs as the second factory (read back on chain, in order), same key, same lock. ABSENT env = nothing. */
@@ -6790,14 +6791,15 @@ const keeperAgentVault3 = indexAgentVault3 && CLE_KEEPER_AGENT
     regleObligatoire: true, strategie: (a) => (typeof keeperSpore17 !== 'undefined' && keeperSpore17 && keeperSpore17.regleVault ? keeperSpore17.regleVault(a) : null)
       || (typeof keeperSpore18 !== 'undefined' && keeperSpore18 && keeperSpore18.regleVault ? keeperSpore18.regleVault(a) : null)
       || (typeof keeperSpore19 !== 'undefined' && keeperSpore19 && keeperSpore19.regleVault ? keeperSpore19.regleVault(a) : null)
-      || (typeof keeperSpore110 !== 'undefined' && keeperSpore110 && keeperSpore110.regleVault ? keeperSpore110.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
+      || (typeof keeperSpore110 !== 'undefined' && keeperSpore110 && keeperSpore110.regleVault ? keeperSpore110.regleVault(a) : null)
+      || (typeof keeperSpore111 !== 'undefined' && keeperSpore111 && keeperSpore111.regleVault ? keeperSpore111.regleVault(a) : null), liquidite: tableauLiquiditeSpore }) : null;
 if (keeperAgentVault3) console.log(keeperAgentVault3.demarrer() ? '[agentvault-keeper-3] started' : '[agentvault-keeper-3] off: ' + keeperAgentVault3.etat().pourquoi);
 
 /* 2026-11-29: the Spores' BODIES. Same gas-only key and same lock as the AgentVault R7 keeper above (the body names that key as the keeper of
  *   each of its R7 vaults, so the stock trades are keeperAgentVault's; this keeper only runs the body brain: reveal, grow, sleep / wake,
  *   rebalance idle USDC, breeding chosen by the blocks). SPORE_FACTORY absent or malformed = null: nothing created, zero RPC call. */
 const SPORE_FACTORY_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY);
-const sporeDeplace = (a) => [() => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19, () => keeperSpore110].some((g) => { let k = null; try { k = g(); } catch (_) { /* not made yet */ } return !!(k && k.deplaces && k.deplaces()[String(a).toLowerCase()]); });
+const sporeDeplace = (a) => [() => keeperSpore16, () => keeperSpore17, () => keeperSpore18, () => keeperSpore19, () => keeperSpore110, () => keeperSpore111].some((g) => { let k = null; try { k = g(); } catch (_) { /* not made yet */ } return !!(k && k.deplaces && k.deplaces()[String(a).toLowerCase()]); });
 const rpcSpores = groupedReader((m, p) => rpcServeur(m, p));   /* 2026-12-03: one reader for every Spore keeper */
 const VOLUME_SPORE = process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null);
 const surVolume = (nom) => { const f = VOLUME_SPORE ? join(VOLUME_SPORE, nom) : null; return { lire: () => (f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null), ecrire: (o) => { if (!f) return; writeFileSync(f + '.tmp', JSON.stringify(o)); renameSync(f + '.tmp', f); } }; };
@@ -6884,8 +6886,17 @@ const keeperSpore110 = SPORE_V110_ADR && SPORE_V19_ADR && SPORE_V110_ADR !== SPO
     x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore110) console.log(keeperSpore110.demarrer() ? '[spore-keeper v1.10] on' : '[spore-keeper v1.10] off: ' + keeperSpore110.etat().pourquoi);
+/* 2026-12-05 (Phil: "prepare the lending Spores, I sign"): v1.11 = the v1.10 contracts (same body bytecode) with a purse that may lend idle USDC to ONE
+ *   Morpho vault (forge-spore v111-lend, SECURITY-REVIEW-V111.md). ABSENT env = exactly as before. Once set, new hatches go to v1.11. The keeper
+ *   here does NOT lend yet: lending needs its own rule and the app counting purse.lent() in a Spore's value, both switched on separately. */
+const SPORE_V111_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V111);
+const keeperSpore111 = SPORE_V111_ADR && SPORE_V110_ADR && SPORE_V111_ADR !== SPORE_V110_ADR && keeperSpore110 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V111_ADR, Number(process.env.SPORE_FACTORY_V111_BLOCK || 0)), factoryList: true, minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null, deskAtBirth: true,
+    x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
+    liquidite: tableauLiquiditeSpore }) : null;
+if (keeperSpore111) console.log(keeperSpore111.demarrer() ? '[spore-keeper v1.11] on' : '[spore-keeper v1.11] off: ' + keeperSpore111.etat().pourquoi);
 const memoireSpores = createSporeMemory(surVolume('spore-last-read.json'));   /* pages only */
-const corpsVivants = () => [...(keeperSpore18 ? keeperSpore18.corps() : []), ...(keeperSpore19 ? keeperSpore19.corps() : []), ...(keeperSpore110 ? keeperSpore110.corps() : [])];   /* the Spores with an account and a story */
+const corpsVivants = () => [...(keeperSpore18 ? keeperSpore18.corps() : []), ...(keeperSpore19 ? keeperSpore19.corps() : []), ...(keeperSpore110 ? keeperSpore110.corps() : []), ...(keeperSpore111 ? keeperSpore111.corps() : [])];   /* the Spores with an account and a story */
 /* 2026-12-02: the code of spore.html as this server serves it: an open tab reloads itself when it changes */
 const CODE_PAGE_SPORE = (() => { try { const h = createHash('sha256'); for (const f of ['spore.html', 'spore-page.js', 'spore-setup.js', 'spore-look.js', 'spore-family.js', 'spore.js', 'spore-genes.js', 'spore-atlas-view.js', 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js']) h.update(readFileSync(new URL('./' + f, import.meta.url))); return h.digest('hex').slice(0, 12); } catch (_) { return null; } })();
 /* 2026-12-02: the account of each v1.8 Spore (USDC logs since their factory), and the measure of the tools. Timers, never a request. */
@@ -6911,12 +6922,12 @@ if (!ESSAI_SRV.actif) { const t = setInterval(() => { lireSorties().catch(() => 
 const FICHIER_VENTES_SPORE = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null)) ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'spore-sales.json') : null;
 let corpsSporesPourVente = () => ({ spores: [] });
 const vendeurSpores = process.env.SPORE_SELLER === '1' ? creerVendeur({ fetch: (u, o) => fetch(u, o), rpc: rpcServeur, spores: () => corpsSporesPourVente(),
-  read: (sp) => lectureSpore(sp, { choix: [keeperSpore16, keeperSpore17, keeperSpore18, keeperSpore19, keeperSpore110].filter(Boolean).flatMap((k) => { const e = k.etat(); return (e.news && e.news.choix) || []; }), stocks: R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()), name: (a) => TICKERS_ACTIONS.get(String(a || '').toLowerCase()) || null }),
+  read: (sp) => lectureSpore(sp, { choix: [keeperSpore16, keeperSpore17, keeperSpore18, keeperSpore19, keeperSpore110, keeperSpore111].filter(Boolean).flatMap((k) => { const e = k.etat(); return (e.news && e.news.choix) || []; }), stocks: R7_CL2_KIT.pairs.map((p) => String(p.stock).toLowerCase()), name: (a) => TICKERS_ACTIONS.get(String(a || '').toLowerCase()) || null }),
   journal: creerJournalBorne({ max: 2000, lire: () => (FICHIER_VENTES_SPORE && existsSync(FICHIER_VENTES_SPORE) ? JSON.parse(readFileSync(FICHIER_VENTES_SPORE, 'utf8')) : null),
     ecrire: (rows) => { if (!FICHIER_VENTES_SPORE) return; writeFileSync(FICHIER_VENTES_SPORE + '.tmp', JSON.stringify(rows)); renameSync(FICHIER_VENTES_SPORE + '.tmp', FICHIER_VENTES_SPORE); } }) }) : null;
 /** the newest Spore factory served (new hatches, the Upgrade target) and the one before it (what Upgrade moves from) */
-const sporeNewest = () => (keeperSpore110 ? SPORE_V110_ADR : keeperSpore19 ? SPORE_V19_ADR : keeperSpore18 ? SPORE_V18_ADR : keeperSpore17 ? SPORE_V17_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR);
-const sporePrevious = () => (keeperSpore110 ? SPORE_V19_ADR : keeperSpore19 ? SPORE_V18_ADR : keeperSpore18 ? SPORE_V17_ADR : keeperSpore17 ? SPORE_V16_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null);
+const sporeNewest = () => (keeperSpore111 ? SPORE_V111_ADR : keeperSpore110 ? SPORE_V110_ADR : keeperSpore19 ? SPORE_V19_ADR : keeperSpore18 ? SPORE_V18_ADR : keeperSpore17 ? SPORE_V17_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_V16_ADR : SPORE_FACTORY_ADR);
+const sporePrevious = () => (keeperSpore111 ? SPORE_V110_ADR : keeperSpore110 ? SPORE_V19_ADR : keeperSpore19 ? SPORE_V18_ADR : keeperSpore18 ? SPORE_V17_ADR : keeperSpore17 ? SPORE_V16_ADR : SPORE_V16_ADR && keeperSpore16 ? SPORE_FACTORY_ADR : null);
 
 /* ══ LE JOURNAL DU JOUR DU JEU (Phil 2026-10-18 : « les brains sont les occupants de la Map ») — journal-jeu.js, GET /api/jeu/journal.
  * ⛔ LU SUR UN MINUTEUR, JAMAIS PAR REQUETE : un tour toutes les JOURNAL_TOUR_MS, au plus JOURNAL_FENETRES_PAR_TOUR fenetres de
@@ -7577,7 +7588,7 @@ const SERVIS = [
   /* 2026-11-25: the 24/7 BetVault card of prediction.html (pure helpers + the card module; the card stays hidden without BETVAULT_FACTORY) */
   'betvault.js', 'betvault-page.js',
   /* 2026-11-29: the living Spores (the body brain and its decoders, read by the Hatch page; the keeper module stays server-side) */
-  'spore.js', 'spore-timing.js' /* 04/12: spore.js imports it */, 'spore-late.js' /* 05/12: spore.js imports it, the late-leader bet */,'spore-genes.js', 'spore-why.js', 'spore-atlas-view.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js', 'deployer-family-gas.html', 'deployer-family-gas.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'deployer-spore-v110.html', 'deployer-spore-v110.js', 'spore-v110-kit.js', 'spore-v110-checks.js' /* game832 */, 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: the stock sales of Upgrade (Phil: "Failed to fetch"). No apostrophe in a comment of this list: 38 tests read it by its quotes */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
+  'spore.js', 'spore-timing.js' /* 04/12: spore.js imports it */, 'spore-late.js' /* 05/12: spore.js imports it, the late-leader bet */,'spore-genes.js', 'spore-why.js', 'spore-atlas-view.js', 'spore.html', 'family.html', 'family.js' /* 02/12: the living Spores for a visitor with no wallet */, 'spore-mood.js', 'family-gas-panel.js', 'family-gas-kit.js', 'deployer-family-gas.html', 'deployer-family-gas.js', 'spore-page.js', 'spore-look.js', 'spore-family.js', 'spore-setup.js', 'spore-tools.js' /* 01/12: the x402 tools (v1.10) */, 'deployer-spore-v17.html', 'deployer-spore-v18.html', 'deployer-spore-v18.js', 'spore-v18-kit.js', 'spore-v18-checks.js', 'deployer-gasdesk.html', 'deployer-gasdesk.js', 'gasdesk-kit.js', 'deployer-spore-v19.html', 'deployer-spore-v19.js', 'spore-v19-kit.js', 'deployer-spore-v110.html', 'deployer-spore-v110.js', 'spore-v110-kit.js', 'spore-v110-checks.js' /* game832 */, 'deployer-spore-v111.html', 'deployer-spore-v111.js', 'spore-v111-kit.js', 'spore-v111-checks.js' /* 05/12 lending Spores */, 'spore-v19-checks.js', 'deployer-spore-v17.js', 'spore-v17-kit.js', 'spore-v17-checks.js' /* 02/12: the v1.7 deploy kit */, 'liquidite-actions.js' /* 01/12: the stock sales of Upgrade (Phil: "Failed to fetch"). No apostrophe in a comment of this list: 38 tests read it by its quotes */,'deployer-spore.html', 'deployer-spore.js', 'spore-factory-kit.js', 'spore-v16-checks.js', 'r7-cl2-kit.js', 'deployer-r7-cl2.html', 'deployer-r7-cl2.js', 'r7-cl2-deploye.js', 'sandbox-page.js', 'sandbox-kit.js', 'deployer-sandbox.html', 'deployer-sandbox.js', 'deployer-predict-pay.html', 'deployer-predict-pay.js', 'predict-pay-kit.js', 'create-address.js',
   /* 2026-11-27 (UX batch 1): the shared motion layer and the Flow Rail (pure), imported by app.html, prediction.html and betvault-page.js: absent here = 404 = a dead page */
   'ux-motion.js', 'flow-rail.js',
   /* 2026-11-22: the TBLOCK skins (BlockSkinsTB) deploy page: its frozen creation code + 7 arguments (generated), its pure checks */
@@ -9188,35 +9199,36 @@ function traiterRequete(req, res) {
   /* 2026-12-01: the /api/spores body as a function, read by the route AND the MCP server (tblock_spores): one source */
   function corpsSporesApi(pages = false) {
       /* 01/12: with v1.6 served, `factory` = v1.6 (hatches, rules), v15Factory = the old one (Upgrade), each Spore says its factory */
-      const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null, k7 = keeperSpore17 ? keeperSpore17.etat() : null, k8 = keeperSpore18 ? keeperSpore18.etat() : null, k9 = keeperSpore19 ? keeperSpore19.etat() : null, k10 = keeperSpore110 ? keeperSpore110.etat() : null;
+      const k5 = keeperSpore ? keeperSpore.etat() : null, k6 = keeperSpore16 ? keeperSpore16.etat() : null, k7 = keeperSpore17 ? keeperSpore17.etat() : null, k8 = keeperSpore18 ? keeperSpore18.etat() : null, k9 = keeperSpore19 ? keeperSpore19.etat() : null, k10 = keeperSpore110 ? keeperSpore110.etat() : null, k11 = keeperSpore111 ? keeperSpore111.etat() : null;
       const tag = (ks, f) => (ks ? ks.corps() : []).map((c) => ({ ...c, factory: f }));
       /* 01/12: a v1.5 Spore its owner moved (v1.6 Migrated) says where it went; the page shows it as moved, with no action */
       const moved = keeperSpore16 && keeperSpore16.deplaces ? keeperSpore16.deplaces() : {};
       /* 2026-12-02: a v1.6 Spore moved to v1.7 (v1.7 Migrated) says where it went too */
-      const moved17 = keeperSpore17 && keeperSpore17.deplaces ? keeperSpore17.deplaces() : {}, moved18 = keeperSpore18 && keeperSpore18.deplaces ? keeperSpore18.deplaces() : {}, moved19 = keeperSpore19 && keeperSpore19.deplaces ? keeperSpore19.deplaces() : {}, moved110 = keeperSpore110 && keeperSpore110.deplaces ? keeperSpore110.deplaces() : {};
-      const lusFrais = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR).map((c) => (moved17[String(c.address).toLowerCase()] ? { ...c, movedTo: moved17[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore17, SPORE_V17_ADR).map((c) => (moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore18, SPORE_V18_ADR), ...tag(keeperSpore19, SPORE_V19_ADR), ...tag(keeperSpore110, SPORE_V110_ADR)]
+      const moved17 = keeperSpore17 && keeperSpore17.deplaces ? keeperSpore17.deplaces() : {}, moved18 = keeperSpore18 && keeperSpore18.deplaces ? keeperSpore18.deplaces() : {}, moved19 = keeperSpore19 && keeperSpore19.deplaces ? keeperSpore19.deplaces() : {}, moved110 = keeperSpore110 && keeperSpore110.deplaces ? keeperSpore110.deplaces() : {}, moved111 = keeperSpore111 && keeperSpore111.deplaces ? keeperSpore111.deplaces() : {};
+      const lusFrais = [...tag(keeperSpore, SPORE_FACTORY_ADR).map((c) => (moved[String(c.address).toLowerCase()] ? { ...c, movedTo: moved[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore16, SPORE_V16_ADR).map((c) => (moved17[String(c.address).toLowerCase()] ? { ...c, movedTo: moved17[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore17, SPORE_V17_ADR).map((c) => (moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c)), ...tag(keeperSpore18, SPORE_V18_ADR), ...tag(keeperSpore19, SPORE_V19_ADR), ...tag(keeperSpore110, SPORE_V110_ADR), ...tag(keeperSpore111, SPORE_V111_ADR)]
         /* v1.8: a child of any earlier factory that joined its parents there (migrateChild) */
         .map((c) => (!c.movedTo && moved18[String(c.address).toLowerCase()] ? { ...c, movedTo: moved18[String(c.address).toLowerCase()] } : c))
         .map((c) => (!c.movedTo && moved19[String(c.address).toLowerCase()] ? { ...c, movedTo: moved19[String(c.address).toLowerCase()] } : c))
-        .map((c) => (!c.movedTo && moved110[String(c.address).toLowerCase()] ? { ...c, movedTo: moved110[String(c.address).toLowerCase()] } : c));
+        .map((c) => (!c.movedTo && moved110[String(c.address).toLowerCase()] ? { ...c, movedTo: moved110[String(c.address).toLowerCase()] } : c))
+        .map((c) => (!c.movedTo && moved111[String(c.address).toLowerCase()] ? { ...c, movedTo: moved111[String(c.address).toLowerCase()] } : c));
       const corps = pages === true ? memoireSpores.complete(lusFrais) : lusFrais;
-      const k = k10 || k9 || k8 || k7 || k6 || k5;
-      const dd = [k5 && k5.dernier, k6 && k6.dernier, k7 && k7.dernier, k8 && k8.dernier, k9 && k9.dernier, k10 && k10.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
+      const k = k11 || k10 || k9 || k8 || k7 || k6 || k5;
+      const dd = [k5 && k5.dernier, k6 && k6.dernier, k7 && k7.dernier, k8 && k8.dernier, k9 && k9.dernier, k10 && k10.dernier, k11 && k11.dernier].filter(Boolean).sort((a, b) => String(b.a).localeCompare(String(a.a)));
       const d = dd[0] || null, qui = d ? corps.find((c) => c.address === d.corps) : null;
       /* 2026-12-01 (Phil: "follow the family live"): what both keepers got included since this server started, newest first, 100 at most
        *   (memory only: a restart empties it); now = this server's clock, so the page ages each line without trusting the visitor's */
-      const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []), ...(keeperSpore17 && keeperSpore17.historique ? keeperSpore17.historique() : []), ...(keeperSpore18 && keeperSpore18.historique ? keeperSpore18.historique() : []), ...(keeperSpore19 && keeperSpore19.historique ? keeperSpore19.historique() : []), ...(keeperSpore110 && keeperSpore110.historique ? keeperSpore110.historique() : []),
+      const feed = [...(keeperSpore && keeperSpore.historique ? keeperSpore.historique() : []), ...(keeperSpore16 && keeperSpore16.historique ? keeperSpore16.historique() : []), ...(keeperSpore17 && keeperSpore17.historique ? keeperSpore17.historique() : []), ...(keeperSpore18 && keeperSpore18.historique ? keeperSpore18.historique() : []), ...(keeperSpore19 && keeperSpore19.historique ? keeperSpore19.historique() : []), ...(keeperSpore110 && keeperSpore110.historique ? keeperSpore110.historique() : []), ...(keeperSpore111 && keeperSpore111.historique ? keeperSpore111.historique() : []),
         /* v1.7: a vault's sale for its Spore's cash (the vault keeper sends it; the board keeps the line) */
         ...tableauLiquiditeSpore.historique()]
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
       /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
       if (registreSpores && registreSpores.etat().complete) {
         const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) };
-        for (const c of corps) if (c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR)) { c.ledger = ledgerOf(c, registreSpores.rows(), cx); memoireSpores.account(c.address, c.ledger); }
+        for (const c of corps) if (c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR) || (SPORE_V111_ADR && c.factory === SPORE_V111_ADR)) { c.ledger = ledgerOf(c, registreSpores.rows(), cx); memoireSpores.account(c.address, c.ledger); }
       } else if (pages === true) for (const c of corps) { const l = memoireSpores.account(c.address); if (l) c.ledger = l; }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
         /* the page's Upgrade reads v16Factory as "the newest" and v15Factory as "the one it moves from" (with v1.7 served: v1.7 and v1.6) */
-        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, v19Factory: keeperSpore19 ? SPORE_V19_ADR : null, v110Factory: keeperSpore110 ? SPORE_V110_ADR : null, gasDesk: !!(keeperSpore19 && deskFromEnv(process.env.SPORE_GAS_DESK)), gasDeskAddress: keeperSpore19 ? deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', holdUsdc: !!(k && k.hold && k.hold.on), waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
+        v15Factory: sporePrevious(), v16Factory: sporePrevious() ? sporeNewest() : null, v17Factory: keeperSpore17 ? SPORE_V17_ADR : null, v18Factory: keeperSpore18 ? SPORE_V18_ADR : null, v19Factory: keeperSpore19 ? SPORE_V19_ADR : null, v110Factory: keeperSpore110 ? SPORE_V110_ADR : null, v111Factory: keeperSpore111 ? SPORE_V111_ADR : null, gasDesk: !!(keeperSpore19 && deskFromEnv(process.env.SPORE_GAS_DESK)), gasDeskAddress: keeperSpore19 ? deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) : null, childUpgrade: !!keeperSpore18, keeper: k && k.etat === 'ON' ? k.adresse : null, keeperState: k ? k.etat : 'OFF', holdUsdc: !!(k && k.hold && k.hold.on), waiting: k && k.attente ? String(k.attente).slice(0, 80) : null,
         features: k && k.features ? k.features : null, /* 2026-11-30: what this factory can do, read once on chain (the page of a visitor without a wallet) */
         spores: corps.map((c) => ({ ...c, temperamentName: TEMPERAMENTS_SPORE[c.temperament] || null })),
         /* 2026-12-01 (Phil: "New limb: , fast!", "Pulling out of ."): the line was built without its stock. The keeper now keeps which
@@ -9251,7 +9263,7 @@ function traiterRequete(req, res) {
   if (chemin === '/api/spores/story') {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
-    const pret = registreSpores && registreSpores.etat().recent && ancreBloc, corps = corpsSporesApi(true).spores.filter((c) => c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR)), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
+    const pret = registreSpores && registreSpores.etat().recent && ancreBloc, corps = corpsSporesApi(true).spores.filter((c) => c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR) || (SPORE_V111_ADR && c.factory === SPORE_V111_ADR)), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
     const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
@@ -11074,7 +11086,7 @@ function traiterRequete(req, res) {
       ...(keeperSpore16 ? { sporeKeeper16: keeperSpore16.etat() } : {}),
       ...(keeperSpore17 ? { sporeKeeper17: keeperSpore17.etat() } : {}),
       ...(keeperSpore18 ? { sporeKeeper18: keeperSpore18.etat() } : {}),
-      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}), ...(keeperSpore110 ? { sporeKeeper110: keeperSpore110.etat() } : {}), familyGas: familyGas.state(), sporeGas: { ...gazSpores.state(), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity), deskOn: !!deskFromEnv(process.env.SPORE_GAS_DESK) }, sporeReads: rpcSpores.state(),
+      ...(keeperSpore19 ? { sporeKeeper19: keeperSpore19.etat() } : {}), ...(keeperSpore110 ? { sporeKeeper110: keeperSpore110.etat() } : {}), ...(keeperSpore111 ? { sporeKeeper111: keeperSpore111.etat() } : {}), familyGas: familyGas.state(), sporeGas: { ...gazSpores.state(), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity), deskOn: !!deskFromEnv(process.env.SPORE_GAS_DESK) }, sporeReads: rpcSpores.state(),
       ...(registreSpores ? { sporeLedger: registreSpores.etat() } : {}), rescueWatch: veilleSorties,
       ...(keeperAgentVault2 ? { agentVaultKeeper2: keeperAgentVault2.etat() } : {}),
       ...(keeperAgentVault3 ? { agentVaultKeeper3: keeperAgentVault3.etat() } : {}),

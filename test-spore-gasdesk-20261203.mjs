@@ -104,5 +104,5 @@ t('family feed: in plain words', /paid 0\.08 USDC for its network fees/.test(fee
 const kp = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
 t('keeper: a desk revert never puts a Spore aside; a refused collect waits 20 s; a refused step lets the next Spore go', kp.includes("!['payGas', 'collect', 'convert'].includes(v.kind)") && kp.includes("prevu.kind === 'collect' ? 20000") && kp.includes('bureauPause.set(s.body, ts + 3600)'));
 const sv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
-t('server: the v1.9 and v1.10 keepers only (game832), off when the variable is absent', sv.split('gasDesk: process.env.SPORE_GAS_DESK || null').length === 3);
+t('server: the v1.9, v1.10 and v1.11 keepers only (game832, 05/12), off when the variable is absent', sv.split('gasDesk: process.env.SPORE_GAS_DESK || null').length === 4);
 console.log(ok + ' ok, ' + ko + ' KO'); process.exitCode = ko ? 1 : 0;
