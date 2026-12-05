@@ -21,7 +21,11 @@ The live V2 is not touched: it keeps settling and paying its bets after the swit
 <h2>3. The server lines (send them back)</h2>
 <pre id="env">(filled after steps 1 and 2)</pre>
 <pre id="log">Loading the record...</pre>
-<script>
+<script type="module">
+/* 2026-12-05 live run: Rabby's receipt came WITHOUT contractAddress (same as the sandbox page, 29/11); the page failed after a SUCCESSFUL
+ *   deploy and re-enabled the button: Phil's second click deployed a second game. Now: the address falls back to CREATE(from, tx nonce),
+ *   and a deploy button never comes back once a transaction hash exists. */
+import { adresseCreate } from './create-address.js';
 (async () => {
   const $ = (s) => document.querySelector(s);
   const log = (t, cls) => { const p = document.createElement('div'); p.textContent = t; if (cls) p.className = cls; $('#log').appendChild(p); };
@@ -44,7 +48,11 @@ The live V2 is not touched: it keeps settling and paying its bets after the swit
   const onBase = async () => { if (BigInt(await rq('eth_chainId', [])) === 8453n) return true; try { await rq('wallet_switchEthereumChain', [{ chainId: '0x2105' }]); } catch (_) {} return BigInt(await rq('eth_chainId', [])) === 8453n; };
   const rd = (to, data) => rq('eth_call', [{ to, data }, 'latest']);
   const receipt = async (h) => { let r = null; for (let i = 0; i < 200 && !r; i++) { await new Promise((z) => setTimeout(z, 3000)); r = await rq('eth_getTransactionReceipt', [h]).catch(() => null); } if (!r) throw new Error('not confirmed yet; keep the hash ' + h); if (r.status !== '0x1') throw new Error('the transaction reverted'); return r; };
-  const send = async (tx, gas) => { if (!(await onBase())) throw new Error('switch the wallet to Base'); const h = await rq('eth_sendTransaction', [{ from, value: '0x0', ...tx, gas: '0x' + (gas * 12n / 10n).toString(16) }]); log('Sent: ' + h + ', waiting for the receipt...'); return { h, r: await receipt(h) }; };
+  let sentHash = null;   /* set as soon as the wallet returns a hash: from then on the deploy buttons stay disabled */
+  const send = async (tx, gas) => { if (!(await onBase())) throw new Error('switch the wallet to Base'); const h = await rq('eth_sendTransaction', [{ from, value: '0x0', ...tx, gas: '0x' + (gas * 12n / 10n).toString(16) }]); sentHash = h; log('Sent: ' + h + ', waiting for the receipt... (do NOT send again)'); return { h, r: await receipt(h) }; };
+  /* the created address: the receipt's, else CREATE(sender, nonce of that transaction) */
+  const created = async (h, r) => { if (r && A.test(String(r.contractAddress || '').toLowerCase())) return String(r.contractAddress).toLowerCase();
+    const t = await rq('eth_getTransactionByHash', [h]); if (!t || t.to != null || !A.test(String(t.from || '').toLowerCase())) throw new Error('created address not found for ' + h); return adresseCreate(t.from, t.nonce); };
   const cost = async (gas) => { const fee = BigInt(await rq('eth_gasPrice', [])), bal = BigInt(await rq('eth_getBalance', [from, 'latest'])), need = gas * fee * 12n / 10n;
     return { txt: 'about ' + (Number(gas * fee) / 1e18).toFixed(6) + ' ETH at the current price; the wallet holds ' + (Number(bal) / 1e18).toFixed(6) + ' ETH', enough: bal > need }; };
   const showEnv = () => {
@@ -81,11 +89,12 @@ The live V2 is not touched: it keeps settling and paying its bets after the swit
   };
   $('#dep1').onclick = async () => {
     $('#dep1').disabled = true;
-    try { const { h, r } = await send({ data: R.v3.creation }, window._g1); const a = String(r.contractAddress).toLowerCase(); v3tx = h; v3blk = Number(BigInt(r.blockNumber));
+    sentHash = null;
+    try { const { h, r } = await send({ data: R.v3.creation }, window._g1); const a = await created(h, r); v3tx = h; v3blk = Number(BigInt(r.blockNumber)); $('#v3in').value = a;
       const ok = await verifyV3(a); if (ok) setV3(a);
-      log('PREDICTION_V3 address=' + a + ' tx=' + h + ' block=' + v3blk, ok ? 'ok' : 'ko'); } catch (e) { log('Deploy failed: ' + (e.message || e), 'ko'); $('#dep1').disabled = false; }
+      log('PREDICTION_V3 address=' + a + ' tx=' + h + ' block=' + v3blk, ok ? 'ok' : 'ko'); } catch (e) { log('Deploy failed: ' + (e.message || e) + (sentHash ? ' -- the transaction ' + sentHash + ' WAS sent: do not deploy again, check it on the explorer and use "Use + verify"' : ''), 'ko'); if (!sentHash) $('#dep1').disabled = false; }
   };
-  $('#use').onclick = async () => { try { const a = $('#v3in').value.trim().toLowerCase(); if (!A.test(a)) throw new Error('bad address'); if (await verifyV3(a)) { setV3(a); log('Resumed: PREDICTION_V3_BLOCK is the block of its deploy transaction (read it on the explorer from the address).'); } } catch (e) { log('Verify failed: ' + (e.message || e), 'ko'); } };
+  $('#use').onclick = async () => { try { const a = $('#v3in').value.trim().toLowerCase(); if (!A.test(a)) throw new Error('not a contract address (0x + 40 hex; a transaction hash is 64 hex): ' + a.slice(0, 70)); if (await verifyV3(a)) { setV3(a); log('Resumed: PREDICTION_V3_BLOCK is the block of its deploy transaction (read it on the explorer from the address).'); } } catch (e) { log('Verify failed: ' + (e.message || e), 'ko'); } };
   const init2 = () => R.betVaultFactory.initcodeNoArgs + w(R.usdc) + w(v3);
   $('#chk2').onclick = async () => {
     try { const code = String(await rq('eth_call', [{ from, data: init2() }, 'latest'])).toLowerCase();
@@ -96,10 +105,11 @@ The live V2 is not touched: it keeps settling and paying its bets after the swit
   };
   $('#dep2').onclick = async () => {
     $('#dep2').disabled = true;
-    try { const { h, r } = await send({ data: init2() }, window._g2); const f = String(r.contractAddress).toLowerCase(), blk = Number(BigInt(r.blockNumber));
+    sentHash = null;
+    try { const { h, r } = await send({ data: init2() }, window._g2); const f = await created(h, r), blk = Number(BigInt(r.blockNumber));
       const u = word(await rd(f, R.selectors.USDC)), m = word(await rd(f, R.selectors.MARKET)); const ok = u === R.usdc && m === v3;
       log((ok ? 'DEPLOYED and checked: ' : 'DEPLOYED but a check FAILED: ') + f + ' block ' + blk + ' (USDC ' + (u === R.usdc ? 'ok' : u) + ', MARKET ' + (m === v3 ? 'ok' : m) + ') tx ' + h, ok ? 'ok' : 'ko');
-      if (ok) { fac = f; facBlk = blk; showEnv(); log('Send the lines of step 3 back: the server switches to V3 with them (nothing switches before).', 'ok'); } } catch (e) { log('Deploy failed: ' + (e.message || e), 'ko'); $('#dep2').disabled = false; }
+      if (ok) { fac = f; facBlk = blk; showEnv(); log('Send the lines of step 3 back: the server switches to V3 with them (nothing switches before).', 'ok'); } } catch (e) { log('Deploy failed: ' + (e.message || e) + (sentHash ? ' -- the transaction ' + sentHash + ' WAS sent: do not deploy again, send this hash back' : ''), 'ko'); if (!sentHash) $('#dep2').disabled = false; }
   };
 })();
 </script>
