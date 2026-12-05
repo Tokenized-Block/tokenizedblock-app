@@ -32,6 +32,22 @@ import { selecteur } from './keccak.js';
 /* 2026-11-29: the PredictionSandbox is the game's operator once its owner signs setOperator(sandbox); the keeper then opens its schedule
  *   through sandbox.keeperOpen(assetId, kind, obsEnd), free, exactly the same market */
 export const SEL_KEEPER_OPEN = selecteur('keeperOpen(uint256,uint8,uint256)').toLowerCase();
+/** where the keeper may send an opening. 2026-12-05 (live V3 switch): the V3 operator was the PredictionSandbox copied from V2, a contract
+ *  bound to V2 (its MARKET()): opening "via the sandbox" opened on V2. The sandbox route now needs MARKET() == the served game, read on chain.
+ *  -> { via: 'direct' | 'sandbox' | null, pourquoi } */
+export function routeOuverture({ operateur, moi, sandbox = null, marcheDuSandbox = null, contrat }) {
+  const L = (x) => (x == null ? null : String(x).toLowerCase());
+  const op = L(operateur), sb = L(sandbox);
+  if (op === null) return { via: null, pourquoi: 'operator() not read: nothing is opened' };
+  if (op === L(moi)) return { via: 'direct', pourquoi: null };
+  if (sb && op === sb) {
+    const m = L(marcheDuSandbox);
+    if (m === L(contrat)) return { via: 'sandbox', pourquoi: null };
+    return { via: null, pourquoi: 'operator() is the sandbox ' + op + ', bound to the game ' + (m || '(MARKET() not read)') + ', not to ' + L(contrat) + ': nothing is opened (the owner signs setOperator(keeper) on this game)' };
+  }
+  return { via: null, pourquoi: 'operator() is ' + op + ', not this keeper: the server opens nothing (the owner signs setOperator on the deploy page)' };
+}
+export const SEL_MARKET = selecteur('MARKET()').toLowerCase();
 export const keeperOpenData = (a, k, e) => SEL_KEEPER_OPEN + BigInt(a).toString(16).padStart(64, '0') + BigInt(k).toString(16).padStart(64, '0') + BigInt(e).toString(16).padStart(64, '0');
 
 /* 2026-11-24 opener budget (numbers in the BUILD report of this change): at most 9 assets x 24 hourly + 9 daily + 9 weekly = 234 opens
@@ -351,9 +367,12 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     if (!ouvrir) { st.ouvreur = { ...st.ouvreur, etat: 'OFF', pourquoi: 'disabled by the server' }; return { fait: false, pourquoi: 'nothing to settle' }; }
     const op = mot(await rpc('eth_call', [{ to: C, data: read.operator() }, 'latest']), 0);
     const opA = op === null ? null : '0x' + op.toString(16).padStart(40, '0');
-    const viaSandbox = !!SB && opA === SB;
-    if (opA !== moi && !viaSandbox) {
-      st.ouvreur = { ...st.ouvreur, etat: 'OFF', operateur: opA, pourquoi: opA === null ? 'operator() not read: nothing is opened' : 'operator() is ' + opA + ', not this keeper: the server opens nothing (the owner signs setOperator on the deploy page)' };
+    let marcheSb = null;
+    if (SB && opA === SB) { const w = mot(await rpc('eth_call', [{ to: SB, data: SEL_MARKET }, 'latest']), 0); marcheSb = w === null ? null : '0x' + w.toString(16).padStart(40, '0'); }
+    const route = routeOuverture({ operateur: opA, moi, sandbox: SB, marcheDuSandbox: marcheSb, contrat: C });
+    const viaSandbox = route.via === 'sandbox';
+    if (!route.via) {
+      st.ouvreur = { ...st.ouvreur, etat: 'OFF', operateur: opA, pourquoi: route.pourquoi };
       return { fait: false, pourquoi: 'nothing to settle' };
     }
     st.ouvreur = { ...st.ouvreur, etat: 'ON', operateur: opA, pourquoi: null };

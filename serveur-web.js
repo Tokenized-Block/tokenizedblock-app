@@ -1798,6 +1798,14 @@ function libelleNoeud(url) {
   try { const x = new URL(url); return x.host + (x.pathname && x.pathname !== '/' ? ' (path hidden)' : ''); } catch { return 'unparsable node'; }
 }
 let repliServeur = null;
+/** the PredictionSandbox's game (MARKET()), read on chain, 10 min cache; null = not read */
+let sandboxJeuCache = { v: null, a: 0 };
+async function sandboxJeuLu() {
+  if (!PREDICTION_SANDBOX) return null;
+  if (sandboxJeuCache.v && Date.now() - sandboxJeuCache.a < 600000) return sandboxJeuCache.v;
+  try { const r = String(await rpcServeur('eth_call', [{ to: PREDICTION_SANDBOX, data: '0xf46f16c2' /* MARKET() */ }, 'latest']));
+    const v = /^0x[0-9a-f]{64}$/i.test(r) ? ('0x' + r.slice(-40)).toLowerCase() : null; if (v) sandboxJeuCache = { v, a: Date.now() }; return v; } catch (_) { return null; }
+}
 async function rpcServeur(methode, params) {
   if (!repliServeur) repliServeur = avecRepliLogs(rpcServeurBrut, [...REPLIS_LOGS_SERVEUR.map((u) => patientAtHead(lecteurUrl(u))), ...(RPC_ARCHIVE ? [lecteurArchive('repli')] : [])]);
   return repliServeur(methode, params);
@@ -7584,7 +7592,7 @@ const SERVIS = [
   /* 2026-11-23: the holders vault V4 game pack signing page (the owner signs from the V3 pack wallet; record frozen from one build) */
   'deployer-pack-v4.html', 'pack-v4.js', 'economie-v4-pack-deploiement.js',
   /* 2026-12-05: the PredictionMarketV3 signing page (dev wallet signs 2 tx; copy of forge-prediction-v3 deploy/index-v3.html e28eaa3, record frozen) */
-  'deployer-prediction-v3.html', 'prediction-v3-deploy-record.json',
+  'deployer-prediction-v3.html', 'prediction-v3-deploy-record.json', 'deployer-prediction-v3-operator.html' /* 05/12: the owner signs setOperator(keeper) on V3 */,
   /* 2026-11-24: the prediction game: its deploy page (not indexed), the frozen record, the deployed record (null until noted), the pure
    *   modules, the game page */
   'deployer-prediction-v1.html', 'prediction-deployer.js', 'prediction-v1-deploiement.js', 'prediction-v1-deploye.js', 'prediction.html', 'prediction.js',
@@ -8106,6 +8114,7 @@ function traiterRequete(req, res) {
       'Disallow: /deployer-tblock-buyback.html', /* 2026-11-11: the retired buyback v1 page stays served, not indexed */
       'Disallow: /deployer-tblock-buyback-vault.html', /* 2026-11-12: a deploy page, served, not indexed */
       'Disallow: /deployer-prediction-v3.html', /* 05/12: a deploy page, served, not indexed */
+      'Disallow: /deployer-prediction-v3-operator.html',
       'Disallow: /deployer-lock-weekly.html', /* game401: a deploy page, served, not indexed */
       'Disallow: /deployer-lp-lock.html', /* 2026-11-15: a deploy page, served, not indexed */
       'Disallow: /deployer-guarantee.html', 'Disallow: /deployer-pack-v3.html', /* 2026-11-18: a deploy page, served, not indexed */
@@ -9294,10 +9303,15 @@ function traiterRequete(req, res) {
   if (PREDICTION_SANDBOX && chemin === '/api/prediction/sandbox') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     if (req.method !== 'GET') { res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
-    const now = Math.floor(Date.now() / 1000), ferie = (d) => ferieDuJour(fromLocal(d, 12 * 3600)) !== null;
-    const h0 = Math.ceil((now + 3600 + 900) / 3600) * 3600;
-    res.end(JSON.stringify({ ok: true, sandbox: PREDICTION_SANDBOX, game: PREDICTION_ADR, feeUsd: 5,
-      ends: { hourly: [h0, h0 + 3600, h0 + 7200], daily: [prochainLong(now, 1, ferie)].filter(Boolean), weekly: [prochainLong(now, 2, ferie)].filter(Boolean) } }));
+    /* 2026-12-05 (V3 switch): the sandbox opens markets on ITS game (MARKET(), immutable). Offered only when that is the game served,
+     *   read on chain (10 min cache; not read = not offered): a visitor never pays to open a market on a game the page does not show */
+    sandboxJeuLu().then((sbJeu) => {
+      if (sbJeu !== PREDICTION_ADR) { res.end(JSON.stringify({ ok: false, why: sbJeu === null ? 'the sandbox game was not read' : 'the sandbox opens on another game than the one served' })); return; }
+      const now = Math.floor(Date.now() / 1000), ferie = (d) => ferieDuJour(fromLocal(d, 12 * 3600)) !== null;
+      const h0 = Math.ceil((now + 3600 + 900) / 3600) * 3600;
+      res.end(JSON.stringify({ ok: true, sandbox: PREDICTION_SANDBOX, game: PREDICTION_ADR, feeUsd: 5,
+        ends: { hourly: [h0, h0 + 3600, h0 + 7200], daily: [prochainLong(now, 1, ferie)].filter(Boolean), weekly: [prochainLong(now, 2, ferie)].filter(Boolean) } }));
+    }, () => res.end(JSON.stringify({ ok: false, why: 'the sandbox game was not read' })));
     return;
   }
   if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {

@@ -8,7 +8,7 @@ import { dueAction, decodeMarket, bettingClosesAt, data, SEL, GRACE, TWAP_WINDOW
 import { marketRow, autoPick, questionUp, TREND_LOOKBACK_S } from './prediction.js';
 import { planBet } from './betvault.js';
 import { resoudreJeu, FICHIER_FLUX } from './prediction-switch.js';
-import { verifierEnvoi, planOuvertures, defaultStrikeAt, ouvrableV3, FERIES_AVANT, FERIES_APRES, KIND_ID, BORNES_DEFAUT, fromLocal, localDay } from './prediction-keeper.js';
+import { verifierEnvoi, planOuvertures, defaultStrikeAt, ouvrableV3, FERIES_AVANT, FERIES_APRES, routeOuverture, SEL_MARKET, KIND_ID, BORNES_DEFAUT, fromLocal, localDay } from './prediction-keeper.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
@@ -60,6 +60,16 @@ t('A6 the page clock uses the row\'s close time when given', timeLine(K_AT - TWA
 { const kp = readFileSync('prediction-keeper.js', 'utf8'), bv = readFileSync('betvault.js', 'utf8');
   t('D1 the keeper sends lockStrike for that action, and plans with its v3 option', kp.includes("action === 'lockStrike' ? calls.lockStrike(k.id)") && kp.includes('horaires: hor, v3 })'));
   t('D2 the 24/7 BetVault keeper stops betting at the V3 close', bv.includes('bettingClosesAt({ ...m, obsEnd: Number(m.obsEnd), strikeAt: m.strikeAt ? Number(m.strikeAt) : null }) - MIN_LEFT_S')); }
+/* (I) where an opening goes (live 05/12: V3's operator was the V2-bound sandbox; 2 openings landed on V2) */
+{ const ME = '0x' + 'a'.repeat(40), SBX = '0x' + 'b'.repeat(40), V3G = '0x' + 'c'.repeat(40), V2G = '0x' + 'd'.repeat(40);
+  const R = (o) => routeOuverture({ moi: ME, sandbox: SBX, contrat: V3G, ...o });
+  t('I1 the sandbox bound to ANOTHER game: nothing is opened, and the reason names both games', R({ operateur: SBX, marcheDuSandbox: V2G }).via === null && R({ operateur: SBX, marcheDuSandbox: V2G }).pourquoi.includes(V2G) && R({ operateur: SBX, marcheDuSandbox: V2G }).pourquoi.includes(V3G));
+  t('I2 the sandbox game not read: nothing is opened', R({ operateur: SBX, marcheDuSandbox: null }).via === null);
+  t('I3 the sandbox bound to THIS game: via the sandbox; the keeper itself as operator: direct', R({ operateur: SBX, marcheDuSandbox: V3G.toUpperCase().replace('0X', '0x') }).via === 'sandbox' && R({ operateur: ME }).via === 'direct');
+  t('I4 another operator, or none read: nothing', R({ operateur: V2G }).via === null && R({ operateur: null }).via === null && routeOuverture({ operateur: SBX, moi: ME, sandbox: null, contrat: V3G }).via === null);
+  const kp = readFileSync('prediction-keeper.js', 'utf8'), sv = readFileSync('serveur-web.js', 'utf8');
+  t('I5 the keeper reads the sandbox MARKET() and routes with it', kp.includes("if (SB && opA === SB) { const w = mot(await rpc('eth_call', [{ to: SB, data: SEL_MARKET }, 'latest']), 0);") && kp.includes('const route = routeOuverture({ operateur: opA, moi, sandbox: SB, marcheDuSandbox: marcheSb, contrat: C });') && kp.includes("const viaSandbox = route.via === 'sandbox';"));
+  t('I6 the visitor card is offered only when the sandbox game is the game served', sv.includes('if (sbJeu !== PREDICTION_ADR) { res.end(JSON.stringify({ ok: false') && sv.includes("data: '0xf46f16c2' /* MARKET() */") && SEL_MARKET === '0xf46f16c2'); }
 /* (H) the holiday window the keeper reads covers every day the V3 planner asks (live 05/12: a weekly's K asked 3 days back, outside d-1) */
 { let lo = Infinity, hi = -Infinity, outside = 0, plans = 0;
   const actifs = [{ id: 0, feed: '0x' + '1'.repeat(40), capOff: 5n, capSession: 5n, capLong: 5n }];

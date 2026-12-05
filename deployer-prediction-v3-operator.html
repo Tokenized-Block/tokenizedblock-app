@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>PredictionMarketV3: set the operator (Base)</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;background:#0d1117;color:#e6edf3}
+code,pre{font:13px ui-monospace,monospace;background:#161b22;padding:2px 6px;border-radius:6px;word-break:break-all}pre{padding:12px;white-space:pre-wrap}
+button{font:600 15px system-ui;padding:10px 18px;border-radius:8px;border:0;background:#2f81f7;color:#fff;cursor:pointer;margin:6px 6px 6px 0}button:disabled{background:#30363d;color:#8b949e;cursor:default}
+.ok{color:#3fb950}.ko{color:#f85149}td{padding:3px 10px 3px 0;vertical-align:top}</style></head>
+<body>
+<h1>PredictionMarketV3: 1 transaction, setOperator(keeper)</h1>
+<p>Sign with the <b>owner wallet</b> (the page refuses any other account). It makes the server's keeper wallet the one that opens V3 markets.
+Today the operator is the PredictionSandbox, a contract bound to V2: openings sent through it land on V2. Nothing moves USDC.
+The step is simulated first and verified on chain after.</p>
+<table id="facts"></table>
+<p><button id="connect" disabled>Connect wallet</button><button id="chk" disabled>1. Check (simulate)</button><button id="go" disabled>2. Send (sign in wallet)</button></p>
+<pre id="log">Reading the game and the keeper...</pre>
+<script type="module">
+/* 2026-12-05. Every address is READ (the record, the server's /sante, the chain), never typed here; the keeper must be a wallet (no code). */
+(async () => {
+  const $ = (s) => document.querySelector(s);
+  const log = (t, cls) => { const p = document.createElement('div'); p.textContent = t; if (cls) p.className = cls; $('#log').appendChild(p); };
+  $('#log').textContent = '';
+  const A = /^0x[0-9a-f]{40}$/, low = (x) => String(x || '').toLowerCase();
+  const row = (k, v) => { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = k; const b = document.createElement('td'); const c = document.createElement('code'); c.textContent = v; b.appendChild(c); tr.append(a, b); $('#facts').appendChild(tr); };
+  let R, S;
+  try { R = await fetch('/prediction-v3-deploy-record.json', { cache: 'no-store' }).then((r) => r.json()); S = await fetch('/sante', { cache: 'no-store', headers: { 'x-ms-monitor': '1' } }).then((r) => r.json()); }
+  catch (e) { log('Could not read the record or /sante: ' + (e.message || e), 'ko'); return; }
+  const GAME = low(S.predictionJeu && S.predictionJeu.jeu), KEEPER = low(S.predictionKeeper && S.predictionKeeper.adresse);
+  if (!S.predictionJeu || S.predictionJeu.version !== 'v3' || !A.test(GAME) || !A.test(KEEPER) || !A.test(low(R.owner))) { log('The server does not serve a V3 game, or a value is missing: nothing to do here.', 'ko'); return; }
+  row('chain', 'Base (8453)'); row('game (served, V3)', GAME); row('signs (owner)', R.owner); row('new operator = the server keeper', KEEPER);
+  const eth = window.ethereum; if (!eth) { log('No wallet found in this browser (open this page in the browser that has Rabby).', 'ko'); return; }
+  const rq = (method, params) => eth.request({ method, params });
+  const word = (x) => '0x' + String(x).slice(-40).toLowerCase();
+  const data = R.selectors.setOperator + KEEPER.slice(2).padStart(64, '0');
+  let from = null, sent = null;
+  const onBase = async () => { if (BigInt(await rq('eth_chainId', [])) === 8453n) return true; try { await rq('wallet_switchEthereumChain', [{ chainId: '0x2105' }]); } catch (_) {} return BigInt(await rq('eth_chainId', [])) === 8453n; };
+  const opNow = async () => word(await rq('eth_call', [{ to: GAME, data: R.selectors.operator }, 'latest']));
+  $('#connect').disabled = false;
+  $('#connect').onclick = async () => {
+    try { from = low((await rq('eth_requestAccounts', []))[0]); if (!A.test(from)) throw new Error('no account');
+      if (from !== low(R.owner)) throw new Error('connected ' + from + ' is not the owner ' + R.owner + ': switch account in the wallet');
+      if (!(await onBase())) throw new Error('switch the wallet to Base');
+      log('Connected: ' + from + ' on Base (the owner).', 'ok');
+      const op = await opNow(); log('operator() now: ' + op + (op === KEEPER ? ' = the keeper already: nothing to sign.' : ''), op === KEEPER ? 'ok' : '');
+      if (op !== KEEPER) $('#chk').disabled = false; } catch (e) { log('Connect failed: ' + (e.message || e), 'ko'); }
+  };
+  $('#chk').onclick = async () => {
+    try {
+      if (low(await rq('eth_getCode', [GAME, 'latest'])) !== R.v3.expectedRuntime) throw new Error('the served game is not the recorded V3 code: STOP');
+      if (low(await rq('eth_getCode', [KEEPER, 'latest'])) !== '0x') throw new Error('the keeper address has code (a contract, not a wallet): STOP');
+      if (word(await rq('eth_call', [{ to: GAME, data: R.selectors.owner }, 'latest'])) !== low(R.owner)) throw new Error('owner() of the game is not the recorded owner: STOP');
+      await rq('eth_call', [{ from, to: GAME, data }, 'latest']);
+      window._g = BigInt(await rq('eth_estimateGas', [{ from, to: GAME, data }]));
+      const fee = BigInt(await rq('eth_gasPrice', [])), bal = BigInt(await rq('eth_getBalance', [from, 'latest']));
+      if (bal < window._g * fee * 12n / 10n) throw new Error('not enough ETH for gas');
+      log('Simulation OK: setOperator(' + KEEPER + ') on ' + GAME + ' from the owner; the game is the recorded V3 code; the keeper is a wallet. Gas ' + window._g + ', about ' + (Number(window._g * fee) / 1e18).toFixed(7) + ' ETH.', 'ok');
+      $('#go').disabled = false; } catch (e) { log('Check failed: ' + (e.message || e), 'ko'); }
+  };
+  $('#go').onclick = async () => {
+    $('#go').disabled = true; $('#chk').disabled = true;
+    try { if (!(await onBase())) throw new Error('switch the wallet to Base');
+      sent = await rq('eth_sendTransaction', [{ from, to: GAME, data, value: '0x0', gas: '0x' + (window._g * 12n / 10n).toString(16) }]);
+      log('Sent: ' + sent + ', waiting... (do NOT send again)');
+      let op = null; for (let i = 0; i < 100; i++) { await new Promise((z) => setTimeout(z, 3000)); op = await opNow().catch(() => null); if (op === KEEPER) break; }
+      log(op === KEEPER ? 'Done: operator() is now the keeper ' + op + ' (tx ' + sent + '). The server opens V3 markets from its next round.' : 'Not seen yet: operator() is ' + op + '. The transaction ' + sent + ' WAS sent: do not send again, send me the hash.', op === KEEPER ? 'ok' : 'ko');
+    } catch (e) { log('Send failed: ' + (e.message || e) + (sent ? ' -- the transaction ' + sent + ' WAS sent: do not send again.' : ''), 'ko'); if (!sent) $('#chk').disabled = false; }
+  };
+})();
+</script>
+</body></html>
