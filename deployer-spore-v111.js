@@ -16,7 +16,7 @@ import { selecteur } from './keccak.js';
 import { adresseCreate } from './create-address.js';
 import {
   BASE_TX_GAS_CAP, ZERO, verifierKitChunks, verifierChunk, verifierChunks, lireVaultFactory, donneesVaultFactory, verifierVaultFactory, donneesRegistry,
-  verifierRegistry, configV17, donneesFactory17, verifierFactory17, donneesMaker17, verifierMaker17, appelInit, appelLinkMaker, appelLinkOld, appelInitSellers,
+  verifierRegistry, configV111, donneesFactory17, verifierFactory17, donneesMaker17, verifierMaker17, appelInit, appelLinkMaker, appelLinkOld, appelInitSellers,
   appelsOutils, lireOutil, verifierOldFactory17, lignesEnv,
 } from './spore-v111-checks.js';
 
@@ -137,6 +137,11 @@ async function lireApi() {
   $('#v16').value = api.v16 || ''; $('#old16').value = api.v16 || '';
 }
 await lireApi();
+/* v1.11 settings: the v1.10 factory's, with GAME = the served PredictionMarketV3 and PREDICT = 0 (configV111); /sante and the V3 record read per click */
+async function cfgV111() {
+  const [sante, record] = await Promise.all([fetch('/sante', { cache: 'no-store', headers: { 'x-ms-monitor': '1' } }).then((x) => x.json()), fetch('/prediction-v3-deploy-record.json', { cache: 'no-store' }).then((x) => x.json())]);
+  return configV111(req, api.v16, K, { sante, record });
+}
 const IDS = ['vf', 'reg', 'chunk1', 'chunk2', 'factory', 'tx3c', 'maker'];
 $('#clearAll').onclick = () => { for (const id of IDS) $('#' + id).value = ''; for (const b of ['1', '2', '3a', '3b', '3c', '4', '5', '6', '7', '8', '9']) { $('#checks' + b).textContent = ''; $('#msg' + b).textContent = ''; $('#go' + b).disabled = false; } $('#env').hidden = true; };
 
@@ -201,8 +206,8 @@ $('#go3c').onclick = async () => {
     if (!tous('#checks3c', await verifierChunks(req, c1, c2, K))) throw new Error('steps 3a and 3b first: the two chunks on chain are not the compiled body code. Nothing was sent');
     await lireApi();
     if (!api.v16) throw new Error('the server did not name its v1.10 factory (/api/spores v16Factory): nothing was sent');
-    const c = await configV17(req, api.v16, K);
-    li('#checks3c', 'Live v1.10 factory ' + api.v16 + ' read: BET_R7 ' + c.betR7 + ', GAME ' + c.game + ', PREDICT ' + c.predict + ', FEE_GAME ' + c.feeGame + ', KEEPER ' + c.keeper + ', deposits ' + c.minDeposit + ' to ' + c.maxDeposit + ', fee ' + c.feeBps + ' bps', true);
+    const c = await cfgV111();
+    li('#checks3c', 'Live v1.10 factory ' + api.v16 + ' read; v1.11 takes GAME = the served V3 ' + c.game + ' (recorded code, VAULT_FACTORY = BET_R7; was ' + c.v110.game + '), PREDICT = 0 (was ' + c.v110.predict + ', bound to V2): BET_R7 ' + c.betR7 + ', FEE_GAME ' + c.feeGame + ', KEEPER ' + c.keeper + ', deposits ' + c.minDeposit + ' to ' + c.maxDeposit + ', fee ' + c.feeBps + ' bps', true);
     const prev = val('factory');
     if (prev) {
       if (!tous('#checks3c', await verifierFactory17(req, prev, K, { cfg: c, vf, chunks: [c1, c2] }))) throw new Error('the address in the factory field is not this kit\'s v1.11 factory: empty it to deploy anew. Nothing was sent');
@@ -316,7 +321,7 @@ $('#go9').onclick = async () => {
     let ok = tous('#checks9', await verifierVaultFactory(req, vf, K, await live()));
     ok = tous('#checks9', await verifierRegistry(req, reg, K, { sellers: f })) && ok;
     await lireApi();
-    ok = tous('#checks9', await verifierFactory17(req, f, K, { vf, chunks: [val('chunk1'), val('chunk2')], cfg: await configV17(req, api.v16, K) })) && ok;
+    ok = tous('#checks9', await verifierFactory17(req, f, K, { vf, chunks: [val('chunk1'), val('chunk2')], cfg: await cfgV111() })) && ok;
     ok = tous('#checks9', await verifierMaker17(req, m, K, reg)) && ok;
     ok = li('#checks9', 'factory.purseMaker() = the maker (step 6)', ADR.test(f) && adr(await read(f, 'purseMaker()')) === m) && ok;
     await lireApi();

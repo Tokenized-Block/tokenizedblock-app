@@ -9,6 +9,28 @@ const ADR = /^0x[0-9a-f]{40}$/;
 const pad = (a) => low(a).replace(/^0x/, '').padStart(64, '0');
 const adr = (w) => '0x' + low(w).replace(/^0x/, '').padStart(64, '0').slice(-40);
 
+/** 2026-12-05 evening (after the V3 switch, Phil: "fais le kit Spore v1.11 sur V3"): the settings the v1.11 factory takes = the live v1.10
+ *  factory's (configV17, read on chain), EXCEPT two:
+ *  - GAME = the game the server serves (`sante.predictionJeu.jeu`, version v3), proven to be the recorded PredictionMarketV3 code
+ *    (`record.v3.expectedRuntime`, byte for byte) taking the SAME vault factory (VAULT_FACTORY() = BET_R7: its vaults admit the Spores'
+ *    agents) and the same USDC;
+ *  - PREDICT = 0 (a v1.11 Spore never pays to open a market): the only prediction pay game (the v1.10 PREDICT) opens its markets through
+ *    the sandbox bound to V2 (SANDBOX() read on chain, MARKET() = V2), so a Spore would pay for a market on a game it can no longer bet on.
+ *  The v1.10 values are kept in `v110` for the page to show. */
+export async function configV111(eth, f, K, { sante, record } = {}) {
+  const c = await V110.configV17(eth, f, K);
+  const j = sante && sante.predictionJeu;
+  if (!j || j.version !== 'v3' || !ADR.test(low(j.jeu))) throw new Error('the server does not serve a V3 game (/sante predictionJeu): nothing to deploy against');
+  const g = low(j.jeu);
+  if (!record || !record.v3 || !/^0x[0-9a-f]+$/.test(low(record.v3.expectedRuntime))) throw new Error('the V3 deploy record was not read');
+  if (low(await eth({ method: 'eth_getCode', params: [g, 'latest'] })) !== low(record.v3.expectedRuntime)) throw new Error('the served game ' + g + ' is not the recorded PredictionMarketV3 code');
+  const rd = async (sig) => adr(await eth({ method: 'eth_call', params: [{ to: g, data: selecteur(sig) }, 'latest'] }));
+  const vfac = await rd('VAULT_FACTORY()');
+  if (vfac !== low(c.betR7)) throw new Error('V3 VAULT_FACTORY() ' + vfac + ' is not the v1.10 BET_R7 ' + c.betR7 + ': the Spores\' bet vaults would not be admitted');
+  if (await rd('USDC()') !== low(K.args.USDC)) throw new Error('V3 USDC() is not the kit\'s USDC');
+  return { ...c, game: g, predict: V110.ZERO, v110: { game: low(c.game), predict: low(c.predict) } };
+}
+
 export function donneesMaker17(K, reg) {
   if (!ADR.test(low(reg))) throw new Error('the tools list address (step 2) is needed');
   if (!ADR.test(low(K.args.SAVINGS))) throw new Error('the kit names no savings vault');

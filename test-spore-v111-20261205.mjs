@@ -30,5 +30,9 @@ t('server: hatches and Upgrade go to v1.11 once it runs, from v1.10', S.includes
 t('server: its Spores are listed, have an account and a story', S.includes('...tag(keeperSpore111, SPORE_V111_ADR)]') && S.split('(SPORE_V111_ADR && c.factory === SPORE_V111_ADR)').length === 3 && S.includes('v111Factory: keeperSpore111 ? SPORE_V111_ADR : null') && S.includes('moved111[') && S.includes('k11 && k11.dernier'));
 t('server: the deploy page is served', ['deployer-spore-v111.html', 'deployer-spore-v111.js', 'spore-v111-kit.js', 'spore-v111-checks.js'].every((f) => S.includes("'" + f + "'")));
 t('server/keeper: lending only through spore-lend.js, the rule only with SPORE_LEND=on (test-spore-lend-20261205.mjs)', !/spData\.lend|['"]lend\(uint256\)/.test(readFileSync('spore-keeper.js', 'utf8')) && S.includes("lendRule: process.env.SPORE_LEND === 'on'"));
+/* 05/12 evening: v1.11 is deployed against the served V3 (rehearsal-spore-v111-kit-anvil-20261205.mjs proves it on a fork, 73/73) */
+{ const Ck = readFileSync('spore-v111-checks.js', 'utf8');
+  t('page: the factory settings come from configV111 (GAME = served V3, PREDICT = 0), never configV17 directly', !/configV17\(/.test(P) && (P.match(/await cfgV111\(\)/g) || []).length === 2 && P.includes("fetch('/prediction-v3-deploy-record.json'") && P.includes("fetch('/sante'"));
+  t('configV111: the served game must be v3, the recorded runtime, VAULT_FACTORY = BET_R7, USDC; PREDICT forced to 0', Ck.includes("j.version !== 'v3'") && Ck.includes('record.v3.expectedRuntime') && Ck.includes("rd('VAULT_FACTORY()')") && Ck.includes("rd('USDC()')") && Ck.includes('predict: V110.ZERO')); }
 t('page: the purse switch on a v1.11 card', readFileSync('spore-page.js', 'utf8').includes("(!!data.v111Factory && low(sp.factory || '') === low(data.v111Factory))"));
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

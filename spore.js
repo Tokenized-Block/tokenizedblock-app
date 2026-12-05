@@ -9,6 +9,7 @@ import { selecteur, topic } from './keccak.js';
 import { REST_MIN_S, restOf, trendFloor, wishesOn, tasteFor } from './spore-genes.js';
 import { entryWaitS } from './spore-timing.js';
 import { lateLeader } from './spore-late.js';
+import { DEAD_BAND_BPS } from './prediction.js';
 
 const SIGS = Object.freeze({
   heir: 'heir()', forwardLate: 'forwardLate()', lent: 'lent()' /* v1.11: USDC its purse lent to its savings vault (still its own) */, /* contracts v1.9: USDC paid late to a moved body goes on to its new body */
@@ -527,7 +528,7 @@ export function opposite(mises, kin, id, side) {
   for (const m of mises || []) { if (Number(m.id) !== Number(id) || Number(m.side) === side) continue; if (kin && (kin.has(low(m.agent)) || kin.has(low(m.owner)))) family += 1; else outside += 1; }
   return { outside, family };
 }
-export function decideBet(body, { nowS, markets, prices, assets, staked, mises = null, kin = null, strict = false, lateBets = false } = {}) {
+export function decideBet(body, { nowS, markets, prices, assets, staked, mises = null, kin = null, strict = false, lateBets = false, pasts = null } = {}) {
   if (!body || nowS == null) return { kind: 'none', why: 'not read' };
   /* 2026-12-05 evening (Grok, round 3; Phil "fais le fix du contrat"): the late-leader bet only wins against OUTSIDE players, through
    *   the hole PredictionMarketV3 closes. A game's own Spores must not farm its players: off unless SPORE_LATE_BETS=on. */
@@ -541,8 +542,21 @@ export function decideBet(body, { nowS, markets, prices, assets, staked, mises =
   if (tooSmallToBet(body)) return { kind: 'none', why: 'under 5 USDC it does not bet: it saves the network fees' };
   const mine = new Set(); for (const v of body.vaults || []) { const id = assets && assets.get(low(v.stock)); if (id !== undefined) mine.add(Number(id)); }
   /* strict (hold) mode bets the LATE LEADER only (spore-late.js): the side already ahead, whatever its mood gene */
-  const follows = strict ? true : genome(body.dna).weather >= 0.5, sideOf = (m) => ((BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike)) === follows ? 0 : 1);   /* 0 YES (above the line), 1 NO */
-  let open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw && m.raw.strike);
+  /* 2026-12-05 (PredictionMarketV3): the line K is read at strikeAt, AFTER the bets close, so an open V3 market's strike is '0' (a truthy
+   *   string): never a line. Such a market is bet on the last hour's trend (Phil's rule, as prediction.js autoPick): up beyond the market's
+   *   dead band = above, down = below, a smaller move = no bet; never in strict mode (the late leader needs a line), never without the price
+   *   TREND_LOOKBACK_S ago (`pasts`: asset id -> price E8). */
+  const kOf = (m) => { try { return BigInt(m.raw.strike); } catch (_) { return 0n; } };
+  const trendUp = (m) => {
+    const q = pasts && pasts.get(Number(m.asset)); if (q === undefined || q === null) return null;
+    const p = BigInt(prices.get(Number(m.asset))), Q = BigInt(q); if (p <= 0n || Q <= 0n) return null;
+    if ((p > Q ? p - Q : Q - p) * 10000n < (DEAD_BAND_BPS[Number(m.modeIdx)] ?? DEAD_BAND_BPS[1]) * Q) return null;
+    return p > Q;
+  };
+  const upOf = (m) => (kOf(m) > 0n ? BigInt(prices.get(Number(m.asset))) > kOf(m) : trendUp(m));
+  const follows = strict ? true : genome(body.dna).weather >= 0.5, sideOf = (m) => (upOf(m) === follows ? 0 : 1);   /* 0 YES (above the line), 1 NO */
+  let open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw
+    && (kOf(m) > 0n || (!strict && trendUp(m) !== null)));
   const face = new Map();
   if (mises) {
     const family = strict ? new Set([...(kin || []), ...PHIL_WALLETS]) : kin;   /* hold mode: Phil's wallets are family, never the counterparty */
@@ -565,9 +579,9 @@ export function decideBet(body, { nowS, markets, prices, assets, staked, mises =
   open.sort((x, y) => (vs(y) - vs(x)) || (mine.has(Number(y.asset)) - mine.has(Number(x.asset))) || (Number(x.id) - Number(y.id)));
   const m = open[0];
   if (!m) return { kind: 'none', why: mises ? 'no market where somebody outside its family may take the other side' : 'no open market it has not bet on yet' };
-  const up = BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike);
-  const side = sideOf(m);
-  return { kind: 'bet', id: Number(m.id), side, amount: MIN_STAKE, why: (mine.has(Number(m.asset)) ? 'its own stock' : 'a stock of the game') + ' #' + m.asset + ', price ' + (up ? 'above' : 'at or below') + ' the line, it ' + (follows ? 'follows' : 'goes against') + ' the mood' + (vs(m) ? ', somebody is on the other side' : '') };
+  const up = upOf(m), side = sideOf(m);
+  const where = kOf(m) > 0n ? 'price ' + (up ? 'above' : 'at or below') + ' the line' : 'price ' + (up ? 'up' : 'down') + ' in the last hour (line read later)';
+  return { kind: 'bet', id: Number(m.id), side, amount: MIN_STAKE, why: (mine.has(Number(m.asset)) ? 'its own stock' : 'a stock of the game') + ' #' + m.asset + ', ' + where + ', it ' + (follows ? 'follows' : 'goes against') + ' the mood' + (vs(m) ? ', somebody is on the other side' : '') };
 }
 /** contracts v1.9: may the USDC of this earlier body (and its purse) go on to its new body? Only a moved, braked, sleeping body with a purse */
 export const LATE_MIN = 20000n;   /* 0.02 USDC: under it the gas is worth more than the money */

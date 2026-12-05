@@ -22,6 +22,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { selecteur } from './keccak.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
+import { TREND_LOOKBACK_S } from './prediction.js';
 import { familyOf } from './spore-gas.js';
 import { deskStep, deskData, deskFromEnv, DESK } from './spore-gasdesk.js';
 import { decideLend, lendData, LEND_SEL, UINT_MAX } from './spore-lend.js';
@@ -953,11 +954,16 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           for (const aId of new Set(vis.map((m) => Number(m.asset)))) {
             try { const r = await call(JEU, spRead.poolPriceAt(aId, ts)); if (w(r, 0) === 1n) prices.set(aId, w(r, 1)); } catch (_) { /* no price: no bet on it */ }
           }
+          /* V3: a line not read yet (strike 0) is bet on the last hour's trend: the same pool price TREND_LOOKBACK_S ago, only for those assets */
+          const pasts = new Map();
+          for (const aId of new Set(vis.filter((m) => m.raw && String(m.raw.strike) === '0').map((m) => Number(m.asset)))) {
+            try { const r = await call(JEU, spRead.poolPriceAt(aId, ts - TREND_LOOKBACK_S)); if (w(r, 0) === 1n) pasts.set(aId, w(r, 1)); } catch (_) { /* no past price: no trend, no bet */ }
+          }
           let act2 = null; try { act2 = await lireActifs(); } catch (_) { act2 = null; }
           for (const e of parieurs) {
             const staked = new Set();
             for (const m of vis) { try { const s = await call(JEU, spRead.stakeOf(m.id, e.address)); if ((w(s, 0) ?? 0n) + (w(s, 1) ?? 0n) > 0n) staked.add(Number(m.id)); } catch (_) { staked.add(Number(m.id)); } }
-            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked, mises, kin: kinDe(e), strict: HOLD, lateBets: !!lateBets });
+            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked, mises, kin: kinDe(e), strict: HOLD, lateBets: !!lateBets, pasts });
             if (HOLD && d.kind !== 'bet') { if (staked.size < vis.length) holdNote('bet', 'no bet for ' + e.address + ' (' + d.why + ')'); continue; }
             if (d.kind !== 'bet') continue;
             { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;
