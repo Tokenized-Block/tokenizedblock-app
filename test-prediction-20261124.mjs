@@ -108,7 +108,9 @@ if (existsSync(outJson)) {
 const mk = (o) => ({ id: 0, asset: 1, kind: 0, mode: 1, state: 1, outcome: 0, venues: 1, obsEnd: 1800000000, cap: 44000000n, strike: 2300000000n, price: 0n, fee: 0n, pot: [0n, 0n], paid: 0n, claimedStake: 0n, ...o });
 const enc = (m) => '0x' + [m.asset, m.kind, m.mode, m.state, m.outcome, m.venues, m.obsEnd, m.cap, m.strike, m.price, m.fee, m.pot[0], m.pot[1], m.paid, m.claimedStake].map(w).join('');
 const M = mk({ pot: [3000000n, 2000000n] });
-t('decodeMarket: 15 words round trip; any other length refused', JSON.stringify(G.decodeMarket(enc(M), 0), (k, v) => (typeof v === 'bigint' ? v.toString() : v)) === JSON.stringify(M, (k, v) => (typeof v === 'bigint' ? v.toString() : v)) && G.decodeMarket(enc(M) + '00'.repeat(32), 0) === null);
+{ const J = (x) => JSON.stringify(x, (k, v) => (typeof v === 'bigint' ? v.toString() : v));
+  t('decodeMarket: 15 words (V1/V2) round trip with strikeAt null; 16 words (V3) carry strikeAt; any other length refused (2026-12-05)', J(G.decodeMarket(enc(M), 0)) === J({ ...M, strikeAt: null })
+    && G.decodeMarket(enc(M) + (1796317200).toString(16).padStart(64, '0'), 0).strikeAt === 1796317200 && G.decodeMarket(enc(M) + '00'.repeat(64), 0) === null && G.decodeMarket(enc(M).slice(0, -64), 0) === null); }
 t('dueAction = the contract: not at obsEnd, settle at +1..+1800, expire at +1801; never for a closed market',
   G.dueAction(M, M.obsEnd) === null && G.dueAction(M, M.obsEnd + 1) === 'settle' && G.dueAction(M, M.obsEnd + 1800) === 'settle' && G.dueAction(M, M.obsEnd + 1801) === 'expire' && G.dueAction({ ...M, state: 2 }, M.obsEnd + 5) === null);
 let row = G.marketRow(M, M.obsEnd - 3601, ['GOOGL', 'AAPL']);
@@ -794,7 +796,7 @@ t('lot 15 page: matched line + new-match title/banner (seen once visible), the b
     && pv.filter((o) => o.kind === 1).length === D.assets.length && pv.filter((o) => o.kind === 2).length === D.assets.length && pAll.filter((o) => o.kind === 0).length === D.assets.length); }
 t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStale (Chainlink read now, -30 min, -60 min, cached 5 min); the server keeper gets the featured hourly list',
   ph.includes('matchFirst(') && ph.includes('likelyStale(') && ph.includes('read.chainlinkAt(') && ph.includes("'Chainlink price was late in the last hour: hourly skipped'")
-  && lire('prediction-keeper.js').includes('const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor })'));
+  && lire('prediction-keeper.js').includes('const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor, v3 })'));
 
 /* 2026-11-25 lot 17 (Phil t1008u: "why only GOOGL, AMZN, SNDK?"): the hourly stocks come from the last 24 h on chain, not a fixed list */
 { const act = D.assets.map((a, i) => ({ id: i, feed: a.feed, capOff: BigInt(a.capOff), capSession: BigInt(a.capSession), capLong: BigInt(a.capLong) }));
@@ -842,7 +844,7 @@ t('lot 16 page + server: the auto-bet ranks with matchFirst and skips likelyStal
   t('lot 30: Hourly: a window touching the closure day session (09:30-16:00 New York) -> name; off-session windows (13:00-14:00 UTC, 21:00-22:00 UTC) -> null', F(0, U('2026-11-26', 20)) === 'Thanksgiving' && F(0, U('2026-11-26', 15)) === 'Thanksgiving' && F(0, U('2026-11-26', 14)) === null && F(0, U('2026-11-26', 22)) === null && F(0, U('2026-11-27', 16)) === null);
   t('lot 30: a weekend day is never a closure, bad input is null', F(0, U('2026-11-28', 16)) === null && F(1, 0) === null && F(1, 'x') === null && K.marcheSurFerie(1, U('2026-11-26', 21)) === true);
   const kp = lire('prediction-keeper.js'), bk = lire('betvault-keeper.js'), ph2 = lire('prediction.html'), sv = lire('serveur-web.js');
-  t('lot 30: the opener drops those markets from its plan (a filter before any send)', /planOuvertures\(\{ nowS: ts, actifs, ferie, existants, horaires: hor \}\)\.filter\(\(p\) => !marcheSurFerie\(p\.kind, p\.obsEnd\)\)/.test(kp));
+  t('lot 30: the opener drops those markets from its plan (a filter before any send)', /planOuvertures\(\{ nowS: ts, actifs, ferie, existants, horaires: hor, v3 \}\)\.filter\(\(p\) => !marcheSurFerie\(p\.kind, p\.obsEnd\)\)/.test(kp));
   t('lot 30: the 24/7 keeper skips them before reading any vault (a skip only: no new send)', /if \(marcheSurFerie\(m0\.kind, m0\.obsEnd\)\) \{ noter\('US market holiday'\); continue; \}/.test(bk));
   t('lot 30: the markets route marks them (betting off, holiday name) and the page turns betting off and says why', /feriePourMarche\(m\.kindIdx, m\.obsEnd\)/.test(sv) && /betting: false, holiday: h/.test(sv) && ph2.includes('r.holiday ? { ...tl0, betting: false') && ph2.includes('this market is refunded to everyone'));
 }

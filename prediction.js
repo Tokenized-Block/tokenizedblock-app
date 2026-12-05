@@ -33,6 +33,7 @@ const SIGS = {
   isFactoryVault: 'isFactoryVault(address,address)', offeredAgent: 'offeredAgent(address,address)', VAULT_FACTORY: 'VAULT_FACTORY()',
   setAgent: 'setAgent(address,address,uint64,uint64)', acceptAgent: 'acceptAgent(address)', setAgentStopped: 'setAgentStopped(address,bool)',
   bet: 'bet(uint256,uint8,uint256)', settle: 'settle(uint256)', expire: 'expire(uint256)', claim: 'claim(uint256)',
+  lockStrike: 'lockStrike(uint256)' /* V3 (2026-12-05): K is read AT strikeAt, by anyone, within GRACE after it */,
   approve: 'approve(address,uint256)', allowance: 'allowance(address,address)', balanceOf: 'balanceOf(address)', predict: 'predict(address,address)',
   assetInfo: 'assetInfo(uint256)', chainlinkAt: 'chainlinkAt(uint256,uint256)' /* lot 16: the contract's own view (ok, price) of the Chainlink round in force at t */,
   /* 2026-11-24: the market opener (prediction-keeper.js) and the deploy page's operator step */
@@ -59,7 +60,7 @@ export const data = Object.freeze({
   acceptAgent: (owner) => SEL.acceptAgent + a(owner),
   setAgentStopped: (agent, stopped) => SEL.setAgentStopped + a(agent) + u(stopped ? 1 : 0),
   bet: (id, side, amount) => { if (side !== 0 && side !== 1) throw new Error('side is 0 (YES) or 1 (NO)'); return SEL.bet + u(id) + u(side) + u(amount); },
-  settle: (id) => SEL.settle + u(id), expire: (id) => SEL.expire + u(id), claim: (id) => SEL.claim + u(id),
+  settle: (id) => SEL.settle + u(id), expire: (id) => SEL.expire + u(id), claim: (id) => SEL.claim + u(id), lockStrike: (id) => SEL.lockStrike + u(id),
   approve: (spender, amount) => SEL.approve + a(spender) + u(amount),
   /** three words only (asset, kind, obsEnd): K is not an argument, the contract reads it on chain at open */
   openMarket: (assetId, kind, obsEnd) => { if (![0, 1, 2].includes(kind)) throw new Error('kind is 0 (hourly), 1 (daily) or 2 (weekly)'); return SEL.openMarket + u(assetId) + u(kind) + u(obsEnd); },
@@ -77,13 +78,17 @@ export const read = Object.freeze({
 
 /* ---------- decoding ---------- */
 /** market(id) returns the static struct Market inline: 15 words (asset .. cap, strike, price, fee, pot[2], paid, claimedStake) */
+/* V3 (2026-12-05): a 16th word, strikeAt (K is read then; betting closed 1 h before it). V1 / V2: 15 words, strikeAt null (as before) */
 export function decodeMarket(hex, id) {
   const w = (i) => word(hex, i);
-  if (h0(hex).length !== 64 * 15) return null;
+  const L = h0(hex).length;
+  if (L !== 64 * 15 && L !== 64 * 16) return null;
   const n = (i) => Number(w(i));
   return { id: Number(id), asset: n(0), kind: n(1), mode: n(2), state: n(3), outcome: n(4), venues: n(5), obsEnd: n(6), cap: w(7), strike: w(8), price: w(9), fee: w(10),
-    pot: [w(11), w(12)], paid: w(13), claimedStake: w(14) };
+    pot: [w(11), w(12)], paid: w(13), claimedStake: w(14), strikeAt: L === 64 * 16 ? n(15) : null };
 }
+/** when betting closes: V3 one hour before strikeAt, V1 / V2 one hour before obsEnd */
+export const bettingClosesAt = (m) => (m && m.strikeAt ? m.strikeAt : m.obsEnd) - TWAP_WINDOW;
 export function decodeAgent(hex) {
   const o = adrW(hex, 0);
   if (o === null) return null;
@@ -116,6 +121,8 @@ export function parseUsdc(s) {
 export function dueAction(m, nowS) {
   if (!m || m.state !== 1) return null;
   const t = Number(nowS);
+  /* V3: K not locked yet, from strikeAt to strikeAt + GRACE (the contract's lockStrike window); missed -> settle refunds NO_STRIKE */
+  if (m.strikeAt && BigInt(m.strike || 0n) === 0n && t >= m.strikeAt && t <= m.strikeAt + GRACE) return 'lockStrike';
   if (t <= m.obsEnd) return null;
   return t <= m.obsEnd + GRACE ? 'settle' : 'expire';
 }
@@ -124,7 +131,7 @@ export function dueAction(m, nowS) {
  *  times as numbers (the page writes them in the viewer's local time), the mode / kind indexes and the stock address read on chain
  *  (assetInfo, word 0; null when not read) */
 export function marketRow(m, nowS, syms = [], stocks = []) {
-  const t = Number(nowS), closes = m.obsEnd - TWAP_WINDOW;
+  const t = Number(nowS), closes = bettingClosesAt(m);
   return { id: m.id, sym: syms[m.asset] || ('#' + m.asset), kind: KIND[m.kind] || '?', mode: MODE[m.mode] || '?', strike: fmtE8(m.strike),
     window: 'YES if the 1-hour average price ending ' + utc(m.obsEnd) + ' is above ' + fmtE8(m.strike) + ' USD',
     potYes: fmtUsdc(m.pot[0]), potNo: fmtUsdc(m.pot[1]), cap: fmtUsdc(m.cap), sideCap: fmtUsdc(m.cap / 2n),
@@ -237,8 +244,8 @@ export function fmtDur(s) {
   return m + ' min';
 }
 /** the market's clock in words; `at(t)` writes a time (the page: the viewer's local time). -> { betting, text } */
-export function timeLine(nowS, obsEnd, at) {
-  const t = Number(nowS), closes = Number(obsEnd) - TWAP_WINDOW;
+export function timeLine(nowS, obsEnd, at, closesAt = null) {   /* closesAt: the row's (V3: strikeAt - 1 h); absent = obsEnd - 1 h (V1 / V2) */
+  const t = Number(nowS), closes = closesAt !== null && closesAt !== undefined ? Number(closesAt) : Number(obsEnd) - TWAP_WINDOW;
   if (t < closes) return { betting: true, text: 'Bets close in ' + fmtDur(closes - t) + ' · result at ' + at(obsEnd) };
   if (t < obsEnd) return { betting: false, text: 'Bets closed · result at ' + at(obsEnd) + ' (in ' + fmtDur(obsEnd - t) + ')' };
   if (t <= Number(obsEnd) + GRACE) return { betting: false, text: 'Result due since ' + at(obsEnd) + ': anyone can settle it now' };
@@ -401,7 +408,7 @@ export function betRefusals({ market, nowS, side, amount, agent, spentToday, own
   const amt = amount == null ? null : BigInt(amount);
   if (paused) ko.push('the game is paused');
   if (!market || market.state !== 1) return [...ko, 'this market is not open'];
-  if (Number(nowS) >= market.obsEnd - TWAP_WINDOW) ko.push('betting is closed (it closes 1 hour before the result)');
+  if (Number(nowS) >= bettingClosesAt(market)) ko.push(market.strikeAt ? 'betting is closed (it closes 1 hour before the line is read)' : 'betting is closed (it closes 1 hour before the result)');
   if (side !== 0 && side !== 1) ko.push('choose YES or NO');
   if (amt === null || amt < MIN_STAKE) ko.push('the minimum stake is 0.10 USDC');
   if (!agent || !ADR.test(low(agent.owner)) || /^0x0{40}$/.test(agent.owner)) return [...ko, 'this agent key is not admitted yet'];

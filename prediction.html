@@ -330,7 +330,7 @@ if (!ADDR) {
     d.append(box);
     const due = el('button', '', 'mini'); due.hidden = true; d.append(due);
     c.paint = () => {
-      const r = c.row, nowS = nowChain(), tl0 = timeLine(nowS, r.obsEnd, at);
+      const r = c.row, nowS = nowChain(), tl0 = timeLine(nowS, r.obsEnd, at, r.closesAt);
       /* 2026-11-26: a market that settles on a US market holiday has no price: the contract refunds everyone, so betting is off here */
       const tl = r.holiday ? { ...tl0, betting: false, text: 'US market holiday (' + String(r.holiday).slice(0, 40) + '): no stock price, so this market is refunded to everyone' } : tl0;
       q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
@@ -387,13 +387,13 @@ if (!ADDR) {
       /* 2026-11-27 (Phil t1053u): ONE row per stock: its price and only the NEXT open bet; the tap opens the tiles below (same cards, same bet form) */
       const g = el('details', null, 'stock'), sm = el('summary'), p = PRICE.get(list[0].stock), nowS = nowChain();
       g.open = OPEN_STOCKS.has(sym); g.ontoggle = () => { if (g.open) OPEN_STOCKS.add(sym); else OPEN_STOCKS.delete(sym); };
-      const nxt = list.filter((m) => !m.holiday && timeLine(nowS, m.obsEnd, at).betting).sort((a, b) => a.obsEnd - b.obsEnd)[0] || null;
+      const nxt = list.filter((m) => !m.holiday && timeLine(nowS, m.obsEnd, at, m.closesAt).betting).sort((a, b) => a.obsEnd - b.obsEnd)[0] || null;
       const cell = (t, c) => el('span', t, c || '');
       sm.append(el('b', sym), cell(p ? '$' + p.toFixed(2) : 'price not read', p ? '' : 'dim'));
       if (nxt) {
         const k = Number(BigInt(nxt.raw.strike)) / 1e8, vs = p ? (100 * (p - k)) / k : null;
         sm.append(cell(nxt.kind + ' · line $' + nxt.strike), cell(vs === null ? '—' : (vs >= 0 ? '+' : '') + vs.toFixed(2) + ' %', vs === null ? 'dim' : vs >= 0 ? 'up' : 'dn'),
-          cell('YES ' + fmtUsdc(BigInt(nxt.raw.potYes)) + ' · NO ' + fmtUsdc(BigInt(nxt.raw.potNo))), cell(timeLine(nowS, nxt.obsEnd, at).text, 'dim'));
+          cell('YES ' + fmtUsdc(BigInt(nxt.raw.potYes)) + ' · NO ' + fmtUsdc(BigInt(nxt.raw.potNo))), cell(timeLine(nowS, nxt.obsEnd, at, nxt.closesAt).text, 'dim'));
       } else sm.append(cell('no bet open right now', 'dim'), cell(''), cell(''), cell(list.length + ' market' + (list.length > 1 ? 's' : ''), 'dim'));
       sm.title = 'Tap to see all ' + list.length + ' market' + (list.length > 1 ? 's' : '') + ' of ' + sym + ' and bet by hand';
       g.append(sm);

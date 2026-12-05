@@ -4,7 +4,7 @@
  *   creates it and it accepts; the keeper can only placeBet within the vault's caps (<= 100 USDC per UTC day); the owner withdraws anytime.
  *   Used by betvault-keeper.js (server) and betvault-page.js (prediction.html). No key, no signature here. */
 import { selecteur, topic } from './keccak.js';
-import { autoPick, TWAP_WINDOW, MIN_STAKE, OWNER_SIDE_BPS, BPS, fmtUsdc } from './prediction.js';
+import { autoPick, TWAP_WINDOW, MIN_STAKE, OWNER_SIDE_BPS, BPS, fmtUsdc, bettingClosesAt } from './prediction.js';
 
 const SIGS = {
   /* factory */
@@ -110,7 +110,7 @@ export function planBet({ vault: v, me, market: m, nowS, priceE8, stake = [0n, 0
   const style = STYLES[Number(v.style)];
   if (!style || style === 'none') return { skip: 'no style' };
   if (!m || m.state !== 1) return { skip: 'market not open' };
-  if (Number(nowS) >= Number(m.obsEnd) - TWAP_WINDOW - MIN_LEFT_S) return { skip: 'betting closed' };
+  if (Number(nowS) >= bettingClosesAt({ ...m, obsEnd: Number(m.obsEnd), strikeAt: m.strikeAt ? Number(m.strikeAt) : null }) - MIN_LEFT_S) return { skip: 'betting closed' };   /* V3: strikeAt - 1 h */
   if (BigInt(stake[0]) + BigInt(stake[1]) > 0n) return { skip: 'already bet on this market' };
   if (priceE8 === null || priceE8 === undefined) return { skip: 'price not read' };
   const pick = autoPick({ price: Number(BigInt(priceE8)) / 1e8, strikeE8: m.strike, modeIdx: m.mode, style, potYes: m.pot[0], potNo: m.pot[1] });

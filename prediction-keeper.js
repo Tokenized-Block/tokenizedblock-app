@@ -117,16 +117,39 @@ export function isValidLongSettle(ts, kind, ferie) {
   return kind === KIND_ID.DAILY ? close || reopen : reopen || (close && weekday(d) === 5);
 }
 /** the first daily / weekly settle time with at least TWAP_WINDOW + minParis to go and within the contract's lead, or null */
-export function prochainLong(nowS, kind, ferie, minParis = MIN_PARIS_S) {
+export function prochainLong(nowS, kind, ferie, minParis = MIN_PARIS_S, ok = null /* V3: also openable now with its default K */) {
   const d0 = localDay(nowS);
   for (let d = d0; d <= d0 + 11; d++) for (const s of [OPEN_SEC, CLOSE_SEC]) {
     const t = fromLocal(d, s), lead = t - nowS;
     if (lead < TWAP_WINDOW + minParis || lead > MAX_LEAD[kind]) continue;
-    if (isValidLongSettle(t, kind, ferie)) return t;
+    if (isValidLongSettle(t, kind, ferie) && (!ok || ok(t))) return t;
   }
   return null;
 }
 export const cleOuverture = (assetId, kind, obsEnd) => assetId + ':' + kind + ':' + obsEnd;
+/** V3 (2026-12-05, PredictionMarketV3.defaultStrikeAt, Grok GB-26): the moment openMarket fixes for K. Mirrors the contract line for line;
+ *  checked against the compiled contract on a local chain (test-prediction-v3-keeper-20261205.mjs). 0 = the contract refuses (BadTime). */
+export const DEFAULT_K_GAP = 3 * 3600;
+export function defaultStrikeAt(kind, obsEnd, ferie = () => false) {
+  const e = Number(obsEnd);
+  if (!Number.isFinite(e) || e < 7 * DAY || e > 2 ** 40 - 1) return 0;
+  if (Number(kind) === KIND_ID.HOURLY) {
+    const k = e - DEFAULT_K_GAP;
+    if (!windowTouchesSession(e - TWAP_WINDOW, e, ferie) || inSession(k - 1, ferie)) return k;
+  }
+  const ref = Number(kind) === KIND_ID.WEEKLY ? e - 5 * DAY : e - TWAP_WINDOW;
+  let d = fl(toLocal(ref) / DAY);
+  for (let i = 0; i < 16; i++) { const c = fromLocal(d, CLOSE_SEC); if (isTradingDay(d, ferie) && c <= ref) return c; d -= 1; }
+  return 0;
+}
+/** V3: may this market open now with its default K? (the contract's _open: betting time before the K hour, K in session when two-family) */
+export function ouvrableV3(nowS, kind, obsEnd, deuxFamilles, ferie = () => false, minParis = MIN_PARIS_S) {
+  const k = defaultStrikeAt(kind, obsEnd, ferie);
+  if (!k || k + TWAP_WINDOW > Number(obsEnd)) return null;
+  if (k - TWAP_WINDOW - Number(nowS) < minParis) return null;   /* betting closes at k - 1 h: at least minParis to bet */
+  if (deuxFamilles && !inSession(k - 1, ferie)) return null;
+  return k;
+}
 
 /** pure: the markets the opener should open now, in order (obsEnd, kind, asset), minus those that exist.
  *  actifs = [{ id, feed, capOff, capSession, capLong }] as read on chain (assetInfo); existants = Set of cleOuverture(...) */
@@ -151,12 +174,14 @@ export function choisirHoraires({ bets = [], markets = [], head, actifs = [], n 
   for (const a of [...elig].sort((x, y) => x - y)) { if (top.length >= min) break; if (!top.includes(a)) top.push(a); }
   return top;
 }
-export function planOuvertures({ nowS, actifs, ferie = () => false, existants = new Set(), minParis = MIN_PARIS_S, horaires = null }) {
+export function planOuvertures({ nowS, actifs, ferie = () => false, existants = new Set(), minParis = MIN_PARIS_S, horaires = null, v3 = false }) {
   const H = Array.isArray(horaires) ? new Set(horaires.map(Number)) : null;
   const out = [];
-  const h = Math.ceil((nowS + TWAP_WINDOW + minParis) / 3600) * 3600;
+  /* V3: K is read DEFAULT_K_GAP before the end and betting closes an hour before that: the hourly is planned that much further ahead */
+  const h = Math.ceil((nowS + TWAP_WINDOW + minParis + (v3 ? DEFAULT_K_GAP : 0)) / 3600) * 3600;
   const deux = windowTouchesSession(h - TWAP_WINDOW, h, ferie);
-  const fins = [[KIND_ID.HOURLY, h], [KIND_ID.DAILY, prochainLong(nowS, KIND_ID.DAILY, ferie, minParis)], [KIND_ID.WEEKLY, prochainLong(nowS, KIND_ID.WEEKLY, ferie, minParis)]];
+  const okL = (kind) => (v3 ? (t) => ouvrableV3(nowS, kind, t, true, ferie, minParis) !== null : null);
+  const fins = [[KIND_ID.HOURLY, h], [KIND_ID.DAILY, prochainLong(nowS, KIND_ID.DAILY, ferie, minParis, okL(KIND_ID.DAILY))], [KIND_ID.WEEKLY, prochainLong(nowS, KIND_ID.WEEKLY, ferie, minParis, okL(KIND_ID.WEEKLY))]];
   for (const [kind, obsEnd] of fins) {
     if (obsEnd === null) continue;
     for (const a of actifs) {
@@ -166,7 +191,9 @@ export function planOuvertures({ nowS, actifs, ferie = () => false, existants = 
       if (!(BigInt(cap || 0) > 0n)) continue;
       if (deuxFamilles && (!ADR.test(low(a.feed)) || /^0x0{40}$/.test(low(a.feed)))) continue; /* no Chainlink feed: no two-family market */
       if (existants.has(cleOuverture(a.id, kind, obsEnd))) continue;
-      out.push({ assetId: a.id, kind, obsEnd, mode: deuxFamilles ? 1 : 0, cap: BigInt(cap) });
+      const strikeAt = v3 ? ouvrableV3(nowS, kind, obsEnd, deuxFamilles, ferie, minParis) : null;
+      if (v3 && strikeAt === null) continue;   /* V3: the contract would refuse it now (BadTime): not sent */
+      out.push({ assetId: a.id, kind, obsEnd, mode: deuxFamilles ? 1 : 0, cap: BigInt(cap), ...(v3 ? { strikeAt } : {}) });
     }
   }
   return out.sort((x, y) => x.obsEnd - y.obsEnd || x.kind - y.kind || x.assetId - y.assetId);
@@ -192,9 +219,10 @@ export function verifierEnvoi(tx, { contrat, chainId, bornes = BORNES_DEFAUT, ou
     return true;
   }
   if (low(tx.to) !== low(contrat)) throw new Error('prediction keeper: destination is not the game contract');
-  const regle = (d.startsWith(SEL.settle) || d.startsWith(SEL.expire)) && d.length === 10 + 64;
+  /* V3 (2026-12-05): lockStrike(uint256) too (it only reads K at strikeAt; anyone may call it) */
+  const regle = (d.startsWith(SEL.settle) || d.startsWith(SEL.expire) || d.startsWith(SEL.lockStrike)) && d.length === 10 + 64;
   const ouvre = d.startsWith(SEL.openMarket);
-  if (!regle && !ouvre) throw new Error('prediction keeper: only settle(uint256), expire(uint256) or openMarket(uint256,uint8,uint256) is ever sent');
+  if (!regle && !ouvre) throw new Error('prediction keeper: only settle(uint256), expire(uint256), lockStrike(uint256) or openMarket(uint256,uint8,uint256) is ever sent');
   if (ouvre) {
     if (!ouverture) throw new Error('prediction keeper: an openMarket is only sent for a planned opening');
     if (d !== calls.openMarket(ouverture.assetId, ouverture.kind, ouverture.obsEnd)) throw new Error('prediction keeper: openMarket must be exactly (asset, kind, obsEnd) as planned, nothing else');
@@ -214,7 +242,8 @@ export function budgetOk(jour, coutWei, bornes = BORNES_DEFAUT) {
 }
 
 export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 8453, keeperAttendu = null, lireMarches = null, rpc = null, rpcEnvoi = null,
-  horaires = null /* lot 16/17: asset ids opened hourly, or a reader of the recent bets (choisirHoraires); null = all */, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true, sandbox = null /* 2026-11-29: the PredictionSandbox address, when it is the game's operator */ } = {}) {
+  horaires = null /* lot 16/17: asset ids opened hourly, or a reader of the recent bets (choisirHoraires); null = all */, journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, ouvrir = true, sandbox = null /* 2026-11-29: the PredictionSandbox address, when it is the game's operator */,
+  v3 = false /* 2026-12-05: the game is PredictionMarketV3 (default K earlier, lockStrike): markets are planned with its rules */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const SB = /^0x[0-9a-f]{40}$/.test(String(sandbox || '').toLowerCase()) ? String(sandbox).toLowerCase() : null;
   const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null, ouvreur: { etat: 'OFF', pourquoi } }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
@@ -360,7 +389,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       else hor = null;
     }
     st.ouvreur.horaires = hor === null ? 'every stock (activity not read)' : hor.length ? 'assets ' + hor.join(', ') : 'none this round (activity still being read)';
-    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor }).filter((p) => !marcheSurFerie(p.kind, p.obsEnd)); /* never open a market the game cannot price */
+    const plan = planOuvertures({ nowS: ts, actifs, ferie, existants, horaires: hor, v3 }).filter((p) => !marcheSurFerie(p.kind, p.obsEnd)); /* never open a market the game cannot price */
     st.ouvreur.prochain = plan.length ? plan.length + ' market(s) to open, first ' + cleOuverture(plan[0].assetId, plan[0].kind, plan[0].obsEnd) : 'every scheduled market is open';
     let essais = 0;
     for (const o of plan) {
@@ -407,7 +436,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
         const action = dueAction(m, ts);
         if (!action) continue; /* settled / refunded by someone else: the reader drops it on its next refresh */
         if (st.envoyes.has(k.id + ':' + action)) continue;
-        const data = action === 'settle' ? calls.settle(k.id) : calls.expire(k.id);
+        const data = action === 'settle' ? calls.settle(k.id) : action === 'lockStrike' ? calls.lockStrike(k.id) : calls.expire(k.id);
         let estime;
         try { await rpc('eth_call', [{ from: moi, to: C, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: C, data }])); }
         catch (e) { st.compteurs.refusSimulation += 1; st.attente = 'market ' + k.id + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
