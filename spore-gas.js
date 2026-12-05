@@ -35,7 +35,10 @@ export const GAS_RULES = Object.freeze({
 /* game831 (Phil, 2026-12-03: "users add it themselves, I give no gifts"): LIVE, no starter credit. A new family's Spores move once its
  * person adds gas or its purse pays; only its 'must' (reveal, sell, claim: mustFam a day) and its first purse stay on the keeper. */
 export const LIVE_RULES = Object.freeze({ starter: 0n, starterDay: 0n });
-const MUST = new Set(['payGas', 'collect', 'convert', 'reveal', 'sleep', 'claim', 'forwardLate', 'soloBuy', 'soloSell', 'soloClose', 'flush']);
+/* 2026-12-05 (Phil: "one sleeps since yesterday, is that normal?"): wake was 'life', so a Spore back above its wake line stayed asleep for
+ *   days (0xfa1b at 93 % of what was put in, its wakeAt 74.7 %, held until 07/12 by its allowance that its sells had emptied). Asleep it
+ *   trades nothing and bets nothing: waking is the counterpart of sleep, one small call, already bounded by its wake line and its patience. */
+const MUST = new Set(['payGas', 'collect', 'convert', 'reveal', 'sleep', 'wake', 'claim', 'forwardLate', 'soloBuy', 'soloSell', 'soloClose', 'flush']);
 const BIRTH = new Set(['grow', 'breed', 'grownUp']);
 const PAYS = new Set(['payGas', 'collect', 'convert']);   /* these bring the gas back: never held by a credit */
 export function gasClass(kind, quoi = '') {

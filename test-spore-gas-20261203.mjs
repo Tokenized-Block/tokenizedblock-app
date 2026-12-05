@@ -10,7 +10,12 @@ const bet = (o = {}) => ({ body: A('1'), family: 'f1', value: 15000000n, kind: '
 const doIt = (g, a) => { const r = g.check(a); if (r === null) g.spend(a); return r; };
 
 /* classes */
-t('selling, closing, claiming, late money, reveal = must', ['soloSell', 'soloClose', 'soloBuy', 'claim', 'forwardLate', 'reveal', 'sleep'].every((k) => gasClass(k) === 'must'));
+t('selling, closing, claiming, late money, reveal = must', ['soloSell', 'soloClose', 'soloBuy', 'claim', 'forwardLate', 'reveal', 'sleep', 'wake'].every((k) => gasClass(k) === 'must'));
+/* 2026-12-05: a Spore back above its wake line is never held asleep by its pace (0xfa1b, 93 %, was held 2 days): an empty allowance stops a bet, not a wake */
+{ const g = createSporeGas({ rules: LIVE_RULES, tank: () => 10n ** 15n }); const b = '0x' + 'fa'.repeat(20), fam = '0x' + '26'.repeat(20);
+  g.spend({ body: b, family: fam, kind: 'soloSell', wei: 5n * 10n ** 13n });
+  t('an empty allowance holds a bet', g.check({ body: b, family: fam, value: 5742982n, kind: 'bet', wei: 2n * 10n ** 12n }) !== null);
+  t('but never its wake', g.check({ body: b, family: fam, value: 5742982n, kind: 'wake', wei: 2n * 10n ** 12n }) === null); }
 t('grow, breed, the first purse = birth; a later fundPurse, a bet, a tool = life', gasClass('grow') === 'birth' && gasClass('breed') === 'birth' && gasClass('fundPurse', 'make purse 0x1') === 'birth'
   && ['fundPurse', 'bet', 'soloFund', 'approvePayment', 'feed', 'pull'].every((k) => gasClass(k) === 'life'));
 /* family */
