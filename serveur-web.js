@@ -6549,7 +6549,7 @@ else console.log('[close-keeper] off: ' + keeperClose.etat().pourquoi);
  *   in a settle / expire / claimFor-only pass (prediction-switch.js, never opens, never bets). */
 const JEU = resoudreJeu({ record: PREDICTION_V1_DEPLOYE, env: process.env });
 if (JEU.pourquoi) console.warn('[prediction-switch] ' + JEU.pourquoi);
-if (JEU.bascule) console.log('[prediction-switch] serving the v2 game ' + JEU.actif.address + ' from block ' + JEU.actif.block + (JEU.legacy ? '; legacy ' + JEU.legacy.address + ' settle/claim-only' : '; legacy pass off'));
+if (JEU.bascule) console.log('[prediction-switch] serving the ' + JEU.version + ' game ' + JEU.actif.address + ' from block ' + JEU.actif.block + (JEU.legacy ? '; legacy ' + JEU.legacy.address + ' settle/claim-only' : '; legacy pass off'));
 const PREDICTION_ADR = JEU.actif ? JEU.actif.address : null;
 /* 2026-11-26 (lot 24): the indexed feed (BetPlaced / Refunded records, final markets, block cursor) is kept on the volume, so a redeploy resumes from it
  *   instead of rescanning from the deploy block (the feed was incomplete for 10+ minutes after each restart). Read-only data; no volume = no cache (full rescan,
@@ -6568,7 +6568,8 @@ const keeperPrediction = ESSAI_SRV.actif
     lireMarches: async () => { await lecteurPrediction.read(); return lecteurPrediction.markets(); },
     /* lot 16/17 (Phil t1008u): hourly markets only for the most played stocks of the last 24 h, computed by the keeper from the reader's bets */
     horaires: async () => { const r = await lecteurPrediction.read(); if (!r || !r.ok || !r.complete) return 'attendre'; return { bets: lecteurPrediction.paris(), markets: lecteurPrediction.markets(), head: Number(r.block) }; },
-    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX });
+    rpc: rpcServeur, journal: (t) => console.log(t), exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX,
+    v3: JEU.version === 'v3' /* 2026-12-05: lockStrike + opener on the contract's default K (prediction-keeper.js) */ });
 if (keeperPrediction.demarrer()) console.log('[prediction-keeper] on, keeper ' + keeperPrediction.etat().adresse);
 else console.log('[prediction-keeper] off: ' + keeperPrediction.etat().pourquoi);
 /* 2026-11-25: the 24/7 BetVault keeper. BETVAULT_FACTORY absent (or malformed) = null: no keeper, no RPC call, no route, the page card stays

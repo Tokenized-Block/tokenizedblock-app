@@ -5,6 +5,9 @@
  *   DOES NOT PROVE: the live V3 (not deployed), the server switch to it (not written yet). */
 import { readFileSync } from 'node:fs';
 import { dueAction, decodeMarket, bettingClosesAt, data, SEL, GRACE, TWAP_WINDOW, timeLine } from './prediction.js';
+import { marketRow, autoPick, questionUp, TREND_LOOKBACK_S } from './prediction.js';
+import { planBet } from './betvault.js';
+import { resoudreJeu, FICHIER_FLUX } from './prediction-switch.js';
 import { verifierEnvoi, planOuvertures, defaultStrikeAt, ouvrableV3, KIND_ID, BORNES_DEFAUT, fromLocal, localDay } from './prediction-keeper.js';
 
 let ok = 0, ko = 0;
@@ -57,4 +60,37 @@ t('A6 the page clock uses the row\'s close time when given', timeLine(K_AT - TWA
 { const kp = readFileSync('prediction-keeper.js', 'utf8'), bv = readFileSync('betvault.js', 'utf8');
   t('D1 the keeper sends lockStrike for that action, and plans with its v3 option', kp.includes("action === 'lockStrike' ? calls.lockStrike(k.id)") && kp.includes('horaires: hor, v3 })'));
   t('D2 the 24/7 BetVault keeper stops betting at the V3 close', bv.includes('bettingClosesAt({ ...m, obsEnd: Number(m.obsEnd), strikeAt: m.strikeAt ? Number(m.strikeAt) : null }) - MIN_LEFT_S')); }
+/* (G) the 24/7 BetVault keeper on a pending line */
+{ const bv = readFileSync('betvault-keeper.js', 'utf8');
+  const v = { keeper: '0x' + 'a'.repeat(40), paused: false, admitted: true, stopped: false, style: 1, perBet: 100000n, leftToday: 1000000n };
+  const mk = { id: 1, asset: 0, kind: 0, mode: 1, state: 1, obsEnd: OBS, cap: 10000000n, strike: 0n, pot: [0n, 0n], strikeAt: K_AT };
+  const pb = (pastE8) => planBet({ vault: v, me: v.keeper, market: mk, nowS: K_AT - 7200, priceE8: 10100000000n, pastE8 });
+  t('G1 planBet passes the price 1 h ago: a rise bet (style 1), no past = skip', pb(10000000000n).side === 0 && pb(10200000000n).side === 1 && pb(null).skip && /trend not read/.test(pb(null).skip), JSON.stringify([pb(10000000000n), pb(null)], (k, x) => typeof x === 'bigint' ? String(x) : x));
+  t('G2 the keeper reads that past price from the GAME, TREND_LOOKBACK_S earlier, only for a pending V3 line, and hands it to planBet', bv.includes('if (m.strikeAt && BigInt(m.strike) === 0n) past = decodePrice(await call(C, m.mode === 0 ? bvRead.poolPriceAt(m.asset, ts - TREND_LOOKBACK_S) : bvRead.twoFamilyAt(m.asset, ts - TREND_LOOKBACK_S)));') && bv.includes('ownerSide: os, pastE8: past });'));
+  t('G3 the lookback is one hour', TREND_LOOKBACK_S === 3600); }
+/* (E) the server switch: PREDICTION_V3_* on top of V2 */
+{ const rec = { chain: 8453, address: '0x' + '1'.repeat(40), block: 100 }, V2 = { PREDICTION_V2_ADDRESS: '0x' + '2'.repeat(40), PREDICTION_V2_BLOCK: '200' };
+  const A3 = '0x' + '3'.repeat(40);
+  const j = resoudreJeu({ record: rec, env: { ...V2, PREDICTION_V3_ADDRESS: A3, PREDICTION_V3_BLOCK: '300', BETVAULT_FACTORY_LEGACY: '0x' + '4'.repeat(40), BETVAULT_FACTORY_LEGACY_BLOCK: '201' } });
+  t('E1 V2 + V3 env: serves v3, the V2 game becomes the legacy (its feed file and its factory), recordJs points at v3', j.version === 'v3' && j.actif.address === A3 && j.legacy && j.legacy.address === V2.PREDICTION_V2_ADDRESS && j.fichierActif === FICHIER_FLUX.v3 && j.fichierLegacy === FICHIER_FLUX.v2 && j.factoryLegacy && j.factoryLegacy.block === 201 && j.recordJs.includes(A3) && j.pourquoi === null, JSON.stringify(j));
+  const bad = (e) => resoudreJeu({ record: rec, env: { ...V2, ...e } });
+  t('E2 a bad V3 env never half-switches: stays on v2 and says why', [{ PREDICTION_V3_ADDRESS: A3 }, { PREDICTION_V3_ADDRESS: A3, PREDICTION_V3_BLOCK: '200' }, { PREDICTION_V3_ADDRESS: V2.PREDICTION_V2_ADDRESS, PREDICTION_V3_BLOCK: '300' }, { PREDICTION_V3_ADDRESS: rec.address, PREDICTION_V3_BLOCK: '300' }, { PREDICTION_V3_ADDRESS: 'x', PREDICTION_V3_BLOCK: '300' }, { PREDICTION_V3_ADDRESS: A3, PREDICTION_V3_BLOCK: '300', PREDICTION_V3_TX: '0x12' }].every((e) => { const r = bad(e); return r.version === 'v2' && /no v3 switch/.test(r.pourquoi || ''); }));
+  t('E3 no V3 env: exactly the V2 result; legacy off honoured on v3', JSON.stringify(resoudreJeu({ record: rec, env: V2 })).includes('"version":"v2"') && resoudreJeu({ record: rec, env: { ...V2, PREDICTION_V3_ADDRESS: A3, PREDICTION_V3_BLOCK: '300', PREDICTION_LEGACY_V1: 'off' } }).legacy === null);
+  const srv = readFileSync('serveur-web.js', 'utf8');
+  t('E4 the server runs the keeper in v3 mode only when the v3 game is served', srv.includes("v3: JEU.version === 'v3'")); }
+/* (F) what the page and the agents see while the line is not read */
+{ const mk = (o = {}) => ({ id: 3, asset: 0, kind: 0, mode: 1, state: 1, outcome: 0, venues: 1, obsEnd: OBS, cap: 10000000n, strike: 0n, price: 0n, fee: 0n, pot: [0n, 0n], paid: 0n, claimedStake: 0n, strikeAt: K_AT, ...o });
+  const r = marketRow(mk(), K_AT - 7200, ['AAA']), r2 = marketRow(mk({ strike: 12345678900n }), K_AT + 60, ['AAA']), r1 = marketRow(mk({ strikeAt: null, strike: 12345678900n }), OBS - 7200, ['AAA']);
+  t('F1 V3 before lockStrike: kPending, the window names the time the line is read (never "0.00 USD")', r.kPending === true && r.kAt === K_AT && /price read at/.test(r.window) && !/0.00 USD/.test(r.window), r.window);
+  t('F2 once K is locked, or on V2: not pending, the line in USD', r2.kPending === false && /USD$/.test(r2.window) && r1.kPending === false && r1.kAt === null);
+  const P = (style, price, pastPrice, o = {}) => autoPick({ price, strikeE8: 0n, modeIdx: 1, style, pastPrice, ...o });
+  t('F3 pending line, follow = the last hour trend: up -> YES, down -> NO', P('follow', 101, 100).side === 0 && P('follow', 99, 100).side === 1);
+  t('F3b fade = the opposite: up -> NO, down -> YES', P('fade', 101, 100).side === 1 && P('fade', 99, 100).side === 0);
+  t('F3c a move inside the refund band (51 bps two-family, 25 bps pool) is no trend: sit out', P('follow', 100.5, 100).side === null && /no clear trend/.test(P('fade', 100.5, 100).why) && P('follow', 100.3, 100, { modeIdx: 0 }).side === 0 && P('follow', 100.2, 100, { modeIdx: 0 }).side === null);
+  t('F3d no price 1 h ago (or now): sit out, never a guess', P('follow', 101, null).side === null && P('follow', 101, 0).side === null && P('fade', NaN, 100).side === null && /trend not read/.test(P('follow', 101, null).why));
+  t('F3e balance needs no line: faces the bigger pot, waits when equal', P('balance', 0, null, { potYes: 1n, potNo: 5n }).side === 0 && P('balance', 0, null, { potYes: 5n, potNo: 1n }).side === 1 && P('balance', 0, null).side === null);
+  t('F3f a read line keeps the old rule (price vs K, pastPrice ignored)', autoPick({ price: 130, strikeE8: 12345678900n, modeIdx: 1, style: 'follow', pastPrice: 999 }).side === 0 && autoPick({ price: 120, strikeE8: 12345678900n, modeIdx: 1, style: 'follow', pastPrice: 1 }).side === 1);
+  t('F4 the question for a pending line is a move between two times', questionUp('AAA', '12:00', '15:00') === 'Will AAA be higher at 15:00 than at 12:00?');
+  const ph = readFileSync('prediction.html', 'utf8');
+  t('F5 the page uses it: tile, tooltip, price cell and the stock row', ph.includes("r.kPending ? 'Higher at '") && ph.includes('r.kPending ? questionUp(') && ph.includes("px.textContent = r.kPending ?") && ph.includes("nxt.kPending ? ' · line read at '") && ph.includes('row.kPending ?')); }
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

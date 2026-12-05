@@ -230,7 +230,7 @@ th.now::after{content:" \00b7  now";font-size:10px}
 <script type="importmap">{"imports":{"@noble/hashes/":"./lib/noble/hashes/","@noble/curves/":"./lib/noble/curves/"}}</script>
 <script type="module">
 import { COPY, SEL, data, read, decodeMarket, decodeAgent, betRefusals, approveNeeded, parseUsdc, fmtUsdc, fmtE8, estimatePayout, payoutText, deadBandText,
-  timeLine, question, activeCapColumn, agentLabel, shortAddr, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, betOutcomeText, faceOffs, matchedBets, bothSides, foreignBets, matchFirst, likelyStale } from './prediction.js';
+  timeLine, question, questionUp, activeCapColumn, agentLabel, shortAddr, agentPills, gasLeft, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS, AUTO, autoPick, autoLeft, agentRecord, betOutcomeText, faceOffs, matchedBets, bothSides, foreignBets, matchFirst, likelyStale } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { installMotion } from './ux-motion.js';
@@ -323,7 +323,7 @@ if (!ADDR) {
     time.append(tt);
     d.append(q, px, bars, time);
     /* the bet box (only while betting is open) */
-    const box = el('div', null, 'betbox'); box.append(el('p', deadBandText(BigInt(row.raw.strike), row.modeIdx), 'note'));
+    const box = el('div', null, 'betbox'); box.append(el('p', row.kPending ? 'The line is the price read at ' + at(row.kAt) + ', one hour after betting closes. YES wins if the price at the end is above it.' : deadBandText(BigInt(row.raw.strike), row.modeIdx), 'note'));
     const lab = el('label', 'Stake (USDC)'), amt = el('input'); amt.inputMode = 'decimal'; amt.value = '0.10'; amt.id = 'amt' + row.id; lab.htmlFor = amt.id;
     const est = el('p', '', 'est'), go = el('button', '', 'prim betgo');
     box.append(lab, amt, est, go);
@@ -333,10 +333,10 @@ if (!ADDR) {
       const r = c.row, nowS = nowChain(), tl0 = timeLine(nowS, r.obsEnd, at, r.closesAt);
       /* 2026-11-26: a market that settles on a US market holiday has no price: the contract refunds everyone, so betting is off here */
       const tl = r.holiday ? { ...tl0, betting: false, text: 'US market holiday (' + String(r.holiday).slice(0, 40) + '): no stock price, so this market is refunded to everyone' } : tl0;
-      q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
-      d.title = question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
+      q.textContent = r.kPending ? 'Higher at ' + at(r.obsEnd) + ' than at ' + at(r.kAt) + '?' : 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?'; /* short in a tile; the header says "your local time"; the full question is the tooltip */
+      d.title = r.kPending ? questionUp(r.sym, at(r.kAt), at(r.obsEnd) + ' (your local time)') : question(r.sym, r.strike, at(r.obsEnd) + ' (your local time)');
       const p = PRICE.get(r.stock), k = Number(BigInt(r.raw.strike)) / 1e8;
-      px.textContent = p ? (p >= k ? '▲ ' : '▼ ') + (p >= k ? '+' : '') + ((100 * (p - k)) / k).toFixed(2) + ' % vs the line' : 'price not read'; /* the live price is in the stock's title */
+      px.textContent = r.kPending ? 'line read at ' + at(r.kAt) : p ? (p >= k ? '▲ ' : '▼ ') + (p >= k ? '+' : '') + ((100 * (p - k)) / k).toFixed(2) + ' % vs the line' : 'price not read'; /* the live price is in the stock's title */
       const cap = BigInt(r.raw.cap), side = cap / 2n, pY = BigInt(r.raw.potYes), pN = BigInt(r.raw.potNo);
       const pct = (x) => (side > 0n ? Math.min(100, Number((x * 10000n) / side) / 100) : 0) + '%';
       fy.style.width = pct(pY); fn.style.width = pct(pN);
@@ -391,8 +391,8 @@ if (!ADDR) {
       const cell = (t, c) => el('span', t, c || '');
       sm.append(el('b', sym), cell(p ? '$' + p.toFixed(2) : 'price not read', p ? '' : 'dim'));
       if (nxt) {
-        const k = Number(BigInt(nxt.raw.strike)) / 1e8, vs = p ? (100 * (p - k)) / k : null;
-        sm.append(cell(nxt.kind + ' · line $' + nxt.strike), cell(vs === null ? '—' : (vs >= 0 ? '+' : '') + vs.toFixed(2) + ' %', vs === null ? 'dim' : vs >= 0 ? 'up' : 'dn'),
+        const k = Number(BigInt(nxt.raw.strike)) / 1e8, vs = p && k > 0 ? (100 * (p - k)) / k : null;
+        sm.append(cell(nxt.kind + (nxt.kPending ? ' · line read at ' + at(nxt.kAt) : ' · line $' + nxt.strike)), cell(vs === null ? '—' : (vs >= 0 ? '+' : '') + vs.toFixed(2) + ' %', vs === null ? 'dim' : vs >= 0 ? 'up' : 'dn'),
           cell('YES ' + fmtUsdc(BigInt(nxt.raw.potYes)) + ' · NO ' + fmtUsdc(BigInt(nxt.raw.potNo))), cell(timeLine(nowS, nxt.obsEnd, at, nxt.closesAt).text, 'dim'));
       } else sm.append(cell('no bet open right now', 'dim'), cell(''), cell(''), cell(list.length + ' market' + (list.length > 1 ? 's' : ''), 'dim'));
       sm.title = 'Tap to see all ' + list.length + ' market' + (list.length > 1 ? 's' : '') + ' of ' + sym + ' and bet by hand';

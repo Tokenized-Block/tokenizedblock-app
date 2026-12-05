@@ -102,7 +102,7 @@ export function decodeVaultCreated(l) {
  *  market: decoded market(id); priceE8: the game's own price now (poolPriceAt / twoFamilyAt), null when not read;
  *  stake: the vault's [YES, NO] stake on this market; ownerSide: its owner's [YES, NO] on this market.
  *  amount = min(vault perBet, vault left today, market agent perBet, market agent left today, side room (cap/2), owner room (25 % of cap)). */
-export function planBet({ vault: v, me, market: m, nowS, priceE8, stake = [0n, 0n], ownerSide = [0n, 0n] }) {
+export function planBet({ vault: v, me, market: m, nowS, priceE8, stake = [0n, 0n], ownerSide = [0n, 0n], pastE8 = null }) {
   if (!v || low(v.keeper) !== low(me)) return { skip: 'not this keeper' };
   if (v.paused) return { skip: 'paused by its owner' };
   if (!v.admitted) return { skip: 'not admitted in the game' };
@@ -113,7 +113,8 @@ export function planBet({ vault: v, me, market: m, nowS, priceE8, stake = [0n, 0
   if (Number(nowS) >= bettingClosesAt({ ...m, obsEnd: Number(m.obsEnd), strikeAt: m.strikeAt ? Number(m.strikeAt) : null }) - MIN_LEFT_S) return { skip: 'betting closed' };   /* V3: strikeAt - 1 h */
   if (BigInt(stake[0]) + BigInt(stake[1]) > 0n) return { skip: 'already bet on this market' };
   if (priceE8 === null || priceE8 === undefined) return { skip: 'price not read' };
-  const pick = autoPick({ price: Number(BigInt(priceE8)) / 1e8, strikeE8: m.strike, modeIdx: m.mode, style, potYes: m.pot[0], potNo: m.pot[1] });
+  const pick = autoPick({ price: Number(BigInt(priceE8)) / 1e8, strikeE8: m.strike, modeIdx: m.mode, style, potYes: m.pot[0], potNo: m.pot[1],
+    pastPrice: pastE8 === null || pastE8 === undefined ? null : Number(BigInt(pastE8)) / 1e8 /* V3: the same price TREND_LOOKBACK_S ago */ });
   if (pick.side === null) return { skip: pick.why };
   const s = pick.side, cap = BigInt(m.cap);
   const sideRoom = cap / 2n - BigInt(m.pot[s]);

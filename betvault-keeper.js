@@ -8,7 +8,7 @@
  * Each send: the chain is re-read right before, simulated (eth_call + estimateGas from the keeper address), one send per round. */
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
-import { SEL, read, decodeMarket, decodeAgent, MIN_STAKE } from './prediction.js';
+import { TREND_LOOKBACK_S, SEL, read, decodeMarket, decodeAgent, MIN_STAKE } from './prediction.js';
 import { BORNES_DEFAUT, budgetOk, marcheSurFerie } from './prediction-keeper.js';
 import { BV_SEL, BV_TOPIC, bvData, bvRead, factoryFromEnv, decodeWord, decodeAddress, decodePrice, decodeVaultCreated, planBet } from './betvault.js';
 
@@ -168,15 +168,17 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
         const vs = etats.get(v);
         if (!vs || vs.keeper !== moi || vs.paused || !vs.admitted || vs.stopped || vs.style === 0 || vs.leftToday < MIN_STAKE) { if (vs && vs.leftToday < MIN_STAKE) noter('daily cap reached'); continue; }
         /* the chain decides, not the cache: re-read market(id), the vault's stake, its owner's side and the game's own price */
-        let m, stake, os, price;
+        let m, stake, os, price, past = null;
         try {
           m = decodeMarket(await call(C, read.market(m0.id)), m0.id);
           if (!m) throw new Error('market');
           const [sk, o, pr] = await Promise.all([call(C, read.stakeOf(m.id, v)), call(C, read.ownerSideOf(m.id, owner)),
             call(C, m.mode === 0 ? bvRead.poolPriceAt(m.asset, ts) : bvRead.twoFamilyAt(m.asset, ts))]);
           stake = [w(sk, 0) ?? 0n, w(sk, 1) ?? 0n]; os = [w(o, 0) ?? 0n, w(o, 1) ?? 0n]; price = decodePrice(pr);
+          /* V3, line not read yet: the trend = the same game price TREND_LOOKBACK_S ago (one more read, only for those markets) */
+          if (m.strikeAt && BigInt(m.strike) === 0n) past = decodePrice(await call(C, m.mode === 0 ? bvRead.poolPriceAt(m.asset, ts - TREND_LOOKBACK_S) : bvRead.twoFamilyAt(m.asset, ts - TREND_LOOKBACK_S)));
         } catch (_) { st.compteurs.lecturesRatees += 1; continue; }
-        const plan = planBet({ vault: vs, me: moi, market: m, nowS: ts, priceE8: price, stake, ownerSide: os });
+        const plan = planBet({ vault: vs, me: moi, market: m, nowS: ts, priceE8: price, stake, ownerSide: os, pastE8: past });
         if (plan.skip) { if (plan.skip !== 'already bet on this market') noter(plan.skip); continue; }
         const cand = { v, m, plan, prevu: { kind: 'bet', vault: v, id: m.id, side: plan.side, amount: plan.amount } };
         /* 2026-11-26 (Phil: "prends le lead des choix pour ameliorer"): a bet is MATCHED when the other side of that market already has stake;

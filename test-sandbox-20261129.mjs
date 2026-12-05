@@ -28,7 +28,7 @@ if (existsSync(ABI)) { const m = JSON.parse(readFileSync(ABI, 'utf8')).methodIde
   t('selectors = the compiled PredictionSandbox ABI (keeperOpen, create, feeTblock)', SEL_KEEPER_OPEN === '0x' + m['keeperOpen(uint256,uint8,uint256)'] && selecteur('create(uint256,uint8,uint256,uint256)').toLowerCase() === '0x' + m['create(uint256,uint8,uint256,uint256)'] && selecteur('feeTblock()').toLowerCase() === '0x' + m['feeTblock()']); }
 
 const srv = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8'), pg = readFileSync(new URL('./sandbox-page.js', import.meta.url), 'utf8');
-t('server: the route answers only with PREDICTION_SANDBOX; the keeper gets the sandbox address; the card is served', srv.includes("if (PREDICTION_SANDBOX && chemin === '/api/prediction/sandbox') {") && srv.includes('exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX });') && srv.includes("'sandbox-page.js',"));
+t('server: the route answers only with PREDICTION_SANDBOX; the keeper gets the sandbox address; the card is served', srv.includes("if (PREDICTION_SANDBOX && chemin === '/api/prediction/sandbox') {") && srv.includes('exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX,') && srv.includes("'sandbox-page.js',"));
 t('page: the card stays hidden without a sandbox; the fee is READ from the sandbox; the approval is the fee + 2 % at most', pg.includes("card.hidden = true;") && pg.includes("data: SEL.fee }") && pg.includes('const cap = (f * 102n) / 100n;') && !/'0x[0-9a-f]{8}'/.test(pg));
 
 /* 2026-11-29 first live run: the wallet's receipt had no contractAddress. The page now computes the CREATE address; checked against the

@@ -7,6 +7,11 @@
  *   PREDICTION_LEGACY_V1 = off  => after a switch, do not keep servicing the old game (default: serviced, settle / expire / claimFor only).
  *   BETVAULT_FACTORY_LEGACY (+ BETVAULT_FACTORY_LEGACY_BLOCK) => the OLD BetVault factory whose vaults are still claimed on the old game
  *     (claim-only). Without it the legacy BetVault claims are off (the vault owners can still claim / withdraw themselves).
+ *   PREDICTION_V3_ADDRESS + PREDICTION_V3_BLOCK [+ PREDICTION_V3_TX] (2026-12-05, PredictionMarketV3: K read at strikeAt by lockStrike)
+ *     resolved ON TOP of the above: both valid, address != every earlier game, block > the game served before  => the v3 game is served, the
+ *     game served before (v2, or the record) becomes the legacy (settle / expire / claimFor only; PREDICTION_LEGACY_V1 = off still turns it off;
+ *     BETVAULT_FACTORY_LEGACY = the factory of THAT game). The game before it is no longer serviced at all. Invalid v3 env => no v3 switch,
+ *     the v1 / v2 result stands, and `pourquoi` says why.
  * Pure: no I/O. */
 const ADR = /^0x[0-9a-f]{40}$/;
 const TX = /^0x[0-9a-f]{64}$/;
@@ -14,7 +19,7 @@ const ZERO = '0x' + '0'.repeat(40);
 const low = (x) => String(x == null ? '' : x).trim().toLowerCase();
 const posInt = (x) => { const s = String(x == null ? '' : x).trim(); return /^[0-9]{1,12}$/.test(s) && Number(s) > 0 ? Number(s) : null; };
 
-export const FICHIER_FLUX = Object.freeze({ v1: 'prediction-feed-v1.json', v2: 'prediction-feed-v2.json' });
+export const FICHIER_FLUX = Object.freeze({ v1: 'prediction-feed-v1.json', v2: 'prediction-feed-v2.json', v3: 'prediction-feed-v3.json' });
 
 function normaliser(rec) {
   if (!rec || typeof rec !== 'object' || Number(rec.chain) !== 8453) return null;
@@ -24,6 +29,29 @@ function normaliser(rec) {
 }
 
 export function resoudreJeu({ record = null, env = {} } = {}) {
+  const avant = resoudreV2({ record, env });
+  const a = low(env.PREDICTION_V3_ADDRESS), b = String(env.PREDICTION_V3_BLOCK == null ? '' : env.PREDICTION_V3_BLOCK).trim();
+  if (a === '' && b === '') return avant;
+  const prec = avant.actif, v1 = normaliser(record), bloc = posInt(b), tx = low(env.PREDICTION_V3_TX);
+  let pourquoi = null;
+  if (!ADR.test(a) || a === ZERO) pourquoi = 'PREDICTION_V3_ADDRESS is missing or not a 20-byte address';
+  else if (bloc === null) pourquoi = 'PREDICTION_V3_BLOCK is missing or not a positive integer';
+  else if ((prec && a === prec.address) || (v1 && a === v1.address)) pourquoi = 'PREDICTION_V3_ADDRESS equals an earlier game';
+  else if (prec && bloc <= prec.block) pourquoi = 'PREDICTION_V3_BLOCK is not after the block of the game served before';
+  else if (tx !== '' && !TX.test(tx)) pourquoi = 'PREDICTION_V3_TX is not a transaction hash';
+  if (pourquoi) return { ...avant, pourquoi: 'no v3 switch: ' + pourquoi + (avant.pourquoi ? '; ' + avant.pourquoi : '') };
+  const v3 = { chain: 8453, address: a, block: bloc, tx: tx || null };
+  const legacyVoulu = !!prec && low(env.PREDICTION_LEGACY_V1) !== 'off';
+  const fac = low(env.BETVAULT_FACTORY_LEGACY), facBloc = posInt(env.BETVAULT_FACTORY_LEGACY_BLOCK);
+  return {
+    version: 'v3', bascule: true, actif: v3, legacy: legacyVoulu ? prec : null,
+    factoryLegacy: legacyVoulu && ADR.test(fac) && fac !== ZERO && facBloc !== null ? { address: fac, block: facBloc } : null,
+    fichierActif: FICHIER_FLUX.v3, fichierLegacy: legacyVoulu ? avant.fichierActif : null,
+    recordJs: recordJs(v3), pourquoi: avant.pourquoi,
+  };
+}
+
+function resoudreV2({ record = null, env = {} } = {}) {
   const v1 = normaliser(record);
   const a = low(env.PREDICTION_V2_ADDRESS), b = String(env.PREDICTION_V2_BLOCK == null ? '' : env.PREDICTION_V2_BLOCK).trim();
   const demande = a !== '' || b !== '';

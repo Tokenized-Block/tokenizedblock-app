@@ -132,8 +132,10 @@ export function dueAction(m, nowS) {
  *  (assetInfo, word 0; null when not read) */
 export function marketRow(m, nowS, syms = [], stocks = []) {
   const t = Number(nowS), closes = bettingClosesAt(m);
-  return { id: m.id, sym: syms[m.asset] || ('#' + m.asset), kind: KIND[m.kind] || '?', mode: MODE[m.mode] || '?', strike: fmtE8(m.strike),
-    window: 'YES if the 1-hour average price ending ' + utc(m.obsEnd) + ' is above ' + fmtE8(m.strike) + ' USD',
+  /* V3: the line K is the price READ at strikeAt (after betting closes): until lockStrike it is 0 on chain, "pending" here, never "$0.00" */
+  const kPending = !!(m.strikeAt && BigInt(m.strike || 0n) === 0n);
+  return { id: m.id, kAt: m.strikeAt || null, kPending, sym: syms[m.asset] || ('#' + m.asset), kind: KIND[m.kind] || '?', mode: MODE[m.mode] || '?', strike: fmtE8(m.strike),
+    window: 'YES if the 1-hour average price ending ' + utc(m.obsEnd) + ' is above ' + (kPending ? 'the price read at ' + utc(m.strikeAt) : fmtE8(m.strike) + ' USD'),
     potYes: fmtUsdc(m.pot[0]), potNo: fmtUsdc(m.pot[1]), cap: fmtUsdc(m.cap), sideCap: fmtUsdc(m.cap / 2n),
     betting: t < closes, closesIn: t < closes ? fmtLeft(closes - t) : 'closed', resultIn: t < m.obsEnd ? fmtLeft(m.obsEnd - t) : 'due', due: dueAction(m, t),
     asset: m.asset, kindIdx: m.kind, modeIdx: m.mode, obsEnd: m.obsEnd, closesAt: closes, stock: stocks[m.asset] || null,
@@ -206,9 +208,23 @@ export const AUTO = Object.freeze({ stakeUsdc: 100000n /* 0.10 USDC, the contrac
  *  price: the stock's live USD price (number); strikeE8: K; modeIdx: the market's mode (its dead band); style: 'follow' | 'fade'.
  *  follow = bets the price stays on the side of K it is on now; fade = bets it crosses back. Inside the dead band now = skip
  *  (the likely outcome is a refund, the bet would only lock the stake). */
-export function autoPick({ price, strikeE8, modeIdx, style, potYes = 0n, potNo = 0n }) {
+/* V3 (2026-12-05, Phil: "follow = recent trend, fade = the opposite"): the line is not read yet while betting is open, so a V3 pick compares the
+ *   game's own price NOW with the same price TREND_LOOKBACK_S ago (pastPrice). YES = higher at the end than at the line. */
+export const TREND_LOOKBACK_S = 3600;
+export function autoPick({ price, strikeE8, modeIdx, style, potYes = 0n, potNo = 0n, pastPrice = null }) {
   if (style !== 'follow' && style !== 'fade' && style !== 'balance') return { side: null, why: 'no style' };
   const p = Number(price), k = Number(BigInt(strikeE8)) / 1e8;
+  if (BigInt(strikeE8) === 0n) {
+    /* balance needs no line: it only faces the bigger pot */
+    if (style === 'balance') { const y = BigInt(potYes), n = BigInt(potNo); return y === n ? { side: null, why: 'nobody to face yet' } : { side: y < n ? 0 : 1, why: null }; }
+    const q = Number(pastPrice);
+    if (!(Number.isFinite(p) && p > 0 && Number.isFinite(q) && q > 0)) return { side: null, why: 'trend not read (price now or 1 h ago)' };
+    /* a move smaller than the market's refund band is noise: sit out */
+    const bps = Number(DEAD_BAND_BPS[modeIdx] ?? DEAD_BAND_BPS[1]);
+    if (Math.abs(p - q) * 10000 < bps * q) return { side: null, why: 'no clear trend in the last hour' };
+    const up = p > q;
+    return { side: style === 'follow' ? (up ? 0 : 1) : (up ? 1 : 0), why: null };
+  }
   if (!(Number.isFinite(p) && p > 0 && k > 0)) return { side: null, why: 'price not read' };
   const bps = Number(DEAD_BAND_BPS[modeIdx] ?? DEAD_BAND_BPS[1]);
   if (Math.abs(p - k) * 10000 < bps * k) return { side: null, why: 'inside the refund band' };
@@ -253,6 +269,8 @@ export function timeLine(nowS, obsEnd, at, closesAt = null) {   /* closesAt: the
 }
 /** the question first: "Will NVDA end above $157.21 at 16:00?" */
 export const question = (sym, strike, atText) => 'Will ' + sym + ' end above $' + strike + ' at ' + atText + '?';
+/** V3, line not read yet: the question is a move between two times */
+export const questionUp = (sym, kAtText, atText) => 'Will ' + sym + ' be higher at ' + atText + ' than at ' + kAtText + '?';
 /** which pot-cap column the hourly markets use right now, read from the open markets' own mode (the contract chose it at open:
  *  Pool + Chainlink = in session): 'session' | 'night' | null (no hourly market open) */
 export function activeCapColumn(rows) {

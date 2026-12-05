@@ -538,7 +538,7 @@ console.log('(D) server wiring');
 const srv = lire('serveur-web.js');
 t('server imports the deployed record, the reader, the relay rule and the keeper', /import \{ PREDICTION_V1_DEPLOYE \} from '\.\/prediction-v1-deploye\.js';/.test(srv) && /creerKeeperPrediction/.test(srv) && /refusRelaisPrediction/.test(srv));
 t('keeper: the existing gas-only key from env, the named keeper, the shared lock; trial mode off', /creerKeeperPrediction\(\{ cle: process\.env\.BUYBACK_KEEPER_KEY \|\| null, contrat: PREDICTION_ADR/.test(srv)
-  && /keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT\.parametres && BUYBACK_VAULT_DEPLOIEMENT\.parametres\.keeper,\s*lireMarches/.test(srv) && /exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX \}\);\nif \(keeperPrediction\.demarrer\(\)\)/.test(srv)
+  && /keeperAttendu: BUYBACK_VAULT_DEPLOIEMENT\.parametres && BUYBACK_VAULT_DEPLOIEMENT\.parametres\.keeper,\s*lireMarches/.test(srv) && /exclusif: verrouCleKeeper, sandbox: PREDICTION_SANDBOX,\s*v3: JEU\.version === 'v3' [^\n]*\}\);\nif \(keeperPrediction\.demarrer\(\)\)/.test(srv)
   && /ESSAI_SRV\.actif\s*\? creerKeeperPrediction\(\{ desactive/.test(srv));
 /* 2026-12-04: INSIDE a console call's arguments, not merely on the same line: the FamilyGas wiring line passes the key to its module AND a
  *   `log: (t) => console.log(t)` callback (texts only). The module's own log calls are checked too: they never take the key */
@@ -621,7 +621,7 @@ t('page: one-page layout — the 24/7 agent card first (before the markets; auto
   !ph.includes('id="autoCard"') && ph.indexOf('id="bvCard"') > 0 && ph.indexOf('id="bvCard"') < ph.indexOf('<h2>Open markets</h2>') && ph.includes('#open{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,480px),1fr))') && /const g = el\('details', null, 'stock'\)/.test(ph) /* 2026-11-27 t1053u: one row per stock, tap opens its tiles */ && /a\.kindIdx - b\.kindIdx \|\| a\.obsEnd - b\.obsEnd/.test(ph)
   && ph.indexOf('id="owner"') < ph.indexOf('id="bvCard"') && ph.indexOf('id="bvCard"') < ph.indexOf('id="myBetsCard"') && /<details class="card" id="owner" hidden>/.test(ph) /* 2026-11-27: the 24/7 agent is the one agent card; the old key panel is a collapsed rescue, hidden unless a key sits in this browser */
   && ph.includes("c = { row, side: null }") && ph.includes("box.hidden = !tl.betting || c.side === null") && !/'summary', 'i'/.test(ph) /* no side pre-picked, no per-tile "i" */
-  && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && !ph.includes('id="autoGo"'));
+  && ph.includes("const played = r.history.filter((x) => x.pot !== '0.00')") && ph.includes("q.textContent = r.kPending ? 'Higher at ' + at(r.obsEnd) + ' than at ' + at(r.kAt) + '?' : 'Will it end above $' + r.strike + ' at ' + at(r.obsEnd) + '?';") && !ph.includes('id="autoGo"'));
 t('auto-bet (Grok review): the chain is asked whether this key already staked on the market before a bet; a 12-min lock keeps two tabs apart; released after',
   ph.includes('read.stakeOf(r.id, k.address)') && ph.indexOf('read.stakeOf(r.id, k.address)') < ph.indexOf('await betFlow(c, AUTO.stakeUsdc, pick.side, k)')
   && ph.includes('Date.now() - Number(lk.at) < 720000') && ph.includes('localStorage.removeItem(LOCK)') && ph.includes("catch (_) { note(k, st, 'could not read its stake on this market: skipped'); continue; }"));
