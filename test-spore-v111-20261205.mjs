@@ -29,6 +29,6 @@ t('server: v1.11 only behind SPORE_FACTORY_V111 and after v1.10', S.includes('co
 t('server: hatches and Upgrade go to v1.11 once it runs, from v1.10', S.includes('const sporeNewest = () => (keeperSpore111 ? SPORE_V111_ADR : keeperSpore110 ? SPORE_V110_ADR :') && S.includes('const sporePrevious = () => (keeperSpore111 ? SPORE_V110_ADR : keeperSpore110 ? SPORE_V19_ADR :'));
 t('server: its Spores are listed, have an account and a story', S.includes('...tag(keeperSpore111, SPORE_V111_ADR)]') && S.split('(SPORE_V111_ADR && c.factory === SPORE_V111_ADR)').length === 3 && S.includes('v111Factory: keeperSpore111 ? SPORE_V111_ADR : null') && S.includes('moved111[') && S.includes('k11 && k11.dernier'));
 t('server: the deploy page is served', ['deployer-spore-v111.html', 'deployer-spore-v111.js', 'spore-v111-kit.js', 'spore-v111-checks.js'].every((f) => S.includes("'" + f + "'")));
-t('server/keeper: nothing calls lend() yet', !/lend\(/.test(readFileSync('spore-keeper.js', 'utf8')));
+t('server/keeper: lending only through spore-lend.js, the rule only with SPORE_LEND=on (test-spore-lend-20261205.mjs)', !/spData\.lend|['"]lend\(uint256\)/.test(readFileSync('spore-keeper.js', 'utf8')) && S.includes("lendRule: process.env.SPORE_LEND === 'on'"));
 t('page: the purse switch on a v1.11 card', readFileSync('spore-page.js', 'utf8').includes("(!!data.v111Factory && low(sp.factory || '') === low(data.v111Factory))"));
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

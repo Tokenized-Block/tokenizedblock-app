@@ -223,7 +223,7 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
   /* 2026-12-02: money in a bet still open is not lost: without it a small Spore fell under its sleep line by betting 5 x 0.10 */
   if (principal > 0n) {
     /* v1.11 (SECURITY-REVIEW-V111 L4): USDC its purse lent is still its own; unread (null) = it never sleeps on that round's value */
-    const value = bodyValue(body) + BigInt(body.engaged || 0n) + BigInt(body.lent || 0n);
+    const value = bodyValue(body) + BigInt(body.engaged || 0n) + BigInt(body.lent || 0n) + BigInt(body.purseCash || 0n);   /* purseCash: a lending keeper only */
     if (!body.asleep && !body.stakesUnread && body.lent !== null && value * 10000n < principal * BigInt(gn.sleepAtBps)) return { kind: 'sleep', why: 'worth under ' + gn.sleepAtBps / 100 + ' % of what was put in: hibernating' };
     /* its patience gene: it stays asleep at least patienceRounds rounds (the keeper counts them) before it wakes and re-enters */
     if (body.asleep && value * 10000n >= principal * BigInt(gn.wakeAtBps) && Number(body.asleepRounds || 0) >= gn.patienceRounds) return { kind: 'wake', why: 'back above ' + gn.wakeAtBps / 100 + ' % after ' + gn.patienceRounds + ' rounds of rest: waking up' };

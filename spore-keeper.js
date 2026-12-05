@@ -24,6 +24,7 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { BORNES_DEFAUT, budgetOk } from './prediction-keeper.js';
 import { familyOf } from './spore-gas.js';
 import { deskStep, deskData, deskFromEnv, DESK } from './spore-gasdesk.js';
+import { decideLend, lendData, LEND_SEL, UINT_MAX } from './spore-lend.js';
 import { decodeState } from './agent-vault.js';
 import { awakeGenes, paysFor } from './spore-genes.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
@@ -91,6 +92,22 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
     const body = low(prevu.body), p = pb.get(body);
     if (!spores.has(body) || !p || !ADR.test(low(p.purse)) || ZERO.test(low(p.purse)) || to !== low(p.purse)) throw new Error('spore keeper: forwardLate only on that known Spore\'s own purse');
     if (d !== spData.forwardLate()) throw new Error('spore keeper: forwardLate must be exactly as planned');
+  } else if (prevu.kind === 'lend' || prevu.kind === 'unlend' || prevu.kind === 'toBody') {
+    /* v1.11 (spore-lend.js): only ON that known Spore's own purse, read this round with its lending facts (a lending factory only) */
+    const body = low(prevu.body), p = pb.get(body), amt = BigInt(prevu.amount || 0n);
+    const bk = purses && purses.braked instanceof Set ? purses.braked : new Set();
+    if (!spores.has(body) || !p || !ADR.test(low(p.purse)) || ZERO.test(low(p.purse)) || to !== low(p.purse) || p.lent === null || p.lent === undefined) throw new Error('spore keeper: ' + prevu.kind + ' only on that known Spore\'s own lending purse');
+    if (amt <= 0n) throw new Error('spore keeper: ' + prevu.kind + ' of nothing');
+    if (prevu.kind === 'lend') {
+      if (bk.has(body)) throw new Error('spore keeper: a braked Spore never lends');
+      if (p.lendRoom === null || p.lendRoom === undefined || amt > BigInt(p.lendRoom) || amt > BigInt(p.balance || 0n)) throw new Error('spore keeper: lend within its lend room and its purse balance only');
+    } else if (prevu.kind === 'unlend') {
+      if (bk.has(body) ? amt !== UINT_MAX : amt > BigInt(p.lent)) throw new Error('spore keeper: unlend at most what it lent (everything, on a braked Spore)');
+    } else {
+      if (bk.has(body)) throw new Error('spore keeper: never toBody on a braked Spore (its owners collect from the purse)');
+      if (amt > BigInt(p.balance || 0n)) throw new Error('spore keeper: toBody within the purse balance only');
+    }
+    if (d !== lendData[prevu.kind](amt)) throw new Error('spore keeper: ' + prevu.kind + ' must be exactly as planned');
   } else if (prevu.kind === 'revive') {
     /* forge-spore 0f3be75: only a Spore read braked() = true on a v1.6 factory (never on v1.5: the set stays empty there) */
     const bk = purses && purses.braked instanceof Set ? purses.braked : new Set();
@@ -139,6 +156,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
   gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
   lends = false /* 2026-12-05 v1.11: its purses may lend to a savings vault: lent() is read and counts in a Spore's value */,
+  lendRule = false /* 2026-12-05 (SPORE_LEND=on): the keeper lends idle USDC (spore-lend.js); off = it only brings a braked Spore's savings home */,
   deskAtBirth = false /* game832: v1.10, the desk is on this factory's tools list from creation: a Spore is billed before its purse exists */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
   factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
@@ -365,6 +383,12 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   const soloSets = { desks: new Set() };
   /* v1.6: body -> its purse as read from the chain (the guard's only source for fundPurse / familyGive); stays empty on a v1.5 factory */
   const purseSets = { byBody: new Map(), braked: new Set(), x402: new Map() };
+  /* the guard's facts for one body's purse; v1.11: what it lent and its lend room (null = unread: no lending call passes) */
+  const entreePurse = (e, ts) => {
+    const p = e.purse, lent = p.lent === undefined ? null : p.lent, lim = p.lendLimit === undefined ? null : p.lendLimit;
+    return { purse: p.address, balance: p.balance, fundCap: p.fundCap, budgetLeft: familyBudgetLeft(p, ts), lent, lendRoom: lent === null || lim === null ? null : (lim > lent ? lim - lent : 0n) };
+  };
+  const pretsJour = new Map();   /* v1.11: body -> { lend, unlend }: the UTC day of its last lend / unlend (at most one of each a day) */
 
   /* v1.10 x402 TOOLS (2026-12-01; news since v1.9, analyst ratings and earnings added: spore-tools.js): off unless the server passes
    *   x402News (env SPORE_X402_NEWS=1). A tool is bought ONLY before an action on a stock (toolsGate 'fetch'), one query at a time, in a
@@ -469,15 +493,23 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
 
   /** v1.6: a body's purse: null when unread or untrusted; the contract defaults before the first fundPurse; else the purse's own reads.
    *  The purse address is trusted only when the factory's maker answers the same one for that body (purseOf). */
-  async function lirePurse(b, principal) {
+  async function lirePurse(b, principal, braked = false) {
     const pa = adr(await call(b, spRead.purse()));
     if (!pa) return null;
     if (ZERO.test(pa)) return purseDefaults({ principal });
     if (low(adr(await call(st.maker, spRead.purseOf(b)))) !== low(pa)) { erreur('purse of ' + b + ' is not the maker\'s purseOf: ignored'); return null; }
     const [fb, fc, fd, ft, bal] = await Promise.all([call(pa, spRead.familyBudget()), call(pa, spRead.fundCap()), call(pa, spRead.familyDay()), call(pa, spRead.familyToday()), call(usdc, spRead.balanceOf(pa))]);
     /* v1.11: what it lent; unread = null (its value is not known this round: it does not sleep on it), never guessed 0 */
-    let lent = 0n; if (lends) { try { lent = w(await call(pa, spRead.lent())); } catch (_) { lent = null; } if (lent === undefined) lent = null; }
-    return { address: low(pa), balance: w(bal) ?? 0n, familyBudget: w(fb) ?? 0n, fundCap: w(fc) ?? 0n, familyDay: w(fd) ?? 0n, familyToday: w(ft) ?? 0n, lent };
+    let lent = 0n, lendLimit = null, maxRedeem = null;
+    if (lends) {
+      try { lent = w(await call(pa, spRead.lent())); } catch (_) { lent = null; } if (lent === undefined) lent = null;
+      try { lendLimit = w(await call(pa, LEND_SEL.lendLimit)); } catch (_) { lendLimit = null; }
+      /* a braked Spore that still holds shares: how much its vault lets out now (null = unread: nothing is sent on it) */
+      if (braked && lent !== null && lent > 0n) {
+        try { const sv = adr(await call(pa, LEND_SEL.SAVINGS)); maxRedeem = sv && !ZERO.test(sv) ? w(await call(sv, lendData.maxRedeem(pa))) : null; } catch (_) { maxRedeem = null; }
+      }
+    }
+    return { address: low(pa), balance: w(bal) ?? 0n, familyBudget: w(fb) ?? 0n, fundCap: w(fc) ?? 0n, familyDay: w(fd) ?? 0n, familyToday: w(ft) ?? 0n, lent, lendLimit, maxRedeem };
   }
   /** v1.6: the people behind a Spore as last read (owners that are known Spores are looked through, 3 levels), or null if unknown */
   function racinesLues(x, depth = 0) {
@@ -587,7 +619,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     if (st.maker) {
       /* forge-spore 0f3be75: braked() (set by withdrawAll, cleared by revive) is the revive test; unread = not braked (nothing revived) */
       try { braked = w(await call(b, spRead.braked())) === 1n; } catch (e) { absent(e); braked = false; }
-      try { purse = await lirePurse(b, w(pr) ?? 0n); } catch (_) { purse = null; /* unread: no gift from it this round */ }
+      try { purse = await lirePurse(b, w(pr) ?? 0n, braked); } catch (_) { purse = null; /* unread: no gift from it this round */ }
       /* game832 (fork rehearsal v1.10): a Spore cannot fund its purse before it has grown (SeedReserved: its seed is kept for its vaults), and
        *   with no starter credit it could not grow: stuck. On a factory whose tools list lets every purse pay the desk FROM BIRTH (deskAtBirth,
        *   read on chain), what it costs before its purse exists is billed to it (owed, at most owedMax), and its purse pays it back later. */
@@ -597,7 +629,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     }
     /* a lending factory: no purse made yet = nothing lent; a purse not read = unknown (null) */
     const lent = !lends || !st.maker ? 0n : !purse ? null : !purse.address ? 0n : (purse.lent ?? null);
-    return { ...(minTrade ? { minTrade: BigInt(minTrade) } : {}), purse, children, braked, lent, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
+    /* v1.11: cash moved into its purse to be lent is still its own (else a Spore looked poor between fundPurse and lend, and slept) */
+    const purseCash = lends && st.maker && purse && purse.address ? BigInt(purse.balance || 0n) : 0n;
+    return { ...(minTrade ? { minTrade: BigInt(minTrade) } : {}), purse, children, braked, lent, purseCash, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
       principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris, solo };
   }
 
@@ -709,7 +743,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       }
       const porteBureau = async () => {
         if (!BUREAU || !st.maker) return null;
-        for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), { purse: e.purse.address, balance: e.purse.balance, fundCap: e.purse.fundCap, budgetLeft: familyBudgetLeft(e.purse, ts) });
+        for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), entreePurse(e, ts));
         let s = null;
         try { s = await deskStep({ desk: BUREAU, keeper: moi, ledger: gaz, bodies: etats, call, logs: (f) => rpc('eth_getLogs', [f]), receipt: (h) => rpc('eth_getTransactionReceipt', [h]), spores, pause: bureauPause, block: head, nowS: ts, nonce: '0x' + aleaNode(32).toString('hex') }); } catch (_) { st.compteurs.lecturesRatees += 1; }
         if (s) {
@@ -757,7 +791,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       /* 1b. (v1.6, a factory with a linked purse maker only) revive first, then family gifts */
       if (st.maker) {
         for (const e of etats) { if (e.braked) purseSets.braked.add(low(e.address)); else purseSets.braked.delete(low(e.address)); }
-        for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), { purse: e.purse.address, balance: e.purse.balance, fundCap: e.purse.fundCap, budgetLeft: familyBudgetLeft(e.purse, ts) });
+        for (const e of etats) if (e.purse) purseSets.byBody.set(low(e.address), entreePurse(e, ts));
         /* (a0) 01/12 (Phil: "the Spore handles its x402 tools itself"): a grown, awake Spore with no purse yet makes it by itself (0.10 of
          *   its own cash moves into it), so its owner's one consent (the service listed) is all that is ever needed */
         for (const e of etats) {
@@ -1042,6 +1076,23 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           break;
         }
       }
+      /* 8. (v1.11, a lending factory only) a braked Spore's savings come home to its purse; with SPORE_LEND=on, idle USDC is lent (spore-lend.js) */
+      if (lends && st.maker) {
+        for (const e of etats) { if (e.braked) purseSets.braked.add(low(e.address)); else purseSets.braked.delete(low(e.address)); }
+        for (const e of etats) {
+          if (!e.purse || !e.purse.address) continue;
+          const corps = low(e.address), budgetLeft = familyBudgetLeft(e.purse, ts), done = pretsJour.get(corps) || {};
+          const d = decideLend(e, { rule: lendRule, keep: planGiftKeep(e, ts), budgetLeft, nowS: ts, done });
+          if (d.kind === 'none') continue;
+          purseSets.byBody.set(corps, entreePurse(e, ts));
+          const pa = low(e.purse.address), jour2 = Math.floor(ts / 86400);
+          const r = d.kind === 'fundPurse'
+            ? await envoyerUn({ to: corps, data: spData.fundPurse(d.amount), quoi: 'fund purse ' + corps + ' ' + d.amount + ' (' + d.why + ')', base, corps, prevu: { kind: 'fundPurse', body: corps, amount: d.amount } })
+            : await envoyerUn({ to: pa, data: lendData[d.kind](d.amount), quoi: d.kind + ' ' + corps + ' ' + (d.amount === UINT_MAX ? 'max' : d.amount) + ' (' + d.why + ')', base, corps, prevu: { kind: d.kind, body: corps, amount: d.amount } });
+          if (r && r.fait && (d.kind === 'lend' || d.kind === 'unlend') && !e.braked) pretsJour.set(corps, { ...done, [d.kind]: jour2 });
+          if (r) return r;
+        }
+      }
       st.attente = 'every Spore read this round is at rest';
       return { fait: false, pourquoi: st.attente };
     } catch (e) {
@@ -1081,7 +1132,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         inBet: String(e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n)),
         stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null,
       /* v1.6: its purse (null on a v1.5 factory or unread); address null = not made yet (the contract defaults are shown) */
-      purse: e.purse ? { address: e.purse.address, balance: String(e.purse.balance), familyBudget: String(e.purse.familyBudget), budgetLeft: String(familyBudgetLeft(e.purse, e.lu)), ...(lends ? { lent: e.lent === null || e.lent === undefined ? null : String(e.lent) } : {}) } : null,
+      purse: e.purse ? { address: e.purse.address, balance: String(e.purse.balance), familyBudget: String(e.purse.familyBudget), budgetLeft: String(familyBudgetLeft(e.purse, e.lu)), ...(lends ? { lent: e.lent === null || e.lent === undefined ? null : String(e.lent), lendLimit: e.purse.lendLimit === null || e.purse.lendLimit === undefined ? null : String(e.purse.lendLimit) } : {}) } : null,
       /* v1.8: its life stage (egg / baby / young / adult; a hatched Spore is adult), and how far a child is from adult (15 USDC) */
       stage: e.stage || null, isChild: !!e.isChild, bornAt: e.bornAt ?? null, adultAt: String(ADULT_VALUE) })),
     tour,

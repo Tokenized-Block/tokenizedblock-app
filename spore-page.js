@@ -481,6 +481,12 @@ async function card(sp, kids, by) {
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
   brake.onclick = () => brakeFlow(sp, kids).catch((e) => { failed(sp, e, 'brake'); if (!busy) load(true); });
   row.append(brake); c.append(row);
+  /* v1.11: a braked Spore whose savings vault let out less than lent: the keeper brings the rest into its purse by itself; the brake
+   *   (withdraw all) then sends it to the wallet. No other button. */
+  { const held = BigInt((sp.purse && sp.purse.balance) || 0), still = BigInt((sp.purse && sp.purse.lent) || 0);
+    if (BigInt(sp.principal || 0) === 0n && sp.purse && sp.purse.lent !== undefined && (held > 0n || still > 0n))
+      c.append(el('p', (held > 0n ? '$' + usd(held) + ' came back from its savings and waits in its purse: the brake above sends it to your wallet.' : '')
+        + (still > 0n ? (held > 0n ? ' ' : '') + '$' + usd(still) + ' is still lent: the vault lets it out bit by bit, and its keeper brings it back by itself.' : ''), 'note')); }
   const nBrake = noticeAt(sp, 'brake'); if (nBrake) c.append(nBrake);
   /* its character and the honest test, folded: nothing is dropped */
   const more = [];
