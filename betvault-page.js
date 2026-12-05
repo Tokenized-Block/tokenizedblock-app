@@ -141,7 +141,28 @@ async function main() {
   }
   /** read the chain and show the right state: no vault -> setup (step 1); vault -> dashboard. expect = what our last transaction wrote:
    *  re-read (up to ~15 s) until the chain shows it, so the card never shows the old state again after a signature */
+  /* 2026-12-05 (Phil: "pourquoi il faut pas auto?"): after the switch to V3 this card read the V3 factory only, so a vault of the PREVIOUS
+   *   game vanished from the page while it still held USDC (0xb991...: 1.058 USDC of refunds the server keeper had claimed into it).
+   *   Taking it out is the owner's alone (BetVault.withdrawAll is onlyOwner: the keeper can never move a player's USDC), so it is shown here. */
+  const OLD = cfg.legacy && ADR.test(low(cfg.legacy.factory)) && low(cfg.legacy.factory) !== low(FACTORY) ? low(cfg.legacy.factory) : null;
+  let oldVault = null;
+  async function paintOld() {
+    const box = $('#bvOld'); if (!OLD || !owner || !box) return;
+    const v = decodeAddress(await call(OLD, bvRead.vaultOf(owner)).catch(() => '0x'));
+    oldVault = v && v !== ZERO ? low(v) : null;
+    const bal = oldVault ? decodeWord(await call(USDC, read.balanceOf(oldVault)).catch(() => '0x')) : null;
+    box.hidden = !oldVault || !bal; if (box.hidden) return;
+    /* the exact amount (fmtUsdc cuts at 2 decimals: 1.058 showed as 1.05) */
+    const s = bal.toString().padStart(7, '0'), exact = (s.slice(0, -6) + '.' + s.slice(-6)).replace(/0+$/, '').replace(/\.$/, '');
+    $('#bvOldText').textContent = 'Your agent from the previous game holds ' + exact + ' USDC. That game opens no new markets: the server still collects its payouts and refunds into it, and only you can take them out.';
+  }
+  $('#bvOldWithdraw').onclick = act(async () => {
+    if (!oldVault) return null;
+    const r = await send(oldVault, bvData.withdrawAll(), 'Withdraw your previous agent to your wallet', btnUi($('#bvOldWithdraw')));
+    say('Withdrawn to your wallet.', false, r && r.transactionHash); return null;
+  });
   async function refresh(expect) {
+    paintOld().catch(() => {});
     let st = await readState();
     for (let i = 0; expect && !bvSettled(st, expect) && i < 10; i++) { await sleep(1500); st = await readState(); }
     const late = expect && !bvSettled(st, expect);

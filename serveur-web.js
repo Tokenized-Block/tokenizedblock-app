@@ -9317,7 +9317,9 @@ function traiterRequete(req, res) {
   if (BETVAULT_FACTORY_ADR && chemin === '/api/prediction/betvault') {
     res.writeHead(req.method === 'GET' ? 200 : 405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     const k = keeperBetVault ? keeperBetVault.etat() : null;
-    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, version: JEU.version, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, hardDayCap: '100000000', keeperState: k ? k.etat : BETVAULT_ESSAI_KEEPER ? 'ESSAI' : 'OFF',
+    res.end(JSON.stringify(req.method === 'GET' ? { ok: true, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, version: JEU.version,
+      /* 05/12: the previous game's vault factory, so an owner still SEES (and withdraws) a vault of it after the switch */
+      legacy: JEU.factoryLegacy && JEU.legacy ? { factory: JEU.factoryLegacy.address, game: JEU.legacy.address } : null, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, hardDayCap: '100000000', keeperState: k ? k.etat : BETVAULT_ESSAI_KEEPER ? 'ESSAI' : 'OFF',
   lastAt: k && k.dernier ? k.dernier.a : null, lastKind: k && k.dernier ? (/^claim/.test(k.dernier.quoi) ? 'claim' : 'bet') : null, waiting: k && k.attente ? String(k.attente).slice(0, 80) : null } : { ok: false, why: 'GET only' }));
     return;
   }
