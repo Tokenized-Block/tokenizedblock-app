@@ -8,7 +8,7 @@ import { dueAction, decodeMarket, bettingClosesAt, data, SEL, GRACE, TWAP_WINDOW
 import { marketRow, autoPick, questionUp, TREND_LOOKBACK_S } from './prediction.js';
 import { planBet } from './betvault.js';
 import { resoudreJeu, FICHIER_FLUX } from './prediction-switch.js';
-import { verifierEnvoi, planOuvertures, defaultStrikeAt, ouvrableV3, KIND_ID, BORNES_DEFAUT, fromLocal, localDay } from './prediction-keeper.js';
+import { verifierEnvoi, planOuvertures, defaultStrikeAt, ouvrableV3, FERIES_AVANT, FERIES_APRES, KIND_ID, BORNES_DEFAUT, fromLocal, localDay } from './prediction-keeper.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
@@ -60,6 +60,18 @@ t('A6 the page clock uses the row\'s close time when given', timeLine(K_AT - TWA
 { const kp = readFileSync('prediction-keeper.js', 'utf8'), bv = readFileSync('betvault.js', 'utf8');
   t('D1 the keeper sends lockStrike for that action, and plans with its v3 option', kp.includes("action === 'lockStrike' ? calls.lockStrike(k.id)") && kp.includes('horaires: hor, v3 })'));
   t('D2 the 24/7 BetVault keeper stops betting at the V3 close', bv.includes('bettingClosesAt({ ...m, obsEnd: Number(m.obsEnd), strikeAt: m.strikeAt ? Number(m.strikeAt) : null }) - MIN_LEFT_S')); }
+/* (H) the holiday window the keeper reads covers every day the V3 planner asks (live 05/12: a weekly's K asked 3 days back, outside d-1) */
+{ let lo = Infinity, hi = -Infinity, outside = 0, plans = 0;
+  const actifs = [{ id: 0, feed: '0x' + '1'.repeat(40), capOff: 5n, capSession: 5n, capLong: 5n }];
+  for (let now = K_AT - 40 * 86400; now <= K_AT + 40 * 86400; now += 1800) {
+    const d0 = localDay(now);
+    const ferie = (d) => { lo = Math.min(lo, d - d0); hi = Math.max(hi, d - d0); if (d < d0 - FERIES_AVANT || d > d0 + FERIES_APRES) outside++; return false; };
+    plans += planOuvertures({ nowS: now, actifs, ferie, v3: true }).length;
+  }
+  t('H1 80 days, every 30 min: the V3 planner asks holiday() only inside [today - FERIES_AVANT, today + FERIES_APRES]', outside === 0 && plans > 0, 'asked from ' + lo + ' to ' + hi + ' days, ' + outside + ' outside');
+  t('H2 and it does reach back (the window had to grow): it asked at least 3 days back', lo <= -3, 'min ' + lo);
+  const kp = readFileSync('prediction-keeper.js', 'utf8');
+  t('H3 lireFeries reads that window', kp.includes('for (let d = d0 - FERIES_AVANT; d <= d0 + FERIES_APRES; d++) {')); }
 /* (G) the 24/7 BetVault keeper on a pending line */
 { const bv = readFileSync('betvault-keeper.js', 'utf8');
   const v = { keeper: '0x' + 'a'.repeat(40), paused: false, admitted: true, stopped: false, style: 1, perBet: 100000n, leftToday: 1000000n };

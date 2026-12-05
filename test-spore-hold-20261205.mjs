@@ -71,7 +71,8 @@ t('keeper: the vault rule goes through holdRule in hold mode', /HOLD \? holdRule
 t('keeper: a Spore does not open a paid market in hold mode (no spend for no edge)', /HOLD && JEU && etats\.some/.test(kp) && /!HOLD && JEU && etats\.some/.test(kp));
 t('keeper: the page can say it (features.holdUsdc)', /holdUsdc: HOLD/.test(kp));
 const pg = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8'), ht = readFileSync(new URL('./spore.html', import.meta.url), 'utf8');
-t('page: one honest line, shown only when the server says hold mode', /id="quickHold" hidden>[^]*?Holding USDC: no new trades, no new bets<\/li>/.test(ht) && /quickHold'\)\.hidden = r\.holdUsdc !== true/.test(pg) && /holdUsdc: !!\(k && k\.hold && k\.hold\.on\)/.test(sv));
+/* 2026-12-05 (Phil: retire le): the Holding USDC tile is gone from the hatch card; the mode itself and features.holdUsdc stay */
+t('page: no Holding USDC tile any more; the server still reports the mode', !ht.includes('quickHold') && !pg.includes('quickHold') && !ht.includes('Holding USDC') && sv.includes('holdUsdc: !!(k && k.hold && k.hold.on)'));
 t('server: hold mode ON unless SPORE_HOLD_USDC=off', /holdUsdc: process\.env\.SPORE_HOLD_USDC !== 'off'/.test(sv));
 t('wiring: keeper passes lateBets, server reads SPORE_LATE_BETS === on (off by default)', /strict: HOLD, lateBets: !!lateBets \}/.test(readFileSync('./spore-keeper.js', 'utf8')) && /lateBets: process\.env\.SPORE_LATE_BETS === 'on'/.test(sv));
 

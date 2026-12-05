@@ -130,6 +130,8 @@ export const cleOuverture = (assetId, kind, obsEnd) => assetId + ':' + kind + ':
 /** V3 (2026-12-05, PredictionMarketV3.defaultStrikeAt, Grok GB-26): the moment openMarket fixes for K. Mirrors the contract line for line;
  *  checked against the compiled contract on a local chain (test-prediction-v3-keeper-20261205.mjs). 0 = the contract refuses (BadTime). */
 export const DEFAULT_K_GAP = 3 * 3600;
+/** the days the keeper reads holiday() for, around today (local): the planner never asks outside (test-prediction-v3-keeper G-series) */
+export const FERIES_AVANT = 10, FERIES_APRES = 11;
 export function defaultStrikeAt(kind, obsEnd, ferie = () => false) {
   const e = Number(obsEnd);
   if (!Number.isFinite(e) || e < 7 * DAY || e > 2 ** 40 - 1) return 0;
@@ -320,10 +322,12 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     caches.actifs = out; caches.actifsA = ts;
     return out;
   }
-  /** holiday(d) for the days the calendar can touch; a day within HOLIDAY_NOTICE is frozen on chain (cached for good), others 10 min */
+  /** holiday(d) for the days the calendar can touch; a day within HOLIDAY_NOTICE is frozen on chain (cached for good), others 10 min.
+   *  2026-12-05 (first V3 rounds: "holiday(20789) not read" every round): the V3 default K walks BACK (a weekly's K = the last close <= obsEnd - 5 d),
+   *  so the window starts FERIES_AVANT days back, not 1 */
   async function lireFeries(ts) {
     const d0 = localDay(ts);
-    for (let d = d0 - 1; d <= d0 + 11; d++) {
+    for (let d = d0 - FERIES_AVANT; d <= d0 + FERIES_APRES; d++) {
       const c = caches.feries.get(d);
       if (c && (c.fige || ts - c.a < 600)) continue;
       const v = mot(await rpc('eth_call', [{ to: C, data: read.holiday(d) }, 'latest']), 0);
