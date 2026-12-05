@@ -287,9 +287,25 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
 
   async function suivre() {
     const v = st.enVol;
-    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
+    /* 2026-12-06: a FAILED read is not an absent receipt. Settle 515 (tx 0xbb50...) was mined with status 1, yet the keeper wrote
+     * "not included": the receipt read failed for 2 minutes and .catch(() => null) turned each failure into "no receipt". */
+    const lire = async (f) => { try { return { recu: await f('eth_getTransactionReceipt', [v.hash]) || null, ko: false }; } catch (_) { return { recu: null, ko: true }; } };
+    let r = await lire(rpc);
+    if (!r.recu && envoi !== rpc) { const r2 = await lire(envoi); if (r2.recu) r = r2; else r = { recu: null, ko: r.ko && r2.ko }; }
+    const recu = r.recu;
     if (!recu) {
-      if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); }
+      if (r.ko) st.compteurs.lecturesRatees += 1;
+      const age = maintenant() - v.a;
+      if (age <= bornes.inclusionMaxMs) return;
+      if (r.ko && age <= 5 * bornes.inclusionMaxMs) return; // the node did not answer: keep waiting, a read failure proves nothing
+      /* past the window: the nonce tells whether the slot was used. latest > our nonce = mined (ours or a replacement): not a failure */
+      if (v.nonce !== undefined && v.nonce !== null) {
+        let latest = null;
+        try { latest = BigInt(await rpc('eth_getTransactionCount', [moi, 'latest'])); } catch (_) { latest = null; }
+        if (latest === null) { if (age <= 5 * bornes.inclusionMaxMs) return; }
+        else if (latest > BigInt(v.nonce)) { st.enVol = null; st.echecsSuite = 0; journal('[prediction-keeper] nonce ' + v.nonce + ' used on chain, receipt of ' + v.hash + ' not read (' + v.quoi + ')'); return; }
+      }
+      st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')');
       return;
     }
     st.enVol = null;
@@ -317,7 +333,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       catch (e) { if (!/already known|known transaction/i.test(msg(e))) { st.compteurs.envoisRefuses += 1; echec('send refused: ' + msg(e)); return { fait: false, pourquoi: 'send refused' }; } }
       st.envoyes.add(cleEnvoi);
       st.jour.envois += 1; st.jour.wei += gas * maxFee;
-      st.enVol = { hash: signe.hash, quoi, a: maintenant() };
+      st.enVol = { hash: signe.hash, quoi, a: maintenant(), nonce: nonce.toString() /* text: the state is served as JSON by /sante */ };
       st.compteurs.envois += 1;
       if (ouverture) st.compteurs.ouvertures += 1;
       return { fait: true, hash: signe.hash, quoi };
