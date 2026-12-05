@@ -6806,6 +6806,7 @@ const memoireGenes = (f) => surVolume('spore-genes-seen-' + String(f).slice(2, 1
 const optionsKeeperSpore = (factory, factoryBlock) => ({ gaz: gazSpores, cle: CLE_KEEPER_AGENT, factory, factoryBlock, genes: 'shadow' /* spore-genes.js */, memoireGenes: memoireGenes(factory),
     /* 2026-12-05 (GB-24 round 2, Phil t1064u): hold-USDC mode, no new risk (STUDY-spore-paris-20261205.md); SPORE_HOLD_USDC=off puts the old behaviour back */
     holdUsdc: process.env.SPORE_HOLD_USDC !== 'off',
+    lateBets: process.env.SPORE_LATE_BETS === 'on', /* 05/12: off by default, see spore.js decideBet */
     usdc: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', keeperAttendu: AGENT_VAULT_KEEPER, rpc: rpcSpores, journal: (t) => console.log(t), exclusif: verrouCleKeeper,
     /* v1.3 (2026-11-29): a Spore opens its own predictions (owners' budget): the game's assets, and the markets already open (no duplicate guard on chain) */
     jeuPrediction: PREDICTION_ADR, marchesOuverts: async () => { const s = await lecteurPrediction.read(); return s && s.ok && Array.isArray(s.open) ? s.open : null; },

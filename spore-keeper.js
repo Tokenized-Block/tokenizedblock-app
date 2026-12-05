@@ -144,6 +144,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   memoireGenes = null /* { lire, ecrire }: the shadow count across a restart */,
   genes = 'off' /* 2026-12-03 (spore-genes.js): 'on' = the dormant genes decide; 'shadow' = as before, and what they would have changed is noted; 'off' */,
   holdUsdc = false /* 2026-12-05 (GB-24 round 2, Phil t1064u): hold-USDC mode: no new risk (no solo bet, no cash into a stock vault, no bet without an outsider already on the other side, no re-buy after an exit); what is held is untouched */,
+  lateBets = false /* 2026-12-05 evening: in hold mode, the late-leader bet (spore-late.js) only when this is on; off by default (it would win only against outside players, through the late-bet hole) */,
   pasLogs = 9000, fenetresParTour = 10, corpsParTour = 12, maxSpores = 5000, x402News = null, liquidite = null,
   deplace = () => false /* 2026-12-02: has this body moved to a newer factory? (never revived, never refilled) */, plusDeParis = () => false /* a newer factory is open: no new market bet, so the Spore can move once its bets are settled */, minTrade = null /* 2026-12-02: the trade floor of this factory's stock vaults (v1.7: 500000); null = 1 USDC */ } = {}) {
   /* a body grow() deploys one R7 vault (~3-4 M gas measured on the fork): the gas cap of THIS keeper is raised for that call only */
@@ -917,7 +918,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           for (const e of parieurs) {
             const staked = new Set();
             for (const m of vis) { try { const s = await call(JEU, spRead.stakeOf(m.id, e.address)); if ((w(s, 0) ?? 0n) + (w(s, 1) ?? 0n) > 0n) staked.add(Number(m.id)); } catch (_) { staked.add(Number(m.id)); } }
-            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked, mises, kin: kinDe(e), strict: HOLD });
+            const d = decideBet(e, { nowS: ts, markets: vis, prices, assets: act2 || new Map(), staked, mises, kin: kinDe(e), strict: HOLD, lateBets: !!lateBets });
             if (HOLD && d.kind !== 'bet') { if (staked.size < vis.length) holdNote('bet', 'no bet for ' + e.address + ' (' + d.why + ')'); continue; }
             if (d.kind !== 'bet') continue;
             { const m = vis.find((x) => Number(x.id) === d.id), st0 = m && act2 ? [...act2].find(([, a]) => Number(a) === Number(m.asset)) : null;

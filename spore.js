@@ -526,8 +526,11 @@ export function opposite(mises, kin, id, side) {
   for (const m of mises || []) { if (Number(m.id) !== Number(id) || Number(m.side) === side) continue; if (kin && (kin.has(low(m.agent)) || kin.has(low(m.owner)))) family += 1; else outside += 1; }
   return { outside, family };
 }
-export function decideBet(body, { nowS, markets, prices, assets, staked, mises = null, kin = null, strict = false } = {}) {
+export function decideBet(body, { nowS, markets, prices, assets, staked, mises = null, kin = null, strict = false, lateBets = false } = {}) {
   if (!body || nowS == null) return { kind: 'none', why: 'not read' };
+  /* 2026-12-05 evening (Grok, round 3; Phil "fais le fix du contrat"): the late-leader bet only wins against OUTSIDE players, through
+   *   the hole PredictionMarketV3 closes. A game's own Spores must not farm its players: off unless SPORE_LATE_BETS=on. */
+  if (strict && !lateBets) return { kind: 'none', why: 'hold mode: no bets (the only edge left is the late-bet hole, which takes from outside players)' };
   if (strict && !mises) return { kind: 'none', why: 'hold mode: the stakes of the game are not read' };
   if (!body.betAdmitted) return { kind: 'none', why: 'its owners allow no bet' };
   if (BigInt(body.dna || 0n) === 0n || body.asleep) return { kind: 'none', why: body.asleep ? 'asleep' : 'not revealed' };
