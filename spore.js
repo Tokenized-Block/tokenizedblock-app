@@ -8,6 +8,7 @@
 import { selecteur, topic } from './keccak.js';
 import { REST_MIN_S, restOf, trendFloor, wishesOn, tasteFor } from './spore-genes.js';
 import { entryWaitS } from './spore-timing.js';
+import { lateLeader } from './spore-late.js';
 
 const SIGS = Object.freeze({
   heir: 'heir()', forwardLate: 'forwardLate()', /* contracts v1.9: USDC paid late to a moved body goes on to its new body */
@@ -535,7 +536,8 @@ export function decideBet(body, { nowS, markets, prices, assets, staked, mises =
   if (BigInt(body.cash || 0n) < MIN_STAKE) return { kind: 'none', why: 'no spare cash to bet' };
   if (tooSmallToBet(body)) return { kind: 'none', why: 'under 5 USDC it does not bet: it saves the network fees' };
   const mine = new Set(); for (const v of body.vaults || []) { const id = assets && assets.get(low(v.stock)); if (id !== undefined) mine.add(Number(id)); }
-  const follows = genome(body.dna).weather >= 0.5, sideOf = (m) => ((BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike)) === follows ? 0 : 1);   /* 0 YES (above the line), 1 NO */
+  /* strict (hold) mode bets the LATE LEADER only (spore-late.js): the side already ahead, whatever its mood gene */
+  const follows = strict ? true : genome(body.dna).weather >= 0.5, sideOf = (m) => ((BigInt(prices.get(Number(m.asset))) > BigInt(m.raw.strike)) === follows ? 0 : 1);   /* 0 YES (above the line), 1 NO */
   let open = (markets || []).filter((m) => m && m.betting && !(staked && staked.has(Number(m.id))) && prices && prices.has(Number(m.asset)) && m.raw && m.raw.strike);
   const face = new Map();
   if (mises) {
@@ -544,6 +546,18 @@ export function decideBet(body, { nowS, markets, prices, assets, staked, mises =
     open = open.filter((m) => face.get(m).family === 0 && (face.get(m).outside > 0 || (!strict && Number(m.kindIdx) !== 0)));   /* hold mode: an empty Daily / Weekly is no exception */
   }
   const vs = (m) => (face.has(m) && face.get(m).outside > 0 ? 1 : 0);
+  /* 2026-12-05 (Phil: "keep the bets on, find the winning strategy"; STUDY-spore-paris-20261205.md R2-2): in strict mode a Spore bets only in
+   *   a market's last minutes before the bets close, on the side already ahead, far enough past the dead band, with an outsider's money in
+   *   front (face.outside). Measured: the leader at the cutoff wins 92.6 % of 258 decided markets, ~98 % beyond 0.25 % from the line. */
+  if (strict) {
+    const late = new Map();
+    for (const x of open) late.set(x, lateLeader(x, prices.get(Number(x.asset)), nowS, () => (vs(x) ? 1n : 0n)));
+    open = open.filter((x) => late.get(x).ok);
+    open.sort((x, y) => (late.get(y).distBps > late.get(x).distBps ? 1 : late.get(y).distBps < late.get(x).distBps ? -1 : 0) || (Number(x.id) - Number(y.id)));
+    const L = open[0];
+    if (!L) return { kind: 'none', why: 'no market in its last minutes with a clear leader and an outsider on the other side' };
+    return { kind: 'bet', id: Number(L.id), side: late.get(L).side, amount: MIN_STAKE, why: (mine.has(Number(L.asset)) ? 'its own stock' : 'a stock of the game') + ' #' + L.asset + ', ' + late.get(L).why };
+  }
   open.sort((x, y) => (vs(y) - vs(x)) || (mine.has(Number(y.asset)) - mine.has(Number(x.asset))) || (Number(x.id) - Number(y.id)));
   const m = open[0];
   if (!m) return { kind: 'none', why: mises ? 'no market where somebody outside its family may take the other side' : 'no open market it has not bet on yet' };

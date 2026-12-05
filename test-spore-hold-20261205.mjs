@@ -13,7 +13,8 @@ const NOW = 1795981034, B = '0x' + 'b'.repeat(40), G = '0x2d61d09e1ea8bf9892c3ea
 let FOL = null; for (let i = 1n; i < 400n && FOL === null; i++) { const d = i * 0x1234567890abcdef1234567890abcdefn * 977n; if (genome(d).weather >= 0.5) FOL = d; }
 const body = (o = {}) => ({ address: B, dna: FOL, asleep: false, grownCount: 3, pickCount: 3, cash: 6_000_000n, betAdmitted: true, betPerBet: 1_000_000n, betGame: G, vaults: [{ stock: S1 }], principal: 13_500_000n, ...o });
 const assets = new Map([[S1, 0]]);
-const mk = (id, kindIdx) => ({ id, asset: 0, betting: true, kindIdx, raw: { strike: String(300e8) } });
+/* closesAt 10 min ahead: inside the late window (spore-late.js), so the strict cases test the counterparty rule, not the clock */
+const mk = (id, kindIdx, closesAt = NOW + 600) => ({ id, asset: 0, betting: true, kindIdx, modeIdx: 0, closesAt, raw: { strike: String(300e8) } });
 const prices = new Map([[0, 310e8]]);
 const OUT = '0x' + '91'.repeat(20), KIN = '0x' + '92'.repeat(20);
 const row = (id, side, agent, owner = agent) => ({ id: String(id), side, agent, owner, amount: '0.10' });
@@ -34,6 +35,11 @@ t('STRICT: an empty Hourly is NOT bet on', strict([], [mk(175, 0)]).kind === 'no
 t('STRICT: an unread book (mises null) -> no bet, whatever the market', strict(null, [mk(175, 1)]).kind === 'none' && strict(null, [mk(175, 0)]).kind === 'none');
 t('STRICT: an outsider in front on a Daily -> bet', strict([row(175, side ^ 1, OUT)], [mk(175, 1)]).kind === 'bet');
 t('STRICT: an outsider in front on an Hourly -> bet', strict([row(175, side ^ 1, OUT)], [mk(175, 0)]).kind === 'bet');
+t('STRICT LATE: the same outsider, but 2 h before the cutoff -> no bet (too early, the price can still come back)', strict([row(175, side ^ 1, OUT)], [mk(175, 1, NOW + 7200)]).kind === 'none');
+t('STRICT LATE: 1 min before the cutoff -> no bet (the tx could land after the close)', strict([row(175, side ^ 1, OUT)], [mk(175, 1, NOW + 60)]).kind === 'none');
+t('STRICT LATE: the side is the leader (310 over a 300 line -> YES 0), the stake is the 0.10 USDC minimum', (() => { const r = strict([row(175, 1, OUT)], [mk(175, 1)]); return r.kind === 'bet' && r.side === 0 && r.amount === 100000n; })(), JSON.stringify(strict([row(175, 1, OUT)], [mk(175, 1)]), (k, v) => typeof v === 'bigint' ? String(v) : v));
+t('STRICT LATE: a contrarian genome still takes the leader (no bet against a ~98 % side)', (() => { let C = null; for (let i = 1n; i < 400n && C === null; i++) { const d = i * 0xfedcba0987654321n * 131n; if (genome(d).weather < 0.5) C = d; } const r = decideBet(body({ dna: C }), { nowS: NOW, markets: [mk(175, 1)], prices, assets, staked: new Set(), mises: [row(175, 1, OUT)], kin: new Set([KIN]), strict: true }); return C !== null && r.kind === 'bet' && r.side === 0; })());
+t('STRICT LATE: price too close to the line (300.9 over 300, 0.3 %) -> no bet', decideBet(body(), { nowS: NOW, markets: [mk(175, 1)], prices: new Map([[0, 300.9e8]]), assets, staked: new Set(), mises: [row(175, 1, OUT)], kin: new Set([KIN]), strict: true }).kind === 'none');
 t('STRICT: an outsider on ITS OWN side is no counterparty', strict([row(175, side, OUT)], [mk(175, 1)]).kind === 'none');
 t('STRICT: the family in front (by agent or owner) is no counterparty', strict([row(175, side ^ 1, KIN)], [mk(175, 1)]).kind === 'none' && strict([row(175, side ^ 1, OUT, KIN)], [mk(175, 1)]).kind === 'none');
 for (const w of PHIL_WALLETS) {
@@ -64,7 +70,7 @@ t('keeper: the vault rule goes through holdRule in hold mode', /HOLD \? holdRule
 t('keeper: a Spore does not open a paid market in hold mode (no spend for no edge)', /HOLD && JEU && etats\.some/.test(kp) && /!HOLD && JEU && etats\.some/.test(kp));
 t('keeper: the page can say it (features.holdUsdc)', /holdUsdc: HOLD/.test(kp));
 const pg = readFileSync(new URL('./spore-page.js', import.meta.url), 'utf8'), ht = readFileSync(new URL('./spore.html', import.meta.url), 'utf8');
-t('page: one honest line, shown only when the server says hold mode', /id="quickHold" hidden>[^]*?Holding USDC: no edge after costs<\/li>/.test(ht) && /quickHold'\)\.hidden = r\.holdUsdc !== true/.test(pg) && /holdUsdc: !!\(k && k\.hold && k\.hold\.on\)/.test(sv));
+t('page: one honest line, shown only when the server says hold mode', /id="quickHold" hidden>[^]*?Mostly USDC\. Bets only in a market's last minutes, on the side ahead<\/li>/.test(ht) && /quickHold'\)\.hidden = r\.holdUsdc !== true/.test(pg) && /holdUsdc: !!\(k && k\.hold && k\.hold\.on\)/.test(sv));
 t('server: hold mode ON unless SPORE_HOLD_USDC=off', /holdUsdc: process\.env\.SPORE_HOLD_USDC !== 'off'/.test(sv));
 
 console.log('\n' + ok + ' ok, ' + ko + ' ko'); process.exit(ko ? 1 : 0);

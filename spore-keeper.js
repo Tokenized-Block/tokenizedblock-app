@@ -902,7 +902,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (Array.isArray(rows)) {
           let mises = null; try { mises = typeof misesConnues === 'function' ? await misesConnues() : null; } catch (_) { mises = null; }
           if (!Array.isArray(mises)) mises = null;
-          const vis = rows.filter((m) => m && m.betting && !(mises && Number(m.kindIdx) === 0 && !mises.some((x) => Number(x.id) === Number(m.id)))).slice(0, 16);
+          /* 2026-12-05: the markets closing soonest first, so the late-leader bet (spore-late.js) never loses its market to the 16 cut */
+          const vis = rows.filter((m) => m && m.betting && !(mises && Number(m.kindIdx) === 0 && !mises.some((x) => Number(x.id) === Number(m.id))))
+            .sort((x, y) => (Number(x.closesAt) || Infinity) - (Number(y.closesAt) || Infinity)).slice(0, 16);
           /* the family of one person: the person, its Spores here, and their old bodies (Migrated) */
           const kinDe = (e) => { const p = (e.owners || []).length === 1 ? low(e.owners[0]) : null, k = new Set([low(e.address)]); if (!p) return k; k.add(p);
             for (const o of lus.values()) if ((o.owners || []).length === 1 && low(o.owners[0]) === p) k.add(low(o.address));
