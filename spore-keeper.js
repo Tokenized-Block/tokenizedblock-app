@@ -138,6 +138,7 @@ export function verifierEnvoiSpore(tx, { spores, factory, chainId, bornes = BORN
 export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = null, cle = null, keeperAttendu = null, chaine = 8453, rpc = null, rpcEnvoi = null,
   journal = () => {}, bornes: bIn = {}, maintenant = () => Date.now(), exclusif = (fn) => fn(), desactive = null, jeuPrediction = null, marchesOuverts = null, misesConnues = null,
   gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
+  lends = false /* 2026-12-05 v1.11: its purses may lend to a savings vault: lent() is read and counts in a Spore's value */,
   deskAtBirth = false /* game832: v1.10, the desk is on this factory's tools list from creation: a Spore is billed before its purse exists */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
   factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
@@ -474,7 +475,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     if (ZERO.test(pa)) return purseDefaults({ principal });
     if (low(adr(await call(st.maker, spRead.purseOf(b)))) !== low(pa)) { erreur('purse of ' + b + ' is not the maker\'s purseOf: ignored'); return null; }
     const [fb, fc, fd, ft, bal] = await Promise.all([call(pa, spRead.familyBudget()), call(pa, spRead.fundCap()), call(pa, spRead.familyDay()), call(pa, spRead.familyToday()), call(usdc, spRead.balanceOf(pa))]);
-    return { address: low(pa), balance: w(bal) ?? 0n, familyBudget: w(fb) ?? 0n, fundCap: w(fc) ?? 0n, familyDay: w(fd) ?? 0n, familyToday: w(ft) ?? 0n };
+    /* v1.11: what it lent; unread = null (its value is not known this round: it does not sleep on it), never guessed 0 */
+    let lent = 0n; if (lends) { try { lent = w(await call(pa, spRead.lent())); } catch (_) { lent = null; } if (lent === undefined) lent = null; }
+    return { address: low(pa), balance: w(bal) ?? 0n, familyBudget: w(fb) ?? 0n, fundCap: w(fc) ?? 0n, familyDay: w(fd) ?? 0n, familyToday: w(ft) ?? 0n, lent };
   }
   /** v1.6: the people behind a Spore as last read (owners that are known Spores are looked through, 3 levels), or null if unknown */
   function racinesLues(x, depth = 0) {
@@ -592,7 +595,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       else if (BUREAU && purse && purse.address && !ZERO.test(low(purse.address))) { try { if (w(await call(purse.address, xpData.payable_(BUREAU))) === 1n) accepte.add(low(b)); else accepte.delete(low(b)); } catch (_) { /* not read: as it was */ } }
       try { const n2 = Number(w(await call(b, spRead.childCount())) ?? 0n); for (let i = 0; i < n2 && i < 8; i++) { const c = adr(await call(b, spRead.children(i))); if (c) children.push(low(c)); } } catch (_) { children = []; }
     }
-    return { ...(minTrade ? { minTrade: BigInt(minTrade) } : {}), purse, children, braked, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
+    /* a lending factory: no purse made yet = nothing lent; a purse not read = unknown (null) */
+    const lent = !lends || !st.maker ? 0n : !purse ? null : !purse.address ? 0n : (purse.lent ?? null);
+    return { ...(minTrade ? { minTrade: BigInt(minTrade) } : {}), purse, children, braked, lent, pullDay, pulledToday, address: b, owners: [adr(o0), adr(o1)].filter((x) => x && !/^0x0{40}$/.test(x)), dna: w(dna) ?? 0n, commitBlock: Number(w(cb) ?? 0n), temperament: Number(w(tp) ?? 1n), picks, pickCount: picks.length, grownCount: Number(w(gc) ?? 0n),
       principal: w(pr) ?? 0n, asleep: w(sl) === 1n, keeper: adr(kp), breedLeft: Number(w(bl) ?? 0n), breedMaxUsdc: w(bm) ?? 0n, cash: w(cash) ?? 0n, vaults, weightsBps, ...pred, ...paris, solo };
   }
 
@@ -1076,7 +1081,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         inBet: String(e.solo.vaults.reduce((s, v) => s + (v.priced ? BigInt(v.valueAtTwap || 0n) : BigInt(v.usdcBalance || 0n)), 0n)),
         stocks: e.solo.vaults.filter((v) => BigInt(v.stockBalance || 0n) > 0n || BigInt(v.usdcBalance || 0n) > 0n).map((v) => v.stock) } : null,
       /* v1.6: its purse (null on a v1.5 factory or unread); address null = not made yet (the contract defaults are shown) */
-      purse: e.purse ? { address: e.purse.address, balance: String(e.purse.balance), familyBudget: String(e.purse.familyBudget), budgetLeft: String(familyBudgetLeft(e.purse, e.lu)) } : null,
+      purse: e.purse ? { address: e.purse.address, balance: String(e.purse.balance), familyBudget: String(e.purse.familyBudget), budgetLeft: String(familyBudgetLeft(e.purse, e.lu)), ...(lends ? { lent: e.lent === null || e.lent === undefined ? null : String(e.lent) } : {}) } : null,
       /* v1.8: its life stage (egg / baby / young / adult; a hatched Spore is adult), and how far a child is from adult (15 USDC) */
       stage: e.stage || null, isChild: !!e.isChild, bornAt: e.bornAt ?? null, adultAt: String(ADULT_VALUE) })),
     tour,

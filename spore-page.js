@@ -213,7 +213,8 @@ function value(sp) {
 /* 2026-12-01: an emptied Spore (braked: nothing left in it or its vaults) shows STOPPED, not "alive, asleep", and its "same basket only
  *   held" line is not drawn: −100 % would read as a loss when the money went back to its owners */
 /* 2026-12-03: one number for one Spore on every page (its account counts its purse too); value() stays what its growth and its brake count */
-const worth = (sp) => value(sp) + BigInt((sp.purse && sp.purse.balance) || 0);
+/* v1.11: what its purse lent is still its own (unread = not counted) */
+const worth = (sp) => value(sp) + BigInt((sp.purse && sp.purse.balance) || 0) + BigInt((sp.purse && sp.purse.lent) || 0);
 function stopped(sp) { return !!sp && !!sp.revealed && BigInt(sp.principal || 0) === 0n && value(sp) === 0n; }
 const reviveAmt = new Map(); /* the amount typed in a Revive field, by Spore (the cards are rebuilt by each refresh) */
 const upgradeAmt = new Map(); /* the same for an Upgrade field */

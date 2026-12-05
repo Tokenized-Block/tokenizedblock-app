@@ -11,7 +11,7 @@ import { entryWaitS } from './spore-timing.js';
 import { lateLeader } from './spore-late.js';
 
 const SIGS = Object.freeze({
-  heir: 'heir()', forwardLate: 'forwardLate()', /* contracts v1.9: USDC paid late to a moved body goes on to its new body */
+  heir: 'heir()', forwardLate: 'forwardLate()', lent: 'lent()' /* v1.11: USDC its purse lent to its savings vault (still its own) */, /* contracts v1.9: USDC paid late to a moved body goes on to its new body */
   reveal: 'reveal()', grow: 'grow()', feed: 'feed(uint256,uint256)', pull: 'pull(uint256,uint256)', sleep: 'sleep()', wake: 'wake()',
   note: 'note(bytes32,bytes32)', topUp: 'topUp(uint256)', withdrawAll: 'withdrawAll()', reclaim: 'reclaim(address)', pairAt: 'pairAt(uint256)', pairCount: 'pairCount()', allowance: 'allowance(address,address)', approve: 'approve(address,uint256)', breed: 'breed(address,address,uint256,uint256)', hatch: 'hatch()',
   /* reads */
@@ -80,7 +80,7 @@ export const spRead = Object.freeze({ ...Object.fromEntries(['dna', 'commitBlock
   'PREDICT', 'predictBudget', 'predictGap', 'lastPredictAt', 'PRICE_USDC', 'STOCK', 'assetCount',
   'MIN_DEPOSIT', 'MAX_DEPOSIT', 'FEE_BPS', 'feesPending', 'FEE_GAME', 'betAdmitted', 'betVault', 'GAME', 'ROUTER',
   'soloDesk', 'perBet', 'perDay', 'day', 'today', 'MIN_BET', 'R7', 'pairCount',
-  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked', 'pullDay', 'pulledToday', 'ADULT_AGE', 'ADULT_PRINCIPAL', 'heir'].map((k) => [k, () => SP_SEL[k]])),
+  'purse', 'purseMaker', 'familyBudget', 'fundCap', 'familyDay', 'familyToday', 'BODY', 'FACTORY', 'DEPLOYER', 'childCount', 'braked', 'pullDay', 'pulledToday', 'ADULT_AGE', 'ADULT_PRINCIPAL', 'heir', 'lent'].map((k) => [k, () => SP_SEL[k]])),
   bornAt: (c) => SP_SEL.bornAt + a(c), started: (c) => SP_SEL.started + a(c),
   vaultOf: (s) => SP_SEL.vaultOf + a(s), armed: (v) => SP_SEL.armed + a(v), holding: (v) => SP_SEL.holding + a(v), boughtAt: (v) => SP_SEL.boughtAt + a(v), deskVaults: (i) => SP_SEL.deskVaults + u(i), pairAt: (i) => SP_SEL.pairAt + u(i),
   payoutOf: (id, w) => SP_SEL.payoutOf + u(id) + a(w), agents: (w) => SP_SEL.agents + a(w), poolPriceAt: (asset, t) => SP_SEL.poolPriceAt + u(asset) + u(t),
@@ -222,8 +222,9 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
   const gn = genome(body.dna, principal > 0n ? Number(value) / Number(principal) : 1);
   /* 2026-12-02: money in a bet still open is not lost: without it a small Spore fell under its sleep line by betting 5 x 0.10 */
   if (principal > 0n) {
-    const value = bodyValue(body) + BigInt(body.engaged || 0n);
-    if (!body.asleep && !body.stakesUnread && value * 10000n < principal * BigInt(gn.sleepAtBps)) return { kind: 'sleep', why: 'worth under ' + gn.sleepAtBps / 100 + ' % of what was put in: hibernating' };
+    /* v1.11 (SECURITY-REVIEW-V111 L4): USDC its purse lent is still its own; unread (null) = it never sleeps on that round's value */
+    const value = bodyValue(body) + BigInt(body.engaged || 0n) + BigInt(body.lent || 0n);
+    if (!body.asleep && !body.stakesUnread && body.lent !== null && value * 10000n < principal * BigInt(gn.sleepAtBps)) return { kind: 'sleep', why: 'worth under ' + gn.sleepAtBps / 100 + ' % of what was put in: hibernating' };
     /* its patience gene: it stays asleep at least patienceRounds rounds (the keeper counts them) before it wakes and re-enters */
     if (body.asleep && value * 10000n >= principal * BigInt(gn.wakeAtBps) && Number(body.asleepRounds || 0) >= gn.patienceRounds) return { kind: 'wake', why: 'back above ' + gn.wakeAtBps / 100 + ' % after ' + gn.patienceRounds + ' rounds of rest: waking up' };
   }
