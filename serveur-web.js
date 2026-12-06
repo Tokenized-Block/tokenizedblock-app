@@ -517,7 +517,10 @@ function appelantDePile(pile) {
   const dehors = noms.find((n) => !/^(serveur-web|repli-logs|multicall-reader|rpc-sante|simulation-lue)\.m?js:/.test(n));
   if (dehors) return dehors;
   const srv = noms.filter((n) => /^serveur-web\.m?js:/.test(n) && !/:(rpcServeur\w*|rpcAvecRepli|compterAppel|lire|rpcRails|callLarge|\?)$/.test(n));
-  return srv[0] || 'unknown';
+  /* game886 (prod 06/12: 'unknown' ~360 eth_call / 10 min): the grouped reader sends from a timer, its caller is gone from the stack; it serves
+   *   the Spore keepers only (rpcSpores), so it is named as such rather than lost */
+  const groupe = noms.find((n) => /^multicall-reader\.m?js:/.test(n));
+  return srv[0] || (groupe ? 'multicall-reader.js:grouped (Spore keepers)' : 'unknown');
 }
 function compterAppel(lecteur, methode) {
   try { const k = lecteur + ' ' + String(methode || '?').slice(0, 40); appelsLecteurs.par[k] = (appelsLecteurs.par[k] || 0) + 1; } catch { /* never breaks a read */ }
@@ -526,7 +529,7 @@ function compterAppel(lecteur, methode) {
     if (etiquetteArchive() === 'sans etiquette' && ++appelsNonEtiquetes % appelsLecteurs.echantillon === 0) {
       const lim = Error.stackTraceLimit; Error.stackTraceLimit = 30; const pile = new Error().stack; Error.stackTraceLimit = lim; /* 10 frames by default: the plumbing alone can fill them */
       const s = appelsLecteurs.sansEtiquette; let k2 = appelantDePile(pile) + ' ' + String(methode || '?').slice(0, 30);
-      if (!(k2 in s) && Object.keys(s).length >= 40) k2 = 'other'; s[k2] = (s[k2] || 0) + 1; }
+      if (!(k2 in s) && Object.keys(s).length >= 80 /* game886: 40 filled, "other" was ~320 / 10 min */) k2 = 'other'; s[k2] = (s[k2] || 0) + 1; }
   } catch { /* never breaks a read */ }
 }
 /* the keyed node (RELAIS_CLE, CDP) as the LAST resort of the pool reads when every public host failed — its own daily budget, counted */

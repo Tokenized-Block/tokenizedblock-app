@@ -16,6 +16,9 @@ t('an anonymous frame: file and "?"', f(P('compterAppel (file:///app/serveur-web
 t('only server frames: the first one that is not the reader plumbing', f(P('compterAppel (file:///app/serveur-web.js:511:80)', 'rpcServeurBrut (file:///app/serveur-web.js:1850:3)',
   'rpcServeur (file:///app/serveur-web.js:1830:10)', 'async sandboxJeuLu (file:///app/serveur-web.js:1810:30)')) === 'serveur-web.js:sandboxJeuLu');
 t('Object. prefix dropped (an object method)', f(P('compterAppel (file:///app/serveur-web.js:511:80)', 'async Object.avancer (file:///app/spore-ledger.js:75:63)')) === 'spore-ledger.js:avancer');
+t('game886: a grouped read sent from the multicall timer (no caller left) is named the grouped reader, not "unknown"',
+  f(P('compterAppel (file:///app/serveur-web.js:511:80)', 'rpcServeurBrut (file:///app/serveur-web.js:1850:3)', 'file:///app/serveur-web.js:6867:47',
+    'flush (file:///app/multicall-reader.js:17:34)', 'Timeout.go [as _onTimeout] (file:///app/multicall-reader.js:21:105)')) === 'multicall-reader.js:grouped (Spore keepers)');
 t('nothing readable: "unknown", never a throw', f('garbage') === 'unknown' && f(undefined) === 'unknown');
 t('no line number, no value leaves the function', !/\d/.test(f(P('compterAppel (file:///app/serveur-web.js:511:80)', 'async lire (file:///app/keeper-agentvault.js:120:9)'))));
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);
