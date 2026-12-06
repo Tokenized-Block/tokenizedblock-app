@@ -39,7 +39,7 @@ t('cooled hosts last, soonest-back first; nothing dropped', o.length === 4 && o[
 for (const u of U) S.noter(u, 'limite');
 t('all cooled: all still tried', S.ordonner(U, 0).length === 4);
 /* the server */
-t('server: compterEnvoi feeds the health state', SRV.includes('function compterEnvoi(url, classe, sante = SANTE_RPC) {') && SRV.includes('sante.noter(libelleNoeud(url), classe); /* game362') /* game813: the log reads pass their own state */);
+t('server: compterEnvoi feeds the health state', SRV.includes('function compterEnvoi(url, classe, sante = SANTE_RPC, quoi = null) {') /* game882: + the error kind */ && SRV.includes('sante.noter(libelleNoeud(url), classe); /* game362') /* game813: the log reads pass their own state */);
 /* 2026-11-23: a 5th caller, the gap-forward recorder (appelOmbre): it takes the FIRST host of the same order and sends once */
 t('server: the 4 readers are ordered by it, and the gap-forward recorder takes its first host', (SRV.match(/SANTE_RPC\.ordonner\(/g) || []).length === 4 && SRV.includes('SANTE_RPC.ordonner(RPC_SIMULATION') && SRV.includes('santeL.ordonner(hotesL') /* game363: the general reader orders its widened list */
   && SRV.includes('const url = SANTE_RPC.ordonner(RPC_FAITS_POOL, tourFaits++, libelleNoeud)[0];'));

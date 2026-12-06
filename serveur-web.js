@@ -505,10 +505,29 @@ const SANTE_LOGS = process.env.LOGS_SANTE === '0' ? null : creerSante();   /* LO
 /* game366 (live audit: mainnet.base.org's traffic could not be attributed — compterEnvoi counts per host, not per method or reader): every
  *   call that ENTERS a reader is counted here as reader x method (calls, not sends; retries stay in envois). Published in /sante. */
 /* game372 Step 0: `parQui` = the same calls per CALLER (the archive label of the request or background loop) x reader x method */
-const appelsLecteurs = { depuis: new Date().toISOString(), par: {}, parQui: {} };
+/* game883 (prod 06/12, 30 min: 6,054 eth_call and 1,940 eth_getLogs 'sans etiquette' -- most of the load, nobody named): 1 unlabelled call in
+ *   APPELANT_ECHANTILLON keeps its caller, read from the stack: the first frame outside the reader plumbing (file:function, no line, no value).
+ *   `sansEtiquette` counts the SAMPLES (multiply by APPELANT_ECHANTILLON for an estimate). At most 40 callers, the rest under 'other'. */
+const appelsLecteurs = { depuis: new Date().toISOString(), par: {}, parQui: {}, echantillon: 20 /* APPELANT_ECHANTILLON */, sansEtiquette: {} };
+let appelsNonEtiquetes = 0; /* declared after appelsLecteurs: test-rpc-sante-parqui runs the slice from it to compterAppel */
+function appelantDePile(pile) {
+  const lignes = String(pile || '').split('\n').slice(1).map((l) => l.trim()).filter((l) => l.startsWith('at '));
+  const nom = (l) => { const m = /^at (?:async )?(.*?) ?\(?([^()\s]*[\\/])?([^\\/()\s]+?\.m?js):\d+:\d+\)?$/.exec(l); return m ? m[3] + ':' + (m[1] && !/^file:/.test(m[1]) ? m[1].replace(/^Object\./, '').slice(0, 40) : '?') : null; };
+  const noms = lignes.map(nom).filter(Boolean);
+  const dehors = noms.find((n) => !/^(serveur-web|repli-logs|multicall-reader|rpc-sante|simulation-lue)\.m?js:/.test(n));
+  if (dehors) return dehors;
+  const srv = noms.filter((n) => /^serveur-web\.m?js:/.test(n) && !/:(rpcServeur\w*|rpcAvecRepli|compterAppel|lire|rpcRails|callLarge|\?)$/.test(n));
+  return srv[0] || 'unknown';
+}
 function compterAppel(lecteur, methode) {
   try { const k = lecteur + ' ' + String(methode || '?').slice(0, 40); appelsLecteurs.par[k] = (appelsLecteurs.par[k] || 0) + 1; } catch { /* never breaks a read */ }
   try { const q = etiquetteArchive() + ' | ' + lecteur + ' ' + String(methode || '?').slice(0, 40); appelsLecteurs.parQui[q] = (appelsLecteurs.parQui[q] || 0) + 1; } catch { /* never breaks a read */ }
+  try { /* game883: 1 unlabelled call in 20 keeps its caller (file:function), never a value */
+    if (etiquetteArchive() === 'sans etiquette' && ++appelsNonEtiquetes % appelsLecteurs.echantillon === 0) {
+      const lim = Error.stackTraceLimit; Error.stackTraceLimit = 30; const pile = new Error().stack; Error.stackTraceLimit = lim; /* 10 frames by default: the plumbing alone can fill them */
+      const s = appelsLecteurs.sansEtiquette; let k2 = appelantDePile(pile) + ' ' + String(methode || '?').slice(0, 30);
+      if (!(k2 in s) && Object.keys(s).length >= 40) k2 = 'other'; s[k2] = (s[k2] || 0) + 1; }
+  } catch { /* never breaks a read */ }
 }
 /* the keyed node (RELAIS_CLE, CDP) as the LAST resort of the pool reads when every public host failed — its own daily budget, counted */
 const SECOURS_MAX_JOUR = Number.isSafeInteger(Number(process.env.RPC_SECOURS_MAX_JOUR)) && Number(process.env.RPC_SECOURS_MAX_JOUR) >= 0 ? Number(process.env.RPC_SECOURS_MAX_JOUR) : 5000;
