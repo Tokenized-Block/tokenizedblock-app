@@ -52,7 +52,7 @@ const srv = lire('serveur-web.js');
 const ts = srv.slice(srv.indexOf('async function lireTicketPotSrv(') /* 2026-10-28: (pot = POT_TP_USDC), the UNIT pot reads through the same function */, srv.indexOf('function ticketpotJson()'));
 const tj = srv.slice(srv.indexOf('function ticketpotJson()'), srv.indexOf('/* ══ LES DUELS LUS SUR LA CHAINE'));
 ok(/import \{[^}]*jourSemaineReclamable[^}]*\} from '\.\/ticketpot-plan\.js';/.test(srv), 'serveur : jourSemaineReclamable importe de ticketpot-plan.js');
-ok(/const dRec = jourSemaineReclamable\(Math\.floor\(Date\.now\(\) \/ 1000\), \(ms\) => saisonDe\(ms\)\.fin\);/.test(ts) && /lireJourTicketPot\(\{ rpc: rpcServeur, contrat \}, dRec\)/.test(ts), 'lu dans lireTicketPotSrv (minuteur 60 s) : lireJour(le dernier dimanche reclamable)');
+ok(/const dRec = jourSemaineReclamable\(Math\.floor\(Date\.now\(\) \/ 1000\), \(ms\) => saisonDe\(ms\)\.fin\);/.test(ts) && /lireJourTicketPot\(ioTour, dRec\)/.test(ts) /* game887: one shared io per tick */, 'lu dans lireTicketPotSrv (minuteur 60 s) : lireJour(le dernier dimanche reclamable)');
 ok(/dRec === day \? j :/.test(ts), 'le lundi (dimanche = veille) : la lecture de la veille est reutilisee, pas d appel en plus');
 ok((srv.match(/jourSemaineReclamable\(/g) || []).length === 2 && /jourSemaineReclamable\(/.test(tj), 'jourSemaineReclamable appele seulement au minuteur et dans ticketpotJson (pur, pas de RPC par requete)');
 ok(/semaineReclamable: srSrv/.test(tj) && /ticketpotSrv\.semaineReclamable && ticketpotSrv\.semaineReclamable\.day === jourSemaineReclamable\(Math\.floor\(Date\.now\(\) \/ 1000\), \(ms\) => saisonDe\(ms\)\.fin\)/.test(tj),

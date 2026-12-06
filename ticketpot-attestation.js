@@ -32,10 +32,18 @@ export function ticketDe(wallet, jourId) {
 /** l etat du jour LU sur le contrat : { verifier, chaine, enPause, ferme, potAtClose, reste } ; jette si illisible */
 export async function lireJour(io, day) {
   const d = Number(day);
-  const [rv, rc, rp, rf, rpc, rd] = await Promise.all([
+  /* game887 (prod 06/12: ~460 calls / 10 min from here): verifier, chain id and paused do not depend on the day. An io that carries
+   *   `commun: null` shares them between the days read with it (one timer tick); a failed read is dropped, the next day reads again.
+   *   An io without that key reads them every time, as before. */
+  const communs = () => Promise.all([
     io.rpc('eth_call', [{ to: io.contrat, data: selecteur(SIG_VERIFIER) }, 'latest']),
     io.rpc('eth_chainId', []),
     io.rpc('eth_call', [{ to: io.contrat, data: selecteur(SIG_PAUSED) }, 'latest']),
+  ]);
+  const partage = io && 'commun' in io;
+  const pc = partage ? (io.commun || (io.commun = communs().catch((e) => { io.commun = null; throw e; }))) : communs();
+  const [[rv, rc, rp], rf, rpc, rd] = await Promise.all([
+    pc,
     io.rpc('eth_call', [{ to: io.contrat, data: selecteur(SIG_CLOSED) + mot32(d) }, 'latest']),
     io.rpc('eth_call', [{ to: io.contrat, data: selecteur(SIG_POT_AT_CLOSE) + mot32(d) }, 'latest']),
     io.rpc('eth_call', [{ to: io.contrat, data: selecteur(SIG_DAY_POT) + mot32(d) }, 'latest']),

@@ -17,7 +17,7 @@ vu(/^0x[0-9a-f]{40}$/.test(String(TICKETPOT_DEPLOIEMENT.adresse)) && Number.isSa
 /* (2) */
 vu(/import \{ TICKETPOT_DEPLOIEMENT \} from '\.\/ticketpot-deploiement\.js';/.test(srv) && /import \{ lireJour as lireJourTicketPot \} from '\.\/ticketpot-attestation\.js';/.test(srv), 'serveur : fiche + lireJour importes');
 const ts = srv.slice(srv.indexOf('const ticketpotSrv = {'), srv.indexOf('/* ══ LES DUELS LUS SUR LA CHAINE'));
-vu(ts.length > 100 && /if \(!contrat \|\| ticketpotSrv\.enVol\) return;/.test(ts) && /await lireJourTicketPot\(\{ rpc: rpcServeur, contrat \}, day\)/.test(ts), 'lecture : sans adresse rien ; lireJour(rpcServeur, contrat, jour de la veille)');
+vu(ts.length > 100 && /if \(!contrat \|\| ticketpotSrv\.enVol\) return;/.test(ts) && /const ioTour = \{ rpc: rpcServeur, contrat, commun: null \};[^\n]*\n\s*const j = await lireJourTicketPot\(ioTour, day\)/.test(ts) /* game887 */, 'lecture : sans adresse rien ; lireJour(rpcServeur, contrat, jour de la veille)');
 vu(/if \(TICKETPOT_DEPLOIEMENT\.adresse\) \{ setTimeout\(\(\) => \{ void lireTicketPotSrv\(\); setInterval\(\(\) => \{ void lireTicketPotSrv\(\); \}, 60000\)/.test(ts), 'minuteur 60 s, seulement avec la fiche');
 vu(/if \(!contrat\) return null;/.test(ts) && /veille: ticketpotSrv\.etat \? \{ jourId: ticketpotSrv\.jourId, day: ticketpotSrv\.day, \.\.\.ticketpotSrv\.etat \} : null/.test(ts), 'ticketpotJson : null sans fiche ; veille = l etat lu (ou null)');
 vu(/mode: 'SHADOW', pot: 0, seuilVolumeUsd: SEUIL_VOLUME_JOUR_USD, veille, rolls(?:: rollsServi)?, ticketpot: ticketpotJson\(\),/.test(srv) /* 2026-12-04: rolls is served as rollsServi */, '/api/tirage sert ticketpot');
@@ -38,7 +38,7 @@ vu(/\/\^0x\[0-9a-fA-F\]\{40\}\$\/\.test\(String\(t\.ticketpot\.contrat\)\)/.test
 vu(/Shares are signed by the verifier wallet; your claim opens here once yours is signed\./.test(pp) && /This week\\'s pot: not read yet/.test(pp) && /\(the week\\'s last UTC day\)/.test(pp) && !/Day pot/.test(pp),
   'la ligne dit le pot de la SEMAINE lu (ou « not read yet »), son jour, et que la reclamation attend la signature du verifier — plus de « Day pot »');
 vu(/semaine: semSrv/.test(ts) && /ticketpotSrv\.semaine\.id === saisonDe\(Date\.now\(\)\)\.id/.test(ts) && /const sem = saisonDe\(Date\.now\(\)\), finJ = jourDe\(sem\.fin - JOUR_MS\), daySem = dayDeJourIdPot\(finJ\.id\);/.test(ts)
-  && /await lireJourTicketPot\(\{ rpc: rpcServeur, contrat \}, daySem\)/.test(ts), 'serveur : le pot de la semaine = lireJour(dernier jour de la semaine), sur le MEME minuteur ; servi seulement pour la semaine en cours');
+  && /await lireJourTicketPot\(ioTour, daySem\)/.test(ts) /* game887 */, 'serveur : le pot de la semaine = lireJour(dernier jour de la semaine), sur le MEME minuteur ; servi seulement pour la semaine en cours');
 const fp = app.slice(app.indexOf('async function fondPot()'), app.indexOf("$('#jourFondPot').addEventListener"));
 vu(/const montant = bjUsdc\(\(\$\('#potMontant'\) \|\| \{\}\)\.value\);/.test(fp) && /if \(montant === null \|\| montant <= 0n\)/.test(fp), 'le montant est tape et verifie');
 vu(/planFundPot\(\{ contrat: potCfg\.contrat, usdc: USDC_BASE, day, montant: montant\.toString\(\) \}\)/.test(fp) && /const jourId = jourDeApp\(Date\.now\(\)\), sem = potCfg\.semaine;/.test(fp)

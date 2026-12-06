@@ -6225,7 +6225,8 @@ async function lireTicketPotSrv(pot = POT_TP_USDC) {
   ticketpotSrv.enVol = true;
   try {
     const veilleJ = jourDe(Date.now() - JOUR_MS), day = dayDeJourIdPot(veilleJ.id);
-    const j = await lireJourTicketPot({ rpc: rpcServeur, contrat }, day);
+    const ioTour = { rpc: rpcServeur, contrat, commun: null }; /* game887: verifier, chain id, paused read once for this tick, shared by its days */
+    const j = await lireJourTicketPot(ioTour, day);
     /* l owner (close(day) avant 12 h ; n importe qui apres) — lu, jamais suppose ; illisible -> null et l app n offre que la fermeture « anyone » */
     let owner = null;
     try { const o = await rpcServeur('eth_call', [{ to: contrat, data: selecteurSrv('owner()') }, 'latest']); owner = /^0x[0-9a-f]{64}$/i.test(String(o)) ? '0x' + String(o).slice(-40).toLowerCase() : null; } catch (_) { owner = null; }
@@ -6243,7 +6244,7 @@ async function lireTicketPotSrv(pot = POT_TP_USDC) {
     const semAvant = ticketpotSrv.semaine;
     const semFraiche = !!(semAvant && semAvant.day === daySem && !semAvant.aujourdhui && jourDe(Date.now()).id !== finJ.id && Date.now() - Date.parse(semAvant.lu) < 300000);
     if (!semFraiche) try {
-      const js = await lireJourTicketPot({ rpc: rpcServeur, contrat }, daySem);
+      const js = await lireJourTicketPot(ioTour, daySem);
       ticketpotSrv.semaine = { id: sem.id, jourId: finJ.id, day: daySem, ferme: js.ferme, enPause: js.enPause, potAtClose: js.potAtClose.toString(), reste: js.reste.toString(),
         aujourdhui: jourDe(Date.now()).id === finJ.id, lu: new Date().toISOString() };
       ticketpotSrv.erreurSemaine = null;
@@ -6258,7 +6259,7 @@ async function lireTicketPotSrv(pot = POT_TP_USDC) {
     else if (dRec !== day && recAvant && recAvant.day === dRec && Date.now() - Date.parse(recAvant.lu) < 300000) recAvant.owner = owner;
     else {
       try {
-        const jr = dRec === day ? j : await lireJourTicketPot({ rpc: rpcServeur, contrat }, dRec);
+        const jr = dRec === day ? j : await lireJourTicketPot(ioTour, dRec);
         ticketpotSrv.semaineReclamable = { jourId: jourIdDeDayPot(dRec), day: dRec, ferme: jr.ferme, enPause: jr.enPause, potAtClose: jr.potAtClose.toString(), reste: jr.reste.toString(),
           verifier: jr.verifier, owner, reclamableJusqua: new Date(reclamablePotSrv(dRec) * 1000).toISOString(), lu: new Date().toISOString() };
         ticketpotSrv.erreurSemaineReclamable = null;
@@ -6278,7 +6279,7 @@ async function lireTicketPotSrv(pot = POT_TP_USDC) {
         const deja = ticketpotSrv.jours[d];
         if (d !== day && deja && (deja.ferme || Date.now() - deja.luMs < 300000)) continue;
         try {
-          const jd = d === day ? j : await lireJourTicketPot({ rpc: rpcServeur, contrat }, d);
+          const jd = d === day ? j : await lireJourTicketPot(ioTour, d);
           const jid = jourIdDeDayPot(d);
           ticketpotSrv.jours[d] = { jourId: jid, day: d, ferme: jd.ferme, enPause: jd.enPause, potAtClose: jd.potAtClose.toString(), reste: jd.reste.toString(),
             dernierJourSemaine: jourDe(saisonDe(d * JOUR_MS).fin - JOUR_MS).id === jid, reclamableJusqua: new Date(reclamablePotSrv(d) * 1000).toISOString(), luMs: Date.now(), lu: new Date().toISOString() };

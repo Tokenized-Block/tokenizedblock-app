@@ -162,6 +162,14 @@ if (F1) {
   ok(f5r.length === 0, 'run 5: ' + (f5r.join(' ; ') || 'discarded, the direct reached the head'));
 
   /* mutants: copies of the server next to it (it imports its siblings), removed after */
+  /* 2026-12-06 (game886): a run killed mid-mutant (timeout, exit 143) skips its finally: 6 copies (~6 MB) were found and shipped by
+   *   railway up --no-gitignore. Copies of a process that is no longer running are swept first. */
+  for (const f of fs.readdirSync(ICI)) {
+    const m = /^serveur-web\.mut-restore-(\d+)-\d+\.js$/.exec(f);
+    if (!m || Number(m[1]) === process.pid) continue;
+    let vivant = false; try { process.kill(Number(m[1]), 0); vivant = true; } catch (_) { vivant = false; }
+    if (!vivant) { try { fs.rmSync(path.join(ICI, f), { force: true }); } catch (_) {} }
+  }
   const srcS = fs.readFileSync(path.join(ICI, 'serveur-web.js'), 'utf8');
   const MUTANTS = [
     ['(a) chargerJournal returns early', 'function chargerJournal(tete, sur) {', 'function chargerJournal(tete, sur) { return false;', opts2, verifierRun2],
