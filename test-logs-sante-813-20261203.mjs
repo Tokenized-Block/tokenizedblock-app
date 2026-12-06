@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { creerSante } from './rpc-sante.js';
 import { avecRepliLogs, classeEnvoi } from './repli-logs.js';
+import { simRefusee } from './simulation-lue.js';
 const S = readFileSync(new URL(process.env.SRV || './serveur-web.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 let ok = 0, ko = 0; const t = (m, c, x = '') => { if (c) ok++; else { ko++; console.log('KO', m, x); } };
 const cut = (a, b) => { const i = S.indexOf(a), j = S.indexOf(b, i); if (i < 0 || j < 0) throw new Error('slice not found: ' + a); return S.slice(i, j); };
@@ -14,8 +15,10 @@ function world({ replis = ['x'], logsOk = false, limitAll = false } = {}) {
   const fetchF = async (url, o) => { const { method } = JSON.parse(o.body); sent.push(method);
     const no = net.limitAll || (method === 'eth_getLogs' && !net.logsOk);
     return { status: no ? 429 : 200, json: async () => (no ? { error: { message: 'request limit reached' } } : { result: method === 'eth_getLogs' ? [] : '0x1' }) }; };
-  const f = new Function('RPC_LIST', 'RPC_FAITS_POOL', 'SANTE_RPC', 'SANTE_LOGS', 'REPLIS_LOGS_SERVEUR', 'fetch', 'classeEnvoi', 'libelleNoeud', 'compterAppel', 'envoisNoeuds', 'ENVOIS_HOTES_MAX', 'ENVOIS_CLASSES', 'setTimeout', 'let rpcTour = 0, rpcId = 0;' + src + '; return rpcServeurBrut;');
-  const brut = f(['https://a.test'], ['https://a.test'], SANTE_RPC, SANTE_LOGS, replis, fetchF, classeEnvoi, (u) => new URL(u).host, () => {}, { parHote: {} }, 9, ['ok', 'limite', 'erreur', 'reseau'], (g) => g());
+  const f = new Function('RPC_LIST', 'RPC_FAITS_POOL', 'SANTE_RPC', 'SANTE_LOGS', 'REPLIS_LOGS_SERVEUR', 'fetch', 'classeEnvoi', 'libelleNoeud', 'compterAppel', 'envoisNoeuds', 'ENVOIS_HOTES_MAX', 'ENVOIS_CLASSES', 'setTimeout', 'simRefusee', 'masquerCle', 'envoiGenre', 'let rpcTour = 0, rpcId = 0;' + src + '; return rpcServeurBrut;');
+  /* game881/882: the reader throws a revert at once (simRefusee) and keeps error kinds per host (masquerCle, envoiGenre) */
+  const brut = f(['https://a.test'], ['https://a.test'], SANTE_RPC, SANTE_LOGS, replis, fetchF, classeEnvoi, (u) => new URL(u).host, () => {}, { parHote: {} }, 9, ['ok', 'limite', 'erreur', 'reseau'], (g) => g(),
+    simRefusee, (s) => s, (q) => String(q));
   return { brut, sent, net, SANTE_RPC, SANTE_LOGS, plus: (ms) => { now += ms; } };
 }
 const err = (p) => p.then(() => null, (e) => e.message), Q = [{ fromBlock: '0x1', toBlock: '0x2' }];

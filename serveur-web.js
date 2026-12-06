@@ -513,12 +513,17 @@ function compterAppel(lecteur, methode) {
 /* the keyed node (RELAIS_CLE, CDP) as the LAST resort of the pool reads when every public host failed — its own daily budget, counted */
 const SECOURS_MAX_JOUR = Number.isSafeInteger(Number(process.env.RPC_SECOURS_MAX_JOUR)) && Number(process.env.RPC_SECOURS_MAX_JOUR) >= 0 ? Number(process.env.RPC_SECOURS_MAX_JOUR) : 5000;
 const secoursCompte = { jour: '', appels: 0, servis: 0, refusBudget: 0, echecs: 0 };
-function compterEnvoi(url, classe, sante = SANTE_RPC) {
+/* game882 (prod 06/12, 21.5 min after game881: publicnode 223 'erreur' vs 43 in game876's window, cause unknown): an error is now kept by
+ *   KIND per host -- method + the node's message with every number and hex string blanked (no address, no key, no value), at most 12 kinds
+ *   a host, the rest under 'other'. Published with the counts in /sante.envois. */
+const envoiGenre = (quoi) => String(quoi || '?').replace(/0x[0-9a-f]+/gi, 'HEX').replace(/\d+/g, '#').slice(0, 70);
+function compterEnvoi(url, classe, sante = SANTE_RPC, quoi = null) {
   try {
     let h = libelleNoeud(url);
     if (!envoisNoeuds.parHote[h] && Object.keys(envoisNoeuds.parHote).length >= ENVOIS_HOTES_MAX) h = 'autres hotes';
     const c = envoisNoeuds.parHote[h] || (envoisNoeuds.parHote[h] = { ok: 0, limite: 0, erreur: 0, reseau: 0 });
     c[ENVOIS_CLASSES.includes(classe) ? classe : 'erreur'] += 1;
+    if (quoi && classe !== 'ok') { const g = c.genres || (c.genres = {}); let k = masquerCle(envoiGenre(quoi)); if (!(k in g) && Object.keys(g).length >= 12) k = 'other'; g[k] = (g[k] || 0) + 1; }
     sante.noter(libelleNoeud(url), classe); /* game362 ; game813: a log refusal has its own state */
   } catch { /* un compteur ne casse jamais une lecture */ }
 }
@@ -1855,7 +1860,8 @@ async function rpcServeurBrut(methode, params) {
       r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(10000),
         headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: methode, params }) });
       const j = await r.json();
-      compte = true; compterEnvoi(url, classeEnvoi(r.status, j), santeL);
+      compte = true; compterEnvoi(url, classeEnvoi(r.status, j), santeL,
+        methode + ': ' + (j && j.error ? String(j.error.message || 'error') : j && j.result === undefined ? 'no result' : 'HTTP ' + r.status)); /* game882 */
       /* game881: an answer with neither result nor error ({} or a body cut short) was returned as `undefined`, read by callers as a value:
        *   the Spore ledger's head became NaN and asked toBlock 0xNaN of every node (game880), a keeper did BigInt(undefined) (game874).
        *   It is a node failure: counted ('erreur', classeEnvoi), and the next host is asked. `result: null` is an answer and stays one. */
