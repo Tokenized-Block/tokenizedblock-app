@@ -25,6 +25,7 @@
 import { selecteur, topic } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
+import { lireInclusion } from './inclusion-tx.js';
 
 export const SEL_CLOSE = selecteur('closeEpoch(uint256)').toLowerCase();
 /* 2026-11-19: gas cap 1.2 M (drawB walks up to 64 entrants, each an eligibility read); fee cap unchanged */
@@ -363,8 +364,10 @@ export function creerKeeperClose({ cle = null, vault = null, vaultV3 = null, hor
 
   async function suivre() {
     const v = st.enVol;
-    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
-    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms (' + v.quoi + ')'); } return; }
+    const li = await lireInclusion([rpc, envoi], v.hash, maintenant() - v.a, bornes.inclusionMaxMs); /* 2026-12-06: inclusion-tx.js */
+    if (li.mine) { st.enVol = null; journal('[close-keeper] mined, receipt not read: ' + v.hash); return; }
+    const recu = li.recu || null;
+    if (!recu) { if (li.nonInclus) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms (' + v.quoi + ')'); } return; }
     st.enVol = null;
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi }; journal('[close-keeper] done ' + v.quoi + ', tx ' + v.hash); }
     else { st.compteurs.reverts += 1; echec('tx ' + v.hash + ' reverted on chain (' + v.quoi + ')'); }

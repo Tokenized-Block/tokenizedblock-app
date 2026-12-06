@@ -11,6 +11,7 @@ import { signerEip1559 } from './tx-eip1559.js';
 import { TREND_LOOKBACK_S, SEL, read, decodeMarket, decodeAgent, MIN_STAKE } from './prediction.js';
 import { BORNES_DEFAUT, budgetOk, marcheSurFerie } from './prediction-keeper.js';
 import { BV_SEL, BV_TOPIC, bvData, bvRead, factoryFromEnv, decodeWord, decodeAddress, decodePrice, decodeVaultCreated, planBet } from './betvault.js';
+import { lireInclusion } from './inclusion-tx.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -68,8 +69,10 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
 
   async function suivre() {
     const v = st.enVol;
-    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
-    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
+    const li = await lireInclusion([rpc, envoi], v.hash, maintenant() - v.a, bornes.inclusionMaxMs); /* 2026-12-06: inclusion-tx.js */
+    if (li.mine) { st.enVol = null; journal('[betvault-keeper] mined, receipt not read: ' + v.hash); return; }
+    const recu = li.recu || null;
+    if (!recu) { if (li.nonInclus) { st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
     if (gaz && v.gaz) { try { gaz.spend({ ...v.gaz, wei: BigInt(recu.gasUsed) * BigInt(recu.effectiveGasPrice) + BigInt(recu.l1Fee || 0) - v.gaz.wei, at: v.a }); } catch (_) { /* the estimate stays */ } }
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, quoi: v.quoi }; journal('[betvault-keeper] done ' + v.quoi + ', tx ' + v.hash); }

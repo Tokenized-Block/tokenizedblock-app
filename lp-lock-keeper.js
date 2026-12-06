@@ -43,6 +43,7 @@
 import { selecteur, topic } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
+import { lireInclusion } from './inclusion-tx.js';
 
 export const SEL_HARVEST = selecteur('harvest(uint256[])').toLowerCase();
 export const SEL_MARK = selecteur('markWeekBatch(uint256,address[])').toLowerCase();
@@ -310,9 +311,12 @@ export function creerKeeperLpLock({ cle = null, lock = null, index = null, chain
   }
   async function suivre() {
     const v = st.enVol;
-    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
+    const li = await lireInclusion([rpc, envoi], v.hash, maintenant() - v.a, bornes.inclusionMaxMs); /* 2026-12-06: inclusion-tx.js */
+    /* mined, receipt not read: not a failure; revoirDouteux reads its receipt later and applies it */
+    if (li.mine) { st.enVol = null; douteux.push(v); journal('[lp-lock-keeper] mined, receipt not read: ' + v.hash); return; }
+    const recu = li.recu || null;
     if (!recu) {
-      if (maintenant() - v.a > bornes.inclusionMaxMs) {
+      if (li.nonInclus) {
         st.enVol = null; st.compteurs.nonInclus += 1; douteux.push(v);
         echec(v.quoi + ' tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms: its items stay reserved until its nonce is used or the node drops it');
       }

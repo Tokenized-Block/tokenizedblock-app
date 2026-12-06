@@ -12,6 +12,7 @@
 import { selecteur } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
+import { lireInclusion } from './inclusion-tx.js';
 
 export const SEL_POST = selecteur('post(uint256,address,bytes32)').toLowerCase();
 export const BORNES_DEFAUT = Object.freeze({ intervalleMs: 30000, regard: 6, gasMaxParTx: 250000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n, echecsMax: 3, inclusionMaxMs: 120000 });
@@ -68,8 +69,10 @@ export function creerResolverCouronne({ cle = null, marche = null, chaine = null
         st.vu = true;
       }
       if (st.enVol) {
-        const recu = await rpc('eth_getTransactionReceipt', [st.enVol.hash]).catch(() => null);
-        if (!recu) { if (maintenant() - st.enVol.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('post tx not included'); } return { fait: false, pourquoi: 'waiting for the transaction in flight' }; }
+        const li = await lireInclusion([rpc], st.enVol.hash, maintenant() - st.enVol.a, bornes.inclusionMaxMs); /* 2026-12-06: inclusion-tx.js */
+        if (li.mine) { journal('[crown-resolver] mined, receipt not read: ' + st.enVol.hash); st.enVol = null; return { fait: false, pourquoi: 'mined, receipt not read' }; }
+        const recu = li.recu || null;
+        if (!recu) { if (li.nonInclus) { st.enVol = null; st.compteurs.nonInclus += 1; echec('post tx not included'); } return { fait: false, pourquoi: 'waiting for the transaction in flight' }; }
         const v = st.enVol; st.enVol = null;
         if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { ...v, inclus: true }; journal('[crown-resolver] round ' + v.r + ' posted: ' + v.winner + ', tx ' + v.hash); }
         else { st.compteurs.reverts += 1; echec('post tx ' + v.hash + ' reverted'); }

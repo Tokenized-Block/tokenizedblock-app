@@ -43,6 +43,7 @@ import { sporeTimingGate } from './spore-timing.js';
 /** a Spore's trade held back by its timing is asked again this often */
 const MOMENT_RELIRE_MS = 5 * 60000;
 import { signerEip1559 } from './tx-eip1559.js';
+import { lireInclusion } from './inclusion-tx.js';
 import { SEL, TOPIC, POOL_SEL, LIMITS, ANCHOR_ALERT_TICKS, calldata, assertKeeperCalldata, decodeState, decodeAddress, decodeLog, rebuildSession, lossHit, erreurDuRevert,
   decisionInput, decisionHash, brainFromInput, tradeArgs, anchorAlert, MAX_U64, holdInput, holdFromInput, soldSinceStart, soldInCycle, STRATEGY_BOUNDS, COPY,
   liquidityInput, liquidityFromInput, isLiquidityHash, DEC_STOCK } from './agent-vault.js';
@@ -228,10 +229,12 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       /* (1) the transaction in flight */
       if (st.enVol) {
         const v = st.enVol;
-        let recu = null;
-        try { recu = await lire('eth_getTransactionReceipt', [v.hash]); } catch (e) { if (e && e.budget) throw e; recu = null; }
+        /* 2026-12-06 (inclusion-tx.js): a failed read is not an absent receipt; past the window the tx itself decides */
+        const li = await lireInclusion([lire], v.hash, maintenant() - v.a, bornes.inclusionMaxMs);
+        if (li.mine) { st.enVol = null; apresRecu = null; log(v.methode + ' mined on ' + v.to + ', receipt not read: tx ' + v.hash); return { fait: false, pourquoi: 'mined, receipt not read' }; }
+        const recu = li.recu || null;
         if (!recu) {
-          if (maintenant() - v.a <= bornes.inclusionMaxMs) return { fait: false, pourquoi: 'waiting for the transaction in flight' };
+          if (!li.nonInclus) return { fait: false, pourquoi: 'waiting for the transaction in flight' };
           if (v.liq && liquidite && typeof liquidite.rouvrir === 'function') { try { liquidite.rouvrir(v.to, { id: v.liq.id }); } catch (_) { /* memory only */ } }
           st.enVol = null; st.compteurs.nonInclus += 1; echecGlobal(v.methode + ' on ' + v.to + ' tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms');
         } else {

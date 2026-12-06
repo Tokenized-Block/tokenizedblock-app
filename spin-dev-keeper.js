@@ -21,6 +21,7 @@
 import { selecteur } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
+import { lireInclusion } from './inclusion-tx.js';
 
 export const SEL_PAYDEV = selecteur('payDev(uint256,uint256,uint256)').toLowerCase();
 export const GARDES = Object.freeze([
@@ -119,8 +120,10 @@ export function creerKeeperSpinDev({ cle = null, spin = null, chaine = null, kee
 
   async function suivre() {
     const v = st.enVol;
-    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
-    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { st.enVol = null; st.compteurs.nonInclus += 1; echec('payDev tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms'); } return false; }
+    const li = await lireInclusion([rpc, envoi], v.hash, maintenant() - v.a, bornes.inclusionMaxMs); /* 2026-12-06: inclusion-tx.js */
+    if (li.mine) { st.enVol = null; journal('[spin-dev-keeper] mined, receipt not read: ' + v.hash); return; }
+    const recu = li.recu || null;
+    if (!recu) { if (li.nonInclus) { st.enVol = null; st.compteurs.nonInclus += 1; echec('payDev tx ' + v.hash + ' not included after ' + bornes.inclusionMaxMs + ' ms'); } return false; }
     st.enVol = null;
     if (String(recu.status) === '0x1') { st.compteurs.inclus += 1; st.echecsSuite = 0; st.dernier = { a: new Date(maintenant()).toISOString(), hash: v.hash, montant: v.montant }; journal('[spin-dev-keeper] paid a dev batch of ' + v.montant + ' USDC raw, tx ' + v.hash); }
     else { st.compteurs.reverts += 1; echec('payDev tx ' + v.hash + ' reverted on chain'); }

@@ -28,6 +28,7 @@ import { deskStep, deskData, deskFromEnv, DESK } from './spore-gasdesk.js';
 import { decideLend, lendData, LEND_SEL, UINT_MAX } from './spore-lend.js';
 import { decodeState } from './agent-vault.js';
 import { awakeGenes, paysFor } from './spore-genes.js';
+import { lireInclusion } from './inclusion-tx.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   holdRule, stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp, SOLO_MIN_MOVE_TICKS, cushionPull, cushionHolds, cushionFeedOver } from './spore.js';
@@ -271,8 +272,11 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
 
   async function suivre() {
     const v = st.enVol;
-    const recu = await rpc('eth_getTransactionReceipt', [v.hash]).catch(() => null);
-    if (!recu) { if (maintenant() - v.a > bornes.inclusionMaxMs) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ key: n.key, tool: n.tool, spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment not included', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
+    /* 2026-12-06 (tx 0xef2210ec... mined status 1, read as "not included"): inclusion-tx.js decides */
+    const li = await lireInclusion([rpc, envoi], v.hash, maintenant() - v.a, bornes.inclusionMaxMs);
+    if (li.mine) { st.enVol = null; journal('[spore-keeper] mined, receipt not read: ' + v.hash + ' (' + v.quoi + ')'); return; }
+    const recu = li.recu || null;
+    if (!recu) { if (li.nonInclus) { if (NEWS && NEWS.enCours && NEWS.enCours.hash === v.hash) { const n = NEWS.enCours; NEWS.enCours = null; newsLog({ key: n.key, tool: n.tool, spore: n.spore, stock: n.stock, symbol: n.symbol, query: n.query, ok: false, why: 'approvePayment not included', headlines: 0, titles: [], cost: '0', approved: '0', payTo: n.plan.to, tx: null, approveTx: v.hash, signal: null, use: n.use }); } st.enVol = null; st.compteurs.nonInclus += 1; echec('tx ' + v.hash + ' not included (' + v.quoi + ')'); } return; }
     st.enVol = null;
     /* the real cost (L2 + L1 fee), mined or reverted, replaces the estimate counted at the send */
     if (gaz && v.gaz) { try { const reel = BigInt(recu.gasUsed) * BigInt(recu.effectiveGasPrice) + BigInt(recu.l1Fee || 0); gaz.spend({ ...v.gaz, wei: reel - v.gaz.wei, at: v.a }); } catch (_) { /* the estimate stays */ } }
