@@ -126,7 +126,9 @@ export const OUTILS = Object.freeze([
     description: 'The Game\'s practice roll, free and with nothing to sign: the best first move to see how TokenizedBlock works. '
       + 'Call it WITHOUT rollId: the server draws a new random face (5 traits: color, orbit, facet, material, ornament) and fixes the target, '
       + 'the Base block 2 after the head. Call it again WITH that rollId once that block is mined (about 4 seconds): the block hash reveals a face and the roll '
-      + 'scores the traits in common out of 5. EN_ATTENTE = not mined yet, retry. A roll scores once and lives 10 minutes. No prize: the paid roll is tblock_plan_roll.',
+      + 'scores the traits in common out of 5. EN_ATTENTE = not mined yet, retry. A roll scores once and lives 10 minutes. No prize: the paid roll is tblock_plan_roll. '
+      + 'Score odds, measured on this code over 20,000 simulated rolls (2026-12-06): 0/5 55%, 1/5 35.5%, 2/5 8.4%, 3/5 1.0%, 4/5 0.05%, 5/5 none seen — '
+      + 'with the same rule, a score of 2 or more (the paid roll\'s minimum winning score when tblock_game_state reads minScore = 2) comes about 9.5% of the time.',
     inputSchema: { type: 'object', properties: { rollId: { type: 'string', pattern: '^[0-9a-f-]{36}$', description: 'the rollId a first call returned (a UUID)' } },
       additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },

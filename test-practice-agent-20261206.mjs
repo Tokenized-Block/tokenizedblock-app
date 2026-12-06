@@ -38,6 +38,16 @@ petit.commencer(5);
 t('cap on rolls waiting', petit.commencer(5).etat === 'REFUSE');
 
 const outil = OUTILS.find((o) => o.name === 'tblock_practice_roll');
+// the odds written in the description must match the code: re-measure (20k rolls, tolerance 1.5 points)
+{
+  const { tirerFaceDeRoll } = await import('./rolls-jeu.js');
+  const { randomBytes } = await import('node:crypto');
+  const h = [0, 0, 0, 0, 0, 0];
+  for (let k = 0; k < 20000; k++) h[scoreFaces(tirerFaceDeRoll().apparence, faceRevelee('0x' + randomBytes(32).toString('hex'))).score]++;
+  const pct = h.map((x) => x / 200);
+  t('written odds match the code (0/5 ~55%, 2+ ~9.5%): ' + pct.map((x) => x.toFixed(1)).join(' '),
+    Math.abs(pct[0] - 55) < 1.5 && Math.abs(pct[2] + pct[3] + pct[4] + pct[5] - 9.5) < 1.5 && outil.description.includes('0/5 55%') && outil.description.includes('about 9.5%'));
+}
 t('the MCP lists the tool', !!outil);
 t('no argument is valid (start)', validerArguments(outil, {}) === null);
 t('a UUID rollId is valid', validerArguments(outil, { rollId: '0b1c2d3e-4f50-4617-8899-aabbccddeeff' }) === null);
