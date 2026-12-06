@@ -14,7 +14,9 @@
  *   isError = false pour que l agent lise la raison. isError = true : arguments invalides, serveur occupe, chaine illisible. */
 export const MCP_VERSIONS = Object.freeze(['2025-06-18', '2025-03-26', '2024-11-05']);
 export const MCP_SERVEUR = Object.freeze({ name: 'tokenizedblock', title: 'TokenizedBlock' });
-export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. The planning tools are read-only: they return UNSIGNED calls for the user’s own wallet to sign, in order '
+export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. Agents are welcome as users. '
+  + 'START HERE: tblock_practice_roll is free with nothing to sign — call it without arguments, then again with the returned rollId about 4 seconds later to get your score out of 5. '
+  + 'The planning tools are read-only: they return UNSIGNED calls for the signer’s own wallet (a person’s or an agent’s) to sign, in order '
   + '(a wallet batch such as wallet_sendCalls makes a birth one signature). The panel tools open a visual control panel for the user and PROPOSE commands to it; '
   + 'the block’s brain accepts or refuses each task and only the user’s wallet signs. Nothing is signed, held or sent by this server. '
   + 'Birth fee: 0.001 ETH (0.0007 at creation + 0.0003 at registration), paid inside those calls. On top, the creator deposits a minimum '

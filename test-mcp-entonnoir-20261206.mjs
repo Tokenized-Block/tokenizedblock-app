@@ -31,5 +31,12 @@ const mcp = src.slice(src.indexOf('naissanceCompteurs.mcp += 1;'), src.indexOf('
 t('the /mcp handler counts each message, probes internal', mcp.includes('for (const e of etapesMcp(msg)) noterEtapeEntonnoir(e, sondeN)'));
 t('/api/etape uses the same counter', src.includes('if (ETAPES_ENTONNOIR.includes(e)) noterEtapeEntonnoir(e, interne);'));
 
+// which software connects: outside inits only, a reduced name, a cap, published in /sante
+t('client names: outside only, reduced, capped', src.includes("if (!sondeN && msg && msg.method === 'initialize' && msg.params && msg.params.clientInfo)")
+  && src.includes(".replace(/[^a-z0-9._ -]/g, '').slice(0, 40)") && src.includes('Object.keys(clientsMcp).length < 40'));
+t('client names published in /sante', src.includes('naissance: { sonde: naissanceSonde, ...naissanceCompteurs, clientsMcp },'));
+const { MCP_INSTRUCTIONS } = await import('./mcp-tblock.js');
+t('instructions point agents to the free first move', MCP_INSTRUCTIONS.includes('START HERE: tblock_practice_roll'));
+
 console.log(`${ok}/${ok + ko}`);
 process.exit(ko ? 1 : 0);
