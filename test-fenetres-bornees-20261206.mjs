@@ -43,6 +43,8 @@ function faux() {
   const f = faux(), c = { decoupees: 0, morceaux: 0, nonEnvoyees: 0 };
   let e = null; try { await fenetresBornees(f.lire, { compte: c })('eth_getLogs', [{ fromBlock: h(0), toBlock: h(3000) }]); } catch (x) { e = x.message; }
   t('A5 wider than 3 pieces (3,001 blocks): thrown, NOTHING sent', /too wide/.test(e || '') && f.envois.length === 0 && c.nonEnvoyees === 1, JSON.stringify({ e, n: f.envois.length }));
+  await fenetresBornees(f.lire, { compte: c })('eth_getLogs', [{ fromBlock: h(0), toBlock: h(59999) }]).catch(() => null);
+  t('A5b game877: the width of a window not sent is counted by bucket', c.tailles && c.tailles['<=10k'] === 1 && c.tailles['>50k'] === 1, JSON.stringify(c));
 }
 {
   const f = faux();

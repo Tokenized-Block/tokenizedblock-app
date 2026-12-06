@@ -1782,6 +1782,9 @@ function noterNonEnvoyee() {
  *  un objet gardent leur structure (clefs d un objet, 8 au plus). Pur. */
 function formeParams(p, prof = 0) {
   if (prof > 3) return '…';
+  /* game876 (prod 06/12: archive "Invalid params", toBlock shaped 's5'): a short malformed block number ('0xNaN', '0x-1f') or a block tag
+   *   carries no address or key -- it is shown as it is, to name the bug instead of guessing it */
+  if (typeof p === 'string' && p.length <= 10 && !/^0x[0-9a-fA-F]*$/.test(p) && /^(0x[-.0-9a-zA-Z]+|latest|earliest|pending|safe|finalized|undefined|null|NaN)$/.test(p)) return 'v:' + p;
   if (typeof p === 'string') return (/^0x[0-9a-fA-F]*$/.test(p) ? '0x' : /^[0-9]+$/.test(p) ? 'dec' : /^[0-9a-fA-F]+$/.test(p) ? 'hexSANS0x' : 's') + p.length;
   if (typeof p === 'number') return 'num'; if (typeof p === 'bigint') return 'bigint'; if (p === null) return 'null'; if (p === undefined) return 'undef';
   if (Array.isArray(p)) return p.slice(0, 8).map((x) => formeParams(x, prof + 1));

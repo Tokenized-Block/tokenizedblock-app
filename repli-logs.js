@@ -95,7 +95,11 @@ export function fenetresBornees(lire, { maxBlocs = 1000, maxMorceaux = 3, compte
     if (de === null || a === null || a < de) return lire(m, p);
     const n = a - de + 1n, max = BigInt(maxBlocs);
     if (n <= max) return lire(m, p);
-    if (n > max * BigInt(maxMorceaux)) { if (compte) compte.nonEnvoyees += 1; throw new Error('window of ' + n + ' blocks too wide for this node, not sent'); }
+    if (n > max * BigInt(maxMorceaux)) {
+      if (compte) { compte.nonEnvoyees += 1; /* game877: how wide (prod: 427 of 477 refused windows were > 3,000 blocks -- sizes unknown) */
+        const b = n <= 10000n ? '<=10k' : n <= 20000n ? '<=20k' : n <= 50000n ? '<=50k' : '>50k';
+        compte.tailles = compte.tailles || {}; compte.tailles[b] = (compte.tailles[b] || 0) + 1; }
+      throw new Error('window of ' + n + ' blocks too wide for this node, not sent'); }
     if (compte) compte.decoupees += 1;
     const tout = [];
     for (let d = de; d <= a; d += max) {

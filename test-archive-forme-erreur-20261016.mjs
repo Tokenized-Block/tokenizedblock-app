@@ -22,7 +22,10 @@ const fabrique = (lire, fichiers = new Map()) => new Function('process', 'ESSAI_
 {
   const m = fabrique(async () => []);
   const f = m.formeParams([{ fromBlock: '0x320a207', toBlock: 'latest', address: '0x' + 'ab'.repeat(20), topics: ['0x' + 'cd'.repeat(32), null, 'ef'.repeat(32)] }, 52470279, '52470279']);
-  vu(JSON.stringify(f) === JSON.stringify([{ fromBlock: '0x9', toBlock: 's6', address: '0x42', topics: ['0x66', 'null', 'hexSANS0x64'] }, 'num', 'dec8']), 'forme : 0x<n>, s<n>, hexSANS0x<n>, dec<n>, num - aucune valeur (' + JSON.stringify(f) + ')');
+  /* game876: a block TAG or a malformed short block number is shown as it is (no address, no key in it) */
+  const g = m.formeParams([{ fromBlock: '0x3fc757b', toBlock: '0xNaN' }, { toBlock: '0x-1f' }, '0x' + 'ab'.repeat(20)]);
+  vu(JSON.stringify(g) === JSON.stringify([{ fromBlock: '0x9', toBlock: 'v:0xNaN' }, { toBlock: 'v:0x-1f' }, '0x42']), 'game876: 0xNaN / 0x-1f named, an address still only its length (' + JSON.stringify(g) + ')');
+  vu(JSON.stringify(f) === JSON.stringify([{ fromBlock: '0x9', toBlock: 'v:latest', address: '0x42', topics: ['0x66', 'null', 'hexSANS0x64'] }, 'num', 'dec8']), 'forme : 0x<n>, s<n>, hexSANS0x<n>, dec<n>, num - aucune valeur (' + JSON.stringify(f) + ')');
   vu(!JSON.stringify(f).includes('abab') && !JSON.stringify(f).includes('cdcd'), 'aucune adresse ni aucun sujet ne sort');
 }
 /* l erreur non relancee ecrit la forme avec son appelant ; une erreur relancee puis servie n ecrit rien */
