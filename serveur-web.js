@@ -6235,7 +6235,11 @@ async function lireTicketPotSrv(pot = POT_TP_USDC) {
      *   CE minuteur (jamais par requete). Le contrat refuse fund() d un jour futur (FutureDay) : il ne s alimente que CE jour-la — dit par l app.
      *   Lecture ratee : l etat de semaine d avant reste, l erreur est dite. */
     const sem = saisonDe(Date.now()), finJ = jourDe(sem.fin - JOUR_MS), daySem = dayDeJourIdPot(finJ.id);
-    try {
+    /* game885 (prod 06/12, /sante sansEtiquette: ticketpot-attestation lireJour ~500 calls / 10 min, both pots at 0 for 7 days): the week's
+     *   pot is read every minute only on ITS day (the one day it can be funded); other days at most every 5 min, like the past days below. */
+    const semAvant = ticketpotSrv.semaine;
+    const semFraiche = !!(semAvant && semAvant.day === daySem && !semAvant.aujourdhui && jourDe(Date.now()).id !== finJ.id && Date.now() - Date.parse(semAvant.lu) < 300000);
+    if (!semFraiche) try {
       const js = await lireJourTicketPot({ rpc: rpcServeur, contrat }, daySem);
       ticketpotSrv.semaine = { id: sem.id, jourId: finJ.id, day: daySem, ferme: js.ferme, enPause: js.enPause, potAtClose: js.potAtClose.toString(), reste: js.reste.toString(),
         aujourdhui: jourDe(Date.now()).id === finJ.id, lu: new Date().toISOString() };
@@ -6246,7 +6250,9 @@ async function lireTicketPotSrv(pot = POT_TP_USDC) {
      *   le lundi c est la veille : sa lecture est reutilisee. Lecture ratee : l etat d avant reste (ticketpotJson ne le sert que si c est
      *   encore ce jour-la), l erreur est dite. */
     const dRec = jourSemaineReclamable(Math.floor(Date.now() / 1000), (ms) => saisonDe(ms).fin);
+    const recAvant = ticketpotSrv.semaineReclamable; /* game885: a past week's pot read under 5 min ago is kept (its owner follows) */
     if (dRec === null) { ticketpotSrv.semaineReclamable = null; ticketpotSrv.erreurSemaineReclamable = null; }
+    else if (dRec !== day && recAvant && recAvant.day === dRec && Date.now() - Date.parse(recAvant.lu) < 300000) recAvant.owner = owner;
     else {
       try {
         const jr = dRec === day ? j : await lireJourTicketPot({ rpc: rpcServeur, contrat }, dRec);
