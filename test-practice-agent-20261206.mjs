@@ -25,6 +25,7 @@ t('wrong block -> NON_MESURE, roll kept', p.reveler(d.rollId, { number: 101, has
 const r = p.reveler(d.rollId, { number: 102, hash });
 const attendu = scoreFaces(face.apparence, faceRevelee(hash));
 t('reveal = the Game tab rule (scoreFaces vs faceRevelee)', r.ok && r.score === attendu.score && r.sur === 5 && r.practice === true);
+t('a scored roll points to the on-chain next step', /tblock_plan_roll/.test(r.suite) && /lose/.test(r.suite));
 t('a roll scores ONCE', p.reveler(d.rollId, { number: 102, hash }).etat === 'REFUSE');
 t('unknown rollId refused', p.reveler('nope', { number: 102, hash }).etat === 'REFUSE');
 
