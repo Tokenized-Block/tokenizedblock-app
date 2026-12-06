@@ -120,6 +120,14 @@ export const OUTILS = Object.freeze([
       + 'ticket face as the 5-trait guess tblock_plan_roll uses by default, and its entries in this week\'s pot (the month count is a tally only). Read-only.',
     inputSchema: { type: 'object', properties: { wallet: { ...ADRESSE, description: 'Optional: the wallet whose ticket and progress to read.' } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_practice_roll', title: 'Play a free practice roll (no wallet, no money)',
+    description: 'The Game\'s practice roll, free and with nothing to sign: the best first move to see how TokenizedBlock works. '
+      + 'Call it WITHOUT rollId: the server draws a new random face (5 traits: color, orbit, facet, material, ornament) and fixes the target, '
+      + 'the Base block 2 after the head. Call it again WITH that rollId once that block is mined (about 4 seconds): the block hash reveals a face and the roll '
+      + 'scores the traits in common out of 5. EN_ATTENTE = not mined yet, retry. A roll scores once and lives 10 minutes. No prize: the paid roll is tblock_plan_roll.',
+    inputSchema: { type: 'object', properties: { rollId: { type: 'string', pattern: '^[0-9a-f-]{36}$', description: 'the rollId a first call returned (a UUID)' } },
+      additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
   { name: 'tblock_plan_roll', title: 'Plan the classic roll: 0.50 USDC a roll, up to 10 in one batch',
     description: 'Returns the unsigned calls for `rolls` (1 to 10, default 1) BlockRolls rolls on one guess, for ONE wallet_sendCalls batch signed by `wallet`: '
       + 'one approve of EXACTLY rolls x 0.50 USDC, then one roll(guess) per roll — or, when that wallet holds an active day pass on the contract, rollWithPass x rolls with no payment. '

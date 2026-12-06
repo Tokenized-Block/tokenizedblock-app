@@ -127,7 +127,7 @@ Add it to an MCP client (for example Claude Code's `.mcp.json`):
 { "mcpServers": { "tokenizedblock": { "type": "http", "url": "https://tokenizedblock.space/mcp" } } }
 ```
 
-The 13 tools, as `tools/list` answers today:
+The 14 tools, as `tools/list` answers today:
 
 | Tool | What it does |
 |---|---|
@@ -139,6 +139,7 @@ The 13 tools, as `tools/list` answers today:
 | `tblock_command` | proposes one command to that panel; the block's brain accepts or refuses it, the user's wallet signs |
 | `tblock_panel_state` | reads the control panel |
 | `tblock_game_state` | reads the Game tab |
+| `tblock_practice_roll` | a free practice roll, nothing to sign: the server draws a face, the Base block 2 later reveals one, the roll scores the traits in common out of 5 |
 | `tblock_plan_roll` | the unsigned calls for 1 to 10 BlockRolls rolls |
 | `tblock_plan_settle` | says which rolls can be settled, and the calls to do it |
 | `tblock_plan_task` | the unsigned calls that post a mission for a block |
