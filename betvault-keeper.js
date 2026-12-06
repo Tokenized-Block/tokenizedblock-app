@@ -64,6 +64,7 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     envoyes: new Set(), quarantaine: new Map(), jour: { jour: null, envois: 0, wei: 0n }, attente: null, dernier: null, erreurs: [],
     compteurs: { tours: 0, envois: 0, inclus: 0, reverts: 0, refusSimulation: 0, lecturesRatees: 0, envoisRefuses: 0, nonInclus: 0, budget: 0, paris: 0, claims: 0, parisApparies: 0 } };
   let minuteur = null, enCours = false;
+  const rienDu = new Set(); /* game884: 'id:vault' whose payoutOf was READ as 0 on a finished market (never changes again) */
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[betvault-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= (bornes.echecsMax || 5)) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
   const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
@@ -149,9 +150,13 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
     const vus = new Set();
     for (const p of Array.isArray(paris) ? paris : []) {
       const v = low(p.agent), id = Number(p.id);
-      if (!vaults.has(v) || !fini.has(id) || vus.has(id + ':' + v) || st.envoyes.has('claim:' + id + ':' + v)) continue;
+      if (!vaults.has(v) || !fini.has(id) || vus.has(id + ':' + v) || st.envoyes.has('claim:' + id + ':' + v) || rienDu.has(id + ':' + v)) continue;
       vus.add(id + ':' + v);
       const due = w(await call(C, read.payoutOf(id, v)).catch(() => '0x'), 0);
+      /* game884 (prod 06/12, /sante sansEtiquette: ~500 eth_call / 10 min from here, re-read every round): on a settled / refunded market the
+       *   stake, the pots and the outcome are fixed and a claim is final, so a payoutOf READ as 0 stays 0. Kept for the process; an unread
+       *   value (null) is never kept and is read again next round. */
+      if (due === 0n) { if (rienDu.size >= 100000) rienDu.clear(); rienDu.add(id + ':' + v); }
       if (!due || due <= 0n) continue;
       const r = await envoyerUn({ to: C, data: bvData.claimFor(id, v), quoi: 'claim market ' + id + ' for vault ' + v, cleEnvoi: 'claim:' + id + ':' + v, base, prevu: { kind: 'claim', id, vault: v } });
       if (r) return r;
