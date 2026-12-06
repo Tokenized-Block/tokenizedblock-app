@@ -68,6 +68,10 @@ export function creerRegistre({ from, step = 1900, lag = 1500, windows = 8, back
     if (!st.known.length) return;
     try {
       const head = parseInt(await rpc('eth_blockNumber', []), 16) - lag;
+      /* game880 (prod 2026-12-06, named by game878's logsMalformes: spore-ledger.js win <- avancer, toBlock 0xNaN): a node answering no
+       *   head made `head` NaN, `cursor > head` never stopped the loop, and every window asked toBlock NaN -- of every node, the paid archive
+       *   last. A head not read is the round's error, as any failed read; the cursor does not move. */
+      if (!Number.isSafeInteger(head) || head <= 0) throw new Error('head not read');
       for (let i = 0; i < windows; i++) {
         const j = st.todo[0];
         if (j) { const b = Math.min(j.at + step - 1, j.end); await win(rpc, j.at, b, j.set); j.at = b + 1; if (j.at > j.end) st.todo.shift(); continue; }
