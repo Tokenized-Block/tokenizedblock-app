@@ -502,7 +502,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   async function lirePurse(b, principal, braked = false) {
     const pa = adr(await call(b, spRead.purse()));
     if (!pa) return null;
-    if (ZERO.test(pa)) return purseDefaults({ principal });
+    /* 06/12: a v1.11 purse's fundCap is perDay + familyBudget + lendRoom (SporePurse.fundCap); a fresh one lends nothing yet and its
+     *   default lend limit is its body's principal (LEND_DEFAULT_BPS 10000), so its first fundPurse may carry that much */
+    if (ZERO.test(pa)) { const d = purseDefaults({ principal }); return lends ? { ...d, fundCap: d.fundCap + BigInt(principal || 0n), lent: 0n, lendLimit: BigInt(principal || 0n), maxRedeem: null } : d; }
     if (low(adr(await call(st.maker, spRead.purseOf(b)))) !== low(pa)) { erreur('purse of ' + b + ' is not the maker\'s purseOf: ignored'); return null; }
     const [fb, fc, fd, ft, bal] = await Promise.all([call(pa, spRead.familyBudget()), call(pa, spRead.fundCap()), call(pa, spRead.familyDay()), call(pa, spRead.familyToday()), call(usdc, spRead.balanceOf(pa))]);
     /* v1.11: what it lent; unread = null (its value is not known this round: it does not sleep on it), never guessed 0 */
@@ -1105,12 +1107,14 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       if (lends && st.maker) {
         for (const e of etats) { if (e.braked) purseSets.braked.add(low(e.address)); else purseSets.braked.delete(low(e.address)); }
         for (const e of etats) {
-          if (!e.purse || !e.purse.address) continue;
+          /* 06/12 (Phil): with the cushion rule on, a body with no purse yet (a growing child) funds one to lend its cushion */
+          if (!e.purse || (!e.purse.address && !(HOLD && cushion))) continue;
           const corps = low(e.address), budgetLeft = familyBudgetLeft(e.purse, ts), done = pretsJour.get(corps) || {};
-          const d = decideLend(e, { rule: lendRule, keep: planGiftKeep(e, ts), budgetLeft, nowS: ts, done });
+          const d = decideLend(e, { rule: lendRule, keep: planGiftKeep(e, ts), budgetLeft, nowS: ts, done, cushion: HOLD && cushion });
           if (d.kind === 'none') continue;
+          if (d.kind !== 'fundPurse' && !e.purse.address) continue;
           purseSets.byBody.set(corps, entreePurse(e, ts));
-          const pa = low(e.purse.address), jour2 = Math.floor(ts / 86400);
+          const pa = e.purse.address ? low(e.purse.address) : null, jour2 = Math.floor(ts / 86400);
           const r = d.kind === 'fundPurse'
             ? await envoyerUn({ to: corps, data: spData.fundPurse(d.amount), quoi: 'fund purse ' + corps + ' ' + d.amount + ' (' + d.why + ')', base, corps, prevu: { kind: 'fundPurse', body: corps, amount: d.amount } })
             : await envoyerUn({ to: pa, data: lendData[d.kind](d.amount), quoi: d.kind + ' ' + corps + ' ' + (d.amount === UINT_MAX ? 'max' : d.amount) + ' (' + d.why + ')', base, corps, prevu: { kind: d.kind, body: corps, amount: d.amount } });

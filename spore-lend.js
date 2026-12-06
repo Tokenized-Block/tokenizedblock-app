@@ -8,12 +8,17 @@
  *      a. its body cash fell under what it keeps for its next prediction and bet: toBody what its purse holds spare, else unlend that much;
  *      b. else, at most once a UTC day, lend: what its purse holds spare (>= MIN_LEND), else fundPurse its body's spare cash first.
  *   Nothing is lent under MIN_LEND: at ~2.8 %/yr (fork measure, 05/12) 5 USDC earns ~0.14 USDC a year, a smaller loan earns less than its gas.
+ *   3. (06/12, Phil: "make the babies' cushion lend too") with the cushion rule on (o.cushion: SPORE_HOLD_USDC + SPORE_CUSHION), the cushion
+ *      a Spore pulled out of its vaults is lent too: from CUSHION_MIN_LEND (1 USDC); a growing CHILD lends as well (it gives and buys nothing,
+ *      so it keeps no body buffer and no family budget), and a body with no purse yet funds one (fundPurse makes it; its cap is then at
+ *      least its default lend room = its principal). A 1 USDC loan earns ~0.03 USDC a year: it pays its two calls' gas back in months, not days.
  *   DOES NOT DECIDE: the vault's risk (the owners' lendCap, 0 = off, disclosed before hatch). */
 import { selecteur } from './keccak.js';
 
 export const MIN_LEND = 5_000_000n;          /* 5 USDC */
 export const LEND_BODY_BUFFER = 1_000_000n;  /* the body keeps 1 USDC over its prediction + bet reserve before anything is lent */
 export const PURSE_GAS_KEEP = 200_000n;      /* the purse keeps 0.20 USDC for its network fees, on top of today's family budget */
+export const CUSHION_MIN_LEND = 1_000_000n;  /* 1 USDC: the smallest cushion loan (cushion rule on only) */
 export const UINT_MAX = (1n << 256n) - 1n;
 
 const SIG = { lend: 'lend(uint256)', unlend: 'unlend(uint256)', toBody: 'toBody(uint256)', lendLimit: 'lendLimit()', SAVINGS: 'SAVINGS()', maxRedeem: 'maxRedeem(address)' };
@@ -44,10 +49,21 @@ export function purseSpare(purse, budgetLeft = 0n) {
  * @param o.done { lend, unlend } the UTC day of its last lend / unlend (this keeper's memory)
  * @returns { kind: 'none' | 'unlend' | 'toBody' | 'lend' | 'fundPurse', amount, why }
  */
-export function decideLend(e, { rule = false, keep = 0n, budgetLeft = 0n, nowS = null, done = null } = {}) {
+export function decideLend(e, { rule = false, keep = 0n, budgetLeft = 0n, nowS = null, done = null, cushion = false } = {}) {
   const none = (why) => ({ kind: 'none', why });
   const p = e && e.purse;
-  if (!p || !p.address || isZero(p.address)) return none('no purse');
+  /* 3. cushion rule: a body with no purse yet (a child: the purse-making step skips it) funds one; fundPurse makes it */
+  const fresh = !!cushion && !!rule && !!p && (!p.address || isZero(p.address));
+  if (!p || ((!p.address || isZero(p.address)) && !fresh)) return none('no purse');
+  if (fresh) {
+    if (e.braked === true || e.asleep || isZero(e.keeper) || BigInt(e.dna || 0n) === 0n) return none('no purse');
+    if (nowS === null || nowS === undefined) return none('no time');
+    const child = !!e.stage && e.stage !== 'adult';
+    const excess = BigInt(e.cash || 0n) - BigInt(keep || 0n) - (child ? 0n : LEND_BODY_BUFFER);
+    const amt = minB(excess, BigInt(e.principal || 0n));
+    if (amt < CUSHION_MIN_LEND) return none('no purse, and under ' + CUSHION_MIN_LEND + ' idle to fund one');
+    return { kind: 'fundPurse', amount: amt, why: 'its idle cushion makes its purse, to lend next round' };
+  }
   const lent = big(p.lent);
   if (lent === null) return none('what it lent is not read');
   if (e.braked === true) {
@@ -56,10 +72,13 @@ export function decideLend(e, { rule = false, keep = 0n, budgetLeft = 0n, nowS =
     return none(lent > 0n ? 'braked: the vault lets nothing out yet' : 'braked');
   }
   if (!rule) return none('lending rule off');
-  if (e.asleep || isZero(e.keeper) || BigInt(e.dna || 0n) === 0n || (e.stage && e.stage !== 'adult')) return none('not an awake adult');
+  const child = !!e.stage && e.stage !== 'adult';
+  if (e.asleep || isZero(e.keeper) || BigInt(e.dna || 0n) === 0n || (child && !cushion)) return none('not an awake adult');
   if (nowS === null || nowS === undefined) return none('no time');
   const today = Math.floor(Number(nowS) / 86400), d = done || {};
-  const cash = BigInt(e.cash || 0n), kp = BigInt(keep || 0n), spare = purseSpare(p, budgetLeft);
+  const MIN = cushion ? CUSHION_MIN_LEND : MIN_LEND, BUF = child ? 0n : LEND_BODY_BUFFER;
+  /* a child gives nothing: no family budget is held back in its purse */
+  const cash = BigInt(e.cash || 0n), kp = BigInt(keep || 0n), spare = purseSpare(p, child ? 0n : budgetLeft);
   /* a. cash it needs: its purse's spare first (no vault call), then the vault, once a day */
   if (cash < kp) {
     const need = kp - cash;
@@ -72,12 +91,12 @@ export function decideLend(e, { rule = false, keep = 0n, budgetLeft = 0n, nowS =
   const limit = big(p.lendLimit);
   if (limit === null) return none('its lend limit is not read');
   const room = limit > lent ? limit - lent : 0n;
-  if (room < MIN_LEND) return none('its lend limit is reached (' + lent + ' of ' + limit + ')');
-  if (spare >= MIN_LEND) return { kind: 'lend', amount: minB(spare, room), why: 'idle USDC in its purse: lent to savings' };
-  const excess = cash - kp - LEND_BODY_BUFFER;
-  if (excess < MIN_LEND) return none('under ' + MIN_LEND + ' idle: not worth its gas');
+  if (room < MIN) return none('its lend limit is reached (' + lent + ' of ' + limit + ')');
+  if (spare >= MIN) return { kind: 'lend', amount: minB(spare, room), why: 'idle USDC in its purse: lent to savings' };
+  const excess = cash - kp - BUF;
+  if (excess < MIN) return none('under ' + MIN + ' idle: not worth its gas');
   const capRoom = p.fundCap === null || p.fundCap === undefined ? 0n : BigInt(p.fundCap) - BigInt(p.balance || 0n);
   const amt = minB(minB(excess, room), capRoom > 0n ? capRoom : 0n);
-  if (amt < MIN_LEND) return none('its purse cannot take ' + MIN_LEND + ' today');
+  if (amt < MIN) return none('its purse cannot take ' + MIN + ' today');
   return { kind: 'fundPurse', amount: amt, why: 'idle USDC in its body: into its purse, to lend next round' };
 }
