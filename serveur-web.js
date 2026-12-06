@@ -379,7 +379,7 @@ const NAISS_ETAT = { cache: new Map(), minute: 0, parIp: new Map() };
 import { lireMarchesMorpho, lireFraisMorphoChaine, lirePositionsMorpho, planEmprunter, planPreter, planRembourser, planRetirerGarantie, planRetirerPret, planEmprunterPanier, PANIER_MAX } from './banque-morpho.js';
 /* 2026-10-04 : la naissance planifiee pour un agent, le MCP, et la sortie du minimum du createur (hook 7030) */
 import { planNaissance, pairesDeNaissance } from './naissance-api.js';
-import { traiterMcp } from './mcp-tblock.js';
+import { traiterMcp, etapesMcp, ETAPES_MCP } from './mcp-tblock.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
 import { creerRegistrePanel } from './panel-sessions.js';
 /* les sondes du marche, de l echange et du cerveau : les MEMES modules que l app (rien de reecrit pour la sonde) */
@@ -5780,6 +5780,8 @@ const ETAPES_ENTONNOIR = [
   'tour_life_start', 'tour_life_done', 'tour_life_skip', 'tour_life_replay',
   'tour_spore_start', 'tour_spore_done', 'tour_spore_skip', 'tour_spore_replay', 'tour_family_start', 'tour_family_done', 'tour_family_skip', 'tour_family_replay',
   'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin',
+  /* 2026-12-06: what agents do with /mcp (mcp-tblock.js etapesMcp) — counted by the server, never sent by a browser */
+  ...ETAPES_MCP,
 ];
 /* ⛔ PERSISTANT (Phil, 2026-09-19 : « oui cree le volume ») : mesure — les compteurs repartaient de zero a CHAQUE deploiement
  *    (10 deploiements ce jour-la : aucun chiffre ne survivait). Volume Railway monte sur /data : lu au demarrage, ecrit
@@ -5805,6 +5807,17 @@ const entonnoir = (() => {
 })();
 /* premiere ecriture des le demarrage : sinon, sans etape comptee, aucun fichier n existe et « depuis » repart a chaque deploiement */
 let entonnoirSale = !!FICHIER_ENTONNOIR && !existsSync(FICHIER_ENTONNOIR);
+/* one step into its bucket — shared by /api/etape (the browser) and /mcp (agents, 2026-12-06) */
+function noterEtapeEntonnoir(e, interne) {
+  const jour = new Date().toISOString().slice(0, 10);
+  const seau = interne ? entonnoir.interne : entonnoir.total;
+  const seauJour = interne ? entonnoir.interneParJour : entonnoir.parJour;
+  seau[e] = (seau[e] || 0) + 1;
+  seauJour[jour] = seauJour[jour] || {};
+  seauJour[jour][e] = (seauJour[jour][e] || 0) + 1;
+  entonnoirSale = true;
+  console.log('[entonnoir]', jour, e, interne ? '(INTERNE)' : '');
+}
 setInterval(() => {
   if (!entonnoirSale || !FICHIER_ENTONNOIR) return;
   try { writeFileSync(FICHIER_ENTONNOIR + '.tmp', JSON.stringify(entonnoir)); renameSync(FICHIER_ENTONNOIR + '.tmp', FICHIER_ENTONNOIR); entonnoirSale = false; }
@@ -9666,6 +9679,8 @@ function traiterRequete(req, res) {
       let msg;
       try { msg = JSON.parse(brutM); } catch { rendreN(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); return; }
       naissanceCompteurs.mcp += 1;
+      /* 2026-12-06: our own probes (x-ms-monitor: 1) go to the internal bucket, as in /api/etape */
+      try { for (const e of etapesMcp(msg)) noterEtapeEntonnoir(e, sondeN); } catch { /* never breaks a request */ }
       /* chaque outil qui lit la chaine prend le budget des plans ; il le REND dans son finally */
       const avecBudget = (f) => async (a) => {
         if (!prendreBudgetPlan(ipN)) { naissanceCompteurs.trop += 1; const e = new Error('busy'); e.occupe = true; throw e; }
@@ -10285,16 +10300,7 @@ function traiterRequete(req, res) {
      *    ⚠️ ET CA NE REPARE PAS LE PASSE : les journees d avant restent melangees, sans moyen de
      *      les demeler. C est dit dans la reponse de `/api/entonnoir`, pas tu. */
     const interne = q.get('i') === '1';
-    if (ETAPES_ENTONNOIR.includes(e)) {
-      const jour = new Date().toISOString().slice(0, 10);
-      const seau = interne ? entonnoir.interne : entonnoir.total;
-      const seauJour = interne ? entonnoir.interneParJour : entonnoir.parJour;
-      seau[e] = (seau[e] || 0) + 1;
-      seauJour[jour] = seauJour[jour] || {};
-      seauJour[jour][e] = (seauJour[jour][e] || 0) + 1;
-      entonnoirSale = true;
-      console.log('[entonnoir]', jour, e, interne ? '(INTERNE)' : '');
-    }
+    if (ETAPES_ENTONNOIR.includes(e)) noterEtapeEntonnoir(e, interne);
     res.writeHead(204, { 'cache-control': 'no-store' });
     res.end();
     return;

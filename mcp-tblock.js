@@ -195,6 +195,33 @@ const contenu = (corps, isError) => ({ content: [{ type: 'text', text: JSON.stri
  * @param {{ version:string, outils:Record<string,(args:object, ctx:object)=>Promise<object>>, ctx?:object }} deps
  *   outils[nom] rend le corps de la reponse ; il peut LEVER { occupe:true } quand le budget est depasse.
  */
+/* 2026-12-06 (growth, Phil "check ca"): what agents DO with the MCP, counted in the persistent funnel (/api/entonnoir).
+ *   /sante.naissance.mcp only counted messages since the last deploy, with no method, no tool and no client.
+ *   Counts only: no address, no IP, no argument. clientInfo.name is free text, so it is mapped to a FIXED list
+ *   (a step name can never be chosen by the caller). Bound: anyone can inflate these by hand; orders of magnitude only. */
+const CLIENTS_MCP = Object.freeze([['claude', /claude|anthropic/i], ['cursor', /cursor/i], ['openai', /openai|chatgpt|codex/i],
+  ['vscode', /vs ?code|copilot/i], ['inspector', /inspector/i]]);
+export const ETAPES_MCP = Object.freeze(['mcp_init', 'mcp_list', 'mcp_ressource', 'mcp_ping', 'mcp_autre', 'mcp_appel_inconnu',
+  ...OUTILS.map((o) => 'mcp_appel_' + o.name), ...CLIENTS_MCP.map(([n]) => 'mcp_client_' + n), 'mcp_client_autre']);
+export function etapesMcp(msg) {
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.method !== 'string') return [];
+  const m = msg.method;
+  if (m.startsWith('notifications/') || msg.id === undefined) return [];
+  if (m === 'initialize') {
+    const nom = msg.params && msg.params.clientInfo && typeof msg.params.clientInfo.name === 'string' ? msg.params.clientInfo.name : '';
+    const c = CLIENTS_MCP.find(([, re]) => re.test(nom));
+    return ['mcp_init', 'mcp_client_' + (c ? c[0] : 'autre')];
+  }
+  if (m === 'tools/list') return ['mcp_list'];
+  if (m === 'ping') return ['mcp_ping'];
+  if (m.startsWith('resources/')) return ['mcp_ressource'];
+  if (m === 'tools/call') {
+    const nom = msg.params && msg.params.name;
+    return [OUTILS.some((o) => o.name === nom) ? 'mcp_appel_' + nom : 'mcp_appel_inconnu'];
+  }
+  return ['mcp_autre'];
+}
+
 export async function traiterMcp(msg, deps) {
   if (Array.isArray(msg)) return erreur(null, -32600, 'batches are not supported: send one request per POST');
   if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return erreur(msg && msg.id, -32600, 'not a JSON-RPC 2.0 request');
