@@ -268,9 +268,14 @@ export function ouvrirTour({ doc = document, win = window, stock = null, compter
     jeton++;
     noter(stock, cle);
     compter(nom === 'tour' ? (fini ? 'tour_done' : 'tour_skip_' + Math.min(i + 1, ETAPES.length)) : (fini ? nom + '_done' : nom + '_skip'));
-    win.removeEventListener('resize', placer); doc.removeEventListener('keydown', clavier, true);
+    /* 2026-12-06: page tours said "skipped" without the card (Spore: 41 starts, 5 done, 6 skips, 30 unexplained) — + the card number */
+    if (!fini && nom !== 'tour') compter(nom + '_skip_' + Math.min(i + 1, 15));
+    win.removeEventListener('resize', placer); doc.removeEventListener('keydown', clavier, true); win.removeEventListener('pagehide', quitter);
     fond.remove();
   };
+  /* 2026-12-06: leaving the page with the tour still open counted NOTHING — now <nom>_quit_<card>, once */
+  const quitter = () => { if (doc.getElementById('tbTour')) { win.removeEventListener('pagehide', quitter); compter(nom + '_quit_' + Math.min(i + 1, 15)); } };
+  win.addEventListener('pagehide', quitter);
   function placer() {
     const e = ETAPES[i];
     const v = premierVisible(e.cible, (s) => doc.querySelector(s));

@@ -5785,6 +5785,10 @@ const ETAPES_ENTONNOIR = [
   'next_connect', 'next_create', 'next_play', 'next_lock', 'next_skin',
   /* 2026-12-06: what agents do with /mcp (mcp-tblock.js etapesMcp) — counted by the server, never sent by a browser */
   ...ETAPES_MCP,
+  /* 2026-12-06 (guide-tour.js): WHERE people leave a tour — the card of a page-tour skip, and the card open when the page is left */
+  ...['tour_agent', 'tour_family', 'tour_fly', 'tour_life', 'tour_pan', 'tour_prediction', 'tour_sec', 'tour_spore']
+    .flatMap((t) => Array.from({ length: 15 }, (_, k) => [t + '_skip_' + (k + 1), t + '_quit_' + (k + 1)]).flat()),
+  ...Array.from({ length: 15 }, (_, k) => 'tour_quit_' + (k + 1)),
 ];
 /* ⛔ PERSISTANT (Phil, 2026-09-19 : « oui cree le volume ») : mesure — les compteurs repartaient de zero a CHAQUE deploiement
  *    (10 deploiements ce jour-la : aucun chiffre ne survivait). Volume Railway monte sur /data : lu au demarrage, ecrit
