@@ -30,7 +30,7 @@ import { decodeState } from './agent-vault.js';
 import { awakeGenes, paysFor } from './spore-genes.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   holdRule, stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
-  cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp, SOLO_MIN_MOVE_TICKS } from './spore.js';
+  cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp, SOLO_MIN_MOVE_TICKS, cushionPull, cushionHolds, cushionFeedOver } from './spore.js';
 import { creerClientX402, xpData, headlinesOf } from './x402-purse-client.js';
 import { KEEPER_TOOLS, toolsGate } from './spore-tools.js';
 import { randomBytes as aleaNode } from 'node:crypto';
@@ -158,6 +158,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   gasDesk = null /* 2026-12-03: the gas desk the purses of this factory pay network fees to (spore-gasdesk.js); null = nobody is billed */,
   lends = false /* 2026-12-05 v1.11: its purses may lend to a savings vault: lent() is read and counts in a Spore's value */,
   lendRule = false /* 2026-12-05 (SPORE_LEND=on): the keeper lends idle USDC (spore-lend.js); off = it only brings a braked Spore's savings home */,
+  cushion = false /* 2026-12-06 (P1): in hold mode, CUSHION_BPS of what was put in is pulled out of its cash-only vaults before they buy (spore.js cushionPull) */,
   deskAtBirth = false /* game832: v1.10, the desk is on this factory's tools list from creation: a Spore is billed before its purse exists */,
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
   factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
@@ -778,6 +779,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         if (d.kind === 'none') continue;
         /* hold mode: no cash goes into a stock vault (it would buy a stock); a child's first growth (concentrate) is its hatch and stays */
         if (HOLD && d.kind === 'feed' && !d.concentrate) { holdNote('feed', 'no cash into a stock vault of ' + e.address + ' (' + d.why + ')'); continue; }
+        /* P1: a growing-up feed never puts the cushion back (else cushionPull takes it out again: a pull / feed loop paid in gas) */
+        if (HOLD && cushion && d.kind === 'feed' && cushionFeedOver(e, d.i, d.amount)) { holdNote('feed', 'no feed into vault ' + d.i + ' of ' + e.address + ' above its market share (the USDC cushion stays out)'); continue; }
         /* v1.9: cash put into a stock vault buys that stock: the Spore reads the news on it first (porteNews) */
         if (d.kind === 'feed') { const v = (e.vaults || [])[d.i]; if (v && (await porteNews(e, v.stock, true, d.buyBack ? 'buying it back' : 'buying it', ts, { to: e.address, data: spData.feed(d.i, d.amount), amount: d.amount, quoi: 'feed ' + e.address, prevu: { kind: 'feed', body: e.address, i: d.i } })).kind !== 'go') continue; }
         const data = d.kind === 'feed' ? spData.feed(d.i, d.amount) : d.kind === 'pull' ? spData.pull(d.i, d.amount) : spData[d.kind]();
@@ -1082,6 +1085,18 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
           break;
         }
       }
+      /* 7c. (P1, hold mode + cushion on) the USDC cushion: what a cash-only vault holds above its market share comes back to the body */
+      if (HOLD && cushion) {
+        for (const e of etats) {
+          if (deplace(e.address)) continue;
+          const d = cushionPull(e, ts);
+          if (!d) continue;
+          const r = await envoyerUn({ to: e.address, data: spData.pull(d.i, d.amount), quoi: 'cushion ' + e.address + ' (' + d.why + ')', base, corps: e.address,
+            prevu: { kind: 'pull', body: e.address, i: d.i, amount: d.amount } });
+          if (r && r.fait) st.compteurs.coussin = (st.compteurs.coussin || 0) + 1;
+          if (r) return r;
+        }
+      }
       /* 8. (v1.11, a lending factory only) a braked Spore's savings come home to its purse; with SPORE_LEND=on, idle USDC is lent (spore-lend.js) */
       if (lends && st.maker) {
         for (const e of etats) { if (e.braked) purseSets.braked.add(low(e.address)); else purseSets.braked.delete(low(e.address)); }
@@ -1120,6 +1135,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     /** the HOLD rule of a vault grown by a Spore (by its temperament), or null for any other vault: keeper-agentvault.js uses it when its
      *  owner signed no rule (a Spore body cannot sign a message) */
     /** the Spore a vault belongs to, with its family (the gas of that vault's trades is counted to it) */
+    /** P1: null, or why a BUY of this vault waits for its Spore's USDC cushion (hold mode + cushion on; a body not read = null, nothing held) */
+    coussinAttend: (vault) => { if (!HOLD || !cushion) return null; const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return deplace(e.address) ? null : cushionHolds(e, v); return null; },
     sporeDeVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) return { body: low(e.address), family: familyOf(e.address, lus), ...(doit(e.address) ? { bill: true } : {}) }; return null; },
     regleVault: (vault) => { const v = low(vault); for (const e of lus.values()) if ((e.vaults || []).some((x) => low(x.address) === v)) { const val = bodyValue(e), p = BigInt(e.principal || 0n); return { ...(HOLD ? holdRule : (r) => r)(sporeHoldRuleFromGenome(genome(e.dna, val !== null && p > 0n ? Number(val) / Number(p) : 1), GON)), ...(e.minTrade ? { minTrade: Number(e.minTrade) } : {}) }; } return null; },
     /** the bodies as last read (for the page and the feed; strings, no key) */

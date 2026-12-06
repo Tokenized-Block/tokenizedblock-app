@@ -756,6 +756,57 @@ export function pullSafe(v, amount) {
   if (base2 === 0n) return true;
   return vA * 10000n > base2 * (10000n - BigInt(v.stopLossBps) + PULL_STOP_MARGIN_BPS);
 }
+/* 2026-12-06 (P1, Phil: "rendre le Spore financierement stable ... plus de tolerance aux pertes"; PLAN-spore-stabilite-20261206.md): in hold mode
+ *   a Spore keeps a USDC cushion of CUSHION_BPS of what was put in OUT of the stock market. grow() puts the whole seed in its vaults (the
+ *   contract decides that); before a vault ever buys, the body pulls back the part above its market share (pull: 50 % of principal a UTC
+ *   day, so one day at most). A vault that holds stock is never touched (that would mean selling). A vault that is not running never trades
+ *   again: its whole USDC is cushion. The cushion lives in the body; the lending rule (spore-lend.js) lends it when it can. It halves the
+ *   market's swing on the money it covers; it does not remove it. */
+export const CUSHION_BPS = 5000n;
+export const CUSHION_DUST = 100000n; /* 0.10 USDC: a smaller pull costs more gas than it moves */
+const cashOnly = (v) => BigInt(v.stockBalance || 0n) === 0n && Number(v.tradeCount || 0) === 0;
+/** what vault i may keep for the market: principal x (1 - cushion) x its weight; 0 for a STOPPED vault (status 3: it never trades again).
+ *  A paused vault (2, its body asleep) keeps its share: it starts again when the body wakes. */
+export function cushionAllowed(body, i) {
+  const v = (body.vaults || [])[i];
+  if (!v || Number(v.status) === 3) return 0n;
+  return (BigInt(body.principal || 0n) * (10000n - CUSHION_BPS) * BigInt((body.weightsBps || [])[i] ?? 0)) / 100000000n;
+}
+/** the cushion pull of this body now: { kind: 'pull', i, amount, why } or null. Only a revealed, fully grown, awake, unbraked body; only a
+ *  cash-only vault (no stock, never traded); never more than today's pull room; never a pull pullSafe refuses. */
+export function cushionPull(body, nowS) {
+  if (!body || BigInt(body.dna || 0n) === 0n || body.asleep || body.braked) return null;
+  if (Number(body.grownCount || 0) < Number(body.pickCount || (body.picks || []).length || 0) || !(body.vaults || []).length) return null;
+  const room = pullRoomLeft(body, nowS);
+  if (room === null || room < CUSHION_DUST) return null;
+  let best = null;
+  body.vaults.forEach((v, i) => {
+    if (!cashOnly(v)) return;
+    const over = BigInt(v.usdcBalance || 0n) - cushionAllowed(body, i);
+    if (over >= CUSHION_DUST && (!best || over > best.over)) best = { i, over };
+  });
+  if (!best) return null;
+  const amount = best.over < room ? best.over : room;
+  if (amount < CUSHION_DUST || !pullSafe(body.vaults[best.i], amount)) return null;
+  return { kind: 'pull', i: best.i, amount, why: 'cushion: ' + amount + ' of vault ' + best.i + ' stays in USDC (' + Number(CUSHION_BPS) / 100 + ' % of what was put in is kept out of the stock market)' };
+}
+/** would feeding `amount` into vault i put it above its market share? (its USDC plus its stock's value, after the feed) */
+export function cushionFeedOver(body, i, amount) {
+  const v = (body.vaults || [])[i];
+  if (!v) return true;
+  const have = BigInt(v.priced ? v.valueAtTwap || 0n : v.usdcBalance || 0n);
+  return have + BigInt(amount || 0n) > cushionAllowed(body, i);
+}
+/** null, or why a BUY of this vault waits: its body has not taken its cushion out of it yet */
+export function cushionHolds(body, vault) {
+  if (!body || !body.vaults) return null;
+  const i = body.vaults.findIndex((v) => low(v.address) === low(vault));
+  if (i < 0) return null;
+  const v = body.vaults[i];
+  if (!cashOnly(v)) return null;
+  const over = BigInt(v.usdcBalance || 0n) - cushionAllowed(body, i);
+  return over >= CUSHION_DUST ? 'its Spore first keeps ' + over + ' of it in USDC (cushion)' : null;
+}
 /** the ONE sole person behind a Spore (one owner that is not itself a Spore of `spores`), or null */
 const solePersonIn = (x, spores) => (x && Array.isArray(x.owners) && x.owners.length === 1 && !spores.has(low(x.owners[0])) ? low(x.owners[0]) : null);
 const BIG_ROOM = 10n ** 18n;

@@ -6729,7 +6729,8 @@ function momentSpore({ stock }) {
 }
 const gazVaults = { moment: momentSpore, apresEnvoi: ({ vault, owner, buy }, wei) => { const g = { ...gazDuVault(vault, owner), kind: buy ? 'trade' : 'soloSell' }, at = Date.now(); gazSpores.spend({ ...g, wei });
     return (real) => gazSpores.spend({ ...g, wei: real - wei, at }); /* review N3: the receipt replaces the estimate */ },
-  avantAchat: ({ vault, owner }) => gazSpores.check({ ...gazDuVault(vault, owner), kind: 'trade', wei: 6000000000000n /* one buy: 0.000004 ETH on average over 13 trades read 2026-12-03, with room */ }) };
+  /* P1 2026-12-06: a Spore vault's first buy waits until its body took its USDC cushion out of it (spore.js cushionHolds) */
+  avantAchat: ({ vault, owner }) => (typeof keeperSpore111 !== 'undefined' && keeperSpore111 && keeperSpore111.coussinAttend ? keeperSpore111.coussinAttend(vault) : null) || gazSpores.check({ ...gazDuVault(vault, owner), kind: 'trade', wei: 6000000000000n /* one buy: 0.000004 ETH on average over 13 trades read 2026-12-03, with room */ }) };
 const AGENT_VAULT_BUDGET = { minute: 0, parIp: new Map(), enVol: 0 }, AGENT_VAULT_CACHE = new Map();
 const keeperAgentVault = indexAgentVault && CLE_KEEPER_AGENT
   ? creerKeeperAgentVault({ cle: CLE_KEEPER_AGENT, factory: AGENT_VAULT_FACTORY, index: indexAgentVault, chainId: 8453, rpc: rpcServeur, ...gazVaults,
@@ -6900,7 +6901,7 @@ if (keeperSpore110) console.log(keeperSpore110.demarrer() ? '[spore-keeper v1.10
  *   here does NOT lend yet: lending needs its own rule and the app counting purse.lent() in a Spore's value, both switched on separately. */
 const SPORE_V111_ADR = sporeFactoryFromEnv(process.env.SPORE_FACTORY_V111);
 const keeperSpore111 = SPORE_V111_ADR && SPORE_V110_ADR && SPORE_V111_ADR !== SPORE_V110_ADR && keeperSpore110 && !ESSAI_SRV.actif && CLE_KEEPER_AGENT
-  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V111_ADR, Number(process.env.SPORE_FACTORY_V111_BLOCK || 0)), factoryList: true, lends: true, lendRule: process.env.SPORE_LEND === 'on', minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null, deskAtBirth: true,
+  ? creerKeeperSpore({ ...optionsKeeperSpore(SPORE_V111_ADR, Number(process.env.SPORE_FACTORY_V111_BLOCK || 0)), factoryList: true, lends: true, lendRule: process.env.SPORE_LEND === 'on', cushion: process.env.SPORE_CUSHION !== 'off' /* P1 2026-12-06: half kept in USDC; SPORE_CUSHION=off removes it */, minTrade: 500000n, gasDesk: process.env.SPORE_GAS_DESK || null, deskAtBirth: true,
     x402News: journalNewsX402 ? { lu: luX402, onChoix: onChoixSpore, fetch: (u, o) => fetch(u, o), nomAction: (s2) => NOMS_ACTIONS.get(String(s2).toLowerCase()) || null, tickerAction: (s2) => TICKERS_ACTIONS.get(String(s2).toLowerCase()) || null, journal: journalNewsX402 } : null,
     liquidite: tableauLiquiditeSpore }) : null;
 if (keeperSpore111) console.log(keeperSpore111.demarrer() ? '[spore-keeper v1.11] on' : '[spore-keeper v1.11] off: ' + keeperSpore111.etat().pourquoi);
