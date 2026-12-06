@@ -351,6 +351,7 @@ async function obtenirRasteriseur() {
 }
 import { resumerTrending } from './trending.js';
 import { avecRepliLogs, patientAtHead, lecteurUrl as lecteurUrlNu, classeEnvoi, fenetresBornees, blocsMalformes } from './repli-logs.js';
+import { simRefusee } from './simulation-lue.js'; /* game881: a revert is thrown at once by the general reader */
 import { pairesProposees, pairesLancables, ACTIONS_COINBASE, DEVISES_BASE } from './paires.js';
 import { lireAvoirs, classeLot } from './avoirs.js';
 import { planRail, echangesDevisesAnnonces } from './rails-api.js';
@@ -1855,7 +1856,11 @@ async function rpcServeurBrut(methode, params) {
         headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: methode, params }) });
       const j = await r.json();
       compte = true; compterEnvoi(url, classeEnvoi(r.status, j), santeL);
-      if (!j.error) return j.result;
+      /* game881: an answer with neither result nor error ({} or a body cut short) was returned as `undefined`, read by callers as a value:
+       *   the Spore ledger's head became NaN and asked toBlock 0xNaN of every node (game880), a keeper did BigInt(undefined) (game874).
+       *   It is a node failure: counted ('erreur', classeEnvoi), and the next host is asked. `result: null` is an answer and stays one. */
+      if (!j.error && j.result !== undefined) return j.result;
+      if (!j.error) { dernier = new Error('node answered with no result'); continue; }
       const msg = String(j.error.message || 'rpc error');
       dernier = new Error(msg);
       if (j && j.error) dernier.data = j.error.data; /* 2026-10-11 : les octets du revert (NotEnoughLiquidity.) ne sont QUE la */
@@ -1866,6 +1871,11 @@ async function rpcServeurBrut(methode, params) {
       if (!compte) compterEnvoi(url, classeEnvoi(r ? r.status : 0, null, r === null || /abort|timeout/i.test(String(e && e.name))), santeL);
       dernier = e;
       if (/413|too large|range/i.test(String(e && e.message || e))) throw e;
+      /* game881 (measured on HEAD with this function's own source, 4 fake hosts): the `throw dernier` above is caught HERE, so a revert --
+       *   the chain's certain answer, the same on every node -- was asked of every host, 300..900 ms apart: 4 sends and 3.0 s before the
+       *   caller saw it. A revert (simRefusee: 'revert' in the message, or a selector in its data) is now thrown at once. Any other node error
+       *   still goes on to the next host, as before (a pruned node may fail where another serves). */
+      if (compte && simRefusee(e)) throw e;
     }
     if (!logsRepli) await new Promise((ok) => setTimeout(ok, 300 * (k + 1)));
   }
