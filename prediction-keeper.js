@@ -29,6 +29,7 @@ import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { SEL, data as calls, read, decodeMarket, dueAction, TWAP_WINDOW } from './prediction.js';
 import { selecteur } from './keccak.js';
+import { simRefusee } from './simulation-lue.js';
 /* 2026-11-29: the PredictionSandbox is the game's operator once its owner signs setOperator(sandbox); the keeper then opens its schedule
  *   through sandbox.keeperOpen(assetId, kind, obsEnd), free, exactly the same market */
 export const SEL_KEEPER_OPEN = selecteur('keeperOpen(uint256,uint8,uint256)').toLowerCase();
@@ -440,7 +441,10 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       const dest = viaSandbox ? SB : C;
       let estime;
       try { await rpc('eth_call', [{ from: moi, to: dest, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: dest, data }])); }
-      catch (e) { caches.refus.set(k, ts); st.compteurs.refusOuverture += 1; st.ouvreur.pourquoi = 'open ' + k + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
+      catch (e) {
+        /* 06/12: a read failure is not a refusal: no 10 min pause on the market, retried next round */
+        if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.ouvreur.pourquoi = 'open ' + k + ': simulation not run (node): ' + msg(e).slice(0, 60); continue; }
+        caches.refus.set(k, ts); st.compteurs.refusOuverture += 1; st.ouvreur.pourquoi = 'open ' + k + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
       return await envoyerUn({ data, quoi: 'open market ' + k + ' (asset:kind:obsEnd)' + (viaSandbox ? ' via the sandbox' : ''), cleEnvoi: 'open:' + k, base, estime, ouverture: o, to: dest });
     }
     return { fait: false, pourquoi: 'nothing to settle or open' };
@@ -478,7 +482,9 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
         const data = action === 'settle' ? calls.settle(k.id) : action === 'lockStrike' ? calls.lockStrike(k.id) : calls.expire(k.id);
         let estime;
         try { await rpc('eth_call', [{ from: moi, to: C, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: C, data }])); }
-        catch (e) { st.compteurs.refusSimulation += 1; st.attente = 'market ' + k.id + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
+        catch (e) {
+          if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.attente = 'market ' + k.id + ': simulation not run (node): ' + msg(e).slice(0, 60); continue; }   /* 06/12: a read failure is not a refusal */
+          st.compteurs.refusSimulation += 1; st.attente = 'market ' + k.id + ': simulation refused: ' + msg(e).slice(0, 80); continue; }
         return await envoyerUn({ data, quoi: action + ' market ' + k.id, cleEnvoi: k.id + ':' + action, base, estime });
       }
       /* nothing to settle in this round: the opener (only while operator() is this keeper) */

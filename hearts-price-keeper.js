@@ -20,6 +20,7 @@ import { selecteur } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { lireInclusion } from './inclusion-tx.js';
+import { simRefusee } from './simulation-lue.js';
 
 export const SEL_SET_PRICE = selecteur('setPrice(uint256)').toLowerCase();
 export const BORNES_DEFAUT = Object.freeze({ intervalleMs: 300000, fenetreS: 900, minLectures: 2, seuilBps: 50n, rafraichirS: 3n * 3600n,
@@ -141,7 +142,9 @@ export function creerKeeperPrixHearts({ cle = null, hearts = null, chaine = null
       const data = donneesSetPrice(d.prix);
       let estime;
       try { await rpc('eth_call', [{ from: moi, to: H, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: H, data }])); }
-      catch (e) { st.compteurs.refusSimulation += 1; st.attente = 'simulation refused: ' + msg(e).slice(0, 80); return { fait: false, pourquoi: st.attente }; }
+      catch (e) {
+        if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.attente = 'simulation not run (node): ' + msg(e).slice(0, 60); return { fait: false, pourquoi: st.attente }; }   /* 06/12: a read failure is not a refusal */
+        st.compteurs.refusSimulation += 1; st.attente = 'simulation refused: ' + msg(e).slice(0, 80); return { fait: false, pourquoi: st.attente }; }
       let prio = 0n;
       try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
       if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);

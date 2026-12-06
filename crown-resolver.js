@@ -13,6 +13,7 @@ import { selecteur } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { lireInclusion } from './inclusion-tx.js';
+import { simRefusee } from './simulation-lue.js';
 
 export const SEL_POST = selecteur('post(uint256,address,bytes32)').toLowerCase();
 export const BORNES_DEFAUT = Object.freeze({ intervalleMs: 30000, regard: 6, gasMaxParTx: 250000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n, echecsMax: 3, inclusionMaxMs: 120000 });
@@ -93,7 +94,9 @@ export function creerResolverCouronne({ cle = null, marche = null, chaine = null
         const data = donneesPost(r, c.winner, c.hash);
         let estime;
         try { await rpc('eth_call', [{ from: moi, to: M, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: M, data }])); }
-        catch (e) { st.compteurs.refusSimulation += 1; st.attente = 'simulation refused: ' + msg(e).slice(0, 80); continue; }
+        catch (e) {
+          if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.attente = 'simulation not run (node): ' + msg(e).slice(0, 60); continue; }   /* 06/12: a read failure is not a refusal */
+          st.compteurs.refusSimulation += 1; st.attente = 'simulation refused: ' + msg(e).slice(0, 80); continue; }
         const bloc = await rpc('eth_getBlockByNumber', ['latest', false]); const base = BigInt(bloc.baseFeePerGas);
         let prio = 0n; try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
         if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);

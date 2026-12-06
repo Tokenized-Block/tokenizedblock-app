@@ -26,6 +26,7 @@ import { selecteur, topic } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { lireInclusion } from './inclusion-tx.js';
+import { simRefusee } from './simulation-lue.js';
 
 export const SEL_CLOSE = selecteur('closeEpoch(uint256)').toLowerCase();
 /* 2026-11-19: gas cap 1.2 M (drawB walks up to 64 entrants, each an eligibility read); fee cap unchanged */
@@ -409,7 +410,9 @@ export function creerKeeperClose({ cle = null, vault = null, vaultV3 = null, hor
         const data = k.data;
         let estime;
         try { await rpc('eth_call', [{ from: moi, to: k.cible, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: k.cible, data }])); }
-        catch (e) { st.compteurs.refusSimulation += 1; st.attente[k.nom] = 'simulation refused: ' + msg(e).slice(0, 80); continue; }
+        catch (e) {
+          if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.attente[k.nom] = 'simulation not run (node): ' + msg(e).slice(0, 60); continue; }   /* 06/12: a read failure is not a refusal */
+          st.compteurs.refusSimulation += 1; st.attente[k.nom] = 'simulation refused: ' + msg(e).slice(0, 80); continue; }
         let prio = 0n;
         try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
         if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);

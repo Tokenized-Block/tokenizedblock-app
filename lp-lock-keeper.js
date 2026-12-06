@@ -44,6 +44,7 @@ import { selecteur, topic } from './keccak.js';
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
 import { lireInclusion } from './inclusion-tx.js';
+import { simRefusee } from './simulation-lue.js';
 
 export const SEL_HARVEST = selecteur('harvest(uint256[])').toLowerCase();
 export const SEL_MARK = selecteur('markWeekBatch(uint256,address[])').toLowerCase();
@@ -348,7 +349,9 @@ export function creerKeeperLpLock({ cle = null, lock = null, index = null, chain
   async function envoyer({ data, quoi, cle: k, items, base }) {
     let estime;
     try { estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to: L, data }])); }
-    catch (e) { st.compteurs.refusSimulation += 1; st.attente[quoi] = 'estimate refused: ' + msg(e).slice(0, 80); return null; }
+    catch (e) {
+      if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.attente[quoi] = 'estimate not run (node): ' + msg(e).slice(0, 60); return null; }   /* 06/12: a read failure is not a refusal */
+      st.compteurs.refusSimulation += 1; st.attente[quoi] = 'estimate refused: ' + msg(e).slice(0, 80); return null; }
     const gas = (estime * 12n) / 10n;
     if (gas > BigInt(bornes.gasMaxParTx)) { st.compteurs.horsPlafondGas += 1; st.attente[quoi] = 'gas ' + gas + ' above the cap for ' + items.length + ' item(s)' + (items.length > 1 ? ': split' : ': not sent'); return TROP; }
     let prio = 0n;

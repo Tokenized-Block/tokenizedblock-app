@@ -29,6 +29,7 @@ import { decideLend, lendData, LEND_SEL, UINT_MAX } from './spore-lend.js';
 import { decodeState } from './agent-vault.js';
 import { awakeGenes, paysFor } from './spore-genes.js';
 import { lireInclusion } from './inclusion-tx.js';
+import { simRefusee } from './simulation-lue.js';
 import { SP_SEL, SP_TOPIC, spData, spRead, decideBody, decidePredict, decideBet, decideClaim, decideForwardLate, holdValue, choosePartner, genome, sporeHoldRuleFromGenome, bodyValue,
   holdRule, stakedOpen, decideSoloStep, decideSoloOpen, soloTrend, SOLO_WINDOWS, decideFamily, decideRevive, decideReviveSelf, decideBreedHelp, purseStep, purseDefaults, familyBudgetLeft, newsSignal, pullRoomLeft,
   cashWant, planCash, giftRoom, planGiftKeep, lifeStage, decideNurture, countNurture, ADULT_VALUE, decideGrownUp, SOLO_MIN_MOVE_TICKS, cushionPull, cushionHolds, cushionFeedOver } from './spore.js';
@@ -310,6 +311,8 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     let estime;
     try { await rpc('eth_call', [{ from: moi, to, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to, data }])); }
     catch (e) {
+      /* 06/12 (live: an estimate with no result paused a fundPurse 10 min as "refused"): a read failure is retried next round */
+      if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.attente = quoi.slice(0, 70) + ': simulation not run (node): ' + msg(e).slice(0, 60); return null; }
       noterRefus(cleRefus, prevu, quoi + ': simulation refused: ' + msg(e).slice(0, 80));
       return null;
     }

@@ -12,6 +12,7 @@ import { TREND_LOOKBACK_S, SEL, read, decodeMarket, decodeAgent, MIN_STAKE } fro
 import { BORNES_DEFAUT, budgetOk, marcheSurFerie } from './prediction-keeper.js';
 import { BV_SEL, BV_TOPIC, bvData, bvRead, factoryFromEnv, decodeWord, decodeAddress, decodePrice, decodeVaultCreated, planBet } from './betvault.js';
 import { lireInclusion } from './inclusion-tx.js';
+import { simRefusee } from './simulation-lue.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -85,7 +86,9 @@ export function creerKeeperBetVault({ factory = null, factoryBlock = null, cle =
   async function envoyerUn({ to, data, quoi, cleEnvoi, base, prevu }) {
     let estime;
     try { await rpc('eth_call', [{ from: moi, to, data }, 'latest']); estime = BigInt(await rpc('eth_estimateGas', [{ from: moi, to, data }])); }
-    catch (e) { st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80); return null; }
+    catch (e) {
+      if (!simRefusee(e)) { st.compteurs.lecturesRatees += 1; st.attente = quoi + ': simulation not run (node): ' + msg(e).slice(0, 60); return null; }   /* 06/12: a read failure is not a refusal */
+      st.compteurs.refusSimulation += 1; st.attente = quoi + ': simulation refused: ' + msg(e).slice(0, 80); return null; }
     let prio = 0n;
     try { prio = BigInt(await rpc('eth_maxPriorityFeePerGas', [])); } catch (_) { prio = 0n; }
     if (prio > BigInt(bornes.prioWeiMax)) prio = BigInt(bornes.prioWeiMax);
