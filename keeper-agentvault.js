@@ -211,6 +211,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
   const garder = (h, input, extra = null) => { decisions.set(h, { input, a: new Date(maintenant()).toISOString(), ...(extra || {}) }); while (decisions.size > bornes.decisionsGardees) decisions.delete(decisions.keys().next().value); };
   const listees = () => new Set(index.vaults().map((v) => v.vault));
 
+  let enTraitement = null;   /* the vault the round is on (for its failure message) */
   async function tour() {
     if (st.etat !== 'ON') return { fait: false, pourquoi: st.arret ? st.arret.pourquoi : st.etat };
     if (enCours) return { fait: false, pourquoi: 'a round is running' };
@@ -275,7 +276,17 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
         try { dem = liquidite && typeof liquidite.pour === 'function' ? liquidite.pour(V.vault) : null; } catch (_) { dem = null; }
         if (dem && dem.etat === 'open' && v.demVue !== dem.id) { v.demVue = dem.id; v.relire = 0; }
         if (nowMs < v.relire) continue;
-        const s = decodeState(await lire('eth_call', [{ to: V.vault, data: SEL.state }, 'latest']));
+        enTraitement = V.vault;
+        /* 2026-12-06 (live: "round failed: short answer" 3 times in 8 min on the v3 factory): one vault whose state() comes back short or
+         *   unread is skipped for a minute; the round goes on to the next vault instead of failing for all of them */
+        let s;
+        try { s = decodeState(await lire('eth_call', [{ to: V.vault, data: SEL.state }, 'latest'])); }
+        catch (e) {
+          if (e && e.budget) throw e;
+          lusCeTour += 1; st.compteurs.etatsNonLus = (st.compteurs.etatsNonLus || 0) + 1; v.relire = nowMs + 60000;
+          st.dernierNonLu = { a: new Date(nowMs).toISOString(), vault: V.vault, why: msg(e).slice(0, 80) };
+          continue;
+        }
         lusCeTour += 1; st.compteurs.lus += 1;
         noterAlerte(V.vault, s);
         if (s.status !== 1 || s.keeper !== moi) { v.relire = nowMs + bornes.relireInactifMs; continue; }
@@ -410,8 +421,9 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       return { fait: false, pourquoi: raisons.join(' | ') || 'nothing to do' };
     } catch (e) {
       if (e && e.budget) return { fait: false, pourquoi: 'read budget of this round spent' };
-      erreur('round failed: ' + msg(e)); return { fait: false, pourquoi: 'round failed' };
-    } finally { enCours = false; }
+      /* 06/12: which vault it was on (a "short answer" alone did not say where) */
+      erreur('round failed: ' + msg(e) + (enTraitement ? ' (on ' + enTraitement + ')' : '')); return { fait: false, pourquoi: 'round failed' };
+    } finally { enCours = false; enTraitement = null; }
   }
 
   /* simulate, then sign and send ONE call; null when nothing was sent (the reason is recorded) */
@@ -466,7 +478,7 @@ export function creerKeeperAgentVault({ cle = null, factory = null, index = null
       enVol: st.enVol ? { ...st.enVol } : null, echecsSuite: st.echecsSuite, arret: st.arret,
       reculGlobalJusqua: st.reculGlobalJusqua ? new Date(st.reculGlobalJusqua).toISOString() : null, compteurs: { ...st.compteurs }, dernier: st.dernier, erreurs: st.erreurs.slice(), index: index.etat(),
       /* REVIEW7 R7-3: Running vaults whose pool price is more than ANCHOR_ALERT_TICKS from their anchor, as last read */
-      alertesAncre: [...alertes].map(([vault, x]) => ({ vault, ...x })) }),
+      alertesAncre: [...alertes].map(([vault, x]) => ({ vault, ...x })), dernierNonLu: st.dernierNonLu || null }),
     tour,
     /** the brain's input behind a decisionHash, for the page to replay (null when not kept) */
     decision: (h) => decisions.get(bas(h)) || null,
