@@ -9713,14 +9713,21 @@ function traiterRequete(req, res) {
             return etatJeuAgent({ tirage: t, wallet: a.wallet || null, rollsRecents: jeuRolls.slice(-10), pot });
           },
           /* 2026-12-06 (agents first): the free practice roll — 1 chain read per call, under the plan budget; a scored roll shows on the Map */
-          tblock_practice_roll: avecBudget(async (a) => {
+          /*   Its OWN budget, the browser practice roll's (JEU_ROLLS_IP_MINUTE per IP): under the plan budget (2 in flight, shared with
+           *   simulations up to a minute long) any running plan would block a free roll. */
+          tblock_practice_roll: async (a) => {
+            const minuteP = Math.floor(Date.now() / 60000);
+            if (jeuRollPosts.minute !== minuteP) { jeuRollPosts.minute = minuteP; jeuRollPosts.parIp.clear(); }
+            const nP = (jeuRollPosts.parIp.get(ipN) || 0) + 1;
+            jeuRollPosts.parIp.set(ipN, nP);
+            if (nP > JEU_ROLLS_IP_MINUTE) return { ok: false, etat: 'REFUSE', pourquoi: 'too many practice calls from here: ' + JEU_ROLLS_IP_MINUTE + ' a minute' };
             if (!a.rollId) return practiceAgents.commencer(parseInt(await rpcRails('eth_blockNumber', []), 16));
             const cible = practiceAgents.cible(a.rollId);
             const bloc = cible === null ? null : await rpcRails('eth_getBlockByNumber', ['0x' + cible.toString(16), false]);
             const r = practiceAgents.reveler(a.rollId, bloc && bloc.hash ? { number: parseInt(bloc.number, 16), hash: bloc.hash } : null);
             if (r.ok) { jeuRolls.push({ t: Date.now(), bloc: r.targetBlock, score: r.score }); if (jeuRolls.length > JEU_ROLLS_MAX) jeuRolls.splice(0, jeuRolls.length - JEU_ROLLS_MAX); }
             return r;
-          }),
+          },
           tblock_plan_roll: avecBudget((a) => planRollAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, usdc: USDC_BASE, wallet: a.wallet, guess: a.guess ? lireGuessAgent(a.guess) : null,
             rolls: a.rolls || '1', jourId: jourDe(Date.now()).id, rollPrice: BigInt((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).rollPrice || 0), passRolls: Number((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).passRolls || 0),
             /* 2026-11-20: the router rolls once served (rollsV3Servi), else the live BlockRolls (v3 null) */

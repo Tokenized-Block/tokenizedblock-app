@@ -46,7 +46,8 @@ const rep = await traiterMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', para
 t('tools/call reaches the handler', rep && rep.result && rep.result.structuredContent && rep.result.structuredContent.rollId === 'r');
 
 const src = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
-t('server wires it under the plan budget', /tblock_practice_roll: avecBudget\(async \(a\) => \{/.test(src));
+t('server wires it with its OWN budget, not the plan budget', /tblock_practice_roll: async \(a\) => \{/.test(src) && !/tblock_practice_roll: avecBudget/.test(src)
+  && src.includes('if (nP > JEU_ROLLS_IP_MINUTE) return { ok: false, etat: \'REFUSE\''));
 t('a scored roll goes to the Map feed', src.includes("if (r.ok) { jeuRolls.push({ t: Date.now(), bloc: r.targetBlock, score: r.score });"));
 
 console.log(`${ok}/${ok + ko}`);
