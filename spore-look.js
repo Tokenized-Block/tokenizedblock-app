@@ -389,6 +389,14 @@ export function stockTiles(sp, { stopped = false, growing = false } = {}) {
   const pot = big(sp && sp.cash);
   return { tiles, stock, cash, pot, total: stock + cash + pot };
 }
+/** 2026-12-06 (Phil, Sunday: "they are still waiting to buy, are you sure you improved the Spores?"): a waiting tile did not say why. On a
+ *  New York weekend every stock's reference price is held (reference-action.js: Sat/Sun -> DERNIERE_VALEUR) and a Spore's vault does not
+ *  buy then (spore-timing.js rule 2, measured: the pool drifts 2.4x more from it). Pure: true on Saturday and Sunday, New York time. */
+export function usWeekend(nowMs) {
+  try { const d = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(new Date(nowMs)); return d === 'Sat' || d === 'Sun'; }
+  catch (_) { return false; }
+}
+export const WEEKEND_NOTE = 'US stock markets are closed for the weekend: stock prices are frozen, so its vaults wait and buy once they move again, from Monday.';
 export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 'Stopped', paused: 'Paused', bought: 'Bought', waiting: 'Waiting to buy', saving: 'Set aside for now' });
 /** its stocks as small tiles: name, $ in the stock vs $ cash in that vault, bought / waiting to buy / stopped, then the total.
  *  names[j] = the name of pick j (read by the page). null before its DNA is read. */
@@ -413,7 +421,9 @@ export function tilesBox(sp, names = [], opts = {}) {
   }
   const tot = el('p', null, 'tot'), bets = big(sp.engaged), purse = big(sp.purse && sp.purse.balance);
   tot.append(el('b', 'Total $' + usdc(t.total + bets + purse)), ' · $' + usdc(t.stock) + ' in stocks · $' + usdc(t.cash) + ' cash in its vaults' + (t.pot > 0n ? ' · $' + usdc(t.pot) + (opts.growing ? ' saved for its next stock' : ' bet pot') : '') + (bets > 0n ? ' · $' + usdc(bets) + ' in open bets' : '') + (purse > 0n ? ' · $' + usdc(purse) + ' in its purse' : ''));
-  box.append(grid, tot);
+  box.append(grid);
+  if (t.tiles.some((x) => x.state === 'waiting') && usWeekend(opts.nowMs ?? Date.now())) box.append(el('p', WEEKEND_NOTE, 'tileNums weekendNote'));
+  box.append(tot);
   return box;
 }
 
