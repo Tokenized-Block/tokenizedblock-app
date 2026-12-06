@@ -250,10 +250,13 @@ let ck = chaineK({ simule: Object.assign(new Error('execution reverted'), { data
 let kp = K.creerKeeperBuyback({ cle, rec: recK, ancien: OLD.adresse, rpc: ck.rpc });
 let r = await kp.tour();
 t('keeper round: a PriceOffTwap simulation = retry later, nothing sent, no failure', !r.fait && ck.envoyes.length === 0 && kp.etat().compteurs.gardes === 1 && kp.etat().echecsSuite === 0 && /PriceOffTwap/.test(r.pourquoi), r.pourquoi);
+/* game888 (prod 06/12: 107 rounds, 0 sends, /sante never said why): the round's reason is published as `attente` */
+t('keeper state: the round\'s reason is kept as attente (PriceOffTwap named), not dropped', /PriceOffTwap/.test(String(kp.etat().attente)) && kp.etat().attente === r.pourquoi, kp.etat().attente);
 ck = chaineK();
 kp = K.creerKeeperBuyback({ cle, rec: recK, ancien: OLD.adresse, rpc: ck.rpc });
 r = await kp.tour();
 t('keeper round: a passing simulation sends ONE buyback(0.002 ETH) to the new buyback', r.fait && r.to === low(A) && ck.envoyes.length === 1 && r.montant === 2n * 10n ** 15n);
+t('keeper state: a send clears attente', kp.etat().attente === null, kp.etat().attente);
 t('keeper state: never the key', !JSON.stringify(kp.etat()).includes(cle.slice(2)));
 
 /* ---------------- 9. the deploy page */

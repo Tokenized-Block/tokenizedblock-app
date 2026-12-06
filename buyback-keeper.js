@@ -129,7 +129,14 @@ export function creerKeeperBuyback({ cle = null, rec = null, ancien = null, rpc 
     return true;
   }
 
+  /* game888 (prod 06/12: 107 rounds, 0 sends, /sante said nothing about why): each round's reason was returned to a timer that dropped it.
+   *   It is kept as `attente` (the last round's reason, per target), like the other keepers; a send clears it. */
   async function tour() {
+    const r = await tourBrut();
+    if (r && r.pourquoi !== 'a round is running') st.attente = r.fait ? null : String(r.pourquoi || '').slice(0, 400);
+    return r;
+  }
+  async function tourBrut() {
     if (st.etat !== 'ON') return { fait: false, pourquoi: st.arret ? st.arret.pourquoi : st.etat };
     if (enCours) return { fait: false, pourquoi: 'a round is running' };
     enCours = true; st.compteurs.tours += 1;
@@ -191,7 +198,7 @@ export function creerKeeperBuyback({ cle = null, rec = null, ancien = null, rpc 
   return {
     /** the state the server may publish (/sante): never the key */
     etat: () => ({ etat: st.etat, adresse: st.adresse, cibles: cibles.slice(), epuises: [...st.epuises], enVol: st.enVol ? { ...st.enVol } : null,
-      echecsSuite: st.echecsSuite, arret: st.arret, compteurs: { ...st.compteurs }, dernier: { ...st.dernier }, erreurs: st.erreurs.slice() }),
+      echecsSuite: st.echecsSuite, arret: st.arret, attente: st.attente ?? null, compteurs: { ...st.compteurs }, dernier: { ...st.dernier }, erreurs: st.erreurs.slice() }),
     tour,
     demarrer() {
       const boucle = async () => { await tour(); if (st.etat === 'ON') { minuteur = setTimeout(boucle, bornes.intervalleMs); minuteur.unref?.(); } };
