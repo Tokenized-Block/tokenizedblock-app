@@ -80,6 +80,35 @@ export function patientAtHead(lire, pauseMs = 500) {
     await new Promise((ok) => setTimeout(ok, pauseMs)); return lire(m, p); } };
 }
 
+/** game876 (measured on prod 2026-12-06, the 15 min after the game875 deploy): gateway.tenderly.co/public/base refused 468 log windows
+ *  ("invalid params" -- data: "Block range too large: maximum 1000 blocks without an access key"), nearly all in the start-up catch-up, and
+ *  each went on to the PAID archive node (537 archive calls in those 15 min, +1 in the next 15). A window wider than `maxBlocs` is now asked
+ *  of this node in `maxBlocs` pieces, one after the other, joined in order; wider than `maxBlocs * maxMorceaux` it is NOT sent at all
+ *  (thrown at once, the next fallback answers -- no request wasted). Any failed piece fails the window: never half a list.
+ *  Only eth_getLogs with numeric fromBlock/toBlock is touched; a blockHash, a tag ('latest') or another method passes through.
+ *  `compte` (optional) counts { decoupees, morceaux, nonEnvoyees }. */
+export function fenetresBornees(lire, { maxBlocs = 1000, maxMorceaux = 3, compte = null } = {}) {
+  const hex = (v) => (typeof v === 'string' && /^0x[0-9a-f]+$/i.test(v) ? BigInt(v) : null);
+  return async (m, p) => {
+    const q = m === 'eth_getLogs' && Array.isArray(p) && p[0] && typeof p[0] === 'object' ? p[0] : null;
+    const de = q && !q.blockHash ? hex(q.fromBlock) : null, a = q && !q.blockHash ? hex(q.toBlock) : null;
+    if (de === null || a === null || a < de) return lire(m, p);
+    const n = a - de + 1n, max = BigInt(maxBlocs);
+    if (n <= max) return lire(m, p);
+    if (n > max * BigInt(maxMorceaux)) { if (compte) compte.nonEnvoyees += 1; throw new Error('window of ' + n + ' blocks too wide for this node, not sent'); }
+    if (compte) compte.decoupees += 1;
+    const tout = [];
+    for (let d = de; d <= a; d += max) {
+      const f = d + max - 1n < a ? d + max - 1n : a;
+      if (compte) compte.morceaux += 1;
+      const r = await lire(m, [{ ...q, fromBlock: '0x' + d.toString(16), toBlock: '0x' + f.toString(16) }, ...p.slice(1)]);
+      if (!Array.isArray(r)) throw new Error('not a list');
+      tout.push(...r);
+    }
+    return tout;
+  };
+}
+
 /** Un lecteur JSON-RPC minimal sur UNE url (pas de rotation : la liste des replis l ordonne).
  *  `surEnvoi(classe)` (2026-10-10, facultatif) : appele UNE fois par requete reellement envoyee, avec son issue (classeEnvoi).
  *  Sans lui, rien ne change. */

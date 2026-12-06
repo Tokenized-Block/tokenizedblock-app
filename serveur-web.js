@@ -350,7 +350,7 @@ async function obtenirRasteriseur() {
   return rasteriseur;
 }
 import { resumerTrending } from './trending.js';
-import { avecRepliLogs, patientAtHead, lecteurUrl as lecteurUrlNu, classeEnvoi } from './repli-logs.js';
+import { avecRepliLogs, patientAtHead, lecteurUrl as lecteurUrlNu, classeEnvoi, fenetresBornees } from './repli-logs.js';
 import { pairesProposees, pairesLancables, ACTIONS_COINBASE, DEVISES_BASE } from './paires.js';
 import { lireAvoirs, classeLot } from './avoirs.js';
 import { planRail, echangesDevisesAnnonces } from './rails-api.js';
@@ -1798,6 +1798,7 @@ function libelleNoeud(url) {
   try { const x = new URL(url); return x.host + (x.pathname && x.pathname !== '/' ? ' (path hidden)' : ''); } catch { return 'unparsable node'; }
 }
 let repliServeur = null;
+const decoupeTenderly = { decoupees: 0, morceaux: 0, nonEnvoyees: 0 }; /* game876, published in /sante.santeRpc */
 /** the PredictionSandbox's game (MARKET()), read on chain, 10 min cache; null = not read */
 let sandboxJeuCache = { v: null, a: 0 };
 async function sandboxJeuLu() {
@@ -1807,7 +1808,9 @@ async function sandboxJeuLu() {
     const v = /^0x[0-9a-f]{64}$/i.test(r) ? ('0x' + r.slice(-40)).toLowerCase() : null; if (v) sandboxJeuCache = { v, a: Date.now() }; return v; } catch (_) { return null; }
 }
 async function rpcServeur(methode, params) {
-  if (!repliServeur) repliServeur = avecRepliLogs(rpcServeurBrut, [...REPLIS_LOGS_SERVEUR.map((u) => patientAtHead(lecteurUrl(u))), ...(RPC_ARCHIVE ? [lecteurArchive('repli')] : [])]);
+  /* game876: tenderly's public gateway serves 1,000 blocks a window; a wider one is cut there instead of going to the paid archive (fenetresBornees) */
+  if (!repliServeur) repliServeur = avecRepliLogs(rpcServeurBrut, [...REPLIS_LOGS_SERVEUR.map((u) => { const l = patientAtHead(lecteurUrl(u));
+    return /tenderly\.co/i.test(u) ? fenetresBornees(l, { maxBlocs: 1000, maxMorceaux: 3, compte: decoupeTenderly }) : l; }), ...(RPC_ARCHIVE ? [lecteurArchive('repli')] : [])]);
   return repliServeur(methode, params);
 }
 /* game363 (measured on prod 15 min after game362: the pool reads stopped being limited — drpc 8.8 -> 1.5 limits/min, tenderly ~8 -> 0.5 —
@@ -11130,7 +11133,7 @@ function traiterRequete(req, res) {
       /* 2026-10-10 : chaque requete JSON-RPC envoyee, par hote (jamais le chemin) et par issue, depuis le demarrage (compterEnvoi ;
        *   ce qui est compte et ce qui ne l est pas : voir envoisNoeuds) */
       envois: envoisNoeuds,
-      santeRpc: { appelsLecteurs, misDeCote: SANTE_RPC.instantane(), secoursCle: { ...secoursCompte, maxJour: SECOURS_MAX_JOUR, pose: !!RELAIS_CLE }, misDeCoteLogs: SANTE_LOGS ? SANTE_LOGS.instantane() : null }, /* game362 */
+      santeRpc: { appelsLecteurs, misDeCote: SANTE_RPC.instantane(), secoursCle: { ...secoursCompte, maxJour: SECOURS_MAX_JOUR, pose: !!RELAIS_CLE }, misDeCoteLogs: SANTE_LOGS ? SANTE_LOGS.instantane() : null, decoupeTenderly }, /* game362 ; game876 */
       /* game341: the page's last-resort read relay — counts only; the keyed node is named by its host, never its path */
       relais: { noeudCle: RELAIS_CLE ? libelleNoeud(RELAIS_CLE) : null, cleDediee: !!String(process.env.BASE_RPC_RELAIS || '').trim(),
         maxJour: RELAIS_MAX_JOUR, jour: RELAIS.jour, appelsCle: RELAIS.cles, servis: RELAIS.servis, refus: RELAIS.refus, echecs: RELAIS.echecs },

@@ -208,7 +208,8 @@ await cas('A4 libelleNoeud publie l hote, jamais le chemin ; masquerCle retire l
 });
 
 await cas('B1 cablage : archive APRES publicnode ; la sonde et /sante ne publient que des libelles', async () => {
-  assert.match(nu, /avecRepliLogs\(rpcServeurBrut, \[\.\.\.REPLIS_LOGS_SERVEUR\.map\(\(u\) => patientAtHead\(lecteurUrl\(u\)\)\), \.\.\.\(RPC_ARCHIVE \? \[lecteurArchive\('repli'\)\] : \[\]\)\]\)/);
+  /* game876: the fallback readers are built in a block (tenderly cut by fenetresBornees); the archive stays LAST */
+  assert.match(nu, /avecRepliLogs\(rpcServeurBrut, \[\.\.\.REPLIS_LOGS_SERVEUR\.map\(\(u\) => \{ const l = patientAtHead\(lecteurUrl\(u\)\);[^\n]*\n[^\n]*fenetresBornees\(l, [^)]*\) : l; \}\), \.\.\.\(RPC_ARCHIVE \? \[lecteurArchive\('repli'\)\] : \[\]\)\]\)/);
   assert.match(nu, /archiveDirect = lecteurArchive\('histoire'\);/, 'l histoire directe doit porter son origine');
   assert.match(nu, /res\[libelleNoeud\(url\)\] = n;/);
   assert.ok(!/res\[url\.replace\(/.test(nu), 'la sonde publie encore l URL brute');
