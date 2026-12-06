@@ -80,6 +80,17 @@ export function patientAtHead(lire, pauseMs = 500) {
     await new Promise((ok) => setTimeout(ok, pauseMs)); return lire(m, p); } };
 }
 
+/** game878 (prod 2026-12-06, game877's instrument): the archive's daily "Invalid params" (63 by 14:44 UTC) are eth_getLogs with
+ *  toBlock '0xNaN' -- a caller's arithmetic, sent to every public node and then to the PAID archive. Such a window is malformed for every
+ *  node: it is named here and never sent. Returns null when the block fields are well formed (a hex number or a tag), else what is wrong. */
+const BLOC_OK = /^(0x[0-9a-f]+|latest|earliest|pending|safe|finalized)$/i; /* lenient on leading zeros: only what no node can read is stopped */
+export function blocsMalformes(methode, params) {
+  if (methode !== 'eth_getLogs' || !Array.isArray(params) || !params[0] || typeof params[0] !== 'object') return null;
+  const q = params[0], faux = [];
+  for (const k of ['fromBlock', 'toBlock']) if (k in q && q[k] !== undefined && !BLOC_OK.test(String(q[k]))) faux.push(k + ' ' + String(q[k]).slice(0, 12));
+  return faux.length ? faux.join(', ') : null;
+}
+
 /** game876 (measured on prod 2026-12-06, the 15 min after the game875 deploy): gateway.tenderly.co/public/base refused 468 log windows
  *  ("invalid params" -- data: "Block range too large: maximum 1000 blocks without an access key"), nearly all in the start-up catch-up, and
  *  each went on to the PAID archive node (537 archive calls in those 15 min, +1 in the next 15). A window wider than `maxBlocs` is now asked

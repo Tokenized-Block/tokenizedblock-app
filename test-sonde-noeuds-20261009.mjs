@@ -19,7 +19,7 @@ const nu = src.replace(/\/\*[\s\S]*?\*\//g, ' ');
 
 console.log('— A. le repli pour tout le serveur');
 /* game876: each fallback reader is now built in a small block (tenderly's is cut to 1,000-block pieces, fenetresBornees) -- same chain, archive last */
-ok(/async function rpcServeur\(methode, params\) \{\s+(\/\*[^*]*\*\/\s+)?if \(!repliServeur\) repliServeur = avecRepliLogs\(rpcServeurBrut, \[\.\.\.REPLIS_LOGS_SERVEUR\.map\(\(u\) => \{ const l = patientAtHead\(lecteurUrl\(u\)\);\s+return \/tenderly\\\.co\/i\.test\(u\) \? fenetresBornees\(l, [^)]*\) : l; \}\), \.\.\.\(RPC_ARCHIVE \? \[lecteurArchive\('repli'\)\] : \[\]\)\]\);\s+return repliServeur\(methode, params\);\s+\}/.test(nu),
+ok(/async function rpcServeur\(methode, params\) \{\s+(\/\*[^*]*\*\/\s+)?if \(!repliServeur\) repliServeur = avecRepliLogs\(rpcServeurBrut, \[\.\.\.REPLIS_LOGS_SERVEUR\.map\(\(u\) => \{ const l = patientAtHead\(lecteurUrl\(u\)\);\s+return \/tenderly\\\.co\/i\.test\(u\) \? fenetresBornees\(l, [^)]*\) : l; \}\), \.\.\.\(RPC_ARCHIVE \? \[lecteurArchive\('repli'\)\] : \[\]\)\]\);\s+(const faux = blocsMalformes\(methode, params\);[\s\S]{0,600}?throw new Error\('malformed block range[^\n]*\n\s+)?return repliServeur\(methode, params\);\s+\}/.test(nu),
   'A rpcServeur = le lecteur brut + les replis getLogs (toutes les lectures d historique du serveur)');
 ok(/const REPLIS_LOGS_SERVEUR = ESSAI_SRV\.actif \|\| REPLIS_PUBLICS_COUPES \? \[\] : \['https:\/\/base-rpc\.publicnode\.com',\s*'https:\/\/gateway\.tenderly\.co\/public\/base'\];/.test(nu),
   'A publicnode seul en repli : drpc gratuit ne sert que 10 blocs par getLogs (mesure), nos fenetres en font 999');

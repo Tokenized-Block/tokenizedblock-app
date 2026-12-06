@@ -3,7 +3,7 @@
  *   send it at all (wider). Part A: a fake node with tenderly's rule. Part B (LIVE, read-only, x-ms-monitor): the same 2,000-block window on the
  *   real tenderly gateway, cut, against publicnode answering it whole -- the two lists must be equal.
  *   DOES NOT PROVE: how many archive calls this saves on prod (measured after the deploy, /sante.santeRpc.decoupeTenderly vs archive.appels). */
-import { fenetresBornees, avecRepliLogs } from './repli-logs.js';
+import { fenetresBornees, avecRepliLogs, blocsMalformes } from './repli-logs.js';
 
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? '\n      ' + String(d).slice(0, 300) : '')); } };
@@ -72,6 +72,17 @@ function faux() {
   const rpc0 = avecRepliLogs(async () => { throw new Error('principal down'); }, [f.lire, async () => { archive++; return []; }]);
   await rpc0('eth_getLogs', [{ fromBlock: h(0), toBlock: h(1999) }]);
   t('A10 WITNESS (old wiring): the same window goes to the archive', archive === 1);
+}
+
+/* C -- game878: a malformed block range is named, never sent */
+{
+  const ok1 = blocsMalformes('eth_getLogs', [{ fromBlock: '0x3fc757b', toBlock: '0x3fc7b62' }]), ok2 = blocsMalformes('eth_getLogs', [{ fromBlock: 'latest', toBlock: 'latest' }]);
+  const ok3 = blocsMalformes('eth_getLogs', [{ blockHash: '0x' + '1'.repeat(64) }]), ok4 = blocsMalformes('eth_call', [{ to: '0x1' }, '0xNaN']), ok5 = blocsMalformes('eth_getLogs', [{ fromBlock: '0x00a', toBlock: '0x0' }]);
+  t('C1 well formed: hex, tags, blockHash, another method, a leading zero -> null', ok1 === null && ok2 === null && ok3 === null && ok4 === null && ok5 === null, JSON.stringify([ok1, ok2, ok3, ok4, ok5]));
+  const nan = blocsMalformes('eth_getLogs', [{ fromBlock: '0x3fc757b', toBlock: '0xNaN', address: '0x' + 'ab'.repeat(20), topics: ['0x1', ['0x2', '0x3']] }]);
+  t('C2 the prod case (toBlock 0xNaN) is named', nan === 'toBlock 0xNaN', nan);
+  t('C3 negative, fraction, empty, a number type: named', !!blocsMalformes('eth_getLogs', [{ fromBlock: '0x-1f' }]) && !!blocsMalformes('eth_getLogs', [{ toBlock: '0x4d2.8' }])
+    && !!blocsMalformes('eth_getLogs', [{ toBlock: '0x' }]) && !!blocsMalformes('eth_getLogs', [{ toBlock: 1234 }]));
 }
 
 /* B -- LIVE, read-only */
