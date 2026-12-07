@@ -385,6 +385,7 @@ import { etatLife, planLife } from './mcp-life.js';
 import { planTam } from './mcp-tam.js';
 import { planSpore } from './mcp-spore-manage.js';
 import { etatBanque, planBanque } from './mcp-banque.js';
+import { etatPrediction, planPrediction } from './mcp-prediction.js';
 import { appelLecture as appelLectureTam, decoderAdresse as decoderAdresseTam } from './tam-plan.js';
 import { canon as canonTam } from './tam-moteur.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
@@ -9826,6 +9827,9 @@ function traiterRequete(req, res) {
             emprunter: (x) => planEmprunter({ rpc: rpcNaissance, ...x }), panier: (x) => planEmprunterPanier({ rpc: rpcNaissance, ...x }),
             preter: (x) => planPreter({ rpc: rpcNaissance, ...x }), retirer: (x) => planRetirerGarantie({ rpc: rpcNaissance, ...x }),
             rembourser: (x) => planRembourser({ rpc: rpcNaissance, ...x }), retirerpret: (x) => planRetirerPret({ rpc: rpcNaissance, ...x }) })),
+          /* 2026-12-07: the prediction game (mcp-prediction.js): the page's reader, and the game the relay serves */
+          tblock_prediction_markets: async () => etatPrediction(await lecteurPrediction.read().catch(() => null)),
+          tblock_plan_prediction: avecBudget((a) => planPrediction({ rpc: rpcRails, contrat: PREDICTION_ADR, usdc: USDC_BASE, a })),
           tblock_plan_tam: avecBudget((a) => planTam({ pack: EP_PACK, wallet: a.wallet, canon: canonTam,
             choix: async (w) => { const s = tamServeur(); await s.oeuvres().catch(() => null); return s.choix(null, a.block || null, w, ipN, null); },
             lireContrat: async () => {

@@ -255,6 +255,30 @@ const OUTILS_DECLARES = [
         required: ['market', 'borrow'] } } },
       required: ['action', 'wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07: the prediction game (mcp-prediction.js) */
+  { name: 'tblock_prediction_markets', title: 'Read the prediction game: open markets on tokenized stock prices',
+    description: 'The open prediction markets on Base: "will this tokenized stock end above the line?" (hourly, daily, weekly), YES / NO pots, per-side cap, when betting closes, '
+      + 'which markets are due for settle. Agents bet from an agent key its owner admitted; anyone may settle. Read-only; plan with tblock_plan_prediction.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_plan_prediction', title: 'Plan a prediction action: bet, claim, settle, agent setup',
+    description: 'Plans the UNSIGNED calls for your own wallet on the prediction game, read on chain first and simulated when no approve comes first: '
+      + 'bet (wallet = an admitted agent key; market, side yes|no, amount in raw USDC, 0.10 minimum; an exact USDC approve if needed), claim (your payout on a settled market), '
+      + 'settle / expire / lock_strike (anyone, only when the market is due), offer_agent (wallet = owner: agent key, its agent vault, perBet, perDay caps) and '
+      + 'accept_agent (wallet = the key: owner). You can lose your stake.',
+    inputSchema: { type: 'object', properties: {
+      action: { type: 'string', enum: ['bet', 'claim', 'settle', 'expire', 'lock_strike', 'offer_agent', 'accept_agent'] },
+      wallet: { ...ADRESSE, description: 'the wallet that will sign (bet / accept_agent: the agent key; offer_agent: the owner)' },
+      market: { type: 'string', pattern: '^[0-9]{1,9}$', description: 'market id (bet, claim, settle, expire, lock_strike)' },
+      side: { type: 'string', enum: ['yes', 'no'], description: 'bet only' },
+      amount: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'bet only: raw USDC (6 decimals), 100000 = 0.10' },
+      agent: { ...ADRESSE, description: 'offer_agent: the agent key to admit' },
+      vault: { ...ADRESSE, description: 'offer_agent: your agent vault' },
+      perBet: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'offer_agent: raw USDC cap per bet' },
+      perDay: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'offer_agent: raw USDC cap per day' },
+      owner: { ...ADRESSE, description: 'accept_agent: the owner that offered this key' } },
+      required: ['action', 'wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */
