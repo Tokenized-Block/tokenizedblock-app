@@ -1,9 +1,13 @@
 /* mcp-birth-life.js — 2026-12-08 (Phil: "les agents peuvent creer un block et jump into it ? assez facilement"). Create a block AND
  *   enter it in the Game of Life in ONE signature: the birth calls of tblock_plan_birth, then approve(TBLOCK -> LifeEntry, price) +
  *   enter(newBlock, price), simulated as ONE eth_simulateV1 sequence from the wallet.
- * Measured on Base 2026-12-08 (scratchpad one-sig.mjs): birth (5 calls) + entry (2) = 7 calls, all pass with an assumed ETH balance.
+ * Measured on Base 2026-12-08 (scratchpad one-sig-entry.mjs, LifeEntry V3 0xd056…8e8a, entryPrice = $2): birth (5 calls) + entry (2)
+ *   = 7 calls, all pass with an assumed ETH balance. ⛔ Correction: the first probe (one-sig.mjs, cited in the game917 commit) took the
+ *   life calls of tblock_plan_life for SNDKc, a block already in the season, so they were the REVIVE contract's ($1), not the entry's.
+ *   This module always used LifeEntry; only that first proof was on the wrong contract. Redone on LifeEntry: same result.
  * ⛔ The entry for a block that does not exist yet still passes on chain (LifeEntry takes ANY address; the same probe showed the 2 life
- *   calls alone pass for the unborn address). So the 7 calls are offered ONLY as one all-or-nothing wallet batch (wallet_sendCalls with
+ *   calls alone pass for the unborn address). LifeEntry also accepts an entry during the season's final phase: that refusal is the
+ *   page's rule, kept here. So the 7 calls are offered ONLY as one all-or-nothing wallet batch (wallet_sendCalls with
  *   atomicRequired): signed one by one, a failed birth would leave an entry paid for nothing. Pure but for the injected rpc / simulator. */
 import { simulerSequenceLancement } from './lancer-pool.js';
 import { etatLife, LIFE_SEL } from './mcp-life.js';
