@@ -295,6 +295,21 @@ const OUTILS_DECLARES = [
       market: { type: 'string', pattern: '^[0-9]{1,9}$', description: 'claim: market id' } },
       required: ['action', 'wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07: the Game of Life bets (mcp-life-markets.js) */
+  { name: 'tblock_plan_life_bet', title: 'Plan a Game of Life bet (crown round or season finale) or its claim',
+    description: 'Bets in TBLOCK on the Game of Life, for your own wallet (UNSIGNED calls): crown = which block wears the crown at the end of the current 10-minute round '
+      + '(bets open during its first half); finale = which colony is the largest at the season\'s last block (bets close about an hour before the end). '
+      + 'bet = approve exactly units x the market\'s minimum ($0.50 of TBLOCK each) + bet on a block playing now (tblock_life_state). '
+      + 'claim = your winnings or refund of a decided round (crown: round number; finale: the season\'s first block). Simulated when no approve comes first. You can lose your stake.',
+    inputSchema: { type: 'object', properties: {
+      market: { type: 'string', enum: ['crown', 'finale'] },
+      action: { type: 'string', enum: ['bet', 'claim'] },
+      wallet: { ...ADRESSE, description: 'the wallet that will sign' },
+      block: { ...ADRESSE, description: 'bet: the block (token address) you bet on' },
+      units: { type: 'string', pattern: '^[1-9][0-9]{0,2}$', description: 'bet: how many minimum bets ($0.50 each), default 1' },
+      round: { type: 'string', pattern: '^[0-9]{1,12}$', description: 'claim: crown round number, or the finale season\'s first block' } },
+      required: ['market', 'action', 'wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */

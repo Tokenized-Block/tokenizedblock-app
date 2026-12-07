@@ -387,6 +387,7 @@ import { planSpore } from './mcp-spore-manage.js';
 import { etatBanque, planBanque } from './mcp-banque.js';
 import { etatPrediction, planPrediction } from './mcp-prediction.js';
 import { planBetvault } from './mcp-betvault.js';
+import { planLifeBet } from './mcp-life-markets.js';
 import { calldata as calldataAgentVault, vaultSurChaine as vaultSurChaineAV, capsFromPanel as capsFromPanelAV, VAULT_PANEL_DEFAULTS as DEFAUTS_PANEL_AV } from './agent-vault.js';
 import { appelLecture as appelLectureTam, decoderAdresse as decoderAdresseTam } from './tam-plan.js';
 import { canon as canonTam } from './tam-moteur.js';
@@ -9838,6 +9839,8 @@ function traiterRequete(req, res) {
             return planBetvault({ rpc: rpcRails, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, usdc: USDC_BASE,
               av: { factory: AGENT_VAULT_FACTORY, stocks: AGENT_VAULT_STOCKS, pools: POOLS_ACTIONS_AERODROME, calldata: calldataAgentVault, capsFromPanel: capsFromPanelAV, defaults: DEFAUTS_PANEL_AV, vaultSurChaine: vaultSurChaineAV } }, a);
           }),
+          /* 2026-12-07: the Game of Life bets (mcp-life-markets.js), the markets life-block/index.html bets on */
+          tblock_plan_life_bet: avecBudget((a) => planLifeBet({ rpc: rpcRails, tblock: TBLOCK_JETON, crown: CROWN_MARKET_DEPLOIEMENT, finale: FINALE_MARKET_DEPLOIEMENT, live: LIFE ? LIFE.state() : null }, a)),
           tblock_plan_tam: avecBudget((a) => planTam({ pack: EP_PACK, wallet: a.wallet, canon: canonTam,
             choix: async (w) => { const s = tamServeur(); await s.oeuvres().catch(() => null); return s.choix(null, a.block || null, w, ipN, null); },
             lireContrat: async () => {
