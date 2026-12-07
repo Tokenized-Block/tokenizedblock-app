@@ -279,6 +279,8 @@ import { depensesJeu, passesAchetes, TOPIC_ROLLED as TOPIC_ROLLED_SRV, TOPIC_PAS
 /* 2026-10-18 (Phil 09:00) : le Game pour le MCP du brain — etat du jeu, roll classique (<= 10 par lot), settle, mission (jeu-agent.js, serveur seul) */
 import { etatJeuAgent, planRollAgent, planSettleAgent, lireGuess as lireGuessAgent, guessDuTicket as guessDuTicketAgent } from './jeu-agent.js';
 import { planJeuV4Agent } from './mcp-jeux-v4.js';
+import { planLock } from './mcp-lock.js';
+import { WEEKLY as LOCK_WEEKLY_MCP } from './lock-weekly-app.js';
 import { appelPot as appelPotRolls, lireUint as lireUintRolls } from './rolls-jeu.js';
 /* 2026-10-18 (Phil) : LES DUELS (BlockDuels, contrat ecrit en parallele). L app lit /api/duels (LECTURE SEULE : aucun envoi, aucune cle).
  *   La fiche duels-deploiement.js est GENEREE par la partie contrat ; tant qu elle est absente, ou que son `adresse` n est pas une adresse,
@@ -9802,6 +9804,8 @@ function traiterRequete(req, res) {
           },
           /* 2026-12-07: the app's roll and spin are the V4 games, paid in TBLOCK (jeux-v4.js); the V3 router roll below was RETIRED, an agent
            *   was still sent to it. Served V4 -> mcp-jeux-v4.js (the page's planJeuV4App, TBLOCK path), simulated whole. */
+          /* 2026-12-07: the Wallet card's TBLOCK lock (lock.js + the weekly lock rewards' enroll), simulated whole */
+          tblock_plan_lock: avecBudget((a) => planLock({ rpc: rpcRails, lock: LOCK_NAISS, weekly: LOCK_WEEKLY_MCP }, a)),
           tblock_plan_spin: avecBudget((a) => planJeuV4Agent({ rpc: rpcRails, jeu: jeuxV4Servis() ? JV4.SLOTS_V4 : null, tblock: PACK_V4_TBLOCK },
             { genre: 'spin', wallet: a.wallet, n: a.spins || '1' })),
           tblock_plan_roll: avecBudget((a) => jeuxV4Servis() ? planJeuV4Agent({ rpc: rpcRails, jeu: JV4.ROLLS_V4, tblock: PACK_V4_TBLOCK },

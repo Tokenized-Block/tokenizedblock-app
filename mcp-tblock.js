@@ -310,6 +310,19 @@ const OUTILS_DECLARES = [
       round: { type: 'string', pattern: '^[0-9]{1,12}$', description: 'claim: crown round number, or the finale season\'s first block' } },
       required: ['market', 'action', 'wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07: the Wallet card's TBLOCK lock (mcp-lock.js) */
+  { name: 'tblock_plan_lock', title: 'Plan locking your TBLOCK (or leaving the lock)',
+    description: 'Reads your TBLOCK lock, then plans UNSIGNED calls for your own wallet. lock = approve exactly `amount` (raw TBLOCK units) to the lock, lock it for `days` '
+      + '(7 to 1459, default 7; the lock keeps the LATER of its current date and the new one, said with the date), and enroll in the weekly lock rewards. '
+      + 'A week of those rewards pays only enrolled holders who played that week; no rate is promised. To leave: request_withdraw (perks stop at once), '
+      + 'then withdraw 7 days later; cancel_withdraw keeps the lock. Only the exit that applies now is planned. Simulated whole from your wallet: PRET means it passes now.',
+    inputSchema: { type: 'object', properties: {
+      action: { type: 'string', enum: ['lock', 'request_withdraw', 'cancel_withdraw', 'withdraw'] },
+      wallet: { ...ADRESSE, description: 'the wallet that holds the TBLOCK and signs' },
+      amount: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'lock: raw TBLOCK units (18 decimals)' },
+      days: { type: 'string', pattern: '^[0-9]{1,4}$', description: 'lock: 7 to 1459 days (default 7)' } },
+      required: ['action', 'wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */
