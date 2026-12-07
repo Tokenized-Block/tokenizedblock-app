@@ -382,6 +382,9 @@ import { planNaissance, pairesDeNaissance } from './naissance-api.js';
 import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa } from './mcp-tblock.js';
 import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
+import { planTam } from './mcp-tam.js';
+import { appelLecture as appelLectureTam, decoderAdresse as decoderAdresseTam } from './tam-plan.js';
+import { canon as canonTam } from './tam-moteur.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
 import { creerRegistrePanel } from './panel-sessions.js';
 /* les sondes du marche, de l echange et du cerveau : les MEMES modules que l app (rien de reecrit pour la sonde) */
@@ -4220,6 +4223,17 @@ async function sonderNaissance() {
  *   plans simules, pas des executions ; le cerveau de la sonde n a ni memoire ni nourriture (celui d un visiteur en a). */
 const BLOCK_SONDE = '0xb200000000000000000000e4b0c5fbe9c8df579e';
 let tamSrv = null; /* TAM phase C : cree au premier appel de /api/tam/* (tam-serveur.js) */
+/* 2026-12-07: one lazy init, shared by /api/tam/* and the MCP mint plan (tblock_plan_tam) */
+function tamServeur() {
+  if (!tamSrv) tamSrv = serveurTam({ rpc: rpcServeur, deploiement: EP_PACK.TAM_DEPLOIEMENT, autres: [...(EP_PACK.TAM_V2_DEPLOIEMENT.adresse !== EP_PACK.TAM_DEPLOIEMENT.adresse ? [EP_PACK.TAM_V2_DEPLOIEMENT] : []), TAMART_DEPLOIEMENT],
+    lireVie: async (jeton) => {
+      const v = await vieDuBlock({ rpc: rpcRails, stateView: V4_ADRESSES[8453].stateView, jeton, clesExactes: await clesRails(jeton) });
+      let bloc = null; try { bloc = parseInt(await rpcServeur('eth_blockNumber', []), 16); } catch (_) { bloc = null; }
+      return v ? { etat: v.etat, vie: v.vie, bloc } : null;
+    },
+    lireSymbole: async (jeton) => { const x = String(await rpcServeur('eth_call', [{ to: jeton, data: '0x95d89b41' }, 'latest'])).slice(2); const n = parseInt(x.slice(64, 128), 16); return Buffer.from(x.slice(128, 128 + 2 * n), 'hex').toString('utf8'); } });
+  return tamSrv;
+}
 let autresSondes = { marche: { etat: 'PAS_ENCORE' }, echange: { etat: 'PAS_ENCORE' }, cerveau: { etat: 'PAS_ENCORE' } };
 async function sonderLeReste() {
   const lu = new Date().toISOString();
@@ -9779,6 +9793,18 @@ function traiterRequete(req, res) {
           tblock_plan_life: avecBudget((a) => planLife({ rpc: rpcRails, live: LIFE ? LIFE.state() : null, tblock: TBLOCK_JETON,
             le: EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), lr: EP_V3.choisir(EP_V3.LIFE_REVIVE_V3, LIFE_REVIVE_DEPLOIEMENT.adresse),
             block: a.block, wallet: a.wallet, mode: a.mode || 'auto' })),
+          /* 2026-12-07: TAM art — the Mint button's path (tam-onglet.js preparerMint) for the agent's wallet: a work drawn and certified for it,
+           *   TAM art read on chain, a fresh quote less 1% over the router floor, then planMintTamRouteur (mcp-tam.js) */
+          tblock_plan_tam: avecBudget((a) => planTam({ pack: EP_PACK, wallet: a.wallet, canon: canonTam,
+            choix: async (w) => { const s = tamServeur(); await s.oeuvres().catch(() => null); return s.choix(null, a.block || null, w, ipN, null); },
+            lireContrat: async () => {
+              const lire = (sig) => rpcRails('eth_call', [appelLectureTam(EP_PACK.TAM, sig), 'latest']);
+              const [p, s, r] = await Promise.all([lire('PRICE_USDC()'), lire('USDC_SPLIT()'), lire('ROUTER()')]);
+              return { prix: EP_PACK.word(p), devBps: EP_PACK.word(s, 1), routeur: decoderAdresseTam(r) };
+            },
+            devis: async (spend) => { const r = await devisUsdcVersTblock({ rpc: rpcRails, montant: BigInt(spend) }); return { ok: r.etat === 'OK', devis: r.devis }; },
+            plancher: async (spend) => EP_PACK.word(await rpcRails('eth_call', [EP_PACK.VIEW.minOutFloor(spend), 'latest'])),
+            maintenantS: async () => { let t = Math.floor(Date.now() / 1000); try { const b = await rpcRails('eth_getBlockByNumber', ['latest', false]); const ts = b && b.timestamp ? Number(BigInt(b.timestamp)) : 0; if (ts > t) t = ts; } catch { /* server clock */ } return t; } })),
           tblock_plan_hatch: avecBudget((a) => planHatch({ rpc: rpcRails, factory: sporeNewest(), usdc: USDC_BASE, wallet: a.wallet, amount: a.amount })),
         } });
         if (rep === null) { res.writeHead(202, cors); res.end(); return; }
@@ -10900,13 +10926,7 @@ function traiterRequete(req, res) {
     /* le cerveau d un block est nourri comme sonderLeReste nourrit celui de IB022 : sa vie lue par vieDuBlock (rpcRails), la tete de lecture, son symbol() */
     /* 2026-11-12: works are minted on TAM art of the economy pack (EP_PACK.TAM_DEPLOIEMENT); the first TamArt stays read (gallery, distinctness) */
     /* 2026-11-19 (V3 live): new works mint on TAM art V3; the earlier TAM art of the pack is read too (gallery, distinctness) */
-    if (!tamSrv) tamSrv = serveurTam({ rpc: rpcServeur, deploiement: EP_PACK.TAM_DEPLOIEMENT, autres: [...(EP_PACK.TAM_V2_DEPLOIEMENT.adresse !== EP_PACK.TAM_DEPLOIEMENT.adresse ? [EP_PACK.TAM_V2_DEPLOIEMENT] : []), TAMART_DEPLOIEMENT],
-      lireVie: async (jeton) => {
-        const v = await vieDuBlock({ rpc: rpcRails, stateView: V4_ADRESSES[8453].stateView, jeton, clesExactes: await clesRails(jeton) });
-        let bloc = null; try { bloc = parseInt(await rpcServeur('eth_blockNumber', []), 16); } catch (_) { bloc = null; }
-        return v ? { etat: v.etat, vie: v.vie, bloc } : null;
-      },
-      lireSymbole: async (jeton) => { const x = String(await rpcServeur('eth_call', [{ to: jeton, data: '0x95d89b41' }, 'latest'])).slice(2); const n = parseInt(x.slice(64, 128), 16); return Buffer.from(x.slice(128, 128 + 2 * n), 'hex').toString('utf8'); } });
+    tamServeur();
     const echec = (e) => rendreT({ ok: false, etat: 'NON_LU', pourquoi: String((e && e.message) || e).slice(0, 120) });
     if (chemin === '/api/tam/oeuvres') { void tamSrv.oeuvres().then(rendreT, echec); return; }
     const q = new URL(req.url, 'http://x').searchParams;

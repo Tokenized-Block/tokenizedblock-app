@@ -209,6 +209,16 @@ const OUTILS_DECLARES = [
       wallet: { ...ADRESSE, description: 'the wallet that will sign and pay' }, mode: { type: 'string', enum: ['auto', 'entry', 'revive'], description: 'default auto' } },
       required: ['block', 'wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07: TAM art (mcp-tam.js) */
+  { name: 'tblock_plan_tam', title: 'Plan minting a TAM art work (5 USDC)',
+    description: 'TAM art: a block\'s brain draws a generative work (an attractor) for YOUR wallet, the server replays and certifies it (distinct from every minted work), '
+      + 'and this plans the UNSIGNED mint for your own wallet: approve exactly 5 USDC to the TBLOCK payment router, then router.pay — the router keeps the game\'s dev cut, '
+      + 'buys TBLOCK with the rest (at least a fresh quote less 1%) for the TBLOCK holders\' vault, and TAM art mints the work to you as an NFT. '
+      + 'Optional block: whose brain draws (default the server\'s). The quote lives 10 minutes; not simulated: if TBLOCK moves more than 1% the router refuses and nothing is taken.',
+    inputSchema: { type: 'object', properties: { wallet: { ...ADRESSE, description: 'the wallet that will sign, pay 5 USDC and receive the work' },
+      block: { ...ADRESSE, description: 'optional: the block whose brain draws the work' } },
+      required: ['wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */

@@ -13,8 +13,11 @@ export const LIFE_SEL = Object.freeze({ entryPrice: selecteur('entryPrice()'), b
   approve: selecteur('approve(address,uint256)'), enter: selecteur('enter(address,uint256)') });
 const hex = (s) => (String(s).startsWith('0x') ? String(s) : '0x' + s);
 
+/* LIFE.state() serves the /api/life/live body as a JSON STRING (07/12: the first live call read NON_MESURE because of it) */
+const objet = (live) => { if (typeof live !== 'string') return live; try { return JSON.parse(live); } catch { return null; } };
 /** the season as an agent needs it: who plays, who wears the crown, how long is left, what entering costs (USD, from the page's help) */
-export function etatLife(live) {
+export function etatLife(brut) {
+  const live = objet(brut);
   if (!live || !live.ok || !live.season || !live.world) return { ok: false, etat: 'NON_MESURE', pourquoi: 'the live Game of Life season is not running right now' };
   const S = live.season, W = live.world, blocks = W.blocks || [];
   const left = S.end - W.chainBlock, fin = left > 0 && left <= (S.end - S.de) * 0.1;
@@ -32,7 +35,8 @@ export function etatLife(live) {
  * @param o.rpc (method, params) => result   @param o.live the /api/life/live body   @param o.tblock  @param o.le  @param o.lr
  * @param o.block the block to enter   @param o.wallet the payer   @param o.mode 'auto' | 'entry' | 'revive'
  */
-export async function planLife({ rpc, live, tblock, le, lr, block, wallet, mode = 'auto' }) {
+export async function planLife({ rpc, live: brut, tblock, le, lr, block, wallet, mode = 'auto' }) {
+  const live = objet(brut);
   const refus = (pourquoi) => ({ ok: false, etat: 'REFUSE', pourquoi });
   if (!ADR.test(String(block || ''))) return refus('block must be a 0x address');
   if (!ADR.test(String(wallet || ''))) return refus('wallet must be a 0x address');

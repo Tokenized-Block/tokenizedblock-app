@@ -24,6 +24,9 @@ t('selectors = cast sig', LIFE_SEL.enter === '0x7e348b7d' && LIFE_SEL.entryPrice
 const e = etatLife(live(1500));
 t('state: season, crown, players', e.ok && e.season === 's1' && e.blocksLeft === 500 && e.crown.adr === IN && e.players === 1 && e.finalPhase === false);
 t('state: no season -> NON_MESURE', etatLife(null).etat === 'NON_MESURE');
+/* LIFE.state() serves a JSON STRING: the first live call read NON_MESURE because this test only passed objects */
+t('state: the live JSON string is read', etatLife(JSON.stringify(live(1500))).ok === true);
+t('plan: the live JSON string is read', (await planLife({ rpc: rpc(prix), live: JSON.stringify(live(1500)), tblock: TB, le: LE, lr: LR, block: OUT, wallet: W })).etat === 'PRET');
 
 const p = await planLife({ rpc: rpc(prix), live: live(1500), tblock: TB, le: LE, lr: LR, block: OUT, wallet: W });
 t('entry: PRET, 2 calls', p.ok && p.etat === 'PRET' && p.mode === 'entry' && p.calls.length === 2);
