@@ -386,6 +386,7 @@ import { planNaissance, pairesDeNaissance } from './naissance-api.js';
 import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa } from './mcp-tblock.js';
 import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
+import { planBirthLife } from './mcp-birth-life.js';
 import { planTam } from './mcp-tam.js';
 import { planSpore } from './mcp-spore-manage.js';
 import { etatBanque, planBanque } from './mcp-banque.js';
@@ -9767,7 +9768,13 @@ function traiterRequete(req, res) {
       try {
         const rep = await traiterMcp(msg, { version: buildServi(), widget: () => widgetHtml, outils: {
           tblock_pairs: async () => pairesPourAgent(),
-          tblock_plan_birth: avecBudget((a) => faireNaissance({ nom: a.name, symbole: a.symbol, compte: a.account, paire: a.pair || 'ETH', sel: a.salt || '' }, { sonde: sondeN })), /* 2026-11-19 (Phil): no Shopify store any more */
+          tblock_plan_birth: avecBudget(async (a) => {
+            const r = await faireNaissance({ nom: a.name, symbole: a.symbol, compte: a.account, paire: a.pair || 'ETH', sel: a.salt || '' }, { sonde: sondeN }); /* 2026-11-19 (Phil): no Shopify store any more */
+            /* 2026-12-08 (Phil: "creer un block et jump into it ? assez facilement"): enter_life appends the Life entry, one atomic batch */
+            if (a.enter_life !== true) return r;
+            return planBirthLife({ birth: r, rpc: rpcNaissance, live: LIFE ? LIFE.state() : null, tblock: TBLOCK_JETON,
+              le: EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), wallet: a.account });
+          }),
           tblock_plan_swap: avecBudget((a) => faireRail({ de: a.from, vers: a.to, montant: a.amount, compte: a.account })),
           tblock_creator_minimum: avecBudget((a) => faireCaution({ block: a.block, pair: a.pair || 'ETH', account: a.account || '' })),
           /* la telecommande : des PROPOSITIONS pour un panneau ouvert par l humain — aucune lecture de chaine, aucun envoi */

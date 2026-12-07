@@ -69,7 +69,9 @@ const OUTILS_DECLARES = [
       symbol: { type: 'string', minLength: 1, maxLength: 32, description: 'Ticker (at most 32 bytes); stored upper-case.' },
       account: { ...ADRESSE, description: 'The wallet that will sign; it receives the whole supply and becomes the creator.' },
       pair: { ...JETON, description: 'ETH (default) or the address of a currency from tblock_pairs.' },
-      salt: { type: 'string', maxLength: 64, description: 'Optional free text that fixes the block address. Generated when absent; send it again to get the same plan.' } } },
+      salt: { type: 'string', maxLength: 64, description: 'Optional free text that fixes the block address. Generated when absent; send it again to get the same plan.' },
+      enter_life: { type: 'boolean', description: 'true: also enter the new block in the Game of Life (approve + enter, about $2 of TBLOCK), simulated with the birth as ONE sequence. '
+        + 'These calls must then be signed as ONE all-or-nothing wallet batch (wallet_sendCalls, atomicRequired): one by one, a failed birth would leave an entry paid for nothing.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'tblock_plan_swap', title: 'Plan a swap on TokenizedBlock rails',
     description: 'Returns the unsigned calls for a swap routed by TokenizedBlock: a block against its quote token, block to block, block to a tokenized stock, '
