@@ -50,9 +50,10 @@ const tl = await rq('tools/list');
 const lectureSeule = tl.result.tools.filter((o) => o.annotations.readOnlyHint === true).map((o) => o.name).sort().join();
 /* 2026-11-19 (Phil): 12 -> 11, tblock_missions removed (missions are gone) — 9 read-only, still 2 that write a queue */
 ok(tl.result.tools.length === 14 && tl.result.tools.every((o) => o.name && o.description && o.inputSchema && o.inputSchema.type === 'object' && o.annotations)
-  && lectureSeule === 'tblock_creator_minimum,tblock_game_state,tblock_pairs,tblock_panel_state,tblock_plan_birth,tblock_plan_hatch,tblock_plan_roll,tblock_plan_settle,tblock_plan_swap,tblock_plan_task,tblock_spores'
+  && lectureSeule === 'tblock_creator_minimum,tblock_game_state,tblock_pairs,tblock_panel_state,tblock_plan_birth,tblock_plan_hatch,tblock_plan_roll,tblock_plan_settle,tblock_plan_swap,tblock_plan_task,tblock_practice_roll,tblock_spores'
   && tl.result.tools.filter((o) => o.annotations.readOnlyHint === false).every((o) => o.annotations.destructiveHint === false),
-  'tools/list : 14 outils decrits (7 + 4 du Game + 2 Spores + practice 2026-12-06), schema objet ; 11 en lecture seule, 3 qui ecrivent en memoire (non destructifs) — ' + tl.result.tools.map((o) => o.name).join(' '));
+  /* 2026-12-07: practice_roll is stateless (signed rollId), read-only for real */
+  'tools/list : 14 outils decrits (7 + 4 du Game + 2 Spores + practice 2026-12-06), schema objet ; 12 en lecture seule, 2 qui ecrivent en memoire (non destructifs) — ' + tl.result.tools.map((o) => o.name).join(' '));
 ok(await M.traiterMcp({ jsonrpc: '2.0', method: 'notifications/initialized' }, deps) === null, 'une notification ne recoit rien');
 ok((await M.traiterMcp([{ jsonrpc: '2.0', id: 1, method: 'ping' }], deps)).error.code === -32600, 'un lot est refuse (-32600)');
 ok((await M.traiterMcp({ id: 1, method: 'ping' }, deps)).error.code === -32600 && JSON.stringify((await rq('ping')).result) === '{}', 'pas du JSON-RPC 2.0 : -32600 ; ping : {}');

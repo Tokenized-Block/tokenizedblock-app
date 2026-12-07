@@ -9760,9 +9760,8 @@ function traiterRequete(req, res) {
             if (!a.rollId) return practiceAgents.commencer(parseInt(await rpcRails('eth_blockNumber', []), 16));
             const cible = practiceAgents.cible(a.rollId);
             const bloc = cible === null ? null : await rpcRails('eth_getBlockByNumber', ['0x' + cible.toString(16), false]);
-            const r = practiceAgents.reveler(a.rollId, bloc && bloc.hash ? { number: parseInt(bloc.number, 16), hash: bloc.hash } : null);
-            if (r.ok) { jeuRolls.push({ t: Date.now(), bloc: r.targetBlock, score: r.score }); if (jeuRolls.length > JEU_ROLLS_MAX) jeuRolls.splice(0, jeuRolls.length - JEU_ROLLS_MAX); }
-            return r;
+            /* 2026-12-07: read-only — a scored agent roll no longer posts to the Map feed (the tool changes nothing) */
+            return practiceAgents.reveler(a.rollId, bloc && bloc.hash ? { number: parseInt(bloc.number, 16), hash: bloc.hash } : null);
           },
           tblock_plan_roll: avecBudget((a) => planRollAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, usdc: USDC_BASE, wallet: a.wallet, guess: a.guess ? lireGuessAgent(a.guess) : null,
             rolls: a.rolls || '1', jourId: jourDe(Date.now()).id, rollPrice: BigInt((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).rollPrice || 0), passRolls: Number((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).passRolls || 0),
