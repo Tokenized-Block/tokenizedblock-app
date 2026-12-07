@@ -323,6 +323,15 @@ const OUTILS_DECLARES = [
       days: { type: 'string', pattern: '^[0-9]{1,4}$', description: 'lock: 7 to 1459 days (default 7)' } },
       required: ['action', 'wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_plan_claim', title: 'Plan claiming what TBLOCK owes your wallet',
+    description: 'Reads what the claim page reads for your wallet (the holders vaults, the monthly and weekly lock rewards, the price guarantee) and plans '
+      + 'UNSIGNED calls for your own wallet: every claim that passes now, and the weekly "count my week" (a week of the weekly lock rewards pays only '
+      + 'holders marked as having played it). Each call is simulated alone from your wallet and is independent; `simulatedPays` is what it would pay now '
+      + '(raw, 18 decimals for TBLOCK, 6 for wtCOIN). `states` says what waits and why (a week not closed, a lock too small, a window over). '
+      + 'Claims have deadlines: a holders vault week is claimable for 14 days after its close. Nothing here is a promised rate.',
+    inputSchema: { type: 'object', properties: { wallet: { ...ADRESSE, description: 'the wallet that claims (a claim pays msg.sender only)' } },
+      required: ['wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */

@@ -49,11 +49,11 @@ const tl = await rq('tools/list');
  *   tblock_missions — les 5 en lecture seule (appels NON SIGNES). 10 en lecture seule, toujours 2 qui ecrivent une file. */
 const lectureSeule = tl.result.tools.filter((o) => o.annotations.readOnlyHint === true).map((o) => o.name).sort().join();
 /* 2026-11-19 (Phil): 12 -> 11, tblock_missions removed (missions are gone) — 9 read-only, still 2 that write a queue */
-ok(tl.result.tools.length === 25 && tl.result.tools.every((o) => o.name && o.description && o.inputSchema && o.inputSchema.type === 'object' && o.annotations)
-  && lectureSeule === 'tblock_bank_markets,tblock_creator_minimum,tblock_game_state,tblock_life_state,tblock_pairs,tblock_panel_state,tblock_plan_bank,tblock_plan_betvault,tblock_plan_birth,tblock_plan_hatch,tblock_plan_life,tblock_plan_life_bet,tblock_plan_lock,tblock_plan_prediction,tblock_plan_roll,tblock_plan_settle,tblock_plan_spin,tblock_plan_spore,tblock_plan_swap,tblock_plan_tam,tblock_practice_roll,tblock_prediction_markets,tblock_spores'
+ok(tl.result.tools.length === 26 && tl.result.tools.every((o) => o.name && o.description && o.inputSchema && o.inputSchema.type === 'object' && o.annotations)
+  && lectureSeule === 'tblock_bank_markets,tblock_creator_minimum,tblock_game_state,tblock_life_state,tblock_pairs,tblock_panel_state,tblock_plan_bank,tblock_plan_betvault,tblock_plan_birth,tblock_plan_claim,tblock_plan_hatch,tblock_plan_life,tblock_plan_life_bet,tblock_plan_lock,tblock_plan_prediction,tblock_plan_roll,tblock_plan_settle,tblock_plan_spin,tblock_plan_spore,tblock_plan_swap,tblock_plan_tam,tblock_practice_roll,tblock_prediction_markets,tblock_spores'
   && tl.result.tools.filter((o) => o.annotations.readOnlyHint === false).every((o) => o.annotations.destructiveHint === false),
   /* 2026-12-07: practice_roll is stateless (signed rollId), read-only for real */
-  'tools/list : 25 outils decrits (+ plan_lock, + plan_spin 2026-12-07 ; 7 + 3 du Game + 2 Spores + practice 2026-12-06 + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet 2026-12-07, tblock_plan_task retire 2026-12-07), schema objet ; 21 en lecture seule, 2 qui ecrivent en memoire (non destructifs) — ' + tl.result.tools.map((o) => o.name).join(' '));
+  'tools/list : 26 outils decrits (+ plan_claim, + plan_lock, + plan_spin 2026-12-07 ; 7 + 3 du Game + 2 Spores + practice 2026-12-06 + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet 2026-12-07, tblock_plan_task retire 2026-12-07), schema objet ; 21 en lecture seule, 2 qui ecrivent en memoire (non destructifs) — ' + tl.result.tools.map((o) => o.name).join(' '));
 ok(await M.traiterMcp({ jsonrpc: '2.0', method: 'notifications/initialized' }, deps) === null, 'une notification ne recoit rien');
 ok((await M.traiterMcp([{ jsonrpc: '2.0', id: 1, method: 'ping' }], deps)).error.code === -32600, 'un lot est refuse (-32600)');
 ok((await M.traiterMcp({ id: 1, method: 'ping' }, deps)).error.code === -32600 && JSON.stringify((await rq('ping')).result) === '{}', 'pas du JSON-RPC 2.0 : -32600 ; ping : {}');
@@ -173,7 +173,7 @@ if (demarre) {
     'POST /mcp initialize : 200 JSON, CORS ouvert, serverInfo tokenizedblock');
   const n1 = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
   ok(n1.status === 202 && (await n1.text()) === '', 'notification : 202, corps vide');
-  ok((await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).corps.result.tools.length === 25, 'tools/list par HTTP : 25 outils (+ plan_spin, + plan_lock) (7 + 3 du Game + 2 Spores + practice + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet ; tblock_missions retire le 2026-11-19)');
+  ok((await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).corps.result.tools.length === 26, 'tools/list par HTTP : 26 outils (+ plan_spin, + plan_lock, + plan_claim) (7 + 3 du Game + 2 Spores + practice + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet ; tblock_missions retire le 2026-11-19)');
   const g = await fetch(base + '/mcp'); const o = await fetch(base + '/mcp', { method: 'OPTIONS' });
   ok(g.status === 405 && /POST/.test(g.headers.get('allow') || '') && o.status === 204 && /POST/.test(o.headers.get('access-control-allow-methods') || ''), 'GET /mcp : 405 (pas de flux) ; OPTIONS : 204 + methodes CORS');
   ok((await mcp('{pas du json')).code === 400, 'JSON casse : 400, erreur de parse');

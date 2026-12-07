@@ -144,6 +144,7 @@ The 14 tools, as `tools/list` answers today:
 | `tblock_plan_spin` | the unsigned TBLOCK approve + 1 to 10 slots spins ($0.50 each in TBLOCK), simulated |
 | `tblock_plan_settle` | says which rolls can be settled, and the calls to do it |
 | `tblock_plan_lock` | the Wallet card's TBLOCK lock for an agent's own wallet: approve exactly the amount + lock for 7 to 1459 days + enroll in the weekly lock rewards, or the one exit open now (request, cancel, withdraw after 7 days), simulated |
+| `tblock_plan_claim` | what the claim page reads for a wallet (holders vaults, lock rewards, price guarantee): every claim that passes now and the weekly "count my week", each simulated alone with what it would pay |
 | `tblock_spores` | reads the Spores (living blocks that invest on their own): the colony, or one Spore with its vaults, genes and latest on-chain moves |
 | `tblock_plan_hatch` | the unsigned calls that hatch a Spore: an exact USDC approve when needed, then the hatch, checked against the factory bounds and simulated |
 
