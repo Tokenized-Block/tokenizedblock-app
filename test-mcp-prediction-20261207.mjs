@@ -84,5 +84,13 @@ t('schema: a bad side refused', validerArguments(tp, { action: 'bet', wallet: K,
 const s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('server wiring: the page reader, the relay\'s game, under the plan budget', s.includes('tblock_prediction_markets: async () => etatPrediction(await lecteurPrediction.read().catch(() => null)),')
   && s.includes('tblock_plan_prediction: avecBudget((a) => planPrediction({ rpc: rpcRails, contrat: PREDICTION_ADR, usdc: USDC_BASE, a })),'));
+/* 2026-12-07: approve + bet as one eth_simulateV1 sequence (mcp-sim.js) */
+{ const { avecSim } = await import('./test-sim-fake.mjs');
+  const BET = { wallet: K, action: 'bet', market: '3', side: 'yes', amount: '500000' };
+  const r = avecSim(fake()); const x = await planPrediction({ rpc: r, contrat: C, usdc: U, a: BET });
+  t('sim: bet sequence (approve, bet) simulated from the key -> PRET', x.etat === 'PRET' && x.simule === true && r.log.length === 1 && r.log[0].length === 2
+    && r.log[0].every((c) => c.from === K) && r.log[0][0].data === x.calls[0].data && r.log[0][1].data === x.calls[1].data);
+  const y = await planPrediction({ rpc: avecSim(fake(), { revertAt: 1 }), contrat: C, usdc: U, a: BET });
+  t('sim: the bet reverts after its approve -> REFUSE at step 2, no calls', y.etat === 'REFUSE' && /step 2 of 2/.test(y.pourquoi) && y.calls.length === 0); }
 console.log(`${ok}/${ok + ko}`);
 process.exit(ko ? 1 : 0);

@@ -4,8 +4,10 @@
  *   - tblock_plan_prediction: bet (from an ADMITTED agent key, the page's betFlow checks: prediction.js betRefusals + the key's USDC),
  *     claim (payoutOf > 0), settle / expire / lock_strike (anyone, only when prediction.js dueAction says it is due), and the agent setup:
  *     offer_agent (the owner names its key, its vault and caps: setAgent) then accept_agent (the key accepts: acceptAgent).
- *     Every read is on chain at the latest block; every plan without an approve first is SIMULATED from the wallet (eth_call).
- *   NE PROUVE PAS: a bet after its approve (it needs the allowance: APPROBATIONS); that a market stays open until the agent signs. */
+ *     Every read is on chain at the latest block; every plan is SIMULATED from the wallet (eth_call, or approve + bet as one eth_simulateV1
+ *     sequence, 2026-12-07; a node without it leaves APPROBATIONS said NOT simulated).
+ *   NE PROUVE PAS: that a market stays open until the agent signs. */
+import { simulerPlan } from './mcp-sim.js';
 import { SEL, data, read, decodeMarket, decodeAgent, dueAction, betRefusals, approveNeeded, fmtUsdc } from './prediction.js';
 
 export const PRED_ACTIONS = Object.freeze(['bet', 'claim', 'settle', 'expire', 'lock_strike', 'offer_agent', 'accept_agent']);
@@ -92,7 +94,12 @@ export async function planPrediction({ rpc, contrat, usdc, a }) {
     calls.push({ to: C, data: data.acceptAgent(o), value: '0x0', what: 'accept ' + o + ' as this key\'s owner' });
   }
   const base = { action: act, wallet: w, contract: C, ...(needId ? { market: id } : {}), ...extra, calls };
-  if (calls.length > 1) return { ok: true, etat: 'APPROBATIONS', pourquoi: 'the exact USDC approve comes first: the bet is simulated once it exists', ...base };
+  if (calls.length > 1) {
+    /* 2026-12-07: approve + bet as one eth_simulateV1 sequence from the key (mcp-sim.js) */
+    const s = await simulerPlan({ rpc, wallet: w, base });
+    if (!s.nonMesure) return s;
+    return { ok: true, etat: 'APPROBATIONS', pourquoi: 'the exact USDC approve comes first; the sequence was NOT simulated (' + s.nonMesure + ')', simule: false, ...base };
+  }
   try { await rpc('eth_call', [{ from: w, to: calls[0].to, data: calls[0].data }, 'latest']); }
   catch (e) { return { ...base, ok: false, etat: 'REFUSE', pourquoi: 'the simulation from this wallet is refused: ' + String((e && e.message) || e).slice(0, 120), calls: [] }; }
   return { ok: true, etat: 'PRET', pourquoi: 'simulated from this wallet: it passes now', ...base };

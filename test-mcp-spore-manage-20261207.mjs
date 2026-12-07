@@ -80,5 +80,12 @@ t('arguments: spore + wallet + action required, a bad action refused', validerAr
   && validerArguments(o, { spore: S, wallet: W }) !== null && validerArguments(o, { spore: S, wallet: W, action: 'sell' }) !== null);
 const s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('server wires it under the plan budget on the tblock_spores colony read', s.includes("tblock_plan_spore: avecBudget((a) => (SPORE_FACTORY_ADR ? planSpore({ api: corpsSporesApi(), rpc: rpcRails, spore: a.spore, wallet: a.wallet, action: a.action, amount: a.amount })"));
+/* 2026-12-07: topup (approve + topUp) as one eth_simulateV1 sequence (mcp-sim.js) */
+{ const { avecSim } = await import('./test-sim-fake.mjs');
+  const r = avecSim(fake()); const x = await planSpore({ api: api(spore()), rpc: r, spore: S, wallet: W, action: 'topup', amount: '2000000' });
+  t('sim: topup sequence simulated from the owner -> PRET', x.etat === 'PRET' && x.simule === true && r.log.length === 1 && r.log[0].length === x.calls.length && x.calls.length >= 2
+    && r.log[0].every((c) => c.from === W));
+  const y = await planSpore({ api: api(spore()), rpc: avecSim(fake(), { revertAt: 1 }), spore: S, wallet: W, action: 'topup', amount: '2000000' });
+  t('sim: topUp reverts after its approve -> REFUSE at step 2', y.etat === 'REFUSE' && /step 2 of/.test(y.pourquoi) && y.calls.length === 0); }
 console.log(`${ok}/${ok + ko}`);
 process.exit(ko ? 1 : 0);

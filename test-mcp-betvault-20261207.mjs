@@ -76,5 +76,14 @@ t('listed read-only; enum = BV_ACTIONS; bad style refused', o && o.annotations.r
 const s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('server: the keeper /api/prediction/betvault names, the page\'s factories', s.includes("keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, usdc: USDC_BASE,")
   && s.includes('av: { factory: AGENT_VAULT_FACTORY, stocks: AGENT_VAULT_STOCKS, pools: POOLS_ACTIONS_AERODROME,'));
+/* 2026-12-07: the create chain and approve + deposit as one eth_simulateV1 sequence (mcp-sim.js) */
+{ const { avecSim } = await import('./test-sim-fake.mjs');
+  const r = avecSim(fake()); const x = await planBetvault({ ...cfg(), rpc: r }, { wallet: W, action: 'create', ...CAPS, style: 'follow' });
+  t('sim: create, the 3 calls simulated in order from the owner -> PRET', x.etat === 'PRET' && x.simule === true && r.log.length === 1 && r.log[0].length === 3
+    && r.log[0].every((c) => c.from === W) && r.log[0].map((c) => c.data).join() === x.calls.map((c) => c.data).join());
+  const y = await planBetvault({ ...cfg(), rpc: avecSim(fake(), { revertAt: 2 }) }, { wallet: W, action: 'create', ...CAPS });
+  t('sim: create, the BetVault create reverts -> REFUSE at step 3', y.etat === 'REFUSE' && /step 3 of 3/.test(y.pourquoi) && y.calls.length === 0);
+  const z = await planBetvault({ ...cfg({ vaultOf: BV }), rpc: avecSim(fake({ vaultOf: BV })) }, { wallet: W, action: 'deposit', amount: '2000000' });
+  t('sim: approve + deposit -> PRET', z.etat === 'PRET' && z.calls.length === 2); }
 console.log(`${ok}/${ok + ko}`);
 process.exit(ko ? 1 : 0);

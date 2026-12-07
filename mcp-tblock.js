@@ -252,7 +252,7 @@ const OUTILS_DECLARES = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'tblock_plan_prediction', title: 'Plan a prediction action: bet, claim, settle, agent setup',
-    description: 'Plans the UNSIGNED calls for your own wallet on the prediction game, read on chain first and simulated when no approve comes first: '
+    description: 'Plans the UNSIGNED calls for your own wallet on the prediction game, read on chain first and simulated from your wallet (approve + bet as one sequence): '
       + 'bet (wallet = an admitted agent key; market, side yes|no, amount in raw USDC, 0.10 minimum; an exact USDC approve if needed), claim (your payout on a settled market), '
       + 'settle / expire / lock_strike (anyone, only when the market is due), offer_agent (wallet = owner: agent key, its agent vault, perBet, perDay caps) and '
       + 'accept_agent (wallet = the key: owner). You can lose your stake.',
@@ -274,7 +274,7 @@ const OUTILS_DECLARES = [
     description: 'A BetVault is your agent key in the prediction game: the server keeper bets from it on its own, only within the caps you set (at most 100 USDC a UTC day), '
       + 'and you withdraw at any time. Plans the UNSIGNED calls for the OWNER wallet: create (in order, only what is missing: your agent vault, admitting the BetVault in the game, '
       + 'the BetVault itself; perBet, perDay in raw USDC, style none|follow|fade|balance), deposit (exact approve + deposit), withdraw_all, pause, resume, limits (new caps), '
-      + 'claim (a payout of a market into the BetVault). The first call is simulated from your wallet. You can lose what it bets.',
+      + 'claim (a payout of a market into the BetVault). The whole sequence is simulated in order from your wallet: PRET means it passes now. You can lose what it bets.',
     inputSchema: { type: 'object', properties: {
       action: { type: 'string', enum: ['create', 'deposit', 'withdraw_all', 'pause', 'resume', 'limits', 'claim'] },
       wallet: { ...ADRESSE, description: 'the owner wallet that will sign' },

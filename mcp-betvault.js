@@ -4,8 +4,10 @@
  *   the OWNER's wallet; nothing here holds a key, signs or sends.
  *   create = the page's bvMake sequence, in order: [the owner's agent vault (AgentVault factory) when it has none] -> [setAgent(predicted
  *   BetVault, agent vault, caps) on the game when not offered yet] -> BetVault factory create(keeper, caps, style). The addresses are the
- *   factories' own predict() reads. Only the FIRST call is simulated (each later one needs the previous one mined).
- *   NE PROUVE PAS: the later calls of a sequence before the earlier ones are mined; that the keeper bets (its own rules, betvault.js planBet). */
+ *   factories' own predict() reads. The whole sequence is simulated in one eth_simulateV1 block (2026-12-07, mcp-sim.js); a node without
+ *   it: the first call only, by eth_call, and APPROBATIONS said NOT simulated.
+ *   NE PROUVE PAS: that the keeper bets (its own rules, betvault.js planBet). */
+import { simulerPlan } from './mcp-sim.js';
 import { data, read, SEL, approveNeeded, fmtUsdc, decodeAgent } from './prediction.js';
 import { bvData, bvRead, capsCheck, decodeWord, decodeAddress, STYLES } from './betvault.js';
 
@@ -93,8 +95,15 @@ export async function planBetvault(cfg, a) {
     }
   }
   const base = { action: act, wallet: w, ...extra, calls };
+  if (calls.length > 1) {
+    /* 2026-12-07: the whole chain (agent vault -> setAgent -> create, or approve -> deposit) as one eth_simulateV1 sequence from the owner:
+     *   each call sees what the previous one left (mcp-sim.js). A node without it: the old answer, first call only, said so. */
+    const s = await simulerPlan({ rpc, wallet: w, base });
+    if (!s.nonMesure) return s;
+    extra.nonSimule = s.nonMesure;
+  }
   try { await rpc('eth_call', [{ from: w, to: calls[0].to, data: calls[0].data }, 'latest']); }
   catch (e) { return { ...base, ok: false, etat: 'REFUSE', pourquoi: 'the simulation of the first call from this wallet is refused: ' + String((e && e.message) || e).slice(0, 120), calls: [] }; }
-  if (calls.length > 1) return { ok: true, etat: 'APPROBATIONS', pourquoi: 'sign in order: the first call is simulated, each next one needs the previous one mined', ...base };
+  if (calls.length > 1) return { ok: true, etat: 'APPROBATIONS', pourquoi: 'sign in order: only the first call is simulated, the sequence was NOT (' + extra.nonSimule + ')', simule: false, ...base };
   return { ok: true, etat: 'PRET', pourquoi: 'simulated from this wallet: it passes now', ...base };
 }

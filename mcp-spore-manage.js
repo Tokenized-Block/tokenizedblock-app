@@ -4,9 +4,11 @@
  *   The calls come from the planners the Spore page already uses (spore-setup.js planStart / planPause / planTopUp / planRevive) and the
  *   brake from spore.js spData.withdrawAll(): one source, the page and the agent sign the same bytes.
  *   Guards: the Spore must be in the colony this server reads and not moved; the wallet must be one of its owners (a child's owners are its
- *   parent Spores: no wallet can sign for it); a USDC amount is checked against the wallet balance. When no call needs an approve first,
- *   each call is simulated from the wallet (eth_call) and a refusal is returned as REFUSE.
- *   NE PROUVE PAS: a call after an approve (it needs the allowance: APPROBATIONS, sign in order); that the keeper acts on the Spore after. */
+ *   parent Spores: no wallet can sign for it); a USDC amount is checked against the wallet balance. Several calls are simulated in order
+ *   as one eth_simulateV1 sequence (2026-12-07, mcp-sim.js); one call by eth_call; a refusal is REFUSE. A node without eth_simulateV1:
+ *   APPROBATIONS said NOT simulated when an approve comes first, else each call by eth_call as before.
+ *   NE PROUVE PAS: that the keeper acts on the Spore after. */
+import { simulerPlan } from './mcp-sim.js';
 import { spData, spRead } from './spore.js';
 import { planStart, planPause, planTopUp, planRevive, START_POT, REVIVE_DEFAULT, SEL_PURSE, SEL_PAYEE, SEL_PER_DAY, USDC } from './spore-setup.js';
 import { SPORE_TOOLS } from './spore-tools.js';
@@ -68,7 +70,14 @@ export async function planSpore({ api, rpc, spore, wallet, action, amount = null
   const calls = plan.calls.map((c) => ({ to: low(c.to), data: c.data, value: '0x0' }));
   const base = { spore: s, wallet: w, action: act, what: WHAT[act], ...(amt !== null ? { amount: String(amt) } : {}), ...(plan.steps ? { steps: plan.steps } : {}), calls,
     note: 'Sign in order with the owner wallet (or one wallet_sendCalls batch). A Spore can lose money; the brake takes everything back.' };
-  if (calls.some((c) => c.data.startsWith('0x095ea7b3'))) return { ok: true, etat: 'APPROBATIONS', pourquoi: 'an exact USDC approve comes first: what follows is simulated once it exists', ...base };
+  let nonSimule = null;
+  if (calls.length > 1) {
+    /* 2026-12-07: every call in order as one eth_simulateV1 sequence from the owner (mcp-sim.js): the topup / revive after its approve */
+    const sq = await simulerPlan({ rpc, wallet: w, base });
+    if (!sq.nonMesure) return sq;
+    nonSimule = sq.nonMesure;
+  }
+  if (calls.some((c) => c.data.startsWith('0x095ea7b3'))) return { ok: true, etat: 'APPROBATIONS', pourquoi: 'an exact USDC approve comes first; the sequence was NOT simulated (' + nonSimule + ')', simule: false, ...base };
   for (const c of calls) {
     try { await rpc('eth_call', [{ from: w, to: c.to, data: c.data }, 'latest']); }
     catch (e) { return { ok: false, etat: 'REFUSE', pourquoi: 'the simulation from this wallet is refused: ' + String((e && e.message) || e).slice(0, 120), ...base }; }

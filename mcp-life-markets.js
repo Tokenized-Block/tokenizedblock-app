@@ -10,7 +10,7 @@
  *   a node that does not answer the sequence leaves APPROBATIONS, said NOT simulated — never PRET, never REFUSE.
  *   NE PROUVE PAS: that the round is still open when the agent signs (30 s of margin, like the page). */
 import { selecteur } from './keccak.js';
-import { simulerSequenceLancement } from './lancer-pool.js';
+import { simulerPlan } from './mcp-sim.js';
 
 export const LIFE_BET_MARKETS = Object.freeze(['crown', 'finale']);
 export const BET_MARGIN_BLOCKS = 150;   /* = life-block/index.html BET_MARGIN_BLOCKS (pinned by the test) */
@@ -96,10 +96,9 @@ export async function planLifeBet(cfg, a) {
   if (calls.length > 1) {
     /* 2026-12-07: approve + bet in ONE eth_simulateV1 sequence from the wallet (the bet sees the approve's allowance). TBLOCK is a b20 native
      *   token (code 0xef): no fork runs it, the real node does — measured live, approve 0x1 then bet 0x1, and the bet alone reverts. */
-    const s = await simulerSequenceLancement({ rpc, compte: w, appels: calls });
-    if (s.etat === 'ACCEPTE') return { ok: true, etat: 'PRET', pourquoi: 'approve then bet simulated in one sequence from this wallet: it passes now', simule: true, ...base };
-    if (s.etat === 'REFUSE') return { ...base, ok: false, etat: 'REFUSE', pourquoi: 'the simulation from this wallet is refused at ' + s.pourquoi, calls: [] };
-    return { ok: true, etat: 'APPROBATIONS', pourquoi: 'the exact TBLOCK approve comes first; the sequence was NOT simulated (' + s.pourquoi + ')', simule: false, ...base };
+    const s = await simulerPlan({ rpc, wallet: w, base });
+    if (!s.nonMesure) return s;
+    return { ok: true, etat: 'APPROBATIONS', pourquoi: 'the exact TBLOCK approve comes first; the sequence was NOT simulated (' + s.nonMesure + ')', simule: false, ...base };
   }
   return sim(base);
 }
