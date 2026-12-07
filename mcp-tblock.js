@@ -12,7 +12,18 @@
  *   ne recoit rien (le serveur HTTP rend 202).
  * ⛔ UN REFUS N EST PAS UNE ERREUR D OUTIL : `etat: REFUSE` (fonds manquants, paire non offerte) est une REPONSE, rendue avec
  *   isError = false pour que l agent lise la raison. isError = true : arguments invalides, serveur occupe, chaine illisible. */
+import { TBLOCK } from './tokenomics.js';
+import { USDC_BASE } from './frais-creation.js';
 export const MCP_VERSIONS = Object.freeze(['2025-06-18', '2025-03-26', '2024-11-05']);
+/* 2026-12-08: a fresh-wallet probe found every "buy TBLOCK with tblock_plan_swap" refusal a dead end: the swap took only an address and
+ *   the TBLOCK address was nowhere in the MCP. The swap now also takes the symbols TBLOCK and USDC (resolved here, from the one
+ *   constant each, never retyped) and the instructions carry the address. */
+export const JETONS_SWAP = Object.freeze({ TBLOCK, USDC: USDC_BASE });
+export function resoudreJetonSwap(v) {
+  const s = String(v || '');
+  const k = s.toUpperCase();
+  return Object.prototype.hasOwnProperty.call(JETONS_SWAP, k) ? JETONS_SWAP[k] : s;
+}
 export const MCP_SERVEUR = Object.freeze({ name: 'tokenizedblock', title: 'TokenizedBlock' });
 /* 2026-12-07: MCP Server Card (SEP-2127) and the AI Catalog that points at it: an agent that knows only the domain finds /mcp.
  *   Same versions and same version string as server/discover (the spec: they SHOULD NOT contradict). */
@@ -31,6 +42,7 @@ export function catalogueIa() {
     type: 'application/mcp-server-card+json', url: MCP_URL + '/server-card' }] };
 }
 export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. Agents are welcome as users. '
+  + 'TBLOCK, the token the app\'s games are paid in, is ' + TBLOCK + ': get it with tblock_plan_swap (from ETH to TBLOCK; the symbols TBLOCK and USDC are accepted). '
   + 'START HERE: tblock_practice_roll is free with nothing to sign — call it without arguments, then again with the returned rollId about 4 seconds later to get your score out of 5. '
   + 'The planning tools are read-only: they return UNSIGNED calls for the signer’s own wallet (a person’s or an agent’s) to sign, in order '
   + '(a wallet batch such as wallet_sendCalls makes a birth one signature). The panel tools open a visual control panel for the user and PROPOSE commands to it; '
@@ -53,6 +65,7 @@ export const WIDGET_MIME = 'text/html;profile=mcp-app';
 const META_WIDGET = Object.freeze({ ui: Object.freeze({ resourceUri: WIDGET_URI }), 'ui/resourceUri': WIDGET_URI });
 const ADRESSE = { type: 'string', pattern: '^0x[0-9a-fA-F]{40}$' };
 const JETON = { type: 'string', pattern: '^(?:[eE][tT][hH]|0x[0-9a-fA-F]{40})$' };
+const JETON_SWAP = { type: 'string', pattern: '^(?:[eE][tT][hH]|[tT][bB][lL][oO][cC][kK]|[uU][sS][dD][cC]|0x[0-9a-fA-F]{40})$' };
 const OUTILS_DECLARES = [
   { name: 'tblock_pairs', title: 'Currencies a block can be born against',
     description: 'Lists the currencies a new block can be paired with at birth on TokenizedBlock (ETH, USDC, cbBTC, OUSD and Coinbase tokenized stocks), '
@@ -78,8 +91,8 @@ const OUTILS_DECLARES = [
       + 'or ETH/USDC to a Coinbase tokenized stock and back, ETH to USDC and back, and OUSD to USDC and back (OUSD trades against USDC only: '
       + 'ETH <-> OUSD is refused, swap through USDC in two trades). `amount` is in raw units of the token paid. APPROBATIONS means: sign the approvals, then ask again.',
     inputSchema: { type: 'object', required: ['from', 'to', 'amount', 'account'], additionalProperties: false, properties: {
-      from: { ...JETON, description: 'Token paid: ETH or an address.' },
-      to: { ...JETON, description: 'Token received: ETH or an address.' },
+      from: { ...JETON_SWAP, description: 'Token paid: ETH, TBLOCK, USDC or an address.' },
+      to: { ...JETON_SWAP, description: 'Token received: ETH, TBLOCK (' + TBLOCK + '), USDC or an address.' },
       amount: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'Raw integer units of the token paid.' },
       account: { ...ADRESSE, description: 'The wallet that will sign.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },

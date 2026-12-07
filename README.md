@@ -133,7 +133,7 @@ The 14 tools, as `tools/list` answers today:
 |---|---|
 | `tblock_pairs` | the currencies a new block can be paired with at birth (read only) |
 | `tblock_plan_birth` | the unsigned calls that create a block (a B-20 token with its face and brain) and open its market; `enter_life: true` adds its Game of Life entry, to sign as one all-or-nothing batch |
-| `tblock_plan_swap` | the unsigned calls for a swap routed by TokenizedBlock |
+| `tblock_plan_swap` | the unsigned calls for a swap routed by TokenizedBlock; takes ETH, the symbols TBLOCK and USDC, or an address |
 | `tblock_creator_minimum` | reads the creator minimum deposited for a block's market |
 | `tblock_panel_open` | opens a remote-control session and returns the link of the control panel |
 | `tblock_command` | proposes one command to that panel; the block's brain accepts or refuses it, the user's wallet signs |

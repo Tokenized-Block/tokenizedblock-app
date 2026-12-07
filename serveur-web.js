@@ -383,7 +383,7 @@ const NAISS_ETAT = { cache: new Map(), minute: 0, parIp: new Map() };
 import { lireMarchesMorpho, lireFraisMorphoChaine, lirePositionsMorpho, planEmprunter, planPreter, planRembourser, planRetirerGarantie, planRetirerPret, planEmprunterPanier, PANIER_MAX } from './banque-morpho.js';
 /* 2026-10-04 : la naissance planifiee pour un agent, le MCP, et la sortie du minimum du createur (hook 7030) */
 import { planNaissance, pairesDeNaissance } from './naissance-api.js';
-import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa } from './mcp-tblock.js';
+import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa, resoudreJetonSwap } from './mcp-tblock.js';
 import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
 import { planBirthLife } from './mcp-birth-life.js';
@@ -9779,7 +9779,7 @@ function traiterRequete(req, res) {
             return planBirthLife({ birth: r, rpc: rpcNaissance, live: LIFE ? LIFE.state() : null, tblock: TBLOCK_JETON,
               le: EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), wallet: a.account });
           }),
-          tblock_plan_swap: avecBudget((a) => faireRail({ de: a.from, vers: a.to, montant: a.amount, compte: a.account })),
+          tblock_plan_swap: avecBudget((a) => faireRail({ de: resoudreJetonSwap(a.from), vers: resoudreJetonSwap(a.to), montant: a.amount, compte: a.account })),
           tblock_creator_minimum: avecBudget((a) => faireCaution({ block: a.block, pair: a.pair || 'ETH', account: a.account || '' })),
           /* la telecommande : des PROPOSITIONS pour un panneau ouvert par l humain — aucune lecture de chaine, aucun envoi */
           tblock_panel_open: async (a) => { const r = ouvrirPanel(a.block || null); return r.ok ? { ...r, etat: 'PRET' } : { ...r, etat: 'REFUSE' }; },
