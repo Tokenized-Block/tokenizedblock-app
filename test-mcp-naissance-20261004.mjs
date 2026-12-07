@@ -241,6 +241,20 @@ try {
   const NM = await imp('naissance-api.js', tmp);
   const pm = await NM.planNaissance({ nom: 'Temoin', symbole: 'tmn', compte: VIDE, sel: selD }, { rpc, prixUsd, soldeSuppose: 10n ** 17n });
   ok(pm.etat !== 'PRET' && pm.aSigner.length === 0, 'MUTANT createPaid a 0,001 ETH : ' + pm.etat + ' — ' + pm.pourquoi);
+  /* 2026-12-08 (mesure live : un wallet sans assez d ETH, naissance appairee a AAPLc, s entendait dire de verifier son AAPLc) : avec une
+   *   devise, le refus LIT les deux soldes et nomme chaque manque avec son montant. Prix fixe de l action : c est le message qu on verifie. */
+  const prixStock = async (adr) => (adr === null ? prixUsd(null) : 200);
+  const court = await N.planNaissance({ nom: 'Temoin', symbole: 'tmn', compte: VIDE, sel: selD, paire: stock.adr }, { rpc, prixUsd: prixStock });
+  ok(court.etat === 'REFUSE' && Array.isArray(court.manques) && court.manques.length === 2 && /^ETH: this wallet holds 0 wei/.test(court.manques[0])
+    && /^AMDc: this wallet holds 0 raw, the creator minimum is [0-9]+ raw/.test(court.manques[1]) && !/check that the wallet holds/.test(court.pourquoi),
+    'TEMOIN naissance AMDc, wallet vide : REFUSE qui nomme les DEUX manques avec leurs montants (' + String(court.pourquoi).slice(0, 90) + ')');
+  const srcM = fs.readFileSync(path.join(tmp, 'naissance-api.js'), 'utf8').replace(/\r\n/g, '\n').replace('const valeurCreate = FRAIS_OUVERTURE_WEI;', de);
+  const deM = 'if (!fondsManquants && devise && caution) {';
+  ok(srcM.split(deM).length === 2, 'mutant manques : motif trouve une fois');
+  fs.writeFileSync(path.join(tmp, 'naissance-api.js'), srcM.replace(deM, 'if (false) {'));
+  const NM2 = await imp('naissance-api.js', tmp);
+  const cm = await NM2.planNaissance({ nom: 'Temoin', symbole: 'tmn', compte: VIDE, sel: selD, paire: stock.adr }, { rpc, prixUsd: prixStock });
+  ok(!cm.manques && /check that the wallet holds/.test(cm.pourquoi), 'MUTANT sans lecture des soldes : retombe sur la phrase qui devine (' + String(cm.pourquoi).slice(0, 70) + ')');
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
   const cleT = C.cleMarcheCreateur({ bloc: p.block.adresse, devise: ETH, hook: T.HOOK_7030 });
   const et = await C.etatCautionCreateur({ rpc, hook: T.HOOK_7030, cle: cleT });

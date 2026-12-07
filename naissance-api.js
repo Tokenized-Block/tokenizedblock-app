@@ -208,9 +208,24 @@ export async function planNaissance(q, deps) {
       ordre: 'sign aSigner in order; a wallet batch (wallet_sendCalls) makes it one signature and all-or-nothing' };
     if (sim.etat === 'ACCEPTE') return versJson({ ok: true, etat: 'PRET', pourquoi: null, ...base });
     if (sim.etat === 'NON_MESURE' && !fondsManquants && !/insufficient funds/i.test(String(sim.pourquoi))) return versJson({ ok: false, etat: 'NON_MESURE', pourquoi: 'the birth could not be simulated: ' + sim.pourquoi, ...base, aSigner: [] });
-    return versJson({ ok: false, etat: 'REFUSE', fondsManquants,
+    /* 2026-12-08 (measured live: a wallet short of ETH, birth paired with AAPLc, was told to check its AAPLc): with a currency pair the
+     *   assumed-ETH simulation cannot cover the currency, so the refusal READS both balances and names each shortfall with its amount.
+     *   A read that fails keeps the old sentence (never a guessed cause). */
+    let manques = null;
+    if (!fondsManquants && devise && caution) {
+      try {
+        const [eth, jeton] = await Promise.all([rpc('eth_getBalance', [compte, 'latest']),
+          rpc('eth_call', [{ to: caution.devise, data: '0x70a08231' + compte.slice(2).padStart(64, '0') }, 'latest'])]);
+        const e = BigInt(eth), j = BigInt(jeton);
+        manques = [];
+        if (e < totalEthWei) manques.push('ETH: this wallet holds ' + e + ' wei, the birth needs ' + totalEthWei + ' wei (the 0.001 ETH fee) plus gas');
+        if (j < BigInt(caution.minimum)) manques.push(paire.symbole + ': this wallet holds ' + j + ' raw, the creator minimum is ' + caution.minimum + ' raw (' + caution.decimales + ' decimals); buy it with tblock_plan_swap');
+      } catch (_) { manques = null; }
+    }
+    return versJson({ ok: false, etat: 'REFUSE', fondsManquants, ...(manques && manques.length ? { manques } : {}),
       pourquoi: fondsManquants
         ? 'the plan is sound but this wallet does not hold enough ETH: the birth needs ' + totalEthWei + ' wei in total, plus gas'
+        : manques && manques.length ? 'this wallet is short of: ' + manques.join('; ')
         : 'the chain would refuse this birth: ' + sim.pourquoi + (devise ? ' — check that the wallet holds the creator minimum in ' + paire.symbole : ''),
       /* ⛔ on ne rend les appels que si le plan est SAIN (il ne manque que les fonds) : un plan que la chaine refuse ne se signe pas */
       ...base, aSigner: fondsManquants ? aSigner : [] });
