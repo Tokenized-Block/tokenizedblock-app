@@ -64,5 +64,17 @@ const run = (o = {}, a = {}) => planSkin({ rpc: o.rpc || avecSim(noeud(o)), tblo
 /* 10. the panel's packing, hue i at bit 9*i */
 { const p = packRecette(recetteDeTeintes(HUES)); t('packing', HUES.every((h, i) => Number((p >> BigInt(9 * i)) & 0x1ffn) === h)); }
 
+/* 11. THROUGH the MCP argument check (live 2026-12-08, game918: the 7 hues were refused as "an array of objects" — the cases above
+ *   called planSkin directly and never met the validator) */
+{ const { OUTILS, validerArguments } = await import('./mcp-tblock.js');
+  const o = OUTILS.find((x) => x.name === 'tblock_plan_skin');
+  const v = (h) => validerArguments(o, { block: BLK, wallet: W, hues: h });
+  t('validator takes 7 hues', o && v(HUES) === null);
+  t('validator refuses 360', /whole numbers from 0 to 359/.test(String(v([1, 2, 3, 4, 5, 6, 360]))));
+  t('validator refuses 6 items', /fewer than 7/.test(String(v([1, 2, 3, 4, 5, 6]))));
+  t('validator refuses a float', v([1, 2, 3, 4, 5, 6, 1.5]) !== null);
+  const objets = { inputSchema: { type: 'object', properties: { lines: { type: 'array', maxItems: 5 } } } };
+  t('validator still wants objects in an untyped array (Bank lines)', /array of objects/.test(String(validerArguments(objets, { lines: [1] }))) && validerArguments(objets, { lines: [{ a: 1 }] }) === null); }
+
 console.log('test-mcp-skin', ok, 'OK', ko, 'KO');
 process.exit(ko ? 1 : 0);

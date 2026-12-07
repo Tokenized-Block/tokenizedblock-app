@@ -369,7 +369,14 @@ export function validerArguments(outil, args) {
     /* 2026-12-07 (tblock_plan_bank): a boolean, or an array of objects (each line is checked by its planner) */
     if (p.type === 'boolean') { if (typeof v !== 'boolean') return k + ' must be true or false'; continue; }
     if (p.type === 'array') {
-      if (!Array.isArray(v) || v.some((x) => !x || typeof x !== 'object' || Array.isArray(x))) return k + ' must be an array of objects';
+      /* 2026-12-08 (tblock_plan_skin, measured live: its 7 hues were refused as "not objects"): an array of integers, each in its bounds */
+      if (p.items && p.items.type === 'integer') {
+        const it = p.items;
+        if (!Array.isArray(v) || v.some((x) => !Number.isInteger(x) || (it.minimum !== undefined && x < it.minimum) || (it.maximum !== undefined && x > it.maximum))) {
+          return k + ' must be an array of whole numbers' + (it.minimum !== undefined && it.maximum !== undefined ? ' from ' + it.minimum + ' to ' + it.maximum : '');
+        }
+      } else if (!Array.isArray(v) || v.some((x) => !x || typeof x !== 'object' || Array.isArray(x))) return k + ' must be an array of objects';
+      if (p.minItems !== undefined && v.length < p.minItems) return k + ' has fewer than ' + p.minItems + ' items';
       if (p.maxItems !== undefined && v.length > p.maxItems) return k + ' has more than ' + p.maxItems + ' items';
       continue;
     }
