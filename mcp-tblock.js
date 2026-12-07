@@ -204,7 +204,9 @@ const OUTILS_DECLARES = [
   { name: 'tblock_plan_life', title: 'Plan entering or reviving a block in the Game of Life',
     description: 'Plans the UNSIGNED calls for your own wallet to enter a block in the live Game of Life season (about $2 of TBLOCK, one season) or to revive/replay it (about $1): '
       + 'approve(TBLOCK, exactly the price read on chain) + enter(block, price), paid to the TBLOCK holders\' vault. mode auto picks revive for a block already playing, entry otherwise. '
-      + 'Refuses during the final 10% of a season and when the wallet holds too little TBLOCK (buy it with tblock_plan_swap). Not simulated: if the price moves before you sign, the contract refuses and nothing is taken.',
+      + 'Refuses during the final 10% of a season, when the wallet holds too little TBLOCK (buy it with tblock_plan_swap), and when `block` is not a B20 block or has no code on chain yet '
+      + '(a block whose birth is not signed: the contract would take the TBLOCK and the season would count an empty colony). The two calls are simulated together from your wallet: PRET means they pass now; '
+      + 'if the price moves before you sign, the contract refuses and nothing is taken.',
     inputSchema: { type: 'object', properties: { block: { ...ADRESSE, description: 'the block (token address) to enter or revive' },
       wallet: { ...ADRESSE, description: 'the wallet that will sign and pay' }, mode: { type: 'string', enum: ['auto', 'entry', 'revive'], description: 'default auto' } },
       required: ['block', 'wallet'], additionalProperties: false },
