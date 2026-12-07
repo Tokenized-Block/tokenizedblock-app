@@ -290,7 +290,7 @@ const OUTILS_DECLARES = [
     description: 'Bets in TBLOCK on the Game of Life, for your own wallet (UNSIGNED calls): crown = which block wears the crown at the end of the current 10-minute round '
       + '(bets open during its first half); finale = which colony is the largest at the season\'s last block (bets close about an hour before the end). '
       + 'bet = approve exactly units x the market\'s minimum ($0.50 of TBLOCK each) + bet on a block playing now (tblock_life_state). '
-      + 'claim = your winnings or refund of a decided round (crown: round number; finale: the season\'s first block). Simulated when no approve comes first. You can lose your stake.',
+      + 'claim = your winnings or refund of a decided round (crown: round number; finale: the season\'s first block). Every plan is simulated from your wallet, approve + bet as one sequence: PRET means it passes now. You can lose your stake.',
     inputSchema: { type: 'object', properties: {
       market: { type: 'string', enum: ['crown', 'finale'] },
       action: { type: 'string', enum: ['bet', 'claim'] },
