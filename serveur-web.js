@@ -4070,6 +4070,7 @@ const skinsDuBlock = (b) => [...skinsAchats.values()].filter((l) => l.block === 
  * ⛔ MEME BUDGET QUE LES RAILS (une naissance planifiee = ~20 lectures + une simulation, sur les noeuds de tout le site). */
 const naissanceCompteurs = { plans: 0, prets: 0, refus: 0, nonMesures: 0, trop: 0, mcp: 0 };
 const clientsMcp = {}; /* 2026-12-06: clientInfo names of outside MCP inits, since the last deploy */
+const mcpInconnus = {}; /* 2026-12-07: outside MCP methods and tool names we do not serve, since the last deploy */
 /** Vrai = le budget est pris (a rendre par railsEnVol -= 1). Faux = occupe. */
 function prendreBudgetPlan(ip) {
   const minute = Math.floor(Date.now() / 60000);
@@ -9687,7 +9688,18 @@ function traiterRequete(req, res) {
       try { msg = JSON.parse(brutM); } catch { rendreN(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); return; }
       naissanceCompteurs.mcp += 1;
       /* 2026-12-06: our own probes (x-ms-monitor: 1) go to the internal bucket, as in /api/etape */
-      try { for (const e of etapesMcp(msg)) noterEtapeEntonnoir(e, sondeN); } catch { /* never breaks a request */ }
+      try {
+        for (const e of etapesMcp(msg)) {
+          noterEtapeEntonnoir(e, sondeN);
+          /* 2026-12-07: WHAT outside clients ask that we do not serve (07/12: 54 'autre' methods, 2 unknown tools, names unknown).
+           *   A method or tool name, reduced, 40 chars, at most 40 kinds, memory only (/sante.naissance.mcpInconnus). */
+          if (!sondeN && (e === 'mcp_appel_inconnu' || e === 'mcp_autre')) {
+            const brut = e === 'mcp_autre' ? 'method:' + msg.method : 'tool:' + String((msg.params && msg.params.name) || '?');
+            const nomI = brut.toLowerCase().replace(/[^a-z0-9._/ -]/g, '').slice(0, 40) || '?';
+            if (mcpInconnus[nomI] !== undefined || Object.keys(mcpInconnus).length < 40) mcpInconnus[nomI] = (mcpInconnus[nomI] || 0) + 1;
+          }
+        }
+      } catch { /* never breaks a request */ }
       /* 2026-12-06: WHICH software connects (7 of 7 outside inits were 'autre') — the clientInfo name, reduced to [a-z0-9._ -],
        *   40 chars, at most 40 kinds, in memory only (/sante.naissance.clientsMcp). A software name, never an address or an IP. */
       try {
@@ -11177,7 +11189,7 @@ function traiterRequete(req, res) {
     /* `naissance` : le verdict de la sonde qui simule une naissance entiere contre le hook deploye (voir sonderNaissance). Il ne
      *   change PAS `ok` (un 503 ferait redemarrer le conteneur pour une panne de noeud) — il se LIT : etat PRET, ou la raison. */
     res.end(JSON.stringify({ ok, servis: cache.size, racine: RACINE, build: buildServi(), life: LIFE ? LIFE.status() : null, rails: railsCompteurs,
-      naissance: { sonde: naissanceSonde, ...naissanceCompteurs, clientsMcp },
+      naissance: { sonde: naissanceSonde, ...naissanceCompteurs, clientsMcp, mcpInconnus },
       /* les quatre sondes cote a cote : naissance, marche, echange, cerveau — chacune PRET, ou sa raison */
       sondes: { naissance: naissanceSonde.etat, marche: autresSondes.marche, echange: autresSondes.echange, cerveau: autresSondes.cerveau, block: BLOCK_SONDE },
       /* l etat des devises de paire, en compteurs (born / not_born / not_read, passes, lectures) : lu en MEMOIRE, aucune lecture de chaine */

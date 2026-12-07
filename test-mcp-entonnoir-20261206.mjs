@@ -26,15 +26,17 @@ const produits = new Set(['mcp_init', 'mcp_list', 'mcp_ressource', 'mcp_ping', '
 t('every produced step is declared', [...produits].every((e) => ETAPES_MCP.includes(e)));
 
 const src = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
-t('the funnel declares the MCP steps', /\.\.\.ETAPES_MCP,\s*\n\];/.test(src));
+/* 07/12: the list grew past ETAPES_MCP (page tours, game893): pin it INSIDE the ETAPES_ENTONNOIR list, not as its last line */
+const iE = src.indexOf('const ETAPES_ENTONNOIR = [');
+t('the funnel declares the MCP steps', iE > 0 && src.slice(iE, src.indexOf('\n];', iE)).includes('...ETAPES_MCP,'));
 const mcp = src.slice(src.indexOf('naissanceCompteurs.mcp += 1;'), src.indexOf('naissanceCompteurs.mcp += 1;') + 400);
-t('the /mcp handler counts each message, probes internal', mcp.includes('for (const e of etapesMcp(msg)) noterEtapeEntonnoir(e, sondeN)'));
+t('the /mcp handler counts each message, probes internal', mcp.includes('for (const e of etapesMcp(msg)) {') && mcp.includes('noterEtapeEntonnoir(e, sondeN);'));
 t('/api/etape uses the same counter', src.includes('if (ETAPES_ENTONNOIR.includes(e)) noterEtapeEntonnoir(e, interne);'));
 
 // which software connects: outside inits only, a reduced name, a cap, published in /sante
 t('client names: outside only, reduced, capped', src.includes("if (!sondeN && msg && msg.method === 'initialize' && msg.params && msg.params.clientInfo)")
   && src.includes(".replace(/[^a-z0-9._ -]/g, '').slice(0, 40)") && src.includes('Object.keys(clientsMcp).length < 40'));
-t('client names published in /sante', src.includes('naissance: { sonde: naissanceSonde, ...naissanceCompteurs, clientsMcp },'));
+t('client names published in /sante', src.includes('naissance: { sonde: naissanceSonde, ...naissanceCompteurs, clientsMcp, mcpInconnus },'));
 const { MCP_INSTRUCTIONS } = await import('./mcp-tblock.js');
 t('instructions point agents to the free first move', MCP_INSTRUCTIONS.includes('START HERE: tblock_practice_roll'));
 
