@@ -387,6 +387,7 @@ import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa } from './
 import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
 import { planBirthLife } from './mcp-birth-life.js';
+import { planSkin, skinsEnVenteCorps } from './mcp-skin.js';
 import { planTam } from './mcp-tam.js';
 import { planSpore } from './mcp-spore-manage.js';
 import { etatBanque, planBanque } from './mcp-banque.js';
@@ -9105,6 +9106,8 @@ function traiterRequete(req, res) {
       rendreS(200, { ok: true, compte: qui, skins: [...parBlock.values()].slice(-200) });
       return;
     }
+    /* 2026-12-08: the skins ON SALE are paid in TBLOCK (skins-tblock.js); the USDC description below is kept for older readers, marked retired */
+    if (chemin === '/api/skins/prix' && skinsEnVenteCorps(TBLOCK_JETON)) { rendreS(200, { ...skinsPrixCorps(), retiredFromSale: true, onSale: skinsEnVenteCorps(TBLOCK_JETON) }); return; }
     if (chemin === '/api/skins/prix') { rendreS(200, skinsPrixCorps()); return; }
     const blockS = chemin.slice('/api/skins/'.length).toLowerCase();
     if (!/^0x[0-9a-f]{40}$/.test(blockS)) { rendreS(400, { ok: false, pourquoi: 'whole block address required' }); return; }
@@ -9831,6 +9834,8 @@ function traiterRequete(req, res) {
           tblock_spores: async (a) => (SPORE_FACTORY_ADR ? etatSpores(corpsSporesApi(), a.spore || null) : { ok: false, etat: 'REFUSE', pourquoi: 'no Spore factory is served on this server' }),
           /* 2026-12-07 (Phil: every action of the app as MCP): the Game of Life — same addresses as life-block/index.html (records, never retyped) */
           tblock_life_state: async () => etatLife(LIFE ? LIFE.state() : null),
+          /* 2026-12-08: a skin, in TBLOCK, as the block panel's Skin tab sells it */
+          tblock_plan_skin: avecBudget((a) => planSkin({ rpc: rpcRails, tblock: TBLOCK_JETON }, a)),
           tblock_plan_life: avecBudget((a) => planLife({ rpc: rpcRails, live: LIFE ? LIFE.state() : null, tblock: TBLOCK_JETON,
             le: EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), lr: EP_V3.choisir(EP_V3.LIFE_REVIVE_V3, LIFE_REVIVE_DEPLOIEMENT.adresse),
             block: a.block, wallet: a.wallet, mode: a.mode || 'auto' })),

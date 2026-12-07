@@ -213,6 +213,18 @@ const OUTILS_DECLARES = [
       wallet: { ...ADRESSE, description: 'the wallet that will sign and pay' }, mode: { type: 'string', enum: ['auto', 'entry', 'revive'], description: 'default auto' } },
       required: ['block', 'wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-08: skins (mcp-skin.js) — what the block panel's Skin tab sells today, in TBLOCK */
+  { name: 'tblock_plan_skin', title: 'Plan minting a skin for a block (paid in TBLOCK)',
+    description: 'Plans the UNSIGNED calls for your own wallet to mint a skin for a block: the same calls as the block panel\'s Skin tab. A skin is about $1 in TBLOCK at the price '
+      + 'stored on chain (read now: priceUsd, quoteTblockRaw), split between TokenizedBlock and the holders vault (split). An exact TBLOCK approve of at most quote + 2 % when the allowance '
+      + 'is short, then mint(block, your 7 hues, maxTblock). The skin is minted to your wallet and bound to that block. Simulated from your wallet: PRET means the calls pass now. '
+      + 'Refuses an address that is not a born block, and a wallet with too little TBLOCK (buy it with tblock_plan_swap).',
+    inputSchema: { type: 'object', properties: { block: { ...ADRESSE, description: 'the block (token address) the skin is for' },
+      wallet: { ...ADRESSE, description: 'the wallet that will sign, pay and own the skin' },
+      hues: { type: 'array', minItems: 7, maxItems: 7, items: { type: 'integer', minimum: 0, maximum: 359 },
+        description: '7 whole hues (0-359), in order: ring turn, ring 1, ring 2, ring 3, edges, core, background' } },
+      required: ['block', 'wallet', 'hues'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
   /* 2026-12-07: TAM art (mcp-tam.js) */
   { name: 'tblock_plan_tam', title: 'Plan minting a TAM art work (5 USDC)',
     description: 'TAM art: a block\'s brain draws a generative work (an attractor) for YOUR wallet, the server replays and certifies it (distinct from every minted work), '
