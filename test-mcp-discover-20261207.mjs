@@ -18,7 +18,7 @@ t('resultType complete', !!x && x.resultType === 'complete');
 t('funnel step mcp_discover', etapesMcp({ method: 'server/discover', id: 1 })[0] === 'mcp_discover');
 const { OUTILS } = await import('./mcp-tblock.js');
 t('tools/list starts with the free roll, then the no-argument reads', OUTILS.slice(0, 4).map((o) => o.name).join() === 'tblock_practice_roll,tblock_game_state,tblock_spores,tblock_pairs');
-t('no tool lost or doubled by the reorder (18 on 07/12: + 2 Life + TAM + plan_spore)', OUTILS.length === 18 && new Set(OUTILS.map((o) => o.name)).size === 18 && OUTILS.every(Boolean));
+t('no tool lost or doubled by the reorder (20 on 07/12: + 2 Life + TAM + plan_spore + 2 Bank)', OUTILS.length === 20 && new Set(OUTILS.map((o) => o.name)).size === 20 && OUTILS.every(Boolean));
 const s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('mcpInconnus keeps the ":" (method:x, tool:y)', s.includes(".replace(/[^a-z0-9._/: -]/g, '').slice(0, 40)"));
 console.log(`${ok}/${ok + ko}`);

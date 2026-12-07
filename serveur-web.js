@@ -384,6 +384,7 @@ import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
 import { planTam } from './mcp-tam.js';
 import { planSpore } from './mcp-spore-manage.js';
+import { etatBanque, planBanque } from './mcp-banque.js';
 import { appelLecture as appelLectureTam, decoderAdresse as decoderAdresseTam } from './tam-plan.js';
 import { canon as canonTam } from './tam-moteur.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
@@ -3145,6 +3146,22 @@ const railsBudget = { minute: 0, n: 0, parIp: new Map() };
 const banqueMarches = { r: null, t: 0, enVol: null };
 /* les positions par compte (API Morpho) : 30 s, une lecture en vol par compte, 500 comptes au plus en memoire */
 const banquePositions = new Map();
+/* 2026-12-07: the markets read as a function, for /api/banque/marches AND tblock_bank_markets (one cache, one read in flight) */
+function lireBanqueMarches() {
+  if (banqueMarches.r && Date.now() - banqueMarches.t < (banqueMarches.r.ok ? 600000 : 60000)) return Promise.resolve(banqueMarches.r);
+  if (!banqueMarches.enVol) banqueMarches.enVol = lireMarchesMorpho().then((r) => lireFraisMorphoChaine({ rpc: rpcRails, lu: r })).then((r) => { banqueMarches.r = r; banqueMarches.t = Date.now(); return r; }).finally(() => { banqueMarches.enVol = null; });
+  return banqueMarches.enVol;
+}
+/* and one account's positions, same cache as /api/banque/positions */
+function lireBanquePositions(compte) {
+  const deja = banquePositions.get(compte);
+  if (deja && deja.r && Date.now() - deja.t < 30000) return Promise.resolve(deja.r);
+  if (!deja && banquePositions.size > 500) banquePositions.clear();
+  const e = deja || { r: null, t: 0, enVol: null };
+  if (!e.enVol) e.enVol = lirePositionsMorpho({ compte }).then((r) => { e.r = r; e.t = Date.now(); return r; }).finally(() => { e.enVol = null; });
+  banquePositions.set(compte, e);
+  return e.enVol;
+}
 /* 2026-10-10 : les avoirs d un compte (/api/avoirs, avoirs.js). Les jetons lus : les devises Base du registre (hors ETH natif) et
  *   TOUTES les actions du registre ; publicnode d abord (lot de 71 servi entier, mesure du 2026-10-10), coupe en essai/TB_REPLIS=0. */
 const avoirsParCompte = new Map();
@@ -8624,9 +8641,8 @@ function traiterRequete(req, res) {
     const frais = banqueMarches.r && Date.now() - banqueMarches.t < (banqueMarches.r.ok ? 600000 : 60000);
     if (frais) { rendreB({ ...banqueMarches.r, lu: new Date(banqueMarches.t).toISOString() }); return; }
     /* 2026-10-26 (« colle toi au data de morpho ») : le frais Morpho de chaque marche liste est RELU SUR LA CHAINE (9 eth_call / 10 min,
-     *   lecteur des rails) ; un echec laisse feeMorpho null - la page dit « not read », jamais 0 */
-    if (!banqueMarches.enVol) banqueMarches.enVol = lireMarchesMorpho().then((r) => lireFraisMorphoChaine({ rpc: rpcRails, lu: r })).then((r) => { banqueMarches.r = r; banqueMarches.t = Date.now(); return r; }).finally(() => { banqueMarches.enVol = null; });
-    banqueMarches.enVol.then((r) => rendreB({ ...r, lu: new Date(banqueMarches.t).toISOString(),
+     *   lecteur des rails) ; un echec laisse feeMorpho null - la page dit « not read », jamais 0. 07/12 : lireBanqueMarches() */
+    lireBanqueMarches().then((r) => rendreB({ ...r, lu: new Date(banqueMarches.t).toISOString(),
       borne: 'Figures from the Morpho API, except feeMorpho (each market\'s Morpho fee, re-read on chain; null = not read). A plan re-reads the market on chain and simulates it before it is offered.' }))
       .catch(() => rendreB({ ok: false, etat: 'NON_LU', pourquoi: 'Morpho markets not read' }));
     return;
@@ -9799,6 +9815,17 @@ function traiterRequete(req, res) {
           /* 2026-12-07: the Spore card's owner buttons (mcp-spore-manage.js), on the same colony read as tblock_spores */
           tblock_plan_spore: avecBudget((a) => (SPORE_FACTORY_ADR ? planSpore({ api: corpsSporesApi(), rpc: rpcRails, spore: a.spore, wallet: a.wallet, action: a.action, amount: a.amount })
             : { ok: false, etat: 'REFUSE', pourquoi: 'no Spore factory is served on this server' })),
+          /* 2026-12-07: the Bank tab (mcp-banque.js) on the /api/banque caches and planners (simulated before PRET) */
+          tblock_bank_markets: async (a) => {
+            const m = await lireBanqueMarches().catch(() => null);
+            const w = a.wallet ? String(a.wallet).toLowerCase() : null;
+            const pos = w ? await lireBanquePositions(w).catch(() => ({ ok: false, etat: 'NON_LU', pourquoi: 'positions not read' })) : null;
+            return etatBanque(m && { ...m, lu: new Date(banqueMarches.t).toISOString() }, pos);
+          },
+          tblock_plan_bank: avecBudget((a) => planBanque(a, {
+            emprunter: (x) => planEmprunter({ rpc: rpcNaissance, ...x }), panier: (x) => planEmprunterPanier({ rpc: rpcNaissance, ...x }),
+            preter: (x) => planPreter({ rpc: rpcNaissance, ...x }), retirer: (x) => planRetirerGarantie({ rpc: rpcNaissance, ...x }),
+            rembourser: (x) => planRembourser({ rpc: rpcNaissance, ...x }), retirerpret: (x) => planRetirerPret({ rpc: rpcNaissance, ...x }) })),
           tblock_plan_tam: avecBudget((a) => planTam({ pack: EP_PACK, wallet: a.wallet, canon: canonTam,
             choix: async (w) => { const s = tamServeur(); await s.oeuvres().catch(() => null); return s.choix(null, a.block || null, w, ipN, null); },
             lireContrat: async () => {

@@ -232,6 +232,29 @@ const OUTILS_DECLARES = [
       amount: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'topup / revive only: USDC raw units (6 decimals), 5000000 = 5 USDC' } },
       required: ['spore', 'wallet', 'action'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07: the Bank tab (mcp-banque.js): Morpho Blue markets whose collateral is a tokenized stock */
+  { name: 'tblock_bank_markets', title: 'Read the Bank: Morpho markets on tokenized stocks',
+    description: 'The Morpho Blue markets on Base whose collateral is a tokenized stock of our registry: market id, collateral and loan assets, LLTV, what can be borrowed now '
+      + '(raw), APYs, utilization, our service fees. With wallet: its Morpho positions too. Read-only; plan with tblock_plan_bank.',
+    inputSchema: { type: 'object', properties: { wallet: { ...ADRESSE, description: 'optional: also read this wallet\'s Morpho positions' } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_plan_bank', title: 'Plan a Bank action: borrow against a stock, lend, repay, withdraw',
+    description: 'Plans the UNSIGNED calls for your own wallet on a Morpho Blue market of tblock_bank_markets: borrow (deposit a stock as collateral and borrow), '
+      + 'basket (up to 5 stocks, each its own position), lend (supply the loan asset), repay, withdraw_collateral, withdraw_lend. The market is re-read on chain and the WHOLE '
+      + 'sequence (approves included) is simulated from your wallet: only PRET plans carry calls. Amounts are raw integer units. A borrow can be liquidated if the stock falls.',
+    inputSchema: { type: 'object', properties: {
+      action: { type: 'string', enum: ['borrow', 'basket', 'lend', 'repay', 'withdraw_collateral', 'withdraw_lend'] },
+      wallet: { ...ADRESSE, description: 'the wallet that will sign' },
+      market: { type: 'string', pattern: '^0x[0-9a-fA-F]{64}$', description: 'Morpho market id (all actions but basket)' },
+      collateral: { type: 'string', pattern: '^(0|[1-9][0-9]{0,40})$', description: 'borrow: raw units of the stock to deposit (0 or absent: none)' },
+      borrow: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'borrow: raw units of the loan asset' },
+      amount: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'lend, repay, withdraw_collateral, withdraw_lend: raw units' },
+      all: { type: 'boolean', description: 'repay or withdraw_lend: everything' },
+      lines: { type: 'array', maxItems: 5, description: 'basket: 1 to 5 lines', items: { type: 'object', properties: {
+        market: { type: 'string', pattern: '^0x[0-9a-fA-F]{64}$' }, collateral: { type: 'string', pattern: '^(0|[1-9][0-9]{0,40})$' }, borrow: { type: 'string', pattern: '^[1-9][0-9]{0,40}$' } },
+        required: ['market', 'borrow'] } } },
+      required: ['action', 'wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */
@@ -250,6 +273,13 @@ export function validerArguments(outil, args) {
   for (const k of s.required || []) if (a[k] === undefined || a[k] === null || a[k] === '') return 'missing argument: ' + k;
   for (const [k, v] of Object.entries(a)) {
     const p = s.properties[k];
+    /* 2026-12-07 (tblock_plan_bank): a boolean, or an array of objects (each line is checked by its planner) */
+    if (p.type === 'boolean') { if (typeof v !== 'boolean') return k + ' must be true or false'; continue; }
+    if (p.type === 'array') {
+      if (!Array.isArray(v) || v.some((x) => !x || typeof x !== 'object' || Array.isArray(x))) return k + ' must be an array of objects';
+      if (p.maxItems !== undefined && v.length > p.maxItems) return k + ' has more than ' + p.maxItems + ' items';
+      continue;
+    }
     if (typeof v !== 'string') return k + ' must be a string';
     if (Array.isArray(p.enum) && !p.enum.includes(v)) return k + ' must be one of: ' + p.enum.join(', ');
     if (p.minLength !== undefined && v.length < p.minLength) return k + ' is too short';
