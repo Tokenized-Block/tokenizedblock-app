@@ -20,7 +20,7 @@ const ADR = /^0x[0-9a-fA-F]{40}$/;
  * @param o.maintenantS () => the chain's clock (s)
  * @param o.canon       tam-moteur.js canon (the seed when the brain gave none)
  */
-export async function planTam({ pack, wallet, choix, lireContrat, devis, plancher, maintenantS, canon }) {
+export async function planTam({ pack, wallet, choix, lireContrat, devis, plancher, maintenantS, canon, soldeUsdc }) {
   const refus = (pourquoi, etat = 'REFUSE') => ({ ok: false, etat, pourquoi });
   if (!ADR.test(String(wallet || ''))) return refus('wallet must be a 0x address');
   let c;
@@ -31,6 +31,14 @@ export async function planTam({ pack, wallet, choix, lireContrat, devis, planche
   try { lu = await lireContrat(); } catch { return refus('the TAM art contract could not be read', 'NON_MESURE'); }
   let spend;
   try { spend = pack.usdcEchange(lu.prix, lu.devBps); } catch { return refus('TAM art price or split read on chain is out of bounds'); }
+  /* 2026-12-08: an empty wallet got PRET (the plan is not simulated) and router.pay would revert after the approve. The wallet's USDC
+   *   is read first; an unread balance is NON_MESURE, never a pass. */
+  if (typeof soldeUsdc === 'function') {
+    let bal;
+    try { bal = BigInt(await soldeUsdc(wallet)); } catch { return refus('the wallet\'s USDC on Base could not be read just now', 'NON_MESURE'); }
+    if (bal < BigInt(lu.prix)) return refus('the wallet holds ' + pack.usdcTexte(bal) + ' USDC on Base and the work costs ' + pack.usdcTexte(BigInt(lu.prix))
+      + ' USDC: get USDC with tblock_plan_swap (from ETH to ' + pack.USDC + ')');
+  }
   let q, f;
   try { q = await devis(spend); } catch { q = null; }
   if (!q || !q.ok) return refus('the TBLOCK quote could not be read just now', 'NON_MESURE');

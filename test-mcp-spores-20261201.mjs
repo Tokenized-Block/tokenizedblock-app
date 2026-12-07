@@ -65,6 +65,7 @@ function chain({ min = 15_000_000n, max = 1_000_000_000n, fee = 1000n, bal = 50_
   const poor = await planHatch({ ...chain({ bal: 10_000_000n }), factory: F, usdc: U, wallet: W, amount: '15000000' });
   t('under the minimum / over the maximum: REFUSE, with the bounds', low.etat === 'REFUSE' && /between 15.00 and 1000.00/.test(low.pourquoi) && high.etat === 'REFUSE');
   t('not enough USDC: REFUSE, says how much it holds', poor.etat === 'REFUSE' && /holds 10.00 USDC/.test(poor.pourquoi));
+  t('not enough USDC: the refusal names the next step with the USDC address', poor.pourquoi.includes('tblock_plan_swap') && poor.pourquoi.includes(U));
   t('no factory served: REFUSE', (await planHatch({ ...chain(), factory: null, usdc: U, wallet: W, amount: '15000000' })).etat === 'REFUSE');
 }
 /* (3) through the MCP dispatcher: listed, validated, routed */

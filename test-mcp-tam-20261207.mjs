@@ -43,6 +43,15 @@ t('no work drawn -> NON_MESURE', (await planTam({ ...base, choix: async () => ({
 t('failed certificates -> REFUSE', (await planTam({ ...base, choix: async () => ({ ok: true, octets, params: P, certificats: { ok: false } }) })).etat === 'REFUSE');
 t('a router other than the pack\'s -> refused', (await planTam({ ...base, lireContrat: async () => ({ prix: 5000000n, devBps: 1000n, routeur: '0x' + '9'.repeat(40) }) })).ok === false);
 t('bad wallet refused', (await planTam({ ...base, wallet: 'x' })).etat === 'REFUSE');
+// 2026-12-08: live, an empty wallet got PRET (not simulated) and router.pay would revert after the approve. USDC is read first.
+let luPour = null;
+const vide = await planTam({ ...base, soldeUsdc: async (w) => { luPour = w; return 0n; } });
+t('empty wallet -> REFUSE, no calls', vide.etat === 'REFUSE' && !vide.calls && luPour === W);
+t('the refusal names the price and the next step with the USDC address', /holds 0 USDC/.test(vide.pourquoi) && /costs 5 USDC/.test(vide.pourquoi)
+  && vide.pourquoi.includes('tblock_plan_swap') && vide.pourquoi.includes(EP.USDC));
+t('one raw unit short -> REFUSE', (await planTam({ ...base, soldeUsdc: async () => 4999999n })).etat === 'REFUSE');
+t('exactly the price -> PRET', (await planTam({ ...base, soldeUsdc: async () => 5000000n })).etat === 'PRET');
+t('balance unread -> NON_MESURE, never a pass', (await planTam({ ...base, soldeUsdc: async () => { throw new Error('429'); } })).etat === 'NON_MESURE');
 
 const o = OUTILS.find((x) => x.name === 'tblock_plan_tam');
 t('listed, read-only, wallet required, block optional', o && o.annotations.readOnlyHint && validerArguments(o, { wallet: W }) === null
@@ -50,5 +59,6 @@ t('listed, read-only, wallet required, block optional', o && o.annotations.readO
 const s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('server wires it under the plan budget, the same TAM server as /api/tam', s.includes('tblock_plan_tam: avecBudget((a) => planTam({ pack: EP_PACK, wallet: a.wallet, canon: canonTam,')
   && s.includes('const s = tamServeur(); await s.oeuvres().catch(() => null); return s.choix(null, a.block || null, w, ipN, null);'));
+t('server injects the wallet USDC read', s.includes("soldeUsdc: async (w) => EP_PACK.word(await rpcRails('eth_call', [EP_PACK.VIEW.balanceOf(EP_PACK.USDC, w), 'latest'])),"));
 console.log(`${ok}/${ok + ko}`);
 process.exit(ko ? 1 : 0);

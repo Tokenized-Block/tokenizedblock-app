@@ -56,7 +56,8 @@ export async function planHatch({ rpc, factory, usdc, wallet, amount }) {
   if (amt < mn || amt > mx) return { ok: false, etat: 'REFUSE', pourquoi: 'amount must be between ' + usd(mn) + ' and ' + usd(mx) + ' USDC (raw ' + mn + ' to ' + mx + ')', min: String(mn), max: String(mx) };
   const bal = mot(await call(u, spRead.balanceOf(w))), allow = mot(await call(u, spData.allowance(w, f)));
   if (bal === null || allow === null) return { ok: false, etat: 'NON_MESURE', pourquoi: 'the wallet USDC balance or allowance was not read' };
-  if (bal < amt) return { ok: false, etat: 'REFUSE', pourquoi: 'the wallet holds ' + usd(bal) + ' USDC on Base and this needs ' + usd(amt) };
+  /* 2026-12-08: the refusal names the next step (a fresh wallet probed live had no way on from here) */
+  if (bal < amt) return { ok: false, etat: 'REFUSE', pourquoi: 'the wallet holds ' + usd(bal) + ' USDC on Base and this needs ' + usd(amt) + ': get USDC with tblock_plan_swap (from ETH to ' + u + ')' };
   const calls = [];
   if (allow < amt) calls.push({ to: u, data: spData.approve(f, amt), value: '0x0', what: 'approve exactly ' + usd(amt) + ' USDC to the Spore factory' });
   calls.push({ to: f, data: spData.hatchAmount(amt), value: '0x0', what: 'hatch a Spore with ' + usd(amt) + ' USDC' });

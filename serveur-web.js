@@ -9878,6 +9878,7 @@ function traiterRequete(req, res) {
             },
             devis: async (spend) => { const r = await devisUsdcVersTblock({ rpc: rpcRails, montant: BigInt(spend) }); return { ok: r.etat === 'OK', devis: r.devis }; },
             plancher: async (spend) => EP_PACK.word(await rpcRails('eth_call', [EP_PACK.VIEW.minOutFloor(spend), 'latest'])),
+            soldeUsdc: async (w) => EP_PACK.word(await rpcRails('eth_call', [EP_PACK.VIEW.balanceOf(EP_PACK.USDC, w), 'latest'])),
             maintenantS: async () => { let t = Math.floor(Date.now() / 1000); try { const b = await rpcRails('eth_getBlockByNumber', ['latest', false]); const ts = b && b.timestamp ? Number(BigInt(b.timestamp)) : 0; if (ts > t) t = ts; } catch { /* server clock */ } return t; } })),
           tblock_plan_hatch: avecBudget((a) => planHatch({ rpc: rpcRails, factory: sporeNewest(), usdc: USDC_BASE, wallet: a.wallet, amount: a.amount })),
         } });
