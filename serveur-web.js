@@ -6952,6 +6952,8 @@ const surVolume = (nom) => { const f = VOLUME_SPORE ? join(VOLUME_SPORE, nom) : 
 /* game828: what the sleeping genes would have changed, kept across a restart, one file per factory (display only) */
 const memoireGenes = (f) => surVolume('spore-genes-seen-' + String(f).slice(2, 10).toLowerCase() + '.json');
 const optionsKeeperSpore = (factory, factoryBlock) => ({ gaz: gazSpores, cle: CLE_KEEPER_AGENT, factory, factoryBlock, genes: 'shadow' /* spore-genes.js */, memoireGenes: memoireGenes(factory),
+    /* game925: each vault's first Started, kept across a restart (it was re-read from the archive node at every deploy) */
+    memoireAncres: surVolume('spore-anchors-' + String(factory).slice(2, 10).toLowerCase() + '.json'),
     /* 2026-12-05 (GB-24 round 2, Phil t1064u): hold-USDC mode, no new risk (STUDY-spore-paris-20261205.md); SPORE_HOLD_USDC=off puts the old behaviour back */
     holdUsdc: process.env.SPORE_HOLD_USDC !== 'off',
     lateBets: process.env.SPORE_LATE_BETS === 'on', /* 05/12: off by default, see spore.js decideBet */

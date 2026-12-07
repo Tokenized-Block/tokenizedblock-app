@@ -165,6 +165,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
   factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
   memoireGenes = null /* { lire, ecrire }: the shadow count across a restart */,
+  memoireAncres = null /* game925 { lire, ecrire }: each vault's FIRST Started (base0, anchor0), a fact that never changes, kept across a restart */,
   genes = 'off' /* 2026-12-03 (spore-genes.js): 'on' = the dormant genes decide; 'shadow' = as before, and what they would have changed is noted; 'off' */,
   holdUsdc = false /* 2026-12-05 (GB-24 round 2, Phil t1064u): hold-USDC mode: no new risk (no solo bet, no cash into a stock vault, no bet without an outsider already on the other side, no re-buy after an exit); what is held is untouched */,
   lateBets = false /* 2026-12-05 evening: in hold mode, the late-leader bet (spore-late.js) only when this is on; off by default (it would win only against outside players, through the late-bet hole) */,
@@ -202,7 +203,19 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   /* the honest test (Phil 29/11: "vs keeping the basket"): each vault's FIRST Started (base0 USDC, anchor0 tick), read once from the
    *   body's birth block (Hatched / Bred log), a few log windows at most; null until found (the page then shows no comparison) */
   const nes = new Map(), ancres = new Map(), ancresEssais = new Map();
+  /* game925 (prod 07/12: /sante archive.refusParQui 'spore-keeper.js:ancre' 72 in the 7 min after a deploy; the archive node's 10,000 calls a
+   *   day ran out and the keepers stopped reading births): the first Started of a vault never changes, but the Map above lived in memory only,
+   *   so every deploy re-read it for every vault, up to 6 old log windows x 3 tries each, from the archive node. It is now kept on the volume:
+   *   read once per vault, ever. A malformed line is skipped (read again from the chain), never trusted. */
+  try {
+    const m = memoireAncres ? memoireAncres.lire() : null;
+    if (m && typeof m === 'object') for (const [k, x] of Object.entries(m)) {
+      if (/^0x[0-9a-f]{40}$/.test(k) && x && /^\d{1,30}$/.test(String(x.base0)) && Number.isInteger(x.anchor0) && Math.abs(x.anchor0) <= 887272) ancres.set(k, { base0: BigInt(x.base0), anchor0: x.anchor0 });
+    }
+  } catch (_) { /* starts empty: read from the chain as before */ }
+  const garderAncres = () => { if (!memoireAncres) return; try { memoireAncres.ecrire(Object.fromEntries([...ancres].map(([k, x]) => [k, { base0: String(x.base0), anchor0: x.anchor0 }]))); } catch (_) { /* next find */ } };
   async function ancre(v, depuis) {
+    v = low(v);
     if (ancres.has(v)) return ancres.get(v);
     if (!Number.isInteger(depuis) || (ancresEssais.get(v) || 0) >= 3) return null;
     ancresEssais.set(v, (ancresEssais.get(v) || 0) + 1);
@@ -211,7 +224,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
         const logs = await rpc('eth_getLogs', [{ address: v, topics: [SP_TOPIC.Started], fromBlock: '0x' + from.toString(16), toBlock: '0x' + (from + pasLogs - 1).toString(16) }]);
         const l = Array.isArray(logs) ? logs.find((x) => low(x.address) === low(v)) : null;
         if (l) { const hex = low(l.data).replace(/^0x/, ''); const a0 = BigInt.asIntN(24, BigInt('0x' + hex.slice(64, 128)));
-          const r = { base0: BigInt('0x' + hex.slice(0, 64)), anchor0: Number(a0) }; ancres.set(v, r); return r; }
+          const r = { base0: BigInt('0x' + hex.slice(0, 64)), anchor0: Number(a0) }; ancres.set(v, r); garderAncres(); return r; }
       }
     } catch (_) { /* tried again later, 3 times at most */ }
     return null;
