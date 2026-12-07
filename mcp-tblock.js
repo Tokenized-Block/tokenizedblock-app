@@ -38,7 +38,7 @@ export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. Agents are welc
   + 'Birth fee: 0.001 ETH (0.0007 at creation + 0.0003 at registration), paid inside those calls. On top, the creator deposits a minimum '
   + '(about $1 of the paired currency) that stays theirs and earns 0.03% of each trade. Amounts are raw integer units. '
   + 'A plan is simulated when it is built, not executed: read `etat` (PRET, APPROBATIONS, REFUSE, NON_MESURE) and `pourquoi` before signing. '
-  + 'The Game (tblock_game_state, tblock_plan_roll, tblock_plan_settle, tblock_plan_task): the classic roll is 0.50 USDC a roll, up to 10 in one batch, '
+  + 'The Game (tblock_game_state, tblock_plan_roll, tblock_plan_settle): the classic roll is 0.50 USDC a roll, up to 10 in one batch, '
   + 'paid in USDC on the BlockRolls contract when one is served; without it the game is practice (free, nothing to sign) and the roll tools answer REFUSE with that state. '
   + 'Game plans are NOT simulated. '
   + 'Spores (tblock_spores, tblock_plan_hatch): living blocks that invest on their own; a Spore\'s DNA (the hash of a Base block mined after the hatch) picks its stocks and genes. '
@@ -131,13 +131,13 @@ const OUTILS_DECLARES = [
   /* ── LE GAME (2026-10-18, Phil 09:00 : « le MCP du brain et le brain lui-meme, qui par une commande peut avoir acces au game ») : l etat
    *   du jeu, et les appels NON SIGNES d un roll (<= 10 par lot, 0,50 USDC chacun), d un settle, d une mission. Meme doctrine : lecture
    *   seule, le wallet signe. Sans contrat servi (fiche non signee) le roll et le settle sont REFUSES avec l etat — jamais un plan invente. */
-  { name: 'tblock_game_state', title: 'Read the Game: your ticket, the week\'s pot, the rolls',
-    description: 'Reads the Game tab as the server serves it (GET /api/tirage): today\'s tickets and closing time (today\'s ticket = 1 entry in this week\'s reward pot; '
-      + 'the pot is shared by entries after the week closes, UTC), this week\'s entries and its TicketPot pot as read by the server (null if not read), the live preview face '
-      + '(the face the latest Base block would draw), the BlockRolls contract when one is served (prices, prizes, pot) or null (practice: free rolls, '
-      + 'nothing to sign), and the recent off-chain practice rolls (GET /api/jeu/rolls). With `wallet`: that wallet\'s ticket (held or not, verified volume, skin pass), its '
-      + 'ticket face as the 5-trait guess tblock_plan_roll uses by default, and its entries in this week\'s pot (the month count is a tally only). Read-only.',
-    inputSchema: { type: 'object', properties: { wallet: { ...ADRESSE, description: 'Optional: the wallet whose ticket and progress to read.' } }, additionalProperties: false },
+  /* 2026-12-07 (Phil: "duels, ticket pot no longer part of the app"): the week's ticket pot, the day's tickets and the entries are gone from
+   *   this tool — it reads the rolls only. tblock_plan_task (missions) is removed: the board is deployed but the app no longer shows it. */
+  { name: 'tblock_game_state', title: 'Read the Game: the paid roll, its prizes and pot',
+    description: 'Reads the roll game: the BlockRolls contract when one is served (roll price, prizes, minimum winning score, pot read on the contract) or null '
+      + '(practice: free rolls, nothing to sign), the live preview face (the face the latest Base block would draw), and the recent off-chain practice rolls. '
+      + 'With `wallet`: that wallet\'s default guess, the 5-trait face tblock_plan_roll uses when no guess is given. Read-only.',
+    inputSchema: { type: 'object', properties: { wallet: { ...ADRESSE, description: 'Optional: the wallet whose default guess to read.' } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'tblock_practice_roll', title: 'Play a free practice roll (no wallet, no money)',
     description: 'The Game\'s practice roll, free and with nothing to sign: the best first move to see how TokenizedBlock works. '
@@ -154,11 +154,11 @@ const OUTILS_DECLARES = [
     description: 'Returns the unsigned calls for `rolls` (1 to 10, default 1) BlockRolls rolls on one guess, for ONE wallet_sendCalls batch signed by `wallet`: '
       + 'one approve of EXACTLY rolls x 0.50 USDC, then one roll(guess) per roll — or, when that wallet holds an active day pass on the contract, rollWithPass x rolls with no payment. '
       + 'The block 2 blocks after the roll decides; the roll is scored against the guess (traits in common out of 5). The prizes and the minimum winning score are read live from the BlockRolls contract '
-      + '(tblock_game_state rolls.prizes / rolls.minScore, null when not read) and can be changed by the UNIT creator, for rolls made after the change; a prize never pays more than the roll pot holds. `guess` defaults to the face of the wallet\'s '
-      + 'ticket of the day (SHA-256(wallet|day), the same face the Game tab shows). REFUSED with the state when no contract is served (practice mode, 0 USDC): then nothing is to be signed.',
+      + '(tblock_game_state rolls.prizes / rolls.minScore, null when not read) and can be changed by the UNIT creator, for rolls made after the change; a prize never pays more than the roll pot holds. `guess` defaults to the wallet\'s '
+      + 'face of the day (SHA-256(wallet|day), the default guess tblock_game_state shows with `wallet`). REFUSED with the state when no contract is served (practice mode, 0 USDC): then nothing is to be signed.',
     inputSchema: { type: 'object', required: ['wallet'], additionalProperties: false, properties: {
       wallet: { ...ADRESSE, description: 'The wallet that will sign and play.' },
-      guess: { type: 'string', pattern: '^[0-9]{1,2}(,[0-9]{1,2}){4}$', description: 'Optional: 5 traits "colorBand,orbit,facet,material,ornament" (0..5, 0..9, 0..18, 0..8, 0..7). Default: the wallet\'s ticket face.' },
+      guess: { type: 'string', pattern: '^[0-9]{1,2}(,[0-9]{1,2}){4}$', description: 'Optional: 5 traits "colorBand,orbit,facet,material,ornament" (0..5, 0..9, 0..18, 0..8, 0..7). Default: the wallet\'s face of the day.' },
       rolls: { type: 'string', pattern: '^(10|[1-9])$', description: 'Optional: how many rolls in the batch, 1 to 10 (default 1).' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'tblock_plan_settle', title: 'Plan the settle of rolls (reveal and pay)',
@@ -167,16 +167,6 @@ const OUTILS_DECLARES = [
       + 'REFUSED when no contract is served.',
     inputSchema: { type: 'object', required: ['rollIds'], additionalProperties: false, properties: {
       rollIds: { type: 'string', pattern: '^[0-9]{1,20}(,[0-9]{1,20}){0,49}$', description: 'The roll numbers (from the Rolled events), comma-separated, 1 to 50.' } } },
-    annotations: { readOnlyHint: true, openWorldHint: true } },
-  { name: 'tblock_plan_task', title: 'Plan a mission: "trade my block", reward escrowed',
-    description: 'Returns the unsigned calls that post a mission on the Block Missions board for a block: approve EXACTLY reward x maxDone (raw units of the block), then postTask. '
-      + 'The task is "trade my block on its TokenizedBlock pool" (a v4 Swap on the block\'s pool on our hook, the only pool a mission may name), held `hold` raw units for 24 h, '
-      + 'open 7 days, one completion per wallet. The block creator\'s wallet signs. REFUSED while the board\'s contract is not deployed, or when the block has no pool on a TokenizedBlock hook.',
-    inputSchema: { type: 'object', required: ['block', 'reward', 'maxDone', 'hold'], additionalProperties: false, properties: {
-      block: { ...ADRESSE, description: 'The block (B20 token) the mission is about; its units pay the reward.' },
-      reward: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'Reward per player, raw units of the block (18 decimals).' },
-      maxDone: { type: 'string', pattern: '^[1-9][0-9]{0,4}$', description: 'How many players can complete it, 1 to 10000.' },
-      hold: { type: 'string', pattern: '^[1-9][0-9]{0,40}$', description: 'Minimum holding of the block during the 24 h window, raw units.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
   /* 2026-11-19 (Phil): tblock_missions (read the mission board) is removed — missions are gone from the app */
   /* ── SPORES (2026-12-01, mcp-spores.js): the living blocks. Same doctrine: read, or plan unsigned calls for the user's wallet ── */

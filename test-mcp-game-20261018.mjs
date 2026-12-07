@@ -109,29 +109,34 @@ const tirage = { ok: true, mode: 'SHADOW', pot: 0, seuilVolumeUsd: 10, rolls: { 
   apercu: { bloc: 5, hash: '0x' + 'ab'.repeat(32) }, veille: { id: 'J2026-10-17', etat: 'EN_ATTENTE', blocE: null, gagnant: null, tickets: [] },
   jour: { id: JOUR, fin: '2026-10-19T00:00:00.000Z', tickets: [W], wallets: [{ adresse: W, volumeUsd: 12.5, ticket: true }], passes: [] }, semaine: { entrees: [{ adresse: W, jour: JOUR }] }, mois: { entrees: [{ adresse: W, jour: JOUR }, { adresse: W, jour: 'J2026-10-11' }] } };
 const ej = J.etatJeuAgent({ tirage, wallet: W, rollsRecents: [{ t: 1, bloc: 9, score: 3 }], pot: null });
-ok(ej.ok && ej.jour.tickets === 1 && ej.rolls.jeu === 'PRACTICE' && ej.rolls.rollsMax === 10 && ej.moi.ticket === true && ej.moi.volumeUsd === 12.5 && JSON.stringify(ej.moi.guess) === JSON.stringify(gAttendu)
-  && ej.moi.entreesSemaine === 1 && ej.moi.entreesMois === 2 && ej.rollsRecents.length === 1 && ej.apercu.bloc === 5, 'etat du jeu : tickets, mode PRACTICE, mon ticket (volume, guess, entrees), rolls recents');
+/* 2026-12-07 (Phil: ticket pot no longer in the app): rolls, preview and the default guess — no tickets, volume or entries */
+ok(ej.ok && !('jour' in ej) && !('semaine' in ej) && ej.rolls.jeu === 'PRACTICE' && ej.rolls.rollsMax === 10 && JSON.stringify(ej.moi.guess) === JSON.stringify(gAttendu)
+  && !('ticket' in ej.moi) && !('entreesSemaine' in ej.moi) && ej.rollsRecents.length === 1 && ej.apercu.bloc === 5, 'etat du jeu : mode PRACTICE, guess par defaut, rolls recents ; plus de tickets ni d entrees');
 ok(J.etatJeuAgent({ tirage }).moi === null && J.etatJeuAgent({ tirage: null }).etat === 'NON_MESURE' && J.etatJeuAgent({ tirage: { ...tirage, rolls: { ...tirage.rolls, contrat: C } }, pot: 123n }).rolls.pot === '123',
   'sans wallet : moi = null ; tirage illisible : NON_MESURE ; contrat servi : PAID avec le pot lu');
 
 console.log('— B. le protocole (hors reseau)');
 let appels = 0;
 /* 2026-11-19 (Phil): tblock_missions is removed (missions are gone) — 4 Game tools, 11 in all */
+/* 2026-12-07 (Phil: missions, ticket pot no longer in the app): tblock_plan_task removed too — 3 Game tools */
 const deps = { version: 'test', outils: Object.fromEntries(['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle', 'tblock_plan_task'].map((k) => [k, async (a) => { appels += 1; return { ok: true, etat: 'PRET', vu: a }; }])) };
 const rq = (method, params, id = 1) => M.traiterMcp({ jsonrpc: '2.0', id, method, params }, deps);
 const tl = (await rq('tools/list')).result.tools;
-const jeu = tl.filter((t) => ['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle', 'tblock_plan_task'].includes(t.name));
-ok(tl.length === 24 /* 2026-12-07: + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet */ && jeu.length === 4 && !tl.some((t) => t.name === 'tblock_missions') && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 14 outils (2026-12-01 : + tblock_spores, tblock_plan_hatch ; 2026-12-06 : + tblock_practice_roll), les 4 du Game en lecture seule, plus de tblock_missions');
+const jeu = tl.filter((t) => ['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle'].includes(t.name));
+ok(tl.length === 23 /* 2026-12-07: + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet, - plan_task */ && jeu.length === 3 && !tl.some((t) => t.name === 'tblock_missions' || t.name === 'tblock_plan_task') && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 23 outils, les 3 du Game en lecture seule, plus de tblock_missions ni tblock_plan_task');
+ok(!/mission|ticket|week'?s pot|TicketPot/i.test(JSON.stringify(tl) + M.MCP_INSTRUCTIONS), 'rien de publie ne parle de mission, de ticket ni du pot de la semaine');
 ok(/0\.50 USDC/.test(tl.find((t) => t.name === 'tblock_plan_roll').description) && /10/.test(tl.find((t) => t.name === 'tblock_plan_roll').inputSchema.properties.rolls.pattern) && /0\.50 USDC a roll, up to 10/.test(M.MCP_INSTRUCTIONS),
   'la doc exposee dit 0,50 USDC par roll et 10 au plus (description, schema, instructions)');
 ok(!tl.some((t) => /^tblock_(send|sign|transfer|roll_now|settle_now)/.test(t.name)), 'il n existe toujours AUCUN outil qui envoie ou signe');
 appels = 0;
 for (const [nom, args, quoi] of [['tblock_plan_roll', { wallet: W, rolls: '11' }, 'rolls 11'], ['tblock_plan_roll', { wallet: W, rolls: '0' }, 'rolls 0'], ['tblock_plan_roll', { wallet: W, guess: '0,0,0,0' }, 'guess a 4 traits'],
   ['tblock_plan_roll', { wallet: '0x12' }, 'wallet tronque'], ['tblock_plan_roll', {}, 'wallet manquant'], ['tblock_plan_settle', { rollIds: 'a' }, 'rollIds non numeriques'], ['tblock_plan_settle', {}, 'rollIds manquant'],
-  ['tblock_plan_task', { block: BLOC, reward: '0', maxDone: '1', hold: '1' }, 'reward 0'], ['tblock_plan_task', { block: BLOC, reward: '1', maxDone: '100000', hold: '1' }, 'maxDone 100000'], ['tblock_game_state', { wallet: 'moi' }, 'wallet non adresse'], ['tblock_game_state', { x: '1' }, 'argument inconnu']]) {
+  ['tblock_game_state', { wallet: 'moi' }, 'wallet non adresse'], ['tblock_game_state', { x: '1' }, 'argument inconnu']]) {
   const r = await rq('tools/call', { name: nom, arguments: args });
   ok(r.result && r.result.isError === true && r.result.structuredContent.etat === 'REFUSE', nom + ' (' + quoi + ') : refuse par le schema — ' + r.result.structuredContent.pourquoi);
 }
+{ const t = await rq('tools/call', { name: 'tblock_plan_task', arguments: { block: BLOC, reward: '100000', maxDone: '10', hold: '5' } });
+  ok(!!t.error && !t.result, 'tblock_plan_task (arguments valides) : outil inconnu, erreur JSON-RPC ' + (t.error && t.error.code) + ', meme si un handler existait encore'); }
 ok(appels === 0, 'TEMOIN : aucun de ces refus n a appele l outil (' + appels + ')');
 const bon = await rq('tools/call', { name: 'tblock_plan_roll', arguments: { wallet: W, rolls: '10', guess: '0,4,5,7,2' } });
 ok(bon.result.isError === false && bon.result.structuredContent.vu.rolls === '10' && appels === 1, 'arguments valides (rolls 10, guess 5 traits) : l outil est appele');
@@ -172,10 +177,10 @@ if (demarre) {
   ok(tir.ok === true && tir.jour && Array.isArray(tir.jour.tickets) && tir.rolls && 'contrat' in tir.rolls && tir.semaine && tir.mois && typeof tir.regle === 'string', 'GET /api/tirage garde sa forme (ok, jour.tickets, rolls.contrat, semaine, mois, regle)');
   const gs = await mcp('tblock_game_state', {});
   const sc = gs.structuredContent;
-  ok(gs.isError === false && sc.etat === 'PRET' && sc.jour.id === tir.jour.id && sc.jour.tickets === tir.jour.tickets.length && sc.rolls.contrat === tir.rolls.contrat && Array.isArray(sc.rollsRecents) && sc.moi === null,
-    'tblock_game_state : le MEME corps que /api/tirage (jour, tickets, contrat ' + String(sc.rolls.contrat) + '), rolls recents, moi = null sans wallet');
+  ok(gs.isError === false && sc.etat === 'PRET' && !('jour' in sc) && !('semaine' in sc) && sc.rolls.contrat === tir.rolls.contrat && Array.isArray(sc.rollsRecents) && sc.moi === null,
+    'tblock_game_state : les rolls de /api/tirage (contrat ' + String(sc.rolls.contrat) + '), rolls recents, moi = null sans wallet ; plus de jour ni de semaine');
   const gw = (await mcp('tblock_game_state', { wallet: W })).structuredContent;
-  ok(gw.moi && gw.moi.wallet === W && gw.moi.ticket === false && Array.isArray(gw.moi.guess) && gw.moi.guess.length === 5, 'tblock_game_state avec wallet : ticket (absent), guess du ticket du jour en 5 traits');
+  ok(gw.moi && gw.moi.wallet === W && !('ticket' in gw.moi) && Array.isArray(gw.moi.guess) && gw.moi.guess.length === 5, 'tblock_game_state avec wallet : le guess par defaut en 5 traits, plus de ticket');
   if (BLOCKROLLS_DEPLOIEMENT.adresse) ok(true, '(fiche BlockRolls SIGNEE : les refus « sans contrat » ne s appliquent plus — ' + BLOCKROLLS_DEPLOIEMENT.adresse + ')');
   else {
     const pr = await mcp('tblock_plan_roll', { wallet: W, rolls: '10' });
@@ -183,14 +188,13 @@ if (demarre) {
     const ps = await mcp('tblock_plan_settle', { rollIds: '1,2' });
     ok(ps.isError === false && ps.structuredContent.etat === 'REFUSE' && ps.structuredContent.aSigner.length === 0, 'tblock_plan_settle sans contrat servi : REFUSE, AUCUN appel');
   }
-  if (MISSIONS_DEPLOIEMENT.adresse) ok(true, '(tableau des missions DEPLOYE : PAS_OUVERT ne s applique plus)');
-  else {
-    const pt = await mcp('tblock_plan_task', { block: BLOC, reward: '100', maxDone: '10', hold: '5' });
-    ok(pt.isError === false && pt.structuredContent.etat === 'REFUSE' && pt.structuredContent.tableau === 'PAS_OUVERT' && pt.structuredContent.aSigner.length === 0, 'tblock_plan_task sans contrat : REFUSE, PAS_OUVERT, AUCUN appel');
-    /* 2026-11-19 (Phil): tblock_missions is removed from the server's MCP */
-    const tm = await mcp('tblock_missions', {});
-    ok(!(tm && tm.isError === false), 'tblock_missions : retire du MCP (plus de reponse PRET / REFUSE d outil)');
-  }
+  /* 2026-12-07: the old branch here was skipped because the Missions board IS deployed (MISSIONS_DEPLOIEMENT.adresse) — so nothing caught
+   *   that tblock_plan_task could plan a REAL escrow on a board the app no longer shows. Now: the server answers no tool by that name. */
+  ok(!!MISSIONS_DEPLOIEMENT.adresse, '(tableau des missions deploye : ' + MISSIONS_DEPLOIEMENT.adresse + ' — c est pour ca que l outil doit disparaitre)');
+  const pt = await mcp('tblock_plan_task', { block: BLOC, reward: '100000', maxDone: '10', hold: '5' });
+  ok(!(pt && pt.isError === false) && !(pt && pt.structuredContent && (pt.structuredContent.aSigner || []).length), 'tblock_plan_task : retire du serveur (aucun plan, aucun appel)');
+  const tm = await mcp('tblock_missions', {});
+  ok(!(tm && tm.isError === false), 'tblock_missions : retire du MCP (plus de reponse PRET / REFUSE d outil)');
   ok((await (await fetch(srv + '/jeu-agent.js')).text()).length > 0 && (await fetch(srv + '/jeu-agent.js')).status === 404, 'jeu-agent.js est un module SERVEUR : non servi (404) — rien a ajouter a SERVIS');
 }
 enfant.kill(); noeud.close();

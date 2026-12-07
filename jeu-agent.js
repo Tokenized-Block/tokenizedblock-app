@@ -156,25 +156,18 @@ export function etatJeuAgent({ tirage, wallet = null, rollsRecents = [], pot = n
   const j = tirage.jour, r = tirage.rolls || {};
   let moi = null;
   if (w && ADR.test(w)) {
-    const wj = (j.wallets || []).find((x) => bas(x.adresse) === w);
+    /* the default guess of tblock_plan_roll (SHA-256(wallet|day)): the face only — no ticket, pass or pot entries */
     const g = guessDuTicket(w, j.id);
-    moi = { wallet: w, ticket: (j.tickets || []).includes(w), volumeUsd: wj ? Number(wj.volumeUsd) : 0, seuilUsd: Number(tirage.seuilVolumeUsd) || 0,
-      pass: !!(j.passes || []).find((x) => bas(x.adresse) === w), ticketFace: adresseTicket(w, j.id), guess: g, traits: g ? nomsGuess(g) : null,
-      entreesSemaine: (tirage.semaine && tirage.semaine.entrees || []).filter((e) => bas(e.adresse) === w).length,
-      entreesMois: (tirage.mois && tirage.mois.entrees || []).filter((e) => bas(e.adresse) === w).length };
+    moi = { wallet: w, guess: g, traits: g ? nomsGuess(g) : null };
   }
-  /* ⛔ 2026-10-18 (Phil : « fini ca, on a tirage weekend et roll deja en place ») : plus de tirage du JOUR (un gagnant paye rien) — le ticket du
-   *   jour = 1 entree au pot de la SEMAINE (TicketPot, dernier jour UTC de la semaine). Le pot est celui que le serveur a LU (null sinon). */
-  const s = tirage.semaine || {}, ps = tirage.ticketpot && tirage.ticketpot.semaine ? tirage.ticketpot.semaine : null;
-  return { ok: true, etat: 'PRET', mode: tirage.mode, jour: { id: j.id, fin: j.fin, tickets: (j.tickets || []).length, passes: (j.passes || []).length },
-    semaine: { id: s.id || null, fin: s.fin || null, entrees: Array.isArray(s.entrees) ? s.entrees.length : null,
-      pot: ps ? { jourId: ps.jourId, ferme: ps.ferme, usdc: String(ps.ferme ? ps.potAtClose : ps.reste) } : null,
-      regle: 'today\'s ticket = 1 entry in this week\'s reward pot; the pot is shared by entries after the week closes (UTC)' },
+  /* ⛔ 2026-12-07 (Phil: "duels, ticket pot no longer part of the app"): no day tickets, week entries, TicketPot pot or ticket rule in what an
+   *   agent reads — the app hid them on 2026-11-19; an agent told about a pot it cannot see or play is misled. Rolls only. */
+  return { ok: true, etat: 'PRET', mode: tirage.mode,
     apercu: tirage.apercu || null,
     rolls: { contrat: r.contrat || null, jeu: r.contrat ? 'PAID' : 'PRACTICE', prixRoll: r.prixRoll || null, prixPass: r.prixPass || null, passRolls: r.passRolls ?? null, prizes: r.prizes || null, minScore: r.minScore ?? null,
       rollsMax: ROLLS_MAX, pot: pot === null ? null : String(pot),
       /* 2026-11-20: the router rolls (BlockRollsV3) once served: paid in USDC through the TBLOCK pay router, a win = a share of a TBLOCK pot */
       ...(r.version === 3 ? { version: 3, potUnite: 'TBLOCK (18 decimals)', partsBps: r.partsBps || null, fenetreBlocs: r.fenetre ?? null, paiement: 'USDC through the TBLOCK pay router (ROLL_PORT)' } : { potUnite: 'USDC (6 decimals)' }) },
-    moi, rollsRecents: (rollsRecents || []).slice(-10), regle: tirage.regle || null,
+    moi, rollsRecents: (rollsRecents || []).slice(-10),
     borne: 'read-only. rollsRecents are off-chain practice scores reported by the Game tab (block + score, no identity); pot is read on the contract when one is served, else null.' };
 }

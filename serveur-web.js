@@ -277,7 +277,7 @@ import { partsDuJour as partsTicketPot, verifierSignaturePart } from './ticketpo
 import { cacheTemporise, couvertureParts } from './ticketpot-parts-serveur.js';
 import { depensesJeu, passesAchetes, TOPIC_ROLLED as TOPIC_ROLLED_SRV, TOPIC_PASS as TOPIC_PASS_SRV } from './volume-rolls.js';
 /* 2026-10-18 (Phil 09:00) : le Game pour le MCP du brain — etat du jeu, roll classique (<= 10 par lot), settle, mission (jeu-agent.js, serveur seul) */
-import { etatJeuAgent, planRollAgent, planSettleAgent, planTaskAgent, lireGuess as lireGuessAgent } from './jeu-agent.js';
+import { etatJeuAgent, planRollAgent, planSettleAgent, lireGuess as lireGuessAgent } from './jeu-agent.js';
 import { appelPot as appelPotRolls, lireUint as lireUintRolls } from './rolls-jeu.js';
 /* 2026-10-18 (Phil) : LES DUELS (BlockDuels, contrat ecrit en parallele). L app lit /api/duels (LECTURE SEULE : aucun envoi, aucune cle).
  *   La fiche duels-deploiement.js est GENEREE par la partie contrat ; tant qu elle est absente, ou que son `adresse` n est pas une adresse,
@@ -9804,8 +9804,8 @@ function traiterRequete(req, res) {
             /* 2026-11-20: the router rolls once served (rollsV3Servi), else the live BlockRolls (v3 null) */
             v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null })),
           tblock_plan_settle: avecBudget((a) => planSettleAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, rollIds: a.rollIds, v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null })),
-          tblock_plan_task: avecBudget(async (a) => planTaskAgent({ contrat: MISSIONS_DEPLOIEMENT.adresse, block: a.block, reward: a.reward, maxDone: a.maxDone, hold: a.hold,
-            cles: MISSIONS_DEPLOIEMENT.adresse ? await clesRails(a.block) : [], poolManager: V4_ADRESSES[8453].poolm })),
+          /* 2026-12-07 (Phil: missions are no longer part of the app): tblock_plan_task removed — the board is deployed, a PRET plan would
+           *   have escrowed an agent's reward on a board nobody sees */
           /* 2026-11-19 (Phil): tblock_missions is removed from the MCP server (missions are gone) */
           /* 2026-12-01 (Phil: "update our MCP"): the Spores — read (the same body as /api/spores), and the unsigned hatch plan */
           tblock_spores: async (a) => (SPORE_FACTORY_ADR ? etatSpores(corpsSporesApi(), a.spore || null) : { ok: false, etat: 'REFUSE', pourquoi: 'no Spore factory is served on this server' }),

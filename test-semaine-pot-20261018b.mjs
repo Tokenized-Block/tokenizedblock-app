@@ -37,15 +37,13 @@ const base = { ok: true, mode: 'SHADOW', pot: 0, seuilVolumeUsd: 10, rolls: { co
   jour: { id: JOUR, fin: '2026-10-24T00:00:00.000Z', tickets: [W], wallets: [{ adresse: W, volumeUsd: 11, ticket: true }], passes: [] },
   semaine: { id: 'S42', fin: '2026-10-26T00:00:00.000Z', entrees: [{ adresse: W }, { adresse: W }, { adresse: '0x' + '2b'.repeat(20) }], n: 3 }, mois: { entrees: [{ adresse: W }] } };
 const avecPot = J.etatJeuAgent({ tirage: { ...base, ticketpot: { contrat: '0x' + '3c'.repeat(20), semaine: { jourId: 'J2026-10-25', ferme: false, reste: '4200000', potAtClose: '0' } } }, wallet: W });
-ok(avecPot.ok && avecPot.semaine && avecPot.semaine.entrees === 3 && avecPot.semaine.pot && avecPot.semaine.pot.usdc === '4200000' && avecPot.semaine.pot.jourId === 'J2026-10-25' && avecPot.semaine.pot.ferme === false,
-  'MCP : semaine = 3 entrees, pot LU 4200000 (reste, pas encore ferme) sur J2026-10-25');
-ok(/today's ticket = 1 entry in this week's reward pot; the pot is shared by entries after the week closes \(UTC\)/.test(avecPot.semaine.regle), 'MCP : la meme regle, en clair');
-ok(!('veille' in avecPot) && !JSON.stringify(avecPot).includes('gagnant') && !('pot' in avecPot.jour), 'MCP : plus de veille ni de gagnant du jour, plus de « pot: 0 » du jour');
-ok(avecPot.moi && avecPot.moi.entreesSemaine === 2, 'MCP : les entrees de CE wallet cette semaine (2)');
-const ferme = J.etatJeuAgent({ tirage: { ...base, ticketpot: { contrat: '0x' + '3c'.repeat(20), semaine: { jourId: 'J2026-10-25', ferme: true, reste: '100', potAtClose: '5000000' } } } });
-ok(ferme.semaine.pot.usdc === '5000000' && ferme.semaine.pot.ferme === true, 'MCP : semaine fermee -> le pot FIGE (potAtClose), pas le reste');
-const sansPot = J.etatJeuAgent({ tirage: { ...base, ticketpot: null } });
-ok(sansPot.ok && sansPot.semaine.pot === null, 'MCP : pot de la semaine non servi -> null (jamais 0)');
+/* 2026-12-07 (Phil: "duels, ticket pot no longer part of the app"): the MCP no longer tells an agent about the week's pot, the day's
+ *   tickets or the entries — even when the server's body still carries a TicketPot pot (here 4200000). Rolls and the default guess only. */
+const dit = JSON.stringify(avecPot);
+ok(avecPot.ok && !('semaine' in avecPot) && !('jour' in avecPot) && !('regle' in avecPot) && !dit.includes('4200000') && !/ticket|entree|week/i.test(dit),
+  'MCP : ni semaine, ni pot TicketPot (4200000 servi, jamais dit), ni ticket du jour, ni regle du ticket');
+ok(!('veille' in avecPot) && !dit.includes('gagnant'), 'MCP : plus de veille ni de gagnant du jour');
+ok(avecPot.moi && JSON.stringify(Object.keys(avecPot.moi)) === '["wallet","guess","traits"]' && avecPot.moi.guess.length === 5, 'MCP : moi = le guess par defaut (5 traits) seul');
 
 /* (3) la meme phrase dans les trois voix */
 const pt = app.slice(app.indexOf('async function peindreTirage()'), app.indexOf('async function peindreDernierBlock()'));
