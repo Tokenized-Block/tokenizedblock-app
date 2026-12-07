@@ -37,7 +37,7 @@ export const WIDGET_MIME = 'text/html;profile=mcp-app';
 const META_WIDGET = Object.freeze({ ui: Object.freeze({ resourceUri: WIDGET_URI }), 'ui/resourceUri': WIDGET_URI });
 const ADRESSE = { type: 'string', pattern: '^0x[0-9a-fA-F]{40}$' };
 const JETON = { type: 'string', pattern: '^(?:[eE][tT][hH]|0x[0-9a-fA-F]{40})$' };
-export const OUTILS = Object.freeze([
+const OUTILS_DECLARES = [
   { name: 'tblock_pairs', title: 'Currencies a block can be born against',
     description: 'Lists the currencies a new block can be paired with at birth on TokenizedBlock (ETH, USDC, cbBTC, OUSD and Coinbase tokenized stocks), '
       + 'with the creator minimum floor of each, and in `echanges` the currency swaps tblock_plan_swap builds (both ways). Read-only, no input.',
@@ -177,7 +177,12 @@ export const OUTILS = Object.freeze([
       wallet: { ...ADRESSE, description: 'The wallet that signs and owns the Spore.' },
       amount: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'USDC to put in, raw units (6 decimals): 15000000 = 15 USDC.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
-]);
+];
+/* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
+ *   Free roll, then the no-argument reads, then everything else in its declared order. */
+export const ORDRE_AGENT = Object.freeze(['tblock_practice_roll', 'tblock_game_state', 'tblock_spores', 'tblock_pairs']);
+export const OUTILS = Object.freeze([...ORDRE_AGENT.map((n) => OUTILS_DECLARES.find((o) => o.name === n)),
+  ...OUTILS_DECLARES.filter((o) => !ORDRE_AGENT.includes(o.name))]);
 
 const erreur = (id, code, message) => ({ jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } });
 const resultat = (id, result) => ({ jsonrpc: '2.0', id, result });
@@ -213,7 +218,7 @@ const contenu = (corps, isError) => ({ content: [{ type: 'text', text: JSON.stri
  *   (a step name can never be chosen by the caller). Bound: anyone can inflate these by hand; orders of magnitude only. */
 const CLIENTS_MCP = Object.freeze([['claude', /claude|anthropic/i], ['cursor', /cursor/i], ['openai', /openai|chatgpt|codex/i],
   ['vscode', /vs ?code|copilot/i], ['inspector', /inspector/i]]);
-export const ETAPES_MCP = Object.freeze(['mcp_init', 'mcp_list', 'mcp_ressource', 'mcp_ping', 'mcp_autre', 'mcp_appel_inconnu',
+export const ETAPES_MCP = Object.freeze(['mcp_init', 'mcp_list', 'mcp_ressource', 'mcp_ping', 'mcp_discover', 'mcp_autre', 'mcp_appel_inconnu',
   ...OUTILS.map((o) => 'mcp_appel_' + o.name), ...CLIENTS_MCP.map(([n]) => 'mcp_client_' + n), 'mcp_client_autre']);
 export function etapesMcp(msg) {
   if (!msg || typeof msg !== 'object' || Array.isArray(msg) || typeof msg.method !== 'string') return [];
@@ -225,6 +230,7 @@ export function etapesMcp(msg) {
     return ['mcp_init', 'mcp_client_' + (c ? c[0] : 'autre')];
   }
   if (m === 'tools/list') return ['mcp_list'];
+  if (m === 'server/discover') return ['mcp_discover'];
   if (m === 'ping') return ['mcp_ping'];
   if (m.startsWith('resources/')) return ['mcp_ressource'];
   if (m === 'tools/call') {
@@ -248,6 +254,14 @@ export async function traiterMcp(msg, deps) {
     return resultat(id, { protocolVersion: MCP_VERSIONS.includes(demandee) ? demandee : MCP_VERSIONS[0],
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
       serverInfo: { ...MCP_SERVEUR, version: String((deps && deps.version) || '0') }, instructions: MCP_INSTRUCTIONS });
+  }
+  /* 2026-12-07: server/discover (spec 2026-07-28, servers MUST). Lists only the versions we really serve: a 2026-07-28 client then
+   *   falls back to initialize instead of reading -32601 as a dead server. */
+  if (method === 'server/discover') {
+    return resultat(id, { resultType: 'complete', supportedVersions: [...MCP_VERSIONS],
+      capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
+      _meta: { 'io.modelcontextprotocol/serverInfo': { ...MCP_SERVEUR, version: String((deps && deps.version) || '0') } },
+      instructions: MCP_INSTRUCTIONS });
   }
   if (method === 'tools/list') return resultat(id, { tools: OUTILS });
   /* les ressources : UNE seule, le widget du panneau (deps.widget() rend son HTML, ou null si le serveur ne l a pas) */

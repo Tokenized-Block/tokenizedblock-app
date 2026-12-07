@@ -14,6 +14,6 @@ t('etapesMcp still maps prompts/list to mcp_autre', etapesMcp({ method: 'prompts
 t('a memory map is declared', s.includes('const mcpInconnus = {};'));
 t('/sante serves it', s.includes('naissance: { sonde: naissanceSonde, ...naissanceCompteurs, clientsMcp, mcpInconnus },'));
 t('outside only, from the funnel step', /if \(!sondeN && \(e === 'mcp_appel_inconnu' \|\| e === 'mcp_autre'\)\)/.test(s));
-t('names reduced and capped', s.includes(".replace(/[^a-z0-9._/ -]/g, '').slice(0, 40)") && s.includes('Object.keys(mcpInconnus).length < 40'));
+t('names reduced and capped', s.includes(".replace(/[^a-z0-9._/: -]/g, '').slice(0, 40)") && s.includes('Object.keys(mcpInconnus).length < 40'));
 console.log(`${ok}/${ok + ko}`);
 process.exit(ko ? 1 : 0);

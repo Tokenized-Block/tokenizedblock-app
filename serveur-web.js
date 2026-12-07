@@ -9695,7 +9695,7 @@ function traiterRequete(req, res) {
            *   A method or tool name, reduced, 40 chars, at most 40 kinds, memory only (/sante.naissance.mcpInconnus). */
           if (!sondeN && (e === 'mcp_appel_inconnu' || e === 'mcp_autre')) {
             const brut = e === 'mcp_autre' ? 'method:' + msg.method : 'tool:' + String((msg.params && msg.params.name) || '?');
-            const nomI = brut.toLowerCase().replace(/[^a-z0-9._/ -]/g, '').slice(0, 40) || '?';
+            const nomI = brut.toLowerCase().replace(/[^a-z0-9._/: -]/g, '').slice(0, 40) || '?';
             if (mcpInconnus[nomI] !== undefined || Object.keys(mcpInconnus).length < 40) mcpInconnus[nomI] = (mcpInconnus[nomI] || 0) + 1;
           }
         }
