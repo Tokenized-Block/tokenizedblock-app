@@ -430,6 +430,15 @@ export function anchorAlert(st) {
   const ticks = Math.max(...d);
   return { alert: ticks > ANCHOR_ALERT_TICKS, ticks };
 }
+/**
+ * 2026-12-07 (Phil: "fais l'affichage du gel"): a Running vault that trade() refuses with AnchorDrift. AgentVault.sol _anchorChecked: either
+ *   TWAP (1800 s or 6 h) more than MAX_ANCHOR_DRIFT_TICKS from anchorTick reverts. Only a tick that was READ counts: an unread one proves
+ *   nothing either way. The loss check runs BEFORE it in trade(), so a frozen vault still stops at its loss limit. -> { frozen, ticks }
+ */
+export function anchorFreeze(st) {
+  const a = anchorAlert(st);
+  return { frozen: a.ticks !== null && a.ticks > LIMITS.MAX_ANCHOR_DRIFT_TICKS, ticks: a.ticks };
+}
 
 /* ── the brain on a vault: the browser stock agent's own decider (agent-bloc.js ordreAgent), seeded by the vault OWNER ── */
 /**

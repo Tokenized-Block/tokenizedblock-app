@@ -26,7 +26,7 @@ import { TREND_LOOKBACK_S } from './prediction.js';
 import { familyOf } from './spore-gas.js';
 import { deskStep, deskData, deskFromEnv, DESK } from './spore-gasdesk.js';
 import { decideLend, lendData, LEND_SEL, UINT_MAX } from './spore-lend.js';
-import { decodeState } from './agent-vault.js';
+import { decodeState, anchorFreeze } from './agent-vault.js';
 import { awakeGenes, paysFor } from './spore-genes.js';
 import { lireInclusion } from './inclusion-tx.js';
 import { simRefusee } from './simulation-lue.js';
@@ -598,7 +598,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
       let stock = null; try { stock = adr(await call(v, spRead.STOCK())); } catch (_) { stock = null; }
       const an = await ancre(v, nes.get(low(b)));
       vaults.push({ address: v, stock, status: s.status, usdcBalance: s.usdcBalance, stockBalance: s.stockBalance, priced: s.priced, valueAtTwap: s.valueAtTwap, tradeCount: s.tradeCount,
-        twapTick: s.twapTick, base0: an ? an.base0 : null, anchor0: an ? an.anchor0 : null, base: s.base, stopLossBps: s.caps.stopLossBps });
+        twapTick: s.twapTick, base0: an ? an.base0 : null, anchor0: an ? an.anchor0 : null, base: s.base, stopLossBps: s.caps.stopLossBps, freeze: anchorFreeze(s) });
     }
     for (let i = 0; i < picks.length && i < 5; i++) weightsBps.push(Number(w(await call(b, spRead.weightsBps(i))) ?? 0n));
     /* v1.3 fields: a v1.2 body has none of them (the read reverts): it never predicts */
@@ -1154,7 +1154,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     corps: () => [...lus.values()].map((e) => ({ paysGas: doit(e.address), gasWait: gaz ? gaz.waitOf(e.address) : null, address: e.address, owners: e.owners, revealed: BigInt(e.dna || 0n) !== 0n, temperament: e.temperament,
       dna: BigInt(e.dna || 0n) !== 0n ? '0x' + BigInt(e.dna).toString(16).padStart(64, '0') : null,   /* public on chain; the page draws its strip from it */
       genome: BigInt(e.dna || 0n) !== 0n ? (() => { const v = bodyValue(e), p = BigInt(e.principal || 0n); const gn = genome(e.dna, v !== null && p > 0n ? Number(v) / Number(p) : 1); return GON ? { ...gn, awake: awakeGenes(gn, SOLO_MIN_MOVE_TICKS) } : gn; })() : null, picks: e.picks, grown: e.grownCount, asleep: e.asleep, engaged: String(e.engaged || 0n), betsOpen: e.betsOpen === null || e.betsOpen === undefined ? null : String(e.betsOpen), principal: String(e.principal),
-      cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance) })), lu: e.lu,
+      cash: String(e.cash), breedLeft: e.breedLeft, predict: e.predict || null, predictBudget: String(e.predictBudget || 0n), predictGap: e.predictGap || 0, lastPredictAt: e.lastPredictAt || 0, predictPrice: String(e.predictPrice || 0n), vaults: e.vaults.map((v) => ({ address: v.address, status: v.status, priced: v.priced, value: String(v.valueAtTwap), usdc: String(v.usdcBalance), frozen: !!(v.freeze && v.freeze.frozen), driftTicks: v.freeze ? v.freeze.ticks : null })), lu: e.lu,
       /* v1.4: bets (as the game stores them) and the honest test: what the same starting basket, only held, would be worth now */
       betAdmitted: !!e.betAdmitted, betPerBet: String(e.betPerBet || 0n), held: (() => { const h = holdValue(e); return h === null ? null : String(h); })(),
       /* 01/12 (Phil: a card spun on "fills its bet pot" all evening): what it may still move out of its vaults today (null: unread) */

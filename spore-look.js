@@ -384,7 +384,7 @@ export function stockTiles(sp, { stopped = false, growing = false } = {}) {
     const c = big(v.usdc), val = v.priced ? big(v.value) : c, s = val > c ? val - c : 0n;
     stock += s; cash += c;
     const st = Number(v.status);
-    return { j, pick, state: stopped || st === 3 ? 'stopped' : s > DUST ? 'bought' : st === 2 ? 'paused' : growing && c === 0n ? 'saving' : 'waiting', stock: s, cash: c, value: s + c, priced: !!v.priced };
+    return { j, pick, state: stopped || st === 3 ? 'stopped' : v.frozen === true && st === 1 ? 'frozen' : s > DUST ? 'bought' : st === 2 ? 'paused' : growing && c === 0n ? 'saving' : 'waiting', stock: s, cash: c, value: s + c, priced: !!v.priced };
   });
   const pot = big(sp && sp.cash);
   return { tiles, stock, cash, pot, total: stock + cash + pot };
@@ -397,7 +397,11 @@ export function usWeekend(nowMs) {
   catch (_) { return false; }
 }
 export const WEEKEND_NOTE = 'US stock markets are closed for the weekend: stock prices are frozen, so its vaults wait and buy once they move again, from Monday.';
-export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 'Stopped', paused: 'Paused', bought: 'Bought', waiting: 'Waiting to buy', saving: 'Set aside for now' });
+export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 'Stopped', paused: 'Paused', bought: 'Bought', waiting: 'Waiting to buy', saving: 'Set aside for now', frozen: 'Frozen' });
+/** 2026-12-07 (Phil: "fais l'affichage du gel"): a vault the keeper read as refused by its contract's anchor gate (agent-vault.js anchorFreeze,
+ *  AgentVault.sol _anchorChecked). One sentence, the page's and the MCP's (mcp-spores.js). */
+export const FROZEN_NOTE = 'Frozen: this stock\'s price moved more than about 10 % since its vault started, and the vault\'s contract only trades near its starting price. '
+  + 'It trades again by itself if the price comes back; its loss limit still works while it waits.';
 /** its stocks as small tiles: name, $ in the stock vs $ cash in that vault, bought / waiting to buy / stopped, then the total.
  *  names[j] = the name of pick j (read by the page). null before its DNA is read. */
 export function tilesBox(sp, names = [], opts = {}) {
@@ -423,6 +427,7 @@ export function tilesBox(sp, names = [], opts = {}) {
   tot.append(el('b', 'Total $' + usdc(t.total + bets + purse)), ' · $' + usdc(t.stock) + ' in stocks · $' + usdc(t.cash) + ' cash in its vaults' + (t.pot > 0n ? ' · $' + usdc(t.pot) + (opts.growing ? ' saved for its next stock' : ' bet pot') : '') + (bets > 0n ? ' · $' + usdc(bets) + ' in open bets' : '') + (purse > 0n ? ' · $' + usdc(purse) + ' in its purse' : ''));
   box.append(grid);
   if (t.tiles.some((x) => x.state === 'waiting') && usWeekend(opts.nowMs ?? Date.now())) box.append(el('p', WEEKEND_NOTE, 'tileNums weekendNote'));
+  if (t.tiles.some((x) => x.state === 'frozen')) box.append(el('p', FROZEN_NOTE, 'tileNums frozenNote'));
   box.append(tot);
   return box;
 }
