@@ -386,6 +386,8 @@ import { planTam } from './mcp-tam.js';
 import { planSpore } from './mcp-spore-manage.js';
 import { etatBanque, planBanque } from './mcp-banque.js';
 import { etatPrediction, planPrediction } from './mcp-prediction.js';
+import { planBetvault } from './mcp-betvault.js';
+import { calldata as calldataAgentVault, vaultSurChaine as vaultSurChaineAV, capsFromPanel as capsFromPanelAV, VAULT_PANEL_DEFAULTS as DEFAUTS_PANEL_AV } from './agent-vault.js';
 import { appelLecture as appelLectureTam, decoderAdresse as decoderAdresseTam } from './tam-plan.js';
 import { canon as canonTam } from './tam-moteur.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
@@ -9830,6 +9832,12 @@ function traiterRequete(req, res) {
           /* 2026-12-07: the prediction game (mcp-prediction.js): the page's reader, and the game the relay serves */
           tblock_prediction_markets: async () => etatPrediction(await lecteurPrediction.read().catch(() => null)),
           tblock_plan_prediction: avecBudget((a) => planPrediction({ rpc: rpcRails, contrat: PREDICTION_ADR, usdc: USDC_BASE, a })),
+          /* 2026-12-07: the 24/7 BetVault card (mcp-betvault.js): the keeper /api/prediction/betvault names */
+          tblock_plan_betvault: avecBudget((a) => {
+            const k = keeperBetVault ? keeperBetVault.etat() : null;
+            return planBetvault({ rpc: rpcRails, factory: BETVAULT_FACTORY_ADR, game: PREDICTION_ADR, keeper: k && k.etat === 'ON' ? k.adresse : BETVAULT_ESSAI_KEEPER, usdc: USDC_BASE,
+              av: { factory: AGENT_VAULT_FACTORY, stocks: AGENT_VAULT_STOCKS, pools: POOLS_ACTIONS_AERODROME, calldata: calldataAgentVault, capsFromPanel: capsFromPanelAV, defaults: DEFAUTS_PANEL_AV, vaultSurChaine: vaultSurChaineAV } }, a);
+          }),
           tblock_plan_tam: avecBudget((a) => planTam({ pack: EP_PACK, wallet: a.wallet, canon: canonTam,
             choix: async (w) => { const s = tamServeur(); await s.oeuvres().catch(() => null); return s.choix(null, a.block || null, w, ipN, null); },
             lireContrat: async () => {

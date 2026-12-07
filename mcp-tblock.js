@@ -279,6 +279,22 @@ const OUTILS_DECLARES = [
       owner: { ...ADRESSE, description: 'accept_agent: the owner that offered this key' } },
       required: ['action', 'wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07: the 24/7 BetVault (mcp-betvault.js) */
+  { name: 'tblock_plan_betvault', title: 'Plan your 24/7 prediction agent (BetVault): create, deposit, caps, withdraw',
+    description: 'A BetVault is your agent key in the prediction game: the server keeper bets from it on its own, only within the caps you set (at most 100 USDC a UTC day), '
+      + 'and you withdraw at any time. Plans the UNSIGNED calls for the OWNER wallet: create (in order, only what is missing: your agent vault, admitting the BetVault in the game, '
+      + 'the BetVault itself; perBet, perDay in raw USDC, style none|follow|fade|balance), deposit (exact approve + deposit), withdraw_all, pause, resume, limits (new caps), '
+      + 'claim (a payout of a market into the BetVault). The first call is simulated from your wallet. You can lose what it bets.',
+    inputSchema: { type: 'object', properties: {
+      action: { type: 'string', enum: ['create', 'deposit', 'withdraw_all', 'pause', 'resume', 'limits', 'claim'] },
+      wallet: { ...ADRESSE, description: 'the owner wallet that will sign' },
+      perBet: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'create / limits: raw USDC per bet (>= 100000 = 0.10)' },
+      perDay: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'create / limits: raw USDC per UTC day (<= 100000000 = 100)' },
+      style: { type: 'string', enum: ['none', 'follow', 'fade', 'balance'], description: 'create / limits: how the keeper picks a side (default none)' },
+      amount: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'deposit: raw USDC' },
+      market: { type: 'string', pattern: '^[0-9]{1,9}$', description: 'claim: market id' } },
+      required: ['action', 'wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */
