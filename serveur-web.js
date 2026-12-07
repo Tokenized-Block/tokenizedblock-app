@@ -1621,13 +1621,26 @@ function sauverArchiveCompte() {
   if (!FICHIER_ARCHIVE_COMPTE) return;
   try { writeFileSync(FICHIER_ARCHIVE_COMPTE + '.tmp', JSON.stringify(archiveCompte)); renameSync(FICHIER_ARCHIVE_COMPTE + '.tmp', FICHIER_ARCHIVE_COMPTE); } catch { /* le volume refuse : on reessaiera */ }
 }
+/* game924 (prod 07/12: the archive's 10,000 calls a day were spent by 9,856 'sans etiquette', then refused 959 more, and the Spore and
+ *   BetVault keepers could no longer read Hatched / Bred / VaultCreated): an unlabelled archive call now keeps its caller (file:function,
+ *   appelantDePile), EVERY call (at most ARCHIVE_MAX_JOUR stacks a day, plus the refused ones). At most 40 callers, the rest
+ *   'sans etiquette: other'. A labelled call keeps its label. */
+function quiArchive(etiquette) {
+  if (etiquette !== 'sans etiquette') return etiquette;
+  try {
+    const lim = Error.stackTraceLimit; Error.stackTraceLimit = 30; const pile = new Error().stack; Error.stackTraceLimit = lim;
+    const k = 'sans etiquette: ' + appelantDePile(pile);
+    const vus = new Set([...Object.keys(archiveCompte.parQui || {}), ...Object.keys(archiveCompte.refusParQui || {})].filter((x) => x.startsWith('sans etiquette: ')));
+    return vus.has(k) || vus.size < 40 ? k : 'sans etiquette: other';
+  } catch { return etiquette; }
+}
 function lecteurArchive(origine = 'repli') {
   const lire = lecteurUrl(RPC_ARCHIVE, { delai: 20000 });
   return async (methode, params) => {
     const j = new Date().toISOString().slice(0, 10);
     if (archiveCompte.jour !== j) Object.assign(archiveCompte, { jour: j, appels: 0, refusBudget: 0, erreurs: 0, servis: 0, relances: 0, derniereErreur: null, par: {}, erreursPar: {}, refusPar: {}, parQui: {}, refusParQui: {}, nonEnvoyees: 0, nonEnvoyeesParQui: {} });
     const cle = origine + ' ' + String(methode).slice(0, 40);
-    const qui = etiquetteArchive();
+    const qui = quiArchive(etiquetteArchive());
     /* les refus au-dela du plafond sont la DEMANDE NON SERVIE — la seule mesure de « le plafond suffit-il ». Une fois le plafond
      *   atteint, `appels` ne bouge plus : sans ce sauvetage, ces refus etaient perdus au redeploiement (prod : 53 -> 51).
      *   `refusPar` les range par « origine methode », comme `par` les appels : `cle` est donc construite AVANT le refus. */
