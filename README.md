@@ -140,7 +140,8 @@ The 14 tools, as `tools/list` answers today:
 | `tblock_panel_state` | reads the control panel |
 | `tblock_game_state` | reads the paid roll: contract, price, prizes, pot (or practice) |
 | `tblock_practice_roll` | a free practice roll, nothing to sign: the server draws a face, the Base block 2 later reveals one, the roll scores the traits in common out of 5 |
-| `tblock_plan_roll` | the unsigned calls for 1 to 10 BlockRolls rolls |
+| `tblock_plan_roll` | the unsigned TBLOCK approve + 1 to 10 rolls ($0.50 each in TBLOCK), simulated |
+| `tblock_plan_spin` | the unsigned TBLOCK approve + 1 to 10 slots spins ($0.50 each in TBLOCK), simulated |
 | `tblock_plan_settle` | says which rolls can be settled, and the calls to do it |
 | `tblock_spores` | reads the Spores (living blocks that invest on their own): the colony, or one Spore with its vaults, genes and latest on-chain moves |
 | `tblock_plan_hatch` | the unsigned calls that hatch a Spore: an exact USDC approve when needed, then the hatch, checked against the factory bounds and simulated |

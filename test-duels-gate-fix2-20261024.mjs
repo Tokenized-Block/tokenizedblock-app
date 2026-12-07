@@ -145,8 +145,10 @@ const M = await imp(process.env.MCP_MODULE || 'mcp-tblock.js');
 const pr = (M.OUTILS || []).find((t) => t.name === 'tblock_plan_roll');
 const desc = pr ? String(pr.description) : '';
 ok(pr && !/3\/5/.test(desc) && !/fixed prize/i.test(desc), 'tblock_plan_roll : plus de « fixed prize from 3/5 »');
-ok(/prizes and the minimum (winning )?score are read live from the (BlockRolls )?contract/i.test(desc) && /UNIT creator/.test(desc) && /tblock_game_state/.test(desc),
-  'tblock_plan_roll : gains et score minimum lus sur le contrat (tblock_game_state), changeables par le createur de UNIT');
+/* 2026-12-07: the roll is the V4 game (mcp-jeux-v4.js): a win is a share of the TBLOCK pot, 2 or more traits, its shares fixed in the
+ *   contract (jeux-v4.js PARAMS_V4) — the "UNIT creator can change the prizes" sentence was BlockRolls', a retired game */
+ok(/2 or more wins a share of the TBLOCK pot/.test(desc) && !/UNIT creator/.test(desc) && /tblock_game_state/.test(desc),
+  'tblock_plan_roll : un gain = une part du pot TBLOCK des 2 traits, plus de « createur de UNIT » (jeu retire)');
 ok(!/[éèàçù]/.test(desc) && desc.length < 1400, 'description en anglais, bornee (' + desc.length + ' car.)');
 
 console.log('— D. app.html passPaye : le texte avant la signature du pass (EXECUTE, faux DOM)');

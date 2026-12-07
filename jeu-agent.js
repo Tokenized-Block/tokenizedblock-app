@@ -167,7 +167,11 @@ export function etatJeuAgent({ tirage, wallet = null, rollsRecents = [], pot = n
     rolls: { contrat: r.contrat || null, jeu: r.contrat ? 'PAID' : 'PRACTICE', prixRoll: r.prixRoll || null, prixPass: r.prixPass || null, passRolls: r.passRolls ?? null, prizes: r.prizes || null, minScore: r.minScore ?? null,
       rollsMax: ROLLS_MAX, pot: pot === null ? null : String(pot),
       /* 2026-11-20: the router rolls (BlockRollsV3) once served: paid in USDC through the TBLOCK pay router, a win = a share of a TBLOCK pot */
-      ...(r.version === 3 ? { version: 3, potUnite: 'TBLOCK (18 decimals)', partsBps: r.partsBps || null, fenetreBlocs: r.fenetre ?? null, paiement: 'USDC through the TBLOCK pay router (ROLL_PORT)' } : { potUnite: 'USDC (6 decimals)' }) },
+      /* 2026-12-07: the V4 roll (jeux-v4.js BlockRollsTB) — $0.50 paid in TBLOCK at the on-chain price, a win = a share of a TBLOCK pot;
+       *   it said "USDC (6 decimals)" for that pot before */
+      ...(r.version === 4 ? { version: 4, potUnite: 'TBLOCK (18 decimals)', partsBps: r.partsBps || null, fenetreBlocs: r.fenetre ?? null,
+        paiement: '$0.50 a roll in TBLOCK at the on-chain price (tblock_plan_roll); the keeper settles' }
+        : r.version === 3 ? { version: 3, potUnite: 'TBLOCK (18 decimals)', partsBps: r.partsBps || null, fenetreBlocs: r.fenetre ?? null, paiement: 'USDC through the TBLOCK pay router (ROLL_PORT)' } : { potUnite: 'USDC (6 decimals)' }) },
     moi, rollsRecents: (rollsRecents || []).slice(-10),
     borne: 'read-only. rollsRecents are off-chain practice scores reported by the Game tab (block + score, no identity); pot is read on the contract when one is served, else null.' };
 }

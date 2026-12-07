@@ -38,9 +38,8 @@ export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. Agents are welc
   + 'Birth fee: 0.001 ETH (0.0007 at creation + 0.0003 at registration), paid inside those calls. On top, the creator deposits a minimum '
   + '(about $1 of the paired currency) that stays theirs and earns 0.03% of each trade. Amounts are raw integer units. '
   + 'A plan is simulated when it is built, not executed: read `etat` (PRET, APPROBATIONS, REFUSE, NON_MESURE) and `pourquoi` before signing. '
-  + 'The Game (tblock_game_state, tblock_plan_roll, tblock_plan_settle): the classic roll is 0.50 USDC a roll, up to 10 in one batch, '
-  + 'paid in USDC on the BlockRolls contract when one is served; without it the game is practice (free, nothing to sign) and the roll tools answer REFUSE with that state. '
-  + 'Game plans are NOT simulated. '
+  + 'The Game (tblock_game_state, tblock_plan_roll, tblock_plan_spin, tblock_plan_settle): the roll and the slots spin are $0.50 each in TBLOCK, up to 10 in one batch, '
+  + 'paid on the app\'s games and simulated whole before PRET; a win is a share of a TBLOCK pot and the server keeper settles. tblock_practice_roll is free, nothing to sign. '
   + 'Spores (tblock_spores, tblock_plan_hatch): living blocks that invest on their own; a Spore\'s DNA (the hash of a Base block mined after the hatch) picks its stocks and genes. '
   + 'tblock_spores reads the colony or one Spore; tblock_plan_hatch plans the unsigned approve + hatch for the user\'s wallet. A Spore can lose money; its owner keeps the brake. '
   + 'The Game of Life (tblock_life_state, tblock_plan_life): every block is a colony and the largest wears the crown; enter a block for a season (about $2 of TBLOCK) or revive it (about $1).';
@@ -134,7 +133,7 @@ const OUTILS_DECLARES = [
   /* 2026-12-07 (Phil: "duels, ticket pot no longer part of the app"): the week's ticket pot, the day's tickets and the entries are gone from
    *   this tool — it reads the rolls only. tblock_plan_task (missions) is removed: the board is deployed but the app no longer shows it. */
   { name: 'tblock_game_state', title: 'Read the Game: the paid roll, its prizes and pot',
-    description: 'Reads the roll game: the BlockRolls contract when one is served (roll price, prizes, minimum winning score, pot read on the contract) or null '
+    description: 'Reads the roll game: the roll contract when one is served (price, prize shares, minimum winning score, the TBLOCK pot read on the contract) or null '
       + '(practice: free rolls, nothing to sign), the live preview face (the face the latest Base block would draw), and the recent off-chain practice rolls. '
       + 'With `wallet`: that wallet\'s default guess, the 5-trait face tblock_plan_roll uses when no guess is given. Read-only.',
     inputSchema: { type: 'object', properties: { wallet: { ...ADRESSE, description: 'Optional: the wallet whose default guess to read.' } }, additionalProperties: false },
@@ -150,21 +149,32 @@ const OUTILS_DECLARES = [
       additionalProperties: false },
     /* 2026-12-07: read-only for real — the rollId is a signed token, the server keeps nothing and posts nothing (practice-agent.js) */
     annotations: { readOnlyHint: true, openWorldHint: true } },
-  { name: 'tblock_plan_roll', title: 'Plan the classic roll: 0.50 USDC a roll, up to 10 in one batch',
-    description: 'Returns the unsigned calls for `rolls` (1 to 10, default 1) BlockRolls rolls on one guess, for ONE wallet_sendCalls batch signed by `wallet`: '
-      + 'one approve of EXACTLY rolls x 0.50 USDC, then one roll(guess) per roll — or, when that wallet holds an active day pass on the contract, rollWithPass x rolls with no payment. '
-      + 'The block 2 blocks after the roll decides; the roll is scored against the guess (traits in common out of 5). The prizes and the minimum winning score are read live from the BlockRolls contract '
-      + '(tblock_game_state rolls.prizes / rolls.minScore, null when not read) and can be changed by the UNIT creator, for rolls made after the change; a prize never pays more than the roll pot holds. `guess` defaults to the wallet\'s '
-      + 'face of the day (SHA-256(wallet|day), the default guess tblock_game_state shows with `wallet`). REFUSED with the state when no contract is served (practice mode, 0 USDC): then nothing is to be signed.',
+  /* 2026-12-07: the roll and the spin are the app's V4 games, $0.50 paid in TBLOCK (mcp-jeux-v4.js); the USDC / router roll was retired */
+  { name: 'tblock_plan_roll', title: 'Plan the roll: $0.50 in TBLOCK a roll, up to 10 in one batch',
+    description: 'Returns the unsigned calls for `rolls` (1 to 10, default 1) rolls on one guess on the app\'s roll game, signed by `wallet`: the price read now on the game '
+      + '($0.50 a roll in TBLOCK at the on-chain TBLOCK price), an exact TBLOCK approve of the price + 2 % when the allowance is short, then the roll(s) with that cap '
+      + '(the game takes only what is due). Simulated whole from the wallet: PRET means it passes now. The blocks after the roll decide; it is scored against the guess '
+      + '(traits in common out of 5, 2 or more wins a share of the TBLOCK pot); the server keeper settles it. `guess` defaults to the wallet\'s face of the day '
+      + '(SHA-256(wallet|day), shown by tblock_game_state with `wallet`). No TBLOCK: buy it with tblock_plan_swap first. You can lose what you pay.',
     inputSchema: { type: 'object', required: ['wallet'], additionalProperties: false, properties: {
       wallet: { ...ADRESSE, description: 'The wallet that will sign and play.' },
       guess: { type: 'string', pattern: '^[0-9]{1,2}(,[0-9]{1,2}){4}$', description: 'Optional: 5 traits "colorBand,orbit,facet,material,ornament" (0..5, 0..9, 0..18, 0..8, 0..7). Default: the wallet\'s face of the day.' },
       rolls: { type: 'string', pattern: '^(10|[1-9])$', description: 'Optional: how many rolls in the batch, 1 to 10 (default 1).' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_plan_spin', title: 'Plan a slots spin: $0.50 in TBLOCK a spin, up to 10 in one batch',
+    description: 'Returns the unsigned calls for `spins` (1 to 10, default 1) spins of the app\'s slot machine, signed by `wallet`: the price read now on the game '
+      + '($0.50 a spin in TBLOCK at the on-chain TBLOCK price), an exact TBLOCK approve of the price + 2 % when the allowance is short, then spin(n, cap). '
+      + 'Simulated whole from the wallet: PRET means it passes now. Three faces come from three Base blocks after the spin; matching traits score points and a win '
+      + 'is a share of the TBLOCK slots pot; the server keeper settles it. 10 % of the price goes to TokenizedBlock, the rest half to the pot, half to the holders vault. '
+      + 'No TBLOCK: buy it with tblock_plan_swap first. You can lose what you pay.',
+    inputSchema: { type: 'object', required: ['wallet'], additionalProperties: false, properties: {
+      wallet: { ...ADRESSE, description: 'The wallet that will sign and play.' },
+      spins: { type: 'string', pattern: '^(10|[1-9])$', description: 'Optional: how many spins, 1 to 10 (default 1).' } } },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'tblock_plan_settle', title: 'Plan the settle of rolls (reveal and pay)',
     description: 'Reads settleableUntil(id) for each roll and the head block, says the state of each (TROP_TOT: wait `blocsAvant` blocks; REGLABLE; PERDU: the 256-block window passed; '
       + 'PAS_EN_ATTENTE: already settled or expired), and returns one unsigned settleMany call for the settleable ones. Anyone may send it: the prize always goes to the player. '
-      + 'REFUSED when no contract is served.',
+      + 'REFUSED when no contract is served, and for the current roll and slots games: the server keeper settles those.',
     inputSchema: { type: 'object', required: ['rollIds'], additionalProperties: false, properties: {
       rollIds: { type: 'string', pattern: '^[0-9]{1,20}(,[0-9]{1,20}){0,49}$', description: 'The roll numbers (from the Rolled events), comma-separated, 1 to 50.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },

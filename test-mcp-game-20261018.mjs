@@ -123,10 +123,11 @@ const deps = { version: 'test', outils: Object.fromEntries(['tblock_game_state',
 const rq = (method, params, id = 1) => M.traiterMcp({ jsonrpc: '2.0', id, method, params }, deps);
 const tl = (await rq('tools/list')).result.tools;
 const jeu = tl.filter((t) => ['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle'].includes(t.name));
-ok(tl.length === 23 /* 2026-12-07: + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet, - plan_task */ && jeu.length === 3 && !tl.some((t) => t.name === 'tblock_missions' || t.name === 'tblock_plan_task') && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 23 outils, les 3 du Game en lecture seule, plus de tblock_missions ni tblock_plan_task');
+ok(tl.length === 24 /* 2026-12-07: + 2 Life + TAM + plan_spore + 2 Bank + 2 Prediction + BetVault + life_bet, - plan_task, + plan_spin */ && jeu.length === 3 && !tl.some((t) => t.name === 'tblock_missions' || t.name === 'tblock_plan_task') && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 24 outils, les 3 du Game en lecture seule, plus de tblock_missions ni tblock_plan_task');
 ok(!/mission|ticket|week'?s pot|TicketPot/i.test(JSON.stringify(tl) + M.MCP_INSTRUCTIONS), 'rien de publie ne parle de mission, de ticket ni du pot de la semaine');
-ok(/0\.50 USDC/.test(tl.find((t) => t.name === 'tblock_plan_roll').description) && /10/.test(tl.find((t) => t.name === 'tblock_plan_roll').inputSchema.properties.rolls.pattern) && /0\.50 USDC a roll, up to 10/.test(M.MCP_INSTRUCTIONS),
-  'la doc exposee dit 0,50 USDC par roll et 10 au plus (description, schema, instructions)');
+/* 2026-12-07: the roll is the V4 game, $0.50 paid in TBLOCK (mcp-jeux-v4.js); the USDC roll was retired */
+ok(/\$0\.50 a roll in TBLOCK/.test(tl.find((t) => t.name === 'tblock_plan_roll').description) && /10/.test(tl.find((t) => t.name === 'tblock_plan_roll').inputSchema.properties.rolls.pattern) && /\$0\.50 each in TBLOCK, up to 10/.test(M.MCP_INSTRUCTIONS),
+  'la doc exposee dit $0,50 en TBLOCK par roll et 10 au plus (description, schema, instructions)');
 ok(!tl.some((t) => /^tblock_(send|sign|transfer|roll_now|settle_now)/.test(t.name)), 'il n existe toujours AUCUN outil qui envoie ou signe');
 appels = 0;
 for (const [nom, args, quoi] of [['tblock_plan_roll', { wallet: W, rolls: '11' }, 'rolls 11'], ['tblock_plan_roll', { wallet: W, rolls: '0' }, 'rolls 0'], ['tblock_plan_roll', { wallet: W, guess: '0,0,0,0' }, 'guess a 4 traits'],

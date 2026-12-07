@@ -50,9 +50,9 @@ export function creerPractice({ cle = randomBytes(32), ttlMs = 10 * 60 * 1000, m
       if (!s) return { ok: false, etat: 'NON_MESURE', pourquoi: 'block ' + v.targetBlock + ' could not be scored' };
       return { ok: true, etat: 'PRET', targetBlock: v.targetBlock, blockHash: String(bloc.hash).toLowerCase(), score: s.score, sur: 5,
         traits: s.traits, ecartTeinte: s.ecartTeinte, practice: true,
-        borne: 'practice: free, no prize, nothing signed. The paid roll (tblock_plan_roll) uses the same rule when a BlockRolls contract is served.',
-        suite: 'next, on chain with your own wallet: tblock_game_state shows whether paid rolls are open (rolls.jeu = PAID), their price, prizes and pot; '
-          + 'tblock_plan_roll returns the unsigned approve + roll for your wallet (the roll pays through the TBLOCK router). It can lose its stake.' };
+        borne: 'practice: free, no prize, nothing signed. The paid roll (tblock_plan_roll) uses the same rule on chain.',
+        suite: 'next, on chain with your own wallet: tblock_game_state shows whether paid rolls are open (rolls.jeu = PAID), their price, prize shares and pot; '
+          + 'tblock_plan_roll returns the unsigned TBLOCK approve + roll for your wallet ($0.50 in TBLOCK), tblock_plan_spin the same for the slots. It can lose its stake.' };
     },
   };
 }

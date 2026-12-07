@@ -166,14 +166,15 @@
     "since": "2026-10-04",
     "endpoint": "POST https://tokenizedblock.space/mcp",
     "transport": "JSON-RPC 2.0, streamable HTTP without sessions, one request per POST (no event stream, no batch)",
-    "tools": ["tblock_practice_roll", "tblock_game_state", "tblock_spores", "tblock_pairs", "tblock_plan_birth", "tblock_plan_swap", "tblock_creator_minimum", "tblock_panel_open", "tblock_command", "tblock_panel_state", "tblock_plan_roll", "tblock_plan_settle", "tblock_plan_hatch", "tblock_life_state", "tblock_plan_life", "tblock_plan_tam", "tblock_plan_spore", "tblock_bank_markets", "tblock_plan_bank", "tblock_prediction_markets", "tblock_plan_prediction", "tblock_plan_betvault", "tblock_plan_life_bet"],
+    "tools": ["tblock_practice_roll", "tblock_game_state", "tblock_spores", "tblock_pairs", "tblock_plan_birth", "tblock_plan_swap", "tblock_creator_minimum", "tblock_panel_open", "tblock_command", "tblock_panel_state", "tblock_plan_roll", "tblock_plan_spin", "tblock_plan_settle", "tblock_plan_hatch", "tblock_life_state", "tblock_plan_life", "tblock_plan_tam", "tblock_plan_spore", "tblock_bank_markets", "tblock_plan_bank", "tblock_prediction_markets", "tblock_plan_prediction", "tblock_plan_betvault", "tblock_plan_life_bet"],
     "read_only": "the planning tools return unsigned calls; the user's wallet signs them in order. The server signs, holds and sends nothing.",
     "game": {
       "since": "2026-10-18",
-      "state": "tblock_game_state reads the paid roll: the BlockRolls contract when served (price, prizes, minimum score, pot read on the contract) or null = practice, the live preview face, the recent practice rolls; with `wallet`, that wallet's default 5-trait guess",
-      "roll": "tblock_plan_roll: the classic roll, 0.50 USDC a roll, 1 to 10 rolls in ONE wallet_sendCalls batch - one approve of exactly rolls x 0.50 USDC then roll(guess) x rolls, or rollWithPass x rolls when the wallet holds an active day pass; `guess` defaults to the wallet's face of the day (SHA-256(wallet|day)); REFUSED while no contract is served (practice: free rolls in the Game tab, nothing to sign)",
-      "settle": "tblock_plan_settle: settleableUntil read per roll, the state of each (TROP_TOT, REGLABLE, PERDU after 256 blocks, PAS_EN_ATTENTE), one unsigned settleMany for the settleable ones; anyone may send it, the prize goes to the player",
-      "not_simulated": "game plans are built, not simulated: read `etat` and `pourquoi`, then sign"
+      "state": "tblock_game_state reads the paid roll: the roll contract when served (price, prize shares, minimum score, the TBLOCK pot read on the contract) or null = practice, the live preview face, the recent practice rolls; with `wallet`, that wallet's default 5-trait guess",
+      "roll": "tblock_plan_roll: $0.50 a roll in TBLOCK at the on-chain price, 1 to 10 rolls - an exact TBLOCK approve of the price + 2 % when short, then roll(guess, cap); `guess` defaults to the wallet's face of the day (SHA-256(wallet|day))",
+      "spin": "tblock_plan_spin: $0.50 a slots spin in TBLOCK, 1 to 10 spins - an exact TBLOCK approve of the price + 2 % when short, then spin(n, cap)",
+      "settle": "the server keeper settles rolls and spins of the current games; tblock_plan_settle refuses for them",
+      "simulated": "roll and spin plans are simulated whole from the wallet before PRET"
     },
     "control_panel": {
       "page": "https://tokenizedblock.space/app.html?panel=1",
