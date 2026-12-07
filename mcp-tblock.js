@@ -42,7 +42,8 @@ export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. Agents are welc
   + 'paid in USDC on the BlockRolls contract when one is served; without it the game is practice (free, nothing to sign) and the roll tools answer REFUSE with that state. '
   + 'Game plans are NOT simulated. '
   + 'Spores (tblock_spores, tblock_plan_hatch): living blocks that invest on their own; a Spore\'s DNA (the hash of a Base block mined after the hatch) picks its stocks and genes. '
-  + 'tblock_spores reads the colony or one Spore; tblock_plan_hatch plans the unsigned approve + hatch for the user\'s wallet. A Spore can lose money; its owner keeps the brake.';
+  + 'tblock_spores reads the colony or one Spore; tblock_plan_hatch plans the unsigned approve + hatch for the user\'s wallet. A Spore can lose money; its owner keeps the brake. '
+  + 'The Game of Life (tblock_life_state, tblock_plan_life): every block is a colony and the largest wears the crown; enter a block for a season (about $2 of TBLOCK) or revive it (about $1).';
 
 /* ── LE WIDGET (MCP Apps, 2026-10-04) : une carte affichee DANS le chat par les clients qui savent le faire. Lu dans le paquet
  *   officiel @modelcontextprotocol/ext-apps 2.0.3 (server/index.js) : l outil porte `_meta.ui.resourceUri` ET l ancienne cle
@@ -194,6 +195,20 @@ const OUTILS_DECLARES = [
       wallet: { ...ADRESSE, description: 'The wallet that signs and owns the Spore.' },
       amount: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'USDC to put in, raw units (6 decimals): 15000000 = 15 USDC.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07 (Phil: every action of the app as MCP): the Game of Life (mcp-life.js) */
+  { name: 'tblock_life_state', title: 'Read the Game of Life: the live season, its blocks and the crown',
+    description: 'The live Game of Life season: every tokenized stock and block is a colony living by Conway\'s Game of Life, and the largest colony wears the crown. '
+      + 'Returns the season (start/end Base blocks, blocks left, final phase or not), the playing blocks (address, symbol), who wears the crown, the blocks waiting for the next season, the last winner. Read-only.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_plan_life', title: 'Plan entering or reviving a block in the Game of Life',
+    description: 'Plans the UNSIGNED calls for your own wallet to enter a block in the live Game of Life season (about $2 of TBLOCK, one season) or to revive/replay it (about $1): '
+      + 'approve(TBLOCK, exactly the price read on chain) + enter(block, price), paid to the TBLOCK holders\' vault. mode auto picks revive for a block already playing, entry otherwise. '
+      + 'Refuses during the final 10% of a season and when the wallet holds too little TBLOCK (buy it with tblock_plan_swap). Not simulated: if the price moves before you sign, the contract refuses and nothing is taken.',
+    inputSchema: { type: 'object', properties: { block: { ...ADRESSE, description: 'the block (token address) to enter or revive' },
+      wallet: { ...ADRESSE, description: 'the wallet that will sign and pay' }, mode: { type: 'string', enum: ['auto', 'entry', 'revive'], description: 'default auto' } },
+      required: ['block', 'wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */
@@ -213,6 +228,7 @@ export function validerArguments(outil, args) {
   for (const [k, v] of Object.entries(a)) {
     const p = s.properties[k];
     if (typeof v !== 'string') return k + ' must be a string';
+    if (Array.isArray(p.enum) && !p.enum.includes(v)) return k + ' must be one of: ' + p.enum.join(', ');
     if (p.minLength !== undefined && v.length < p.minLength) return k + ' is too short';
     if (p.maxLength !== undefined && v.length > p.maxLength) return k + ' is too long';
     if (p.pattern && !new RegExp(p.pattern).test(v)) return k + ' has the wrong form' + (k === 'amount' ? ' (a positive integer, raw units)'

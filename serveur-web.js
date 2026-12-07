@@ -381,6 +381,7 @@ import { lireMarchesMorpho, lireFraisMorphoChaine, lirePositionsMorpho, planEmpr
 import { planNaissance, pairesDeNaissance } from './naissance-api.js';
 import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa } from './mcp-tblock.js';
 import { creerPractice } from './practice-agent.js';
+import { etatLife, planLife } from './mcp-life.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
 import { creerRegistrePanel } from './panel-sessions.js';
 /* les sondes du marche, de l echange et du cerveau : les MEMES modules que l app (rien de reecrit pour la sonde) */
@@ -9773,6 +9774,11 @@ function traiterRequete(req, res) {
           /* 2026-11-19 (Phil): tblock_missions is removed from the MCP server (missions are gone) */
           /* 2026-12-01 (Phil: "update our MCP"): the Spores — read (the same body as /api/spores), and the unsigned hatch plan */
           tblock_spores: async (a) => (SPORE_FACTORY_ADR ? etatSpores(corpsSporesApi(), a.spore || null) : { ok: false, etat: 'REFUSE', pourquoi: 'no Spore factory is served on this server' }),
+          /* 2026-12-07 (Phil: every action of the app as MCP): the Game of Life — same addresses as life-block/index.html (records, never retyped) */
+          tblock_life_state: async () => etatLife(LIFE ? LIFE.state() : null),
+          tblock_plan_life: avecBudget((a) => planLife({ rpc: rpcRails, live: LIFE ? LIFE.state() : null, tblock: TBLOCK_JETON,
+            le: EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), lr: EP_V3.choisir(EP_V3.LIFE_REVIVE_V3, LIFE_REVIVE_DEPLOIEMENT.adresse),
+            block: a.block, wallet: a.wallet, mode: a.mode || 'auto' })),
           tblock_plan_hatch: avecBudget((a) => planHatch({ rpc: rpcRails, factory: sporeNewest(), usdc: USDC_BASE, wallet: a.wallet, amount: a.amount })),
         } });
         if (rep === null) { res.writeHead(202, cors); res.end(); return; }
