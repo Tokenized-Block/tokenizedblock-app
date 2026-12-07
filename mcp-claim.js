@@ -15,15 +15,27 @@ const mot = (h) => { try { return EP.word(h, 0); } catch (_) { return null; } };
 /** a revert is the chain's answer; anything else (429, timeout, empty) is a node that did not answer */
 const estRevert = (x) => Boolean(CV.texteRevert((x && x.data) || '') || CV.texteRevert((x && x.message) || '') || /revert/i.test(String((x && x.message) || x)));
 
+/** at most `n` calls in flight: the reads run at once (lireTout parallele: 87 rounds in a row were 26 s live on 2026-12-07), but 64 at
+ *  once on the server's node pool would draw 429s, read as "not read" */
+export const EN_VOL_MAX = 12;
+export function borner(rpc, n = EN_VOL_MAX) {
+  let vol = 0; const file = [];
+  const suivant = () => { if (vol < n && file.length) { vol++; file.shift()(); } };
+  return (m, p) => new Promise((ok, ko) => {
+    file.push(() => Promise.resolve().then(() => rpc(m, p)).then(ok, ko).finally(() => { vol--; suivant(); }));
+    suivant();
+  });
+}
+
 /** cfg = { rpc }; a = { wallet } */
 export async function planClaims(cfg, a) {
-  const { rpc } = cfg, w = low(a && a.wallet);
+  const rpc = borner(cfg.rpc), w = low(a && a.wallet);
   const non = (pourquoi, etat = 'REFUSE', x = {}) => ({ ok: false, etat, wallet: w, pourquoi, calls: [], ...x });
   if (!ADR.test(w)) return non('wallet must be a whole address');
   let now;
   try { const b = await rpc('eth_getBlockByNumber', ['latest', false]); now = Number(BigInt(b.timestamp)); } catch (_) { return non('the chain clock was not read', 'NON_MESURE'); }
   let L;
-  try { L = await CV.lireTout(rpc, w, now); } catch (e) { return non('the claim state was not read (' + String((e && e.message) || e).slice(0, 80) + ')', 'NON_MESURE'); }
+  try { L = await CV.lireTout(rpc, w, now, { parallele: true }); } catch (e) { return non('the claim state was not read (' + String((e && e.message) || e).slice(0, 80) + ')', 'NON_MESURE'); }
 
   const plans = [], states = [];
   let nonLu = 0;
@@ -68,11 +80,13 @@ export async function planClaims(cfg, a) {
 
   /* each call simulated ALONE from the wallet */
   const prets = [], refuses = [], nonSimules = [];
-  for (const p of plans) {
+  /* all at once (independent calls), then read in the plans' order */
+  const reponses = await Promise.all(plans.map((p) => rpc('eth_call', [{ from: w, to: p.appel.to, data: p.appel.data, value: '0x0' }, 'latest'])
+    .then((r) => ({ passe: true, r }), (x) => ({ passe: false, x }))));
+  for (const [i, p] of plans.entries()) {
     const call = { to: p.appel.to, data: p.appel.data, value: '0x0', what: p.what };
-    let r;
-    try { r = await rpc('eth_call', [{ from: w, to: call.to, data: call.data, value: '0x0' }, 'latest']); }
-    catch (x) {
+    const { passe, r, x } = reponses[i];
+    if (!passe) {
       if (estRevert(x)) refuses.push({ what: p.what, pourquoi: 'refused when simulated from this wallet: ' + (CV.texteRevert((x && x.data) || '') || CV.texteRevert((x && x.message) || '') || String((x && x.message) || x).slice(0, 120)) });
       else nonSimules.push({ ...call, pourquoi: 'the node did not answer the simulation' });
       continue;

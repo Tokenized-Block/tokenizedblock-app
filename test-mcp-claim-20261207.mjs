@@ -69,6 +69,20 @@ t('week 3 weighted, played, not marked -> markPlayed(wallet, 3) offered and simu
 t('already marked -> no mark', !(await plan(semaine3({ poids: 10n ** 21n, joue: 1, marque: 1 }))).calls.some((c) => c.data === LW.markPlayedCall(W, 3n).data));
 t('not played -> no mark, the state says what counts as play', ((x) => !x.calls.some((c) => c.data.startsWith('0x' + LW.SEL.markPlayed)) && x.states.some((s) => /not played yet/.test(s)))(await plan(semaine3({ poids: 10n ** 21n, joue: 0, marque: 0 }))));
 
+/* 2026-12-07 (26 s live): lireTout `parallele` -- same reads, same result; the page's sequential mode keeps its old order; bounded */
+const bigs = (x) => JSON.stringify(x, (k, v) => (typeof v === 'bigint' ? 'n' + v : v));
+const NOW = Number(BigInt(FIX['eth_getblockbynumber["latest",false]'].result.timestamp));
+/* the page's pace, measured on the code BEFORE the change (2026-12-07, same replay): 175 calls, at most 8 in flight, and the same call
+ *   order byte for byte (checked once by stash; the fixture cannot hold it: it was written in ANSWER order) */
+let nSeq = 0, volSeq = 0, maxSeq = 0;
+const seq = await CV.lireTout(async (m, q) => { nSeq++; volSeq++; maxSeq = Math.max(maxSeq, volSeq); await new Promise((r) => setTimeout(r, 2)); volSeq--; return replay()(m, q); }, W, NOW);
+t('the page (sequential) keeps its pace: 175 reads, at most 8 in flight (' + nSeq + ', ' + maxSeq + ')', nSeq === 175 && maxSeq === 8);
+t('parallel and sequential read the same state', bigs(await CV.lireTout(replay(), W, NOW, { parallele: true })) === bigs(seq));
+{ let vol = 0, max = 0, n = 0;
+  const lent = (m, q) => { n++; vol++; max = Math.max(max, vol); return new Promise((ok) => setTimeout(ok, 20)).then(() => { vol--; return replay()(m, q); }); };
+  const t0 = Date.now(); const x = await planClaims({ rpc: lent }, { wallet: W }); const tours = (Date.now() - t0) / 20;
+  t('the MCP plan: at most ' + 12 + ' calls in flight, about 22 rounds of latency instead of 87 (' + Math.round(tours) + ')', x.etat === 'PRET' && max === 12 && tours < 40); }
+
 t('a broken wallet -> REFUSE', (await planClaims({ rpc: replay() }, { wallet: '0x12' })).etat === 'REFUSE');
 const o = OUTILS.find((x) => x.name === 'tblock_plan_claim');
 t('listed read-only; schema needs a wallet', o && o.annotations.readOnlyHint === true && validerArguments(o, {}) !== null && validerArguments(o, { wallet: W }) === null);

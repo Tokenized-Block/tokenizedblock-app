@@ -127,9 +127,22 @@ export const closeMoisCall = (k) => appel(R, '0x' + SEL.closeEpoch + EP.wUint(k)
 const vue = (to, sel, args = '') => ({ to, data: '0x' + sel + args });
 const motAdr = (w) => { const n = BigInt(w); return n >> 160n ? null : '0x' + n.toString(16).padStart(40, '0'); };
 
+/** f over items, results IN THE ITEMS' ORDER: one after another (the page: a browser on a public node keeps its pace), or all at once
+ *  (`parallele`, the MCP server: 87 reads in a row were 26 s through its node pool on 2026-12-07) */
+const enOrdre = async (items, f, parallele) => {
+  if (parallele) return Promise.all(items.map(f));
+  const out = [];
+  for (const x of items) out.push(await f(x));
+  return out;
+};
+/** k from `haut` down to `bas` (both included), at most `max` of them: the weeks / months a loop reads, newest first */
+const descente = (haut, bas, max) => { const out = []; for (let k = haut; k >= bas && k >= 0n && out.length < max; k--) out.push(k); return out; };
+
 /** everything the page shows, READ on Base for `wallet` (or null: the rules and the clock only). Every value that could not be read is
- *  null. { wallet, maintenant, v: {...}, moi: {...}, r: {...} } */
-export async function lireTout(rpc, wallet, maintenant) {
+ *  null. { wallet, maintenant, v: {...}, moi: {...}, r: {...} }. opts.parallele: the independent reads of each loop at once (same reads,
+ *  same result, same order). */
+export async function lireTout(rpc, wallet, maintenant, opts = {}) {
+  const par = Boolean(opts && opts.parallele);
   const w = wallet ? adr(wallet) : null;
   const brut = async (v) => { try { return await rpc('eth_call', [{ to: v.to, data: v.data }, 'latest']); } catch (_) { return null; } };
   const lit = async (v, i = 0) => { const h = await brut(v); if (h === null) return null; try { return EP.word(h, i); } catch (_) { return null; } };
@@ -137,29 +150,39 @@ export async function lireTout(rpc, wallet, maintenant) {
   const out = { wallet: w, maintenant: Number(maintenant), v: { semaines: [], vault: V }, v3: null, moi: {}, r: { mois: [] }, h: { semaines: [], adresse: R2 }, h2: null };
 
   /* ── V: its own clock is LIKES (read from V), its window and commitment are its own immutables ── */
+  /* 2026-12-07: each part below is a section; `parallele` runs the independent ones at once (the head of V gives the clock the others
+   *   need), the page runs them one after another in this order, as before */
   const v = out.v;
+  let L = null, semaine = null, longueur = null;
+  const teteV = async () => {
   const likesMot = await lit(vue(V, SEL.LIKES));
   v.likes = likesMot === null ? null : motAdr(likesMot);
   v.likesOk = v.likes !== null && v.likes === adr(EP.HEARTS);
-  const L = v.likesOk ? v.likes : null; /* a vault naming another clock than the pack's hearts: no week is read on a guess */
-  const [semaine, longueur, claimWindow, minCommit] = await Promise.all([L ? lit(vue(L, SEL.currentEpoch)) : null, L ? lit(vue(L, SEL.EPOCH)) : null,
+  L = v.likesOk ? v.likes : null; /* a vault naming another clock than the pack's hearts: no week is read on a guess */
+  let claimWindow, minCommit;
+  [semaine, longueur, claimWindow, minCommit] = await Promise.all([L ? lit(vue(L, SEL.currentEpoch)) : null, L ? lit(vue(L, SEL.EPOCH)) : null,
     lit(EP.VIEW.claimWindow()), lit(EP.VIEW.minCommit())]);
   Object.assign(v, { semaine, longueur, claimWindow, minCommit });
   [v.fin, v.fin0, v.need] = await Promise.all([L && semaine !== null ? lit(vue(L, SEL.epochEnd, EP.wUint(semaine))) : null, L ? lit(vue(L, SEL.epochEnd, EP.wUint(0))) : null,
     semaine !== null ? lit(EP.VIEW.needFor(semaine)) : null]);
+  };
+  const sectionV = async () => {
   const regles = {};
-  for (const k of EP.REGLES_VAULT) regles[k] = await lit(EP.VIEW.regleVault(k));
+  (await enOrdre(EP.REGLES_VAULT, (k) => lit(EP.VIEW.regleVault(k)), par)).forEach((x, i) => { regles[EP.REGLES_VAULT[i]] = x; });
   v.regles = EP.REGLES_VAULT.every((k) => typeof regles[k] === 'bigint') ? regles : null;
   if (L && semaine !== null && w) {
-    for (let k = semaine - 1n; k >= 0n && k >= semaine - BigInt(SEMAINES_MAX); k--) {
+    const ks = descente(semaine - 1n, semaine - BigInt(SEMAINES_MAX), Infinity);
+    v.semaines.push(...await enOrdre(ks, async (k) => {
       const [ep, owed, claimed, jeu, need, fin] = await Promise.all([brut(EP.VIEW.epochs(k)), lit2(EP.VIEW.owed(k, w)), lit(EP.VIEW.claimed(k, w)),
         lit(EP.VIEW.playOf(k, w)), lit(EP.VIEW.needFor(k)), lit(vue(L, SEL.epochEnd, EP.wUint(k)))]);
       let epoque = null; try { epoque = ep === null ? null : EP.decoderEpoque(ep); } catch (_) { epoque = null; }
-      v.semaines.push({ e: k, vault: V, fin, epoque, owed: owed ? { share: owed[0], bonus: owed[1] } : null, claimed: claimed === null ? null : claimed !== 0n, jeu, need });
-    }
+      return { e: k, vault: V, fin, epoque, owed: owed ? { share: owed[0], bonus: owed[1] } : null, claimed: claimed === null ? null : claimed !== 0n, jeu, need };
+    }, par));
   }
+  };
 
   /* ── V3 (2026-11-19): the games' vault, on the SAME clock (its LIKES must be the hearts, read); weeks from its START_EPOCH (read) ── */
+  const sectionV3 = async () => {
   if (V3) {
     const VV = EP.vuesVault(V3), v3 = out.v3 = { semaines: [], vault: V3, semaine, longueur, fin: v.fin, fin0: v.fin0 };
     const lk3 = await lit(vue(V3, SEL.LIKES));
@@ -168,31 +191,36 @@ export async function lireTout(rpc, wallet, maintenant) {
     Object.assign(v3, { start, claimWindow: cw3, minCommit: mc3 });
     v3.need = semaine !== null ? await lit(VV.needFor(semaine)) : null;
     const r3 = {};
-    for (const k of EP.REGLES_VAULT) r3[k] = await lit(VV.regleVault(k));
+    (await enOrdre(EP.REGLES_VAULT, (k) => lit(VV.regleVault(k)), par)).forEach((x, i) => { r3[EP.REGLES_VAULT[i]] = x; });
     v3.regles = EP.REGLES_VAULT.every((k) => typeof r3[k] === 'bigint') ? r3 : null;
     if (v3.likesOk && semaine !== null && start !== null && w) {
-      for (let k = semaine - 1n; k >= start && k >= semaine - BigInt(SEMAINES_MAX); k--) {
+      const bas3 = start > semaine - BigInt(SEMAINES_MAX) ? start : semaine - BigInt(SEMAINES_MAX);
+      v3.semaines.push(...await enOrdre(descente(semaine - 1n, bas3, Infinity), async (k) => {
         const [ep, owed, claimed, jeu, need, fin] = await Promise.all([brut(VV.epochs(k)), lit2(VV.owed(k, w)), lit(VV.claimed(k, w)),
           lit(VV.playOf(k, w)), lit(VV.needFor(k)), lit(vue(L, SEL.epochEnd, EP.wUint(k)))]);
         let epoque = null; try { epoque = ep === null ? null : EP.decoderEpoque(ep); } catch (_) { epoque = null; }
-        v3.semaines.push({ e: k, vault: V3, fin, epoque, owed: owed ? { share: owed[0], bonus: owed[1] } : null, claimed: claimed === null ? null : claimed !== 0n, jeu, need });
-      }
+        return { e: k, vault: V3, fin, epoque, owed: owed ? { share: owed[0], bonus: owed[1] } : null, claimed: claimed === null ? null : claimed !== 0n, jeu, need };
+      }, par));
     }
     if (w) {
       const [facteur, jeuSemaine] = await Promise.all([lit(VV.lockFactor(w)), semaine !== null ? lit(VV.playOf(semaine, w)) : null]);
       v3.moi = { facteur, jeuSemaine };
     }
   }
+  };
 
   /* ── this wallet: its lock (the value the contracts count: activeLockedOf), its factor and its play of the week ── */
+  const sectionMoi = async () => {
   if (w) {
     const [locked, unlockAt, facteur, jeuSemaine] = await Promise.all([lit(LK.VIEW.activeLockedOf(w)), lit(LK.VIEW.unlockAtOf(w)), lit(EP.VIEW.lockFactor(w)),
       semaine !== null ? lit(EP.VIEW.playOf(semaine, w)) : null]);
     Object.assign(out.moi, { locked, unlockAt, facteur, jeuSemaine });
   }
+  };
 
-  /* ── R: the monthly lock rewards ── */
+  /* ── R: the monthly lock rewards (its head needs nothing; its months need this wallet's lock date, read above) ── */
   const r = out.r;
+  const teteR = async () => {
   const [rt, rw] = await Promise.all([lit(vue(R, SEL.TBLOCK)), lit(vue(R, SEL.WTCOIN))]);
   r.tokensOk = rt !== null && rw !== null && motAdr(rt) === TBLOCK && motAdr(rw) === WTCOIN;
   const [courant, prochain, aLiberer, fenetre, mois, rewardBps] = await Promise.all([lit(EP.VIEW.rCurrentEpoch()), lit(EP.VIEW.nextEpochToClose()), lit(EP.VIEW.nextEpochToRelease()),
@@ -202,6 +230,9 @@ export async function lireTout(rpc, wallet, maintenant) {
     prochain !== null ? lit(EP.VIEW.rEpochEnd(prochain)) : null]);
   const bandes = await Promise.all(BANDES_JOURS.map((j) => lit(vue(R, SEL.multiplierBps, EP.wUint(BigInt(j) * 86400n)))));
   r.bandes = bandes.every((b) => b !== null) ? BANDES_JOURS.map((j, i) => ({ jours: j, bps: bandes[i] })) : null;
+  };
+  const moisR = async () => {
+  const { courant, prochain, aLiberer } = r;
   if (w) {
     const [joue, poids] = await Promise.all([courant !== null ? lit(EP.VIEW.hasPlayed(w, courant)) : null, courant !== null ? lit(EP.VIEW.weightOf(w, courant)) : null]);
     r.joue = joue === null ? null : joue !== 0n; r.poids = poids;
@@ -211,14 +242,15 @@ export async function lireTout(rpc, wallet, maintenant) {
      *   (weightOf, written by enroll) says this wallet will be paid for them. A lock never enrolled has 0 there and claim() refuses NoWeight. */
     if (r.gains && r.gains.n > 0) [r.finPremierGain, r.poidsPremierGain] = await Promise.all([lit(EP.VIEW.rEpochEnd(r.gains.premier)), lit(EP.VIEW.weightOf(w, BigInt(r.gains.premier)))]);
     if (r.tokensOk && prochain !== null && aLiberer !== null) {
-      for (let k = prochain - 1n; k >= aLiberer && k >= 0n && r.mois.length < MOIS_MAX; k--) {
+      r.mois.push(...await enOrdre(descente(prochain - 1n, aLiberer, MOIS_MAX), async (k) => {
         const [ferme, q, claimed, played, poidsK, finK] = await Promise.all([lit(vue(R, SEL.closedAt, EP.wUint(k))), lit2(EP.VIEW.claimable(w, [k])), lit(EP.VIEW.rewardsClaimed(w, k)),
           lit(EP.VIEW.hasPlayed(w, k)), lit(EP.VIEW.weightOf(w, k)), lit(EP.VIEW.rEpochEnd(k))]);
-        r.mois.push({ k, fin: finK, closedAt: ferme, claimable: q ? { wtcoin: q[0], tblock: q[1] } : null, claimed: claimed === null ? null : claimed !== 0n,
-          played: played === null ? null : played !== 0n, poids: poidsK });
-      }
+        return { k, fin: finK, closedAt: ferme, claimable: q ? { wtcoin: q[0], tblock: q[1] } : null, claimed: claimed === null ? null : claimed !== 0n,
+          played: played === null ? null : played !== 0n, poids: poidsK };
+      }, par));
     }
   }
+  };
   /* ── R2: the weekly lock rewards (same claim shape as R: claim(uint256[]), Claimed(holder, wtcoin, tblock, n)) ── */
   /* 2026-11-19: THE weekly lock rewards (out.h, Wk once V3 is live) and the earlier ones (out.h2), each read the same way */
   const hebdo = async (adresse, h) => {
@@ -230,14 +262,14 @@ export async function lireTout(rpc, wallet, maintenant) {
     Object.assign(h, { courant: hc, prochain: hp, aLiberer: hl });
     h.finProchain = hp !== null ? await lit(VW.epochEnd(hp)) : null;
     if (w && h.tokensOk && hp !== null && hl !== null) {
-      for (let k = hp - 1n; k >= hl && k >= 0n && h.semaines.length < MOIS_MAX; k--) {
+      h.semaines.push(...await enOrdre(descente(hp - 1n, hl, MOIS_MAX), async (k) => {
         const q = await lit2(VW.claimable(w, [k]));
-        h.semaines.push({ k, claimable: q ? { wtcoin: q[0], tblock: q[1] } : null });
-      }
+        return { k, claimable: q ? { wtcoin: q[0], tblock: q[1] } : null };
+      }, par));
     }
   };
-  await hebdo(R2, out.h);
-  if (R2_V2) { out.h2 = { semaines: [], adresse: R2_V2 }; await hebdo(R2_V2, out.h2); }
+  if (R2_V2) out.h2 = { semaines: [], adresse: R2_V2 };
+  const sectionHebdo = () => enOrdre([[R2, out.h], ...(R2_V2 ? [[R2_V2, out.h2]] : [])], ([a, h]) => hebdo(a, h), par);
 
   /* ── G: the price guarantee. Only weeks it PHOTOGRAPHED have a guarantee; G.VAULT() must be V (read), or nothing is shown ── */
   /* 2026-11-19: the guarantee shown (G, naming V3 once live) and the earlier one (naming V2), each checked against ITS vault (read) */
@@ -248,20 +280,32 @@ export async function lireTout(rpc, wallet, maintenant) {
     g.ok = gv !== null && motAdr(gv) === VX;
     const wA = w.slice(2).padStart(64, '0');
     if (g.ok) {
-      for (let k = semaine; k >= 0n && k >= semaine - BigInt(SEMAINES_MAX); k--) {
+      const lus = await enOrdre(descente(semaine, semaine - BigInt(SEMAINES_MAX), Infinity), async (k) => {
         const photo = await lit(vue(GX, SG.weekNeed, EP.wUint(k)));
-        if (photo === 0n) continue; /* not photographed: no guarantee for that week, nothing to show */
+        if (photo === 0n) return null; /* not photographed: no guarantee for that week, nothing to show */
         const [need, win, owed, room, funded, paid, claimed, closeNeed] = await Promise.all([lit(vue(GX, SG.needOf, EP.wUint(k))), lit2(vue(GX, SG.windowOf, EP.wUint(k))),
           lit2(vue(GX, SG.owed, EP.wUint(k) + wA)), lit(vue(GX, SG.roomOf, EP.wUint(k))), lit(vue(GX, SG.fundedIn, EP.wUint(k))), lit(vue(GX, SG.paidIn, EP.wUint(k))),
           lit(vue(GX, SG.claimed, EP.wUint(k) + wA)), lit(vue(VX, SG.minHoldAt, EP.wUint(k)))]);
-        g.semaines.push({ e: k, garantie: GX, vault: VX, photo, need, opensAt: win ? win[0] : null, closesAt: win ? win[1] : null, owed: owed ? { share: owed[0], bonus: owed[1] } : null,
-          room, funded, paid, claimed: claimed === null ? null : claimed !== 0n, closeNeed });
-      }
+        return { e: k, garantie: GX, vault: VX, photo, need, opensAt: win ? win[0] : null, closesAt: win ? win[1] : null, owed: owed ? { share: owed[0], bonus: owed[1] } : null,
+          room, funded, paid, claimed: claimed === null ? null : claimed !== 0n, closeNeed };
+      }, par);
+      g.semaines.push(...lus.filter(Boolean));
     }
     return g;
   };
-  out.g = await garantie(G, G === G_AVANT ? V : V3);
-  out.g2 = G_V2 ? await garantie(G_V2, V) : null;
+  const sectionGaranties = async () => {
+    [out.g, out.g2] = await enOrdre([[G, G === G_AVANT ? V : V3], G_V2 ? [G_V2, V] : null], (x) => (x ? garantie(x[0], x[1]) : null), par);
+  };
+
+  if (!par) { /* the page: one section after another, in the order they were always read */
+    await teteV(); await sectionV(); await sectionV3(); await sectionMoi(); await teteR(); await moisR(); await sectionHebdo(); await sectionGaranties();
+    return out;
+  }
+  const rPret = teteR();
+  await Promise.all([rPret, sectionHebdo(), (async () => {
+    await teteV();
+    await Promise.all([sectionV(), sectionV3(), sectionGaranties(), (async () => { await sectionMoi(); await rPret; await moisR(); })()]);
+  })()]);
   return out;
 }
 
