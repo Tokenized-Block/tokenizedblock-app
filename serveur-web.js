@@ -388,6 +388,7 @@ import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
 import { planBirthLife } from './mcp-birth-life.js';
 import { planSkin, skinsEnVenteCorps } from './mcp-skin.js';
+import { planHeart } from './mcp-heart.js';
 import { planTam } from './mcp-tam.js';
 import { planSpore } from './mcp-spore-manage.js';
 import { etatBanque, planBanque } from './mcp-banque.js';
@@ -9836,6 +9837,8 @@ function traiterRequete(req, res) {
           tblock_life_state: async () => etatLife(LIFE ? LIFE.state() : null),
           /* 2026-12-08: a skin, in TBLOCK, as the block panel's Skin tab sells it */
           tblock_plan_skin: avecBudget((a) => planSkin({ rpc: rpcRails, tblock: TBLOCK_JETON }, a)),
+          /* 2026-12-08: hearts, as the block panel's ♥ */
+          tblock_plan_heart: avecBudget((a) => planHeart({ rpc: rpcRails }, a)),
           tblock_plan_life: avecBudget((a) => planLife({ rpc: rpcRails, live: LIFE ? LIFE.state() : null, tblock: TBLOCK_JETON,
             le: EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), lr: EP_V3.choisir(EP_V3.LIFE_REVIVE_V3, LIFE_REVIVE_DEPLOIEMENT.adresse),
             block: a.block, wallet: a.wallet, mode: a.mode || 'auto' })),

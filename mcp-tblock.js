@@ -225,6 +225,17 @@ const OUTILS_DECLARES = [
         description: '7 whole hues (0-359), in order: ring turn, ring 1, ring 2, ring 3, edges, core, background' } },
       required: ['block', 'wallet', 'hues'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-08: hearts (mcp-heart.js) — the block panel's ♥ */
+  { name: 'tblock_plan_heart', title: 'Plan giving hearts to a block (TBLOCK, needs TBLOCK locked)',
+    description: 'Plans the UNSIGNED calls for your own wallet to give hearts to a block: the same rule and calls as the block panel\'s ♥. Each heart is about $0.50 of TBLOCK '
+      + 'at the contract price, burned from your wallet, and the wallet must keep about $15 of TBLOCK LOCKED (both read on chain now; lock with tblock_plan_lock). '
+      + 'An exact approve of count x price, then like(block, count). It counts as play for the holders vault this week. Simulated from your wallet: PRET means the calls pass now. '
+      + 'Refuses an address that is not a born block, a wallet with too little locked, or too little TBLOCK (buy it with tblock_plan_swap).',
+    inputSchema: { type: 'object', properties: { block: { ...ADRESSE, description: 'the block (token address) to heart' },
+      wallet: { ...ADRESSE, description: 'the wallet that will sign and pay' },
+      count: { type: 'string', pattern: '^[1-9][0-9]{0,3}$', description: 'how many hearts, 1 to 1000 (default 1)' } },
+      required: ['block', 'wallet'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
   /* 2026-12-07: TAM art (mcp-tam.js) */
   { name: 'tblock_plan_tam', title: 'Plan minting a TAM art work (5 USDC)',
     description: 'TAM art: a block\'s brain draws a generative work (an attractor) for YOUR wallet, the server replays and certifies it (distinct from every minted work), '
