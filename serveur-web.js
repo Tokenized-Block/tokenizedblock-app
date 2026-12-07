@@ -379,7 +379,7 @@ const NAISS_ETAT = { cache: new Map(), minute: 0, parIp: new Map() };
 import { lireMarchesMorpho, lireFraisMorphoChaine, lirePositionsMorpho, planEmprunter, planPreter, planRembourser, planRetirerGarantie, planRetirerPret, planEmprunterPanier, PANIER_MAX } from './banque-morpho.js';
 /* 2026-10-04 : la naissance planifiee pour un agent, le MCP, et la sortie du minimum du createur (hook 7030) */
 import { planNaissance, pairesDeNaissance } from './naissance-api.js';
-import { traiterMcp, etapesMcp, ETAPES_MCP } from './mcp-tblock.js';
+import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa } from './mcp-tblock.js';
 import { creerPractice } from './practice-agent.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
 import { creerRegistrePanel } from './panel-sessions.js';
@@ -9599,6 +9599,17 @@ function traiterRequete(req, res) {
   if (chemin === '/mcp/widget') {
     res.writeHead(widgetHtml ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     res.end(widgetHtml || 'the widget is not built on this server');
+    return;
+  }
+  /* 2026-12-07: MCP Server Card (SEP-2127) at <mcp-url>/server-card, and the AI Catalog that points at it (both were 404) */
+  if (chemin === '/mcp/server-card' && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(200, { 'content-type': 'application/mcp-server-card+json', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? '' : JSON.stringify(carteServeur(buildServi())));
+    return;
+  }
+  if (chemin === '/.well-known/ai-catalog.json' && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(200, { 'content-type': 'application/ai-catalog+json', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? '' : JSON.stringify(catalogueIa()));
     return;
   }
   if (chemin === '/api/naissance/paires' || chemin === '/api/naissance/plan' || chemin === '/api/caution' || chemin === '/mcp' || chemin.startsWith('/api/panel/')) {

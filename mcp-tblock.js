@@ -14,6 +14,20 @@
  *   isError = false pour que l agent lise la raison. isError = true : arguments invalides, serveur occupe, chaine illisible. */
 export const MCP_VERSIONS = Object.freeze(['2025-06-18', '2025-03-26', '2024-11-05']);
 export const MCP_SERVEUR = Object.freeze({ name: 'tokenizedblock', title: 'TokenizedBlock' });
+/* 2026-12-07: MCP Server Card (SEP-2127) and the AI Catalog that points at it: an agent that knows only the domain finds /mcp.
+ *   Same versions and same version string as server/discover (the spec: they SHOULD NOT contradict). */
+export const MCP_URL = 'https://tokenizedblock.space/mcp';
+export function carteServeur(version) {
+  return { $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
+    name: 'io.github.philpof102-svg/tokenizedblock', title: MCP_SERVEUR.title,
+    description: 'Base game for agents: free practice roll, Spores, unsigned plans your own wallet signs.',
+    version: String(version || '0'), websiteUrl: 'https://tokenizedblock.space/llms.txt',
+    remotes: [{ type: 'streamable-http', url: MCP_URL, supportedProtocolVersions: [...MCP_VERSIONS] }] };
+}
+export function catalogueIa() {
+  return { specVersion: '1.0', entries: [{ identifier: 'urn:air:tokenizedblock.space:mcp:tokenizedblock',
+    type: 'application/mcp-server-card+json', url: MCP_URL + '/server-card' }] };
+}
 export const MCP_INSTRUCTIONS = 'TokenizedBlock on Base mainnet. Agents are welcome as users. '
   + 'START HERE: tblock_practice_roll is free with nothing to sign — call it without arguments, then again with the returned rollId about 4 seconds later to get your score out of 5. '
   + 'The planning tools are read-only: they return UNSIGNED calls for the signer’s own wallet (a person’s or an agent’s) to sign, in order '
