@@ -17,6 +17,8 @@ export const MCP_SERVEUR = Object.freeze({ name: 'tokenizedblock', title: 'Token
 /* 2026-12-07: MCP Server Card (SEP-2127) and the AI Catalog that points at it: an agent that knows only the domain finds /mcp.
  *   Same versions and same version string as server/discover (the spec: they SHOULD NOT contradict). */
 export const MCP_URL = 'https://tokenizedblock.space/mcp';
+export const LECTURES_SUITE = Object.freeze(['tblock_game_state', 'tblock_spores', 'tblock_pairs']);
+export const SUITE_LECTURE = 'Try it now: tblock_practice_roll is free with nothing to sign. Call it with no arguments, then again with the returned rollId about 4 seconds later for your score out of 5.';
 export function carteServeur(version) {
   return { $schema: 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json',
     name: 'io.github.philpof102-svg/tokenizedblock', title: MCP_SERVEUR.title,
@@ -263,6 +265,12 @@ export async function traiterMcp(msg, deps) {
   if (notification) return null; /* une requete sans id n attend rien */
   if (!(typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id)))) return erreur(null, -32600, 'id must be a string or a number');
   if (method === 'ping') return resultat(id, {});
+  /* 2026-12-07: a 2026-07-28 client names its version in the body _meta (no initialize). One we do not serve MUST get -32022 with our list,
+   *   so it retries with one of ours. The header alone never refuses (older clients that work today stay untouched). */
+  const vDemandee = params && params._meta && params._meta['io.modelcontextprotocol/protocolVersion'];
+  if (typeof vDemandee === 'string' && method !== 'initialize' && method !== 'server/discover' && !MCP_VERSIONS.includes(vDemandee)) {
+    return { jsonrpc: '2.0', id, error: { code: -32022, message: 'Unsupported protocol version', data: { supported: [...MCP_VERSIONS], requested: vDemandee.slice(0, 40) } } };
+  }
   if (method === 'initialize') {
     const demandee = params && typeof params.protocolVersion === 'string' ? params.protocolVersion : null;
     return resultat(id, { protocolVersion: MCP_VERSIONS.includes(demandee) ? demandee : MCP_VERSIONS[0],
@@ -300,7 +308,9 @@ export async function traiterMcp(msg, deps) {
     const f = deps && deps.outils && deps.outils[nom];
     if (typeof f !== 'function') return resultat(id, contenu({ ok: false, etat: 'NON_MESURE', pourquoi: 'this tool is not available on this server' }, true));
     try {
-      const corps = await f(params.arguments || {}, (deps && deps.ctx) || {});
+      const brut = await f(params.arguments || {}, (deps && deps.ctx) || {});
+      /* 2026-12-07: the no-argument reads point the agent to the free roll, FIRST in the text (seen in a truncated preview) */
+      const corps = brut && brut.ok === true && LECTURES_SUITE.includes(nom) ? { next: SUITE_LECTURE, ...brut } : brut;
       return resultat(id, contenu(corps, corps && corps.etat === 'NON_MESURE'));
     } catch (e) {
       if (e && e.occupe) return resultat(id, contenu({ ok: false, etat: 'NON_MESURE', pourquoi: 'busy: each plan reads the chain on a node shared with the whole site — retry in a minute' }, true));

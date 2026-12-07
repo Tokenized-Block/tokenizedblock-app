@@ -9777,7 +9777,7 @@ function traiterRequete(req, res) {
           tblock_plan_hatch: avecBudget((a) => planHatch({ rpc: rpcRails, factory: sporeNewest(), usdc: USDC_BASE, wallet: a.wallet, amount: a.amount })),
         } });
         if (rep === null) { res.writeHead(202, cors); res.end(); return; }
-        rendreN(200, rep);
+        rendreN(rep && rep.error && rep.error.code === -32022 ? 400 : 200, rep);
       } catch (e) {
         rendreN(200, { jsonrpc: '2.0', id: (msg && msg.id) === undefined ? null : msg.id, error: { code: -32603, message: 'internal error' } });
       }
