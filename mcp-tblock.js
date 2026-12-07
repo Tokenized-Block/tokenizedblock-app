@@ -219,6 +219,19 @@ const OUTILS_DECLARES = [
       block: { ...ADRESSE, description: 'optional: the block whose brain draws the work' } },
       required: ['wallet'], additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: true } },
+  /* 2026-12-07: the Spore card's owner buttons (mcp-spore-manage.js) */
+  { name: 'tblock_plan_spore', title: 'Plan managing your Spore (start, pause, top up, revive, brake)',
+    description: 'Plans the UNSIGNED calls for a Spore\'s OWNER wallet, the same bytes the Spore page signs: '
+      + 'start = bets, solo bets and its x402 tools on, with the page\'s caps (0.10 a bet / 0.50 a day; solo 1.30 / 3.90); pause = its bets stop, its pot stays; '
+      + 'topup = exact USDC approve + topUp of its bet pot (default 5 USDC); revive = a braked Spore gets USDC, wakes and feeds each stock vault (default 5 USDC); '
+      + 'brake = withdrawAll: its USDC and its stocks come back to the owner wallet. Refuses a wallet that is not an owner (a child Spore is owned by its parent Spores). '
+      + 'Without an approve, each call is simulated from the wallet first. Find your Spores with tblock_spores.',
+    inputSchema: { type: 'object', properties: { spore: { ...ADRESSE, description: 'the Spore (body address)' },
+      wallet: { ...ADRESSE, description: 'an owner wallet of that Spore, which will sign' },
+      action: { type: 'string', enum: ['start', 'pause', 'topup', 'revive', 'brake'] },
+      amount: { type: 'string', pattern: '^[1-9][0-9]{0,15}$', description: 'topup / revive only: USDC raw units (6 decimals), 5000000 = 5 USDC' } },
+      required: ['spore', 'wallet', 'action'], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
 ];
 /* 2026-12-07: the agent path FIRST in tools/list (07/12: ~290 outside inits, 171 lists, 0 practice rolls; the free roll was 9th of 14).
  *   Free roll, then the no-argument reads, then everything else in its declared order. */

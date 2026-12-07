@@ -383,6 +383,7 @@ import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa } from './
 import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
 import { planTam } from './mcp-tam.js';
+import { planSpore } from './mcp-spore-manage.js';
 import { appelLecture as appelLectureTam, decoderAdresse as decoderAdresseTam } from './tam-plan.js';
 import { canon as canonTam } from './tam-moteur.js';
 import { etatCautionCreateur, sortieCautionPour, cleMarcheCreateur } from './caution-createur.js';
@@ -9795,6 +9796,9 @@ function traiterRequete(req, res) {
             block: a.block, wallet: a.wallet, mode: a.mode || 'auto' })),
           /* 2026-12-07: TAM art — the Mint button's path (tam-onglet.js preparerMint) for the agent's wallet: a work drawn and certified for it,
            *   TAM art read on chain, a fresh quote less 1% over the router floor, then planMintTamRouteur (mcp-tam.js) */
+          /* 2026-12-07: the Spore card's owner buttons (mcp-spore-manage.js), on the same colony read as tblock_spores */
+          tblock_plan_spore: avecBudget((a) => (SPORE_FACTORY_ADR ? planSpore({ api: corpsSporesApi(), rpc: rpcRails, spore: a.spore, wallet: a.wallet, action: a.action, amount: a.amount })
+            : { ok: false, etat: 'REFUSE', pourquoi: 'no Spore factory is served on this server' })),
           tblock_plan_tam: avecBudget((a) => planTam({ pack: EP_PACK, wallet: a.wallet, canon: canonTam,
             choix: async (w) => { const s = tamServeur(); await s.oeuvres().catch(() => null); return s.choix(null, a.block || null, w, ipN, null); },
             lireContrat: async () => {

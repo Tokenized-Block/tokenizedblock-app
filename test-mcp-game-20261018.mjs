@@ -121,7 +121,7 @@ const deps = { version: 'test', outils: Object.fromEntries(['tblock_game_state',
 const rq = (method, params, id = 1) => M.traiterMcp({ jsonrpc: '2.0', id, method, params }, deps);
 const tl = (await rq('tools/list')).result.tools;
 const jeu = tl.filter((t) => ['tblock_game_state', 'tblock_plan_roll', 'tblock_plan_settle', 'tblock_plan_task'].includes(t.name));
-ok(tl.length === 17 /* 2026-12-07: + 2 Life + TAM */ && jeu.length === 4 && !tl.some((t) => t.name === 'tblock_missions') && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 14 outils (2026-12-01 : + tblock_spores, tblock_plan_hatch ; 2026-12-06 : + tblock_practice_roll), les 4 du Game en lecture seule, plus de tblock_missions');
+ok(tl.length === 18 /* 2026-12-07: + 2 Life + TAM + plan_spore */ && jeu.length === 4 && !tl.some((t) => t.name === 'tblock_missions') && jeu.every((t) => t.annotations.readOnlyHint === true && t.description && t.inputSchema.type === 'object'), 'tools/list : 14 outils (2026-12-01 : + tblock_spores, tblock_plan_hatch ; 2026-12-06 : + tblock_practice_roll), les 4 du Game en lecture seule, plus de tblock_missions');
 ok(/0\.50 USDC/.test(tl.find((t) => t.name === 'tblock_plan_roll').description) && /10/.test(tl.find((t) => t.name === 'tblock_plan_roll').inputSchema.properties.rolls.pattern) && /0\.50 USDC a roll, up to 10/.test(M.MCP_INSTRUCTIONS),
   'la doc exposee dit 0,50 USDC par roll et 10 au plus (description, schema, instructions)');
 ok(!tl.some((t) => /^tblock_(send|sign|transfer|roll_now|settle_now)/.test(t.name)), 'il n existe toujours AUCUN outil qui envoie ou signe');
