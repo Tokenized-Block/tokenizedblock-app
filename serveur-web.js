@@ -43,6 +43,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
  * de faire decouvrir. Mesure faite avant le correctif, et refaite apres. */
 import { gzipSync, brotliCompress, constants as zlibConst } from 'node:zlib';
 import { resumerLancementsOL, OL_LISTE_BASE } from './openlaunch.js';
+import { resumerLancementsBS, BS_LISTE_B20 } from './basestonk.js';
 /* ⛔ LES ESPACEMENTS DE TICK VIENNENT DE LA FACTORY, plus d une liste ecrite a la main : elle en
  *   oubliait trois (80, 150, 500) et cachait la moitie du volume des blocks cotes en action. */
 import { lireEspacements, phraseEspacements, ESPACEMENTS_RETOMBEE } from './espacements-cl.js';
@@ -122,6 +123,27 @@ async function lireOpenLaunch() {
     corps = JSON.stringify({ ok: false, pourquoi: 'OpenLaunch not read: ' + String(e && e.message || e).slice(0, 80) });
   }
   olCache = { a: Date.now(), corps };
+  return corps;
+}
+
+/* 2026-12-08 (Phil: "put a BaseStonk card back, B20 only"): the same bridge for BaseStonk's B20 launches. Their API sends CORS *, but the
+ *   page still reads only this server's checked summary (basestonk.js): one read a minute whatever the traffic, 8 s max, failure said. */
+let bsCache = { a: 0, corps: null }, bsEnCours = null;
+function listeBaseStonk() {
+  if (bsCache.corps && Date.now() - bsCache.a < 60_000) return Promise.resolve(bsCache.corps);
+  if (!bsEnCours) bsEnCours = lireBaseStonk().finally(() => { bsEnCours = null; });
+  return bsEnCours;
+}
+async function lireBaseStonk() {
+  let corps;
+  try {
+    const r = await fetch(BS_LISTE_B20, { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    corps = JSON.stringify({ ok: true, lu: new Date().toISOString(), ...resumerLancementsBS(await r.json()) });
+  } catch (e) {
+    corps = JSON.stringify({ ok: false, pourquoi: 'BaseStonk not read: ' + String(e && e.message || e).slice(0, 80) });
+  }
+  bsCache = { a: Date.now(), corps };
   return corps;
 }
 
@@ -10452,6 +10474,13 @@ function traiterRequete(req, res) {
     return;
   }
 
+  if (chemin === '/api/bs/list') {
+    listeBaseStonk().then((corps) => {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(corps);
+    });
+    return;
+  }
   if (chemin === '/api/ol/list') {
     listeOpenLaunch().then((corps) => {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
