@@ -64,7 +64,7 @@ Arguments are `key=value`, exactly as the tool's `inputSchema` in `tools/list` n
 | `etat` | What to do | Exit code |
 |---|---|---|
 | `PRET` | sign the lines in order | 0 |
-| `APPROBATIONS` | sign the approvals printed, then run the same command again | 0 |
+| `APPROBATIONS` | for `tblock_plan_swap`: sign the approvals printed, then run the same command again. For every other planner: sign the lines in order, but the sequence was **not** fully simulated (the script says which) | 0 |
 | `REFUSE` | nothing to sign; the reason is printed (for example: the wallet holds less than the amount) | 1 |
 | `NON_MESURE` | the server could not check the plan now; nothing to sign | 1 |
 
@@ -82,8 +82,14 @@ call later. If time passes between the plan and the signature, ask again.
   printed lines of a 1 USDC → TBLOCK swap, run with the real `cast` from an unlocked test account, all land. The account
   spends exactly 1 USDC and receives TBLOCK. The swap line alone, without its approval, is refused. An empty wallet gets
   `REFUSE` and no line.
-- Not tested: a real signer (Ledger, keystore) and mainnet. The fork bench signs with an unlocked test account, not with a
-  key. Only `tblock_plan_swap` was run end to end.
+- [`banc-terminal-chaine-fork-20261208.mjs`](../banc-terminal-chaine-fork-20261208.mjs), on a local fork, one test account in a
+  row: swap 10 USDC → TBLOCK (6 lines), one slots spin (2 lines), a Game of Life revive (2 lines), a 7-day TBLOCK lock
+  (3 lines). Every line lands and the TBLOCK balance moves the right way; the Life step takes exactly the price read on chain.
+  The Game of Life season runs in the live server's engine, not on chain, so a server started on a fork answers `NON_MESURE`
+  for `tblock_life_state` and `tblock_plan_life`. That step runs the same planner directly, with the live season read from
+  production.
+- Not tested: a real signer (Ledger, keystore), mainnet, and the other tools (birth, hatch, heart, skin, bank, prediction,
+  BetVault, TAM, Spore owner calls). The fork benches sign with an unlocked test account, not with a key.
 
 ## The other way: the control panel
 

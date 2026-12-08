@@ -77,13 +77,17 @@ export async function principal(argv, sortie = console.log) {
   const appels = appelsDuPlan(plan);
   const cmds = commandesCast(appels, { rpc: opt.rpc, compte: signataire });
   const etat = plan.etat || (plan.ok ? 'PRET' : 'REFUSE');
-  if (opt.json) { sortie(JSON.stringify({ outil, etat, pourquoi: plan.pourquoi || null, appels, commandes: cmds }, null, 1)); return { etat, appels, cmds }; }
+  if (opt.json) { sortie(JSON.stringify({ outil, etat, pourquoi: plan.pourquoi || null, appels, commandes: cmds }, null, 1)); return { etat, pourquoi: plan.pourquoi || null, appels, cmds }; }
   sortie(outil + ' -> ' + etat + (plan.pourquoi ? ' — ' + plan.pourquoi : ''));
-  if (etat === 'APPROBATIONS') sortie('Sign these approvals first, then run the same command again for the rest.');
+  /* APPROBATIONS has two meanings (read 2026-12-08): for tblock_plan_swap, "sign the approvals, then ask again" (its tool
+   * description); for every other planner, "sign in order: the sequence was NOT fully simulated" (simule: false). */
+  if (etat === 'APPROBATIONS') sortie(outil === 'tblock_plan_swap' && plan.simule !== false
+    ? 'Sign these approvals first, then run the same command again for the rest.'
+    : 'NOT fully simulated: sign in order, and read each line before you sign it.');
   if (appels.length) sortie('\n' + appels.length + ' call(s) for YOUR wallet, in this order:');
   appels.forEach((c, i) => { sortie('\n# ' + (i + 1) + '. ' + (c.role || c.what || 'call')); sortie(cmds[i]); });
   if (plan.borne) sortie('\nNote: ' + plan.borne);
-  return { etat, appels, cmds };
+  return { etat, pourquoi: plan.pourquoi || null, appels, cmds };
 }
 
 const direct = process.argv[1] && import.meta.url.toLowerCase().endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop().toLowerCase());

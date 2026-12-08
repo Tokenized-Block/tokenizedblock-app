@@ -21,5 +21,27 @@ ok(!l[0].includes('--value') && l[1].includes('--value 10000000000000000'), 'a v
 ok(l.every((x) => x.endsWith(' $TBLOCK_SIGNER')), 'every line leaves the signer to the user');
 ok(l.every((x) => !/private-key|PRIVATE/i.test(x)), 'no line carries a key flag');
 
+/* principal() with the MCP answer stubbed: the APPROBATIONS line must follow the tool (swap: ask again; others: not simulated) */
+const { principal } = await import('./tblock-terminal.mjs');
+const vrai = globalThis.fetch;
+const repondre = (plan) => { globalThis.fetch = async () => ({ text: async () => JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(plan) }] } }) }); };
+const W = '0x1111111111111111111111111111111111111111';
+try {
+  let out = [];
+  repondre({ ok: true, etat: 'APPROBATIONS', aSigner: [A] });
+  const r1 = await principal(['swap', 'USDC', 'TBLOCK', '1000000', '--account', W], (l) => out.push(l));
+  ok(r1.etat === 'APPROBATIONS' && out.some((l) => /run the same command again/.test(l)), 'swap APPROBATIONS: sign the approvals, then ask again');
+  out = [];
+  repondre({ ok: true, etat: 'APPROBATIONS', simule: false, pourquoi: 'planned but NOT simulated (x): sign in order', calls: [A, B] });
+  const r2 = await principal(['plan', 'tblock_plan_life', 'block=' + B.to, 'wallet=' + W], (l) => out.push(l));
+  ok(r2.cmds.length === 2 && out.some((l) => /NOT fully simulated/.test(l)) && !out.some((l) => /run the same command again/.test(l)),
+    'another planner APPROBATIONS (simule: false): sign in order, NOT "ask again"');
+  ok(r2.cmds.every((l) => l.includes('--from ' + W)), 'a tool that names the signer `wallet` gets it as --from');
+  out = [];
+  repondre({ ok: false, etat: 'REFUSE', pourquoi: 'this wallet holds less than the amount to pay', aSigner: [] });
+  const r3 = await principal(['swap', 'USDC', 'TBLOCK', '1000000', '--account', W], (l) => out.push(l));
+  ok(r3.etat === 'REFUSE' && r3.pourquoi === 'this wallet holds less than the amount to pay' && r3.cmds.length === 0, 'a refusal keeps its reason and prints no line');
+} finally { globalThis.fetch = vrai; }
+
 console.log('\n' + (n - ko) + '/' + n + (ko ? ' — FAILED' : ' — all green'));
 process.exitCode = ko ? 1 : 0;
