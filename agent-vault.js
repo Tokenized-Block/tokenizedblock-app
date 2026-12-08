@@ -439,6 +439,14 @@ export function anchorFreeze(st) {
   const a = anchorAlert(st);
   return { frozen: a.ticks !== null && a.ticks > LIMITS.MAX_ANCHOR_DRIFT_TICKS, ticks: a.ticks };
 }
+/**
+ * 2026-12-08 (Phil: "the Spore must unfreeze by itself"): frozen by its 6 h price, the half a re-anchor fixes (start() sets anchorTick :=
+ *   the 6 h TWAP, so right after it this distance is 0). Any status: a vault paused by its Spore's sleep keeps its old anchor until wake.
+ *   A freeze by the 30 min price alone is NOT this (a re-anchor would not lift it, and the Spore would sleep again and again).
+ */
+export function longFrozen(st) {
+  return !!st && !!st.anchored && !!st.longPriced && Math.abs(Number(st.longTwapTick) - Number(st.anchorTick)) > LIMITS.MAX_ANCHOR_DRIFT_TICKS;
+}
 
 /* ── the brain on a vault: the browser stock agent's own decider (agent-bloc.js ordreAgent), seeded by the vault OWNER ── */
 /**

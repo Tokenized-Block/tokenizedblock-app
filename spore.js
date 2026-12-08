@@ -228,6 +228,18 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
     if (!body.asleep && !body.stakesUnread && body.lent !== null && value * 10000n < principal * BigInt(gn.sleepAtBps)) return { kind: 'sleep', why: 'worth under ' + gn.sleepAtBps / 100 + ' % of what was put in: hibernating' };
     /* its patience gene: it stays asleep at least patienceRounds rounds (the keeper counts them) before it wakes and re-enters */
     if (body.asleep && value * 10000n >= principal * BigInt(gn.wakeAtBps) && Number(body.asleepRounds || 0) >= gn.patienceRounds) return { kind: 'wake', why: 'back above ' + gn.wakeAtBps / 100 + ' % after ' + gn.patienceRounds + ' rounds of rest: waking up' };
+    /* 2026-12-08 (Phil: "the Spore must unfreeze by itself"): a vault frozen by its 6 h price (AnchorDrift) is re-anchored by sleep, then
+     *   wake (start() takes the 6 h price as its new anchor; the same cycle as "sold out: resting, then re-entering"). Only when EVERY vault
+     *   it would pause is predicted to start again (keeper: restartOk, from the contract's own start() guards: a vault holding stock may
+     *   not re-anchor more than 1000 ticks from its rootAnchor, and must not be left paused without its running loss check), and only above
+     *   its wake line, so it does not stay asleep. It wakes the next round, not after its patience: the vaults pause one round, no more. */
+    const vsF = body.vaults || [], frozenF = vsF.filter((x) => x.longFrozen === true);
+    if (frozenF.length && value * 10000n >= principal * BigInt(gn.wakeAtBps)) {
+      if (!body.asleep && !body.stakesUnread && body.lent !== null && frozenF.some((x) => Number(x.status) === 1) && vsF.every((x) => Number(x.status) !== 1 || x.restartOk === true))
+        return { kind: 'sleep', why: frozenF.length + ' vault' + (frozenF.length > 1 ? 's' : '') + ' frozen (its price moved too far since its start): resting one round to re-anchor at today\'s price' };
+      if (body.asleep && Number(body.asleepRounds || 0) >= 1 && vsF.every((x) => Number(x.status) !== 2 || x.restartOk === true))
+        return { kind: 'wake', why: 'waking right away to re-anchor ' + frozenF.length + ' frozen vault' + (frozenF.length > 1 ? 's' : '') + ' at today\'s price' };
+    }
   }
   if (body.asleep) return { kind: 'none', why: 'asleep' };
   /* v1.8 (2026-12-01, Phil: "a child grows up"): a baby / young child never bets, never rebalances by weight: it CONCENTRATES its dust

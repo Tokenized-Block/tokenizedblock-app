@@ -55,6 +55,6 @@ t('MCP: not read = null (not false)', r.vaults[2].frozen === null);
 
 /* the keeper wiring: the row it serves carries the field, computed from the state it read */
 const K = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8');
-t('keeper: reads anchorFreeze(s) per vault and serves frozen + driftTicks', /freeze: anchorFreeze\(s\)/.test(K) && /frozen: !!\(v\.freeze && v\.freeze\.frozen\), driftTicks:/.test(K) && /import \{ decodeState, anchorFreeze \} from '\.\/agent-vault\.js'/.test(K));
+t('keeper: reads anchorFreeze(s) per vault and serves frozen + driftTicks', /freeze: anchorFreeze\(s\)/.test(K) && /frozen: !!\(v\.freeze && v\.freeze\.frozen\), driftTicks:/.test(K) && /import \{ decodeState, anchorFreeze[^}]*\} from '\.\/agent-vault\.js'/.test(K));
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

@@ -401,7 +401,8 @@ export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 
 /** 2026-12-07 (Phil: "fais l'affichage du gel"): a vault the keeper read as refused by its contract's anchor gate (agent-vault.js anchorFreeze,
  *  AgentVault.sol _anchorChecked). One sentence, the page's and the MCP's (mcp-spores.js). */
 export const FROZEN_NOTE = 'Frozen: this stock\'s price moved more than about 10 % since its vault started, and the vault\'s contract only trades near its starting price. '
-  + 'It trades again by itself if the price comes back; its loss limit still works while it waits.';
+  + 'It trades again by itself if the price comes back, or when its Spore rests one round and restarts it at today\'s price, which it does '
+  + 'on its own when every one of its vaults can restart; its loss limit still works while it waits.';
 /** its stocks as small tiles: name, $ in the stock vs $ cash in that vault, bought / waiting to buy / stopped, then the total.
  *  names[j] = the name of pick j (read by the page). null before its DNA is read. */
 export function tilesBox(sp, names = [], opts = {}) {
