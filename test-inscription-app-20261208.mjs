@@ -23,6 +23,15 @@ t('unread code refused, not guessed', compteLisible(null).ok === false && compte
 const go = app.slice(app.indexOf("$('#tkInscGo').addEventListener('click'"), app.indexOf("$('#tkInscGo').addEventListener('click'") + 1600);
 t('the card checks the wallet before the first signature', go.indexOf('compteLisible(') > 0 && go.indexOf('compteLisible(') < go.indexOf('inscrireFichier('));
 t('the card is titled Tokenize an Octet', /<p class="titre">Tokenize an Octet<\/p>/.test(app));
+// 08/12: a bare apostrophe in a single-quoted string would kill the whole app module; the text pins above cannot see it. Parse it.
+{
+  const { execFileSync } = await import('node:child_process'); const { writeFileSync, mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os');
+  const mods = [...app.matchAll(/<script type="module"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const dir = mkdtempSync(tmpdir() + '/appmod-'); let syntaxeOk = mods.length > 0;
+  mods.forEach((m, i) => { const f = dir + '/m' + i + '.mjs'; writeFileSync(f, m); try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch (_) { syntaxeOk = false; } });
+  t('every app.html module script parses (' + mods.length + ')', syntaxeOk);
+}
+t('the sheet falls back to the chain alone past the index window', /createurParInscription\(\{ rpc, bloc, hash: btn\.dataset\.hash, fi: INSCRIPTION_FI, createurDuJeton \}\)/.test(app));
 // the block sheet
 const clic = app.slice(app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'"), app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'") + 4000);
 t('sheet: the blocklist is read before the file', clic.indexOf('await inscBloque(') > 0 && clic.indexOf('await inscBloque(') < clic.indexOf('lireFichierDuBloc('));

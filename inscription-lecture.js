@@ -17,7 +17,7 @@ export const INSCRIPTION_KEY = 'inscription';
 /* the contract's own allowlist (FileInscriber.isAllowedMime), the only types ever handed to a Blob */
 export const TYPES_PERMIS = Object.freeze(['image/webp', 'image/jpeg', 'image/png', 'image/avif', 'audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/mp4', 'video/mp4', 'video/webm']);
 /* FileInscriber selectors, from forge's methodIdentifiers (out/FileInscriber.sol/FileInscriber.json), never typed from memory */
-export const SEL_FI = Object.freeze({ chunks: '0x5a2bc22d', idOf: '0xc5104d25', inscription: '0x968c15de', rightsText: '0x26aa53de', fileOf: '0x14ab58fe' });
+export const SEL_FI = Object.freeze({ chunks: '0x5a2bc22d', idOf: '0xc5104d25', inscription: '0x968c15de', rightsText: '0x26aa53de', fileOf: '0x14ab58fe', count: '0x06661abd' });
 
 const ADR = /^0x[0-9a-f]{40}$/;
 
@@ -92,6 +92,31 @@ export function decoderInscription(ret) {
   const mime = new TextDecoder().decode(Uint8Array.from((h.slice(at(oM) + 64, at(oM) + 64 + 2 * lm).match(/../g) || []).map((b) => parseInt(b, 16))));
   const chunks = []; for (let i = 0; i < lc; i++) chunks.push('0x' + h.slice(at(oC) + 64 + 64 * i + 24, at(oC) + 128 + 64 * i));
   return { inscriber: '0x' + w(0).slice(24), at: n(w(1)), size: n(w(2)), fileHash: '0x' + w(3), rights: '0x' + w(5).slice(24), mime, chunks };
+}
+
+/** a block's creator found from the chain alone, for a block born too long ago for the recent scans: the inscriptions carrying
+ *  `hash` (newest first, at most `maxIds` read) give candidate inscribers and their time; the block's factory birth log is looked for
+ *  from that time on (`fenetre` blocks, Base = 2 s a block) and its tx.from (createurDuJeton) must BE that inscriber.
+ *  Bound: a birth signed more than `fenetre` blocks (1 day) after its inscription is not found; the app births right after.
+ *  -> { createur, id } or null (not found, said as such by the caller; a node that fails throws) */
+export async function createurParInscription({ rpc, bloc, hash, fi = INSCRIPTION_FI, createurDuJeton, maxIds = 200, fenetre = 43200 }) {
+  const w = (h) => String(h).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  const appel = (data) => rpc('eth_call', [{ to: fi, data }, 'latest']);
+  const n = BigInt(await appel(SEL_FI.count));
+  const tete = await rpc('eth_getBlockByNumber', ['latest', false]);
+  const hNum = parseInt(tete.number, 16), hTs = parseInt(tete.timestamp, 16);
+  const H = String(hash).toLowerCase();
+  for (let id = n, lus = 0; id >= 1n && lus < maxIds; id--, lus++) {
+    const r = String(await appel(SEL_FI.inscription + w('0x' + id.toString(16))) || '');
+    const mot = (k) => r.slice(2 + 64 * k, 2 + 64 * (k + 1));
+    if (('0x' + mot(3)) !== H) continue;
+    const inscriber = '0x' + mot(0).slice(24), quand = parseInt(mot(1), 16);
+    const debut = Math.max(0, hNum - Math.ceil(Math.max(0, hTs - quand) / 2) - 100);
+    const fin = Math.min(hNum, debut + fenetre);
+    const i = await createurDuJeton({ rpc, token: bloc, blocs: fin - debut, fin });
+    if (i && i.createur && String(i.createur).toLowerCase() === inscriber) return { createur: inscriber, id };
+  }
+  return null;
 }
 
 /** a block's file, read live: its link (extraMetadata) -> the creator's inscription (idOf) -> the chunks (eth_getCode at latest) ->
