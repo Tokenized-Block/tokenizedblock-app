@@ -42,6 +42,10 @@ const d2 = S.decideBody({ ...dort, asleepRounds: 1 }, 99);
 t('asleep 1 round, frozen vault paused, all would start -> wake right away (not after 30 rounds of patience)', d2.kind === 'wake' && /re-anchor/.test(d2.why));
 t('asleep, one paused vault would not start -> no early wake (its patience rule still applies later)',
   S.decideBody({ ...dort, asleepRounds: 1, vaults: [dort.vaults[0], { ...dort.vaults[1], restartOk: false }, dort.vaults[2]] }, 99).kind === 'none');
+/* live 08/12 (game927): 13 asleep Spores whose STOPPED vaults (loss limit) kept an old anchor */
+const arrete = { ...gelee, asleep: true, asleepRounds: 1, vaults: gelee.vaults.map((v) => ({ ...v, status: 3, restartOk: false })) };
+t('asleep, its frozen vault STOPPED (loss limit) -> no early wake (the patience rule only)', S.decideBody(arrete, 99).kind === 'none');
+t('awake, its only frozen vault STOPPED -> no freeze sleep', S.decideBody({ ...arrete, asleep: false, vaults: [{ ...gelee.vaults[0], status: 3 }, gelee.vaults[1], gelee.vaults[2]] }, 99).kind !== 'sleep');
 t('asleep with no frozen vault -> the old patience rule only', S.decideBody({ ...base, asleep: true, asleepRounds: 1 }, 99).kind === 'none'
   && S.decideBody({ ...base, asleep: true, asleepRounds: 30 }, 99).kind === 'wake');
 

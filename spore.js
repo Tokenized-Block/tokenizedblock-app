@@ -233,11 +233,13 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
      *   it would pause is predicted to start again (keeper: restartOk, from the contract's own start() guards: a vault holding stock may
      *   not re-anchor more than 1000 ticks from its rootAnchor, and must not be left paused without its running loss check), and only above
      *   its wake line, so it does not stay asleep. It wakes the next round, not after its patience: the vaults pause one round, no more. */
-    const vsF = body.vaults || [], frozenF = vsF.filter((x) => x.longFrozen === true);
+    /* live 08/12 (game927): a STOPPED vault (loss limit, status 3) keeps its old anchor too, so 13 asleep Spores read "frozen": only a
+     *   running (1) or paused (2) vault counts, a stopped one is its loss limit's business, never this rule's */
+    const vsF = body.vaults || [], frozenF = vsF.filter((x) => x.longFrozen === true && (Number(x.status) === 1 || Number(x.status) === 2));
     if (frozenF.length && value * 10000n >= principal * BigInt(gn.wakeAtBps)) {
       if (!body.asleep && !body.stakesUnread && body.lent !== null && frozenF.some((x) => Number(x.status) === 1) && vsF.every((x) => Number(x.status) !== 1 || x.restartOk === true))
         return { kind: 'sleep', why: frozenF.length + ' vault' + (frozenF.length > 1 ? 's' : '') + ' frozen (its price moved too far since its start): resting one round to re-anchor at today\'s price' };
-      if (body.asleep && Number(body.asleepRounds || 0) >= 1 && vsF.every((x) => Number(x.status) !== 2 || x.restartOk === true))
+      if (body.asleep && Number(body.asleepRounds || 0) >= 1 && frozenF.some((x) => Number(x.status) === 2) && vsF.every((x) => Number(x.status) !== 2 || x.restartOk === true))
         return { kind: 'wake', why: 'waking right away to re-anchor ' + frozenF.length + ' frozen vault' + (frozenF.length > 1 ? 's' : '') + ' at today\'s price' };
     }
   }
