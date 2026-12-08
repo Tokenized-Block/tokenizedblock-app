@@ -8343,8 +8343,11 @@ function traiterRequete(req, res) {
     const depuis = brutD !== null && /^\d{1,15}$/.test(brutD.trim()) ? Number(brutD.trim()) : null;
     const repondre = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
     if (depuis === null) { repondre({ ok: false, pourquoi: 'depuis=<block number> is required' }, 400); return; }
+    /* 08/12: `jeton` = one block's birth block, a HINT for a client that reads the factory log and tx.from itself (the file sheet). */
+    const brutJ = String(new URL(req.url, 'http://x').searchParams.get('jeton') || '').toLowerCase();
+    const seul = /^0x[0-9a-f]{40}$/.test(brutJ) ? brutJ : null;
     const toutes = [];
-    for (const [jeton, f] of faitsCreation) if (f.bloc >= depuis) toutes.push({ jeton, bloc: f.bloc, symbole: f.symbole, decimales: f.decimales, nom: f.nom });
+    for (const [jeton, f] of faitsCreation) if (f.bloc >= depuis && (!seul || jeton === seul)) toutes.push({ jeton, bloc: f.bloc, symbole: f.symbole, decimales: f.decimales, nom: f.nom });
     const triees = plusRecentesDabord(toutes);
     repondre({ ok: true, lu: new Date().toISOString(), depuis, ...bornesPubliees(),
       creations: triees.slice(0, CREATIONS_SERVIES_MAX), tronque: triees.length > CREATIONS_SERVIES_MAX, total: triees.length,
