@@ -13,4 +13,12 @@ t('the card stays hidden until the FI is pinned, Base only', /carte\.hidden = !\
 t('the state is declared before any code can read it (next to compte)', app.indexOf('let inscPrep = null, inscriptionPrete = null') < app.indexOf('function calldataCreation(v)'));
 t('FI still null: nothing reads or writes before Phil deploys', INSCRIPTION_FI === null);
 t('the rights must be declared before the button opens', /!\$\('#tkInscOk'\)\.checked/.test(app));
+// the block sheet
+const clic = app.slice(app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'"), app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'") + 4000);
+t('sheet: the blocklist is read before the file', clic.indexOf('await inscBloque(') > 0 && clic.indexOf('await inscBloque(') < clic.indexOf('lireFichierDuBloc('));
+t('sheet: blocklist unread = nothing played', /if \(bl === null\) \{[^}]*nothing is played[^}]*return; \}/.test(clic));
+t('sheet: the creator comes from the birth tx (createurDuJeton / its cache), not from the link', /createursConnus\.get\(CHAINE \+ ':' \+ bloc\)/.test(clic) && /createurDuJeton\(\{ rpc, token: bloc/.test(clic));
+t('sheet: played only in the sandboxed reader', /lecteurIsole\(box, r\.octets, r\.type\)/.test(clic) && !/innerHTML/.test(clic));
+t('sheet: a stale answer for another block is dropped', /if \(btn\.dataset\.bloc !== bloc\) return;/.test(clic));
+t('sheet: the switch shows only for a link to the pinned FI', /lireRefInscription\(chaineRetourInscription\(await rpc\('eth_call'/.test(app) && /, INSCRIPTION_FI\);/.test(app));
 console.log(`inscription-app: ${ok}/${ok + ko}`); process.exit(ko ? 1 : 0);

@@ -79,6 +79,45 @@ export function texteDroits(octetsOuTexte) {
   return s.replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, 2048);
 }
 
+/** inscription(uint256) return (flat: inscriber, inscribedAt, size, fileHash, rightsHash, rights, token, string mime, address[] chunks)
+ *  -> { inscriber, at, size, fileHash, rights, mime, chunks } or null when the shape is not that */
+export function decoderInscription(ret) {
+  const h = String(ret || '').replace(/^0x/, '').toLowerCase();
+  if (!/^[0-9a-f]*$/.test(h) || h.length < 64 * 11) return null;
+  const w = (k) => h.slice(64 * k, 64 * (k + 1)), n = (x) => parseInt(x, 16), at = (o) => o * 2;
+  const oM = n(w(7)), oC = n(w(8));
+  if (!(oM >= 288 && oC >= 288) || at(oM) + 64 > h.length || at(oC) + 64 > h.length) return null;
+  const lm = n(h.slice(at(oM), at(oM) + 64)), lc = n(h.slice(at(oC), at(oC) + 64));
+  if (lm > 64 || lc < 1 || lc > 43 || at(oM) + 64 + 2 * lm > h.length || at(oC) + 64 + 64 * lc > h.length) return null;
+  const mime = new TextDecoder().decode(Uint8Array.from((h.slice(at(oM) + 64, at(oM) + 64 + 2 * lm).match(/../g) || []).map((b) => parseInt(b, 16))));
+  const chunks = []; for (let i = 0; i < lc; i++) chunks.push('0x' + h.slice(at(oC) + 64 + 64 * i + 24, at(oC) + 128 + 64 * i));
+  return { inscriber: '0x' + w(0).slice(24), at: n(w(1)), size: n(w(2)), fileHash: '0x' + w(3), rights: '0x' + w(5).slice(24), mime, chunks };
+}
+
+/** a block's file, read live: its link (extraMetadata) -> the creator's inscription (idOf) -> the chunks (eth_getCode at latest) ->
+ *  size + keccak -> a type the reader plays. `createur` = the block's creator from its BIRTH record, never the router or `token`.
+ *  -> { ok: true, octets, type, ... } or { ok: false, pourquoi } (no link: aucun = true) */
+export async function lireFichierDuBloc({ rpc, bloc, createur, fi = INSCRIPTION_FI, appelLien, chaineRetour }) {
+  if (!fi) return { ok: false, aucun: true, pourquoi: 'File inscription is not open yet.' };
+  const call = (to, data) => rpc('eth_call', [{ to, data }, 'latest']);
+  let lien = null; try { lien = chaineRetour(await call(bloc, appelLien)); } catch (_) { return { ok: false, pourquoi: 'The block could not be read now.' }; }
+  if (!lien) return { ok: false, aucun: true, pourquoi: 'This block carries no file.' };
+  const ref = lireRef(lien, fi);
+  if (!ref) return { ok: false, pourquoi: 'This block names a file somewhere this app does not trust.' };
+  if (!ADR.test(String(createur || '').toLowerCase())) return { ok: false, pourquoi: 'The block\'s creator is not known yet.' };
+  const word = (x) => String(x).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  const id = BigInt((await call(fi, SEL_FI.idOf + word(createur) + word(ref.hash))) || '0x0');
+  if (id === 0n) return { ok: false, pourquoi: 'The block\'s creator never inscribed this file: it is not shown.' };
+  const ins = decoderInscription(await call(fi, SEL_FI.inscription + word('0x' + id.toString(16))));
+  if (!ins || ins.fileHash !== ref.hash || ins.inscriber !== String(createur).toLowerCase()) return { ok: false, pourquoi: 'The inscription does not match the block: it is not shown.' };
+  const codes = []; for (const c of ins.chunks) codes.push(await rpc('eth_getCode', [c, 'latest']));
+  const octets = assembler(codes);
+  if (!octets || !verifier(octets, ins)) return { ok: false, pourquoi: 'The bytes read back are not the inscribed file: it is not shown.' };
+  const type = typeSur(ins.mime, octets);
+  if (!type) return { ok: false, pourquoi: 'This file\'s type is not one the app plays.' };
+  return { ok: true, octets, type, mime: ins.mime, size: ins.size, id, inscriber: ins.inscriber };
+}
+
 /* the player document: its own CSP (no network, blob: media only), it takes ONE message from its parent and plays it */
 export const LECTEUR_CSP = "default-src 'none'; img-src blob:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 export function srcdocLecteur() {

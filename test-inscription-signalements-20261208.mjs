@@ -1,0 +1,21 @@
+// test-inscription-signalements-20261208.mjs -- reports are counted, rate limited, kept without who sent them; the blocklist is Phil's env.
+import { creerSignalements, blocklistDe, LIMITES } from './inscription-signalements.js';
+let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO ' + m + ' ' + String(d ?? '')); } };
+const B = '0xb200000000000000000000000000000000000001', H = '0x' + 'ab'.repeat(32);
+let disque = null, clock = Date.parse('2026-12-08T10:00:00Z');
+const s = creerSignalements({ lire: () => disque, ecrire: (x) => { disque = JSON.parse(JSON.stringify(x)); }, now: () => clock });
+t('a report is counted', s.signaler('1.2.3.4', B, H).ok && s.liste()[0].n === 1);
+t('junk refused', !s.signaler('1.2.3.4', 'x', H).ok && !s.signaler('1.2.3.4', B, '0x12').ok);
+for (let i = 0; i < 4; i++) s.signaler('1.2.3.4', B, H);
+t('5 per IP per hour, then refused', !s.signaler('1.2.3.4', B, H).ok && s.liste()[0].n === 5);
+t('another IP still can', s.signaler('5.6.7.8', B, H).ok);
+clock += 3600001; t('the hour passes: the IP can again', s.signaler('1.2.3.4', B, H).ok);
+t('nothing kept says who reported', !JSON.stringify(disque).includes('1.2.3.4') && !JSON.stringify(s.liste()).includes('5.6.7.8'));
+const s2 = creerSignalements({ lire: () => disque, ecrire: () => {}, now: () => clock });
+t('the count survives a restart', s2.liste()[0].n === 7, s2.liste()[0].n);
+let c3 = Date.parse('2026-12-09T00:00:00Z'); const s3 = creerSignalements({ now: () => c3 });
+let n = 0; for (let i = 0; i < LIMITES.parJour + 20; i++) if (s3.signaler('ip' + i, B, H).ok) n++;
+t('a day caps at ' + LIMITES.parJour, n === LIMITES.parJour, n);
+t('blocklist takes blocks and hashes only', JSON.stringify(blocklistDe(B.toUpperCase().replace('0X', '0x') + ', ' + H + ' nonsense 0x12')) === JSON.stringify([B, H]));
+t('empty env: empty list', blocklistDe(undefined).length === 0);
+console.log(`inscription-signalements: ${ok}/${ok + ko}`); process.exit(ko ? 1 : 0);

@@ -404,6 +404,7 @@ const TBLOCK_ADR = '0xb200000000000000000000ba9bf8330307f8830e';
 const NAISS_ETAT = { cache: new Map(), minute: 0, parIp: new Map() };
 import { lireMarchesMorpho, lireFraisMorphoChaine, lirePositionsMorpho, planEmprunter, planPreter, planRembourser, planRetirerGarantie, planRetirerPret, planEmprunterPanier, PANIER_MAX, MORPHO_BLUE } from './banque-morpho.js';
 import { SPORE_V111_KIT } from './spore-v111-kit.js'; /* 08/12: its SAVINGS vault, where a purse lends */
+import { creerSignalements, blocklistDe } from './inscription-signalements.js'; /* 08/12: reports and blocklist of inscribed files */
 /* 2026-10-04 : la naissance planifiee pour un agent, le MCP, et la sortie du minimum du createur (hook 7030) */
 import { planNaissance, pairesDeNaissance } from './naissance-api.js';
 import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa, resoudreJetonSwap } from './mcp-tblock.js';
@@ -6722,6 +6723,14 @@ const PREDICTION_ADR = JEU.actif ? JEU.actif.address : null;
 const JEUX_CONNUS = jeuxConnus({ record: PREDICTION_V1_DEPLOYE, env: process.env });
 /* 08/12: a purse's loan to the savings vault (and its return through the Morpho market) stays the Spore's money, never "out" or "put in" */
 const EPARGNE_SPORES = [SPORE_V111_KIT.args.SAVINGS, MORPHO_BLUE].map((a) => String(a).toLowerCase());
+/* 08/12 inscribed files: Phil's blocklist (env, read at start) and the reports, kept on the volume when there is one */
+const INSCRIPTION_BLOCKLIST = blocklistDe(process.env.INSCRIPTION_BLOCKLIST);
+const FICHIER_SIGNALEMENTS = (process.env.RAILWAY_VOLUME_MOUNT_PATH || (existsSync('/data') ? '/data' : null))
+  ? join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'inscription-reports.json') : null;
+const SIGNALEMENTS = creerSignalements({
+  lire: () => (FICHIER_SIGNALEMENTS && existsSync(FICHIER_SIGNALEMENTS) ? JSON.parse(readFileSync(FICHIER_SIGNALEMENTS, 'utf8')) : null),
+  ecrire: (x) => { if (FICHIER_SIGNALEMENTS) { writeFileSync(FICHIER_SIGNALEMENTS + '.tmp', JSON.stringify(x)); renameSync(FICHIER_SIGNALEMENTS + '.tmp', FICHIER_SIGNALEMENTS); } },
+  hacher: (ip) => createHash('sha256').update('insc-report:' + ip).digest('hex').slice(0, 16) });
 /* 2026-11-26 (lot 24): the indexed feed (BetPlaced / Refunded records, final markets, block cursor) is kept on the volume, so a redeploy resumes from it
  *   instead of rescanning from the deploy block (the feed was incomplete for 10+ minutes after each restart). Read-only data; no volume = no cache (full rescan,
  *   as before); a missing / corrupt / other-contract file is ignored by the reader. */
@@ -10479,6 +10488,25 @@ function traiterRequete(req, res) {
     return;
   }
 
+  /* 08/12 inscribed files: the blocklist (Phil's env INSCRIPTION_BLOCKLIST: blocks or file hashes), reports (counted for a person to
+   *   review, rate limited, nobody's identity kept) and their list. A report hides nothing by itself. */
+  if (chemin === '/api/inscription/blocklist') {
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(JSON.stringify({ ok: true, items: INSCRIPTION_BLOCKLIST }));
+    return;
+  }
+  if (chemin === '/api/inscription/reports') {
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(JSON.stringify({ ok: true, ...SIGNALEMENTS.compte(), reports: SIGNALEMENTS.liste().slice(0, 200) }));
+    return;
+  }
+  if (chemin === '/api/inscription/report') {
+    const fin = (code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(o)); };
+    if (req.method !== 'POST') { fin(405, { ok: false, pourquoi: 'POST only' }); return; }
+    lireCorpsMouche(req, 2048).then((b) => { const r = SIGNALEMENTS.signaler(ipClient(req), b && b.bloc, b && b.hash); fin(r.ok ? 200 : /too many/.test(r.pourquoi) ? 429 : 400, r); })
+      .catch((e) => fin(400, { ok: false, pourquoi: String((e && e.message) || e) }));
+    return;
+  }
   if (chemin === '/api/bs/list') {
     listeBaseStonk().then((corps) => {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
