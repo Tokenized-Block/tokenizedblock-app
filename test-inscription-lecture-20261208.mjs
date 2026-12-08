@@ -13,7 +13,7 @@ const opus = new Uint8Array(readFileSync(FIX + 'audio10-opus24.webm'));
 const FI = '0x' + '1'.repeat(40), H = keccak256Hex(webp);
 
 // 1. strict ref: feature off until pinned, exact form only
-t('off while unpinned', INSCRIPTION_FI === null && lireRef(`eip155:8453:${FI}:${H}`) === null);
+t('default pin is the deployed FI only: another FI is refused, the deployed one reads', INSCRIPTION_FI === '0x41c6abafa25e078d132ded2ae4770f6ba98da223' && lireRef(`eip155:8453:${FI}:${H}`) === null && lireRef(`eip155:8453:${INSCRIPTION_FI}:${H}`)?.fi === INSCRIPTION_FI);
 t('pinned FI reads', JSON.stringify(lireRef(`eip155:8453:${FI}:${H}`, FI)) === JSON.stringify({ fi: FI, hash: H }));
 t('checksum case accepted, lowered', lireRef(`eip155:8453:${FI.replace('0x', '0x').toUpperCase().replace('0X', '0x')}:${H.toUpperCase().replace('0X', '0x')}`, FI)?.hash === H);
 t('other FI refused', lireRef(`eip155:8453:0x${'2'.repeat(40)}:${H}`, FI) === null);

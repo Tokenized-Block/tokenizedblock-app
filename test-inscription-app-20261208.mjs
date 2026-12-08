@@ -11,7 +11,7 @@ t('the link is dropped after the confirmed birth', /if \(rc\.etat === 'CONFIRME'
 t('the link is set only from a flow result read on chain', /inscriptionPrete = \{ fi: INSCRIPTION_FI, hash: r\.hash, compte: String\(compte\)\.toLowerCase\(\) \};/.test(app) && app.indexOf('if (!r.ok)') < app.indexOf('inscriptionPrete = { fi: INSCRIPTION_FI'));
 t('the card stays hidden until the FI is pinned, Base only', /carte\.hidden = !\(INSCRIPTION_FI && Number\(CHAINE\) === 8453\);/.test(app) && /id="tkInscCarte"[^>]*hidden/.test(app));
 t('the state is declared before any code can read it (next to compte)', app.indexOf('let inscPrep = null, inscriptionPrete = null') < app.indexOf('function calldataCreation(v)'));
-t('FI still null: nothing reads or writes before Phil deploys', INSCRIPTION_FI === null);
+t('FI pinned to the contract Phil deployed (tx 0xfaf87927..., block 67703327), lowercase', INSCRIPTION_FI === '0x41c6abafa25e078d132ded2ae4770f6ba98da223');
 t('the rights must be declared before the button opens', /!\$\('#tkInscOk'\)\.checked/.test(app));
 // the block sheet
 const clic = app.slice(app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'"), app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'") + 4000);

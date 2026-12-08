@@ -11,7 +11,7 @@
 import { keccak256Hex } from './keccak.js';
 
 /* the FileInscriber this app trusts. null until Phil deploys it from his own wallet: no inscription is read before (feature off) */
-export const INSCRIPTION_FI = null;
+export const INSCRIPTION_FI = '0x41c6abafa25e078d132ded2ae4770f6ba98da223'; // FileInscriber, deployed by tx 0xfaf87927fbfc463f489d7eba6b3185c57cbafe1f12d35774e3c4ca2a26a1034b (block 67703327), runtime checked against the forge artifact on 2 nodes
 export const INSCRIPTION_CHAIN = 8453;
 export const INSCRIPTION_KEY = 'inscription';
 /* the contract's own allowlist (FileInscriber.isAllowedMime), the only types ever handed to a Blob */
