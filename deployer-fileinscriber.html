@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-teinte="d">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy FileInscriber</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --fond:#04090c; --carte:#081218; --ligne:#16323c; --texte:#f2fbff; --doux:#9cc3cf; --bleu:#1f5bff; --vert:#3ddc97; --rouge:#ff6b6b; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:24px 16px; }
+  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:16px; padding:16px; margin:12px 0; }
+  h1 { font-size:22px; margin:0 0 4px; } .doux { color:var(--doux); font-size:13px; }
+  code { word-break:break-all; font-size:12px; color:var(--doux); }
+  button { background:var(--bleu); color:#fff; border:0; border-radius:10px; padding:10px 16px; font-weight:700; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  .ok { color:var(--vert); } .ko { color:var(--rouge); }
+  li { margin:3px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deploy FileInscriber</h1>
+  <p class="doux">Writes files byte for byte on Base for the app's "Inscribe a file". No owner, no admin, holds no money: each user pays only to store their own file. Your connected wallet signs ONE contract creation on Base, value 0, about 1.18 M gas (a few cents).</p>
+  <div class="carte">
+    <div><b>What is deployed</b></div>
+    <ul id="args"></ul>
+  </div>
+  <div class="carte">
+    <ol id="checks"></ol>
+    <button id="go" disabled>Connect wallet</button>
+    <p id="msg" aria-live="polite"></p>
+  </div>
+</main>
+<script type="module">
+import { FILEINSCRIBER_KIT as K } from './fileinscriber-kit.js';
+import { keccak256Hex } from './keccak.js';
+const $ = (s) => document.querySelector(s);
+const M = K.methodIdentifiers, li = (t, ok) => { const e = document.createElement('li'); e.textContent = t; if (ok !== undefined) e.className = ok ? 'ok' : 'ko'; $('#checks').append(e); return ok; };
+for (const [k, v] of [['Source', K.source], ['Source sha256', K.sourceSha256], ['Compiler', K.solc], ['Code sha256', K.sha256]]) { const e = document.createElement('li'); e.append(Object.assign(document.createElement('b'), { textContent: k + ' ' }), Object.assign(document.createElement('code'), { textContent: v })); $('#args').append(e); }
+/* the code sent is the code shown: its sha256 recomputed in this page */
+const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(K.data)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const shaOk = li('Code sha256 recomputed in this page: ' + h.slice(0, 16) + '…', h === K.sha256);
+/* the CREATE address from (from, nonce) when a wallet's receipt has no contractAddress (seen with Rabby): RLP([from, nonce]) */
+const hx = (u) => [...u].map((b) => b.toString(16).padStart(2, '0')).join(''), oct = (s) => Uint8Array.from(s.match(/../g).map((b) => parseInt(b, 16)));
+function adresseCreate(from, nonce) {
+  const n = BigInt(nonce), a = oct(from.slice(2).toLowerCase());
+  let nb; if (n === 0n) nb = [0x80]; else if (n < 128n) nb = [Number(n)]; else { let x = n.toString(16); if (x.length % 2) x = '0' + x; const b = oct(x); nb = [0x80 + b.length, ...b]; }
+  const corps = [0x94, ...a, ...nb], rlp = Uint8Array.from([0xc0 + corps.length, ...corps]);
+  return '0x' + keccak256Hex(rlp).slice(-40);
+}
+const eth = window.ethereum;
+if (!eth) $('#msg').textContent = 'No wallet in this browser.'; else if (shaOk) $('#go').disabled = false;
+let compte = null, envoye = false;
+$('#go').onclick = async () => {
+  $('#go').disabled = true;
+  try {
+    if (!compte) {
+      [compte] = await eth.request({ method: 'eth_requestAccounts' });
+      const id = parseInt(await eth.request({ method: 'eth_chainId' }), 16);
+      li('Wallet ' + compte, true);
+      if (!li('Chain ' + id + (id === K.chaine ? ' (Base)' : ' — switch your wallet to Base (8453)'), id === K.chaine)) { $('#go').disabled = false; compte = null; return; }
+      const gas = BigInt(await eth.request({ method: 'eth_estimateGas', params: [{ from: compte, data: K.data }] }));
+      if (!li('Gas estimated: ' + gas + ' (measured on the fork: 1,181,568)', gas < 1600000n)) { $('#msg').textContent = 'Gas above 1,600,000: refused, nothing was sent.'; return; }
+      $('#go').textContent = 'Deploy FileInscriber on Base'; $('#go').disabled = false; return;
+    }
+    if (envoye) return;
+    const id = parseInt(await eth.request({ method: 'eth_chainId' }), 16);
+    if (id !== K.chaine) { $('#msg').textContent = 'Your wallet is not on Base (8453): nothing was sent.'; $('#go').disabled = false; return; }
+    $('#msg').textContent = 'Check your wallet: one contract creation, value 0.';
+    const tx = await eth.request({ method: 'eth_sendTransaction', params: [{ from: compte, data: K.data, value: '0x0' }] });
+    envoye = true; li('Sent: ' + tx, true); $('#msg').textContent = 'Waiting for the receipt… do NOT send again.';
+    let r = null; for (let i = 0; i < 90 && !r; i++) { await new Promise((o) => setTimeout(o, 2000)); r = await eth.request({ method: 'eth_getTransactionReceipt', params: [tx] }); }
+    if (!r) { $('#msg').textContent = 'Not confirmed yet: do NOT send again. Give this tx to Claude: ' + tx; return; }
+    if (!li('Receipt status ' + r.status, r.status === '0x1')) { $('#msg').textContent = 'The creation reverted: tx ' + tx; return; }
+    let a = r.contractAddress;
+    if (!a) { const t = await eth.request({ method: 'eth_getTransactionByHash', params: [tx] }); a = adresseCreate(t.from, t.nonce); li('The receipt has no contractAddress: computed from your address and nonce: ' + a, true); }
+    li('FileInscriber at ' + a + ', block ' + parseInt(r.blockNumber, 16), true);
+    const call = (data) => eth.request({ method: 'eth_call', params: [{ to: a, data }, 'latest'] });
+    const str = (s) => { const b = new TextEncoder().encode(s), x = hx(b); return (32).toString(16).padStart(64, '0') + b.length.toString(16).padStart(64, '0') + x + '0'.repeat((64 - (x.length % 64)) % 64); };
+    li('count() = 0', BigInt(await call('0x' + M['count()'])) === 0n);
+    li('isAllowedMime("image/webp") = true', BigInt(await call('0x' + M['isAllowedMime(string)'] + str('image/webp'))) === 1n);
+    li('isAllowedMime("image/svg+xml") = false', BigInt(await call('0x' + M['isAllowedMime(string)'] + str('image/svg+xml'))) === 0n);
+    $('#msg').innerHTML = 'Done. Give this tx to Claude: <code></code>'; $('#msg code').textContent = tx;
+  } catch (e) { $('#msg').textContent = (e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : 'Not done: ' + String(e && e.message || e).slice(0, 160); if (!envoye) $('#go').disabled = false; }
+};
+</script>
+</body>
+</html>
