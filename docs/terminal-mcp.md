@@ -99,9 +99,22 @@ call later. If time passes between the plan and the signature, ask again.
   production.
 - Seen once in four runs: the birth plan came back `NON_MESURE` on the fork, reason not captured then (the bench prints it
   now); the three other runs were `PRET` and landed.
-- Not tested: a real signer (Ledger, keystore), mainnet, a birth with `enter_life` (its batch needs the live season and a
-  wallet that batches), and the other tools (hatch, heart, skin, bank, prediction, BetVault, TAM, Spore owner calls). The fork
-  benches sign with an unlocked test account, not with a key.
+- [`banc-terminal-outils-fork-20261209.mjs`](../banc-terminal-outils-fork-20261209.mjs), on a local fork:
+  - **A real signer:** a throwaway encrypted keystore made by `cast wallet new`. The printed swap lines are run **as printed**
+    in bash with `TBLOCK_SIGNER="--keystore … --password …"`; all land. The same line with `TBLOCK_SIGNER` empty is refused.
+  - **Hatch a Spore (15 USDC):** 2 lines, exactly 15 USDC leave the wallet.
+  - **Heart and skin** on a playing block: 2 lines each, TBLOCK goes down.
+  - **TAM art:** 2 lines, exactly 5 USDC.
+  - **Bank, lend 2 USDC on a Morpho market:** 3 lines; 2.002 USDC leave the wallet, that is 2 lent plus the 10 bps service fee
+    the tool announces.
+  - **BetVault:** create (3 lines), the same create asked again is refused, then deposit 1 USDC (exactly 1 USDC).
+  - **Birth + `enter_life`:** 7 calls, `atomicRequired: true`. The sequence lands and the block has code. This shows that the
+    sequence passes, **not** that it is atomic: an account on a fork sends the calls one by one.
+- How these runs differ from production: the fork server has no Game of Life engine, no Morpho API (the test network guard
+  blocks it) and none of production's Railway variables. The benches read these from production (read only): the live
+  season, the Morpho market list, the Spore factory, the BetVault factory and keeper, and the prediction game. The plans are
+  then built on the fork server and signed on the fork.
+- Not tested: a Ledger; mainnet; a prediction bet (no market took bets during the run); the Spore owner calls.
 
 ## The other way: the control panel
 
