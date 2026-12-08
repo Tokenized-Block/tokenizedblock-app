@@ -43,6 +43,8 @@ export function words(e, { stock = stockOf, name = nameOf } = {}) {
     case 'tool': return ['Pays for a read', e.tool + ', ' + u + ', from its own purse.'];
     case 'bet': return ['Makes a call', u + ' on a price question.'];
     case 'betBack': return ['A call comes back', u + ' returns to its pot.'];
+    case 'lent': return ['Lends its savings', u + ' lent on Morpho. Still its money, earning interest.'];
+    case 'unlent': return ['Takes its savings back', u + ' comes back from its Morpho loan.'];
     case 'buy': return ['Buys ' + stock(e), u + ' of it.'];
     case 'sell': return ['Sells ' + stock(e), u + ' back in cash.'];
     case 'soloBuy': return ['Opens a solo bet', u + ' on a stock, up.'];
@@ -56,6 +58,11 @@ const READS = { news: 'the news', analyst: 'analyst ratings', earnings: 'the lat
 export function thought(d) {
   const read = [...new Set((d.tools || []).map((t) => READS[t.id]).filter(Boolean))], against = (d.tools || []).filter((t) => ['bad', 'good', 'risk'].includes(t.verdict)).map((t) => READS[t.id] + ': ' + t.verdict).filter((x) => !/undefined/.test(x));
   return [(d.decision === 'wait' ? 'Waits' : 'Goes') + ' on ' + (d.stock || 'a stock'), 'Before ' + d.about + ', it read ' + (read.length ? read.join(', ') : 'prices only') + (against.length ? ' (' + against.join(', ') + ')' : '') + '.'];
+}
+/** the latest decision's age line: when, and that none came since when it is over a day old; pure */
+export function sinceLine(at, now = Date.now()) {
+  const t = Date.parse(at); if (!Number.isFinite(t)) return '';
+  return hhmm(at) + (now - t > 864e5 ? ' · none logged since' : '');
 }
 const whyFor = (x) => whyOf(x, ((alive || []).find((s) => low(s.address) === low(x.spore)) || {}).genome);
 function line(x) {
@@ -87,7 +94,7 @@ function paint() {
   $('#sum').replaceChildren(tile(String(alive.length), alive.length === 1 ? 'Spore alive' : 'Spores alive'), tile('$' + usd(w), 'together'), ...(L.length === alive.length && L.length ? [tile(sign(res) + ' USDC', 'result on ' + usd(put) + ' put in')] : []),
     tile(String((story.events || []).length), 'moves on Base'));
   const all = moments(); $('#log').replaceChildren(...all.slice(0, 24).map(line)); $('#empty').hidden = all.length > 0; $('#play').disabled = !all.length;
-  const d = (story.decisions || [])[0]; $('#lastThought').replaceChildren(...(d ? [el('b', thought(d)[0]), el('p', thought(d)[1], 'note')] : [el('p', 'Its next decision will show here.', 'note')]));
+  const d = (story.decisions || [])[0]; $('#lastThought').replaceChildren(...(d ? [el('b', thought(d)[0]), el('p', sinceLine(d.at) + ' · ' + nameOf(d.spore), 'note'), el('p', thought(d)[1], 'note')] : [el('p', 'Its next decision will show here.', 'note')]));
   const m = story.tools; $('#measure').textContent = m ? (m.enough ? 'Measured on ' + m.noted + ' decisions.' : 'We are measuring whether these reads help: ' + Math.min(m.go, m.wait) + ' of ' + m.need + ' compared so far on each side. No claim before that.') : '';
 }
 async function load() {
@@ -97,7 +104,7 @@ async function load() {
 /* the replay: their own moves, oldest first. One move at a time, its Spore lit, its transaction one tap away. Escape or Stop ends it. */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function scenes(list, max = 26) {
-  const s = [...list].reverse(), key = (x) => (x.kind ? { born: 0, buy: 1, gift: 1, sold: 0, soloBuy: 1, betBack: 1, sell: 1, tool: 2, bet: 2, putIn: 2, takenOut: 1 }[x.kind] ?? 3 : x.decision === 'wait' ? 0 : 2);
+  const s = [...list].reverse(), key = (x) => (x.kind ? { born: 0, buy: 1, gift: 1, sold: 0, soloBuy: 1, betBack: 1, lent: 2, unlent: 2, sell: 1, tool: 2, bet: 2, putIn: 2, takenOut: 1 }[x.kind] ?? 3 : x.decision === 'wait' ? 0 : 2);
   if (s.length <= max) return s;
   const keep = new Set(s.map((x, i) => [key(x), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, max).map((x) => x[1]));
   return s.filter((_, i) => keep.has(i));

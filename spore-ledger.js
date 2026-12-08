@@ -14,7 +14,9 @@ export const vaultsOf = (sp) => [...(sp.vaults || []).map((v) => v.address), ...
 export const doorsOf = (sp) => [sp.address, sp.purse && sp.purse.address, sp.solo && sp.solo.desk, ...vaultsOf(sp)].map(low).filter((a) => ADR.test(a) && !/^0x0{40}$/.test(a));
 
 /** pure: the account of one Spore. rows = [{ tx, li, from, to, v }]; spores = every Spore; games, payees = Sets; sales = Set of tx hashes */
-export function ledgerOf(sp, rows, { spores = [], games = new Set(), payees = new Set(), sales = new Set(), desk = null } = {}) {
+/* 08/12: `savings` = the Spores' savings vault and its Morpho market. USDC a purse lends there stays the Spore's (purse.lent): a move with it
+ *   is inner, never "out", and a withdrawal is never "put in". Before this, 2 Spores read ~1.5 USDC poorer than they were. */
+export function ledgerOf(sp, rows, { spores = [], games = new Set(), payees = new Set(), sales = new Set(), desk = null, savings = new Set() } = {}) {
   const me = new Set(partsOf(sp)), kin = new Set(); for (const s of spores) if (low(s.address) !== low(sp.address)) for (const a of partsOf(s)) kin.add(a);
   const o = { putIn: 0n, takenOut: 0n, giftsIn: 0n, giftsOut: 0n, tools: 0n, fees: 0n, betsOut: 0n, betsBack: 0n, sold: 0n, otherOut: 0n };
   const owners = new Set((sp.owners || []).map(low)), vts = new Set(vaultsOf(sp));
@@ -23,10 +25,11 @@ export function ledgerOf(sp, rows, { spores = [], games = new Set(), payees = ne
     if (i === q) continue;
     const other = i ? r.from : r.to;
     if (vts.has(i ? r.to : r.from)) continue;   /* a vault's door opens only on its pool: a trade, carried by what the Spore is worth */
+    if (savings.has(other)) continue;            /* lent or brought back: still its money, carried by purse.lent */
     if (games.has(other)) { if (i) o.betsBack += v; else o.betsOut += v; } else if (kin.has(other)) { if (i) o.giftsIn += v; else o.giftsOut += v; }
     else if (i) { if (sales.has(r.tx)) o.sold += v; else o.putIn += v; } else if (desk && other === low(desk)) o.fees += v; else if (payees.has(other)) o.tools += v; else if (owners.has(other)) o.takenOut += v; else o.otherOut += v;
   }
-  let worth = big(sp.cash) + big(sp.engaged) + big(sp.purse && sp.purse.balance);
+  let worth = big(sp.cash) + big(sp.engaged) + big(sp.purse && sp.purse.balance) + big(sp.purse && sp.purse.lent);
   for (const v of sp.vaults || []) worth += big(v.priced ? v.value : v.usdc);
   const result = worth - o.putIn + o.takenOut - o.giftsIn + o.giftsOut;
   return { ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])), worth: String(worth), result: String(result), resultBps: o.putIn + o.giftsIn > 0n ? Number((result * 10000n) / (o.putIn + o.giftsIn)) : null };
@@ -34,7 +37,7 @@ export function ledgerOf(sp, rows, { spores = [], games = new Set(), payees = ne
 
 /** pure: what happened, newest first, for people: { b, tx, spore, kind, usdc, with, i }. Kinds: born (its first money), putIn, takenOut, gift, tool, bet,
  *  betBack, buy / sell (one of its stocks, i = which), soloBuy / soloSell, sold. Inner moves between its own parts are not told. */
-export function storyOf(spores, rows, { games = new Set(), payees = new Map(), sales = new Set(), max = 300, desk = null } = {}) {
+export function storyOf(spores, rows, { games = new Set(), payees = new Map(), sales = new Set(), max = 300, desk = null, savings = new Set() } = {}) {
   const whose = new Map(), role = new Map();
   for (const s of spores) { for (const a of partsOf(s)) whose.set(a, low(s.address)); (s.vaults || []).forEach((v, i) => role.set(low(v.address), i)); for (const v of (s.solo && s.solo.vaults) || []) role.set(low(v), 'solo'); }
   const out = [], born = new Set(), P = new Map(spores.map((s) => [low(s.address), new Set((s.owners || []).map(low))]));
@@ -45,6 +48,7 @@ export function storyOf(spores, rows, { games = new Set(), payees = new Map(), s
     const here = z ? r.to : r.from, other = z ? r.from : r.to, k = role.get(here);
     if (k !== undefined) { e(me, k === 'solo' ? (z ? 'soloSell' : 'soloBuy') : z ? 'sell' : 'buy', k === 'solo' ? {} : { i: k }); continue; }
     if (games.has(other)) { e(me, z ? 'betBack' : 'bet'); continue; }
+    if (savings.has(other)) { e(me, z ? 'unlent' : 'lent'); continue; }
     if (z) { if (sales.has(r.tx)) e(me, 'sold'); else if (!born.has(me)) { born.add(me); e(me, 'born'); } else e(me, 'putIn'); continue; }
     if (desk && other === low(desk)) e(me, 'fees'); else if (payees.has(other)) e(me, 'tool', { tool: payees.get(other) }); else if (P.get(me).has(other)) e(me, 'takenOut'); else e(me, 'out');
   }

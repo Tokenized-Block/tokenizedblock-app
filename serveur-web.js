@@ -402,7 +402,8 @@ import { TBLOCK_PAR_POINT_JEU } from './points.js'; /* 2026-11-12: /api/points s
 import { LOCK_DEPLOIEMENT } from './lock-deploiement.js';
 const TBLOCK_ADR = '0xb200000000000000000000ba9bf8330307f8830e';
 const NAISS_ETAT = { cache: new Map(), minute: 0, parIp: new Map() };
-import { lireMarchesMorpho, lireFraisMorphoChaine, lirePositionsMorpho, planEmprunter, planPreter, planRembourser, planRetirerGarantie, planRetirerPret, planEmprunterPanier, PANIER_MAX } from './banque-morpho.js';
+import { lireMarchesMorpho, lireFraisMorphoChaine, lirePositionsMorpho, planEmprunter, planPreter, planRembourser, planRetirerGarantie, planRetirerPret, planEmprunterPanier, PANIER_MAX, MORPHO_BLUE } from './banque-morpho.js';
+import { SPORE_V111_KIT } from './spore-v111-kit.js'; /* 08/12: its SAVINGS vault, where a purse lends */
 /* 2026-10-04 : la naissance planifiee pour un agent, le MCP, et la sortie du minimum du createur (hook 7030) */
 import { planNaissance, pairesDeNaissance } from './naissance-api.js';
 import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa, resoudreJetonSwap } from './mcp-tblock.js';
@@ -6719,6 +6720,8 @@ if (JEU.bascule) console.log('[prediction-switch] serving the ' + JEU.version + 
 const PREDICTION_ADR = JEU.actif ? JEU.actif.address : null;
 /* 08/12: every game ever served (a Spore's bet on the v2 game is a bet, not an unknown "out", in its story and its ledger) */
 const JEUX_CONNUS = jeuxConnus({ record: PREDICTION_V1_DEPLOYE, env: process.env });
+/* 08/12: a purse's loan to the savings vault (and its return through the Morpho market) stays the Spore's money, never "out" or "put in" */
+const EPARGNE_SPORES = [SPORE_V111_KIT.args.SAVINGS, MORPHO_BLUE].map((a) => String(a).toLowerCase());
 /* 2026-11-26 (lot 24): the indexed feed (BetPlaced / Refunded records, final markets, block cursor) is kept on the volume, so a redeploy resumes from it
  *   instead of rescanning from the deploy block (the feed was incomplete for 10+ minutes after each restart). Read-only data; no volume = no cache (full rescan,
  *   as before); a missing / corrupt / other-contract file is ignored by the reader. */
@@ -9402,7 +9405,7 @@ function traiterRequete(req, res) {
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
       /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
       if (registreSpores && registreSpores.etat().complete) {
-        const cx = { spores: corps, games: new Set(JEUX_CONNUS), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) };
+        const cx = { spores: corps, games: new Set(JEUX_CONNUS), savings: new Set(EPARGNE_SPORES), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) };
         for (const c of corps) if (c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR) || (SPORE_V111_ADR && c.factory === SPORE_V111_ADR)) { c.ledger = ledgerOf(c, registreSpores.rows(), cx); memoireSpores.account(c.address, c.ledger); }
       } else if (pages === true) for (const c of corps) { const l = memoireSpores.account(c.address); if (l) c.ledger = l; }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
@@ -9443,7 +9446,7 @@ function traiterRequete(req, res) {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
     const pret = registreSpores && registreSpores.etat().recent && ancreBloc, corps = corpsSporesApi(true).spores.filter((c) => c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR) || (SPORE_V111_ADR && c.factory === SPORE_V111_ADR)), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
-    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set(JEUX_CONNUS), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) }) : [];
+    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set(JEUX_CONNUS), savings: new Set(EPARGNE_SPORES), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
       pairs: R7_CL2_KIT.pairs.map((p) => p.sym),
