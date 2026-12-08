@@ -57,7 +57,15 @@ node tblock-terminal.mjs plan tblock_plan_spin wallet=0xYourWallet spins=1
 ```
 
 Arguments are `key=value`, exactly as the tool's `inputSchema` in `tools/list` names them: some tools call the signer
-`account`, others `wallet`. The printed lines use that address as `--from`.
+`account`, others `wallet`. The printed lines use that address as `--from`. `key=value` sends text; `key:=value` sends JSON,
+for the few arguments that are not text (`enter_life:=true`).
+
+## All-or-nothing plans
+
+A birth with `enter_life:=true` must be signed as ONE all-or-nothing batch: signed one by one, a failed birth would leave a
+Game of Life entry paid for nothing. `cast` sends one transaction at a time, so for such a plan the script prints **no**
+`cast` line. It prints the `wallet_sendCalls` request (EIP-5792, `atomicRequired: true`) to send from a wallet that supports
+atomic batches.
 
 ## What the answer means
 
@@ -83,13 +91,17 @@ call later. If time passes between the plan and the signature, ask again.
   spends exactly 1 USDC and receives TBLOCK. The swap line alone, without its approval, is refused. An empty wallet gets
   `REFUSE` and no line.
 - [`banc-terminal-chaine-fork-20261208.mjs`](../banc-terminal-chaine-fork-20261208.mjs), on a local fork, one test account in a
-  row: swap 10 USDC → TBLOCK (6 lines), one slots spin (2 lines), a Game of Life revive (2 lines), a 7-day TBLOCK lock
+  row: a block birth paired with ETH (5 lines; the block then has code on chain at the address the plan gave), swap
+  10 USDC → TBLOCK (6 lines), one slots spin (2 lines), a Game of Life revive (2 lines), a 7-day TBLOCK lock
   (3 lines). Every line lands and the TBLOCK balance moves the right way; the Life step takes exactly the price read on chain.
   The Game of Life season runs in the live server's engine, not on chain, so a server started on a fork answers `NON_MESURE`
   for `tblock_life_state` and `tblock_plan_life`. That step runs the same planner directly, with the live season read from
   production.
-- Not tested: a real signer (Ledger, keystore), mainnet, and the other tools (birth, hatch, heart, skin, bank, prediction,
-  BetVault, TAM, Spore owner calls). The fork benches sign with an unlocked test account, not with a key.
+- Seen once in four runs: the birth plan came back `NON_MESURE` on the fork, reason not captured then (the bench prints it
+  now); the three other runs were `PRET` and landed.
+- Not tested: a real signer (Ledger, keystore), mainnet, a birth with `enter_life` (its batch needs the live season and a
+  wallet that batches), and the other tools (hatch, heart, skin, bank, prediction, BetVault, TAM, Spore owner calls). The fork
+  benches sign with an unlocked test account, not with a key.
 
 ## The other way: the control panel
 

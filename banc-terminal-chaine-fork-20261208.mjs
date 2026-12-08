@@ -46,6 +46,19 @@ try {
     ok(sens > 0 ? ap > av : ap < av, nom + ': TBLOCK ' + (ap >= av ? '+' : '') + (ap - av) + ' raw');
     return r;
   };
+  /* a birth paired with ETH: the block's address is in the plan; after the lines run it must have code on chain (a B20 answers 0xef…) */
+  const avEth = BigInt(await rpc('eth_getBalance', [w, 'latest']));
+  const naissance = await principal(['plan', 'tblock_plan_birth', 'name=Terminal Bench', 'symbol=TBENCH', 'account=' + w, 'salt=banc-terminal-' + w.slice(2, 14), '--mcp', mcp, '--rpc', FORK], () => {});
+  const adrBlock = naissance.plan && (naissance.plan.block && (naissance.plan.block.adresse || naissance.plan.block.address || naissance.plan.block));
+  if (ok(naissance.etat === 'PRET' && naissance.cmds.length > 0 && /^0x[0-9a-fA-F]{40}$/.test(String(adrBlock)), 'birth (ETH pair): plan ' + naissance.etat + (naissance.pourquoi ? ' (' + naissance.pourquoi + ')' : '') + ', ' + naissance.cmds.length + ' line(s), block ' + adrBlock)) {
+    const st = naissance.cmds.map((l) => lancer(l, w));
+    ok(st.every((x) => x === '0x1'), 'birth: every line landed (' + st.join(', ') + ')');
+    const code = await rpc('eth_getCode', [adrBlock, 'latest']);
+    ok(code && code !== '0x', 'birth: the block has code on chain now (' + String(code).slice(0, 10) + ')');
+    const paye = avEth - BigInt(await rpc('eth_getBalance', [w, 'latest']));
+    const fee = BigInt((naissance.plan.cout && naissance.plan.cout.totalEthWei) || 0);
+    ok(fee > 0n && paye >= fee, 'birth: the wallet paid ' + paye + ' wei (gas included) >= the plan\'s total ' + fee + ' wei');
+  }
   await etape('swap 10 USDC -> TBLOCK', ['swap', 'USDC', 'TBLOCK', '10000000', '--account', w], +1);
   await etape('spin x1', ['plan', 'tblock_plan_spin', 'wallet=' + w, 'spins=1'], -1);
 

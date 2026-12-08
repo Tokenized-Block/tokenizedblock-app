@@ -29,6 +29,7 @@ const run = (o) => planBirthLife({ rpc: rpcDe(o.rpc), live: 'live' in o ? o.live
   t('approve exactly the price', r.aSigner[5].to === TB && r.aSigner[5].data.endsWith(DUE.toString(16).padStart(64, '0')));
   t('whole batch simulated once', log.length === 1 && log[0].appels.length === 7 && log[0].surcharges === null);
   t('atomic stated', /atomicRequired/.test(r.ordre) && /one by one/.test(r.borne));
+  t('atomic as a flag a client can read', r.atomicRequired === true);
   t('price in cout', r.cout.lifeEntryTblockRaw === DUE.toString()); }
 /* 2. birth short of ETH only: ETH assumed (never TBLOCK), calls kept because the batch passed */
 { const log = []; const r = await run({ birth: birth({ ok: false, etat: 'REFUSE', fondsManquants: true }), sim: simDe('ACCEPTE', log) });

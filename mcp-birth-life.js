@@ -51,7 +51,9 @@ export async function planBirthLife({ birth, rpc, live, tblock, le, wallet, simu
   const total = BigInt((birth.cout && birth.cout.totalEthWei) || 0);
   const surcharges = birth.fondsManquants ? { [w]: { balance: '0x' + (total + 10n ** 16n).toString(16) } } : null;
   const sim = bal < due ? { etat: 'NON_SIMULE', pourquoi: 'not simulated: the wallet lacks the TBLOCK' } : await simuler({ rpc, compte: w, appels: aSigner.map((c) => ({ to: c.to, data: c.data, value: c.value })), surcharges });
-  const base = { ...birth, cout, aSigner, simulation: { etat: sim.etat, pourquoi: sim.pourquoi || null, soldeSuppose: !!surcharges }, borne: BORNE_BIRTH_LIFE,
+  /* atomicRequired: the machine-readable form of `ordre` (2026-12-08: tblock-terminal.mjs read only the text, a client printing one
+   *   signature per call would have broken the batch) */
+  const base = { ...birth, cout, aSigner, atomicRequired: true, simulation: { etat: sim.etat, pourquoi: sim.pourquoi || null, soldeSuppose: !!surcharges }, borne: BORNE_BIRTH_LIFE,
     ordre: 'ONE wallet batch, all or nothing (wallet_sendCalls with atomicRequired: true). Do not sign these calls one by one.' };
   delete base.manques; delete base.fondsManquants;
   if (sim.etat === 'NON_MESURE') return { ...base, ok: false, etat: 'NON_MESURE', pourquoi: 'birth + entry could not be simulated: ' + sim.pourquoi, aSigner: [], enterLife: { etat: 'NON_MESURE' } };

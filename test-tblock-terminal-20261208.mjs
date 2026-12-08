@@ -41,6 +41,19 @@ try {
   repondre({ ok: false, etat: 'REFUSE', pourquoi: 'this wallet holds less than the amount to pay', aSigner: [] });
   const r3 = await principal(['swap', 'USDC', 'TBLOCK', '1000000', '--account', W], (l) => out.push(l));
   ok(r3.etat === 'REFUSE' && r3.pourquoi === 'this wallet holds less than the amount to pay' && r3.cmds.length === 0, 'a refusal keeps its reason and prints no line');
+  out = [];
+  repondre({ ok: true, etat: 'PRET', atomicRequired: true, ordre: 'ONE wallet batch, all or nothing (wallet_sendCalls with atomicRequired: true).', aSigner: [A, B] });
+  const r4 = await principal(['plan', 'tblock_plan_birth', 'name=X', 'symbol=X', 'account=' + W, 'enter_life:=true'], (l) => out.push(l));
+  ok(r4.cmds.length === 0 && r4.lot && r4.lot.atomicRequired === true && r4.lot.calls.length === 2 && !out.some((l) => /^cast send/.test(l)),
+    'an all-or-nothing plan prints ONE wallet_sendCalls batch and no cast line');
+  out = [];
+  repondre({ ok: true, etat: 'PRET', ordre: 'ONE wallet batch, all or nothing (wallet_sendCalls with atomicRequired: true).', aSigner: [A, B] });
+  const r5 = await principal(['plan', 'tblock_plan_birth', 'name=X', 'symbol=X', 'account=' + W], (l) => out.push(l));
+  ok(r5.cmds.length === 0 && r5.lot, 'a server without the flag (only the ordre text) is still read as all-or-nothing');
+  let envoye = null;
+  globalThis.fetch = async (u, o) => { envoye = JSON.parse(o.body).params.arguments; return { text: async () => JSON.stringify({ result: { content: [{ text: '{"etat":"REFUSE"}' }] } }) }; };
+  await principal(['plan', 'tblock_plan_birth', 'name=true', 'symbol=X', 'account=' + W, 'enter_life:=true'], () => {});
+  ok(envoye && envoye.enter_life === true && envoye.name === 'true', 'key:=json sends a boolean, key=value keeps a string');
 } finally { globalThis.fetch = vrai; }
 
 console.log('\n' + (n - ko) + '/' + n + (ko ? ' — FAILED' : ' — all green'));

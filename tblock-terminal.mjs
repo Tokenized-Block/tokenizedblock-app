@@ -68,16 +68,33 @@ export async function principal(argv, sortie = console.log) {
     if (!from || !to || !amount || !opt.compte) throw new Error('usage: swap <from> <to> <amount raw> --account 0xYourWallet');
     outil = 'tblock_plan_swap'; args = { from, to, amount, account: opt.compte };
   } else if (pos[0] === 'plan' && /^tblock_plan_[a-z_]+$/.test(pos[1] || '')) {
-    outil = pos[1]; args = Object.fromEntries(pos.slice(2).map((kv) => { const i = kv.indexOf('='); return [kv.slice(0, i), kv.slice(i + 1)]; }));
+    /* key=value sends a string; key:=value sends JSON (enter_life:=true), for the few non-string arguments */
+    outil = pos[1]; args = Object.fromEntries(pos.slice(2).map((kv) => {
+      const i = kv.indexOf('='); if (i < 1) throw new Error('arguments are key=value or key:=json, got: ' + kv);
+      if (kv[i - 1] === ':') { try { return [kv.slice(0, i - 1), JSON.parse(kv.slice(i + 1))]; } catch (_) { throw new Error('not JSON after :=, in ' + kv); } }
+      return [kv.slice(0, i), kv.slice(i + 1)];
+    }));
   } else throw new Error('usage: swap <from> <to> <amount> --account 0x... | plan tblock_plan_<name> key=value ...');
   const signataire = args.account || args.wallet || opt.compte;
   if (signataire && !ADR.test(signataire)) throw new Error('the signing wallet must be a 0x address (40 hex)');
 
   const plan = await appelerOutil(opt.mcp, outil, args);
   const appels = appelsDuPlan(plan);
+  /* all-or-nothing plans (a birth with enter_life): NEVER one cast line per call -- signed one by one, a failed birth would leave
+   * a Life entry paid for nothing. cast sends one transaction at a time, so the script prints the wallet_sendCalls request instead. */
+  const atomique = plan.atomicRequired === true || /atomicRequired: true/.test(String(plan.ordre || ''));
+  if (atomique && appels.length) {
+    const lot = { version: '2.0.0', chainId: '0x2105', from: signataire, atomicRequired: true,
+      calls: appels.map((c) => ({ to: c.to, data: c.data || '0x', value: c.value || '0x0' })) };
+    if (opt.json) { sortie(JSON.stringify({ outil, etat: plan.etat || 'PRET', pourquoi: plan.pourquoi || null, atomicRequired: true, appels, lot }, null, 1)); return { etat: plan.etat || 'PRET', pourquoi: plan.pourquoi || null, appels, cmds: [], lot, plan }; }
+    sortie(outil + ' -> ' + (plan.etat || 'PRET') + ' — ONE all-or-nothing batch: do NOT sign these calls one by one (cast cannot batch them).');
+    sortie('Send this wallet_sendCalls request from a wallet that supports atomic batches (EIP-5792):');
+    sortie(JSON.stringify(lot, null, 1));
+    return { etat: plan.etat || 'PRET', pourquoi: plan.pourquoi || null, appels, cmds: [], lot, plan };
+  }
   const cmds = commandesCast(appels, { rpc: opt.rpc, compte: signataire });
   const etat = plan.etat || (plan.ok ? 'PRET' : 'REFUSE');
-  if (opt.json) { sortie(JSON.stringify({ outil, etat, pourquoi: plan.pourquoi || null, appels, commandes: cmds }, null, 1)); return { etat, pourquoi: plan.pourquoi || null, appels, cmds }; }
+  if (opt.json) { sortie(JSON.stringify({ outil, etat, pourquoi: plan.pourquoi || null, appels, commandes: cmds }, null, 1)); return { etat, pourquoi: plan.pourquoi || null, appels, cmds, plan }; }
   sortie(outil + ' -> ' + etat + (plan.pourquoi ? ' — ' + plan.pourquoi : ''));
   /* APPROBATIONS has two meanings (read 2026-12-08): for tblock_plan_swap, "sign the approvals, then ask again" (its tool
    * description); for every other planner, "sign in order: the sequence was NOT fully simulated" (simule: false). */
@@ -87,7 +104,7 @@ export async function principal(argv, sortie = console.log) {
   if (appels.length) sortie('\n' + appels.length + ' call(s) for YOUR wallet, in this order:');
   appels.forEach((c, i) => { sortie('\n# ' + (i + 1) + '. ' + (c.role || c.what || 'call')); sortie(cmds[i]); });
   if (plan.borne) sortie('\nNote: ' + plan.borne);
-  return { etat, pourquoi: plan.pourquoi || null, appels, cmds };
+  return { etat, pourquoi: plan.pourquoi || null, appels, cmds, plan };
 }
 
 const direct = process.argv[1] && import.meta.url.toLowerCase().endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop().toLowerCase());
