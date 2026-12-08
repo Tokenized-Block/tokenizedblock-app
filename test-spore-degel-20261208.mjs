@@ -46,6 +46,13 @@ t('asleep, one paused vault would not start -> no early wake (its patience rule 
 const arrete = { ...gelee, asleep: true, asleepRounds: 1, vaults: gelee.vaults.map((v) => ({ ...v, status: 3, restartOk: false })) };
 t('asleep, its frozen vault STOPPED (loss limit) -> no early wake (the patience rule only)', S.decideBody(arrete, 99).kind === 'none');
 t('awake, its only frozen vault STOPPED -> no freeze sleep', S.decideBody({ ...arrete, asleep: false, vaults: [{ ...gelee.vaults[0], status: 3 }, gelee.vaults[1], gelee.vaults[2]] }, 99).kind !== 'sleep');
+/* live 08/12 (game928): 0xebaf... has an EMPTY running vault (start() would revert ZeroAmount: restartOk false); 0x6a7d... is all empty */
+const videV = { usdcBalance: 0n, valueAtTwap: 0n, priced: true, stockBalance: 0n, status: 1, restartOk: false };
+t('an EMPTY running vault that cannot start does not block the unfreeze (nothing to protect; a feed starts it)',
+  S.decideBody({ ...gelee, vaults: [...gelee.vaults, videV] }, 99).kind === 'sleep');
+t('the frozen vault itself EMPTY -> nothing (no gas for a sleep and a wake that re-anchor nothing)',
+  S.decideBody({ ...gelee, principal: 9000000n, vaults: [{ ...videV, longFrozen: true }, gelee.vaults[1], gelee.vaults[2]] }, 99).kind === 'none');
+t('balances unread is never read as empty', S.decideBody({ ...gelee, vaults: [...gelee.vaults, { ...videV, usdcBalance: undefined }] }, 99).kind !== 'sleep');
 t('asleep with no frozen vault -> the old patience rule only', S.decideBody({ ...base, asleep: true, asleepRounds: 1 }, 99).kind === 'none'
   && S.decideBody({ ...base, asleep: true, asleepRounds: 30 }, 99).kind === 'wake');
 
