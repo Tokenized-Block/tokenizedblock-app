@@ -7,7 +7,7 @@
  *     When no approve is needed the hatch is simulated (eth_call from the wallet) and its verdict is given; otherwise it cannot be
  *     simulated before the approve exists (APPROBATIONS: sign in order). */
 import { spData, spRead, SP_SEL } from './spore.js';
-import { FROZEN_NOTE } from './spore-look.js';
+import { FROZEN_NOTE, FROZEN_EMPTY_NOTE } from './spore-look.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -20,7 +20,8 @@ export function resumeSpore(c) {
   const vaults = (c.vaults || []).map((v) => ({ address: v.address, status: v.status, value: String(v.value ?? '0'), usdc: String(v.usdc ?? '0'),
     inStock: String(big(v.value) > big(v.usdc) ? big(v.value) - big(v.usdc) : 0n),
     /* 2026-12-07: refused by its contract's anchor gate (spore-keeper.js -> agent-vault.js anchorFreeze); null = not read by this keeper */
-    frozen: typeof v.frozen === 'boolean' ? v.frozen : null, ...(v.frozen === true ? { frozenWhy: FROZEN_NOTE } : {}) }));
+    frozen: typeof v.frozen === 'boolean' ? v.frozen : null,
+    ...(v.frozen === true ? { frozenWhy: big(v.value) > 0n || big(v.usdc) > 0n ? FROZEN_NOTE : FROZEN_EMPTY_NOTE } : {}) }));
   const value = vaults.reduce((s, v) => s + big(v.value), 0n) + big(c.cash);
   return {
     address: low(c.address), factory: c.factory ? low(c.factory) : null, owners: (c.owners || []).map(low), isChild: !!c.isChild, stage: c.stage || null,

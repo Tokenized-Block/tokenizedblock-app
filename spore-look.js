@@ -384,7 +384,8 @@ export function stockTiles(sp, { stopped = false, growing = false } = {}) {
     const c = big(v.usdc), val = v.priced ? big(v.value) : c, s = val > c ? val - c : 0n;
     stock += s; cash += c;
     const st = Number(v.status);
-    return { j, pick, state: stopped || st === 3 ? 'stopped' : v.frozen === true && st === 1 ? 'frozen' : s > DUST ? 'bought' : st === 2 ? 'paused' : growing && c === 0n ? 'saving' : 'waiting', stock: s, cash: c, value: s + c, priced: !!v.priced };
+    /* 08/12 (live 0x5af7ae): an EMPTY frozen vault holds nothing stuck and its Spore never re-anchors it (spore.js vide()): it reads as empty */
+    return { j, pick, state: stopped || st === 3 ? 'stopped' : v.frozen === true && st === 1 && s + c > 0n ? 'frozen' :s > DUST ? 'bought' : st === 2 ? 'paused' : growing && c === 0n ? 'saving' : 'waiting', stock: s, cash: c, value: s + c, priced: !!v.priced };
   });
   const pot = big(sp && sp.cash);
   return { tiles, stock, cash, pot, total: stock + cash + pot };
@@ -403,6 +404,10 @@ export const TILE_WORDS = Object.freeze({ growing: 'Vault opening…', stopped: 
 export const FROZEN_NOTE = 'Frozen: this stock\'s price moved more than about 10 % since its vault started, and the vault\'s contract only trades near its starting price. '
   + 'It trades again by itself if the price comes back, or when its Spore rests one round and restarts it at today\'s price, which it does '
   + 'on its own when every one of its vaults can restart; its loss limit still works while it waits.';
+/** 08/12: the same gate on an EMPTY vault (tblock_spores keeps the fact frozen: true): nothing is stuck, and its Spore restarts it only once
+ *  money is in it again (spore.js decideBody skips empty vaults) */
+export const FROZEN_EMPTY_NOTE = 'Frozen but empty: this stock\'s price moved more than about 10 % since its vault started, so its contract would not trade, '
+  + 'but the vault holds nothing, so nothing is stuck. Its Spore restarts it at today\'s price only if money comes back to it.';
 /** its stocks as small tiles: name, $ in the stock vs $ cash in that vault, bought / waiting to buy / stopped, then the total.
  *  names[j] = the name of pick j (read by the page). null before its DNA is read. */
 export function tilesBox(sp, names = [], opts = {}) {
