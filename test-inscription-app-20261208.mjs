@@ -13,6 +13,16 @@ t('the card stays hidden until the FI is pinned, Base only', /carte\.hidden = !\
 t('the state is declared before any code can read it (next to compte)', app.indexOf('let inscPrep = null, inscriptionPrete = null') < app.indexOf('function calldataCreation(v)'));
 t('FI pinned to the contract Phil deployed (tx 0xfaf87927..., block 67703327), lowercase', INSCRIPTION_FI === '0x41c6abafa25e078d132ded2ae4770f6ba98da223');
 t('the rights must be declared before the button opens', /!\$\('#tkInscOk'\)\.checked/.test(app));
+// a smart-contract wallet's birth tx.from is its bundler: its file would never read back, so it is refused before it pays
+const { compteLisible } = await import('./inscription-flux.js');
+t('EOA (code 0x, as Phil\'s deploying wallet reads) passes', compteLisible('0x').ok === true);
+t('EIP-7702 EOA passes', compteLisible('0xef0100' + 'ab'.repeat(20)).ok === true);
+t('contract code refused (a 4337 wallet is a contract)', compteLisible('0x363d3d373d3d363d7f360894a13ba1a3210667c828492db98dca3e2076').ok === false);
+t('7702 prefix with extra bytes refused', compteLisible('0xef0100' + 'ab'.repeat(21)).ok === false);
+t('unread code refused, not guessed', compteLisible(null).ok === false && compteLisible(undefined).ok === false);
+const go = app.slice(app.indexOf("$('#tkInscGo').addEventListener('click'"), app.indexOf("$('#tkInscGo').addEventListener('click'") + 1600);
+t('the card checks the wallet before the first signature', go.indexOf('compteLisible(') > 0 && go.indexOf('compteLisible(') < go.indexOf('inscrireFichier('));
+t('the card is titled Tokenize an Octet', /<p class="titre">Tokenize an Octet<\/p>/.test(app));
 // the block sheet
 const clic = app.slice(app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'"), app.indexOf("$('#fFichier') && $('#fFichier').addEventListener('click'") + 4000);
 t('sheet: the blocklist is read before the file', clic.indexOf('await inscBloque(') > 0 && clic.indexOf('await inscBloque(') < clic.indexOf('lireFichierDuBloc('));
