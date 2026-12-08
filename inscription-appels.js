@@ -36,6 +36,24 @@ export function encodeInscribe(mime, fileHash, chunks, rights, token = Z) {
   return '0x' + selecteur(SIG.inscribe) + tuple([{ d: str(mime) }, { s: h.slice(2) }, { d: adrArr(chunks) }, { d: str(rights) }, { s: adr(token) }]);
 }
 
+/* ---- the block's side: its birth carries the link (B20 extraMetadata "inscription"), set by an initCall of createPaid ---- */
+/** the exact text the reader accepts (inscription-lecture.lireRef) */
+export function refInscription(fi, fileHash) {
+  const f = '0x' + adr(fi).slice(24), h = String(fileHash).toLowerCase();
+  if (!/^0x[0-9a-f]{64}$/.test(h)) throw new Error('bad hash');
+  return 'eip155:8453:' + f + ':' + h;
+}
+/** initCall for encodeCreatePaid (no 0x, like encodeur.encodeUpdateContractURI): updateExtraMetadata("inscription", ref) */
+export const encodeExtraInscription = (fi, fileHash) => selecteur('updateExtraMetadata(string,string)') + tuple([{ d: str('inscription') }, { d: str(refInscription(fi, fileHash)) }]);
+/** eth_call data to read a block's link, and its decoding (a string return) */
+export const appelExtraInscription = () => '0x' + selecteur('extraMetadata(string)') + tuple([{ d: str('inscription') }]);
+export function chaineRetour(ret) {
+  const h = String(ret || '').replace(/^0x/, ''); if (h.length < 128) return null;
+  const off = parseInt(h.slice(0, 64), 16) * 2, n = parseInt(h.slice(off, off + 64), 16);
+  if (!Number.isSafeInteger(n) || off + 64 + 2 * n > h.length) return null;
+  return new TextDecoder('utf-8', { fatal: false }).decode(Uint8Array.from((h.slice(off + 64, off + 64 + 2 * n).match(/../g) || []).map((b) => parseInt(b, 16))));
+}
+
 /** the whole sequence for one file: [{ step, data }] where a later step may need the chunk addresses (needs: 'chunks').
  *  { octets, type, rights, token } -> { hash, size, calls } */
 export function sequence({ octets, type, rights, token = Z }) {

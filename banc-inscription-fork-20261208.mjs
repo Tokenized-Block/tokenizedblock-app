@@ -56,6 +56,7 @@ await inscrire('opus 10 s', fx('audio10-opus24.webm'), 'audio/webm');
 const rnd = new Uint8Array(102400); for (let i = 0; i < rnd.length; i++) rnd[i] = (i * 2654435761 >>> 13) & 255;
 rnd.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);   // a WebP header so the contract's type check is what the app sends
 await inscrire('100 KB in 4 txs', rnd, 'image/webp');
-/* the contract refuses an inscribe naming chunks another sender wrote: the app never trusts them anyway */
+/* the birth is NOT proven here: anvil has no B20 precompile (0xb20f... answers 0x on a fork, reverts on Base). It is proven by
+ * eth_simulateV1 on Base itself: sonde-inscription-naissance-20261208.mjs. */
 console.log(JSON.stringify(resultats));
 console.log(`banc-inscription-fork: ${ok}/${ok + ko}`); process.exit(ko ? 1 : 0);

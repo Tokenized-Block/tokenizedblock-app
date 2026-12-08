@@ -2,7 +2,8 @@
 // encoder), on the padding edges. Bound: small payloads only (Windows caps a command line near 32 K chars); the full-size calls are proven on
 // a Base fork by banc-inscription-fork-20261208.mjs. Needs cast on PATH.
 import { execFileSync } from 'node:child_process';
-import { encodeWriteChunks, encodeInscribeFile, encodeInscribe, sequence, chunksDesRecus, SIG } from './inscription-appels.js';
+import { encodeWriteChunks, encodeInscribeFile, encodeInscribe, sequence, chunksDesRecus, SIG, refInscription, encodeExtraInscription, appelExtraInscription, chaineRetour } from './inscription-appels.js';
+import { lireRef } from './inscription-lecture.js';
 import { topic } from './keccak.js';
 let ok = 0, ko = 0; const t = (m, c, d) => { if (c) ok++; else { ko++; console.log('KO ' + m + ' ' + String(d ?? '').slice(0, 300)); } };
 const cast = (...a) => execFileSync('cast', ['calldata', ...a], { encoding: 'utf8' }).trim();
@@ -32,4 +33,13 @@ const lg = (address, w, p) => ({ address, topics: [TC, '0x' + '0'.repeat(24) + w
 const rc = [{ status: '0x1', logs: [lg(FI, W, '01'.repeat(20)), lg('0x' + 'ee'.repeat(20), W, '99'.repeat(20)), lg(FI, '0x' + 'bb'.repeat(20), '98'.repeat(20)), lg(FI, W, '02'.repeat(20))] }];
 t('chunks read from own receipts only', JSON.stringify(chunksDesRecus(rc, FI, W, TC)) === JSON.stringify(['0x' + '01'.repeat(20), '0x' + '02'.repeat(20)]), JSON.stringify(chunksDesRecus(rc, FI, W, TC)));
 t('a failed receipt stops it', chunksDesRecus([{ status: '0x0', logs: [] }], FI, W, TC) === null);
+// the block's link
+const FIa = '0xA0eD8fF04940BDd64Ba4010189FbEbDf82e2A6E4', HH = '0x' + '4c'.repeat(32);
+t('ref is the exact form the reader takes', refInscription(FIa, HH) === 'eip155:8453:' + FIa.toLowerCase() + ':' + HH && JSON.stringify(lireRef(refInscription(FIa, HH), FIa.toLowerCase())) === JSON.stringify({ fi: FIa.toLowerCase(), hash: HH }));
+t('extraMetadata initCall = cast', '0x' + encodeExtraInscription(FIa, HH) === cast('updateExtraMetadata(string,string)', 'inscription', refInscription(FIa, HH)));
+t('extraMetadata read = cast', appelExtraInscription() === cast('extraMetadata(string)', 'inscription'));
+const ret = execFileSync('cast', ['abi-encode', 'f(string)', refInscription(FIa, HH)], { encoding: 'utf8' }).trim();
+t('string return decodes', chaineRetour(ret) === refInscription(FIa, HH), chaineRetour(ret));
+t('empty or short return is null', chaineRetour('0x') === null && chaineRetour('0x' + '0'.repeat(60)) === null);
+t('a lying length is null', chaineRetour('0x' + (32).toString(16).padStart(64, '0') + 'ff'.padStart(64, '0') + '00'.repeat(32)) === null);
 console.log(`inscription-appels: ${ok}/${ok + ko}`); process.exit(ko ? 1 : 0);
