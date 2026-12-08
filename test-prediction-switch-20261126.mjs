@@ -152,7 +152,7 @@ console.log('(D) prediction keeper on the old game: ouvrir:false');
 console.log('(E) server wiring (source checks)');
 {
   const S6 = lire('serveur-web.js');
-  t('imports the switch and builds JEU from the record and process.env, before PREDICTION_ADR', /import \{ resoudreJeu, resumeJeu \} from '\.\/prediction-switch\.js'/.test(S6) && /const JEU = resoudreJeu\(\{ record: PREDICTION_V1_DEPLOYE, env: process\.env \}\)/.test(S6)
+  t('imports the switch and builds JEU from the record and process.env, before PREDICTION_ADR', /import \{ resoudreJeu, resumeJeu[^}]*\} from '\.\/prediction-switch\.js'/.test(S6) && /const JEU = resoudreJeu\(\{ record: PREDICTION_V1_DEPLOYE, env: process\.env \}\)/.test(S6)
     && S6.indexOf('const JEU = resoudreJeu') < S6.indexOf('const PREDICTION_ADR ='));
   t('the active game, its feed file and its start block come from JEU (no hard-coded v1 any more)', /const PREDICTION_ADR = JEU\.actif \? JEU\.actif\.address : null;/.test(S6) && /JEU\.fichierActif\) : null;/.test(S6) && /fromBlock: JEU\.actif \? JEU\.actif\.block : 0,/.test(S6)
     && !/'prediction-feed-v1\.json'/.test(S6));

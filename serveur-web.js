@@ -262,7 +262,7 @@ const PREDICTION_SANDBOX = /^0x[0-9a-f]{40}$/.test(String(process.env.PREDICTION
 import { creerKeeperBetVault } from './betvault-keeper.js';
 import { createFamilyGas } from './family-gas.js';
 import { FAMILY_GAS_KIT } from './family-gas-kit.js'; /* 2026-12-03: each person's own gas reserve (forge-spore FamilyGas.sol) */
-import { resoudreJeu, resumeJeu } from './prediction-switch.js';
+import { resoudreJeu, resumeJeu, jeuxConnus } from './prediction-switch.js';
 import { factoryFromEnv } from './betvault.js';
 /* 2026-11-22: the public list of block agents (Autonomous dashboard): what each agent's browser reports, signed by the agent key, and
  *   what this server reads on chain for it. Pure module; the wiring (file, timer, routes) is below, beside the fly's. */
@@ -6695,6 +6695,8 @@ const JEU = resoudreJeu({ record: PREDICTION_V1_DEPLOYE, env: process.env });
 if (JEU.pourquoi) console.warn('[prediction-switch] ' + JEU.pourquoi);
 if (JEU.bascule) console.log('[prediction-switch] serving the ' + JEU.version + ' game ' + JEU.actif.address + ' from block ' + JEU.actif.block + (JEU.legacy ? '; legacy ' + JEU.legacy.address + ' settle/claim-only' : '; legacy pass off'));
 const PREDICTION_ADR = JEU.actif ? JEU.actif.address : null;
+/* 08/12: every game ever served (a Spore's bet on the v2 game is a bet, not an unknown "out", in its story and its ledger) */
+const JEUX_CONNUS = jeuxConnus({ record: PREDICTION_V1_DEPLOYE, env: process.env });
 /* 2026-11-26 (lot 24): the indexed feed (BetPlaced / Refunded records, final markets, block cursor) is kept on the volume, so a redeploy resumes from it
  *   instead of rescanning from the deploy block (the feed was incomplete for 10+ minutes after each restart). Read-only data; no volume = no cache (full rescan,
  *   as before); a missing / corrupt / other-contract file is ignored by the reader. */
@@ -9378,7 +9380,7 @@ function traiterRequete(req, res) {
         .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 100).map((h) => ({ at: h.at, hash: h.hash, kind: h.kind, body: h.body, to: h.to, amount: h.amount, i: Number.isInteger(h.i) ? h.i : null }));
       /* each v1.8 Spore's account; only once its logs are read to the end (never a half-read figure) */
       if (registreSpores && registreSpores.etat().complete) {
-        const cx = { spores: corps, games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) };
+        const cx = { spores: corps, games: new Set(JEUX_CONNUS), payees: new Set(KEEPER_TOOLS.map((t) => t.payTo)), sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) };
         for (const c of corps) if (c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR) || (SPORE_V111_ADR && c.factory === SPORE_V111_ADR)) { c.ledger = ledgerOf(c, registreSpores.rows(), cx); memoireSpores.account(c.address, c.ledger); }
       } else if (pages === true) for (const c of corps) { const l = memoireSpores.account(c.address); if (l) c.ledger = l; }
       return { ok: true, now: new Date().toISOString(), page: CODE_PAGE_SPORE, feed, factory: sporeNewest(),
@@ -9419,7 +9421,7 @@ function traiterRequete(req, res) {
     const H = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (req.method !== 'GET') { res.writeHead(405, H); res.end(JSON.stringify({ ok: false, why: 'GET only' })); return; }
     const pret = registreSpores && registreSpores.etat().recent && ancreBloc, corps = corpsSporesApi(true).spores.filter((c) => c.factory === SPORE_V18_ADR || (SPORE_V19_ADR && c.factory === SPORE_V19_ADR) || (SPORE_V110_ADR && c.factory === SPORE_V110_ADR) || (SPORE_V111_ADR && c.factory === SPORE_V111_ADR)), payees = new Map(); for (const t of KEEPER_TOOLS) payees.set(t.payTo, payees.has(t.payTo) ? payees.get(t.payTo) + ' or ' + t.name.toLowerCase() : t.name);
-    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set([PREDICTION_ADR].filter(Boolean).map((x) => String(x).toLowerCase())), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) }) : [];
+    const ev = pret ? storyOf(corps, registreSpores.rows(), { games: new Set(JEUX_CONNUS), payees, sales: new Set(vendeurSpores ? vendeurSpores.ventes() : []), desk: deskFromEnv(process.env.SPORE_GAS_DESK, Infinity) }) : [];
     res.writeHead(200, H); res.end(JSON.stringify({ ok: true, ready: !!pret, events: ev.map(({ b, ...e }) => ({ ...e, at: new Date((ancreBloc.t - (ancreBloc.b - b) * 0.2) * 1000).toISOString() })),
       decisions: mesureOutils.lignes().slice(-40).reverse().map((d) => ({ at: new Date(d.at * 1000).toISOString(), spore: d.spore, stock: d.symbol, about: d.use, decision: d.decision, tools: d.tools.filter((t) => !t.shadow).map((t) => ({ id: t.id, verdict: t.verdict })) })),
       pairs: R7_CL2_KIT.pairs.map((p) => p.sym),
