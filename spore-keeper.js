@@ -647,7 +647,9 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
     /* 2026-12-08 (Phil: "the Spore must unfreeze by itself"): only when one of its vaults is frozen by its 6 h price, each vault's start()
      *   guards are predicted from rootAnchor() (read only then: 3 of 79 vaults today), so decideBody re-anchors it (sleep, then wake)
      *   only when every vault would start again. Unread = null: nothing is decided on it. */
-    if (vaults.some((x) => x.longFrozen && (x.status === 1 || x.status === 2))) {   /* a stopped vault (3) never: live 08/12, 13 Spores read for nothing */
+    /* 08/12: and for an AWAKE Spore's paused vault holding money (its failed start is retried: spore.js retryF) */
+    const endormie = w(sl) === 1n, plein = (x) => !(BigInt(x.usdcBalance || 0n) === 0n && BigInt(x.stockBalance || 0n) === 0n);
+    if (vaults.some((x) => (x.longFrozen && (x.status === 1 || x.status === 2)) || (x.status === 2 && !endormie && plein(x)))) {   /* a stopped vault (3) never: live 08/12, 13 Spores read for nothing */
       for (const x of vaults) {
         try { x.restartOk = checkStart({ ...x.st, status: 2 }, decodeInt(await call(x.address, '0x' + SEL.rootAnchor.replace(/^0x/, '')))).ok; } catch (_) { x.restartOk = null; }
       }

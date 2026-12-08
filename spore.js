@@ -240,10 +240,18 @@ function decideBodyUncapped(body, nowBlock, nowS = null) {
     const vide = (x) => x.usdcBalance !== undefined && x.usdcBalance !== null && x.stockBalance !== undefined && x.stockBalance !== null
       && BigInt(x.usdcBalance) === 0n && BigInt(x.stockBalance) === 0n;
     const vsF = body.vaults || [], frozenF = vsF.filter((x) => x.longFrozen === true && !vide(x) && (Number(x.status) === 1 || Number(x.status) === 2));
+    /* 08/12 (Phil: "the keeper must restart it, it must not block the Spore"): wake() also start()s a STOPPED vault whose guards pass,
+     *   a restart Spore.sol feed() keeps for an owner: no keeper wake while a stopped vault holding money could restart, or is unread */
+    const noLossRestart = vsF.every((x) => Number(x.status) !== 3 || vide(x) || x.restartOk === false);
+    /* an AWAKE Spore whose vault stayed paused with money in it (its start() failed at a wake) is restarted as soon as the contract's
+     *   own start() guards pass (restartOk): before, nothing ever sent wake() to an awake Spore */
+    const retryF = vsF.filter((x) => Number(x.status) === 2 && !vide(x) && x.restartOk === true);
+    if (!body.asleep && retryF.length && noLossRestart)
+      return { kind: 'wake', why: 'restarting ' + retryF.length + ' paused vault' + (retryF.length > 1 ? 's' : '') + ' holding money: its contract lets it start again now' };
     if (frozenF.length && value * 10000n >= principal * BigInt(gn.wakeAtBps)) {
       if (!body.asleep && !body.stakesUnread && body.lent !== null && frozenF.some((x) => Number(x.status) === 1) && vsF.every((x) => Number(x.status) !== 1 || x.restartOk === true || vide(x)))
         return { kind: 'sleep', why: frozenF.length + ' vault' + (frozenF.length > 1 ? 's' : '') + ' frozen (its price moved too far since its start): resting one round to re-anchor at today\'s price' };
-      if (body.asleep && Number(body.asleepRounds || 0) >= 1 && frozenF.some((x) => Number(x.status) === 2) && vsF.every((x) => Number(x.status) !== 2 || x.restartOk === true || vide(x)))
+      if (body.asleep && Number(body.asleepRounds || 0) >= 1 && noLossRestart && frozenF.some((x) => Number(x.status) === 2) && vsF.every((x) => Number(x.status) !== 2 || x.restartOk === true || vide(x)))
         return { kind: 'wake', why: 'waking right away to re-anchor ' + frozenF.length + ' frozen vault' + (frozenF.length > 1 ? 's' : '') + ' at today\'s price' };
     }
   }
