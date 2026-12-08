@@ -6,7 +6,7 @@ let ok = 0, ko = 0; const t = (m, c, x = '') => { if (c) ok++; else { ko++; cons
 const L = (f) => readFileSync(f, 'utf8'), all = [...TOUR_SPORE, ...TOUR_FAMILY], words = all.map((c) => c.titre + ' ' + c.texte).join(' ');
 t('each card has a target, a title and a short text', all.every((c) => c.cible.length && c.titre && c.texte.length > 20 && c.texte.length < 190), all.filter((c) => c.texte.length >= 190).map((c) => c.titre).join());
 t('two "seen" keys', KEY_TOUR_SPORE !== KEY_TOUR_FAMILY);
-t('the risk is said, the Atlas is there, no internal or forbidden word', /can be lost/.test(words) && /can lose money/.test(words) && TOUR_SPORE.some((c) => /Atlas/.test(c.titre)) && TOUR_FAMILY.some((c) => /Atlas/.test(c.titre)) && !/neuron|\breal\b|keeper|shadow|\bv1\b|LLM/i.test(words));
+t('no blanket loss line (owner 2026-12-08; the hatch checkbox keeps it), the Atlas is there, no internal or forbidden word', !/can be lost|can lose money/.test(words) && TOUR_SPORE.some((c) => /Atlas/.test(c.titre)) && TOUR_FAMILY.some((c) => /Atlas/.test(c.titre)) && !/neuron|\breal\b|keeper|shadow|\bv1\b|LLM/i.test(words));
 const page = L('family.html') + L('family.js'), ids = (f) => [...new Set(f.flatMap((c) => c.cible).join(' ').match(/#[A-Za-z]+/g))];
 t('every family target exists', ids(TOUR_FAMILY).every((i) => page.includes('id="' + i.slice(1) + '"')), ids(TOUR_FAMILY).join());
 const sp = L('spore.html') + L('spore-page.js'); t('every Spore target exists', ids(TOUR_SPORE).every((i) => sp.includes('id="' + i.slice(1) + '"')), ids(TOUR_SPORE).join());

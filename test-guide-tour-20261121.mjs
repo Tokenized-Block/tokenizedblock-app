@@ -164,7 +164,7 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
   t('(10) app tour: card "Spore" lights the panel\'s own button (#bcAutonomie, the panel as fallback), inside the panel run, right after Share',
     iAuto >= 0 && liste(G.TOUR_APP[iAuto].cible)[0] === '#bcAutonomie' && liste(G.TOUR_APP[iAuto].cible).includes('#bcPop') && /^bc/.test(G.TOUR_APP[iAuto].preparer) && panneau.includes(iAuto) && iAuto === rang('Share') + 1 && iAuto < rang('Create your Block'));
   t('(10) app tour: card "Spore Blocks" opens Wallet > Autonomous (gesture walletAuto) and lights its card; it says what a Spore is and the risk; the contest card after it brings Holders back',
-    iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && /It can lose money/.test(G.TOUR_APP[iAgents].texte) && /Older agents/.test(G.TOUR_APP[iAgents].texte)
+    iAgents > rang('Lock TBLOCK') && G.TOUR_APP[iAgents].preparer === 'walletAuto' && liste(G.TOUR_APP[iAgents].cible)[0] === '#wAutoCarte' && !/lose money|can be lost/.test(G.TOUR_APP[iAgents].texte) /* owner 2026-12-08 */ && /Older agents/.test(G.TOUR_APP[iAgents].texte)
     && rang('This week’s contest') === iAgents + 1 && G.TOUR_APP[iAgents + 1].preparer === 'walletRang');
   t('(10) the app tour has 15 cards and the skip counter follows its length (no fixed 13)', G.TOUR_APP.length === 15 && /'tour_skip_' \+ Math\.min\(i \+ 1, ETAPES\.length\)/.test(lire('guide-tour.js')) && !/Math\.min\(i \+ 1, 13\)/.test(lire('guide-tour.js')));
   /* the gesture: the wallet tab, then the section's own chip — a tap, nothing else */
@@ -181,7 +181,7 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
   /* the control panel's tour: its Autonomy card says where the button leads */
   const cP = G.TOUR_PANNEAU.find((e) => e.titre === 'Spore');
   t('(10) panel tour: "Spore" lights #bcAutonomie and says it opens the Spore Block page, with the brake and the risk; the button really opens spore.html',
-    !!cP && liste(cP.cible)[0] === '#bcAutonomie' && /^Opens the Spore Block page: /.test(cP.texte) && /You keep the brake\./.test(cP.texte) && /Money can be lost\.$/.test(cP.texte)
+    !!cP && liste(cP.cible)[0] === '#bcAutonomie' && /^Opens the Spore Block page: /.test(cP.texte) && /You keep the brake\.$/.test(cP.texte) && !/lose money|can be lost/.test(cP.texte) /* owner 2026-12-08 */
     && /closest\('#bcAutonomie'\)/.test(app) && /window\.open\('\/spore\.html', '_blank', 'noopener'\)/.test(app));
   /* agent.html's tour: the journey in the page's own order */
   const ta = titres(G.TOUR_AGENT);
@@ -205,7 +205,7 @@ t('(9) the tour styles itself (the pages have no app CSS)', /function poserStyle
     G.TOUR_AGENT.every((e) => !e.preparer) && G.TOUR_AGENT.slice(1).every((e) => /^#hw[A-Z]\w+$/.test(liste(e.cible)[liste(e.cible).length - 1]))
     && /\$\('commentCaMarche'\)\.open = true;/.test(lire('agent-page.js')) && /<details class="carte" id="commentCaMarche">/.test(agent));
   const toutAgent = G.TOUR_AGENT.map((e) => e.titre + ' ' + e.texte).join(' ');
-  t('(10) agent tour: it says the loss, the limits, the open page or the vault, the key copy and the dashboard', /The money can be lost\./.test(toutAgent) && /never goes beyond your limits/.test(toutAgent) && /at the pace you set: while this page is open, or 24\/7 from your own vault/.test(toutAgent)
+  t('(10) agent tour: it says the loss, the limits, the open page or the vault, the key copy and the dashboard', !/lose money|can be lost/.test(toutAgent) /* owner 2026-12-08 */ && /never goes beyond your limits/.test(toutAgent) && /at the pace you set: while this page is open, or 24\/7 from your own vault/.test(toutAgent)
     /* 2026-11-22: the pace is the owner's: no card says a fixed hour any more, and the limits card names the cost cap and the pace (under Advanced) */
     && !/once an hour|one decision an hour while/.test(toutAgent) && /a maximum round-trip cost and the pace are under Advanced/.test(toutAgent) && /Stop \(or Pause\), Restart and Withdraw all are always here, at the top/.test(toutAgent) && /Edit sell rules/.test(toutAgent) && /creates your vault only once/.test(toutAgent)
     && /clearing this site’s data erases it/.test(toutAgent) && /Spore Block dashboard/.test(toutAgent) && /Autonomy button/.test(toutAgent));

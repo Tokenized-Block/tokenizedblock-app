@@ -689,7 +689,7 @@ export function familyTree(spores, { face, name }) {
 const card = (cible, titre, texte) => Object.freeze({ cible, titre, texte });
 export const TOUR_SPORE = Object.freeze([
   card(['#mine .spore', '#heroSpore', 'h1'], 'Meet a Spore Block', 'A living block that invests on its own. Its DNA comes from a Base block that doesn’t exist yet when you hatch it: nobody can choose it.'),
-  card(['#hatch', '#connect', '#hatchMore', '#hatchCard'], 'Hatch yours', 'Connect your wallet, choose an amount, tick the box and hatch. It is an experiment: the money can be lost.'),
+  card(['#hatch', '#connect', '#hatchMore', '#hatchCard'], 'Hatch yours', 'Connect your wallet, choose an amount, tick the box and hatch.'),
   card(['#mine .prog', '#mineCard', '#quick', '#how'], 'Press Start', 'One signature sets its small daily caps for bets and paid reads. After that, this line always says what comes next.'),
   card(['#mine .tiles', '#quick', '#how'], 'Its stocks', 'One tile per tokenized stock its DNA picked: what it holds, and the cash still waiting. It trades day and night, by itself.'),
   card(['#mine .helix', '#heroSpore', '#how'], 'Its DNA', 'Each rung is a gene: when it accepts a loss, when it takes a profit, when it falls asleep, which partner it likes. Tap one to read it.'),
@@ -705,6 +705,6 @@ export const TOUR_FAMILY = Object.freeze([
   card(['#play'], 'Replay their life', 'Watch what they really did, move by move, like a film.'),
   card(['#log li', '#empty'], 'What they did', 'Each buy, read, bet and gift, with the part of its DNA behind it when there is one, and its transaction on Base.'),
   card(['#lastThought', '#measure'], 'How one decides', 'It reads first. What it reads can hold it back, never push it.'),
-  card(['.acts a.btn', '#play'], 'Hatch yours', 'Nobody chooses its face, its stocks or its character. You discover them. It can lose money.'),
+  card(['.acts a.btn', '#play'], 'Hatch yours', 'Nobody chooses its face, its stocks or its character. You discover them.'),
 ]);
 export const KEY_TOUR_SPORE = 'tb.tour.vu.spore', KEY_TOUR_FAMILY = 'tb.tour.vu.family';

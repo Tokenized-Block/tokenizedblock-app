@@ -791,7 +791,7 @@ function peindreRegle() {
 function regleChangee() {
   if (!st.s) { peindreRegle(); return; }
   relire(); st.s.regleEcart = $('gapRule').checked === true && regleEcartOfferte();
-  if (sauver()) note(st.s.regleEcart ? 'the Chainlink-gap rule decides from its next decision on (it can lose money)' : 'its usual rule decides again from its next decision on');
+  if (sauver()) note(st.s.regleEcart ? 'the Chainlink-gap rule decides from its next decision on' : 'its usual rule decides again from its next decision on');
   peindreRegle();
 }
 

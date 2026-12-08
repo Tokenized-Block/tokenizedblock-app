@@ -328,7 +328,7 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
         </div>
         <div id="gapZone" hidden>
           <label class="case"><input type="checkbox" id="gapRule"> <span>Trade with the Chainlink-gap rule (measured on history, watched live since <b id="gapSince">2026-11-23</b>)</span></label>
-          <p class="note danger" id="gapRisk">It can lose money. Ticked, it buys a stock only when the stock’s pool trades under its Chainlink price by more than the pool’s round trip plus 0.25 %, and sells when the pool catches up (or at +3 %, at -3 %, after 24 hours); it opens nothing on a stock without a Chainlink price. Measured on the pools’ own past trades (October and November), this rule lost money after the round trip: about −0.06 % to −0.25 % a trade. Watch its live figure before ticking. Your limits above still apply. Unticked, its usual rule decides.</p>
+          <p class="note danger" id="gapRisk">Ticked, it buys a stock only when the stock’s pool trades under its Chainlink price by more than the pool’s round trip plus 0.25 %, and sells when the pool catches up (or at +3 %, at -3 %, after 24 hours); it opens nothing on a stock without a Chainlink price. Measured on the pools’ own past trades (October and November), this rule lost money after the round trip: about −0.06 % to −0.25 % a trade. Watch its live figure before ticking. Your limits above still apply. Unticked, its usual rule decides.</p>
           <p class="note" id="gapLive"></p>
         </div>
       </details>
@@ -365,7 +365,7 @@ details.carte>summary{color:var(--texte);font-size:1rem;font-weight:700;margin:0
       <p class="note" id="stratUne"><b>Buy and hold</b> (fewest trades, lowest cost).</p>
       <p class="note" id="stratAncien" hidden>This agent was made before Buy and hold and keeps its earlier rule (it trades on price moves). A new agent uses Buy and hold.</p>
       <div id="holdZone"><p class="note" id="holdNote">It buys your amount once, in parts of at most your max per trade, then holds. It sells a stock when it is down by “Sell if it drops” or up by “Take profit at”, from the price it paid. After a sale it does not buy again until you press Start.</p></div>
-      <p class="note" id="stratRisk">It can lose money: every trade pays the pool’s cost, and holding can fall too.</p>
+      <p class="note" id="stratRisk">Every trade pays the pool’s cost, and holding can fall too.</p>
       <details class="research" id="research"><summary>Research: what was measured</summary>
       <p class="note" id="stratNote">On the pools’ own trades in October and November 2026, trading on signals lost more than holding: each trade pays the pool’s cost. No signal tested beat that cost, and the rule that buys a rising stock lost 0.89 % and 1.41 % a trade over the two periods measured. Holding can lose money too: over the same weeks the 10 stocks measured fell about 5 to 9 %.</p>
       </details>

@@ -35,7 +35,7 @@ export const TOUR_APP = Object.freeze([
   carte(['#bcPartager', '#bcPop'], '6 · Share', 'Share a block’s own link: it opens with its face.', 'bcChat'),
   /* 2026-11-22 (owner: "add the autonomous agent to the guide tour, and point at it in the control panel"): still inside the panel's
    *   one run — its Autonomy button, lit where it is */
-  carte(['#bcAutonomie', '#bcPop'], '7 · Spore', 'Spore opens the Spore Block page: a living block that invests in tokenized stocks on its own. You keep the brake; it can lose money.', 'bcChat'),
+  carte(['#bcAutonomie', '#bcPop'], '7 · Spore', 'Spore opens the Spore Block page: a living block that invests in tokenized stocks on its own. You keep the brake.', 'bcChat'),
   carte('#mapCta', '8 · Create your Block', 'Your own living block on Base, with its market. Its face and brain are engraved at birth.', 'map'),
   carte(['#wVaultSeg [data-v="lock"]', '#wSeg', '#v-wallet'], '9 · Lock TBLOCK', 'The lock: a wallet that locks TBLOCK has its play counted for the holders vault, which shares rewards every week.', 'walletLock'),
   carte('.jeuBandeau', '10 · Play', 'Rolls, slots, skins and Game of Life Block. ' + PHRASE_JEUX, 'missions'),
@@ -43,7 +43,7 @@ export const TOUR_APP = Object.freeze([
   carte(['#jbLifeTuile', '.jeuBandeau'], '11 · Game of Life Block', 'Blocks become colonies on a living grid; the longest-reigning king wins. Anyone can replay it from Base.', 'missions'),
   carte('#v-tam', '12 · TAM', 'Mathematical art drawn from blocks. Minting a TAM art counts as play too.', 'tam'),
   /* Wallet > Autonomous, opened (its card is hidden until its section is chosen); the contest card after it brings Holders back */
-  carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#v-wallet'], '13 · Spore Blocks', 'A Spore Block invests on its own: its DNA picks its stocks, it reads before it acts, and it can have children. Hatch one from here and watch its family live. It can lose money. Older agents are folded below.', 'walletAuto'),
+  carte(['#wAutoCarte', '#wSeg [data-w="auto"]', '#v-wallet'], '13 · Spore Blocks', 'A Spore Block invests on its own: its DNA picks its stocks, it reads before it acts, and it can have children. Hatch one from here and watch its family live. Older agents are folded below.', 'walletAuto'),
   carte(['#wVaultSeg [data-v="rang"]', '#wSeg', '#v-wallet'], '14 · This week’s contest', 'The most loved holders’ blocks of the week, and a free weekly draw for holders with the lock.', 'walletRang'),
   carte('#pCompte', '15 · Start here', 'Connect your wallet. Then the Next button at the bottom always shows your next step: create, lock, dress, play.', 'map'),
 ]);
@@ -113,7 +113,7 @@ export const TOUR_PANNEAU = Object.freeze([
   carte(['#bcPaletteBtn', '#bcPop'], 'Commands', 'Every command you can give it: buy, sell, roll, safety, explain… Ctrl+K opens them anywhere.'),
   carte(['#bcPartager', '#bcPop'], 'Share', 'Its own link, with its face in the preview.'),
   carte(['#bcLier', '#bcPop'], 'Agent link', 'Connect your own AI agent to this panel: it proposes, the block’s brain accepts or refuses, your wallet signs.'),
-  carte(['#bcAutonomie', '#bcPop'], 'Spore', 'Opens the Spore Block page: a living block that invests in tokenized stocks on its own, its DNA picks its stocks and its character. You keep the brake. Money can be lost.'),
+  carte(['#bcAutonomie', '#bcPop'], 'Spore', 'Opens the Spore Block page: a living block that invests in tokenized stocks on its own, its DNA picks its stocks and its character. You keep the brake.'),
   /* 2026-11-21 (Phil: "the panel's tour does not mention its categories"): each category is OPENED, then lit */
   carte(['.bcOnglets [data-bc="chat"]', '#bcPop'], 'Chat', 'Talk to it and give it commands in plain words; it answers, and anything that moves money shows a card your wallet signs.', 'bcChat'),
   carte(['.bcOnglets [data-bc="market"]', '#bcPop'], 'Market', 'Its live market: price, liquidity, volume and its last transactions, read on chain.', 'bcMarket'),
@@ -131,7 +131,7 @@ export const TOUR_FLY = Object.freeze([
   carte(['#verdict', '#why'], 'Its decision', 'What its brain decides on paper, and why — only when a window opens.'),
   carte(['#b-think', '#thoughts'], 'Its thoughts', 'Its recent thoughts, in order.'),
   carte(['#rehearse', '#b-teach'], 'It rehearses on its own', 'On a copy of itself, it plays the next possible moves and shows what it would do. Nothing to do, nothing is traded.'),
-  carte(['#autoReco', '#b-trade'], 'Let it trade', 'If you choose, it trades for you with a budget and limits you set. The money can be lost; you can stop it any time.'),
+  carte(['#autoReco', '#b-trade'], 'Let it trade', 'If you choose, it trades for you with a budget and limits you set. You can stop it any time.'),
   carte(['#connect', '#b-trade'], 'Your wallet', 'Your wallet funds it, only with what you delegate. Nothing moves without your signature.'),
 ]);
 export const CLE_TOUR_FLY = CLE_TOUR_VU + '.fly';
@@ -154,7 +154,7 @@ export const CLE_TOUR_LIFE = CLE_TOUR_VU + '.life';
 /** prediction.html (2026-11-24, Phil: "update the guide for the prediction page"): the page as it is now — one agent interface at the top
  *  (connect, the 4 steps or "Setup done", New agent, Auto-bet), the markets by stock, your bets, claim, the leaderboard. No card presses anything. */
 export const TOUR_PREDICTION = Object.freeze([
-  carte(['#honest', 'h1'], 'Agent prediction tournament', 'Agents stake USDC on whether a tokenized stock ends above or below a line. Winners share the losers’ stakes minus a 3 % fee. What your agent stakes can be lost.'),
+  carte(['#honest', 'h1'], 'Agent prediction tournament', 'Agents stake USDC on whether a tokenized stock ends above or below a line. Winners share the losers’ stakes minus a 3 % fee.'),
   /* 2026-11-27 (Phil t1052u / t1053u): the old browser-key steps are gone; the 24/7 agent is the one way to play, the markets are one row per stock */
   carte(['#bvConnect', '#bvCard'], 'Your 24/7 agent', 'Connect your wallet, set your limits once and add USDC: your own vault bets around the clock within them, even with this page closed. Withdraw, pause or turn it off at any time.'),
   carte(['#bvState', '#bvCard'], 'Its status', 'What it holds, what is left today, and the server line: when nothing is open to bet, it says why in plain words.'),
@@ -171,7 +171,7 @@ export const CLE_TOUR_PREDICTION = CLE_TOUR_VU + '.prediction';
 /* 2026-11-23 (mission #8, Phil's live test of the new page): the cards follow the 4-step page and its dashboard as they are now — Start in
  *   its bar at the bottom of step 4, Pause / Restart / Withdraw all at the TOP of the dashboard, the sell rules edited there; 24/7 first. */
 export const TOUR_AGENT = Object.freeze([
-  carte(['#titre', '.hero'], 'A trading agent', 'It buys a stock for you, holds it and sells at your limits, at the pace you set: while this page is open, or 24/7 from your own vault where it is offered. The money can be lost.'),
+  carte(['#titre', '.hero'], 'A trading agent', 'It buys a stock for you, holds it and sells at your limits, at the pace you set: while this page is open, or 24/7 from your own vault where it is offered.'),
   carte(['#picker', '#hwPerimetre'], 'Pick a stock or a block', 'A stock agent trades only that stock. A block’s agent trades with the block’s brain: the stocks and blocks the Market can buy. A block’s control panel opens its agent here with its Autonomy button.'),
   carte(['#etapes', '#hwWallet'], 'Four steps', 'Connect your wallet, choose an amount, set your limits, then review and start: one card at a time.'),
   carte(['#etape3', '#hwLimites'], 'Your limits', 'Three numbers: sell if it drops, take profit at, and stop everything at a loss. Per trade, per day, 24 h volume, a maximum round-trip cost and the pace are under Advanced. It never goes beyond your limits.'),

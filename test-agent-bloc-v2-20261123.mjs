@@ -337,7 +337,7 @@ const revue = (M) => {
     t('(G) flipped: the tick shows in this browser\'s mode with the live figure and the watch date (hidden in the 24/7 mode)', vue.els.gapZone.hidden === false && vue.els.gapSince.textContent === '2026-11-23' && /no decision yet/.test(vue.els.gapLive.textContent) && vue.els.gapRule.checked === true && vueV.els.gapZone.hidden === true);
     const off = fx({ s: { address: AG, regleEcart: false } }); off.els.gapRule.checked = true; off.api.regleChangee();
     const offV = monter('true', { s: { address: AG, regleEcart: false } }); offV.els.gapRule.checked = true; offV.api.regleChangee();
-    t('(G) the owner\'s tick is saved at once and said; with SHADOW_ONLY true a tick (forced in the page) saves false', off.st.s.regleEcart === true && /Chainlink-gap rule decides from its next decision on \(it can lose money\)/.test(off.notes[0]) && offV.st.s.regleEcart === false);
+    t('(G) the owner\'s tick is saved at once and said; with SHADOW_ONLY true a tick (forced in the page) saves false', off.st.s.regleEcart === true && /Chainlink-gap rule decides from its next decision on$/.test(off.notes[0]) /* owner 2026-12-08: no 'it can lose money' */ && offV.st.s.regleEcart === false);
     /* regleEcart: which rule decided, and a BUY on readings older than 60 s is dropped — a sale never is */
     const achat = { ordre: { side: 'buy', token: NV, usdc: 5 }, decision: { action: 'buy' }, pourquoi: 'buys NVDAc: x' }, vente = { ordre: { side: 'sell', token: NV, qte: 1 }, decision: { action: 'sell' }, pourquoi: 'sells NVDAc: y' };
     const R = fx().api;
@@ -399,7 +399,7 @@ const revue = (M) => {
       /x\.regleEcart = x\.regleEcart === true;/.test(ch) && /regleEcart: \$\('gapRule'\)\.checked === true && regleEcartOfferte\(\)/.test(js) && /\$\('gapRule'\)\.addEventListener\('change', regleChangee\);/.test(js));
     t('(G) agent.html: the tick is hidden and unticked by default, in "Trade automatically", says it can lose money, names what was measured and what was not; no "v2", no "real"',
       /<div id="gapZone" hidden>/.test(html) && /<input type="checkbox" id="gapRule">/.test(zone) && !/id="gapRule"[^>]*checked/.test(zone) && html.indexOf('id="gapZone"') > html.indexOf('<h2>Trade automatically</h2>') && html.indexOf('id="gapZone"') < html.indexOf('id="risk"')
-      && zone.includes('Trade with the Chainlink-gap rule (measured on history, watched live since <b id="gapSince">') && /It can lose money\./.test(zone) && /this rule lost money after the round trip: about −0\.06 % to −0\.25 % a trade/.test(zone) && !/\+0\.40|76\.6|945/.test(zone) /* 2026-11-23: the GT-measured gain was an artifact (edge2): never shown */ && /id="gapLive"/.test(zone)
+      && zone.includes('Trade with the Chainlink-gap rule (measured on history, watched live since <b id="gapSince">') && !/It can lose money/.test(zone) /* owner 2026-12-08 */ && /this rule lost money after the round trip: about −0\.06 % to −0\.25 % a trade/.test(zone) && !/\+0\.40|76\.6|945/.test(zone) /* 2026-11-23: the GT-measured gain was an artifact (edge2): never shown */ && /id="gapLive"/.test(zone)
       && !/\bv2\b|\breal\b/i.test(zone.replace(/<[^>]+>/g, '')), zone.slice(0, 300));
   }
   t('(C) the three files stay LF (no CR)', ![js, html, readFileSync(new URL('./agent-bloc.js', import.meta.url), 'utf8'), readFileSync(new URL('./agents-local.js', import.meta.url), 'utf8')].some((x) => x.includes('\r')));
