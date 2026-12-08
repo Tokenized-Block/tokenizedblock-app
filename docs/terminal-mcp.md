@@ -6,6 +6,8 @@ It never reads a key and never sends a transaction: it only reads the MCP and pr
 
 ## What you need
 
+- The script: one file, no dependency. Run it from a clone of this repo, or download it anywhere:
+  `curl -O https://raw.githubusercontent.com/Tokenized-Block/tokenizedblock-app/main/tblock-terminal.mjs`
 - Node 18 or later (for `fetch`).
 - [Foundry](https://book.getfoundry.sh) for `cast`, and a signer `cast` can use: a Ledger, a keystore, or a key typed in.
 

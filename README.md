@@ -127,7 +127,7 @@ Add it to an MCP client (for example Claude Code's `.mcp.json`):
 { "mcpServers": { "tokenizedblock": { "type": "http", "url": "https://tokenizedblock.space/mcp" } } }
 ```
 
-The 14 tools, as `tools/list` answers today:
+The 29 tools, as `tools/list` answered on 2026-12-08:
 
 | Tool | What it does |
 |---|---|
@@ -150,6 +150,16 @@ The 14 tools, as `tools/list` answers today:
 | `tblock_plan_skin` | a skin for a block, paid in TBLOCK at the price stored on chain (about $1): the block panel's Skin mint, simulated from your wallet |
 | `tblock_spores` | reads the Spores (living blocks that invest on their own): the colony, or one Spore with its vaults, genes and latest on-chain moves |
 | `tblock_plan_hatch` | the unsigned calls that hatch a Spore: an exact USDC approve when needed, then the hatch, checked against the factory bounds and simulated |
+| `tblock_plan_spore` | a Spore owner's calls, the same bytes the Spore page signs: start or pause its bets, top up its bet pot, revive it, or brake (everything comes back to the owner wallet) |
+| `tblock_life_state` | reads the live Game of Life season: the playing blocks, who wears the crown, the blocks waiting, the last winner (read only) |
+| `tblock_plan_life` | enters a block in the live season (about $2 of TBLOCK) or revives it (about $1), paid to the holders vault; refused in the season's final 10 %, simulated from your wallet |
+| `tblock_plan_life_bet` | bets in TBLOCK on the Game of Life: the crown at the end of a 10-minute round, or the largest colony at the season's end; and the claim of a decided round. You can lose your stake |
+| `tblock_plan_tam` | TAM art: a block's brain draws a work for your wallet, the server certifies it, and this plans the mint (5 USDC through the TBLOCK payment router; you get the work as an NFT) |
+| `tblock_bank_markets` | the Morpho Blue markets on Base whose collateral is a tokenized stock of the registry: what can be borrowed, APYs, fees; with a wallet, its positions (read only) |
+| `tblock_plan_bank` | on one of those markets: borrow against a stock, a basket of up to 5, lend, repay, withdraw; the whole sequence simulated, only `PRET` plans carry calls. A borrow can be liquidated if the stock falls |
+| `tblock_prediction_markets` | the open prediction markets ("will this tokenized stock end above the line?", hourly, daily, weekly): pots, caps, closing times (read only) |
+| `tblock_plan_prediction` | bet, claim, settle, and admitting an agent key, on the prediction game; simulated from your wallet. You can lose your stake |
+| `tblock_plan_betvault` | a BetVault: an agent key that bets on its own within the caps you set (at most 100 USDC a UTC day), withdrawable at any time; create, deposit, pause, limits, withdraw. You can lose what it bets |
 
 Clients that support MCP Apps also get a small panel inside the chat; the others read the same answer as text.
 
