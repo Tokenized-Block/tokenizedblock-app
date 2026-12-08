@@ -411,6 +411,8 @@ import { traiterMcp, etapesMcp, ETAPES_MCP, carteServeur, catalogueIa, resoudreJ
 import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
 import { planBirthLife } from './mcp-birth-life.js';
+import { planOctet, lienDeCompte } from './mcp-octet.js';
+import { INSCRIPTION_FI } from './inscription-lecture.js';
 import { planSkin, skinsEnVenteCorps } from './mcp-skin.js';
 import { planHeart } from './mcp-heart.js';
 import { planTam } from './mcp-tam.js';
@@ -9828,12 +9830,22 @@ function traiterRequete(req, res) {
         const rep = await traiterMcp(msg, { version: buildServi(), widget: () => widgetHtml, outils: {
           tblock_pairs: async () => pairesPourAgent(),
           tblock_plan_birth: avecBudget(async (a) => {
-            const r = await faireNaissance({ nom: a.name, symbole: a.symbol, compte: a.account, paire: a.pair || 'ETH', sel: a.salt || '' }, { sonde: sondeN }); /* 2026-11-19 (Phil): no Shopify store any more */
+            /* 08/12 Tokenize an Octet: the file link rides the birth only once read on chain as THIS account's inscription */
+            let lienFichier = null;
+            if (a.inscription) {
+              if (!INSCRIPTION_FI) return { ok: false, etat: 'REFUSE', pourquoi: 'Tokenize an Octet is not open yet on this server' };
+              let l; try { l = await lienDeCompte({ compte: String(a.account).toLowerCase(), hash: String(a.inscription).toLowerCase(), appeler: (c) => rpcNaissance('eth_call', [c, 'latest']) }); }
+              catch (_) { return { ok: false, etat: 'NON_MESURE', pourquoi: 'the inscription could not be read on chain now; try again in a moment, nothing to sign' }; }
+              if (!l.ok) return { ok: false, etat: 'REFUSE', pourquoi: 'this account has not inscribed this file (inscription hash) on chain yet: sign the tblock_plan_octet call first, wait for it to be mined, then ask again' };
+              lienFichier = { fi: INSCRIPTION_FI, hash: String(a.inscription).toLowerCase() };
+            }
+            const r = await faireNaissance({ nom: a.name, symbole: a.symbol, compte: a.account, paire: a.pair || 'ETH', sel: a.salt || '', lienFichier }, { sonde: sondeN }); /* 2026-11-19 (Phil): no Shopify store any more */
             /* 2026-12-08 (Phil: "creer un block et jump into it ? assez facilement"): enter_life appends the Life entry, one atomic batch */
             if (a.enter_life !== true) return r;
             return planBirthLife({ birth: r, rpc: rpcNaissance, live: LIFE ? LIFE.state() : null, tblock: TBLOCK_JETON,
               le: EP_V3.choisir(EP_V3.LIFE_ENTRY_V3, LIFE_ENTRY_DEPLOIEMENT.adresse), wallet: a.account });
           }),
+          tblock_plan_octet: avecBudget((a) => planOctet(a, { rpc: rpcNaissance })),
           tblock_plan_swap: avecBudget((a) => faireRail({ de: resoudreJetonSwap(a.from), vers: resoudreJetonSwap(a.to), montant: a.amount, compte: a.account })),
           tblock_creator_minimum: avecBudget((a) => faireCaution({ block: a.block, pair: a.pair || 'ETH', account: a.account || '' })),
           /* la telecommande : des PROPOSITIONS pour un panneau ouvert par l humain — aucune lecture de chaine, aucun envoi */

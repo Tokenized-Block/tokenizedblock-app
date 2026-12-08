@@ -145,6 +145,7 @@ The 14 tools, as `tools/list` answers today:
 | `tblock_plan_settle` | says which rolls can be settled, and the calls to do it |
 | `tblock_plan_lock` | the Wallet card's TBLOCK lock for an agent's own wallet: approve exactly the amount + lock for 7 to 1459 days + enroll in the weekly lock rewards, or the one exit open now (request, cancel, withdraw after 7 days), simulated |
 | `tblock_plan_claim` | what the claim page reads for a wallet (holders vaults, lock rewards, price guarantee): every claim that passes now and the weekly "count my week", each simulated alone with what it would pay |
+| `tblock_plan_octet` | Tokenize an Octet: one unsigned call that writes a small image or sound (up to 49,150 bytes, an allowed type whose bytes match it, rights declared in words) byte for byte on Base from your own wallet; then `tblock_plan_birth` with `inscription` births a block carrying it. Base gas only, public and permanent |
 | `tblock_plan_heart` | hearts for a block: about $0.50 of TBLOCK each, burned, with about $15 of TBLOCK kept locked (the contract's rules, read now): the block panel's ♥, simulated from your wallet |
 | `tblock_plan_skin` | a skin for a block, paid in TBLOCK at the price stored on chain (about $1): the block panel's Skin mint, simulated from your wallet |
 | `tblock_spores` | reads the Spores (living blocks that invest on their own): the colony, or one Spore with its vaults, genes and latest on-chain moves |

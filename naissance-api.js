@@ -29,6 +29,7 @@ import { completerInscriptionPayee, estEtapeInscription } from './lancer-pool-v2
 import { rpcAvecBlockPrevu } from './groupe-wallet.js';
 import { CREATE_ROUTER, FRAIS_OUVERTURE_WEI, CREATE_FEE_WEI_FLOOR, FEE_WALLET, USDC_BASE } from './frais-creation.js';
 import { champBoutique, validerUrlBoutique } from './boutique-block.js';
+import { encodeExtraInscription } from './inscription-appels.js';
 
 const ETH = '0x0000000000000000000000000000000000000000';
 const ADR = /^0x[0-9a-f]{40}$/;
@@ -116,7 +117,10 @@ export async function planNaissance(q, deps) {
     const adresse = adresseNeeDuRouteur(sel);
     const uri = uriNaissance({ nom, symbole, adresse, paire, boutique });
     if (octets(uri) > URI_MAX_OCTETS) return refus('the engraved metadata is too big — shorten the name or the symbol');
-    const dataCreate = encodeCreatePaid({ variant: 0, saltTexte: selTexte, params, initCalls: [encodeUpdateContractURI(uri)], creator: compte });
+    /* 08/12 Tokenize an Octet: q.lienFichier = { fi, hash }, ALREADY read on chain as this wallet's inscription by the caller
+     *   (mcp-octet.js lienDeCompte); the link rides the birth as the app card adds it. Absent = the same calldata as before. */
+    const lien = q && q.lienFichier && /^0x[0-9a-f]{40}$/.test(String(q.lienFichier.fi)) && /^0x[0-9a-f]{64}$/.test(String(q.lienFichier.hash)) ? q.lienFichier : null;
+    const dataCreate = encodeCreatePaid({ variant: 0, saltTexte: selTexte, params, initCalls: [encodeUpdateContractURI(uri), ...(lien ? [encodeExtraInscription(lien.fi, lien.hash)] : [])], creator: compte });
     if (selDeCreatePaid(dataCreate) !== sel) return nonMesure('the salt did not encode the same way twice');
     const valeurCreate = FRAIS_OUVERTURE_WEI - CREATE_FEE_WEI_FLOOR;
     const appelCreate = { to: CREATE_ROUTER, data: dataCreate, value: '0x' + valeurCreate.toString(16), nom: 'Create the block (createPaid)', role: 'create' };

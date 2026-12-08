@@ -83,8 +83,20 @@ const OUTILS_DECLARES = [
       account: { ...ADRESSE, description: 'The wallet that will sign; it receives the whole supply and becomes the creator.' },
       pair: { ...JETON, description: 'ETH (default) or the address of a currency from tblock_pairs.' },
       salt: { type: 'string', maxLength: 64, description: 'Optional free text that fixes the block address. Generated when absent; send it again to get the same plan.' },
+      inscription: { type: 'string', pattern: '^0x[0-9a-fA-F]{64}$', description: 'Optional: the hash of a file this same account inscribed with tblock_plan_octet (mined). The block is born carrying the link to that file; its sheet in the app plays it. Checked on chain before the plan.' },
       enter_life: { type: 'boolean', description: 'true: also enter the new block in the Game of Life (approve + enter, about $2 of TBLOCK), simulated with the birth as ONE sequence. '
         + 'These calls must then be signed as ONE all-or-nothing wallet batch (wallet_sendCalls, atomicRequired): one by one, a failed birth would leave an entry paid for nothing.' } } },
+    annotations: { readOnlyHint: true, openWorldHint: true } },
+  { name: 'tblock_plan_octet', title: 'Tokenize an Octet: inscribe a file on Base',
+    description: 'Returns ONE unsigned call that writes a small image or sound byte for byte on Base (FileInscriber), from `account`, simulated from that wallet. '
+      + 'Then tblock_plan_birth with `inscription` = the returned hash creates a block that carries the file. Public and permanent: nobody can delete it. '
+      + 'Rules: an allowed type whose bytes match it (image/webp, jpeg, png, avif; audio/webm, ogg, mpeg, mp4; video/mp4, webm), at most 49,150 bytes for agents (one transaction), '
+      + 'rights declared in words (written on chain with the file), and a wallet that signs its own transactions (no smart-contract wallet). You pay only Base gas.',
+    inputSchema: { type: 'object', required: ['file_base64', 'mime', 'rights', 'account'], additionalProperties: false, properties: {
+      file_base64: { type: 'string', minLength: 4, maxLength: 65600, description: 'The file, standard base64 (at most 49,150 bytes once decoded).' },
+      mime: { type: 'string', maxLength: 40, description: 'Its type, e.g. image/webp. Must match the bytes.' },
+      rights: { type: 'string', minLength: 1, maxLength: 600, description: 'In words: you made this file or have the right to inscribe it.' },
+      account: { ...ADRESSE, description: 'The wallet that will sign; the file is inscribed in its name.' } } },
     annotations: { readOnlyHint: true, openWorldHint: true } },
   { name: 'tblock_plan_swap', title: 'Plan a swap on TokenizedBlock rails',
     description: 'Returns the unsigned calls for a swap routed by TokenizedBlock: a block against its quote token, block to block, block to a tokenized stock, '
