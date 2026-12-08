@@ -165,6 +165,7 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
   gaz = null /* 2026-12-03: the gas ledger every Spore keeper shares (spore-gas.js); null = no pace */,
   factoryList = false /* game829: also read the Spores from the factory's own list (the newest factory only: a moved body is known by its log) */,
   memoireGenes = null /* { lire, ecrire }: the shadow count across a restart */,
+  memoireDecouverte = null /* game926 { lire, ecrire }: the history already read (cursor, Spores, births, moves), checked on chain at load */,
   memoireAncres = null /* game925 { lire, ecrire }: each vault's FIRST Started (base0, anchor0), a fact that never changes, kept across a restart */,
   genes = 'off' /* 2026-12-03 (spore-genes.js): 'on' = the dormant genes decide; 'shadow' = as before, and what they would have changed is noted; 'off' */,
   holdUsdc = false /* 2026-12-05 (GB-24 round 2, Phil t1064u): hold-USDC mode: no new risk (no solo bet, no cash into a stock vault, no bet without an outsider already on the other side, no re-buy after an exit); what is held is untouched */,
@@ -370,7 +371,36 @@ export function creerKeeperSpore({ factory = null, factoryBlock = null, usdc = n
    *   day, so the page said "No Spore yet" for minutes after each deploy (and longer every day). The FIRST catch-up runs to the head in
    *   one round (at most 500 windows = 4.5 M blocks); later rounds keep the small per-round budget. */
   let rattrape = false;
+  /* game926 (prod 07/12 23:29 UTC: after a deploy with the archive node's day spent, every Spore keeper read 0 Spore - /api/spores empty -
+   *   until the next UTC day): what the history said (the cursor, the Spores, their birth block, the moves) is kept on the volume, so a
+   *   restart reads only the blocks since. All or nothing: the file is used only if it names this factory, its cursor is past the factory
+   *   block and EVERY Spore in it answers isSpore = true on the factory now (the set is the keeper's send allowlist: nothing enters it on
+   *   the word of a file). Anything else: the file is ignored and the history is read from the factory block, as before. */
+  let decouverteChargee = false, decouverteEcrite = 0;
+  const SEL_IS_SPORE = selecteur('isSpore(address)');
+  async function chargerDecouverte() {
+    decouverteChargee = true;
+    let m = null; try { m = memoireDecouverte ? memoireDecouverte.lire() : null; } catch (_) { return; }
+    if (!m || low(m.factory) !== low(FAC) || !Number.isSafeInteger(m.curseur) || m.curseur <= Number(factoryBlock) || !Array.isArray(m.spores) || m.spores.length > maxSpores) return;
+    const ss = m.spores.map(low), ns = m.nes && typeof m.nes === 'object' ? m.nes : {}, dp = m.deplaces && typeof m.deplaces === 'object' ? m.deplaces : {};
+    if (!ss.every((s) => ADR.test(s)) || !Object.entries(dp).every(([a, b]) => ADR.test(low(a)) && ADR.test(low(b))) || !Object.values(ns).every((x) => Number.isSafeInteger(x) && x > 0)) return;
+    for (const s of ss) { let r = null; try { r = await call(FAC, SEL_IS_SPORE + s.slice(2).padStart(64, '0')); } catch (_) { return; } if (w(r) !== 1n) return; }
+    for (const s of ss) spores.add(s);
+    for (const [s, b] of Object.entries(ns)) if (spores.has(low(s))) nes.set(low(s), b);
+    for (const [a, b] of Object.entries(dp)) deplaces.set(low(a), low(b));
+    st.curseur = m.curseur; st.compteurs.reprisDuDisque = ss.length;
+  }
+  function garderDecouverte(force) {
+    if (!memoireDecouverte || (!force && maintenant() - decouverteEcrite < 60000)) return;
+    decouverteEcrite = maintenant();
+    try { memoireDecouverte.ecrire({ factory: low(FAC), curseur: st.curseur, spores: [...spores], nes: Object.fromEntries([...nes].filter(([s]) => spores.has(s))), deplaces: Object.fromEntries(deplaces) }); } catch (_) { /* next round */ }
+  }
   async function decouvrir(head) {
+    if (!decouverteChargee) await chargerDecouverte();
+    const avant = st.curseur, etaitRattrape = rattrape;
+    try { await decouvrirFenetres(head); } finally { if (st.curseur > avant) garderDecouverte(!etaitRattrape && rattrape); }
+  }
+  async function decouvrirFenetres(head) {
     const max = rattrape ? fenetresParTour : 500;
     for (let n = 0; n < max && st.curseur <= head; n++) {
       const to = Math.min(head, st.curseur + pasLogs - 1);
