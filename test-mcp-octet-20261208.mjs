@@ -21,6 +21,11 @@ const stub = ({ code = '0x', idOf = '0x' + '0'.repeat(64), insc = null, gas = '0
 const base = { file_base64: webp.toString('base64'), mime: 'image/webp', rights: 'I made this image.', account: EOA };
 
 t('agent cap is one transaction (2 chunks)', OCTET_MAX_AGENT === 49150);
+/* game943 live: the /mcp body cap (16 KB) refused a 34 KB WebP. The cap must hold the largest allowed file in base64 + envelope. */
+const srv = readFileSync('D:/tmp/wt-tblock/serveur-web.js', 'utf8');
+const cap = srv.match(/const MCP_CORPS_MAX = (\d+) \* 1024;/);
+const plusGrand = JSON.stringify({ jsonrpc: '2.0', id: 999999, method: 'tools/call', params: { name: 'tblock_plan_octet', arguments: { file_base64: Buffer.alloc(OCTET_MAX_AGENT, 255).toString('base64'), mime: 'image/webp', rights: 'x'.repeat(600), account: '0x' + 'f'.repeat(40) } } });
+t('the /mcp body cap holds the largest allowed file call (' + plusGrand.length + ' chars)', cap && Number(cap[1]) * 1024 >= plusGrand.length && /brutM\.length > MCP_CORPS_MAX/.test(srv), cap && cap[1]);
 let r = await planOctet(base, { rpc: stub() });
 t('plan: one inscribeFile call to the pinned FI, value 0', r.etat === 'PRET' && r.calls.length === 1 && r.calls[0].to === INSCRIPTION_FI && r.calls[0].data.startsWith('0x7fcf7628') && r.calls[0].value === '0x0', JSON.stringify(r).slice(0, 300));
 t('plan: the hash is the file keccak, and the next step names it', r.hash === H && r.suite.includes(H));

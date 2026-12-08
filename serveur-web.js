@@ -412,6 +412,7 @@ import { creerPractice } from './practice-agent.js';
 import { etatLife, planLife } from './mcp-life.js';
 import { planBirthLife } from './mcp-birth-life.js';
 import { planOctet, lienDeCompte } from './mcp-octet.js';
+const MCP_CORPS_MAX = 72 * 1024;   // the /mcp body cap: a tblock_plan_octet file (base64) must fit
 import { INSCRIPTION_FI } from './inscription-lecture.js';
 import { planSkin, skinsEnVenteCorps } from './mcp-skin.js';
 import { planHeart } from './mcp-heart.js';
@@ -9793,8 +9794,10 @@ function traiterRequete(req, res) {
     /* ── /mcp ── */
     if (req.method === 'GET') { rendreN(405, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'this MCP server answers POST only (no event stream)' } }, { allow: 'POST, OPTIONS' }); return; }
     if (req.method !== 'POST') { rendreN(405, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'POST only' } }, { allow: 'POST, OPTIONS' }); return; }
+    /* 08/12: 16 KB -> 72 KB. tblock_plan_octet carries a file in base64: 49,150 bytes = 65,536 characters, plus the JSON-RPC envelope.
+     *   Measured live (game943): a 34 KB WebP was refused as too large. Every tool call still takes the plans' budget (avecBudget). */
     let brutM = '', tropM = false;
-    req.on('data', (c) => { if (tropM) return; brutM += c; if (brutM.length > 16 * 1024) { tropM = true; rendreN(413, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'request too large' } }); req.destroy(); } });
+    req.on('data', (c) => { if (tropM) return; brutM += c; if (brutM.length > MCP_CORPS_MAX) { tropM = true; rendreN(413, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'request too large' } }); req.destroy(); } });
     req.on('end', async () => {
       if (tropM) return;
       let msg;
