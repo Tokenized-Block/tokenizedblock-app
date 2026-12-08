@@ -22,14 +22,18 @@ t('a row tagged generation b20 but not at a B20 address is skipped', resumerLanc
 t('a row BaseStonk flags as impersonating is skipped', resumerLancementsBS({ tokens: [{ ...b20, impersonating: true }] }).lignes.length === 0);
 t('another chain is skipped', resumerLancementsBS({ tokens: [{ ...b20, chain: 'solana' }] }).lignes.length === 0);
 t('texts are cleaned (no markup reaches the page)', !/[<>"]/.test(resumerLancementsBS({ tokens: [{ ...b20, symbol: '<img src=x>', name: '"x"' }] }).lignes[0].symbole));
-t('bounded to max', resumerLancementsBS({ tokens: Array.from({ length: 30 }, () => b20) }).lignes.length === 24);
+t('bounded to max (50, one API page)', resumerLancementsBS({ tokens: Array.from({ length: 60 }, () => b20) }).lignes.length === 50);
 t('nothing / garbage: empty, no throw', resumerLancementsBS(null).lignes.length === 0 && resumerLancementsBS({ tokens: 'x' }).lignes.length === 0);
 t('the list asks the API for B20 only', /generation=b20/.test(BS_LISTE_B20));
 
 const W = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8'), A = readFileSync(new URL('./app.html', import.meta.url), 'utf8');
 t('server: /api/bs/list relays only the summary, cached', /chemin === '\/api\/bs\/list'/.test(W) && /resumerLancementsBS\(await r\.json\(\)\)/.test(W) && /bsCache/.test(W));
-t('page: a visible BaseStonk card reads /api/bs/list', /id="sfBsCarte"(?![^>]*hidden)/.test(A) && /fetch\('\/api\/bs\/list'/.test(A));
-t('page: the card says these are not our blocks', /not our blocks/i.test((A.match(/id="sfBsCarte"[\s\S]{0,900}/) || [''])[0]));
-t('map untouched: no BaseStonk label in the map code', !/basestonk/i.test((A.match(/creationsDeLaCarte[\s\S]{0,4000}/) || [''])[0]));
+/* 08/12 (Phil: "no need to show it in Live, just add the B20 blocks on the map") */
+t('Live tab: no BaseStonk card any more', !/id="sfBsCarte"/.test(A) && !/id="sfBs"/.test(A) && !/void lireBaseStonk\(\)/.test(A));
+const P = (A.match(/async function poserBlocksBaseStonk\(\) \{[\s\S]*?\n\}/) || [''])[0];
+t('map: BaseStonk B20 rows are placed from /api/bs/list, B20 addresses only, merged (never a replace)',
+  /fetch\('\/api\/bs\/list'/.test(P) && /0xb20\{20\}\[0-9a-f\]\{18\}/.test(P) && /!habitantDe\(l\.token\)/.test(P) && /creerHabitant\(/.test(P) && !/poserBlocks\(/.test(P));
+t('map: no BaseStonk label (the tile shows only the symbol)', /creerHabitant\(\{ jeton: l\.token, symbole: l\.symbole, vie: null \}\)/.test(P));
+t('map: placed at load and again after a full replace of the map', /await poserBlocksBaseStonk\(\)/.test(A) && /void poserNosBlocks\(r\.fenetre\.a\);\s*void poserBlocksBaseStonk\(\)/.test(A));
 
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

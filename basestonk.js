@@ -11,7 +11,7 @@
 
 export const BS_SITE = 'https://basestonk.io';
 export const BS_LISTE_B20 = 'https://api.basestonk.io/api/v1/launchpad/tokens?chain=base&sort=age&dir=desc&limit=50&offset=0&generation=b20';
-export const BS_MAX = 24;
+export const BS_MAX = 50;
 /* a B20 address: 0xb2, then 20 zero hex digits, then 18 hex digits (Block 0 0xb20000000000000000000084d0953bad205d563f; factory 0xb20f…) */
 export const B20_ADR = /^0xb20{20}[0-9a-f]{18}$/;
 const ADRESSE = /^0x[0-9a-f]{40}$/;
