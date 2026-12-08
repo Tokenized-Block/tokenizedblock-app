@@ -153,6 +153,10 @@ The 14 tools, as `tools/list` answers today:
 
 Clients that support MCP Apps also get a small panel inside the chat; the others read the same answer as text.
 
+**From a terminal, with your own wallet:** [`tblock-terminal.mjs`](tblock-terminal.mjs) turns any plan into `cast send`
+lines, in order, for your wallet to sign. It never reads a key and never sends a transaction. See
+[docs/terminal-mcp.md](docs/terminal-mcp.md).
+
 ## Where the fees go if you fork this
 
 The hook declares `address public immutable feeWallet`. Written once, in the constructor. **No

@@ -1,0 +1,89 @@
+# TokenizedBlock from a terminal, with your own wallet
+
+The MCP server never signs, holds or sends anything. Its `tblock_plan_*` tools return **unsigned** calls; your wallet signs
+them, in order. [`tblock-terminal.mjs`](../tblock-terminal.mjs) asks the MCP for a plan and prints one `cast send` line per call.
+It never reads a key and never sends a transaction: it only reads the MCP and prints.
+
+## What you need
+
+- Node 18 or later (for `fetch`).
+- [Foundry](https://book.getfoundry.sh) for `cast`, and a signer `cast` can use: a Ledger, a keystore, or a key typed in.
+
+Set your signer once. Every printed line ends with `$TBLOCK_SIGNER`, so your shell fills it in:
+
+```sh
+export TBLOCK_SIGNER="--ledger"          # or "--account mykeystore", or "--interactive"
+```
+
+If it is not set, `cast` has no signer and refuses. Nothing is sent by mistake.
+
+## A swap: 1 USDC to TBLOCK
+
+`amount` is in raw units of the token paid. USDC has 6 decimals, so 1 USDC = `1000000`.
+
+```sh
+node tblock-terminal.mjs swap USDC TBLOCK 1000000 --account 0xYourWallet
+```
+
+A real answer, from a test account on a local fork of Base (long calldata cut here with `…`):
+
+```
+tblock_plan_swap -> PRET
+
+6 call(s) for YOUR wallet, in this order:
+
+# 1. approve exactly the USDC swapped for the Aerodrome router
+cast send 0x833589fcd6edb6e08f4c7c32d4f71b54bda02913 0x095ea7b3… --rpc-url https://mainnet.base.org --from 0xYourWallet $TBLOCK_SIGNER
+
+# 2. swap USDC to wtCOIN on Aerodrome
+cast send 0x9ee35bf1bd69a03c6f0393582030fce8bb93d418 0xa026383e… --rpc-url https://mainnet.base.org --from 0xYourWallet $TBLOCK_SIGNER
+
+# 3. Allow Permit2 to move exactly this amount of wtCOIN
+# 4. Allow the Uniswap router to take exactly this amount (through Permit2, for 1 hour)
+# 5. swap wtCOIN to TBLOCK on Uniswap v4 (the pinned TBLOCK pool)
+# 6. interface fee in USDC to the fee wallet
+...
+```
+
+Run the lines one by one, in order, and read each one before you sign it. The same command with `--json` prints the plan, the
+calls and the lines as JSON, for a script or an agent.
+
+## Any other plan
+
+```sh
+node tblock-terminal.mjs plan tblock_plan_spin wallet=0xYourWallet spins=1
+```
+
+Arguments are `key=value`, exactly as the tool's `inputSchema` in `tools/list` names them: some tools call the signer
+`account`, others `wallet`. The printed lines use that address as `--from`.
+
+## What the answer means
+
+| `etat` | What to do | Exit code |
+|---|---|---|
+| `PRET` | sign the lines in order | 0 |
+| `APPROBATIONS` | sign the approvals printed, then run the same command again | 0 |
+| `REFUSE` | nothing to sign; the reason is printed (for example: the wallet holds less than the amount) | 1 |
+| `NON_MESURE` | the server could not check the plan now; nothing to sign | 1 |
+
+Usage errors exit with 2.
+
+A plan is built from the chain as it is read now. Its minimums hold only at that price, and the chain can still refuse a
+call later. If time passes between the plan and the signature, ask again.
+
+## What is tested, and what is not
+
+- [`test-tblock-terminal-20261208.mjs`](../test-tblock-terminal-20261208.mjs), no network: separate approvals come first,
+  a value is printed in wei, every line leaves the signer to you, no line carries a key flag. Each of these was broken on
+  purpose once (a mutant) to check that the test fails.
+- [`banc-terminal-cast-fork-20261208.mjs`](../banc-terminal-cast-fork-20261208.mjs), on a **local fork** of Base: the six
+  printed lines of a 1 USDC → TBLOCK swap, run with the real `cast` from an unlocked test account, all land. The account
+  spends exactly 1 USDC and receives TBLOCK. The swap line alone, without its approval, is refused. An empty wallet gets
+  `REFUSE` and no line.
+- Not tested: a real signer (Ledger, keystore) and mainnet. The fork bench signs with an unlocked test account, not with a
+  key. Only `tblock_plan_swap` was run end to end.
+
+## The other way: the control panel
+
+`tblock_panel_open` + `tblock_command` show a proposal in the app. You check it and sign it there, in your browser wallet. It
+is the visual way. The terminal way above is the direct one.
