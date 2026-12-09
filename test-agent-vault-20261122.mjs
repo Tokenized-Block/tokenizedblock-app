@@ -552,6 +552,9 @@ const fabrique = (c, horloge = { t: NOW }, bornes = {}) => K.creerKeeperAgentVau
       /* 2026-11-23 (mission #8): the two chain reads before a create (vaultSurChaine) — the factory's predict(), the code at that address — answered from the chain as it is NOW (etat.lu) */
       if (method === 'eth_call' && params[0].to === F && params[0].data.startsWith(V.SEL.predict)) { ordre.push('predict'); return etat.lu.predict; }
       if (method === 'eth_getCode') { ordre.push('getCode'); return etat.lu.code || '0x'; }
+      /* 2026-12-09: the deposit first offers approval + deposit as ONE batch (lot-wallet.js enUnOuEtapes). This wallet answers like a real
+       *   wallet without batches (-32601 method not found), so the chain below stays the step-by-step one it checks. */
+      if (method === 'wallet_sendCalls') { ordre.push('sendCalls?'); throw Object.assign(new Error('the method wallet_sendCalls does not exist'), { code: -32601 }); }
       throw new Error('unexpected ' + method); } };
     const avant = { doc: globalThis.document, fetch: globalThis.fetch, si: globalThis.setInterval };
     globalThis.document = { createElement: () => ({ textContent: '', className: '', append() {} }), visibilityState: 'visible' };

@@ -23,6 +23,7 @@
 import { COPY, STATUS, MAX_U64, USDC_VAULT, CL_FACTORY_AERODROME, calldata, checkP4, checkP1, checkStart, decodeState, decodeInt, decodeUint,
   rebuildSession, verifyTrade, usdPerStockAtTick, lossThreshold, cadenceP7, cadenceSentence, checkCadence, poolDepthUsdc, anchorAlert,
   capsFromPanel, capsSentence, sameCaps, strategyMessage, checkStrategy, holdExitTime, vaultSurChaine, panelFromCaps, dashboardButtons, VAULT_PANEL_DEFAULTS, vaultSubtitle } from './agent-vault.js';
+import { enUnOuEtapes } from './lot-wallet.js';
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const usd = (raw) => (Number(BigInt(raw)) / 1e6).toFixed(2);
@@ -422,8 +423,22 @@ export function monterVault(deps) {
     const montant = BigInt(Math.round(Number($('budget').value) || 0)) * 1000000n;
     if (montant <= 0n) throw new Error('enter an amount');
     if (BigInt(st.lu.ownerUsdc) < montant) throw new Error('your wallet holds less USDC than that');
-    if (BigInt(st.lu.allowance) < montant) await signer(USDC_VAULT, calldata.approve(st.p4.vault, montant), 'USDC approval (exactly ' + usd(montant) + ')');
-    await signer(st.p4.vault, calldata.deposit(montant), 'Deposit $' + usd(montant));
+    const aApprouver = BigInt(st.lu.allowance) < montant;
+    const etapes = async () => {
+      if (aApprouver) await signer(USDC_VAULT, calldata.approve(st.p4.vault, montant), 'USDC approval (exactly ' + usd(montant) + ')');
+      await signer(st.p4.vault, calldata.deposit(montant), 'Deposit $' + usd(montant));
+    };
+    if (!aApprouver) return etapes();
+    /* 2026-12-09 (owner: "one signature that does it all"): the exact USDC approval and the deposit as ONE all-or-nothing batch when the
+     *   wallet takes one (enUnOuEtapes); otherwise the two steps above, unchanged. A batch sent but not confirmed is never re-proposed. */
+    if (!eth()) throw new Error('no browser wallet');
+    const chain = String(await eth().request({ method: 'eth_chainId' })).toLowerCase();
+    if (chain !== '0x2105') throw new Error('your wallet is not on Base: nothing sent');
+    const calls = [{ to: USDC_VAULT, data: calldata.approve(st.p4.vault, montant), value: '0x0' }, { to: st.p4.vault, data: calldata.deposit(montant), value: '0x0' }];
+    const r = await enUnOuEtapes({ eth: (m, p) => eth().request({ method: m, params: p }), owner: compte(), calls, say: (t) => note(t), etapes });
+    if (!r.batched) return;
+    if (r.confirmed !== true) throw new Error('sent in one signature, not confirmed yet: check it on Basescan before pressing again');
+    note({ b: 'USDC approval and deposit of $' + usd(montant) + ' done, in one signature' });
   }
   $('vDeposer').onclick = () => action(async () => { if (st.p4 && st.p4.ok) await deposer(); });
   /* 2026-11-22 (Phil): ONE button — the page's "Start trading" in 24/7 mode: create (if none), deposit (if empty), start. Each step is

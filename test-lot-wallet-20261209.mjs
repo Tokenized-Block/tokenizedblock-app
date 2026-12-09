@@ -87,9 +87,18 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
   const mcp = src('mcp-betvault.js');
   vu(/calls\.push\(\{ to: G, data: data\.setAgent\(pred, agentVault, c\.perBet, c\.perDay\)/.test(mcp), '8k the MCP planner admits the same predicted vault (the sequence proven on the fork)'); }
 
+/* 8l (TEXT): the agent vault page (agent.html) — the exact USDC approval and the deposit in ONE batch, only when an approval is needed */
+{ const av = src('agent-vault-page.js');
+  const d0 = av.indexOf('async function deposer() {'), corps = d0 < 0 ? '' : av.slice(d0, av.indexOf('\n  }\n', d0));
+  const iA = corps.indexOf("{ to: USDC_VAULT, data: calldata.approve(st.p4.vault, montant), value: '0x0' }"), iD = corps.indexOf("{ to: st.p4.vault, data: calldata.deposit(montant), value: '0x0' }");
+  vu(corps.includes('if (!aApprouver) return etapes();') && iA > 0 && iA < iD, '8l agent vault: no approval needed -> the lone deposit; else [the exact approval, the deposit], in that order');
+  vu(corps.includes('const r = await enUnOuEtapes({ eth: (m, p) => eth().request({ method: m, params: p }), owner: compte(), calls, say: (t) => note(t), etapes });')
+    && corps.includes("if (r.confirmed !== true) throw new Error('sent in one signature, not confirmed yet"), '8m agent vault: one batch through enUnOuEtapes, the old steps as its fallback, an unconfirmed batch is never told as done');
+  vu(corps.includes("if (chain !== '0x2105') throw new Error('your wallet is not on Base: nothing sent');\n    const calls"), '8n agent vault: the batch is not sent off Base'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
-  for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js']) {
+  for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js']) {
     const seen = new Set(), todo = [start];
     while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); let s; try { s = src(f); } catch { continue; } for (const m of s.matchAll(/(?:from\s+|import\()\s*'\.\/([\w.-]+\.js)'/g)) todo.push(m[1]); }
     const manque = [...seen].filter((f) => !sv.includes("'" + f + "'"));
