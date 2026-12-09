@@ -4,9 +4,9 @@
   ok  mainnet (read only): the page's simulation accepts the 3 calls together  -- 0x1,0x1,0x1
   ok  the fork accepts the 3 calls together too (eth_simulateV1)
   ok  A steps: 3 transactions, each status 1, each from the owner
-  ok  A: the Spore is braked  -- back to the owner: USDC 9.033956, …4f58b7 174903, …08108c 656224, …4dabbe 210078
-  ok  B one batch: ONE transaction from the owner, status 1  -- gas 2319518
-  ok  B: the Spore is braked  -- back to the owner: USDC 9.033956, …4f58b7 174903, …08108c 656224, …4dabbe 210078
+  ok  A: the Spore is braked  -- back to the owner: USDC 9.033972, …4f58b7 174903, …08108c 656224, …4dabbe 210078
+  ok  B one batch: ONE transaction from the owner, status 1  -- gas 2319428
+  ok  B: the Spore is braked  -- back to the owner: USDC 9.033972, …4f58b7 174903, …08108c 656224, …4dabbe 210078
   ok  B gives back EXACTLY what A gave, token by token
   ok  witness: withdrawAll before the reclaims does NOT give the same (reverts or less)  -- gave USDC 3.658803, …4f58b7 174903, …08108c 656224
   ok  witness: a failing call in the middle reverts the whole batch

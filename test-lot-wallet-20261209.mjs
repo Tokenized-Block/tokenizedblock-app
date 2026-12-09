@@ -130,6 +130,21 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
     '8t brake: one batch only with children AND the sequence accepted; else the old steps');
   vu(/if \(s\.batched && s\.confirmed !== true\) \{ say\('Sent in one signature\.[^}]*return; \}\n\s+done\(sp, 'Everything is back in your wallet\.'/.test(corps), '8u brake: an unconfirmed batch is never told as done'); }
 
+/* 8v-8x: "Bring its money back" of an orphan child — on EACH old parent body reclaim THEN withdrawAll, ONE batch only once simulated.
+ *   8v RUNS planChildBack; the page wiring is TEXT. Fork 09/12 (rehearsal-spore-childback-batch-fork-20261209.out.txt, 13/13, the child
+ *   seeded with 10 USDC on the fork: the six real orphans give nothing back today): one transaction = the four steps, at the same time. */
+{ const S = await import(pathToFileURL(path.join(ICI, 'spore-setup.js')).href);
+  const C = '0x' + 'c1'.repeat(20), Q1 = '0x' + 'a1'.repeat(20), Q2 = '0x' + 'a2'.repeat(20);
+  const pl = S.planChildBack({ address: C }, [{ address: Q1 }, { address: Q2 }]), W0 = S.planBrake({ address: C }, []).calls[0].data;
+  vu(pl.ok && pl.calls.map((c) => c.to).join() === [Q1, Q1, Q2, Q2].join() && pl.calls[0].data.endsWith(C.slice(2)) && pl.calls[2].data === pl.calls[0].data
+    && pl.calls[1].data === W0 && pl.calls[3].data === W0, '8v planChildBack: per parent, reclaim(child) THEN withdrawAll, parent after parent');
+  vu(S.planChildBack({ address: C }, []).ok === false && S.planChildBack('x', [Q1]).ok === false && S.planChildBack(C, ['nope']).ok === false, '8v planChildBack: no parent, an unread child or parent -> refused');
+  const i0 = sp.indexOf("b.onclick = () => act(b, sp, 'childback'"), corps = i0 < 0 ? '' : sp.slice(i0, sp.indexOf('\n        });\n', i0));
+  const iSim = corps.indexOf('const pl = planChildBack(sp, oldMine), lot = pl.ok && await sequenceAcceptee(pl.calls);'), iAsk = corps.indexOf('if (!confirm(');
+  vu(iSim > 0 && iSim < iAsk && corps.includes("const s = lot ? await enUnOuEtapes({ eth, owner, calls: pl.calls, say: (t) => tell(t), etapes }) : { batched: false, ...((await etapes()) || {}) };"),
+    '8w childback: simulated BEFORE the question (the count it says is real), one batch only if accepted; else the old steps');
+  vu(/if \(s\.batched && s\.confirmed !== true\) return 'Sent in one signature\. The chain has not confirmed it yet/.test(corps), '8x childback: an unconfirmed batch is never told as done'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
   for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js']) {

@@ -78,6 +78,15 @@ export function planBrake(sp, kids = []) {
   if (k.some((a) => !ADR.test(a))) return { ok: false, why: 'a child is not read yet' };
   return { ok: true, calls: [...k.map((a) => ({ to: sp.address, data: spData.reclaim(a), value: '0x0' })), { to: sp.address, data: spData.withdrawAll(), value: '0x0' }] };
 }
+/** 2026-12-09 "Bring its money back" of a child whose parents moved on: on EACH old parent body, reclaim(child) THEN withdrawAll() (a
+ *  body hands out only the stocks it learned on its own reclaim, fork rehearsal 02/12), parent after parent, as ONE plan; pure */
+export function planChildBack(child, parents = []) {
+  const c = String((child && child.address) || child || '').toLowerCase();
+  const ps = (parents || []).map((q) => String((q && q.address) || q).toLowerCase());
+  if (!ADR.test(c)) return { ok: false, why: 'this child is not read yet' };
+  if (!ps.length || ps.some((a) => !ADR.test(a))) return { ok: false, why: 'its parents are not read yet' };
+  return { ok: true, calls: ps.flatMap((q) => [{ to: q, data: spData.reclaim(c), value: '0x0' }, { to: q, data: spData.withdrawAll(), value: '0x0' }]) };
+}
 /** add USDC to its bet pot: exact approve + topUp, one signature; pure */
 export function planTopUp(sp, potRaw = START_POT) {
   const pot = BigInt(potRaw || 0n);

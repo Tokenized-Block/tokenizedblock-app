@@ -1,0 +1,17 @@
+  ok  the child's two parents read on chain, both owned by the same wallet  -- 0xfa1b001a7daebfcba5f3dc67d64fe7523efb2f46 0x4f32e8fea86898c2dcedaf31fce2d5ee962ab9b2 / 0x264496cc303f8dbe49a241ea84cd42be8392bc80
+  old parent bodies braked before: 1,1
+  ok  planChildBack: [reclaim, withdrawAll] on parent 1, then [reclaim, withdrawAll] on parent 2
+  the child holds 0.000000 USDC in its own account (its vaults hold the rest)
+  ok  fork seed: 10 USDC now in the child
+  ok  mainnet (read only): the page's simulation accepts the 4 calls together  -- 0x1,0x1,0x1,0x1
+  ok  the fork accepts the 4 calls together too (eth_simulateV1)
+  ok  A steps: 4 transactions, each status 1, each from the owner
+  ok  A: both parent bodies are braked  -- back to the owner: USDC 10.000000
+  ok  B one batch: ONE transaction from the owner, status 1  -- gas 676898
+  ok  B: both parent bodies are braked  -- back to the owner: USDC 10.000000
+  ok  B gives back EXACTLY what A gave, token by token
+  ok  witness: withdrawAll before the reclaim on each body does NOT give the same (reverts or less)  -- gave USDC 4.362000
+  ok  witness: a failing call in the middle reverts the whole batch  -- status 0x0, owner USDC 0.000246 -> 0.000246
+  ok    ... nothing moved: the bodies' braked state, the owner's and the child's USDC unchanged
+
+13 ok, 0 KO

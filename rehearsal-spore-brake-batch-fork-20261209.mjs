@@ -50,10 +50,19 @@ const enc = (calls) => { const w = (x) => BigInt(x).toString(16).padStart(64, '0
   let off = 32 * calls.length; const heads = parts.map((p) => { const h = w(off); off += p.length / 2; return h; }); return selecteur('execute((address,uint256,bytes)[])') + w(32) + w(calls.length) + heads.join('') + parts.join(''); };
 const batch = async (calls) => { await rpc('anvil_setCode', [OWNER, CODE]); const r = await send(OWNER, OWNER, enc(calls)); await rpc('anvil_setCode', [OWNER, '0x']); return r; };
 
+/* A and B must run at the SAME time: the Spore's lent savings earn by the second, so steps mined in later blocks than the batch give a
+ *   few micro-USDC more (measured 09/12 on a fresh fork: 9.033972 vs 9.033971 USDC; the first run's exact match was the clock's luck).
+ *   Both are mined in ONE block at the same fixed timestamp T: same time, so any difference left is the batch's own. */
+const T = Number((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp) + 30;
+const inOneBlock = async (txs) => { await rpc('evm_setAutomine', [false]); const hs = [];
+  try { for (const x of txs) hs.push(await rpc('eth_sendTransaction', [{ value: '0x0', gas: '0xb71b00', ...x }])); await rpc('evm_setNextBlockTimestamp', [T]); await rpc('evm_mine', []); }
+  finally { await rpc('evm_setAutomine', [true]); }
+  const rs = []; for (const h of hs) rs.push(await rpc('eth_getTransactionReceipt', [h])); return rs; };
+const batchAt = async (calls) => { await rpc('anvil_setCode', [OWNER, CODE]); const [r] = await inOneBlock([{ from: OWNER, to: OWNER, data: enc(calls) }]); await rpc('anvil_setCode', [OWNER, '0x']); return r; };
 const s0 = await rpc('evm_snapshot');
 t('the fork accepts the 3 calls together too (eth_simulateV1)', (await simule(RPC, pl.calls)).join() === '0x1,0x1,0x1');
 /* A. the steps */
-const ra = []; for (const c of pl.calls) ra.push(await send(OWNER, c.to, c.data));
+const ra = await inOneBlock(pl.calls.map((c) => ({ from: OWNER, to: c.to, data: c.data })));
 t('A steps: 3 transactions, each status 1, each from the owner', ra.length === 3 && ra.every((r) => r && r.status === '0x1' && r.from.toLowerCase() === OWNER));
 const backA = back(ra), brakedA = await W(P, 'braked()');
 t('A: the Spore is braked', brakedA === 1n, 'back to the owner: ' + show(backA));
@@ -61,7 +70,7 @@ await rpc('evm_revert', [s0]);
 
 /* B. ONE transaction, same calls, same order */
 const s1 = await rpc('evm_snapshot');
-const rb = await batch(pl.calls);
+const rb = await batchAt(pl.calls);
 t('B one batch: ONE transaction from the owner, status 1', !!rb && rb.status === '0x1' && rb.from.toLowerCase() === OWNER, rb && 'gas ' + BigInt(rb.gasUsed));
 const backB = back([rb]);
 t('B: the Spore is braked', (await W(P, 'braked()')) === 1n, 'back to the owner: ' + show(backB));
@@ -78,7 +87,8 @@ await rpc('evm_revert', [s2]);
 /* witness 2: one failing call in the middle -> the whole batch reverts, nothing moved */
 const s3 = await rpc('evm_snapshot');
 const u0 = await W(USDC, 'balanceOf(address)', pad(OWNER)), pu0 = await W(USDC, 'balanceOf(address)', pad(P));
-const bad = { to: USDC, data: selecteur('transfer(address,uint256)') + pad(P) + (u0 + 1n).toString(16).padStart(64, '0'), value: '0x0' };
+/* 1 billion USDC: fails wherever it sits (balance + 1 can pass once earlier calls paid the owner: caught in the childback rehearsal) */
+const bad = { to: USDC, data: selecteur('transfer(address,uint256)') + pad(P) + (10n ** 15n).toString(16).padStart(64, '0'), value: '0x0' };
 const rf = await batch([pl.calls[0], bad, pl.calls[1], pl.calls[2]]);
 t('witness: a failing call in the middle reverts the whole batch', !!rf && rf.status === '0x0');
 t('  ... nothing moved: the Spore not braked, the owner\'s and the Spore\'s USDC unchanged', (await W(P, 'braked()')) === 0n

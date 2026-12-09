@@ -19,7 +19,7 @@ import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './
 import { growth, familyCards } from './spore-family.js';
 import { selecteur } from './keccak.js';
 import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
-import { nameHeirs, planStart, startSpore, planPause, planBrake, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
+import { nameHeirs, planStart, startSpore, planPause, planBrake, planChildBack, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { enUnOuEtapes } from './lot-wallet.js'; /* an approve + its action in one signature when the wallet batches */
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN, childMoveOf } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft, UPGRADE_KEY } from './spore-setup.js';
@@ -345,10 +345,15 @@ async function card(sp, kids, by) {
         const b = el('button', 'Bring its money back'); b.type = 'button'; b.dataset.act = 'childback';
         const rw = el('div', null, 'row'); rw.append(b); c.append(rw);
         b.onclick = () => act(b, sp, 'childback', async (tell) => {
-          if (!confirm('Stop this child and send your share of what it holds (USDC and each stock) to your wallet? ' + (2 * oldMine.length) + ' signatures.')) throw new Error('Cancelled: nothing was sent.');
+          /* 2026-12-09: the same calls (planChildBack) as ONE all-or-nothing batch when the wallet takes one, only once simulated together
+           *   and accepted (fork rehearsal 09/12); the simulation is read BEFORE the question, so the count it says is the real one */
+          const pl = planChildBack(sp, oldMine), lot = pl.ok && await sequenceAcceptee(pl.calls);
+          if (!confirm('Stop this child and send your share of what it holds (USDC and each stock) to your wallet? ' + (lot ? 'One signature, if your wallet can sign them together (else ' + (2 * oldMine.length) + ').' : (2 * oldMine.length) + ' signatures.'))) throw new Error('Cancelled: nothing was sent.');
           tell('It stops and sends everything to its parents\' old bodies. Confirm in your wallet…');
           /* each parent reclaims, then pays out: a body hands out only the stocks it learned on its own reclaim (fork rehearsal 02/12) */
-          for (const q of oldMine) { await send(q.address, spData.reclaim(sp.address), 'Reclaim child ' + short(sp.address)); await send(q.address, spData.withdrawAll(), 'From ' + short(q.address) + ' to your wallet'); }
+          const etapes = async () => { for (const q of oldMine) { await send(q.address, spData.reclaim(sp.address), 'Reclaim child ' + short(sp.address)); await send(q.address, spData.withdrawAll(), 'From ' + short(q.address) + ' to your wallet'); } };
+          const s = lot ? await enUnOuEtapes({ eth, owner, calls: pl.calls, say: (t) => tell(t), etapes }) : { batched: false, ...((await etapes()) || {}) };
+          if (s.batched && s.confirmed !== true) return 'Sent in one signature. The chain has not confirmed it yet: check your wallet before pressing again.';
           return 'Its money is back in your wallet' + (oldMine.length < (sp.owners || []).length ? ' (the other parent kept its own share).' : '.');
         });
       }
