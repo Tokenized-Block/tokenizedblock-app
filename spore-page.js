@@ -20,6 +20,7 @@ import { growth, familyCards } from './spore-family.js';
 import { selecteur } from './keccak.js';
 import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
 import { nameHeirs, planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
+import { enUnOuEtapes } from './lot-wallet.js'; /* an approve + its action in one signature when the wallet batches */
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN, childMoveOf } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft, UPGRADE_KEY } from './spore-setup.js';
 /* 01/12 (EOA wallets): the step-by-step Upgrade keeps where it stopped in localStorage (every access try/catch: a blocked storage only
@@ -589,9 +590,16 @@ function betBox(sp, risksOnly = false) {
         const [i, f = ''] = v.split('.'); const raw = BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6)); if (raw <= 0n) throw new Error('type an amount in USDC');
         await assezUsdc(raw);
         const allow = word(await call(USDC, spData.allowance(owner, sp.address)));
-        if (allow === null || allow < raw) await send(USDC, spData.approve(sp.address, raw), 'Allow exactly ' + usd(raw) + ' USDC');
-        await send(sp.address, spData.topUp(raw), 'Add ' + usd(raw) + ' USDC to the bet pot');
-        sayOk('Done: ' + usd(raw) + ' USDC is in your Spore\'s bet pot.'); await load();
+        /* 2026-12-09: the exact approve and the top-up in ONE signature when the wallet takes an all-or-nothing batch; else the two steps */
+        const besoin = allow === null || allow < raw;
+        const calls = [...(besoin ? [{ to: USDC, data: spData.approve(sp.address, raw), value: '0x0' }] : []), { to: sp.address, data: spData.topUp(raw), value: '0x0' }];
+        const s = await enUnOuEtapes({ eth, owner, calls, say, etapes: async () => {
+          if (besoin) await send(USDC, spData.approve(sp.address, raw), 'Allow exactly ' + usd(raw) + ' USDC');
+          await send(sp.address, spData.topUp(raw), 'Add ' + usd(raw) + ' USDC to the bet pot');
+        } });
+        if (s.batched && s.confirmed !== true) say('Sent in one signature. The chain has not confirmed it yet: it shows here once it does.');
+        else sayOk('Done: ' + usd(raw) + ' USDC is in your Spore\'s bet pot.');
+        await load();
       } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
     };
     r2.append(amt, add); box.append(r2);

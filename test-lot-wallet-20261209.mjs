@@ -1,0 +1,117 @@
+/* test-lot-wallet-20261209.mjs — ONE SIGNATURE FOR AN APPROVE + ITS ACTION ON THE PAGES OUTSIDE app.html (owner, 2026-12-09:
+ *   "condense the signatures into one pack"). lot-wallet.js (sendPlan / sendOne moved out of spore-setup.js) + enUnOuEtapes.
+ * AFFIRMS (the real module, with a wallet double that SENDS NOTHING and records what it is asked):
+ *  1. a batching wallet: ONE wallet_sendCalls 2.0.0 atomicRequired, its status READ, confirmed; the page's steps never run
+ *  2. a wallet without batches (method unknown): the page's own steps run, once; the module sends nothing itself
+ *  3. declined in the wallet: thrown as it is, the steps do NOT run
+ *  4. a reverted batch (500) / a partial one (600): thrown, the steps do NOT run
+ *  5. a wallet that cannot tell the status: confirmed null (never "done")
+ *  6. one call: the steps, no batch asked
+ *  7. the 1.0 retry (no atomicity) is never tried by enUnOuEtapes
+ *  8. wiring: the Spore bet pot, the BetVault deposit and the sandbox creation sign through enUnOuEtapes; spore-setup re-exports sendPlan
+ *  9. mutants on a copy of lot-wallet.js: each must turn this file red; witness: the unmutated copy is green.
+ * DOES NOT PROVE: a real wallet showing one prompt, a real batch on chain, the pages rendered in a browser. */
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ICI = path.dirname(fileURLToPath(import.meta.url));
+const MOD = process.env.LW_MOD || path.join(ICI, 'lot-wallet.js');
+let n = 0, ko = 0;
+const vu = (c, m) => { n += 1; if (c) console.log('ok  ' + m); else { ko += 1; console.log('KO  ' + m); } };
+const L = await import(pathToFileURL(MOD).href);
+const ME = '0x' + 'ab'.repeat(20);
+const A = { to: '0x' + '01'.repeat(20), data: '0x095ea7b3', value: '0x0' }, B = { to: '0x' + '02'.repeat(20), data: '0x12345678', value: '0x0' };
+const sleep = async () => {};
+function wallet({ send = () => 'id-1', status = () => ({ status: 200, receipts: [{ status: '0x1', transactionHash: '0x' + 'cd'.repeat(32) }] }) } = {}) {
+  const log = [];
+  const eth = async (m, p) => {
+    log.push([m, p]);
+    if (m === 'wallet_sendCalls') return send(p[0]);
+    if (m === 'wallet_getCallsStatus') return status(p[0]);
+    if (m === 'eth_sendTransaction') return '0xh';
+    if (m === 'eth_getTransactionReceipt') return { status: '0x1' };
+    throw new Error('unexpected ' + m);
+  };
+  return { eth, log, sent: () => log.filter((x) => x[0] === 'wallet_sendCalls'), tx: () => log.filter((x) => x[0] === 'eth_sendTransaction') };
+}
+const err = (code, message) => Object.assign(new Error(message), { code });
+const run = async (w, calls, sl = sleep) => { let steps = 0, r = null, e = null;
+  try { r = await L.enUnOuEtapes({ eth: w.eth, owner: ME, calls, sleep: sl, etapes: async () => { steps += 1; return { r: 'steps' }; } }); } catch (x) { e = x; }
+  return { r, e, steps }; };
+
+vu(typeof L.enUnOuEtapes === 'function' && typeof L.sendPlan === 'function' && typeof L.sendOne === 'function', '0 lot-wallet.js exports enUnOuEtapes, sendPlan, sendOne');
+{ const w = wallet(); const x = await run(w, [A, B]);
+  vu(x.r && x.r.batched === true && x.r.confirmed === true && x.steps === 0 && w.sent().length === 1, '1 batching wallet: one batch, confirmed by its status, no steps');
+  const p = w.sent()[0] && w.sent()[0][1][0];
+  vu(p && p.version === '2.0.0' && p.atomicRequired === true && p.chainId === '0x2105' && p.calls.length === 2 && p.calls[0].data === A.data, '1b the batch: 2.0.0, atomicRequired, Base, approve first');
+  vu(w.log.some((x) => x[0] === 'wallet_getCallsStatus' && x[1][0] === 'id-1') && x.r.hash === '0x' + 'cd'.repeat(32), '1c the status of THAT batch id is read, its hash returned'); }
+{ const w = wallet({ send: (p) => ({ id: 'obj-id' }) }); const x = await run(w, [A, B]);
+  vu(x.r && x.r.confirmed === true && w.log.some((y) => y[0] === 'wallet_getCallsStatus' && y[1][0] === 'obj-id'), '1d a v2 answer { id } is read too'); }
+{ const w = wallet({ send: () => { throw err(-32601, 'Method not found'); } }); const x = await run(w, [A, B]);
+  vu(x.r && x.r.batched === false && x.r.r === 'steps' && x.steps === 1 && w.tx().length === 0, '2 no batches: the page\'s own steps, once; the module sends nothing itself'); }
+{ const w = wallet({ send: () => { throw err(4001, 'User rejected the request.'); } }); const x = await run(w, [A, B]);
+  vu(x.e && x.e.code === 4001 && x.steps === 0, '3 declined: thrown as it is, no steps'); }
+for (const [st, code] of [[500, 'BATCH_FAILED'], [400, 'BATCH_FAILED'], [600, 'PARTIAL']]) {
+  const w = wallet({ status: () => ({ status: st }) }); const x = await run(w, [A, B]);
+  vu(x.e && x.e.code === code && x.steps === 0, '4 status ' + st + ': thrown (' + code + '), no steps'); }
+{ const w = wallet({ status: () => ({ status: 200, receipts: [{ status: '0x0' }] }) }); const x = await run(w, [A, B]);
+  vu(x.e && x.e.code === 'BATCH_FAILED' && x.steps === 0, '4b status 200 with a reverted receipt: thrown, no steps'); }
+{ const w = wallet({ status: () => { throw err(-32601, 'Method not found'); } }); const x = await run(w, [A, B]);
+  vu(x.r && x.r.batched === true && x.r.confirmed === null && x.steps === 0, '5 status unreadable: confirmed null, never "done", no steps'); }
+{ const w = wallet({ status: () => ({ status: 100 }) }); const x = await run(w, [A, B]);
+  vu(x.r && x.r.confirmed === null && w.log.filter((y) => y[0] === 'wallet_getCallsStatus').length === 60, '5b still pending after 60 reads: confirmed null, the wait is bounded'); }
+{ const w = wallet(); const x = await run(w, [B]);
+  vu(x.steps === 1 && w.sent().length === 0, '6 one call: the steps, no batch asked'); }
+{ const w = wallet({ send: (p) => { if (p.version === '2.0.0') throw err(5700, 'atomicRequired unsupported'); return 'id-10'; } }); const x = await run(w, [A, B]);
+  vu(x.steps === 1 && w.sent().length === 1, '7 the 1.0 retry (no atomicity) is never tried: steps instead'); }
+
+/* 8. wiring */
+const src = (f) => fs.readFileSync(path.join(ICI, f), 'utf8');
+const sp = src('spore-page.js'), bv = src('betvault-page.js'), sb = src('sandbox-page.js'), ss = src('spore-setup.js');
+for (const [f, s] of [['spore-page.js', sp], ['betvault-page.js', bv], ['sandbox-page.js', sb]]) vu(/import \{ enUnOuEtapes \} from '\.\/lot-wallet\.js';/.test(s) && /await enUnOuEtapes\(\{/.test(s), '8 ' + f + ' signs its approve + action through enUnOuEtapes');
+vu(/calls = \[\.\.\.\(besoin \? \[\{ to: USDC, data: spData\.approve\(sp\.address, raw\)[\s\S]{0,80}\{ to: sp\.address, data: spData\.topUp\(raw\)/.test(sp), '8b the bet pot batch: the exact approve, then topUp');
+vu(/\{ to: vault, data: dDeposit, value: '0x0' \}/.test(bv) && /dApprove = need !== null \? data\.approve\(vault, need\)/.test(bv), '8c the BetVault batch: the exact approve, then deposit');
+vu(/\{ to: cfg\.sandbox, data: dCreate, value: '0x0' \}/.test(sb), '8d the sandbox batch: the approve, then create');
+vu(/confirmed !== true\) say\('Sent in one signature\. The chain has not confirmed it yet/.test(sp) && /confirmed !== true\) \{ say\('Sent in one signature/.test(bv) && /confirmed !== true \? 'Sent in one signature/.test(sb), '8e an unconfirmed batch is never told as done, on the three pages');
+vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexport \{ sendPlan, sendOne \};/.test(ss) && !/export async function sendPlan/.test(ss), '8f spore-setup.js re-exports sendPlan / sendOne from lot-wallet.js (one copy)');
+
+/* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
+{ const sv = src('serveur-web.js');
+  for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js']) {
+    const seen = new Set(), todo = [start];
+    while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); let s; try { s = src(f); } catch { continue; } for (const m of s.matchAll(/(?:from\s+|import\()\s*'\.\/([\w.-]+\.js)'/g)) todo.push(m[1]); }
+    const manque = [...seen].filter((f) => !sv.includes("'" + f + "'"));
+    vu(seen.has('lot-wallet.js') && manque.length === 0, '8g ' + start + ': every module it reaches is served (' + (manque.join(', ') || 'none missing') + ')');
+  } }
+
+/* 9. mutants */
+if (!process.env.LW_MOD) {
+  const base = fs.readFileSync(MOD, 'utf8');
+  const MUT = [
+    ['steps after any failure', "catch (e) { if (!e || e.code !== 'NO_ATOMIC') throw e; }", 'catch (e) { }'],
+    ['the 1.0 retry allowed', "atomicOnly: true, ...(sleep", 'atomicOnly: false, ...(sleep'],
+    ['the status not read', "    if (id) {\n      for (let k = 0;", "    if (false) {\n      for (let k = 0;"],
+    ['an unreadable status counted as done', "    await sleep(6000); return { batched: true, confirmed: null };", "    await sleep(6000); return { batched: true, confirmed: true };"],
+    ['a reverted batch ignored', "if (st.etat === 'ECHEC' || st.etat === 'PARTIEL') {", "if (st.etat === 'PARTIEL') {"],
+    ['one call batched', 'if (!Array.isArray(calls) || calls.length < 2) return', 'if (!Array.isArray(calls) || calls.length < 1) return'],
+    ['the wait unbounded (no count)', 'for (let k = 0; k < 60; k += 1) {', 'for (let k = 0; k < 61; k += 1) {'],
+  ];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-'));
+  fs.copyFileSync(path.join(ICI, 'groupe-wallet.js'), path.join(dir, 'groupe-wallet.js'));
+  const runM = (txt) => { const f = path.join(dir, 'lot-wallet.js'); fs.writeFileSync(f, txt); const p = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, LW_MOD: f }, encoding: 'utf8' }); return (p.stdout.match(/^KO/mg) || []).length + (p.status !== 0 && !/^KO/m.test(p.stdout) ? 1 : 0); };
+  vu(runM(base) === 0, '9 witness: the unmutated copy runs green');
+  let tues = 0;
+  for (const [nom, a, b] of MUT) {
+    const c = base.split(a).length - 1;
+    if (c !== 1) { vu(false, '9 mutant "' + nom + '": its pattern was found ' + c + ' times'); continue; }
+    const k = runM(base.replace(a, () => b)); if (k > 0) tues += 1;
+    vu(k > 0, '9 mutant "' + nom + '": ' + (k > 0 ? 'killed (' + k + ' KO)' : 'SURVIVED'));
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log('mutants killed: ' + tues + '/' + MUT.length);
+}
+console.log('test-lot-wallet-20261209: ' + (n - ko) + '/' + n + ' — ' + (ko ? 'RED' : 'green') + ' ; DOES NOT PROVE a real wallet showing one prompt, a real batch on chain');
+process.exit(ko ? 1 : 0);

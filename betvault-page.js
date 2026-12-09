@@ -5,6 +5,7 @@
  *   the server keeper. Every send is simulated first (eth_call from the owner). Text only: no HTML from data, no address written as text. */
 import { data, read, SEL, approveNeeded, parseUsdc, fmtUsdc, decodeAgent, RECEIPT_WAIT_MS, RECEIPT_EVERY_MS } from './prediction.js';
 import { PREDICTION_V1 } from './prediction-v1-deploiement.js';
+import { enUnOuEtapes } from './lot-wallet.js'; /* an approve + its action in one signature when the wallet batches */
 import { PREDICTION_V1_DEPLOYE } from './prediction-v1-deploye.js';
 import { AGENT_VAULT_FACTORY, AGENT_VAULT_STOCKS } from './agent-vault-deploiement.js';
 import { calldata as VC, vaultSurChaine, capsFromPanel, VAULT_PANEL_DEFAULTS } from './agent-vault.js';
@@ -283,10 +284,17 @@ async function main() {
     const need = approveNeeded(allowance, amt);
     const n = need !== null ? 2 : 1; let i = 0;
     const ui = () => { i += 1; return btnUi($('#bvDeposit'), { i, n }); };
-    if (need !== null) await send(USDC, data.approve(vault, need), 'Allow exactly ' + fmtUsdc(need) + ' USDC', ui());
     const before = cur.bal;
-    const r = await send(vault, bvData.deposit(amt), 'Deposit ' + fmtUsdc(amt) + ' USDC', ui());
-    say('Deposited ' + fmtUsdc(amt) + ' USDC.', false, r && r.transactionHash);
+    /* 2026-12-09: the exact approve and the deposit in ONE signature when the wallet takes an all-or-nothing batch; else the two steps */
+    const dApprove = need !== null ? data.approve(vault, need) : null, dDeposit = bvData.deposit(amt);
+    const calls = [...(dApprove ? [{ to: USDC, data: dApprove, value: '0x0' }] : []), { to: vault, data: dDeposit, value: '0x0' }];
+    if (calls.length > 1) say('Allow exactly ' + fmtUsdc(need) + ' USDC and deposit ' + fmtUsdc(amt) + ' USDC: sign in your wallet…');
+    const s = await enUnOuEtapes({ eth, owner, calls, say: (t) => say(t), etapes: async () => {
+      if (dApprove) await send(USDC, dApprove, 'Allow exactly ' + fmtUsdc(need) + ' USDC', ui());
+      return { r: await send(vault, dDeposit, 'Deposit ' + fmtUsdc(amt) + ' USDC', ui()) };
+    } });
+    if (s.batched && s.confirmed !== true) { say('Sent in one signature. The chain has not confirmed it yet: your balance shows it once it does.'); return null; }
+    say('Deposited ' + fmtUsdc(amt) + ' USDC' + (s.batched ? ' — one signature for the approval and the deposit.' : '.'), false, s.batched ? s.hash : s.r && s.r.transactionHash);
     return { bal: before + amt };
   });
   let waitingIds = [];

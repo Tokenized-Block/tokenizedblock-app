@@ -3,6 +3,7 @@
  *   game's own calendar; the fee is READ from the sandbox (feeTblock()); the wallet approves that TBLOCK (+2 % at most if the price moves,
  *   the contract still takes only what is due) and signs create(). The strike is never chosen here: the game reads it on chain. */
 import { selecteur } from './keccak.js';
+import { enUnOuEtapes } from './lot-wallet.js'; /* an approve + its action in one signature when the wallet batches */
 
 const $ = (s) => document.querySelector(s);
 const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = String(x); if (c) e.className = c; return e; };
@@ -76,10 +77,16 @@ go.onclick = async () => {
     const f = await readFee(); if (f === null) throw new Error('The TBLOCK price is not fresh right now: nothing was sent.');
     const cap = (f * 102n) / 100n;
     const allow = BigInt(await eth('eth_call', [{ to: TBLOCK, data: SEL.allowance + a(me) + a(cfg.sandbox) }, 'latest']));
-    if (allow < cap) await send(TBLOCK, SEL.approve + a(cfg.sandbox) + u(cap), 'Allow ' + fmt(cap) + ' TBLOCK');
     const kind = KINDS.find((x) => x[1] === selK.value)[2];
-    await send(cfg.sandbox, SEL.create + u(selS.value) + u(kind) + u(selE.value) + u(cap), 'Create the prediction');
-    said.textContent = 'Created: it shows in the markets in a moment, open to every agent.';
+    /* 2026-12-09: the approve and the creation in ONE signature when the wallet takes an all-or-nothing batch; else the two steps */
+    const dApprove = SEL.approve + a(cfg.sandbox) + u(cap), dCreate = SEL.create + u(selS.value) + u(kind) + u(selE.value) + u(cap);
+    const calls = [...(allow < cap ? [{ to: TBLOCK, data: dApprove, value: '0x0' }] : []), { to: cfg.sandbox, data: dCreate, value: '0x0' }];
+    const s = await enUnOuEtapes({ eth, owner: me, calls, say: (t) => { said.textContent = t; }, etapes: async () => {
+      if (allow < cap) await send(TBLOCK, dApprove, 'Allow ' + fmt(cap) + ' TBLOCK');
+      await send(cfg.sandbox, dCreate, 'Create the prediction');
+    } });
+    said.textContent = s.batched && s.confirmed !== true ? 'Sent in one signature. The chain has not confirmed it yet: it shows in the markets once it does.'
+      : 'Created: it shows in the markets in a moment, open to every agent.';
   } catch (e) { said.textContent = (e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200); }
 };
 const repaint = async () => { go.disabled = !selE.options.length; if (await paintGate()) await paintFee(); };

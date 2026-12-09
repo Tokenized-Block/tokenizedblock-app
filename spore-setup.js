@@ -9,6 +9,8 @@
 import { spData, SP_SEL } from './spore.js';
 import { selecteur } from './keccak.js';
 import { SPORE_TOOLS } from './spore-tools.js';
+import { sendPlan, sendOne, unsupported } from './lot-wallet.js';
+export { sendPlan, sendOne };
 
 export const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 export const START_BETS = Object.freeze({ perBet: 100000n, perDay: 500000n });     /* = BET_STEPS[1] on the page */
@@ -258,26 +260,7 @@ export function planBringBack({ owner, old, spores, usdc = USDC }) {
   return { calls: [...src.map((o) => ({ to: o.sp.address, data: '0x' + selecteur('withdrawAll()').replace(/^0x/, '').slice(0, 8), value: '0x0' })), { to: usdc, data: '0xa9059cbb' + lo(to.address).slice(2).padStart(64, '0') + h(total), value: '0x0' }], total, target: to.address, child: !!kid };
 }
 
-/** one batch (or one by one, each receipt read); resolves once the wallet accepted / every receipt is status 1 */
-export async function sendPlan({ eth, owner, calls, say = () => {}, sleep = (ms) => new Promise((o) => setTimeout(o, ms)), atomicOnly = false }) {
-  /* 01/12: atomicOnly (Upgrade of a living Spore: brake + sales + move): ONLY an atomic batch; a wallet that cannot is refused before
-   *   anything is sent, so a brake never goes through without its sales and its move */
-  const tries = [{ version: '2.0.0', chainId: '0x2105', from: owner, atomicRequired: true, calls }];
-  if (!atomicOnly) tries.push({ version: '1.0', chainId: '0x2105', from: owner, calls });
-  for (const params of tries) {
-    try { await eth('wallet_sendCalls', [params]); say('Sent in one signature: waiting for the chain…'); await sleep(6000); return { batched: true }; } catch (e) { if (!unsupported(e)) throw e; }
-  }
-  if (atomicOnly) { const e = new Error('Your wallet cannot send these steps as one all-or-nothing batch (try the Coinbase / Base wallet): nothing was sent.'); e.code = 'NO_ATOMIC'; throw e; }
-  for (const c of calls) await sendOne({ eth, owner, call: c, sleep });
-  return { batched: false };
-}
-/** one transaction, its receipt read until status 1 (throws otherwise: 'failed on chain' / 'no receipt yet'); returns the receipt */
-export async function sendOne({ eth, owner, call, sleep = (ms) => new Promise((o) => setTimeout(o, ms)) }) {
-  const h = await eth('eth_sendTransaction', [{ from: owner, ...call }]);
-  let r = null; for (let i = 0; i < 90 && !r; i++) { r = await eth('eth_getTransactionReceipt', [h]).catch(() => null); if (!r) await sleep(2000); }
-  if (!r || r.status !== '0x1') { const e = new Error('a call ' + (r ? 'failed on chain' : 'has no receipt yet') + ': stopped there, check your wallet'); e.receipt = r; throw e; }
-  return r;
-}
+/* sendPlan / sendOne live in lot-wallet.js since 2026-12-09 (the BetVault and sandbox pages batch with them too); re-exported here */
 
 /* 01/12 (x402, first measurable service): the owner lets a v1.6 Spore's purse pay ONE service. The purse is made by the body's first
  *   fundPurse (owner or keeper); then the owner lists the service's payTo (setPayee). Two signatures at most, one at a time (the purse
@@ -313,8 +296,6 @@ export async function allowService({ eth, owner, sp, service = NEWS_SERVICE, rea
   return { purse, steps };
 }
 
-/* EIP-5792: 5700 unsupported capability (atomicRequired), 5750 atomic upgrade refused, 5760 atomicity not supported */
-const unsupported = (e) => e && (e.code === 4200 || e.code === -32601 || e.code === -32602 || e.code === 5700 || e.code === 5750 || e.code === 5760 || /not supported|does not exist|unsupported|version/i.test(String(e.message)));
 
 /* 2026-12-01 (Phil's wallet is a plain EOA: "Your wallet cannot send these steps as one all-or-nothing batch"; most users have EOAs):
  *   Upgrade of a LIVING Spore, ONE STEP AT A TIME, RESUMABLE, never selling anything the Spore did not just return.
