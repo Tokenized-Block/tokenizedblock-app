@@ -231,7 +231,9 @@ async function main() {
 
   /** the agent vault the game admits agents for (one time). It used to be "step 0" of the old key flow above; it is now the first step of the
    *  one button: same calldata (agent-vault.js create, first admitted stock, the panel's default caps), same one-creation mark in localStorage. */
-  async function createAgentVault(ui, label) {
+  /** 2026-12-09: the build half of createAgentVault, so the one-signature path can put the same creation call in its batch.
+   *  -> { existe, vault (its address, predicted by the factory), factory, cd (the create calldata, null when it exists), mark } */
+  async function planAgentVault() {
     const s = AGENT_VAULT_STOCKS.map(low).find((a) => POOLS_ACTIONS_AERODROME.has(a));
     const p = s ? POOLS_ACTIONS_AERODROME.get(s) : null;
     if (!p) throw new Error('No stock is open for an agent vault right now');
@@ -242,11 +244,18 @@ async function main() {
     const mark = 'agent-vault-create-v1-' + c.vault;
     let sent = false; try { const at = Number(localStorage.getItem(mark)); sent = at > 0 && Date.now() - at < 600000; } catch (_) { sent = false; } /* a mark older than 10 min (no receipt, no code on chain) is let go */
     if (!c.existe && sent) throw new Error('a creation was already sent from this browser: wait up to 10 minutes, then press again (nothing more sent)');
+    let cd = null;
     if (!c.existe) {
       const D0 = VAULT_PANEL_DEFAULTS;
       const { caps } = capsFromPanel({ perTrade: D0.cap, tradesPerDay: D0.day, volume24h: D0.vol, stopLossPct: D0.loss, paceMin: D0.pace, slippagePct: D0.vcSlip, reverseDelay: D0.vcInverse });
       if (!caps) throw new Error('no starting limits: nothing sent');
-      const cd = VC.create(s, p.tickSpacing, caps);
+      cd = VC.create(s, p.tickSpacing, caps);
+    }
+    return { existe: c.existe, vault: ADR.test(low(c.vault)) ? low(c.vault) : null, factory, cd, mark };
+  }
+  async function createAgentVault(ui, label, pl = null) {
+    const { factory, cd, mark } = pl || await planAgentVault();
+    if (cd) {
       try { localStorage.setItem(mark, String(Date.now())); } catch (_) { /* this page still sends it once */ }
       try { await send(factory, cd, label, ui); } catch (e) { try { localStorage.removeItem(mark); } catch (_) { /* nothing kept */ } throw e; }
     }
@@ -264,14 +273,36 @@ async function main() {
     if (!pred) throw new Error('The factory did not answer');
     const offer = decodeAgent(await call(MARKET, read.offeredAgent(pred, owner)).catch(() => '0x'));
     const needAdmit = !offer || low(offer.owner) !== owner;
+    /* 2026-12-09 (owner: one signature for everything): every address is known before anything is sent — the agent vault's (predicted
+     *   by its factory) and the 24/7 agent's (pred) — so the vault, the admission and the agent go as ONE all-or-nothing batch when the
+     *   wallet takes one (enUnOuEtapes); otherwise the steps below, unchanged, one confirmation each. */
+    const pl = av ? null : await planAgentVault();
+    const avLot = av || (pl && pl.vault);
+    const dCreate = bvData.create(KEEPER, perBet, perDay, style);
+    const lot = avLot ? [...(pl && pl.cd ? [{ to: pl.factory, data: pl.cd, value: '0x0' }] : []),
+      ...(needAdmit ? [{ to: MARKET, data: data.setAgent(pred, avLot, perBet, perDay), value: '0x0' }] : []), { to: FACTORY, data: dCreate, value: '0x0' }] : [];
+    if (lot.length > 1) {
+      if (pl && pl.cd) try { localStorage.setItem(pl.mark, String(Date.now())); } catch (_) { /* this page still sends it once */ }
+      say('One signature for the ' + lot.length + ' steps (' + [pl && pl.cd ? 'your agent vault' : null, needAdmit ? 'the admission' : null, 'your 24/7 agent'].filter(Boolean).join(', ') + '): all of them go through, or none. Sign in your wallet…');
+      let s;
+      try { s = await enUnOuEtapes({ eth, owner, calls: lot, say: (t) => say(t), etapes: async () => null }); }
+      catch (e) { if (pl && pl.cd) try { localStorage.removeItem(pl.mark); } catch (_) { /* nothing kept */ } throw e; }
+      if (s.batched) {
+        if (s.confirmed !== true) { say('Sent in one signature. The chain has not confirmed it yet: your agent shows here once it does.'); return null; }
+        say('Created in one signature. Next: add USDC to let it bet.', false, s.hash);
+        afterCreateFx = true;
+        return { vault: low(pred) };
+      }
+      if (pl && pl.cd) try { localStorage.removeItem(pl.mark); } catch (_) { /* the steps below set it again */ }
+    }
     const n = (av ? 0 : 1) + (needAdmit ? 1 : 0) + 1; let i = 0;
     /* one button, n wallet confirmations in a row: each receipt ticks its chip and the next confirmation opens by itself */
     const step = (id) => { i += 1; const u = btnUi($('#bvMake'), { i, n }); return (phase) => { u(phase); railPhase = phase === 'done' ? 'idle' : phase; if (phase === 'done') railDone = { ...railDone, [id]: true }; railPaint(); }; };
     const go = (id, t) => { const ui = step(id); return [(n > 1 ? i + '/' + n + ' ' : '') + t, ui]; };
-    if (!av) { const [l, u] = go('vault', 'Create your agent vault'); av = await createAgentVault(u, l); }
+    if (!av) { const [l, u] = go('vault', 'Create your agent vault'); av = await createAgentVault(u, l, pl); }
     if (needAdmit) { const [l, u] = go('admit', 'Admit your 24/7 agent'); await send(MARKET, data.setAgent(pred, av, perBet, perDay), l, u); }
     const [lc, uc] = go('create', 'Create your 24/7 agent');
-    const r = await send(FACTORY, bvData.create(KEEPER, perBet, perDay, style), lc, uc);
+    const r = await send(FACTORY, dCreate, lc, uc);
     const made = bvVaultFromReceipt(r, FACTORY, owner) || low(pred);
     say('Created. Next: add USDC to let it bet.', false, r && r.transactionHash);
     afterCreateFx = true;

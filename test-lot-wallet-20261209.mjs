@@ -78,6 +78,15 @@ vu(/\{ to: cfg\.sandbox, data: dCreate, value: '0x0' \}/.test(sb), '8d the sandb
 vu(/confirmed !== true\) say\('Sent in one signature\. The chain has not confirmed it yet/.test(sp) && /confirmed !== true\) \{ say\('Sent in one signature/.test(bv) && /confirmed !== true \? 'Sent in one signature/.test(sb), '8e an unconfirmed batch is never told as done, on the three pages');
 vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexport \{ sendPlan, sendOne \};/.test(ss) && !/export async function sendPlan/.test(ss), '8f spore-setup.js re-exports sendPlan / sendOne from lot-wallet.js (one copy)');
 
+/* 8h (TEXT only: the button lives in the page's closure, not run here; the same 3-call sequence ran on a fork through tblock_plan_betvault,
+ *   banc-terminal-outils-fork-20261209.mjs): the 24/7 agent = [its agent vault when missing, the admission, the agent] in ONE batch */
+{ const lotSrc = (/const lot = avLot \? \[[\s\S]*?\{ to: FACTORY, data: dCreate, value: '0x0' \}\] : \[\];/.exec(bv) || [''])[0];
+  vu(lotSrc && lotSrc.indexOf('pl.factory') < lotSrc.indexOf('data.setAgent(pred, avLot') && lotSrc.indexOf('data.setAgent(pred, avLot') < lotSrc.indexOf('to: FACTORY'), '8h BetVault: vault create, then setAgent(pred, the predicted vault), then the agent — the MCP planner\'s order');
+  vu(/enUnOuEtapes\(\{ eth, owner, calls: lot, say: \(t\) => say\(t\), etapes: async \(\) => null \}\)/.test(bv) && /if \(s\.batched\) \{\n\s+if \(s\.confirmed !== true\)/.test(bv), '8i BetVault: one batch, an unconfirmed batch is not told as created; no batch -> the old steps');
+  vu(/av = await createAgentVault\(u, l, pl\);/.test(bv) && /catch \(e\) \{ if \(pl && pl\.cd\) try \{ localStorage\.removeItem\(pl\.mark\)/.test(bv), '8j BetVault: the one-creation mark is set for the batch and cleared if it is refused');
+  const mcp = src('mcp-betvault.js');
+  vu(/calls\.push\(\{ to: G, data: data\.setAgent\(pred, agentVault, c\.perBet, c\.perDay\)/.test(mcp), '8k the MCP planner admits the same predicted vault (the sequence proven on the fork)'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
   for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js']) {
