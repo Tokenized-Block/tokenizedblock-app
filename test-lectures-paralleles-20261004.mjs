@@ -426,6 +426,14 @@ function venteBlock(etat) {
     return { e: 'appel inattendu ' + a.to + ' ' + a.data.slice(0, 10) };
   };
 }
+/** the same sale, on a node that answers eth_simulateV1 with `sim()` (2026-12-09, the one-signature batch of the approvals branch) */
+async function vendreSim(Mod, sim) {
+  const base = venteBlock({});
+  const f = noeud((a) => (a.methode === 'eth_simulateV1' ? sim(a) : base(a)));
+  const r = await chrono(() => Mod.planEchange({ rpc: f.rpc, chaine: 8453, jeton: BLOCK, compte: COMPTE, sens: 'VENTE', montant: 10n ** 18n,
+    marcheLu: { etat: 'LUE', cle: CLE_BLOCK }, maintenant: 1900000000000 }));
+  return { p: r.r, e: r.e, s: f.s };
+}
 async function vendre(Mod, etat) {
   const f = noeud(venteBlock(etat));
   const r = await chrono(() => Mod.planEchange({ rpc: f.rpc, chaine: 8453, jeton: BLOCK, compte: COMPTE, sens: 'VENTE', montant: 10n ** 18n,
@@ -437,7 +445,10 @@ async function vendre(Mod, etat) {
   const v = await vendre(E, {});
   ok(!v.e && v.p.etat === 'APPROBATIONS' && v.p.etapes.length === 2 && v.p.etapes[0].to === BLOCK && String(v.p.etapes[1].to).toLowerCase() === PERMIT2.toLowerCase(),
     'D vente d un block sans autorisation : APPROBATIONS, les deux etapes dans l ordre (le jeton vers Permit2, puis Permit2 vers le routeur)' + (v.e ? ' — ' + v.e.message : v.p.etat === 'APPROBATIONS' ? '' : ' — ' + v.p.etat + ' ' + v.p.pourquoi));
-  ok(v.s.appels === 3 && v.ensemble && v.s.max === 2, 'D … 3 appels (un devis, deux autorisations) ; les deux autorisations sont parties ENSEMBLE (max en vol : ' + v.s.max + ')');
+  /* 2026-12-09: + ONE eth_simulateV1 after the reads (the approvals then the swap, simulated as one sequence for a one-signature batch,
+   *   echange.js finaliser). This node refuses it -> no `lot`, the plan is the same as before. The reads stay 3, still in parallel. */
+  const lectures3 = v.s.journal.filter((a) => a.methode !== 'eth_simulateV1').length, sims = v.s.journal.filter((a) => a.methode === 'eth_simulateV1').length;
+  ok(lectures3 === 3 && sims === 1 && !v.p.lot && v.ensemble && v.s.max === 2, 'D … 3 lectures (un devis, deux autorisations) + 1 simulation de la suite (refusee ici : pas de lot) ; les deux autorisations sont parties ENSEMBLE (max en vol : ' + v.s.max + ')');
   const p1 = await vendre(E, { panne: 1 }), p2 = await vendre(E, { panne: 2 });
   ok(p1.p.etat === 'NON_MESURE' && p1.p.pourquoi === 'an approval could not be read' && p1.s.enVol === 0, 'D … 1re autorisation illisible : NON_MESURE « an approval could not be read », rien en vol au retour');
   ok(p2.p.etat === 'NON_MESURE' && p2.p.pourquoi === 'an approval could not be read' && p2.s.enVol === 0, 'D … 2e autorisation illisible (et qui rate AVANT que la 1re reponde) : NON_MESURE aussi, rien en vol au retour');
@@ -445,6 +456,16 @@ async function vendre(Mod, etat) {
   ok(pose.p.etat === 'PRET' && pose.p.etapes.length === 0 && !!pose.p.tx, 'D temoin : autorisations posees, le plan continue jusqu a PRET (les autorisations sont lues, jamais supposees)');
   const pose2 = await vendre(E, {});
   ok(pose2.p.etat === 'APPROBATIONS' && pose2.lectures.length === 2, 'D … et elles sont RELUES au plan suivant (jamais gardees) : sans autorisation, de nouveau APPROBATIONS');
+  /* 2026-12-09 — the one-signature batch: a node that ACCEPTS the sequence (2 approvals then the swap) -> the plan carries `lot` */
+  const ok3 = await vendreSim(E, () => ({ v: [{ calls: [{ status: '0x1' }, { status: '0x1' }, { status: '0x1' }] }] }));
+  const lot = ok3.p.lot;
+  ok(ok3.p.etat === 'APPROBATIONS' && lot && lot.simule === true && lot.appels.length === 3 && lot.appels[0].to === ok3.p.etapes[0].to && lot.appels[0].data === ok3.p.etapes[0].data
+    && lot.appels[1].data === ok3.p.etapes[1].data && String(lot.appels[2].to).toLowerCase() === ROUTEUR && lot.tx === lot.appels[2], 'D lot : la suite acceptee -> APPROBATIONS + lot = [les 2 autorisations, le swap exact au routeur], dans cet ordre');
+  ok(ok3.s.journal.filter((a) => a.methode === 'eth_simulateV1').length === 1, 'D lot : UNE simulation, acceptee a la premiere forme');
+  const ko3 = await vendreSim(E, () => ({ v: [{ calls: [{ status: '0x1' }, { status: '0x1' }, { status: '0x0', error: { message: 'reverted' } }] }] }));
+  ok(ko3.p.etat === 'APPROBATIONS' && !ko3.p.lot && ko3.s.journal.filter((a) => a.methode === 'eth_simulateV1').length >= 1, 'D lot : le swap refuse -> pas de lot (jamais devine), les approbations comme avant');
+  const court = await vendreSim(E, () => ({ v: [{ calls: [{ status: '0x1' }] }] }));
+  ok(!court.p.lot, 'D lot : un noeud qui ne repond pas pour chaque etape -> pas de lot');
 }
 
 console.log('— E. poolAerodromeDe : la meme reponse que la version en file');
@@ -619,6 +640,10 @@ async function mutant(nom, fichier, de, vers, rougeSi) {
     async (dir) => (await comparer('neuf', await imp('echange.js', dir))).b.max > N);
   await mutant('devis de nouveau en file (1 a la fois)', 'echange.js', '  }, LECTURES_EN_VOL_MAX);', '  }, 1);',
     async (dir) => { const x = await comparer('neuf', await imp('echange.js', dir)); return x.memeReponse && !(x.neuf.ms * 2 < x.ref.ms) && x.b.max !== N; });
+  await mutant('le lot donne meme quand la suite est refusee', 'echange.js', "if (sq && sq.etat === 'ACCEPTE') { lot = { appels, tx, forme, simule: true }; break; }", "if (sq) { lot = { appels, tx, forme, simule: true }; break; }",
+    async (dir) => !!(await vendreSim(await imp('echange.js', dir), () => ({ v: [{ calls: [{ status: '0x1' }, { status: '0x1' }, { status: '0x0' }] }] }))).p.lot);
+  await mutant('le swap manque dans le lot', 'echange.js', "const appels = [...etapes.map((x) => ({ to: x.to, data: x.data, value: x.value || '0x0' })), tx];", "const appels = [...etapes.map((x) => ({ to: x.to, data: x.data, value: x.value || '0x0' }))];",
+    async (dir) => { const x = await vendreSim(await imp('echange.js', dir), () => ({ v: [{ calls: [{ status: '0x1' }, { status: '0x1' }, { status: '0x1' }] }] })); return !(x.p.lot && x.p.lot.appels.length === 3); });
   await mutant('enVolBorne ignore sa borne', 'lectures-en-vol.js', '{ length: borneSaine(borne, elements.length) }', '{ length: elements.length }',
     async (dir) => { const Lm = await imp('lectures-en-vol.js', dir); let v = 0, mx = 0; await Lm.enVolBorne([1, 2, 3, 4, 5, 6, 7, 8, 9], async () => { v += 1; if (v > mx) mx = v; await pause(5); v -= 1; }, 4); return mx > 4 && (await comparer('neuf', await imp('echange.js', dir))).b.max > N; });
   await mutant('lireEnsemble avale les erreurs', 'lectures-en-vol.js', 'for (const x of issues) if (!x.ok) throw x.erreur;', '',

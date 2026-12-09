@@ -32,7 +32,7 @@ import { actionsMultiSauts, routePrete, SAUTS_MIN, SAUTS_MAX } from './route-v4-
 import { fraisPourMontant } from './frais-degressif.js';
 import { hookDataReferentO1 } from './referent-o1.js';
 import { FEE_WALLET, WALLET_TRESOR_SMART } from './frais-creation.js';
-import { PERMIT2, V4_ADRESSES } from './lancer-pool.js';
+import { PERMIT2, V4_ADRESSES, simulerSequenceLancement } from './lancer-pool.js';
 import { USDC_BASE, CLES_PRIX } from './prix-eth.js';
 import { ACTIONS_COINBASE } from './paires.js';
 /* 2026-10-04 : les lectures INDEPENDANTES d un plan partent ensemble, bornees (voir lectures-en-vol.js pour la mesure). */
@@ -588,6 +588,23 @@ async function routeViaTblock({ lire, Q, V, marche, jeton, sens, m, tol, bps }) 
   return { actions, valeur: 0n, resume, cle: saut1.cle, zeroForOne: saut1.zeroForOne, sortieMinTete: moinsTol(t), bps, hookPaie, assietteHook: sortie };
 }
 
+/** The exact swap transaction for one struct shape (lifted out of finaliser on 2026-12-09 so the approvals branch builds the same bytes). */
+function txEchange({ actions, cle, zeroForOne, resume, sortieMinTete, deadline, R, valeur, forme }) {
+  const actionsEncodees = actions.map((a) => (a.params === '__SWAP__'
+    ? { code: a.code, params: paramsSwapExactInSingle({ ...a.swap, forme }) }
+    : a));
+  /* ⛔ 2026-10-02 : part referrer o1 (0,20 % des 1 % deja payes) -> a6cf. '' tant que le drapeau est OFF. */
+  const hookData = hookDataReferentO1({ cle });
+  /* ⛔⛔ CORRECTIF ZERO 1 (2026-10-02, KO sur e93e9e2) : le struct du Universal Router de Base est
+   *   (key, zeroForOne, amountIn, amountOutMin, bytes hookData). La forme AVEC_MINHOP met un 0 la ou
+   *   l UR lit l offset de hookData : hookData est alors lu VIDE, en silence — le referrer o1 ne
+   *   recevait rien. Des qu il y a des hookData, la tete est encodee SANS_MINHOP. Sans hookData
+   *   (pool hors LaunchHook o1 Standard, ou drapeau OFF), l octet emis est inchange. Teste par test-referent-o1-plan-echange-20261002.mjs. */
+  const formeTete = hookData ? SANS_MINHOP : forme;
+  const data = encodeV4Swap({ cle, zeroForOne, montant: resume.montantSwap, sortieMin: sortieMinTete, deadline, forme: formeTete, actions: actionsEncodees, hookData });
+  return { to: R, data, value: '0x' + valeur.toString(16) };
+}
+
 /** Approbations mesurees (vente), forme de struct demandee a la chaine, encodage, simulation de la transaction exacte. */
 async function finaliser({ lire, R, compte, jeton, sens, m, maintenant, deadline, actions, valeur, resume, cle, zeroForOne, sortieMinTete,
   jetonPaye = null, valeurEth = null, simulationDifferee = false }) {
@@ -632,7 +649,24 @@ async function finaliser({ lire, R, compte, jeton, sens, m, maintenant, deadline
       libelleJeton: payeEstLeBlock ? 'this block' : 'this token' });
     if (ap.etat !== 'OK') return { etat: 'REFUSE', pourquoi: ap.pourquoi, resume };
     etapes.push(...ap.etapes);
-    if (etapes.length) return { etat: 'APPROBATIONS', etapes, resume, cle, pourquoi: null };
+    if (etapes.length) {
+      /* 2026-12-09 (owner: "one signature that does it all"): the router cannot simulate the swap before the approvals exist, so this
+       *   plan used to stop at them (sign, then ask again: 3 signatures). The approvals THEN the exact swap are now simulated as ONE
+       *   sequence (eth_simulateV1, the approvals applied in it); when the chain accepts it, the plan also carries `lot` = those calls,
+       *   for a wallet that signs an all-or-nothing batch. Optional: a caller that ignores it behaves exactly as before, and a node that
+       *   cannot simulate a sequence (or a refusal) gives no lot — never a guessed one. */
+      let lot = null;
+      const formes = hookDataReferentO1({ cle }) ? [SANS_MINHOP] : [AVEC_MINHOP, SANS_MINHOP];
+      for (const forme of formes) {
+        const tx = txEchange({ actions, cle, zeroForOne, resume, sortieMinTete, deadline, R, valeur, forme });
+        const appels = [...etapes.map((x) => ({ to: x.to, data: x.data, value: x.value || '0x0' })), tx];
+        let sq = null;
+        try { sq = await simulerSequenceLancement({ rpc: lire, compte, appels }); } catch (_) { sq = null; }
+        if (sq && sq.etat === 'ACCEPTE') { lot = { appels, tx, forme, simule: true }; break; }
+        if (!sq || sq.etat !== 'REFUSE') break;
+      }
+      return { etat: 'APPROBATIONS', etapes, resume, cle, pourquoi: null, ...(lot ? { lot } : {}) };
+    }
   }
 
   /* ── la chaine dit quelle forme de struct elle accepte, puis on simule la transaction EXACTE ── */
@@ -655,21 +689,7 @@ async function finaliser({ lire, R, compte, jeton, sens, m, maintenant, deadline
   /* ⛔⛔ MESURE SUR FORK (2026-09-13, route via TBLOCK) : la forme sondee sur UN swap ne vaut pas pour les suivants —
    *    « avecMinHop » passait sur ETH -> TBLOCK et revertait SANS DONNEE sur TBLOCK -> block, ou « sansMinHop » passait.
    *    Des qu il y a un second swap, la forme se choisit sur la TRANSACTION EXACTE : la sondee d abord, puis l autre. */
-  const construire = (forme) => {
-    const actionsEncodees = actions.map((a) => (a.params === '__SWAP__'
-      ? { code: a.code, params: paramsSwapExactInSingle({ ...a.swap, forme }) }
-      : a));
-    /* ⛔ 2026-10-02 : part referrer o1 (0,20 % des 1 % deja payes) -> a6cf. '' tant que le drapeau est OFF. */
-    const hookData = hookDataReferentO1({ cle });
-    /* ⛔⛔ CORRECTIF ZERO 1 (2026-10-02, KO sur e93e9e2) : le struct du Universal Router de Base est
-     *   (key, zeroForOne, amountIn, amountOutMin, bytes hookData). La forme AVEC_MINHOP met un 0 la ou
-     *   l UR lit l offset de hookData : hookData est alors lu VIDE, en silence — le referrer o1 ne
-     *   recevait rien. Des qu il y a des hookData, la tete est encodee SANS_MINHOP. Sans hookData
-     *   (pool hors LaunchHook o1 Standard, ou drapeau OFF), l octet emis est inchange. Teste par test-referent-o1-plan-echange-20261002.mjs. */
-    const formeTete = hookData ? SANS_MINHOP : forme;
-    const data = encodeV4Swap({ cle, zeroForOne, montant: resume.montantSwap, sortieMin: sortieMinTete, deadline, forme: formeTete, actions: actionsEncodees, hookData });
-    return { to: R, data, value: '0x' + valeur.toString(16) };
-  };
+  const construire = (forme) => txEchange({ actions, cle, zeroForOne, resume, sortieMinTete, deadline, R, valeur, forme });
   const formes = actions.some((a) => a.params === '__SWAP__')
     ? [f.forme, f.forme === AVEC_MINHOP ? SANS_MINHOP : AVEC_MINHOP] : [f.forme];
   let refus = null;

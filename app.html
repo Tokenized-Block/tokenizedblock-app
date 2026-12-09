@@ -21115,6 +21115,17 @@ async function preparerEchange(sens) {
     void hooked;
   } catch (e) { /* badge optional */ }
   if (p.etat === 'APPROBATIONS') {
+    /* 2026-12-09 (owner: "one signature that does it all"): when the plan carries `lot` (the approvals THEN the exact swap, simulated as one
+     *   sequence by planEchange) and the wallet declares all-or-nothing batches, ONE button signs everything; otherwise the steps, unchanged. */
+    if (p.lot && Array.isArray(p.lot.appels) && p.lot.appels.length > 1 && await bcPeutGrouper(p.lot.appels)) {
+      const bl = document.createElement('button');
+      bl.className = 'bouton'; bl.type = 'button';
+      bl.textContent = (sens === 'ACHAT' ? 'Buy' : 'Sell') + ' in one signature (' + p.etapes.length + ' approvals + the ' + (sens === 'ACHAT' ? 'buy' : 'sale') + ')';
+      bl.addEventListener('click', () => void signerEchangeEnUn(p.lot.appels, sens));
+      ajouterEtape(bl, intention);
+      e.className = 'note'; e.textContent = 'Your wallet signs the approvals and the ' + (sens === 'ACHAT' ? 'buy' : 'sale') + ' together: all of it goes through, or none.';
+      return;
+    }
     const etape = p.etapes[0];
     const b = document.createElement('button');
     b.className = 'bouton'; b.type = 'button';
@@ -21265,6 +21276,56 @@ async function preparerEchange(sens) {
 const ETATS_DIFFUSES = Object.freeze(['ENVOYE', 'ENVOYE_AA', 'EN_ATTENTE']);
 const aEteDiffusee = (etat) => ETATS_DIFFUSES.includes(String(etat));
 
+/** 2026-12-09 — the approvals and the swap as ONE all-or-nothing wallet batch (planEchange's `lot`, simulated whole before the button).
+ *  Steps again ONLY when the wallet says it does not know wallet_sendCalls (nothing was sent); a refusal is told; anything else
+ *  (sent, partial, pending) is never re-proposed: "do not sign it again". */
+async function signerEchangeEnUn(appels, sens) {
+  if (echangeEnCours) return;
+  echangeEnCours = true;
+  etatParSignature = true;
+  const e = $('#peEtat');
+  e.className = 'note'; e.textContent = 'Opening your wallet — one signature for the approvals and the ' + (sens === 'ACHAT' ? 'buy' : 'sale') + '.';
+  try { etape('achat_sign_propos'); } catch (_) {}
+  let r;
+  try { r = await envoyerLotAtomique({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte, calls: appels, sansRepliV1: true }); }
+  catch (err) { r = { etat: 'ECHEC_ENVOI', pourquoi: String((err && err.message) || err) }; }
+  finally { echangeEnCours = false; }
+  const lien = r.hash ? ' <a href="' + RESEAUX[CHAINE].explorateur + '/tx/' + enTexte(r.hash) + '" target="_blank" rel="noopener">See it on the explorer</a>' : '';
+  if (r.etat === 'CONFIRME' && r.tousConfirmes === true) {
+    try { etape('echange_une_signature'); } catch (_) {}
+    e.className = 'note wOk'; e.innerHTML = (sens === 'ACHAT' ? 'Bought' : 'Sold') + ' in one signature.' + lien;
+    if (sens === 'ACHAT') { etape('achat'); try { etape('achat_ok'); } catch (_) {} }
+    signalerPaye(r.hash, 'hook_block');
+    lieuTicketPaye(r.hash, e);
+    $('#peActions').innerHTML = '';
+    echangeCourant = null;
+    void peindreMesAvoirsProfil($('#profil').dataset.block);
+    walletLuA = 0;
+    void bcApresConfirme(r.hash);
+    return;
+  }
+  /* the same reading as bcSignerEnUn: nothing left (guards) / declined in the wallet / anything else = maybe on chain */
+  if (BC_RIEN_PARTI.includes(r.etat)) {
+    e.className = 'note wKo'; e.textContent = 'Not done (nothing was sent). ' + String(r.pourquoi || r.etat).slice(0, 160);
+    return;
+  }
+  if (r.etat === 'REFUSE_PAR_UTILISATEUR' || (r.etat === 'ECHEC_ENVOI' && /user rejected|user denied|rejected the request|denied transaction|cancel|4001/i.test(String(r.pourquoi || '')))) {
+    try { etape('achat_sign_refus'); } catch (_) {}
+    e.className = 'note wKo'; e.innerHTML = enTexte(TEXTE_REFUS_WALLET) + lien;
+    return;
+  }
+  if (r.sendCallsUnsupported === true) {
+    bcBanque.lotRefusePour = String(compte).toLowerCase();
+    e.className = 'note'; e.textContent = 'Your wallet signs one step at a time here: approvals first, then the ' + (sens === 'ACHAT' ? 'buy' : 'sale') + '.';
+    await preparerEchange(sens);
+    return;
+  }
+  try { etape('echange_lot_echec'); } catch (_) {}
+  e.className = 'note';
+  e.innerHTML = 'Sent, not confirmed as one whole yet — <b>do not sign it again</b>. Check your wallet and your balance.' + lien;
+  $('#peActions').innerHTML = '';
+  echangeCourant = null;
+}
 async function signerEchange(tx, sens, estApprobation) {
   if (echangeEnCours) return;
   echangeEnCours = true;

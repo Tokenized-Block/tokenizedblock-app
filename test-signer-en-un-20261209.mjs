@@ -96,7 +96,8 @@ if (!process.env.EU_APP) {
       "go through, or none…');\n  let r;\n  try { r = await envoyerLotAtomique({ eth: window.ethereum, rpc, chaineAttendue: CHAINE, compte,"],
     ['a pending batch reopens the steps', "  if (r.sendCallsUnsupported !== true) {\n    bcEtape(m, messageEnvoi(r), 'non');\n    return { ok: false, refuse: false, diffusee: true", "  if (false) {\n    bcEtape(m, messageEnvoi(r), 'non');\n    return { ok: false, refuse: false, diffusee: true"],
     ['a confirmation without proof is accepted', "if (r.etat === 'CONFIRME' && r.tousConfirmes === true) {\n    bcEtape(m, 'Confirmed — all '", "if (r.etat === 'CONFIRME') {\n    bcEtape(m, 'Confirmed — all '"],
-    ['a decline reopens the steps', "if (r.etat === 'REFUSE_PAR_UTILISATEUR' || (r.etat === 'ECHEC_ENVOI'", "if (false && (r.etat === 'ECHEC_ENVOI'"],
+    /* anchored on bcEtape: signerEchangeEnUn (2026-12-09) reads a decline with the same condition */
+    ['a decline reopens the steps', "if (r.etat === 'REFUSE_PAR_UTILISATEUR' || (r.etat === 'ECHEC_ENVOI' && /user rejected|user denied|rejected the request|denied transaction|cancel|4001/i.test(String(r.pourquoi || '')))) {\n    bcEtape(m,", "if (false && (r.etat === 'ECHEC_ENVOI' && /user rejected|user denied|rejected the request|denied transaction|cancel|4001/i.test(String(r.pourquoi || '')))) {\n    bcEtape(m,"],
     ['the skin mint back to steps', "const r = await bcSignerEnUn(m, plan.appels, 'skin_mint');", "const r = await bcSigner(m, plan.appels, 'skin_mint');"],
     ['the fee line not read', "    if (ligne) signalerPaye(r.hash, ligne);\n    if (ligne) lieuTicketPaye(r.hash, (t) => bcEtape(m, t, 'non'));\n    return { ok: true, hash: r.hash, hashOperation: r.hash, faits: appels.length, enLot: true };",
       "    return { ok: true, hash: r.hash, hashOperation: r.hash, faits: appels.length, enLot: true };"],

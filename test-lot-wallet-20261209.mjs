@@ -69,7 +69,7 @@ for (const [st, code] of [[500, 'BATCH_FAILED'], [400, 'BATCH_FAILED'], [600, 'P
   vu(x.steps === 1 && w.sent().length === 1, '7 the 1.0 retry (no atomicity) is never tried: steps instead'); }
 
 /* 8. wiring */
-const src = (f) => fs.readFileSync(path.join(ICI, f), 'utf8');
+const src = (f) => fs.readFileSync(path.join(ICI, f), 'utf8').replace(/\r\n/g, '\n');
 const sp = src('spore-page.js'), bv = src('betvault-page.js'), sb = src('sandbox-page.js'), ss = src('spore-setup.js');
 for (const [f, s] of [['spore-page.js', sp], ['betvault-page.js', bv], ['sandbox-page.js', sb]]) vu(/import \{ enUnOuEtapes \} from '\.\/lot-wallet\.js';/.test(s) && /await enUnOuEtapes\(\{/.test(s), '8 ' + f + ' signs its approve + action through enUnOuEtapes');
 vu(/calls = \[\.\.\.\(besoin \? \[\{ to: USDC, data: spData\.approve\(sp\.address, raw\)[\s\S]{0,80}\{ to: sp\.address, data: spData\.topUp\(raw\)/.test(sp), '8b the bet pot batch: the exact approve, then topUp');
@@ -98,7 +98,7 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
 
 /* 9. mutants */
 if (!process.env.LW_MOD) {
-  const base = fs.readFileSync(MOD, 'utf8');
+  const base = fs.readFileSync(MOD, 'utf8').replace(/\r\n/g, '\n'); /* multi-line anchors: a CRLF checkout must not blind the mutants */
   const MUT = [
     ['steps after any failure', "catch (e) { if (!e || e.code !== 'NO_ATOMIC') throw e; }", 'catch (e) { }'],
     ['the 1.0 retry allowed', "atomicOnly: true, ...(sleep", 'atomicOnly: false, ...(sleep'],
