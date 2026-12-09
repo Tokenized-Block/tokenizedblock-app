@@ -19,7 +19,7 @@ import { familyGraph, kinLayout, familyFeed, marks, kinPanel, kinFeed } from './
 import { growth, familyCards } from './spore-family.js';
 import { selecteur } from './keccak.js';
 import { SPORE_TOOLS } from './spore-tools.js'; /* v1.10: the x402 tools a Spore's purse may list */
-import { nameHeirs, planStart, startSpore, planPause, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
+import { nameHeirs, planStart, startSpore, planPause, planBrake, planTopUp, planRevive, sendPlan, START_POT, START_BETS, START_SOLO, REVIVE_DEFAULT } from './spore-setup.js';
 import { enUnOuEtapes } from './lot-wallet.js'; /* an approve + its action in one signature when the wallet batches */
 import { planUpgrade, oldIndexOf, upgradeDefault, readUpgradeSales, UPGRADE_MIN, childMoveOf } from './spore-setup.js';
 import { upgradeStepByStep, upgradeStore, pendingUpgrade, upgradeStepsLeft, UPGRADE_KEY } from './spore-setup.js';
@@ -677,8 +677,20 @@ function predictBox(sp) {
 
 async function brakeFlow(sp, kids) {
   if (!confirm('Stop this Spore and send everything it holds (USDC and each stock) back to your wallet? Its children send your share back first.')) return;
-  for (const k of kids) await send(sp.address, spData.reclaim(k.address), 'Reclaim child ' + short(k.address));
-  await send(sp.address, spData.withdrawAll(), 'Take everything back');
+  /* the steps as before: one signature per child, then one to take everything back */
+  const etapes = async () => {
+    for (const k of kids) await send(sp.address, spData.reclaim(k.address), 'Reclaim child ' + short(k.address));
+    await send(sp.address, spData.withdrawAll(), 'Take everything back');
+  };
+  /* 2026-12-09: with children, the reclaims and the withdrawal go as ONE all-or-nothing batch when the wallet takes one, only once they
+   *   were simulated together and accepted (same calls, same order: planBrake; fork rehearsal 09/12); else the steps */
+  const pl = planBrake(sp, kids);
+  let s;
+  if (pl.ok && pl.calls.length > 1 && await sequenceAcceptee(pl.calls)) {
+    say('Confirm in your wallet: ' + kids.length + (kids.length > 1 ? ' children send' : ' child sends') + ' your share back, then everything comes back to you, in one signature.');
+    s = await enUnOuEtapes({ eth, owner, calls: pl.calls, say, etapes });
+  } else s = { batched: false, ...((await etapes()) || {}) };
+  if (s.batched && s.confirmed !== true) { say('Sent in one signature. The chain has not confirmed it yet: this Spore shows as stopped once it does.'); await load(true); return; }
   done(sp, 'Everything is back in your wallet.', 'brake');
   await load(true);
 }

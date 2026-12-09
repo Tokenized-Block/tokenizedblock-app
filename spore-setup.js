@@ -69,6 +69,15 @@ export function planPause(sp) {
   if (sp.solo && BigInt(sp.solo.perDay || 0) > 0n) calls.push({ to: sp.address, data: spData.setSolo(0n, 0n), value: '0x0' });
   return calls.length ? { ok: true, calls } : { ok: false, why: 'it is not betting' };
 }
+/** 2026-12-09 the emergency brake as ONE plan: reclaim each child (its share comes back to this Spore first), THEN withdrawAll (a body
+ *  hands out only the stocks it learned on its own reclaim: the order is the contract's, fork rehearsal 02/12). The page and the fork
+ *  rehearsal (rehearsal-spore-brake-batch-fork-20261209.mjs) both build it here; pure */
+export function planBrake(sp, kids = []) {
+  if (!sp || !ADR.test(String(sp.address || '').toLowerCase())) return { ok: false, why: 'this Spore is not read yet' };
+  const k = (kids || []).map((x) => String((x && x.address) || x).toLowerCase());
+  if (k.some((a) => !ADR.test(a))) return { ok: false, why: 'a child is not read yet' };
+  return { ok: true, calls: [...k.map((a) => ({ to: sp.address, data: spData.reclaim(a), value: '0x0' })), { to: sp.address, data: spData.withdrawAll(), value: '0x0' }] };
+}
 /** add USDC to its bet pot: exact approve + topUp, one signature; pure */
 export function planTopUp(sp, potRaw = START_POT) {
   const pot = BigInt(potRaw || 0n);

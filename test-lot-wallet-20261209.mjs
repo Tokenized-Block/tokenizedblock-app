@@ -115,6 +115,21 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
   vu(await mk([{ calls: [{ status: '0x1' }] }])(two) === false, '8r sequenceAcceptee: a short answer -> false');
   vu(await mk(() => { throw new Error('busy'); })(two) === false && await mk(null)(two) === false, '8r sequenceAcceptee: no answer / node down -> false'); }
 
+/* 8s-8u: the emergency brake — reclaim each child THEN withdrawAll, in ONE batch only once simulated together. 8s RUNS planBrake; the
+ *   page wiring is TEXT. The same calls ran on a Base fork 09/12 (rehearsal-spore-brake-batch-fork-20261209.out.txt, 13/13): one
+ *   transaction gave back exactly what the three steps gave; withdrawAll first gave less; a failing middle call reverted everything. */
+{ const S = await import(pathToFileURL(path.join(ICI, 'spore-setup.js')).href);
+  const P = '0x' + 'cd'.repeat(20), K1 = '0x' + 'e1'.repeat(20), K2 = '0x' + 'e2'.repeat(20);
+  const pl = S.planBrake({ address: P }, [{ address: K1 }, { address: K2 }]);
+  vu(pl.ok && pl.calls.length === 3 && pl.calls.every((c) => c.to === P && c.value === '0x0') && pl.calls[0].data.endsWith(K1.slice(2)) && pl.calls[1].data.endsWith(K2.slice(2))
+    && pl.calls[2].data === pl.calls[2].data.slice(0, 10) && !pl.calls[2].data.endsWith(K2.slice(2)), '8s planBrake: reclaim each child in order, withdrawAll LAST');
+  vu(S.planBrake({ address: P }, []).calls.length === 1 && S.planBrake({ address: 'x' }, []).ok === false && S.planBrake({ address: P }, [{ address: 'nope' }]).ok === false, '8s planBrake: no child -> the lone withdrawAll; an unread Spore or child -> refused');
+  const b0 = sp.indexOf('async function brakeFlow(sp, kids) {'), corps = b0 < 0 ? '' : sp.slice(b0, sp.indexOf('\n}\n', b0));
+  vu(corps.includes('const pl = planBrake(sp, kids);') && corps.includes('if (pl.ok && pl.calls.length > 1 && await sequenceAcceptee(pl.calls)) {')
+    && corps.includes('s = await enUnOuEtapes({ eth, owner, calls: pl.calls, say, etapes });') && corps.includes("} else s = { batched: false, ...((await etapes()) || {}) };"),
+    '8t brake: one batch only with children AND the sequence accepted; else the old steps');
+  vu(/if \(s\.batched && s\.confirmed !== true\) \{ say\('Sent in one signature\.[^}]*return; \}\n\s+done\(sp, 'Everything is back in your wallet\.'/.test(corps), '8u brake: an unconfirmed batch is never told as done'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
   for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js']) {
