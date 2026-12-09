@@ -79,6 +79,17 @@ const failed = (sp, e, at) => { const m = humanErr(e); toast(m, 'ko'); notice(sp
  *   cards are not repainted meanwhile (busy), then the answer stays on the card. fn(tell) returns the sentence of success. */
 let busy = 0;
 const braking = new Set(); /* Spores whose brake is running now (one at a time each, across repaints) */
+/* 2026-12-09: a one-signature setting button (Set bets, Set solo, Set price questions): a second press while the first is in the wallet
+ *   does nothing; the cards repaint once the button is free again (a load() inside a busy action would not repaint) */
+function oneAtATime(btn, fn) {
+  return async () => {
+    if (btn.disabled) return;
+    btn.disabled = true; busy++;
+    try { await fn(); } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
+    finally { btn.disabled = false; busy--; }
+    await load();
+  };
+}
 async function act(btn, sp, at, fn) {
   const line = el('p', null, 'inline'); line.setAttribute('role', 'status');
   const txt = el('span', 'Confirm in your wallet…'); line.append(el('span', null, 'spin'), txt);
@@ -594,13 +605,11 @@ function betBox(sp, risksOnly = false) {
   const sel = el('select'); sel.setAttribute('aria-label', 'Bets');
   BET_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (sp.betAdmitted ? b === per : i === 1) o.selected = true; sel.append(o); });
   const go = el('button', 'Set');
-  go.onclick = async () => {
-    try {
-      const s = BET_STEPS[Number(sel.value)]; if (!s) throw new Error('pick a value');
-      await send(sp.address, spData.setBetting(s[0], s[1]), s[0] === 0n ? 'Stop the bets' : 'Allow bets: ' + s[2]);
-      sayOk(s[0] === 0n ? 'Done: your Spore bets nothing.' : 'Done: your Spore may bet ' + s[2] + '.'); await load();
-    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
-  };
+  go.onclick = oneAtATime(go, async () => {
+    const s = BET_STEPS[Number(sel.value)]; if (!s) throw new Error('pick a value');
+    await send(sp.address, spData.setBetting(s[0], s[1]), s[0] === 0n ? 'Stop the bets' : 'Allow bets: ' + s[2]);
+    sayOk(s[0] === 0n ? 'Done: your Spore bets nothing.' : 'Done: your Spore may bet ' + s[2] + '.');
+  });
   r.append(sel, go); box.append(r);
   /* the bet pot: the owner adds USDC to the body (topUp, after an exact approve); it stays out of the stock vaults while bets are on */
   if (sp.betAdmitted || soloOn(sp)) {
@@ -652,13 +661,11 @@ function soloBox(sp, risksOnly = false) {
   const pb = s ? BigInt(s.perBet || 0) : 0n;
   SOLO_STEPS.forEach(([b, , label], i) => { const o = el('option', label + (i === 1 ? ' (recommended)' : '')); o.value = String(i); if (on ? b === pb : i === 1) o.selected = true; sel.append(o); });
   const go = el('button', 'Set');
-  go.onclick = async () => {
-    try {
-      const st = SOLO_STEPS[Number(sel.value)]; if (!st) throw new Error('pick a value');
-      await send(sp.address, spData.setSolo(st[0], st[1]), st[0] === 0n ? 'Stop solo bets' : 'Allow solo bets: ' + st[2]);
-      sayOk(st[0] === 0n ? 'Done: no more solo bets.' : 'Done: your Spore may bet solo, ' + st[2] + '. Fill its bet pot to start.'); await load();
-    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
-  };
+  go.onclick = oneAtATime(go, async () => {
+    const st = SOLO_STEPS[Number(sel.value)]; if (!st) throw new Error('pick a value');
+    await send(sp.address, spData.setSolo(st[0], st[1]), st[0] === 0n ? 'Stop solo bets' : 'Allow solo bets: ' + st[2]);
+    sayOk(st[0] === 0n ? 'Done: no more solo bets.' : 'Done: your Spore may bet solo, ' + st[2] + '. Fill its bet pot to start.');
+  });
   r.append(sel, go); box.append(r);
   box.append(fold(low(sp.address) + ':solo', 'How solo bets work, costs and risks', ...why));
   return box;
@@ -681,13 +688,11 @@ function predictBox(sp) {
   const sel = el('select'); sel.setAttribute('aria-label', 'Price questions per 7 days');
   for (const k of PREDICT_STEPS) { const o = el('option', k === 0 ? 'Off' : k + ' per 7 days · ' + usd(price * BigInt(k)) + ' USDC'); o.value = String(k); if (k === n) o.selected = true; sel.append(o); }
   const go = el('button', 'Set');
-  go.onclick = async () => {
-    try {
-      const k = Number(sel.value); if (!PREDICT_STEPS.includes(k)) throw new Error('pick a value');
-      await send(sp.address, spData.setPredictBudget(price * BigInt(k)), k === 0 ? 'Turn price questions off' : 'Allow ' + k + ' price questions per 7 days');
-      sayOk(k === 0 ? 'Done: your Spore opens no price question.' : 'Done: your Spore may open up to ' + k + ' price questions per 7 days.'); await load();
-    } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
-  };
+  go.onclick = oneAtATime(go, async () => {
+    const k = Number(sel.value); if (!PREDICT_STEPS.includes(k)) throw new Error('pick a value');
+    await send(sp.address, spData.setPredictBudget(price * BigInt(k)), k === 0 ? 'Turn price questions off' : 'Allow ' + k + ' price questions per 7 days');
+    sayOk(k === 0 ? 'Done: your Spore opens no price question.' : 'Done: your Spore may open up to ' + k + ' price questions per 7 days.');
+  });
   r.append(sel, go); box.append(r);
   box.append(fold(low(sp.address) + ':predict', 'How price questions work, and what they cost', ...why));
   return box;

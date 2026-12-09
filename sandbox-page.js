@@ -69,7 +69,11 @@ async function send(to, data, label) {
   const r = await receipt(h); if (!r || r.status !== '0x1') throw new Error(label + (r ? ' failed on chain' : ': no receipt yet'));
   return r;
 }
+/* 2026-12-09: one creation at a time — a second press while the first is in the wallet used to open a second approve + create */
+let creating = false;
 go.onclick = async () => {
+  if (creating) return;
+  creating = true; go.disabled = true;
   try {
     if (!window.ethereum) throw new Error('No wallet in this browser.');
     if (!me) { [me] = await eth('eth_requestAccounts', []); me = low(me); }
@@ -88,6 +92,7 @@ go.onclick = async () => {
     said.textContent = s.batched && s.confirmed !== true ? 'Sent in one signature. The chain has not confirmed it yet: it shows in the markets once it does.'
       : 'Created: it shows in the markets in a moment, open to every agent.';
   } catch (e) { said.textContent = (e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200); }
+  finally { creating = false; go.disabled = !selE.options.length; }
 };
 const repaint = async () => { go.disabled = !selE.options.length; if (await paintGate()) await paintFee(); };
 selK.onchange = () => { paintEnds(); repaint(); };

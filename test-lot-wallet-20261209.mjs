@@ -175,6 +175,33 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
   vu(/finally \{ braking\.delete\(me\); busy--;/.test(h) && !/brakeFlow\(sp, kids\)\.catch/.test(pg),
     '8za brake: the mark is always removed (finally), the unguarded handler is gone'); }
 
+/* 8zb: the other signing buttons found unguarded on 09/12 (static read after the brake): the three Spore "Set" buttons and the sandbox
+ *   create (an approve + create batch). Wiring only. */
+{ const pg = src('spore-page.js'), sb = src('sandbox-page.js');
+  const one = pg.slice(pg.indexOf('function oneAtATime('), pg.indexOf('function oneAtATime(') + 500);
+  vu(/^function oneAtATime\(btn, fn\) \{\s*return async \(\) => \{\s*if \(btn\.disabled\) return;\s*btn\.disabled = true; busy\+\+;/.test(one)
+    && /finally \{ btn\.disabled = false; busy--; \}\s*await load\(\);/.test(one), '8zb oneAtATime: returns on a second press, frees the button in finally, repaints after');
+  vu((pg.match(/go\.onclick = oneAtATime\(go, async \(\) => \{/g) || []).length === 3 && !/go\.onclick = async \(\) => \{\s*try \{\s*const (s|st|k) = /.test(pg),
+    '8zb Spore Set buttons: bets, solo and price questions all go through oneAtATime');
+  vu(/go\.onclick = async \(\) => \{\s*if \(creating\) return;\s*creating = true; go\.disabled = true;/.test(sb) && /finally \{ creating = false;/.test(sb),
+    '8zb sandbox create: a second press returns, the flag is cleared in finally'); }
+
+/* 8zc: oneAtATime RUN (extracted from the served file): two presses while the wallet is open = ONE action; the button is free after; one
+ *   repaint, after the button is free; a decline is said and frees the button too */
+{ const pg = src('spore-page.js'), a = pg.indexOf('function oneAtATime('), b = pg.indexOf('\n}\n', a) + 3;
+  const mk = () => { const seen = { load: 0, said: [], loadSawFree: null };
+    const btn = { disabled: false };
+    const load = async () => { seen.load++; seen.loadSawFree = btn.disabled === false; };
+    const run = new Function('say', 'load', 'let busy = 0;\n' + pg.slice(a, b) + '\nreturn { oneAtATime, busy: () => busy };')((t) => seen.said.push(t), load);
+    return { run, btn, seen }; };
+  let t = mk(), calls = 0, open; const gate = new Promise((r) => { open = r; });
+  const h = t.run.oneAtATime(t.btn, async () => { calls++; await gate; });
+  const p1 = h(), p2 = h(); const midDisabled = t.btn.disabled; open(); await Promise.all([p1, p2]);
+  vu(calls === 1 && midDisabled === true && t.btn.disabled === false && t.seen.load === 1 && t.seen.loadSawFree === true && t.run.busy() === 0,
+    '8zc oneAtATime run: 2 presses -> 1 action, button held then freed, 1 repaint after it is free, busy back to 0');
+  t = mk(); const h2 = t.run.oneAtATime(t.btn, async () => { throw Object.assign(new Error('no'), { code: 4001 }); }); await h2();
+  vu(t.btn.disabled === false && t.seen.said.length === 1 && /declined/.test(t.seen.said[0]) && t.run.busy() === 0, '8zc oneAtATime run: a decline is said and frees the button'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
   for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js', 'fund-weekly.html']) {
