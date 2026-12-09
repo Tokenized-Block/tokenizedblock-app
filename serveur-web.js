@@ -5648,6 +5648,7 @@ const ETAPES_ENTONNOIR = [
   'chain_switch_ok', 'chain_switch_refus', 'pairer_clic',
   /* creation */
   'create_sign_propos', 'create_sign_refus', 'create_fund_bridge', 'create_go_bridge',
+  'naissance_une_signature', 'naissance_lot_echec', /* 2026-12-09: the whole birth as one batch, landed / sent but not landed */
   'ib_preflight_ok', 'ib_preflight_fail', 'ib_balance_short',
   /* ⛔⛔ POURQUOI une creation echoue — mesure du 2026-09-23 : `cree` = 6, `cree_echec` = 8, et
    *     aucun moyen de savoir si ces 8 sont des refus polis dans le wallet ou des transactions qui
