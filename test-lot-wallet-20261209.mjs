@@ -96,6 +96,25 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
     && corps.includes("if (r.confirmed !== true) throw new Error('sent in one signature, not confirmed yet"), '8m agent vault: one batch through enUnOuEtapes, the old steps as its fallback, an unconfirmed batch is never told as done');
   vu(corps.includes("if (chain !== '0x2105') throw new Error('your wallet is not on Base: nothing sent');\n    const calls"), '8n agent vault: the batch is not sent off Base'); }
 
+/* 8o-8r: the Spore hatch (spore.html) — the exact approval and the hatch in ONE batch, only once simulated together and accepted.
+ *   8o-8q TEXT (the button lives in the page's closure); 8r RUNS the page's own sequenceAcceptee with a stubbed node. On mainnet 09/12
+ *   (scratchpad sim-hatch.mjs): a pool holding USDC [0x1,0x1]; a random empty account [0x1,0x0]; the hatch alone, no approve, 0x0. */
+{ const h0 = sp.indexOf("$('#hatch').onclick = async () => {"), corps = h0 < 0 ? '' : sp.slice(h0, sp.indexOf('\n};\n', h0));
+  const iA = corps.indexOf("const calls = [{ to: USDC, data: spData.approve(FACTORY, amt), value: '0x0' }, { to: FACTORY, data: dHatch, value: '0x0' }];");
+  vu(iA > 0 && corps.includes("dHatch = V14 ? spData.hatchAmount(amt) : spData.hatch();"), '8o hatch: the batch is [the exact approve to the factory, the hatch], in that order');
+  vu(corps.includes('if (besoin && await sequenceAcceptee(calls)) {') && corps.includes('s = await enUnOuEtapes({ eth, owner, calls, say: (t) => {') && corps.includes('} else s = await etapes();'),
+    '8p hatch: one batch only when an approve is needed AND the sequence was accepted; else the old steps');
+  vu(/if \(s\.batched && s\.confirmed !== true\) \{ live\.note = 'Sent in one signature\. The chain has not confirmed it yet[^}]*return s; \}\n\s+Object\.assign\(live, \{ phase: 'mined'/.test(corps),
+    '8q hatch: an unconfirmed batch is never shown as hatched');
+  const f0 = sp.indexOf('async function sequenceAcceptee(calls) {'), fsrc = f0 < 0 ? '' : sp.slice(f0, sp.indexOf('\n}\n', f0) + 2);
+  const mk = (rep) => new Function('pubRpc', 'owner', fsrc + '\nreturn sequenceAcceptee;')(async (m, p) => { if (typeof rep === 'function') return rep(m, p); return rep; }, ME);
+  const two = [A, B]; let vuPar = null;
+  const ok = await mk((m, p) => { vuPar = { m, p }; return [{ calls: [{ status: '0x1' }, { status: '0x1' }] }]; })(two);
+  vu(ok === true && vuPar.m === 'eth_simulateV1' && vuPar.p[0].blockStateCalls[0].calls.length === 2 && vuPar.p[0].blockStateCalls[0].calls.every((c) => c.from === ME), '8r sequenceAcceptee: both accepted -> true, ONE simulation of the two calls from the owner');
+  vu(await mk([{ calls: [{ status: '0x1' }, { status: '0x0' }] }])(two) === false, '8r sequenceAcceptee: the hatch refused -> false (the steps)');
+  vu(await mk([{ calls: [{ status: '0x1' }] }])(two) === false, '8r sequenceAcceptee: a short answer -> false');
+  vu(await mk(() => { throw new Error('busy'); })(two) === false && await mk(null)(two) === false, '8r sequenceAcceptee: no answer / node down -> false'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
   for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js']) {

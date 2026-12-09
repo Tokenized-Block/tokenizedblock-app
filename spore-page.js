@@ -159,6 +159,15 @@ const pubRpc = async (method, params) => {
   }
   throw last;
 };
+/** 2026-12-09: these calls simulated as ONE sequence (eth_simulateV1, public node, probed 09/12 on both): true only when every step
+ *  is accepted; a refusal, a node that does not answer or a short answer = false (the page then keeps its steps) */
+async function sequenceAcceptee(calls) {
+  try {
+    const sim = await pubRpc('eth_simulateV1', [{ blockStateCalls: [{ calls: calls.map((c) => ({ from: owner, ...c })) }], validation: false }, 'latest']);
+    const res = (sim && sim[0] && sim[0].calls) || [];
+    return res.length === calls.length && res.every((c) => c.status === '0x1');
+  } catch (_) { return false; }
+}
 let pairsShown = false;
 async function paintPairCount() {
   if (pairsShown || !FACTORY) return;
@@ -954,17 +963,30 @@ $('#hatch').onclick = async () => {
     held = true; busy++; hush = true; toast(''); $('#hatch').disabled = true; liveOn();
     await assezUsdc(amt);
     const allow = word(await call(USDC, spData.allowance(owner, FACTORY)));
-    if (allow === null || allow < amt) {
-      live.note = 'First confirmation: allow exactly ' + usd(amt) + ' USDC. The hatch comes right after.'; paintLive();
-      await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC', () => { live.note = 'Allowance sent, waiting for Base. Then your wallet asks once more, for the hatch.'; paintLive(); });
-    }
-    live.note = 'Confirm the hatch in your wallet: ' + usd(amt) + ' USDC.'; paintLive();
-    const r = await send(FACTORY, V14 ? spData.hatchAmount(amt) : spData.hatch(), 'Hatch a Spore', () => { live.phase = 'sent'; live.note = ''; paintLive(); });
+    const besoin = allow === null || allow < amt, dHatch = V14 ? spData.hatchAmount(amt) : spData.hatch();
+    /* the two steps as before: each simulated, signed, its receipt read */
+    const etapes = async () => {
+      if (besoin) {
+        live.note = 'First confirmation: allow exactly ' + usd(amt) + ' USDC. The hatch comes right after.'; paintLive();
+        await send(USDC, spData.approve(FACTORY, amt), 'Allow exactly ' + usd(amt) + ' USDC', () => { live.note = 'Allowance sent, waiting for Base. Then your wallet asks once more, for the hatch.'; paintLive(); });
+      }
+      live.note = 'Confirm the hatch in your wallet: ' + usd(amt) + ' USDC.'; paintLive();
+      return { r: await send(FACTORY, dHatch, 'Hatch a Spore', () => { live.phase = 'sent'; live.note = ''; paintLive(); }) };
+    };
+    /* 2026-12-09: the exact approve and the hatch in ONE signature when the wallet takes an all-or-nothing batch, and only once the two
+     *   were simulated together and accepted (a hatch the chain refuses is never signed); else the two steps */
+    const calls = [{ to: USDC, data: spData.approve(FACTORY, amt), value: '0x0' }, { to: FACTORY, data: dHatch, value: '0x0' }];
+    let s;
+    if (besoin && await sequenceAcceptee(calls)) {
+      live.note = 'Confirm in your wallet: allow exactly ' + usd(amt) + ' USDC and hatch, in one signature.'; paintLive();
+      s = await enUnOuEtapes({ eth, owner, calls, say: (t) => { live.phase = 'sent'; live.note = t; paintLive(); }, etapes });
+    } else s = await etapes();
+    if (s.batched && s.confirmed !== true) { live.note = 'Sent in one signature. The chain has not confirmed it yet: your Spore shows here once it does.'; paintLive(); return s; }
     Object.assign(live, { phase: 'mined', note: '', since: Date.now() }); paintLive();
     $('#hatchLive').scrollIntoView({ behavior: 'smooth', block: 'start' });
     const hero = $('#heroSpore'); hero.classList.add('hatching');
     setTimeout(() => { hero.classList.remove('hatching', 'egg'); load(true); }, 3000);
-    return r;
+    return s;
   } catch (e) {
     const m = humanErr(e);
     if (live.on && live.phase !== 'mined') { live.err = m; paintLive(); $('#hatchLive').scrollIntoView({ behavior: 'smooth', block: 'start' }); } else say(m, true);
