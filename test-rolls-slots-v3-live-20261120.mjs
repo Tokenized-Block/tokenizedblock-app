@@ -147,7 +147,7 @@ const APP = lire('app.html');
 const entre = (t, a, b) => { const i = t.indexOf(a), j = t.indexOf(b, i + 1); return i >= 0 && j > i ? t.slice(i, j) : ''; };
 async function verifierD(app, regleur) {
   const e = []; const v = (c, m) => { if (!c) e.push(m); };
-  const src = entre(app, 'async function envoyerAppelsSansCompte(appels, c) {', 'const recuDe = async');
+  const src = entre(app, 'async function envoyerAppelsSansCompte(appels, c', 'const recuDe = async');
   v(src.length > 200, 'D: the sender is found');
   const traces = [];
   const ctx = {

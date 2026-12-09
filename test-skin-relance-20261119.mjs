@@ -85,7 +85,7 @@ vu(/if \(x && x\.relance === true && \(genre === 'VENDRE' \|\| genre === 'ENCHER
 vu(/if \(nouvelleAnnonce && \(await deviseAdmise\(\{ rpc, devise: x\.devise, contrat: K \}\)\) !== true\)/.test(SRC.bcActionMarche), 'C5 the currency is read admitted on chain for a relist too');
 vu(/genre === 'REGLER' \|\| nouvelleAnnonce\)/.test(SRC.bcActionMarche) && /\(genre === 'ENCHERE' \|\| genre === 'RELANCE_ENCHERE'\) && \(BigInt\(x\.duree\) <= 0n \|\| BigInt\(x\.duree\) > rg\.maxAuction\)/.test(SRC.bcActionMarche), 'C6 the fee and the longest auction read on chain are checked for a relist');
 vu(/appels = appelsRelance\(\{ tokenId: s\.tokenId, devise: x\.devise, brut: x\.brut, duree: x\.duree, enchere: genre === 'RELANCE_ENCHERE', contrat: K \}\);/.test(SRC.bcActionMarche), 'C7 the calls = appelsRelance on the skin\'s contract K');
-vu(/const r = relance \? await bcSignerRelance\(m, appels\) : await bcSigner\(m, appels, 'skin_vente'\);/.test(SRC.bcActionMarche), 'C8 a relist signs through bcSignerRelance');
+vu(/const r = relance \? await bcSignerRelance\(m, appels\) : await bcSignerEnUn\(m, appels, 'skin_vente'\);/.test(SRC.bcActionMarche), 'C8 a relist signs through bcSignerRelance');
 vu(/envoyerLotAtomique\(\{[^}]*sansRepliV1: true/.test(SRC.bcSignerRelance) && /await bcPeutGrouper\(appels\)/.test(SRC.bcSignerRelance) && /return bcSigner\(m, appels, 'skin_vente'\);/.test(SRC.bcSignerRelance), 'C9 bcSignerRelance: one batch (no 1.0 retry), else the existing steps');
 vu(!/appel(Regler|OuvrirEnchere|MettreEnVente)\(/.test(SRC.bcSignerRelance), 'C10 the signer builds no call itself');
 vu(/\.skmRelance \.bouton,\.skmRelance input,\.skmRelance select\{min-height:40px;box-sizing:border-box\}/.test(html) && /\.skmRelance \.bouton\{flex:1 1 140px;min-width:0;white-space:normal\}/.test(html), 'C11 relist buttons and fields 40 px high, wrapping (375 px: no sideways scroll)');
@@ -265,7 +265,7 @@ if (!process.env.RL_APP && !process.env.RL_SKM) {
     ['app', 'the row offers no relist', /  if \(peutRelancer\(s, moi, t\)\) gestes\.append\([^\n]*\n/, ''],
     ['app', 'the relist form is not marked relance', "bcFormVendreSkin(s, 'Sell at a fixed price', true)", "bcFormVendreSkin(s, 'Sell at a fixed price')"],
     ['app', 'x.relance not mapped (a plain listing)', "if (x && x.relance === true && (genre === 'VENDRE' || genre === 'ENCHERE')) genre =", 'if (false) genre ='],
-    ['app', 'a relist signed through bcSigner', 'const r = relance ? await bcSignerRelance(m, appels) : await bcSigner(m, appels, \'skin_vente\');', "const r = await bcSigner(m, appels, 'skin_vente');"],
+    ['app', 'a relist signed through bcSigner', 'const r = relance ? await bcSignerRelance(m, appels) : await bcSignerEnUn(m, appels, \'skin_vente\');', "const r = await bcSignerEnUn(m, appels, 'skin_vente');"],
     ['app', 'the batch allows the 1.0 retry', /(async function bcSignerRelance[\s\S]*?)sansRepliV1: true, /, '$1'],
     ['app', 'any failed batch falls back to steps', 'if (r.sendCallsUnsupported !== true) {', "if (r.sendCallsUnsupported === 'never') {"],
     ['app', 'a cancel falls back to steps', /(async function bcSignerRelance[\s\S]*?)if \(r\.etat === 'ECHEC_ENVOI' && \/user rejected/, "$1if (false && /user rejected"],
