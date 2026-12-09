@@ -35,7 +35,7 @@ them: the DEV wallet moves the monthly stock (public, 72 hours), or anyone depos
 <div class="card"><h2>Deposit TBLOCK (any wallet)</h2>
   <div id="depInfo" class="note">-</div>
   <input id="montant" inputmode="decimal" placeholder="TBLOCK amount, e.g. 100000">
-  <button id="dep" disabled>Deposit (2 signatures: approve exactly, then deposit)</button>
+  <button id="dep" disabled>Deposit (approve exactly, then deposit: one signature if your wallet batches, else two)</button>
   <div id="depSt" class="note" style="margin-top:8px"></div></div>
 </main>
 <script type="module">
@@ -53,6 +53,19 @@ const lire = async (v) => rpc('eth_call', [v, 'latest']);
 const fmt = (raw) => { const s = BigInt(raw).toString().padStart(19, '0'); const ent = s.slice(0, -18).replace(/\B(?=(\d{3})+(?!\d))/g, ','); const dec = s.slice(-18).slice(0, 2); return ent + (dec !== '00' ? '.' + dec : ''); };
 let acct = null, etat = null, soldeR = 0n;
 
+/** 2026-12-09: these calls simulated as ONE sequence (eth_simulateV1 on a public Base node: the wallet's node may not answer it); true only
+ *  when every step is accepted; a refusal or no answer = false (the page keeps its steps) */
+async function sequenceAcceptee(calls) {
+  for (const node of ['https://mainnet.base.org', 'https://base-rpc.publicnode.com']) {
+    try {
+      const r = await fetch(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_simulateV1',
+        params: [{ blockStateCalls: [{ calls: calls.map((c) => ({ from: acct, to: c.to, data: c.data, value: '0x0' })) }], validation: false }, 'latest'] }) }).then((x) => x.json());
+      const res = (r && r.result && r.result[0] && r.result[0].calls) || null;
+      if (res) return res.length === calls.length && res.every((c) => c.status === '0x1');
+    } catch (_) { /* the other node */ }
+  }
+  return false;
+}
 async function recu(h) { for (let i = 0; i < 120; i++) { const r = await rpc('eth_getTransactionReceipt', [h]).catch(() => null); if (r) return r; await new Promise((o) => setTimeout(o, 2000)); } return null; }
 async function envoyer(c, st) {
   let h;
@@ -113,6 +126,24 @@ $('#dep').onclick = async () => {
   if (bal < a) { st.innerHTML = warn('This wallet holds ' + fmt(bal) + ' TBLOCK: less than that.'); return; }
   $('#dep').disabled = true;
   const [ap, dep] = F.depotR2(a);
+  /* 2026-12-09: the exact approve and the deposit in ONE signature when the wallet takes an all-or-nothing batch, only once the two were
+   *   simulated together (public Base node) and accepted; else the two steps below, unchanged */
+  if (await sequenceAcceptee([ap, dep])) {
+    try {
+      const { enUnOuEtapes } = await import('./lot-wallet.js');
+      st.textContent = 'Confirm in your wallet: the exact approval and the deposit, in one signature.';
+      const s = await enUnOuEtapes({ eth: rpc, owner: acct, calls: [ap, dep].map((c) => ({ to: c.to, data: c.data, value: '0x0' })), say: (t) => { st.textContent = t; },
+        etapes: async () => ({ steps: true }) });
+      if (s.batched) {
+        st.innerHTML = s.confirmed === true ? '<span class="ok">Approved and deposited, in one signature (confirmed on chain).</span>' + (s.hash ? ' ' + lien(s.hash) : '')
+          : warn('Sent in one signature. The chain has not confirmed it yet: check your wallet before depositing again.');
+        await lireTout(); $('#dep').disabled = false; return;
+      }
+    } catch (e) {
+      st.innerHTML = warn((e && e.code === 4001 ? 'You declined in your wallet: nothing was sent.' : 'Not done: ' + String((e && e.message) || e).slice(0, 160)) + ' Check your wallet before trying again.');
+      $('#dep').disabled = false; return;
+    }
+  }
   if (!(await envoyer(ap, st))) { $('#dep').disabled = false; return; }
   try { await rpc('eth_call', [{ from: acct, to: dep.to, data: dep.data }, 'latest']); }
   catch (e) { st.innerHTML = warn('The deposit simulation refused it: ' + String(e.message || e).slice(0, 160) + '. The approval stays; nothing was sent.'); $('#dep').disabled = false; return; }

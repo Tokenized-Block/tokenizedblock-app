@@ -145,9 +145,29 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
     '8w childback: simulated BEFORE the question (the count it says is real), one batch only if accepted; else the old steps');
   vu(/if \(s\.batched && s\.confirmed !== true\) return 'Sent in one signature\. The chain has not confirmed it yet/.test(corps), '8x childback: an unconfirmed batch is never told as done'); }
 
+/* 8y-8z: fund-weekly.html deposit — the exact approve and the deposit in ONE batch only once simulated together (mainnet 09/12, scratchpad
+ *   sim-fund.mjs: the R contract holding TBLOCK [0x1,0x1]; a random empty account [0x1,0x0]; the deposit alone 0x0). 8z RUNS the page's
+ *   own sequenceAcceptee (fetch stubbed: first node down, second answers). */
+{ const fw = src('fund-weekly.html');
+  const d0 = fw.indexOf("$('#dep').onclick = async () => {"), corps = d0 < 0 ? '' : fw.slice(d0, fw.indexOf('\n};\n', d0));
+  const iB = corps.indexOf('if (await sequenceAcceptee([ap, dep])) {'), iS = corps.indexOf('if (!(await envoyer(ap, st)))');
+  vu(iB > 0 && iB < iS && corps.includes("const { enUnOuEtapes } = await import('./lot-wallet.js');") && corps.includes('etapes: async () => ({ steps: true })')
+    && corps.includes('if (s.batched) {'), '8y fund-weekly: one batch only once accepted; no batch from the wallet -> the old two steps, after it');
+  vu(/s\.confirmed === true \? '<span class="ok">Approved and deposited, in one signature[^\n]*\n\s+: warn\('Sent in one signature\. The chain has not confirmed it yet/.test(corps)
+    && /catch \(e\) \{\n\s+st\.innerHTML = warn\([^\n]*\n\s+\$\('#dep'\)\.disabled = false; return;/.test(corps), '8y fund-weekly: unconfirmed never told as done; a decline or a failed batch is reported, never followed by the steps');
+  const f0 = fw.indexOf('async function sequenceAcceptee(calls) {'), fsrc = f0 < 0 ? '' : fw.slice(f0, fw.indexOf('\n}\n', f0) + 2);
+  const mk = (answers) => { let k = 0; const seen = []; const fetch = async (u, o) => { seen.push({ u, body: JSON.parse(o.body) }); const a = answers[k++]; if (a instanceof Error) throw a; return { json: async () => a }; };
+    return { run: new Function('fetch', 'acct', fsrc + '\nreturn sequenceAcceptee;')(fetch, ME), seen }; };
+  let m = mk([new Error('down'), { result: [{ calls: [{ status: '0x1' }, { status: '0x1' }] }] }]);
+  vu(await m.run([A, B]) === true && m.seen.length === 2 && m.seen[1].body.method === 'eth_simulateV1' && m.seen[1].body.params[0].blockStateCalls[0].calls.every((c) => c.from === ME),
+    '8z fund-weekly sequenceAcceptee: first node down -> the second, both accepted -> true, from the connected wallet');
+  m = mk([{ result: [{ calls: [{ status: '0x1' }, { status: '0x0' }] }] }]); vu(await m.run([A, B]) === false, '8z fund-weekly sequenceAcceptee: the deposit refused -> false');
+  m = mk([{ error: { message: 'x' } }, { result: [{ calls: [{ status: '0x1' }] }] }]); vu(await m.run([A, B]) === false, '8z fund-weekly sequenceAcceptee: a short answer -> false');
+  m = mk([new Error('a'), new Error('b')]); vu(await m.run([A, B]) === false, '8z fund-weekly sequenceAcceptee: both nodes down -> false'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
-  for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js']) {
+  for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js', 'fund-weekly.html']) {
     const seen = new Set(), todo = [start];
     while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); let s; try { s = src(f); } catch { continue; } for (const m of s.matchAll(/(?:from\s+|import\()\s*'\.\/([\w.-]+\.js)'/g)) todo.push(m[1]); }
     const manque = [...seen].filter((f) => !sv.includes("'" + f + "'"));
