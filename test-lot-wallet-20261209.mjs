@@ -165,6 +165,16 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
   m = mk([{ error: { message: 'x' } }, { result: [{ calls: [{ status: '0x1' }] }] }]); vu(await m.run([A, B]) === false, '8z fund-weekly sequenceAcceptee: a short answer -> false');
   m = mk([new Error('a'), new Error('b')]); vu(await m.run([A, B]) === false, '8z fund-weekly sequenceAcceptee: both nodes down -> false'); }
 
+/* 8za: one brake per Spore at a time (fork check in a browser 09/12: three presses during the simulation sent THREE batches of the same
+ *   brake; after the guard, three presses = one batch). Wiring only: the browser check itself lives in the scratchpad, not in this file. */
+{ const pg = src('spore-page.js'), i = pg.indexOf('brake.onclick = async () => {'), h = i < 0 ? '' : pg.slice(i, i + 400);
+  vu(/const braking = new Set\(\);/.test(pg) && /if \(braking\.has\(me\)\) brake\.disabled = true;/.test(pg),
+    '8za brake: a set of running brakes, read when a card is painted (a repaint makes a new button)');
+  vu(/^brake\.onclick = async \(\) => \{\s*if \(braking\.has\(me\)\) return;\s*braking\.add\(me\);/.test(h),
+    '8za brake: a second press returns before anything, the Spore is marked before the first await');
+  vu(/finally \{ braking\.delete\(me\); busy--;/.test(h) && !/brakeFlow\(sp, kids\)\.catch/.test(pg),
+    '8za brake: the mark is always removed (finally), the unguarded handler is gone'); }
+
 /* 8g: the browser must be able to download it — the server serves only its whitelist (a missing module = the page dies on a 404) */
 { const sv = src('serveur-web.js');
   for (const start of ['betvault-page.js', 'sandbox-page.js', 'spore-page.js', 'agent-vault-page.js', 'fund-weekly.html']) {

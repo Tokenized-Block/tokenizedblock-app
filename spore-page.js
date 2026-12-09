@@ -78,6 +78,7 @@ const failed = (sp, e, at) => { const m = humanErr(e); toast(m, 'ko'); notice(sp
 /* a wallet action started from a button: the button waits, a live line under it says each step (the same words as the toast), the
  *   cards are not repainted meanwhile (busy), then the answer stays on the card. fn(tell) returns the sentence of success. */
 let busy = 0;
+const braking = new Set(); /* Spores whose brake is running now (one at a time each, across repaints) */
 async function act(btn, sp, at, fn) {
   const line = el('p', null, 'inline'); line.setAttribute('role', 'status');
   const txt = el('span', 'Confirm in your wallet…'); line.append(el('span', null, 'spin'), txt);
@@ -494,7 +495,15 @@ async function card(sp, kids, by) {
   if (sp.predict && BigInt(sp.predictPrice || 0) > 0n && BigInt(sp.predictBudget || 0) > 0n) c.append(predictBox(sp));
   const row = el('div', null, 'row');
   const brake = el('button', 'Emergency brake: take everything back', 'stop');
-  brake.onclick = () => brakeFlow(sp, kids).catch((e) => { failed(sp, e, 'brake'); if (!busy) load(true); });
+  /* 2026-12-09 (fork check in a browser: three presses while the batch was simulated sent THREE brakes): one brake per Spore at a time,
+   *   held across repaints (a repaint makes a new, enabled button), and the cards held still meanwhile (busy) */
+  if (braking.has(me)) brake.disabled = true;
+  brake.onclick = async () => {
+    if (braking.has(me)) return;
+    braking.add(me); brake.disabled = true; busy++;
+    try { await brakeFlow(sp, kids); } catch (e) { failed(sp, e, 'brake'); }
+    finally { braking.delete(me); busy--; brake.disabled = false; if (!busy) load(true); }
+  };
   row.append(brake); c.append(row);
   /* v1.11: a braked Spore whose savings vault let out less than lent: the keeper brings the rest into its purse by itself; the brake
    *   (withdraw all) then sends it to the wallet. No other button. */
@@ -598,7 +607,10 @@ function betBox(sp, risksOnly = false) {
     const r2 = el('div', null, 'row');
     const amt = el('input'); amt.type = 'number'; amt.min = '1'; amt.step = '1'; amt.value = '5'; amt.setAttribute('aria-label', 'USDC to add to the bet pot');
     const add = el('button', 'Add to the bet pot');
+    /* 2026-12-09: one top-up at a time (a second press during the first used to open a second signature) */
     add.onclick = async () => {
+      if (add.disabled) return;
+      add.disabled = true; busy++;
       try {
         const v = String(amt.value || '').trim(); if (!/^\d+(\.\d{1,6})?$/.test(v)) throw new Error('type an amount in USDC');
         const [i, f = ''] = v.split('.'); const raw = BigInt(i) * 1000000n + BigInt((f + '000000').slice(0, 6)); if (raw <= 0n) throw new Error('type an amount in USDC');
@@ -613,8 +625,9 @@ function betBox(sp, risksOnly = false) {
         } });
         if (s.batched && s.confirmed !== true) say('Sent in one signature. The chain has not confirmed it yet: it shows here once it does.');
         else sayOk('Done: ' + usd(raw) + ' USDC is in your Spore\'s bet pot.');
-        await load();
       } catch (e) { say((e && e.code === 4001) ? 'You declined in your wallet: nothing was sent.' : String(e.message || e).slice(0, 200), true); }
+      finally { add.disabled = false; busy--; }
+      await load();
     };
     r2.append(amt, add); box.append(r2);
   }
