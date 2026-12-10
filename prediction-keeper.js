@@ -27,7 +27,7 @@
  *   - The same key runs the other keepers: every send goes through `exclusif` (their shared lock), so no nonce is taken twice. */
 import { adresseDe } from './signeur-secp256k1.js';
 import { signerEip1559 } from './tx-eip1559.js';
-import { SEL, data as calls, read, decodeMarket, dueAction, TWAP_WINDOW } from './prediction.js';
+import { SEL, data as calls, read, decodeMarket, dueAction, TWAP_WINDOW, GRACE } from './prediction.js';
 import { selecteur } from './keccak.js';
 import { simRefusee } from './simulation-lue.js';
 /* 2026-11-29: the PredictionSandbox is the game's operator once its owner signs setOperator(sandbox); the keeper then opens its schedule
@@ -58,7 +58,8 @@ export const keeperOpenData = (a, k, e) => SEL_KEEPER_OPEN + BigInt(a).toString(
  *   weiParJour = 0.005 ETH leaves room for a base fee ~3.5 x higher before the opener pauses for the day (L1 data fees not counted).
  *   One send per round at 120 s = at most 720 sends a day, above 468. */
 export const BORNES_DEFAUT = Object.freeze({ intervalleMs: 120000, gasMaxParTx: 900000n, maxFeeWei: 2000000000n, prioWeiMax: 1000000n,
-  echecsMax: 3, inclusionMaxMs: 120000, envoisParJour: 500, weiParJour: 5000000000000000n /* 0.005 ETH */, simulationsOuvertureParTour: 3 });
+  echecsMax: 3, inclusionMaxMs: 120000, envoisParJour: 500, weiParJour: 5000000000000000n /* 0.005 ETH */, simulationsOuvertureParTour: 3,
+  relanceMs: 15000 /* 2026-12-10: after a send while more is due, the next round comes this soon (a lock has only GRACE = 30 min) */ });
 
 const ADR = /^0x[0-9a-f]{40}$/;
 const low = (x) => String(x == null ? '' : x).toLowerCase();
@@ -219,9 +220,15 @@ export function planOuvertures({ nowS, actifs, ferie = () => false, existants = 
 }
 
 /** pure: the due markets, oldest obsEnd first, minus the ones this keeper already sent (in flight or mined) */
+/* 2026-12-10 (prod: 5 lines missed on 08-09/12, read on chain): EARLIEST DEADLINE first. A lock is only possible until strikeAt + GRACE
+ *   (missed = the market refunds), a settle until obsEnd + GRACE (missed = it refunds by expire), an expire has no deadline. At the same
+ *   deadline a lock goes before a settle. Before, the order was by obsEnd: expires first, locks of markets ending later last. */
+const ECHEANCE = { lockStrike: (m) => m.strikeAt + GRACE, settle: (m) => m.obsEnd + GRACE, expire: () => Infinity };
+const RANG = { lockStrike: 0, settle: 1, expire: 2 };
 export function deciderPrediction({ markets, nowS, envoyes = new Set() }) {
-  return markets.filter((m) => dueAction(m, nowS) && !envoyes.has(m.id + ':' + dueAction(m, nowS))).sort((x, y) => x.obsEnd - y.obsEnd || x.id - y.id)
-    .map((m) => ({ id: m.id, action: dueAction(m, nowS) }));
+  return markets.map((m) => ({ m, action: dueAction(m, nowS) })).filter((x) => x.action && !envoyes.has(x.m.id + ':' + x.action))
+    .sort((x, y) => (ECHEANCE[x.action](x.m) - ECHEANCE[y.action](y.m)) || (RANG[x.action] - RANG[y.action]) || (x.m.id - y.m.id))
+    .map((x) => ({ id: x.m.id, action: x.action }));
 }
 
 /** throws BEFORE any signature unless tx is exactly settle(uint256) / expire(uint256), or openMarket(uint256,uint8,uint256) equal to
@@ -265,7 +272,10 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
   v3 = false /* 2026-12-05: the game is PredictionMarketV3 (default K earlier, lockStrike): markets are planned with its rules */ } = {}) {
   const bornes = { ...BORNES_DEFAUT, ...bIn };
   const SB = /^0x[0-9a-f]{40}$/.test(String(sandbox || '').toLowerCase()) ? String(sandbox).toLowerCase() : null;
-  const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null, ouvreur: { etat: 'OFF', pourquoi } }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {} });
+  /* 2026-12-10: one tx per round; a round that SENT while more was due comes back after relanceMs, else the normal pace (a refusal or a
+   *   node failure never speeds the loop up) */
+  const prochainDelai = (r, dusVus) => (r && r.fait === true && Number(dusVus) > 1 ? bornes.relanceMs : bornes.intervalleMs);
+  const off = (pourquoi) => ({ etat: () => ({ etat: 'OFF', pourquoi, adresse: null, ouvreur: { etat: 'OFF', pourquoi } }), tour: async () => ({ fait: false, pourquoi }), demarrer: () => false, arreter: () => {}, prochainDelai });
   if (desactive) return off(String(desactive));
   const C = ADR.test(low(contrat)) ? low(contrat) : null;
   if (!C) return off('the prediction game is not deployed: nothing is settled or opened');
@@ -282,7 +292,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
     attente: null, dernier: null, erreurs: [],
     ouvreur: { etat: 'OFF', pourquoi: ouvrir ? 'operator() not read yet' : 'disabled by the server', operateur: null, prochain: null, feries: null } };
   const caches = { actifs: null, actifsA: 0, feries: new Map(), feriesConnus: new Map(), refus: new Map() };
-  let minuteur = null, enCours = false;
+  let minuteur = null, enCours = false, dusVus = 0 /* the due work counted by the latest round (prochainDelai) */;
   const erreur = (t) => { st.erreurs.push({ a: new Date(maintenant()).toISOString(), t }); if (st.erreurs.length > 20) st.erreurs.shift(); journal('[prediction-keeper] ' + t); };
   const echec = (t) => { st.echecsSuite += 1; erreur(t); if (st.echecsSuite >= bornes.echecsMax) { st.etat = 'ARRETE'; st.arret = { a: new Date(maintenant()).toISOString(), pourquoi: st.echecsSuite + ' failures in a row: stopped until a restart' }; erreur(st.arret.pourquoi); } };
 
@@ -470,6 +480,7 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       try { marches = await lireMarches(); } catch (e) { st.compteurs.lecturesRatees += 1; erreur('markets not read: ' + msg(e)); return { fait: false, pourquoi: 'markets not read' }; }
       marches = Array.isArray(marches) ? marches : [];
       const dus = deciderPrediction({ markets: marches, nowS: ts, envoyes: st.envoyes });
+      dusVus = dus.length;
       st.attente = dus.length ? dus.length + ' market(s) due' : 'nothing due';
       for (const k of dus) {
         /* the chain decides, not the cache: re-read market(id) right before */
@@ -499,8 +510,9 @@ export function creerKeeperPrediction({ cle = null, contrat = null, chaine = 845
       jour: { ...st.jour, wei: st.jour.wei.toString() }, compteurs: { ...st.compteurs }, attente: st.attente, dernier: st.dernier ? { ...st.dernier } : null, erreurs: st.erreurs.slice(),
       ouvreur: { ...st.ouvreur } }),
     tour,
+    prochainDelai,
     demarrer() {
-      const boucle = async () => { await tour(); if (st.etat === 'ON') { minuteur = setTimeout(boucle, bornes.intervalleMs); minuteur.unref?.(); } };
+      const boucle = async () => { dusVus = 0; const r = await tour(); if (st.etat === 'ON') { minuteur = setTimeout(boucle, prochainDelai(r, dusVus)); minuteur.unref?.(); } };
       minuteur = setTimeout(boucle, 45000); minuteur.unref?.();
       return true;
     },

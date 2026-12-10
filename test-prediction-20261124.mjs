@@ -334,7 +334,9 @@ const offOther = K.creerKeeperPrediction({ cle: KEY, contrat: CON, keeperAttendu
 t('OFF with a key that is not the named gas-only keeper; the state never carries the key', offOther.etat === 'OFF' && !JSON.stringify(offOther).includes(KEY.slice(2)) && rpcCalls === 0);
 t('OFF in trial mode', K.creerKeeperPrediction({ desactive: 'trial' }).etat().etat === 'OFF');
 const due = K.deciderPrediction({ markets: [mk({ id: 3, obsEnd: 100 }), mk({ id: 1, obsEnd: 50 }), mk({ id: 2, obsEnd: 500 }), mk({ id: 4, obsEnd: 10, state: 2 }), mk({ id: 5, obsEnd: 2000 })], nowS: 2000 });
-t('due detection: oldest first, expire after obsEnd + 30 min, settle before, a market at its obsEnd and a closed one skipped', JSON.stringify(due) === JSON.stringify([{ id: 1, action: 'expire' }, { id: 3, action: 'expire' }, { id: 2, action: 'settle' }]), due);
+/* 2026-12-10: the order is now EARLIEST DEADLINE first (test-prediction-keeper-deadline-20261210): the settle of 2 (still possible until
+ *   500 + 30 min) goes before the expires (a refund, no deadline), which keep oldest-id order. Before, expires went first. */
+t('due detection: deadline first (the settle before the expires), expire after obsEnd + 30 min, settle before, a market at its obsEnd and a closed one skipped', JSON.stringify(due) === JSON.stringify([{ id: 2, action: 'settle' }, { id: 1, action: 'expire' }, { id: 3, action: 'expire' }]), due);
 t('due detection: an id already sent for that action is skipped', K.deciderPrediction({ markets: [mk({ id: 1, obsEnd: 50 })], nowS: 100, envoyes: new Set(['1:settle']) }).length === 0);
 const okTx = { to: CON, data: G.data.settle(1), value: 0n, chainId: 8453, gas: 100000n, maxFeePerGas: 1000n };
 const thr = (o) => { try { K.verifierEnvoi({ ...okTx, ...o }, { contrat: CON, chainId: 8453 }); return false; } catch (_) { return true; } };
