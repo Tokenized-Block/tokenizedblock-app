@@ -410,7 +410,8 @@ async function scenariosD3(S) {
     const trades = L.map((l, i) => (/signalerPaye\([^,]+, ('hook_block'|'swap_action'|ligne)\)/.test(l) && !/function signalerPaye/.test(l) ? i : -1)).filter((i) => i >= 0);
     const sans = trades.filter((i) => !L.slice(i, i + 2).join('\n').includes('lieuTicketPaye('));
     R['L5:detail'] = trades.length + ' appels de trade, sans lieu : ' + sans.map((i) => i + 1).join(',');
-    return trades.length === 6 && sans.length === 0;
+    /* 2026-12-10: 8 since the buy in one batch (signalerPaye(lot.hash, 'hook_block')) and bcSignerEnUn (if (ligne) signalerPaye(r.hash, ligne)) — both followed by lieuTicketPaye */
+    return trades.length === 8 && sans.length === 0;
   });
   return R;
 }

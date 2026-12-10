@@ -89,7 +89,7 @@ if (!HUB_SWAP_LIVE) {
   /* ⛔ 2026-10-25 : le devis du Bridge est RETIRE avec sa carte (Phil : « remove that ») ; le devis vivant est celui du Chat
    *   (bcProposerSwap), ou passe le Swap du Wallet. Meme exigence, re-ancree : le resume montre est celui du plan signe. */
   t('⛔ le devis vient de la MEME source que la transaction, pas d une estimation',
-    /const rs = p\.resume \|\| \{\};/.test(sansCommentaires) && /bcSigner\(m, p\.aSigner, 'swap_action'\)/.test(sansCommentaires));
+    /const rs = p\.resume \|\| \{\};/.test(sansCommentaires) && /bcSigner(?:EnUn)?\(m, p\.aSigner, 'swap_action'\)/.test(sansCommentaires)); /* 2026-12-10 game953: same p.aSigner, one batch if the wallet takes it */
   t('⛔ …et le stub ne peut plus revenir par l import : une seule formule pour « combien on prend »',
     !/import \{[^}]*\bquoteBridge\b[^}]*\} from '\.\/bridge\.js'/.test(sansCommentaires));
   /* ⛔ ET CE QUE LE DEVIS DIT DE SES PROPRES LIMITES SURVIT : un echec de lecture n est pas un zero,

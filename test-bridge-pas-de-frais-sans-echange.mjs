@@ -86,7 +86,8 @@ v('⛔ le chemin du Chat n envoie rien si le plan n est ni PRET ni APPROBATIONS'
 v('⛔ le net annonce vient du MEME plan que les appels signes', () => {
   assert.match(swap, /const rs = p\.resume \|\| \{\};/, 'le resume lu n est plus celui du plan p');
   assert.match(swap, /'You receive at least ' \+ [^;]*rs\.recoitAuMoins/, '« You receive at least » ne vient plus de rs.recoitAuMoins');
-  assert.match(swap, /bcSigner\(m, p\.aSigner, 'swap_action'\)/, 'les appels signes ne sont plus p.aSigner');
+  /* 2026-12-10 (game953): bcSignerEnUn signs the SAME p.aSigner, one batch if the wallet takes it, else bcSigner as before */
+  assert.match(swap, /bcSigner(?:EnUn)?\(m, p\.aSigner, 'swap_action'\)/, 'les appels signes ne sont plus p.aSigner');
 });
 
 v('le texte lu avant la signature ne decrit pas un frais seul, ni un prenom', () => {

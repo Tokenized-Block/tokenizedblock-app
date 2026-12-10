@@ -194,7 +194,9 @@ const PARAMS = ['fetch', 'process', 'ESSAI_SRV', 'existsSync', 'join', 'readFile
   /* 2026-10-25 : apprendreCreationAction (tranche du routeur) lit preuvesActions ; ici aucune action prouvee */
   'preuvesActions', 'prouverAction',
   /* game362: the server's shared RPC health state (rpc-sante.js), on THIS test's clock */
-  'creerSante'];
+  'creerSante',
+  /* game878 (47172b46): the server refuses a log window with a malformed block before sending it (repli-logs.js) */
+  'blocsMalformes'];
 const FICHIER_COMPTE_TMP = '/data/archive-compte.json.tmp';
 
 /** Un « processus » neuf : le code livre, son faux reseau, son faux disque, son horloge et ses minuteurs. */
@@ -223,7 +225,7 @@ function monter(corpsSrc, { c, max = 3000, disque = new Map(), quand = '2026-10-
     FEE_WALLET, CREATE_ROUTER, O.graineNosBlocksAdmise, O.verifierGraineNos, O.NOS_BLOCKS_GENESE, O.GRAINE_NOS_BLOCKS, prochaineFenetre, frappesVers,
     new Map(), 200, SJ.lireNaissance, SJ.naissanceDuJeton, SJ.passeIncrementale, () => {}, RF.pauseNosBlocks, RF.routeurEnchaine,
     new Map(), async () => { throw new Error('prouverAction ne doit pas etre appelee sans action prouvee'); },
-    (o = {}) => SANTE_MOD.creerSante({ ...o, maintenant: () => horloge.t }));
+    (o = {}) => SANTE_MOD.creerSante({ ...o, maintenant: () => horloge.t }), RL.blocsMalformes);
   const jour = () => new FDate().toISOString().slice(0, 10);
   /* budget du jour EPUISE, comme la prod l ecrit (le jour courant, appels >= plafond) */
   const epuiser = () => Object.assign(M.archiveCompte, { jour: jour(), appels: max });
@@ -779,7 +781,8 @@ const MUTANTS = [
   ['m13 cleV4 : la raison tait le budget', "+ (attente ? ' (' + attente + ' of them wait for the archive node daily budget", "+ (false ? ' (' + attente + ' of them wait for the archive node daily budget", [/^A3 /]],
   /* 2026-10-25 : ancre suivie (depuis = debutRechercheNaissance, test-naissance-creation-20261025) ; la mutation reste rpcServeur -> lecteurLogs */
   ['m14 R4 : holders par lecteurLogs (sans porte)', 'const r = await lireNaissance({ rpc: rpcServeur, jeton, depuis, jusqua: fin });', 'const r = await lireNaissance({ rpc: lecteurLogs(fin).rpc, jeton, depuis, jusqua: fin });', [/^H1 /]],
-  ['m15 rpcServeur : envois non comptes', /compte = true; compterEnvoi\(url, classeEnvoi\(r\.status, j\), santeL\);(\r?\n\s*if \(!j\.error\) return j\.result;)/, '$1', [/^F1 /]],
+  /* 2026-12-10: anchor follows game881/882 (the count now carries a 4th argument, `quoi`, on the next line) — same mutant: the send is not counted */
+  ['m15 rpcServeur : envois non comptes', /compte = true; compterEnvoi\(url, classeEnvoi\(r\.status, j\), santeL,\r?\n[^\n]*\/\* game882 \*\//, '', [/^F1 /]],
   ['m16 lecteurUrl : envois non comptes', 'return lecteurUrlNu(url, { ...options, surEnvoi: (c) => compterEnvoi(url, c) });', 'return lecteurUrlNu(url, options);', [/^F1 /, /^F2 /]],
   ['m17 le chemin publie (URL au lieu de l hote)', 'let h = libelleNoeud(url);', 'let h = String(url);', [/^F2 /]],
   ['m18 callLarge : envois non comptes', /(if \(r\.ok\) \{\r?\n\s*const j = await r\.json\(\)\.catch\(\(\) => null\);\r?\n\s*)compte = true; compterEnvoi\(url, classeEnvoi\(r\.status, j\)\);/, '$1compte = true;', [/^F1 /]],

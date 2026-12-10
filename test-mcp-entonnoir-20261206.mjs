@@ -28,7 +28,8 @@ t('every produced step is declared', [...produits].every((e) => ETAPES_MCP.inclu
 const src = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 /* 07/12: the list grew past ETAPES_MCP (page tours, game893): pin it INSIDE the ETAPES_ENTONNOIR list, not as its last line */
 const iE = src.indexOf('const ETAPES_ENTONNOIR = [');
-t('the funnel declares the MCP steps', iE > 0 && src.slice(iE, src.indexOf('\n];', iE)).includes('...ETAPES_MCP,'));
+const fE = iE < 0 ? -1 : iE + src.slice(iE).search(/\r?\n\];/); /* CRLF-safe (test-tests-portables) */
+t('the funnel declares the MCP steps', iE > 0 && fE > iE && src.slice(iE, fE).includes('...ETAPES_MCP,'));
 const mcp = src.slice(src.indexOf('naissanceCompteurs.mcp += 1;'), src.indexOf('naissanceCompteurs.mcp += 1;') + 400);
 t('the /mcp handler counts each message, probes internal', mcp.includes('for (const e of etapesMcp(msg)) {') && mcp.includes('noterEtapeEntonnoir(e, sondeN);'));
 t('/api/etape uses the same counter', src.includes('if (ETAPES_ENTONNOIR.includes(e)) noterEtapeEntonnoir(e, interne);'));

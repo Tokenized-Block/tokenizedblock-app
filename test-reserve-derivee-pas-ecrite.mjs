@@ -184,7 +184,7 @@ ok('4. …et le texte qui reste sur ce parcours (renvoi du Create) depend toujou
  *     rebrancher une estimation ici. */
 /* 2026-10-25 : re-ancre — le devis du Bridge n existe plus ; celui qui reste (bcProposerSwap) lit le plan qu il fait signer. */
 ok('5. ⛔ le devis qui reste vient de la MEME source que la transaction, et le stub ne revient pas par l import',
-  /const rs = p\.resume \|\| \{\};/.test(app) && /bcSigner\(m, p\.aSigner, 'swap_action'\)/.test(app)
+  /const rs = p\.resume \|\| \{\};/.test(app) && /bcSigner(?:EnUn)?\(m, p\.aSigner, 'swap_action'\)/.test(app) /* 2026-12-10 game953: same p.aSigner, one batch if the wallet takes it */
   && !/import \{[^}]*\bquoteBridge\b[^}]*\} from '\.\/bridge\.js'/.test(app));
 /* ⛔ LE JOUR DE LA BASCULE : plus aucune phrase a changer a la main.
  * ⛔⛔ 2026-10-25 : LE SEUIL « >= 4 » DEVIENT UNE LISTE NOMMEE, ET C EST LE MEME MOTIF QUE test-bridge-tarif-unique. Trois des

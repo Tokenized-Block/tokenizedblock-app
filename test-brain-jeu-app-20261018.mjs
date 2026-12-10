@@ -23,9 +23,13 @@ vu(debut > 0 && fin > debut, 'le bloc de la boucle est trouve (' + (fin - debut)
 const bloc = app.slice(debut, fin);
 vu(bloc.length > 4000, 'le bloc n est pas une capture vide');
 vu(/bjProposition\(\{ authorized: bj\.on === true/.test(bloc), 'l autorisation donnee au module = l interrupteur, strictement');
-vu(/r = await bcSigner\(m, p\.calls,/.test(bloc), 'Sign passe par bcSigner (le chemin existant : le wallet confirme chaque appel)');
+/* 2026-12-10 (game949, f5e87453): the Sign goes through bcSignerEnUn — the SAME plan's calls, the user's wallet signs them as ONE atomic
+ *   batch when it declares it can, else bcSigner exactly as before (one confirmation per call). The guarantee checked here is unchanged:
+ *   one signing call behind Sign, through the wallet, never a direct send. bcSignerEnUn itself: test-une-signature-* */
+const SIGNE = /bcSigner(?:EnUn)?\(/g;
+vu(/r = await bcSigner(?:EnUn)?\(m, p\.calls,/.test(bloc), 'Sign passe par bcSigner / bcSignerEnUn (le wallet confirme ; en un lot si le wallet groupe)');
 vu(!/envoyerDepuisWallet|envoyerLotAtomique|envoyerAppels|eth_sendTransaction|wallet_sendCalls/.test(bloc), 'aucun envoi direct au wallet dans la boucle : bcSigner seulement');
-vu((bloc.match(/bcSigner\(/g) || []).length === 1, 'un seul appel a bcSigner, derriere le bouton Sign');
+vu((bloc.match(SIGNE) || []).length === 1, 'un seul appel de signature, derriere le bouton Sign');
 vu(/\['Sign', async \(\) => \{/.test(bloc) && /\['Dismiss', \(\) =>/.test(bloc), 'la carte a « Sign » et « Dismiss »');
 vu(/function bjSauver\(\) \{ try \{ localStorage\.setItem/.test(bloc) && /function bjCharger\(\) \{\n  try \{\n    const j = JSON\.parse\(localStorage\.getItem/.test(bloc), 'reglages en localStorage, lecture et ecriture sous try/catch');
 vu(/if \(bjVol\.ouverte\) \{ if \(bjVol\.signe \|\| Date\.now\(\) - bjVol\.ouverte < 300000\) return;/.test(bloc), 'jamais deux propositions ouvertes (une ignoree expire en 5 min)');
@@ -39,7 +43,7 @@ vu(/balanceUsdc: solde === null \? null : solde\.toString\(\)/.test(bloc), 'sold
 const rs = app.slice(app.indexOf('function bjRefusAuSigne('), app.indexOf('function bjSauver('));
 vu(/if \(id !== bjVol\.carte\) return/.test(rs) && /if \(!bj\.on\) return/.test(rs) && /String\(c\)\.toLowerCase\(\) !== walletCarte/.test(rs)
   && /BigInt\(bj\.depense\) \+ BigInt\(p\.costUsdc\) > BigInt\(bj\.budget\)/.test(rs) && /\.length >= bj\.maxH\) return/.test(rs), 'au Sign : carte courante, brain allume, meme wallet, budget et limite horaire relus');
-const iRefus = bloc.indexOf('const refus = bjRefusAuSigne(id, p, walletCarte, lu);'), iSigne = bloc.indexOf('bjVol.signe = true;', iRefus), iEnvoi = bloc.indexOf('bcSigner(m, p.calls', iRefus);
+const iRefus = bloc.indexOf('const refus = bjRefusAuSigne(id, p, walletCarte, lu);'), iSigne = bloc.indexOf('bjVol.signe = true;', iRefus), iEnvoi = bloc.search(/bcSigner(?:EnUn)?\(m, p\.calls/) /* the only one (counted above) */;
 vu(iRefus > 0 && iSigne > iRefus && iEnvoi > iSigne, 'le re-controle passe AVANT tout envoi');
 vu(/bjVol\.ouverte = 0; bjVol\.carte \+= 1; \}/.test(bloc) && /bjVol\.carte \+= 1; const id = bjVol\.carte;/.test(bloc) && /const fini = \(txt\) => \{ if \(id !== bjVol\.carte\) return;/.test(bloc), 'une carte expiree change d id ; sa fin ne libere pas la carte courante');
 vu(/const f = passLu \? tirerFaceDeRoll\(\) : null; guess = f \? f\.guess : null;/.test(bloc) && /const lp = await lirePassSur\(contrat, c\), passLu = lp\.ok;/.test(bloc) && !/adresseTicket/.test(app.slice(app.indexOf('async function bjTour()'), app.indexOf('const BJ_TITRES'))), 'le roll du brain tire une face neuve (plus la face du ticket)');
@@ -61,7 +65,7 @@ vu(/const duels = \$\('#bjDuels'\)\.checked && !\$\('#bjDuelsLab'\)\.hidden/.tes
 vu(/duels: bj\.duels, maxDuelStakeUsdc: bj\.maxDuel[,}]/.test(bloc) && /history: bj\.history, seen: bj\.seen, rolls, missions, skins, duels(, pot)? \}\);/.test(bloc), 'le module recoit la regle duels, la mise max et les duels lus');
 vu(/const f = tirerFaceDeRoll\(\); guessD = f \? f\.guess : null;/.test(bloc) && /duels = \{ contract: cd, usdc: USDC_BASE, guess: guessD, expiresIn: 3600, block: tete, list: duelsDe\(jd\), open: Duels\.duelsOuverts\(jd\) \}/.test(bloc), 'le duel du brain joue une face NEUVE ; la tete est relue ; la liste vient de /api/duels ; open = duelsOuverts (2026-10-24)');
 vu(/!\/\^\(ROLL\|SETTLE\|DUEL_SETTLE\|DUEL_CREATE\|POT_CLOSE\|POT_SIGN\|POT_FUND\):\/\.test\(p\.cle\)/.test(bloc) && /if \(p\.kind === 'DUEL_SETTLE'\) \{ bj\.seen\.push\(p\.cle\);/.test(bloc), 'un settle de duel n entre dans seen qu apres confirmation');
-vu((bloc.match(/bcSigner\(/g) || []).length === 1, 'toujours UN seul bcSigner dans la boucle (les duels passent par le meme Sign)');
+vu((bloc.match(SIGNE) || []).length === 1, 'toujours UN seul appel de signature dans la boucle (les duels passent par le meme Sign)');
 /* bjRefusAuSigne EXECUTE (extrait de app.html, evalue avec un etat factice) : les couts des duels sont relus AU SIGNE */
 const srcRefus = rs.replace(/\/\*[\s\S]*?\*\//g, '');
 const fabrique = (code) => new Function('bj', 'bjVol', 'compte', 'usdcTexte', code + '\nreturn bjRefusAuSigne;');
@@ -98,11 +102,11 @@ vu(sp.length > 400 && /method: 'eth_signTypedData_v4', params: \[walletCarte, JS
 vu(/fetch\('\/api\/ticketpot\/signature', \{ method: 'POST', headers: \{ 'content-type': 'application\/json' \}, body: JSON\.stringify\(\{ day: p\.sign\.jourId, wallet: s\.wallet, signature: sig, week: p\.sign\.week \}\) \}\)/.test(sp), 'POT_SIGN : chaque signature POSTee sur /api/ticketpot/signature (day, wallet, signature, week) comme la page verifier');
 /* 2026-10-24 (3e tour ticketpot, D4 ; execute par test-ticketpot-fix4) : le refus du wallet arrete ; un serveur muet ou un 412 PERIME aussi */
 vu(/if \(issue === 'PERIMEE' \|\| issue === 'SANS_REPONSE'\) \{ arret = issue; break; \}/.test(sp) && /catch \(e\) \{ bcEtape\(m, 'Declined in your wallet/.test(sp), 'un refus du wallet, un serveur muet ou des parts perimees ARRETENT la serie (rien de plus)');
-vu(!/eth_sendTransaction|wallet_sendCalls|bcSigner\(/.test(sp), 'signer les parts n envoie AUCUNE transaction');
+vu(!/eth_sendTransaction|wallet_sendCalls|bcSigner(?:EnUn)?\(/.test(sp), 'signer les parts n envoie AUCUNE transaction');
 vu(/if \(p\.kind === 'POT_SIGN' && !p\.sign\.signerIsVerifier\) \{/.test(bloc) && /'Switch to the verifier wallet \(' \+ displayShort\(p\.sign\.verifier\) \+ '\) to sign the shares/.test(bloc) /* 2026-10-26 (game57 item 10): the verifier may be a fee wallet -> named, never shown */
   && /attester-ticketpot\.html\?day=' \+ encodeURIComponent\(p\.sign\.jourId\) \+ \(p\.sign\.week \? '&week=1' : ''\)/.test(bloc), 'pas le verifier : la carte le dit (verifier LU, jamais tape) et ouvre la page verifier — aucun Sign mort');
 vu(/if \(p\.kind === 'POT_SIGN'\) \{\n      const s = await bjSignerParts\(m, p, walletCarte\);/.test(bloc), 'le Sign de POT_SIGN signe les parts (pas de bcSigner)');
-vu((bloc.match(/bcSigner\(/g) || []).length === 1, 'toujours UN seul bcSigner (close et fund passent par le meme Sign)');
+vu((bloc.match(SIGNE) || []).length === 1, 'toujours UN seul appel de signature (close et fund passent par le meme Sign)');
 const att = readFileSync(new URL('./attester-ticketpot.html', import.meta.url), 'utf8');
 vu(/\$\('#semaine'\)\.checked = new URLSearchParams\(location\.search\)\.get\('week'\) === '1';/.test(att), 'la page verifier ouvre le mode semaine avec ?week=1');
 /* au Sign : pot toujours coche, owner toujours le wallet, budget journalier, solde relu */

@@ -8,8 +8,8 @@ import { simRefusee } from './simulation-lue.js';
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? ' -- ' + d : '')); } };
 function fabrique(fichier, reponses) {
-  const src = readFileSync(fichier, 'utf8'), i = src.indexOf('async function rpcServeurBrut('), j = src.indexOf('\n}\n', i);
-  if (i < 0 || j < 0) throw new Error('rpcServeurBrut not found in ' + fichier);
+  const src = readFileSync(fichier, 'utf8').replace(/\r\n/g, '\n'), i = src.indexOf('async function rpcServeurBrut('), j = i < 0 ? -1 : i + src.slice(i).search(/\r?\n\}\r?\n/); /* CRLF-safe */
+  if (i < 0 || j <= i) throw new Error('rpcServeurBrut not found in ' + fichier);
   const envoyes = [], comptes = [];
   const fetch = async (url) => { envoyes.push(url); const b = reponses[url]; return { status: 200, json: async () => (typeof b === 'function' ? b() : b) }; };
   const f = new Function('fetch', 'compterAppel', 'hotesLecteurGeneral', 'SANTE_LOGS', 'REPLIS_LOGS_SERVEUR', 'SANTE_RPC', 'libelleNoeud', 'compterEnvoi', 'classeEnvoi', 'simRefusee', 'setTimeout',

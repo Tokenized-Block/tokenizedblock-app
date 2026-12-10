@@ -41,8 +41,8 @@ const checks = {
   commandeRoutee: (t) => /if \(c\.type === 'duel'\) \{ void bcCommandeDuel\(\); return true; \}/.test(t),
   commandeHorsBlocJeu: (t) => { const i0 = t.indexOf('async function bcExecuterTexte('), i1 = t.indexOf('/* ── LE TICKET DE L ONGLET TRADE (2026-10-04)'), d = t.indexOf('async function bcCommandeDuel('); return d > 0 && i0 > 0 && (d < i0 || d > i1); },
   commandeSigneDerriereUnBouton: (t) => { const a = entre(t, 'async function bcAccepterDuel(', '/** Une commande ECRITE ici');
-    const iJ = a.indexOf(".includes('JOIN')"), iB = a.indexOf("bcBoutons(m, [['Sign in your wallet', async () => {"), iS = a.indexOf('bcSigner(m, plan.appels');
-    return iJ > 0 && iB > iJ && iS > iB && (a.match(/bcSigner\(/g) || []).length === 1 && !/envoyerAppels|envoyerDepuisWallet/.test(a); },
+    const iJ = a.indexOf(".includes('JOIN')"), iB = a.indexOf("bcBoutons(m, [['Sign in your wallet', async () => {"), iS = a.search(/bcSigner(?:EnUn)?\(m, plan\.appels/) /* 2026-12-10 (game949): bcSignerEnUn = one batch when the wallet takes it, else bcSigner */;
+    return iJ > 0 && iB > iJ && iS > iB && (a.match(/bcSigner(?:EnUn)?\(/g) || []).length === 1 && !/envoyerAppels|envoyerDepuisWallet/.test(a); },
   /* integration 2026-10-18 : le bandeau a SIX choix sans contrat (Roll, Ticket, Week pass, Its brain, Skins, Missions), SEPT avec les Duels */
   tuileBandeau: (t) => /\.jeuBandeau\[data-n="7"\]\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/.test(t) && /if \(bd\) bd\.dataset\.n = on \? '7' : '6';/.test(t),
   /* revue adverse 2026-10-18 (MOYEN) : liste NON LUE -> ni « Challenge » ni formulaire ; defierDuel refuse sans liste lue */
@@ -68,7 +68,7 @@ const mutants = [
   ['defiVerifie', 'if (solde < mise)', 'if (false)'],
   ['marqueSansTexte', 'm.innerHTML = DUEL_EPEES;', "m.innerHTML = DUEL_EPEES; m.textContent = '#' + d.id;"],
   ['clicVersLaCarte', 'e.preventDefault(); e.stopPropagation();\n  ouvrirDuel(m.dataset.duel);', 'ouvrirDuel(m.dataset.duel);'],
-  ['commandeSigneDerriereUnBouton', "const s = await bcSigner(m, plan.appels.map((a) => ({ ...a, nom: a.quoi })), null);\n    if (s.ok) bcEtape(m, 'Accepted — settle", "const s = await envoyerAppels(plan.appels, compte);\n    if (s.ok) bcEtape(m, 'Accepted — settle"],
+  ['commandeSigneDerriereUnBouton', "const s = await bcSignerEnUn(m, plan.appels.map((a) => ({ ...a, nom: a.quoi })), null);\n    if (s.ok) bcEtape(m, 'Accepted — settle", "const s = await envoyerAppels(plan.appels, compte);\n    if (s.ok) bcEtape(m, 'Accepted — settle"],
 ];
 for (const [k, de, vers] of mutants) {
   vu(APP.split(de).length === 2, 'mutant ' + k + ' : le motif existe une fois');

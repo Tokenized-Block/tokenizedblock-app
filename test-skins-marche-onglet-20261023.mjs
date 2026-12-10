@@ -104,7 +104,7 @@ vu(/for \(const \[tag, at\] of apercuSkinFormes\(s\.recette\)\) \{ const e = doc
 vu(/const occupe = [^\n]*document\.activeElement/.test(liste) && /const garder = !!ancien && \(ancien\.cle === cle \|\| occupe\);/.test(liste) &&/if \(z\.children\.length !== enfants\.length \|\| enfants\.some\(\(e, i\) => z\.children\[i\] !== e\)\) z\.replaceChildren/.test(liste), 'B12 une relecture n efface pas ce qu on tape (ligne occupee gardee, ordre deplace seulement s il change)');
 const iPop = action.indexOf('bcOuvrirPop({ vue: \'chat\''), iMsg = action.indexOf('const m = bcMessage(');
 vu(iPop > 0 && iPop < iMsg, 'B13 bcActionMarche ouvre le panneau avant d y ecrire sa carte');
-const iRelu = action.indexOf('appelPage(s.tokenId, 1)'), iAppel = action.indexOf('appels.push(genre === \'ACHETER\''), iSigne = action.indexOf("await bcSigner(m, appels, 'skin_vente')");
+const iRelu = action.indexOf('appelPage(s.tokenId, 1)'), iAppel = action.indexOf('appels.push(genre === \'ACHETER\''), iSigne = action.search(/bcSigner(?:EnUn)?\(m, appels, 'skin_vente'\)/) /* 2026-12-10 game949: bcSignerEnUn */;
 vu(iRelu > 0 && iAppel > iRelu && iSigne > iAppel, 'B14 la skin est RELUE sur la chaine avant de construire l appel');
 /* 2026-10-23 (revue adverse) : la decision apres relecture est PURE (relectureAvantSigner, skins-marche.js) ; son comportement — relecture
  *   ratee, geste devenu impossible, prix / offre changes, bornes du brain — est prouve en EXECUTANT bcActionMarche dans

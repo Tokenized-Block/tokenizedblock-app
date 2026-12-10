@@ -126,6 +126,9 @@ function monde(liste, { moi = MOI } = {}) {
     bcOuvrirPop() {}, bcMessage: () => new Noeud('div'), bcVue() {}, CHAINE: 8453, bcEtape: (m, t, k) => j.etapes.push([t, k || '']), bcAvecWallet: async () => true,
     bcBoutons: (m, l) => { j.boutons = l; }, peindreSkinsMarche: async () => {}, deviseAdmise: async () => true, bcLireDevisesSkin: async () => {}, bcSolde: async () => 10n ** 30n,
     bcSigner: async (m, appels) => { j.signes.push(appels); return { ok: false, diffusee: false }; }, bc: {}, RESEAUX: { 8453: { explorateur: 'x' } },
+    /* 2026-12-10 (game949): bcActionMarche signs through bcSignerEnUn (or bcSignerRelance) — the same recording wallet */
+    bcSignerEnUn: async (m, appels) => { j.signes.push(appels); return { ok: false, diffusee: false }; },
+    bcSignerRelance: async (m, appels) => { j.signes.push(appels); return { ok: false, diffusee: false }; },
     mesSkins: {}, lireMesSkins: async () => {}, poserMesSkins() {}, bcPeindreSkinEtat() {}, bcPeindreMarche: async () => {},
     skmPeindreFiltres() {}, offresChangees: M.offresChangees, SKM_POULS_MS: 6000, SKM_RAFRAICHIR_MS: 25000,
     nomSkin: S.nomSkin, texteSkin: S.texteSkin, detailSkin: S.detailSkin, cleSkin: S.cleSkin, /* game390: the skin's app-wide name, rows keyed by contract + token id */

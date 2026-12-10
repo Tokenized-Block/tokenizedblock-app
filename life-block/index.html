@@ -427,7 +427,9 @@ function visuals() {
   }
 }
 /* Find a block (Grok's test, 2026-11-16: "OUSD est dans la partie mais hors de la zone visible"): symbol, name or address -> follow it */
-const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/* 2026-12-10: letters and digits of ANY script stay (\p{L}\p{N}): an a-z0-9 filter turned a Chinese symbol (two real live blocks, test-life-search)
+   into an empty query that matched every block alike, and the search showed the first one */
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 function oneTypo(a, b) { /* edit distance <= 1 */
   if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false;
   if (a.length === b.length) { const d = [...a].map((ch, k) => ch !== b[k] ? k : -1).filter((k) => k >= 0); if (d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]]) return true; } /* two letters swapped */

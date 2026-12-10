@@ -12,8 +12,8 @@ import { readFileSync } from 'node:fs';
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? ' -- ' + d : '')); } };
 const SRC = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const i = SRC.indexOf('  const nes = new Map(), ancres = new Map()'), j = SRC.indexOf('\n  }\n', SRC.indexOf('async function ancre(', i));
-if (i < 0 || j < 0) throw new Error('slice not found');
+const i = SRC.indexOf('  const nes = new Map(), ancres = new Map()'), a0 = SRC.indexOf('async function ancre(', i), j = a0 < 0 ? -1 : a0 + SRC.slice(a0).search(/\r?\n {2}\}\r?\n/); /* CRLF-safe */
+if (i < 0 || a0 < 0 || j <= a0) throw new Error('slice not found');
 const slice = SRC.slice(i, j) + '\n  }\n';
 const low = (x) => String(x || '').toLowerCase();
 const STARTED = '0x' + 'ab'.repeat(32);

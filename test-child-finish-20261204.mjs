@@ -28,5 +28,11 @@ const run = async (typed, wallet, { noStorage = false, resumeOf = null } = {}) =
 /* live 04/12: Phil's wallet browser kept no localStorage: "no upgrade of this Spore was stopped halfway" */
 { const x = await run(2571700n, 2710215n, { noStorage: true }); t('no localStorage: the record handed in finishes it (approve + migrateChild)', x.sent.length === 2 && x.r && x.r.amount === 2571700n, (x.e && x.e.message) || ''); }
 { const x = await run(2571700n, 2710215n, { noStorage: true, resumeOf: '0x' + '9'.repeat(40) }); t('a record handed in for ANOTHER Spore is ignored: nothing sent', x.sent.length === 0 && /stopped halfway/.test(x.e && x.e.message)); }
-t('page: hands its record to the flow, reads a comma as a decimal point, prefills from the wallet USDC', P.includes('store: UPGRADE_STORE, resume, say: tell') && P.includes("Number(String(famt.value).replace(',', '.'))") && P.includes("'0x70a08231' + owner"));
+/* 2026-12-10: the prefill read had called an encoder that does not exist (88bd5dd2, 04/12) and threw while the card was built: the call is
+ *   now spRead.balanceOf, imported, and the encoder is RUN here (selector 0x70a08231 + the owner padded to 32 bytes) */
+const SP = await import('./spore.js');
+const bal = typeof SP.spRead.balanceOf === 'function' ? SP.spRead.balanceOf(me) : '';
+t('page: hands its record to the flow, reads a comma as a decimal point, prefills from the wallet USDC', P.includes('store: UPGRADE_STORE, resume, say: tell') && P.includes("Number(String(famt.value).replace(',', '.'))")
+  && P.includes("pubRpc('eth_call', [{ to: USDC, data: spRead.balanceOf(owner) }, 'latest'])") && /import \{[^}]*\bspRead\b[^}]*\} from '\.\/spore\.js';/.test(P)
+  && bal === '0x70a08231' + '0'.repeat(24) + me.slice(2), bal);
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

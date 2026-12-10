@@ -5650,6 +5650,10 @@ const ETAPES_ENTONNOIR = [
   'create_sign_propos', 'create_sign_refus', 'create_fund_bridge', 'create_go_bridge',
   'naissance_une_signature', 'naissance_lot_echec', /* 2026-12-09: the whole birth as one batch, landed / sent but not landed */
   'echange_une_signature', 'echange_lot_echec', /* 2026-12-09: approvals + swap as one batch, landed / sent but not landed */
+  /* 2026-12-10: the file inscription flow (app.html tkInscGo) — emitted since it shipped and silently dropped until now:
+   *   go = signing asked, ok / deja = inscribed / already inscribed, ko = not inscribed, smart = refused (a smart account cannot be read).
+   *   Kept ABOVE the tour_* lines: test-etapes-comptees reads this list up to its first closing bracket */
+  'insc_go', 'insc_ok', 'insc_deja', 'insc_ko', 'insc_smart',
   'ib_preflight_ok', 'ib_preflight_fail', 'ib_balance_short',
   /* ⛔⛔ POURQUOI une creation echoue — mesure du 2026-09-23 : `cree` = 6, `cree_echec` = 8, et
    *     aucun moyen de savoir si ces 8 sont des refus polis dans le wallet ou des transactions qui
@@ -9901,8 +9905,8 @@ function traiterRequete(req, res) {
             rolls: a.rolls || '1', jourId: jourDe(Date.now()).id, rollPrice: BigInt((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).rollPrice || 0), passRolls: Number((BLOCKROLLS_DEPLOIEMENT.constructeur || {}).passRolls || 0),
             /* 2026-11-20: the router rolls once served (rollsV3Servi), else the live BlockRolls (v3 null) */
             v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null })),
-          tblock_plan_settle: avecBudget((a) => jeuxV4Servis() ? { ok: false, etat: 'REFUSE', aSigner: [], pourquoi: 'the rolls and spins of the V4 games are settled by the server keeper '
-            + 'within ' + JV4.SETTLE_WINDOW_V4 + ' blocks of their target; a self-settle plan is not offered for them yet' } : planSettleAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, rollIds: a.rollIds, v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null })),
+          tblock_plan_settle: avecBudget((a) => jeuxV4Servis() ? { ok: false, etat: 'REFUSE', aSigner: [], pourquoi: 'rolls and spins are settled by the server keeper '
+            + 'within ' + JV4.SETTLE_WINDOW_V4 + ' blocks of their target: there is nothing for you to sign' } : planSettleAgent({ rpc: rpcRails, contrat: corpsTirage().rolls.contrat, rollIds: a.rollIds, v3: rollsV3Servi() ? ROLLS_V3_DEPLOIEMENT : null })),
           /* 2026-12-07 (Phil: missions are no longer part of the app): tblock_plan_task removed — the board is deployed, a PRET plan would
            *   have escrowed an agent's reward on a board nobody sees */
           /* 2026-11-19 (Phil): tblock_missions is removed from the MCP server (missions are gone) */

@@ -41,7 +41,7 @@ ok(/bcActionMarche\('CREDIT', null, \{ devise: x\.devise, du: x\.du, contrat: x\
 ok(/'Every sale and every won auction pays 90 % to the seller and 10 % to TokenizedBlock'/.test(room) && /r\.feeBps !== SKIN_FRAIS_BPS/.test(room), 'A10 the split is stated in the room, checked against the fee read on chain');
 
 /* ── B. no new money code in the room ── */
-ok(!/appel(Acheter|Encherir|Regler|Retirer|MettreEnVente|OuvrirEnchere|RetirerCredit|Mint|Approuver)\(|bcSigner\(|envoyerDepuisWallet\(|eth_sendTransaction|wallet_sendCalls/.test(room),
+ok(!/appel(Acheter|Encherir|Regler|Retirer|MettreEnVente|OuvrirEnchere|RetirerCredit|Mint|Approuver)\(|bcSigner\w*\(|envoyerDepuisWallet\(|eth_sendTransaction|wallet_sendCalls/.test(room),
   'B1 the room builds NO call and signs nothing itself');
 ok(/const el = garder \? ancien\.el : skmLigne\(s, moi, t\);/.test(room), 'B2 its rows are the Market tab\'s rows (skmLigne)');
 const ligne = entre('function skmLigne(', '\n}\n');
@@ -63,7 +63,7 @@ ok(/appelCredit\(x\.devise, compte\)/.test(act) && /if \(du === 0n\)/.test(act),
 ok(/if \(autorise < montant\) appels\.push\(appelApprouver\(s\.devise, montant,/.test(act), 'C7 buy / bid in a token: exact approval only, only if needed');
 
 /* ── D. before signing ── */
-const iRegles = act.indexOf('const rg = await bcReglesSkin(K);'), iTry = act.indexOf('appels = [appelMettreEnVente('), iSigne = act.indexOf("await bcSigner(m, appels, 'skin_vente')");
+const iRegles = act.indexOf('const rg = await bcReglesSkin(K);'), iTry = act.indexOf('appels = [appelMettreEnVente('), iSigne = act.search(/bcSigner(?:EnUn)?\(m, appels, 'skin_vente'\)/) /* 2026-12-10 game949: bcSignerEnUn */;
 ok(iRegles > 0 && iRegles < iTry && iTry < iSigne, 'D1 the sale rules are read on chain before any call is built');
 ok(/if \(rg\.feeBps !== SKIN_FRAIS_BPS\)/.test(act) && /BigInt\(x\.duree\) > rg\.maxAuction/.test(act), 'D2 a fee other than 10 %, or an auction over MAX_AUCTION = nothing is asked');
 ok(/when it sells you receive ' \+ bcMontantSkin\(partage\(x\.brut\)\.vendeur, x\.devise\) \+ ' \(90 %\) and TokenizedBlock ' \+ bcMontantSkin\(partage\(x\.brut\)\.frais, x\.devise\) \+ ' \(10 %\)/.test(act),

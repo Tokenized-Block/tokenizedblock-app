@@ -11,7 +11,7 @@ const s = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
 t('page-tour skip sends the card', g.includes("if (!fini && nom !== 'tour') compter(nom + '_skip_' + Math.min(i + 1, 15));"));
 t('pagehide with the tour open counts the card, once', g.includes("win.addEventListener('pagehide', quitter);")
   && /const quitter = \(\) => \{ if \(doc\.getElementById\('tbTour'\)\) \{ win\.removeEventListener\('pagehide', quitter\); compter\(nom \+ '_quit_'/.test(g));
-t('closing the tour removes the pagehide listener', g.includes("win.removeEventListener('pagehide', quitter);\n    fond.remove();"));
+t('closing the tour removes the pagehide listener', /win\.removeEventListener\('pagehide', quitter\);\r?\n {4}fond\.remove\(\);/.test(g)); /* CRLF-safe */
 
 // rebuild the declared list the way the server does, and check every name the browser can send
 const noms = [...new Set([...g.matchAll(/nom: '(tour_[a-z]+)'/g)].map((m) => m[1]))];

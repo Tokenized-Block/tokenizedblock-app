@@ -38,11 +38,17 @@ ok(G.length > 300 && R.length > 300 && T.length > 200, 'les trois corps sont dec
 
 /* (2) aucune commande ne signe d elle-meme */
 const ENVOIS = /envoyerDepuisWallet\(|envoyerLotAtomique\(|envoyerAppels\(|eth_sendTransaction|wallet_sendCalls|eth_signTypedData|personal_sign|requestSubmit\(|dispatchEvent\(new Event\('submit'/;
-ok(!ENVOIS.test(G) && !ENVOIS.test(R) && !ENVOIS.test(T), 'TEMOIN : aucun envoi direct (envoyerDepuisWallet / envoyerLotAtomique / envoyerAppels / eth_sendTransaction / wallet_sendCalls / submit) dans les trois commandes');
-ok(compte(/bcSigner\(/g, G + T) === 0 && compte(/bcSigner\(/g, R) === 1, 'la SEULE signature est bcSigner, dans roll seulement (' + compte(/bcSigner\(/g, R) + ')');
-const iBouton = R.indexOf("bcBoutons(m, [['Sign in your wallet', async () => {"), iSigner = R.indexOf('bcSigner(');
-ok(iBouton > 0 && iSigner > iBouton && /\['Dismiss', \(\) => bcEtape\(m, 'Dismissed — nothing was sent\.'\), true\]/.test(R), 'bcSigner n est atteint que par le bouton « Sign in your wallet » ; « Dismiss » n envoie rien');
-ok(/const s = await bcSigner\(m, plan\.appels\.map\(\(a\) => \(\{ \.\.\.a, nom: a\.quoi \}\)\), null\);/.test(R), 'bcSigner recoit LES appels du plan, ligne null (aucun signalement de frais : ce n est pas un echange)');
+/* 2026-12-10: two deliberate changes since this test was written, both still behind the SAME Sign button:
+ *   2026-12-04 a plan that promised one batch (V4 USDC: swap then play) goes as ONE all-or-nothing batch,
+ *     `envoyerAppels(plan.appels, c, { exigeAtomique: true })` — the ONLY direct send allowed, in roll only;
+ *   2026-12-09 (game949) the step-by-step path is bcSignerEnUn (one batch when the wallet takes it, else bcSigner as before). */
+const LOT_ROLL = 'envoyerAppels(plan.appels, c, { exigeAtomique: true })';
+ok(!ENVOIS.test(G) && !ENVOIS.test(R.split(LOT_ROLL).join('')) && !ENVOIS.test(T) && R.split(LOT_ROLL).length === 2, 'TEMOIN : aucun envoi direct dans les trois commandes, hors le lot tout-ou-rien du roll (une fois)');
+const SIGNE = /bcSigner(?:EnUn)?\(/g;
+ok(compte(SIGNE, G + T) === 0 && compte(SIGNE, R) === 1, 'la SEULE signature pas a pas est bcSigner(EnUn), dans roll seulement (' + compte(SIGNE, R) + ')');
+const iBouton = R.indexOf("bcBoutons(m, [['Sign in your wallet', async () => {"), iSigner = R.search(/bcSigner(?:EnUn)?\(/), iLot = R.indexOf(LOT_ROLL);
+ok(iBouton > 0 && iSigner > iBouton && iLot > iBouton && /\['Dismiss', \(\) => bcEtape\(m, 'Dismissed — nothing was sent\.'\), true\]/.test(R), 'la signature (lot ou pas a pas) n est atteinte que par « Sign in your wallet » ; « Dismiss » n envoie rien');
+ok(/s = await bcSigner(?:EnUn)?\(m, plan\.appels\.map\(\(a\) => \(\{ \.\.\.a, nom: a\.quoi \}\)\), null\);/.test(R), 'la signature recoit LES appels du plan, ligne null (aucun signalement de frais : ce n est pas un echange)');
 ok(/plan\.etat !== 'PRET'/.test(R) && /Not planned: /.test(R), 'un plan non PRET est dit et n est pas propose a la signature');
 
 /* (3) roll : practice sans contrat, plan avec contrat */

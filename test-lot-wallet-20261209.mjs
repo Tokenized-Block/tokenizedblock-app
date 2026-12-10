@@ -71,6 +71,8 @@ for (const [st, code] of [[500, 'BATCH_FAILED'], [400, 'BATCH_FAILED'], [600, 'P
 /* 8. wiring */
 const src = (f) => fs.readFileSync(path.join(ICI, f), 'utf8').replace(/\r\n/g, '\n');
 const sp = src('spore-page.js'), bv = src('betvault-page.js'), sb = src('sandbox-page.js'), ss = src('spore-setup.js');
+/** the first match of `re` at or after `de`, or -1 (CRLF-safe regex anchors: test-tests-portables) */
+const finA = (s, re, de) => { if (de < 0) return -1; const k = s.slice(de).search(re); return k < 0 ? -1 : de + k; };
 for (const [f, s] of [['spore-page.js', sp], ['betvault-page.js', bv], ['sandbox-page.js', sb]]) vu(/import \{ enUnOuEtapes \} from '\.\/lot-wallet\.js';/.test(s) && /await enUnOuEtapes\(\{/.test(s), '8 ' + f + ' signs its approve + action through enUnOuEtapes');
 vu(/calls = \[\.\.\.\(besoin \? \[\{ to: USDC, data: spData\.approve\(sp\.address, raw\)[\s\S]{0,80}\{ to: sp\.address, data: spData\.topUp\(raw\)/.test(sp), '8b the bet pot batch: the exact approve, then topUp');
 vu(/\{ to: vault, data: dDeposit, value: '0x0' \}/.test(bv) && /dApprove = need !== null \? data\.approve\(vault, need\)/.test(bv), '8c the BetVault batch: the exact approve, then deposit');
@@ -89,24 +91,24 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
 
 /* 8l (TEXT): the agent vault page (agent.html) — the exact USDC approval and the deposit in ONE batch, only when an approval is needed */
 { const av = src('agent-vault-page.js');
-  const d0 = av.indexOf('async function deposer() {'), corps = d0 < 0 ? '' : av.slice(d0, av.indexOf('\n  }\n', d0));
+  const d0 = av.indexOf('async function deposer() {'), d1 = finA(av, /\r?\n {2}\}\r?\n/, d0), corps = d0 < 0 || d1 < 0 ? '' : av.slice(d0, d1);
   const iA = corps.indexOf("{ to: USDC_VAULT, data: calldata.approve(st.p4.vault, montant), value: '0x0' }"), iD = corps.indexOf("{ to: st.p4.vault, data: calldata.deposit(montant), value: '0x0' }");
   vu(corps.includes('if (!aApprouver) return etapes();') && iA > 0 && iA < iD, '8l agent vault: no approval needed -> the lone deposit; else [the exact approval, the deposit], in that order');
   vu(corps.includes('const r = await enUnOuEtapes({ eth: (m, p) => eth().request({ method: m, params: p }), owner: compte(), calls, say: (t) => note(t), etapes });')
     && corps.includes("if (r.confirmed !== true) throw new Error('sent in one signature, not confirmed yet"), '8m agent vault: one batch through enUnOuEtapes, the old steps as its fallback, an unconfirmed batch is never told as done');
-  vu(corps.includes("if (chain !== '0x2105') throw new Error('your wallet is not on Base: nothing sent');\n    const calls"), '8n agent vault: the batch is not sent off Base'); }
+  vu(/if \(chain !== '0x2105'\) throw new Error\('your wallet is not on Base: nothing sent'\);\r?\n {4}const calls/.test(corps), '8n agent vault: the batch is not sent off Base'); }
 
 /* 8o-8r: the Spore hatch (spore.html) — the exact approval and the hatch in ONE batch, only once simulated together and accepted.
  *   8o-8q TEXT (the button lives in the page's closure); 8r RUNS the page's own sequenceAcceptee with a stubbed node. On mainnet 09/12
  *   (scratchpad sim-hatch.mjs): a pool holding USDC [0x1,0x1]; a random empty account [0x1,0x0]; the hatch alone, no approve, 0x0. */
-{ const h0 = sp.indexOf("$('#hatch').onclick = async () => {"), corps = h0 < 0 ? '' : sp.slice(h0, sp.indexOf('\n};\n', h0));
+{ const h0 = sp.indexOf("$('#hatch').onclick = async () => {"), h1 = finA(sp, /\r?\n\};\r?\n/, h0), corps = h0 < 0 || h1 < 0 ? '' : sp.slice(h0, h1);
   const iA = corps.indexOf("const calls = [{ to: USDC, data: spData.approve(FACTORY, amt), value: '0x0' }, { to: FACTORY, data: dHatch, value: '0x0' }];");
   vu(iA > 0 && corps.includes("dHatch = V14 ? spData.hatchAmount(amt) : spData.hatch();"), '8o hatch: the batch is [the exact approve to the factory, the hatch], in that order');
   vu(corps.includes('if (besoin && await sequenceAcceptee(calls)) {') && corps.includes('s = await enUnOuEtapes({ eth, owner, calls, say: (t) => {') && corps.includes('} else s = await etapes();'),
     '8p hatch: one batch only when an approve is needed AND the sequence was accepted; else the old steps');
   vu(/if \(s\.batched && s\.confirmed !== true\) \{ live\.note = 'Sent in one signature\. The chain has not confirmed it yet[^}]*return s; \}\n\s+Object\.assign\(live, \{ phase: 'mined'/.test(corps),
     '8q hatch: an unconfirmed batch is never shown as hatched');
-  const f0 = sp.indexOf('async function sequenceAcceptee(calls) {'), fsrc = f0 < 0 ? '' : sp.slice(f0, sp.indexOf('\n}\n', f0) + 2);
+  const f0 = sp.indexOf('async function sequenceAcceptee(calls) {'), f1 = finA(sp, /\r?\n\}\r?\n/, f0), fsrc = f0 < 0 || f1 < 0 ? '' : sp.slice(f0, f1 + 2);
   const mk = (rep) => new Function('pubRpc', 'owner', fsrc + '\nreturn sequenceAcceptee;')(async (m, p) => { if (typeof rep === 'function') return rep(m, p); return rep; }, ME);
   const two = [A, B]; let vuPar = null;
   const ok = await mk((m, p) => { vuPar = { m, p }; return [{ calls: [{ status: '0x1' }, { status: '0x1' }] }]; })(two);
@@ -124,7 +126,7 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
   vu(pl.ok && pl.calls.length === 3 && pl.calls.every((c) => c.to === P && c.value === '0x0') && pl.calls[0].data.endsWith(K1.slice(2)) && pl.calls[1].data.endsWith(K2.slice(2))
     && pl.calls[2].data === pl.calls[2].data.slice(0, 10) && !pl.calls[2].data.endsWith(K2.slice(2)), '8s planBrake: reclaim each child in order, withdrawAll LAST');
   vu(S.planBrake({ address: P }, []).calls.length === 1 && S.planBrake({ address: 'x' }, []).ok === false && S.planBrake({ address: P }, [{ address: 'nope' }]).ok === false, '8s planBrake: no child -> the lone withdrawAll; an unread Spore or child -> refused');
-  const b0 = sp.indexOf('async function brakeFlow(sp, kids) {'), corps = b0 < 0 ? '' : sp.slice(b0, sp.indexOf('\n}\n', b0));
+  const b0 = sp.indexOf('async function brakeFlow(sp, kids) {'), b1 = finA(sp, /\r?\n\}\r?\n/, b0), corps = b0 < 0 || b1 < 0 ? '' : sp.slice(b0, b1);
   vu(corps.includes('const pl = planBrake(sp, kids);') && corps.includes('if (pl.ok && pl.calls.length > 1 && await sequenceAcceptee(pl.calls)) {')
     && corps.includes('s = await enUnOuEtapes({ eth, owner, calls: pl.calls, say, etapes });') && corps.includes("} else s = { batched: false, ...((await etapes()) || {}) };"),
     '8t brake: one batch only with children AND the sequence accepted; else the old steps');
@@ -139,7 +141,7 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
   vu(pl.ok && pl.calls.map((c) => c.to).join() === [Q1, Q1, Q2, Q2].join() && pl.calls[0].data.endsWith(C.slice(2)) && pl.calls[2].data === pl.calls[0].data
     && pl.calls[1].data === W0 && pl.calls[3].data === W0, '8v planChildBack: per parent, reclaim(child) THEN withdrawAll, parent after parent');
   vu(S.planChildBack({ address: C }, []).ok === false && S.planChildBack('x', [Q1]).ok === false && S.planChildBack(C, ['nope']).ok === false, '8v planChildBack: no parent, an unread child or parent -> refused');
-  const i0 = sp.indexOf("b.onclick = () => act(b, sp, 'childback'"), corps = i0 < 0 ? '' : sp.slice(i0, sp.indexOf('\n        });\n', i0));
+  const i0 = sp.indexOf("b.onclick = () => act(b, sp, 'childback'"), i1 = finA(sp, /\r?\n {8}\}\);\r?\n/, i0), corps = i0 < 0 || i1 < 0 ? '' : sp.slice(i0, i1);
   const iSim = corps.indexOf('const pl = planChildBack(sp, oldMine), lot = pl.ok && await sequenceAcceptee(pl.calls);'), iAsk = corps.indexOf('if (!confirm(');
   vu(iSim > 0 && iSim < iAsk && corps.includes("const s = lot ? await enUnOuEtapes({ eth, owner, calls: pl.calls, say: (t) => tell(t), etapes }) : { batched: false, ...((await etapes()) || {}) };"),
     '8w childback: simulated BEFORE the question (the count it says is real), one batch only if accepted; else the old steps');
@@ -149,13 +151,13 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
  *   sim-fund.mjs: the R contract holding TBLOCK [0x1,0x1]; a random empty account [0x1,0x0]; the deposit alone 0x0). 8z RUNS the page's
  *   own sequenceAcceptee (fetch stubbed: first node down, second answers). */
 { const fw = src('fund-weekly.html');
-  const d0 = fw.indexOf("$('#dep').onclick = async () => {"), corps = d0 < 0 ? '' : fw.slice(d0, fw.indexOf('\n};\n', d0));
+  const d0 = fw.indexOf("$('#dep').onclick = async () => {"), d1 = finA(fw, /\r?\n\};\r?\n/, d0), corps = d0 < 0 || d1 < 0 ? '' : fw.slice(d0, d1);
   const iB = corps.indexOf('if (await sequenceAcceptee([ap, dep])) {'), iS = corps.indexOf('if (!(await envoyer(ap, st)))');
   vu(iB > 0 && iB < iS && corps.includes("const { enUnOuEtapes } = await import('./lot-wallet.js');") && corps.includes('etapes: async () => ({ steps: true })')
     && corps.includes('if (s.batched) {'), '8y fund-weekly: one batch only once accepted; no batch from the wallet -> the old two steps, after it');
   vu(/s\.confirmed === true \? '<span class="ok">Approved and deposited, in one signature[^\n]*\n\s+: warn\('Sent in one signature\. The chain has not confirmed it yet/.test(corps)
     && /catch \(e\) \{\n\s+st\.innerHTML = warn\([^\n]*\n\s+\$\('#dep'\)\.disabled = false; return;/.test(corps), '8y fund-weekly: unconfirmed never told as done; a decline or a failed batch is reported, never followed by the steps');
-  const f0 = fw.indexOf('async function sequenceAcceptee(calls) {'), fsrc = f0 < 0 ? '' : fw.slice(f0, fw.indexOf('\n}\n', f0) + 2);
+  const f0 = fw.indexOf('async function sequenceAcceptee(calls) {'), f1 = finA(fw, /\r?\n\}\r?\n/, f0), fsrc = f0 < 0 || f1 < 0 ? '' : fw.slice(f0, f1 + 2);
   const mk = (answers) => { let k = 0; const seen = []; const fetch = async (u, o) => { seen.push({ u, body: JSON.parse(o.body) }); const a = answers[k++]; if (a instanceof Error) throw a; return { json: async () => a }; };
     return { run: new Function('fetch', 'acct', fsrc + '\nreturn sequenceAcceptee;')(fetch, ME), seen }; };
   let m = mk([new Error('down'), { result: [{ calls: [{ status: '0x1' }, { status: '0x1' }] }] }]);
@@ -188,7 +190,7 @@ vu(/import \{ sendPlan, sendOne, unsupported \} from '\.\/lot-wallet\.js';\nexpo
 
 /* 8zc: oneAtATime RUN (extracted from the served file): two presses while the wallet is open = ONE action; the button is free after; one
  *   repaint, after the button is free; a decline is said and frees the button too */
-{ const pg = src('spore-page.js'), a = pg.indexOf('function oneAtATime('), b = pg.indexOf('\n}\n', a) + 3;
+{ const pg = src('spore-page.js'), a = pg.indexOf('function oneAtATime('), b0 = finA(pg, /\r?\n\}\r?\n/, a), b = b0 < 0 ? a : b0 + 3 /* not found -> empty slice, the run throws */;
   const mk = () => { const seen = { load: 0, said: [], loadSawFree: null };
     const btn = { disabled: false };
     const load = async () => { seen.load++; seen.loadSawFree = btn.disabled === false; };

@@ -39,7 +39,7 @@ function noeud(pannes = 0) {
 { const n = noeud(), io = { rpc: n.rpc, contrat: CT };
   await M.lireJour(io, 20790); await M.lireJour(io, 20791);
   t('an io without `commun` (the /api route) reads them every time: 2 days = 12 calls', n.appels === 12, n); }
-{ const S = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
-  const a = S.indexOf('async function lireTicketPotSrv('), b = S.indexOf('\n}\n', a), f = S.slice(a, b);
+{ const S = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const a = S.indexOf('async function lireTicketPotSrv('), b = a < 0 ? -1 : a + S.slice(a).search(/\r?\n\}\r?\n/) /* CRLF-safe */, f = a < 0 || b <= a ? '' : S.slice(a, b);
   t('server timer: one shared io per tick, used by all four day reads', /const ioTour = \{ rpc: rpcServeur, contrat, commun: null \}/.test(f) && (f.match(/lireJourTicketPot\(ioTour, /g) || []).length === 4 && !/lireJourTicketPot\(\{/.test(f)); }
 console.log(ok + '/' + (ok + ko) + (ko ? ' -- RED' : ' -- green')); process.exit(ko ? 1 : 0);

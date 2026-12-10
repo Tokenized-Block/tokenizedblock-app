@@ -286,7 +286,9 @@ const boutons = (li) => li.tous().filter((c) => c.tag === 'button' && c.dataset.
     const deps = { bcAvecWallet: async () => true, compte: B, lireDuelsServis: async () => J2, duelContrat: (x) => (x && x.contrat) || null, Duels: V2, sParBlocApp, FENETRE_ROLLS: FENETRE, texteBlocs, duelsCfg: { j: J2 } /* duelsDe lit les recus gardes (revue n°1) */,
       rpc: async () => hx(TETE + 1), tirerFaceDeRoll: () => ({ guess: g(14) }), bcSolde: async () => 10_000_000n, symDuel: () => 'USDC', montantDuel: async (b) => String(b) + ' raw', admisDuel: async () => true,
       bcEtape: (m, t) => { env.etapes.push(t); }, bcBoutons: (m, b) => { env.boutons.push({ apres: env.etapes.length, b }); },
-      bcSigner: async (m, appels) => { env.signes.push(appels); return { ok: true }; }, peindreDuels: async () => null };
+      bcSigner: async (m, appels) => { env.signes.push(appels); return { ok: true }; }, peindreDuels: async () => null,
+      /* 2026-12-10 (game949): the accept signs through bcSignerEnUn (one batch when the wallet takes it, else bcSigner) — same calls recorded */
+      bcSignerEnUn: async (m, appels) => { env.signes.push(appels); return { ok: true }; } };
     const noms = Object.keys(deps);
     const f = new Function(...noms, srcDuelsDe + srcAcc.replace(/\n\/\*[\s\S]*$/, '') + '\nreturn bcAccepterDuel;');
     return { env, acc: f(...noms.map((k) => deps[k])) };

@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs';
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? ' -- ' + d : '')); } };
-const S = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8');
-const i = S.indexOf('function appelantDePile('), j = S.indexOf('\n}\n', i);
+const S = readFileSync(new URL('./serveur-web.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const i = S.indexOf('function appelantDePile('), j = i < 0 ? -1 : i + S.slice(i).search(/\r?\n\}\r?\n/); /* CRLF-safe (test-tests-portables) */
 const f = new Function(S.slice(i, j + 2) + '\nreturn appelantDePile;')();
 const P = (...l) => 'Error\n' + l.map((x) => '    at ' + x).join('\n');
 t('a keeper round: the keeper file and its function', f(P('compterAppel (file:///app/serveur-web.js:511:80)', 'rpcServeurBrut (file:///app/serveur-web.js:1850:3)',

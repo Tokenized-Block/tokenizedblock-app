@@ -173,8 +173,9 @@ if (demarre) {
   /* 2026-10-18 : 7 -> 12 (les 5 du Game, test-mcp-game-20261018.mjs) ; toujours aucun outil qui envoie ou signe */
   /* 2026-11-19 (Phil): 12 -> 11, tblock_missions removed (missions are gone) */
   /* 2026-12-04: 11 -> 13, the two Spore tools (mcp-spores.js: tblock_spores reads, tblock_plan_hatch plans unsigned calls) */
-  ok(tl.length === 13 && !tl.some((t) => t.name === 'tblock_missions') && ['tblock_panel_open', 'tblock_command', 'tblock_panel_state', 'tblock_spores', 'tblock_plan_hatch'].every((x) => tl.some((t) => t.name === x)) && !tl.some((t) => /send|sign|transfer/i.test(t.name)),
-    'tools/list : 13 outils (7 + 4 du Game + 2 des Spores), dont les 3 de la telecommande — et aucun qui envoie ou signe');
+  /* 2026-12-10: 13 -> 29, the plan_* tools added 06-08/12 (the exact list and their read-only annotations: test-mcp-naissance-20261004) */
+  ok(tl.length === 29 && !tl.some((t) => t.name === 'tblock_missions') && ['tblock_panel_open', 'tblock_command', 'tblock_panel_state', 'tblock_spores', 'tblock_plan_hatch'].every((x) => tl.some((t) => t.name === x)) && !tl.some((t) => /send|sign|transfer/i.test(t.name)),
+    'tools/list : 29 outils, dont les 3 de la telecommande — et aucun qui envoie ou signe');
 }
 enfant.kill(); noeud.close();
 try { fs.rmSync(vol, { recursive: true, force: true }); } catch (_) {}

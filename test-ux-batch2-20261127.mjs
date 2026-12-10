@@ -36,10 +36,11 @@ t('ux-motion: celebrate touches no transaction', !/eth_send|sendTransaction|requ
 /* (2) app.html: imported and called only after the two "alive" lines */
 t('app: celebrate imported from ux-motion.js', /import \{ installMotion, watchBusy, celebrate \} from '\.\/ux-motion\.js';/.test(app));
 const calls = [...app.matchAll(/try \{ celebrate\(e\); \} catch \(_\)/g)].map((m) => m.index);
-t('app: exactly 2 celebrate calls', calls.length === 2, String(calls.length));
+/* 2026-12-10: 3 since the birth in one signature (cfa80a50, 2026-12-09): its confirmed line says "is born: created, … in one signature" */
+t('app: exactly 3 celebrate calls', calls.length === 3, String(calls.length));
 for (const i of calls) { const before = app.slice(Math.max(0, i - 700), i);
-  t('app: celebrate right after an "alive" success line (wOk)', /is alive|It is alive/.test(before) && /className = 'note wOk'/.test(before)); }
-t('app: no other celebrate( call', (app.match(/celebrate\(/g) || []).length === 2);
+  t('app: celebrate right after an "alive" / "born" success line (wOk)', /is alive|It is alive|is born: created/.test(before) && /className = 'note wOk'/.test(before)); }
+t('app: no other celebrate( call', (app.match(/celebrate\(/g) || []).length === 3);
 
 /* (3) Game tiles: the title and the line under it wrap to 2 lines instead of an ellipsis */
 t('app: game tiles wrap on 2 lines', app.includes('.jeuJeu span,.jeuJeu em:not([hidden]){white-space:normal;overflow:hidden;text-overflow:clip;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.3}'));
@@ -49,7 +50,8 @@ const a = app.indexOf('let bRail = null;'), b = app.indexOf('} finally {', a), s
 t('slots: the Spin label is set just before the wallet call', /if \(quoi === 'spin'\) \{ dit\('Confirm in your wallet…'\); bRail = \$\('#slotsSpin'\);[^\n]*bRail\.dataset\.rail = 'sign';/.test(sp));
 t('slots: restored in finally (text, rail flag)', /\} finally \{\s*if \(bRail && bRail\.dataset\) \{ if \(bRail\.dataset\.railIdle\) bRail\.textContent = bRail\.dataset\.railIdle; delete bRail\.dataset\.railIdle; delete bRail\.dataset\.rail; \}/.test(sp));
 t('slots: bRail never reaches the calls', !/bRail[^\n]*appels|appels[^\n]*bRail/.test(sp));
-t('calldata path: the 11 envoyerAppels(plan.appels, c) sites are all there', (app.match(/envoyerAppels\(plan\.appels, c\)/g) || []).length === 11);
+/* 2026-12-10: 12 — three of the 11 now pass { exigeAtomique } (2026-12-04, a plan that promised one batch goes whole or not at all), plus the V4 roll's batch */
+t('calldata path: the 12 envoyerAppels(plan.appels, c…) sites are all there', (app.match(/envoyerAppels\(plan\.appels, c[,)]/g) || []).length === 12);
 
 /* (5) the stamp */
 const m = app.match(/data-build="(\d{8})-game(\d+)"/);

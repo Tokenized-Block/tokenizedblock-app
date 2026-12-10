@@ -66,7 +66,8 @@ const mSigner = /const signer = async \(\) => \{([\s\S]*?)\n    \};/.exec(devis)
 ok('2. TEMOIN — la fonction de signature est trouvee', !!mSigner);
 const handler = mSigner ? mSigner[1] : '';
 ok('3. ⭐ …et elle signe les appels de CE MEME plan `p` (lot et un-par-un)',
-  /calls: p\.aSigner\.map/.test(handler) && /bcSigner\(m, p\.aSigner, 'swap_action'\)/.test(handler),
+  /* 2026-12-10 (game953): bcSignerEnUn signs the SAME p.aSigner, one batch if the wallet takes it */
+  /calls: p\.aSigner\.map/.test(handler) && /bcSigner(?:EnUn)?\(m, p\.aSigner, 'swap_action'\)/.test(handler),
   handler.length + ' octets de signature');
 /* ⛔⛔⛔ LE STUB N EST PLUS IMPORTABLE DEPUIS L ECRAN. Tant qu il reste dans la liste d import, il
  *      reste une seconde formule pour « combien on prend » — et c est la seule chose qui a produit

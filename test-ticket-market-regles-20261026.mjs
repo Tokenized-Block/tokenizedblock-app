@@ -143,6 +143,8 @@ function mondeSwap(src, { plans, garde = null, surFetch = null, surSigner = null
     bcEl, bcCotation: () => ({ ok: true, sym: 'ETH' }), rpc: async () => { throw new Error('no chain in this bench'); },
     fetch: async () => { etat.fetchs += 1; const p = plans[Math.min(etat.fetchs - 1, plans.length - 1)]; if (surFetch) surFetch(etat.fetchs); return { status: 200, json: async () => p }; },
     bcSigner: async () => { etat.signes += 1; if (surSigner) surSigner(etat.signes); return { ok: true, hash: '0x' + 'ab'.repeat(32), faits: 1 }; },
+    /* 2026-12-10 (game953): the step path calls bcSignerEnUn; this bench's wallet does not batch, so it falls back to bcSigner exactly as the app does */
+    bcSignerEnUn: async (...a) => ctx.bcSigner(...a),
     envoyerLotAtomique: async () => { etat.lots += 1; return lot || { etat: 'ECHEC_ENVOI', pourquoi: 'no batch' }; },
   };
   vm.createContext(ctx);

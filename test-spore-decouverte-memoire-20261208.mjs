@@ -13,8 +13,8 @@ import { readFileSync } from 'node:fs';
 let ok = 0, ko = 0;
 const t = (m, c, d) => { if (c) { ok++; console.log('  ok  ' + m); } else { ko++; console.log('KO  ' + m + (d !== undefined ? ' -- ' + d : '')); } };
 const SRC = readFileSync(new URL('./spore-keeper.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const i = SRC.indexOf('  let rattrape = false;'), f0 = SRC.indexOf('async function decouvrirFenetres(', i), j = SRC.indexOf('\n  }\n', f0);
-if (i < 0 || f0 < 0 || j < 0) throw new Error('slice not found');
+const i = SRC.indexOf('  let rattrape = false;'), f0 = SRC.indexOf('async function decouvrirFenetres(', i), j = f0 < 0 ? -1 : f0 + SRC.slice(f0).search(/\r?\n {2}\}\r?\n/); /* CRLF-safe */
+if (i < 0 || f0 < 0 || j <= f0) throw new Error('slice not found');
 const slice = SRC.slice(i, j) + '\n  }\n';
 const { selecteur } = await import('./keccak.js');
 const { SP_TOPIC } = await import('./spore.js');
